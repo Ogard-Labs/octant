@@ -3480,7 +3480,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             {
               about: "thread",
               icon: <Layers aria-hidden="true" size={16} />,
-              label: "Use Canvas instead of Claude artifacts",
+              label: "Use Octant artifacts instead of Claude artifacts",
               disabled: deliveryChanging,
               onSelect: () => void changeDocumentDelivery("canvas"),
             },
@@ -3490,7 +3490,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               {
                 about: "thread",
                 icon: <Layers aria-hidden="true" size={16} />,
-                label: "Use Claude artifacts instead of Canvas",
+                label: "Use Claude artifacts instead of Octant artifacts",
                 disabled: deliveryChanging,
                 onSelect: () => setConfirmArtifacts(true),
               },

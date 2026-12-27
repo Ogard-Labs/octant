@@ -59,7 +59,7 @@ export async function printStudioFrames(
   );
   return printed
     ? `Opened the print dialog for ${chosenCount(frameIds.length)}. Save it as a PDF there.`
-    : "This window cannot print. Use Export in the Canvas instead.";
+    : "This window cannot print. Use Export in the artifact instead.";
 }
 
 function chosenCount(count: number): string {

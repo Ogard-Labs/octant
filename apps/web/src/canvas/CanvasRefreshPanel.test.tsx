@@ -103,7 +103,7 @@ describe("CanvasRefreshPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Canvas refreshed.");
+      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Artifact refreshed.");
     });
     expect(onRefresh).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "canvas-refresh", requestId, recipe }),
@@ -114,14 +114,14 @@ describe("CanvasRefreshPanel", () => {
     const onRefresh = vi.fn(async (): Promise<CanvasRefreshResult> => ({
       kind: "denied",
       denialCode: "unauthorized",
-      message: "Canvas refresh is not authorized in this workspace.",
+      message: "Artifact refresh is not authorized in this workspace.",
     }));
     renderPanel({ onRefresh });
 
     fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
 
     const status = await screen.findByRole("alert");
-    expect(status).toHaveTextContent("Refreshing this canvas is not authorized here.");
+    expect(status).toHaveTextContent("Refreshing this artifact is not authorized here.");
     expect(screen.queryByText(/not authorized in this workspace/i)).toBeNull();
   });
 
@@ -187,7 +187,7 @@ describe("CanvasRefreshPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Cancel refresh/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Canvas refreshed.");
+      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Artifact refreshed.");
     });
   });
 
@@ -204,7 +204,7 @@ describe("CanvasRefreshPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Cancel refresh/i }));
 
     const status = await screen.findByRole("alert");
-    expect(status).toHaveTextContent("Refreshing this canvas is not authorized here.");
+    expect(status).toHaveTextContent("Refreshing this artifact is not authorized here.");
     expect(screen.queryByText(/Refresh cancelled/i)).toBeNull();
   });
 

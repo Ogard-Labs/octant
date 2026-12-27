@@ -4360,8 +4360,8 @@ describe("WorkspaceView Chat thread Environment", () => {
     expect(screen.queryByText("Git")).not.toBeInTheDocument();
     expect(screen.queryByText("Approvals")).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
-    expect(await screen.findByRole("region", { name: "Create Canvas" })).toBeVisible();
+    await user.click(await screen.findByRole("menuitem", { name: "New artifact…" }));
+    expect(await screen.findByRole("region", { name: "Create artifact" })).toBeVisible();
   });
 });
 

@@ -85,7 +85,7 @@ export class CanvasShareEventStore {
     try {
       this.#actor = decodeActor(options.actor);
     } catch {
-      throw new CanvasShareEventStoreError("invalid", "Canvas share event actor is invalid.");
+      throw new CanvasShareEventStoreError("invalid", "Artifact share event actor is invalid.");
     }
   }
 
@@ -104,7 +104,7 @@ export class CanvasShareEventStore {
       eventName: CANVAS_SHARE_SNAPSHOT_CREATED,
       occurredAt: input.occurredAt,
       payload,
-      label: "Canvas share snapshot create",
+      label: "Artifact share snapshot create",
       ...(input.actor === undefined ? {} : { actor: input.actor }),
     });
   }
@@ -125,7 +125,7 @@ export class CanvasShareEventStore {
       eventName: CANVAS_SHARE_SNAPSHOT_REVOKED,
       occurredAt: input.occurredAt,
       payload,
-      label: "Canvas share snapshot revoke",
+      label: "Artifact share snapshot revoke",
       ...(input.actor === undefined ? {} : { actor: input.actor }),
     });
   }
@@ -144,7 +144,7 @@ export class CanvasShareEventStore {
       eventName: CANVAS_SHARE_ACCESS_LOGGED,
       occurredAt: input.occurredAt,
       payload,
-      label: "Canvas share access log",
+      label: "Artifact share access log",
     });
   }
 

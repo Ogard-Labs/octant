@@ -3578,7 +3578,7 @@ function renderNonCodeTab(
     const agentEditing =
       liveCanvas !== undefined && props.runningThreadIds?.has(liveCanvas.originThreadId) === true;
     return (
-      <Suspense fallback={<OctantEmpty state="loading" title="Loading canvas" />}>
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading artifact" />}>
         <CanvasWorkspaceTab
           key={tab.id}
           agentEditing={agentEditing}

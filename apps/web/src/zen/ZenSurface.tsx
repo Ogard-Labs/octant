@@ -1041,7 +1041,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                             // document; three cards all labelled "Canvas" tell
                             // a keyboard reader nothing about which one they
                             // are on.
-                            (element.title ?? "Canvas")
+                            (element.title ?? "Artifact")
                           : element.kind;
           const geometry =
             previewGeometry?.elementId === element.elementId
@@ -1197,7 +1197,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       ))
                     ) : element.kind === "canvas" ? (
                       (props.renderCanvas?.({ element }) ?? (
-                        <p role="status">This window cannot read a canvas.</p>
+                        <p role="status">This window cannot read a artifact.</p>
                       ))
                     ) : (
                       "Unsupported Zen element"

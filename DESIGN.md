@@ -95,7 +95,8 @@ in is, with the day, month and clock in the order the computer's own region uses
 (`interfaceLocale`): a Norwegian computer once read "Wakes lør. 27. des." An empty state's title has no closing period. Copy
 about the host says "this Mac" and "Keychain" only when the host reports macOS,
 "this computer" and "credential store" otherwise. Vocabulary: `this computer`,
-`Project`, `thread`, `Agents`, `Automations`, `checkout`, `worktree`, `base
+`Project`, `thread`, `artifact` (never Canvas, its [name in
+code](docs/design/canvas.md)), `Agents`, `Automations`, `checkout`, `worktree`, `base
 branch`, `Environment`, `access` (Plan / Ask first / Accept edits / Auto / Full
 access: what an agent may do without asking; `mode` is Chat, Work or Code and
 nothing else), and the state words in the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is

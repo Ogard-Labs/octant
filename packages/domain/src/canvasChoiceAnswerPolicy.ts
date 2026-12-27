@@ -140,7 +140,7 @@ export function admitCanvasChoiceAnswersRevision(
       onExcessProperty: "error",
     })(input);
   } catch {
-    return reject("malformed-request", "Canvas answers change is malformed.");
+    return reject("malformed-request", "Artifact answers change is malformed.");
   }
   if (command.expectedSequence !== state.sequence) {
     return reject("stale-version", "The answers changed on the host; reload and try again.");
@@ -151,7 +151,7 @@ export function admitCanvasChoiceAnswersRevision(
     (change) => `${String(change.blockId)}\u0000${change.questionId}`,
   );
   if (new Set(named).size !== named.length) {
-    return reject("malformed-request", "Canvas answers change names a question more than once.");
+    return reject("malformed-request", "Artifact answers change names a question more than once.");
   }
   const events: CanvasChoiceAnswerEvent[] = [];
   for (const [index, change] of command.changes.entries()) {
@@ -161,7 +161,7 @@ export function admitCanvasChoiceAnswersRevision(
     );
     const question = block?.questions.find((candidate) => candidate.id === change.questionId);
     if (block === undefined || question === undefined) {
-      return reject("unknown-question", "That question is no longer in the Canvas.");
+      return reject("unknown-question", "That question is no longer in the artifact.");
     }
     const sequence = state.sequence + index + 1;
     if (change.questionFingerprint !== canvasChoiceQuestionFingerprint(question, block)) {

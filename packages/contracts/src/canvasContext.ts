@@ -12,7 +12,7 @@ const CanvasDisplayName = Schema.Trimmed.check(
   Schema.isNonEmpty(),
   Schema.isMaxLength(256),
   Schema.makeFilter((value) => !/[\\/]/.test(value), {
-    message: "Canvas display names must not contain path separators.",
+    message: "Artifact display names must not contain path separators.",
   }),
 );
 const BoundedToken = Schema.Trimmed.check(

@@ -661,7 +661,7 @@ signing out. Without the key the service works as described above.
   update writes a payload that has a tombstone. The viewer names
   the operator's abuse contact when `OCTANT_SHARE_ABUSE_CONTACT` is set.
 - **Link previews.** Open Graph and card tags carry the title and summary. A
-  password-protected link previews as "Password-protected Canvas" and shows
+  password-protected link previews as "Password-protected artifact" and shows
   neither. A preview image is allowed by this rule but not produced yet.
 - Expired payloads are deleted by a sweep that runs at start and hourly.
 

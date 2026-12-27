@@ -127,7 +127,7 @@ describe("CanvasGeneratorDialog", () => {
         onStart={vi.fn(async () => undefined)}
       />,
     );
-    expect(screen.getByRole("note")).toHaveTextContent("No model here can use the Canvas tool");
+    expect(screen.getByRole("note")).toHaveTextContent("No model here can use the artifact tool");
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
   });
 

@@ -1987,7 +1987,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                   open
                 >
                   <section
-                    aria-label="Canvas tools"
+                    aria-label="Artifact tools"
                     className="chat-workspace__canvas"
                     id={canvasPanelId}
                   >
@@ -2129,7 +2129,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                           {...(props.onOpenCanvas === undefined
                             ? {}
                             : { onOpen: props.onOpenCanvas })}
-                          openLabel="Open Canvas"
+                          openLabel="Open artifact"
                           {...(messageQueue.client === undefined
                             ? {}
                             : {
@@ -2157,7 +2157,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                             {...(props.onOpenCanvas === undefined
                               ? {}
                               : { onOpen: props.onOpenCanvas })}
-                            openLabel="Open Canvas"
+                            openLabel="Open artifact"
                             {...(messageQueue.client === undefined
                               ? {}
                               : {

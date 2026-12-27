@@ -14,6 +14,12 @@ approved direction for documents, designs, and prototypes
 Frames follow the
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md).
 
+**People read "artifact".** Canvas is the name of this in code, contracts and
+specifications. What a person reads says artifact: the apps, their languages,
+error texts and the guide. So does what an agent is told, because agents repeat
+it. The tool keeps its name, `octant_canvas`. Where a page that Claude hosts
+stands beside it, one is an Octant artifact and the other a Claude artifact.
+
 ## Moving a Canvas with its thread
 
 The [personal move](hub-and-spokes.md#moving-a-personal-conversation)
@@ -282,8 +288,7 @@ The choice is the thread's `documentDelivery`, absent until the person
 decides. The first time a thread that may choose artifacts shows a Canvas, a
 one-time offer sits beneath that first Canvas: "Use Claude artifacts for this
 thread instead?", repeating that it turns on Claude Code's usage telemetry to
-Anthropic for the thread's turns, with **Use Claude artifacts** and **Keep
-Canvas**. Either answer is journaled, so the offer never returns. The thread's
+Anthropic for the thread's turns, with **Use Claude artifacts** and **Keep artifact**. Either answer is journaled, so the offer never returns. The thread's
 composer menu (Work's task actions; Code's document control beside the access
 picker) switches it either way at any time; turning artifacts on there asks
 in a confirmation that repeats the warning. A change applies from the next
@@ -1325,7 +1330,7 @@ that did. The budget is checked before each frame, so a frame it does not
 reach counts as one that did not answer. An inline Canvas drawn taller than
 the thread shows whole (2,000 px, `CANVAS_INLINE_SHOWN_WHOLE_HEIGHT`) gets an
 `inline-past-cap` warning with its drawn height and the cap, measured in the
-drawn page, so a summary is not cut off behind **Show the whole Canvas**
+drawn page, so a summary is not cut off behind **Show the whole artifact**
 unseen; a model shown no picture of a Canvas without a design gets no such
 reading, since no page was drawn. A preview's result also hands the tool row
 a reference to the version it drew (`canvasPreview`: the Canvas id and
@@ -3625,8 +3630,7 @@ nothing waits, and that the earlier suggestion, if one waited, is withdrawn.
 only. The guidance travels with `read` and the result, never in the first
 prompt.
 
-**Refine** tells the person the same: "The agent's revision is held for your
-review above the Canvas." A revision that changes nothing says instead that
+**Refine** tells the person the same: "The agent's revision is held for your review above the artifact." A revision that changes nothing says instead that
 the agent's earlier suggestion was withdrawn, or that nothing waits for review.
 
 The tab shows a waiting suggestion in a notice above the Canvas, with
@@ -3859,7 +3863,7 @@ gallery. An entry shows its title, type, account, thread and date, the
 published snapshot when the publish named a local file, and **Open on
 claude.ai**; a page made from a type with no local file (`/design`,
 `/slides`) shows a card with its type and no snapshot. A thread updating a
-page it published adds a version to the same entry. **Copy into Canvas**
+page it published adds a version to the same entry. **Copy into Octant**
 turns an HTML snapshot into a Canvas document through the
 [HTML importer](#html-import). A **Source** filter (Canvas, Claude) and the
 kind filter apply to both: Claude's types (Design, Slides, Docs, Dashboard,
@@ -3882,7 +3886,7 @@ thread's journal order, not a time: a Work step has no time of its own, so a
 publish and the update after it in one turn are ordered by the turn's place
 and the step's place in it, and a Code publish by its frame's cursor.
 
-Copy into Canvas is built for an HTML snapshot. The library has no thread
+Copy into Octant is built for an HTML snapshot. The library has no thread
 of its own for a create to name, so the copy is created where the page was
 made: `POST /api/artifacts/claude-copy` names the page's mode, thread and
 tool call and the title the person confirmed (the form starts from the
@@ -5119,7 +5123,7 @@ assistant made for them, into a new Canvas. **Import HTML…** sits at the start
 Create Canvas form's footer wherever a person can create a Canvas (today the
 Chat thread's Canvas tools); pressed, the import form takes the create form's
 place until its Cancel, and it takes a file the person chooses or markup they
-paste. The artifact library's **Copy into Canvas** runs the same import on a
+paste. The artifact library's **Copy into Octant** runs the same import on a
 Claude page's kept snapshot ([Artifact library and tags](#artifact-library-and-tags)). It opens a new Canvas in the same thread and Project a create there
 would, and nothing else: the page is the whole document, one `design` block.
 The feature and its copy say "HTML page"; Octant reads no assistant's own

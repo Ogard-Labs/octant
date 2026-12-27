@@ -13,13 +13,13 @@ describe("turning a whiteboard section into another kind", () => {
   it("names the Canvas version, the section, and its notes top to bottom", () => {
     const prompt = whiteboardSectionPrompt({ ...base, sectionId: "stalls", into: "outline" });
 
-    expect(prompt).toContain('Revise the Canvas "Onboarding" (canvasId canvas-1, version 7).');
+    expect(prompt).toContain('Revise the artifact "Onboarding" (canvasId canvas-1, version 7).');
     expect(prompt).toContain(
       'Turn the section "Where people stall" of the whiteboard onboarding-workshop',
     );
     expect(prompt).toContain("rich-text block");
     expect(prompt).toContain(
-      'Its notes, top to bottom: "Setup asks for a Project before showing anything"; "Nobody finds the import button"; "An empty Canvas looks broken".',
+      'Its notes, top to bottom: "Setup asks for a Project before showing anything"; "Nobody finds the import button"; "An empty artifact looks broken".',
     );
     expect(prompt).toContain("keep the whiteboard and every other block as they are");
   });

@@ -227,7 +227,7 @@ export function createCanvasRefreshSourceResolver(
         if (content.kind === "oversized") {
           return {
             status: "oversized",
-            message: "File source exceeds the Canvas refresh size budget.",
+            message: "File source exceeds the artifact refresh size budget.",
           };
         }
         if (content.kind === "unreadable") {
@@ -328,7 +328,7 @@ export function createCanvasRefreshSourceResolver(
       default: {
         return {
           status: "failed",
-          message: "Canvas source refresh is not available for this source kind.",
+          message: "Artifact source refresh is not available for this source kind.",
         };
       }
     }
@@ -368,7 +368,7 @@ export function createCanvasRefreshSourceResolver(
                   String(entry.sourceId),
                   {
                     status: "offline",
-                    message: "The provider for this Canvas refresh is offline or unauthorized.",
+                    message: "The provider for this artifact refresh is offline or unauthorized.",
                   },
                 ] as const,
             ),

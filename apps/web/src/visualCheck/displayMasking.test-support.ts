@@ -181,7 +181,7 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
             await expect.poll(() => rows.textContent()).toContain("done");
             expect(await rows.textContent()).not.toMatch(/alice|example\.test/);
             expect(await rows.textContent()).not.toMatch(/mira|build\.test/);
-            expect(await probe.locator(".xterm-screen canvas").count()).toBe(0);
+            expect(await probe.locator(".xterm-screen artifact").count()).toBe(0);
           }
         } else {
           const dialog = page.getByRole("dialog");

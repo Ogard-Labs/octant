@@ -522,7 +522,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
 
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
-      return failureResponse("Canvas API requests must use loopback.", 400, null);
+      return failureResponse("Artifact API requests must use loopback.", 400, null);
     }
     // A frame loads a running design's page by address alone, so it carries
     // no window credential; the single-use ticket is the whole authority, and
@@ -550,16 +550,16 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       });
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
-        return failureResponse("Canvas request is unauthorized.", 401, origin);
+        return failureResponse("Artifact request is unauthorized.", 401, origin);
       }
-      return failureResponse("Canvas request is invalid.", 400, origin);
+      return failureResponse("Artifact request is invalid.", 400, origin);
     }
     const principal = requestPrincipal(request, authenticatedWindowId);
 
     try {
       if (route === "inventory" && request.method === "GET") {
         if (![...url.searchParams.keys()].every((key) => key === "projectId" || key === "query")) {
-          return failureResponse("Canvas inventory request is invalid.", 400, origin);
+          return failureResponse("Artifact inventory request is invalid.", 400, origin);
         }
         let projectId: ProjectId;
         try {
@@ -591,24 +591,24 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
 
       if (route === "get" && request.method === "GET") {
         if (!url.searchParams.has("canvasId")) {
-          return failureResponse("Canvas get request is invalid.", 400, origin);
+          return failureResponse("Artifact get request is invalid.", 400, origin);
         }
         const keys = [...url.searchParams.keys()];
         if (!keys.every((key) => key === "canvasId" || key === "versionId")) {
-          return failureResponse("Canvas get request is invalid.", 400, origin);
+          return failureResponse("Artifact get request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         let versionId: ReturnType<typeof decodeCanvasVersionId> | undefined;
         if (url.searchParams.has("versionId")) {
           try {
             versionId = decodeCanvasVersionId(url.searchParams.get("versionId") ?? "");
           } catch {
-            return failureResponse("Canvas version ID is invalid.", 400, origin);
+            return failureResponse("Artifact version ID is invalid.", 400, origin);
           }
         }
         const outcome = await resolveCanvasGet(
@@ -630,13 +630,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           query === "" ||
           query.length > CANVAS_PROJECT_FILE_QUERY_MAX
         ) {
-          return failureResponse("Canvas Project file search is invalid.", 400, origin);
+          return failureResponse("Artifact Project file search is invalid.", 400, origin);
         }
         let canvasId: CanvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const found = await searchProjectFilesForWindow(
           dependencies,
@@ -662,7 +662,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           !url.searchParams.has("versionId") ||
           !url.searchParams.has("blockId")
         ) {
-          return failureResponse("Canvas design assets request is invalid.", 400, origin);
+          return failureResponse("Artifact design assets request is invalid.", 400, origin);
         }
         let parsed: {
           readonly canvasId: CanvasId;
@@ -679,7 +679,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             ...(marksParam === null ? {} : { marks: decodeCanvasDesignAssetMarks(marksParam) }),
           };
         } catch {
-          return failureResponse("Canvas design assets request is invalid.", 400, origin);
+          return failureResponse("Artifact design assets request is invalid.", 400, origin);
         }
         const outcome = await resolveDesignAssetsForReader(
           dependencies,
@@ -696,7 +696,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           !keys.every((key) => key === "canvasId" || key === "versionId") ||
           keys.length !== 2
         ) {
-          return failureResponse("Canvas look fonts request is invalid.", 400, origin);
+          return failureResponse("Artifact look fonts request is invalid.", 400, origin);
         }
         let canvasId: CanvasId;
         let versionId: ReturnType<typeof decodeCanvasVersionId>;
@@ -704,7 +704,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
           versionId = decodeCanvasVersionId(url.searchParams.get("versionId") ?? "");
         } catch {
-          return failureResponse("Canvas look fonts request is invalid.", 400, origin);
+          return failureResponse("Artifact look fonts request is invalid.", 400, origin);
         }
         const outcome = await resolveLookFontsForReader(
           dependencies,
@@ -809,7 +809,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           if (body.kind !== "ok") throw new Error("invalid");
           parsed = decodeCanvasDesignFontDownloadRequest(body.value);
         } catch {
-          return failureResponse("Canvas font download request is invalid.", 400, origin);
+          return failureResponse("Artifact font download request is invalid.", 400, origin);
         }
         const outcome = await dependencies.canvasFontCatalog.downloadGoogleFont(parsed);
         return jsonResponse(decodeCanvasDesignFontDownloadOutcome(outcome), 200, origin);
@@ -832,13 +832,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           !url.searchParams.has("x") ||
           !url.searchParams.has("y")
         ) {
-          return failureResponse("Canvas map tile request is invalid.", 400, origin);
+          return failureResponse("Artifact map tile request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const coords = parseCanvasMapTileCoords({
           z: url.searchParams.get("z"),
@@ -855,16 +855,16 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
         if (canvasOutcome.kind === "unauthorized") {
           return failureResponse(
-            "Canvas map tiles are not authorized in this workspace.",
+            "Artifact map tiles are not authorized in this workspace.",
             403,
             origin,
           );
         }
         if (canvasOutcome.kind !== "ready") {
-          return failureResponse("Canvas could not be found.", 404, origin);
+          return failureResponse("Artifact could not be found.", 404, origin);
         }
         if (!canvasOutcome.version.definition.blocks.some((block) => block.kind === "map")) {
-          return failureResponse("This Canvas does not contain a map block.", 400, origin);
+          return failureResponse("This artifact does not contain a map block.", 400, origin);
         }
         const tile = await dependencies.canvasMapTileService.fetchTile({
           z: coords.z,
@@ -899,7 +899,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           if (body.kind !== "ok") throw new Error("invalid");
           parsed = decodeCanvasDesignRunRequest(body.value);
         } catch {
-          return failureResponse("Canvas design run request is invalid.", 400, origin);
+          return failureResponse("Artifact design run request is invalid.", 400, origin);
         }
         const outcome = await issueDesignRun(
           dependencies,
@@ -924,7 +924,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           if (body.kind !== "ok") throw new Error("invalid");
           parsed = decodeCanvasVideoTicketRequest(body.value);
         } catch {
-          return failureResponse("Canvas video ticket request is invalid.", 400, origin);
+          return failureResponse("Artifact video ticket request is invalid.", 400, origin);
         }
         const bound = readPrincipalRouteContext(request);
         const outcome = await issueCanvasVideoTicket(
@@ -981,13 +981,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       // the caller names.
       if (route === "design-systems" && request.method === "GET") {
         if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
-          return failureResponse("Canvas design systems request is invalid.", 400, origin);
+          return failureResponse("Artifact design systems request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const context = await resolvePersonCanvasContext(
           dependencies,
@@ -1005,13 +1005,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
 
       if (route === "history" && request.method === "GET") {
         if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
-          return failureResponse("Canvas history request is invalid.", 400, origin);
+          return failureResponse("Artifact history request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const context = await resolveReadContext(
           dependencies,
@@ -1053,10 +1053,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       if (route === "revise" && request.method === "POST") {
         const body = await readJson(request);
         if (body.kind === "too-large") {
-          return failureResponse("Canvas revise request is too large.", 413, origin);
+          return failureResponse("Artifact revise request is too large.", 413, origin);
         }
         if (body.kind === "invalid") {
-          return failureResponse("Canvas revise request is invalid.", 400, origin);
+          return failureResponse("Artifact revise request is invalid.", 400, origin);
         }
         let canvasId;
         try {
@@ -1071,7 +1071,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasReviseResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas revise request is malformed.",
+              message: "Artifact revise request is malformed.",
             }),
             200,
             origin,
@@ -1088,7 +1088,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasReviseResult({
               kind: "denied",
               denialCode: "unauthorized",
-              message: "Canvas revise is not authorized in this workspace.",
+              message: "Artifact revise is not authorized in this workspace.",
             }),
             200,
             origin,
@@ -1127,10 +1127,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       if (route === "version-restore" && request.method === "POST") {
         const body = await readJson(request);
         if (body.kind === "too-large") {
-          return failureResponse("Canvas version restore request is too large.", 413, origin);
+          return failureResponse("Artifact version restore request is too large.", 413, origin);
         }
         if (body.kind === "invalid") {
-          return failureResponse("Canvas version restore request is invalid.", 400, origin);
+          return failureResponse("Artifact version restore request is invalid.", 400, origin);
         }
         let canvasId;
         try {
@@ -1145,7 +1145,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasVersionRestoreResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas version restore command is malformed.",
+              message: "Artifact version restore command is malformed.",
             }),
             200,
             origin,
@@ -1225,7 +1225,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasDiagramLayoutReviseResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: `Canvas ${what} is malformed.`,
+              message: `Artifact ${what} is malformed.`,
             }),
             200,
             origin,
@@ -1242,7 +1242,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasDiagramLayoutReviseResult({
               kind: "denied",
               denialCode: "unauthorized",
-              message: `Canvas ${what} is not authorized in this workspace.`,
+              message: `Artifact ${what} is not authorized in this workspace.`,
             }),
             200,
             origin,
@@ -1471,13 +1471,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       // paired, and refuses every other device before anything is read.
       if (route === "suggestions" && request.method === "GET") {
         if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
-          return failureResponse("Canvas suggestions request is invalid.", 400, origin);
+          return failureResponse("Artifact suggestions request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const unauthorized = () =>
           jsonResponse(
@@ -1543,7 +1543,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           return denied("malformed-request", "The decision on a suggestion is malformed.");
         }
         if (!principalActsAsHostPerson(principal)) {
-          return denied("unauthorized", "Only the Canvas's person decides its suggestions.");
+          return denied("unauthorized", "Only the artifact's person decides its suggestions.");
         }
         const context = await resolvePersonCanvasContext(
           dependencies,
@@ -1582,13 +1582,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
 
       if (route === "comments" && request.method === "GET") {
         if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
-          return failureResponse("Canvas comments request is invalid.", 400, origin);
+          return failureResponse("Artifact comments request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const comments = dependencies.canvasCommentService;
         if (comments === undefined) {
@@ -1596,7 +1596,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasCommentsOutcome({
               kind: "unavailable",
               canvasId,
-              reason: "Canvas comments are unavailable on this host.",
+              reason: "Artifact comments are unavailable on this host.",
             }),
             200,
             origin,
@@ -1641,13 +1641,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
 
       if (route === "choice-answers" && request.method === "GET") {
         if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
-          return failureResponse("Canvas answers request is invalid.", 400, origin);
+          return failureResponse("Artifact answers request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const answers = dependencies.canvasChoiceAnswerService;
         const outcome = (value: unknown) =>
@@ -1656,7 +1656,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           return outcome({
             kind: "unavailable",
             canvasId,
-            reason: "Canvas answers are unavailable on this host.",
+            reason: "Artifact answers are unavailable on this host.",
           });
         }
         const context = await resolvePersonCanvasContext(
@@ -1697,17 +1697,17 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
         const body = await readJson(request);
         if (body.kind === "too-large" || body.kind === "invalid") {
-          return denied("malformed-request", "Canvas answers change is malformed.");
+          return denied("malformed-request", "Artifact answers change is malformed.");
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId((body.value as { canvasId?: unknown }).canvasId ?? "");
         } catch {
-          return denied("malformed-request", "Canvas answers change is malformed.");
+          return denied("malformed-request", "Artifact answers change is malformed.");
         }
         const answers = dependencies.canvasChoiceAnswerService;
         if (answers === undefined) {
-          return denied("unavailable", "Canvas answers are unavailable on this host.");
+          return denied("unavailable", "Artifact answers are unavailable on this host.");
         }
         if (!principalActsAsHostPerson(principal)) {
           return denied("unauthorized", "Answers are saved from a window on the host.");
@@ -1719,7 +1719,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           canvasId,
         );
         if (context.kind === "unauthorized") {
-          return denied("unauthorized", "Canvas answers are not authorized in this workspace.");
+          return denied("unauthorized", "Artifact answers are not authorized in this workspace.");
         }
         if (context.kind === "unavailable") return denied("unavailable", context.reason);
         return jsonResponse(
@@ -1753,17 +1753,17 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             origin,
           );
         if (body.kind === "too-large" || body.kind === "invalid") {
-          return denied("malformed-request", "Canvas comment command is malformed.");
+          return denied("malformed-request", "Artifact comment command is malformed.");
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId((body.value as { canvasId?: unknown }).canvasId ?? "");
         } catch {
-          return denied("malformed-request", "Canvas comment command is malformed.");
+          return denied("malformed-request", "Artifact comment command is malformed.");
         }
         const comments = dependencies.canvasCommentService;
         if (comments === undefined) {
-          return denied("unavailable", "Canvas comments are unavailable on this host.");
+          return denied("unavailable", "Artifact comments are unavailable on this host.");
         }
         const context = await resolvePersonCanvasContext(
           dependencies,
@@ -1772,7 +1772,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           canvasId,
         );
         if (context.kind === "unauthorized") {
-          return denied("unauthorized", "Canvas comments are not authorized in this workspace.");
+          return denied("unauthorized", "Artifact comments are not authorized in this workspace.");
         }
         if (context.kind === "unavailable") return denied("unavailable", context.reason);
         // The device is what this host authenticated the request from, never a
@@ -1803,7 +1803,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasRefreshResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas refresh request is malformed.",
+              message: "Artifact refresh request is malformed.",
             }),
             200,
             origin,
@@ -1817,7 +1817,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasRefreshResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas refresh request is malformed.",
+              message: "Artifact refresh request is malformed.",
             }),
             200,
             origin,
@@ -1834,7 +1834,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasRefreshResult({
               kind: "denied",
               denialCode: "unauthorized",
-              message: "Canvas refresh is not authorized in this workspace.",
+              message: "Artifact refresh is not authorized in this workspace.",
             }),
             200,
             origin,
@@ -1875,7 +1875,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasActionResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas action request is malformed.",
+              message: "Artifact action request is malformed.",
             }),
             200,
             origin,
@@ -1889,7 +1889,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasActionResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas action request is malformed.",
+              message: "Artifact action request is malformed.",
             }),
             200,
             origin,
@@ -1906,7 +1906,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasActionResult({
               kind: "denied",
               denialCode: "unauthorized",
-              message: "Canvas action is not authorized in this workspace.",
+              message: "Artifact action is not authorized in this workspace.",
             }),
             200,
             origin,
@@ -1945,7 +1945,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       // read the list; create re-resolves the chosen id against it.
       if (route === "recipes" && request.method === "GET") {
         if (url.searchParams.size !== 0) {
-          return failureResponse("Canvas recipes request is invalid.", 400, origin);
+          return failureResponse("Artifact recipes request is invalid.", 400, origin);
         }
         return jsonResponse(
           decodeCanvasDocumentRecipeCatalog({
@@ -1963,7 +1963,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasCreateResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas create request is too large.",
+              message: "Artifact create request is too large.",
             }),
             200,
             origin,
@@ -1974,7 +1974,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasCreateResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas create request is malformed.",
+              message: "Artifact create request is malformed.",
             }),
             200,
             origin,
@@ -1999,7 +1999,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasCreateResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas create request is malformed.",
+              message: "Artifact create request is malformed.",
             }),
             200,
             origin,
@@ -2010,7 +2010,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasCreateResult({
               kind: "denied",
               denialCode: "unauthorized",
-              message: "Canvas create is not authorized in this workspace.",
+              message: "Artifact create is not authorized in this workspace.",
             }),
             200,
             origin,
@@ -2068,7 +2068,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasHtmlImportResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas import request is malformed.",
+              message: "Artifact import request is malformed.",
             }),
             200,
             origin,
@@ -2095,7 +2095,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
               message:
                 context.kind === "unavailable"
                   ? context.reason
-                  : "Canvas create is not authorized in this workspace.",
+                  : "Artifact create is not authorized in this workspace.",
             }),
             200,
             origin,
@@ -2137,7 +2137,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasDocumentImportResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas import request is malformed.",
+              message: "Artifact import request is malformed.",
             }),
             200,
             origin,
@@ -2160,7 +2160,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
               message:
                 context.kind === "unavailable"
                   ? context.reason
-                  : "Canvas create is not authorized in this workspace.",
+                  : "Artifact create is not authorized in this workspace.",
             }),
             200,
             origin,
@@ -2184,16 +2184,16 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       if (route === "share" && request.method === "GET") {
         const shareService = dependencies.canvasShareService;
         if (shareService === undefined) {
-          return failureResponse("Canvas sharing is unavailable on this host.", 404, origin);
+          return failureResponse("Artifact sharing is unavailable on this host.", 404, origin);
         }
         if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
-          return failureResponse("Canvas share request is invalid.", 400, origin);
+          return failureResponse("Artifact share request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const context = await resolvePersonCanvasContext(
           dependencies,
@@ -2203,7 +2203,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
         if (context.kind !== "ok") {
           return failureResponse(
-            "Canvas sharing is not available for this canvas.",
+            "Artifact sharing is not available for this canvas.",
             context.kind === "unauthorized" ? 403 : 404,
             origin,
           );
@@ -2220,7 +2220,11 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           context.project,
         );
         if (overview === undefined) {
-          return failureResponse("Canvas sharing is not authorized for this canvas.", 403, origin);
+          return failureResponse(
+            "Artifact sharing is not authorized for this canvas.",
+            403,
+            origin,
+          );
         }
         // The panel shows the images a snapshot of this version would copy,
         // exactly as they would leave, before the person agrees to share.
@@ -2249,7 +2253,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasShareResult({
               kind: "denied",
               denialCode: "unavailable",
-              message: "Canvas sharing is unavailable on this host.",
+              message: "Artifact sharing is unavailable on this host.",
             }),
             200,
             origin,
@@ -2261,7 +2265,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasShareResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas share request is malformed.",
+              message: "Artifact share request is malformed.",
             }),
             200,
             origin,
@@ -2275,7 +2279,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasShareResult({
               kind: "denied",
               denialCode: "malformed-request",
-              message: "Canvas share request is malformed.",
+              message: "Artifact share request is malformed.",
             }),
             200,
             origin,
@@ -2294,7 +2298,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
               denialCode: context.kind === "unauthorized" ? "unauthorized" : "unavailable",
               message:
                 context.kind === "unauthorized"
-                  ? "Canvas sharing is not authorized in this workspace."
+                  ? "Artifact sharing is not authorized in this workspace."
                   : context.reason,
             }),
             200,
@@ -2372,7 +2376,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasShareAccessResult({
               kind: "unavailable",
               denialCode: "unavailable",
-              message: "Canvas sharing is unavailable on this host.",
+              message: "Artifact sharing is unavailable on this host.",
             }),
             200,
             origin,
@@ -2384,7 +2388,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasShareAccessResult({
               kind: "unavailable",
               denialCode: "malformed-request",
-              message: "Canvas share access request is malformed.",
+              message: "Artifact share access request is malformed.",
             }),
             200,
             origin,
@@ -2445,7 +2449,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasHtmlFileResult({
               kind: "refused",
               code: "malformed",
-              message: "Canvas HTML file request is malformed.",
+              message: "Artifact HTML file request is malformed.",
             }),
             200,
             origin,
@@ -2467,16 +2471,16 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       if (route === "export-history" && request.method === "GET") {
         const scope = url.searchParams.get("scope");
         if (url.searchParams.size !== 2 || (scope !== "all" && scope !== "folder")) {
-          return failureResponse("Canvas export history request is invalid.", 400, origin);
+          return failureResponse("Artifact export history request is invalid.", 400, origin);
         }
         let canvasId;
         try {
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         if (!principalActsAsHostPerson(principal)) {
-          return failureResponse("Canvas export history is unavailable.", 403, origin);
+          return failureResponse("Artifact export history is unavailable.", 403, origin);
         }
         const context = await resolvePersonCanvasContext(
           dependencies,
@@ -2486,28 +2490,28 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
         if (context.kind !== "ok") {
           return failureResponse(
-            "Canvas export history is unavailable.",
+            "Artifact export history is unavailable.",
             context.kind === "unauthorized" ? 403 : 404,
             origin,
           );
         }
         const history = dependencies.canvasExportService?.history(canvasId, scope);
         return history === undefined
-          ? failureResponse("Canvas export history is unavailable.", 404, origin)
+          ? failureResponse("Artifact export history is unavailable.", 404, origin)
           : jsonResponse(history, 200, origin);
       }
 
       if (route === "export-targets" && request.method === "GET") {
         const exportService = dependencies.canvasExportService;
         if (exportService === undefined) {
-          return failureResponse("Canvas export is unavailable on this host.", 404, origin);
+          return failureResponse("Artifact export is unavailable on this host.", 404, origin);
         }
         const folderVersion = url.searchParams.get("folderVersionId");
         if (
           url.searchParams.size !== (folderVersion === null ? 1 : 2) ||
           !url.searchParams.has("canvasId")
         ) {
-          return failureResponse("Canvas export request is invalid.", 400, origin);
+          return failureResponse("Artifact export request is invalid.", 400, origin);
         }
         let canvasId;
         let folderVersionId;
@@ -2515,7 +2519,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
           if (folderVersion !== null) folderVersionId = decodeCanvasVersionId(folderVersion);
         } catch {
-          return failureResponse("Canvas ID is invalid.", 400, origin);
+          return failureResponse("Artifact ID is invalid.", 400, origin);
         }
         const context = await resolvePersonCanvasContext(
           dependencies,
@@ -2525,7 +2529,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
         if (context.kind !== "ok") {
           return failureResponse(
-            "Canvas export is not available for this canvas.",
+            "Artifact export is not available for this canvas.",
             context.kind === "unauthorized" ? 403 : 404,
             origin,
           );
@@ -2533,7 +2537,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         if (folderVersionId === undefined) await dependencies.refreshCanvasExportTargets?.();
         const offers = await exportService.offers(canvasId, folderVersionId);
         if (offers === undefined) {
-          return failureResponse("Canvas export is not available for this canvas.", 404, origin);
+          return failureResponse("Artifact export is not available for this canvas.", 404, origin);
         }
         return jsonResponse(decodeCanvasExportOfferList(offers), 200, origin);
       }
@@ -2545,12 +2549,12 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             ? decodeCanvasExportPrepareResult({
                 kind: "refused",
                 code: "malformed",
-                message: "Canvas export request is malformed.",
+                message: "Artifact export request is malformed.",
               })
             : decodeCanvasExportDecideResult({
                 kind: "refused",
                 code: "malformed",
-                message: "Canvas export request is malformed.",
+                message: "Artifact export request is malformed.",
               });
         if (exportService === undefined) {
           return jsonResponse(
@@ -2558,12 +2562,12 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
               ? decodeCanvasExportPrepareResult({
                   kind: "refused",
                   code: "unavailable",
-                  message: "Canvas export is unavailable on this host.",
+                  message: "Artifact export is unavailable on this host.",
                 })
               : decodeCanvasExportDecideResult({
                   kind: "refused",
                   code: "unavailable",
-                  message: "Canvas export is unavailable on this host.",
+                  message: "Artifact export is unavailable on this host.",
                 }),
             200,
             origin,
@@ -2644,7 +2648,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             decodeCanvasExportNoticeDismissResult({
               kind: "refused",
               code: "unavailable",
-              message: "Canvas export is unavailable on this host.",
+              message: "Artifact export is unavailable on this host.",
             }),
             200,
             origin,
@@ -2653,7 +2657,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const malformed = decodeCanvasExportNoticeDismissResult({
           kind: "refused",
           code: "malformed",
-          message: "Canvas export request is malformed.",
+          message: "Artifact export request is malformed.",
         });
         const body = await readJson(request);
         if (body.kind === "too-large" || body.kind === "invalid") {
@@ -2747,7 +2751,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           try {
             canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
           } catch {
-            return failureResponse("Canvas ID is invalid.", 400, origin);
+            return failureResponse("Artifact ID is invalid.", 400, origin);
           }
           const context = await resolveReadContext(
             dependencies,
@@ -2811,16 +2815,20 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const access = dependencies.canvasNetwork?.access;
         if (request.method === "GET") {
           if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
-            return failureResponse("Canvas network request is invalid.", 400, origin);
+            return failureResponse("Artifact network request is invalid.", 400, origin);
           }
           let canvasId;
           try {
             canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
           } catch {
-            return failureResponse("Canvas ID is invalid.", 400, origin);
+            return failureResponse("Artifact ID is invalid.", 400, origin);
           }
           if (!principalActsAsHostPerson(principal)) {
-            return failureResponse("Canvas network is not available for this canvas.", 403, origin);
+            return failureResponse(
+              "Artifact network is not available for this canvas.",
+              403,
+              origin,
+            );
           }
           const context = await resolvePersonCanvasContext(
             dependencies,
@@ -2830,7 +2838,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
           if (context.kind !== "ok" || access === undefined) {
             return failureResponse(
-              "Canvas network is not available for this canvas.",
+              "Artifact network is not available for this canvas.",
               context.kind === "unauthorized" ? 403 : 404,
               origin,
             );
@@ -2862,21 +2870,21 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         if (!principalActsAsHostPerson(principal)) {
           return refusedNetwork(
             "local-window-required",
-            "Only a person at this machine can change a Canvas's network.",
+            "Only a person at this machine can change an artifact's network.",
           );
         }
         const body = await readJson(request);
         if (body.kind !== "ok") {
-          return refusedNetwork("malformed", "Canvas network request is malformed.");
+          return refusedNetwork("malformed", "Artifact network request is malformed.");
         }
         let command;
         try {
           command = decodeCanvasNetworkAccessCommand(body.value);
         } catch {
-          return refusedNetwork("malformed", "Canvas network request is malformed.");
+          return refusedNetwork("malformed", "Artifact network request is malformed.");
         }
         if (access === undefined) {
-          return refusedNetwork("unavailable", "This host does not offer a Canvas network.");
+          return refusedNetwork("unavailable", "This host does not offer an artifact network.");
         }
         const context = await resolvePersonCanvasContext(
           dependencies,
@@ -2890,7 +2898,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         ) {
           return refusedNetwork(
             "canvas-unavailable",
-            "That Canvas is not available in this workspace.",
+            "That artifact is not available in this workspace.",
           );
         }
         access.set(command.canvasId, command.allowed, eventActorForPrincipal(principal));
@@ -2953,12 +2961,12 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         // says so rather than offering a chooser that cannot store anything.
         if (folders === undefined) {
           return request.method === "GET"
-            ? failureResponse("Canvas export folders are unavailable on this host.", 404, origin)
+            ? failureResponse("Artifact export folders are unavailable on this host.", 404, origin)
             : jsonResponse(
                 decodeCanvasExportFolderResult({
                   kind: "canvas-export-folder-refused",
                   reason: "canvas-unavailable",
-                  message: "Canvas export folders are unavailable on this host.",
+                  message: "Artifact export folders are unavailable on this host.",
                 }),
                 200,
                 origin,
@@ -2967,13 +2975,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
 
         if (request.method === "GET") {
           if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
-            return failureResponse("Canvas export folder request is invalid.", 400, origin);
+            return failureResponse("Artifact export folder request is invalid.", 400, origin);
           }
           let canvasId;
           try {
             canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
           } catch {
-            return failureResponse("Canvas ID is invalid.", 400, origin);
+            return failureResponse("Artifact ID is invalid.", 400, origin);
           }
           const context = await resolvePersonCanvasContext(
             dependencies,
@@ -2983,14 +2991,18 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
           if (context.kind !== "ok") {
             return failureResponse(
-              "Canvas export is not available for this canvas.",
+              "Artifact export is not available for this canvas.",
               context.kind === "unauthorized" ? 403 : 404,
               origin,
             );
           }
           const entry = dependencies.canvasProjection.getById(canvasId);
           if (entry === undefined) {
-            return failureResponse("Canvas export is not available for this canvas.", 404, origin);
+            return failureResponse(
+              "Artifact export is not available for this canvas.",
+              404,
+              origin,
+            );
           }
           // A Canvas carries its Project, so a choice made here is remembered
           // for that Project. The host folder is the same choice made for a
@@ -3027,13 +3039,13 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
         const body = await readJson(request);
         if (body.kind !== "ok") {
-          return refusedFolder("malformed", "Canvas export folder request is malformed.");
+          return refusedFolder("malformed", "Artifact export folder request is malformed.");
         }
         let command;
         try {
           command = decodeCanvasExportFolderCommand(body.value);
         } catch {
-          return refusedFolder("malformed", "Canvas export folder request is malformed.");
+          return refusedFolder("malformed", "Artifact export folder request is malformed.");
         }
         const context = await resolvePersonCanvasContext(
           dependencies,
@@ -3044,14 +3056,14 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         if (context.kind !== "ok") {
           return refusedFolder(
             "canvas-unavailable",
-            "That Canvas is not available in this workspace.",
+            "That artifact is not available in this workspace.",
           );
         }
         const entry = dependencies.canvasProjection.getById(command.canvasId);
         if (entry === undefined) {
           return refusedFolder(
             "canvas-unavailable",
-            "That Canvas is not available in this workspace.",
+            "That artifact is not available in this workspace.",
           );
         }
         if (dependencies.resolveFolderCandidate === undefined) {
@@ -3079,7 +3091,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         if (command.scope === "project" && exportProjectId === null) {
           return refusedFolder(
             "malformed",
-            "This Canvas belongs to no Project; choose the folder for the host instead.",
+            "This artifact belongs to no Project; choose the folder for the host instead.",
           );
         }
         return jsonResponse(
@@ -3104,18 +3116,18 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           !keys.includes("threadId") ||
           !keys.includes("projectId")
         ) {
-          return failureResponse("Canvas thread card request is invalid.", 400, origin);
+          return failureResponse("Artifact thread card request is invalid.", 400, origin);
         }
         const mode = url.searchParams.get("mode");
         const threadId = url.searchParams.get("threadId") ?? "";
         const projectParam = url.searchParams.get("projectId");
         if (mode !== "chat" && mode !== "work" && mode !== "code") {
-          return failureResponse("Canvas thread card mode is invalid.", 400, origin);
+          return failureResponse("Artifact thread card mode is invalid.", 400, origin);
         }
         try {
           decodeCanvasOriginThreadId(threadId);
         } catch {
-          return failureResponse("Canvas thread ID is invalid.", 400, origin);
+          return failureResponse("Artifact thread ID is invalid.", 400, origin);
         }
         let projectId: ProjectId | null;
         if (projectParam === "null") {
@@ -3124,7 +3136,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           try {
             projectId = decodeProjectId(projectParam ?? "");
           } catch {
-            return failureResponse("Canvas Project ID is invalid.", 400, origin);
+            return failureResponse("Artifact Project ID is invalid.", 400, origin);
           }
         }
         const cards = await resolveThreadReferenceCards(
@@ -3150,7 +3162,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const keys = [...url.searchParams.keys()];
         const expected = ["command", "mode", "projectId", "threadId"];
         if (keys.length !== expected.length || !expected.every((key) => keys.includes(key))) {
-          return failureResponse("Canvas thread artifact request is invalid.", 400, origin);
+          return failureResponse("Thread artifact request is invalid.", 400, origin);
         }
         const mode = url.searchParams.get("mode");
         const threadId = url.searchParams.get("threadId") ?? "";
@@ -3159,12 +3171,12 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           (candidate) => candidate === url.searchParams.get("command"),
         );
         if ((mode !== "chat" && mode !== "work" && mode !== "code") || command === undefined) {
-          return failureResponse("Canvas thread artifact request is invalid.", 400, origin);
+          return failureResponse("Thread artifact request is invalid.", 400, origin);
         }
         try {
           decodeCanvasOriginThreadId(threadId);
         } catch {
-          return failureResponse("Canvas thread ID is invalid.", 400, origin);
+          return failureResponse("Artifact thread ID is invalid.", 400, origin);
         }
         let projectId: ProjectId | null;
         if (projectParam === "null") {
@@ -3173,7 +3185,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           try {
             projectId = decodeProjectId(projectParam ?? "");
           } catch {
-            return failureResponse("Canvas Project ID is invalid.", 400, origin);
+            return failureResponse("Artifact Project ID is invalid.", 400, origin);
           }
         }
         // The same read, under the same authority, as the Canvases the
@@ -3194,9 +3206,9 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
       }
 
-      return failureResponse("Canvas request is invalid.", 400, origin);
+      return failureResponse("Artifact request is invalid.", 400, origin);
     } catch {
-      return failureResponse("Canvas request is invalid.", 400, origin);
+      return failureResponse("Artifact request is invalid.", 400, origin);
     }
   };
 }
@@ -3297,7 +3309,7 @@ async function resolveCreateContext(
   const bootstrap = await dependencies.projects.bootstrap(windowId);
   const project = bootstrap.active.find((candidate) => candidate.id === resolvedContext.projectId);
   if (project === undefined || project.lifecycle !== "active") {
-    return { kind: "unavailable", reason: "The active Canvas Project is unavailable." };
+    return { kind: "unavailable", reason: "The active artifact's Project is unavailable." };
   }
   if (project.type !== resolvedContext.mode) return { kind: "unauthorized" };
   return {
@@ -3332,7 +3344,7 @@ async function resolveNamedScopeContext(
   const bootstrap = await dependencies.projects.bootstrap(scopeId);
   const project = bootstrap.active.find((candidate) => String(candidate.id) === String(projectId));
   if (project === undefined || project.lifecycle !== "active") {
-    return { kind: "unavailable", reason: "The Canvas Project is unavailable." };
+    return { kind: "unavailable", reason: "The artifact's Project is unavailable." };
   }
   if (project.type !== mode) return { kind: "unauthorized" };
   return {
@@ -3455,7 +3467,7 @@ async function resolveAuthorizedContext(
   if (entry === undefined) {
     return {
       kind: "unavailable",
-      reason: "Canvas is unavailable. Reopen it from the Project.",
+      reason: "Artifact is unavailable. Reopen it from the Project.",
     };
   }
   let activeContext: CanvasActiveContext | undefined;
@@ -3484,7 +3496,7 @@ async function resolveAuthorizedContext(
   if (project === undefined || project.lifecycle !== "active") {
     return {
       kind: "unavailable",
-      reason: "Canvas is unavailable. Reopen it from the Project.",
+      reason: "Artifact is unavailable. Reopen it from the Project.",
     };
   }
   if (
@@ -3539,9 +3551,9 @@ export async function searchProjectFilesForWindow(
   }
   const context = await resolveAuthorizedContext(dependencies, windowId, canvasId);
   if (context.kind === "unauthorized") {
-    return refused("unauthorized", "This window cannot open this Canvas.");
+    return refused("unauthorized", "This window cannot open this artifact.");
   }
-  if (context.kind !== "ok") return refused("unavailable", "This Canvas is unavailable.");
+  if (context.kind !== "ok") return refused("unavailable", "This artifact is unavailable.");
   const provenance =
     dependencies.canvasProjection.getById(canvasId)?.currentVersion.definition.provenance;
   if (
@@ -3550,7 +3562,7 @@ export async function searchProjectFilesForWindow(
     provenance === undefined ||
     provenance.mode === "chat"
   ) {
-    return refused("no-project", "This Canvas is in no Project with a folder.");
+    return refused("no-project", "This artifact is in no Project with a folder.");
   }
   // The folder the Canvas's thread opens a cited file from, so a listed path
   // opens that same file.
@@ -3603,7 +3615,7 @@ async function changeCanvasLibrary(
     case "save-template": {
       const read = await resolveCanvasGet(dependencies, reader, command.canvasId);
       if (read.kind !== "ready") {
-        return libraryRefused("unavailable", "This Canvas is not available to this window.");
+        return libraryRefused("unavailable", "This artifact is not available to this window.");
       }
       const definition = read.version.definition;
       if (command.kind === "save-look") {
@@ -3625,7 +3637,7 @@ async function changeCanvasLibrary(
       // answer, at that version: never what the option names now.
       const form = await resolveCanvasGet(dependencies, reader, command.canvasId);
       if (form.kind !== "ready") {
-        return libraryRefused("unavailable", "This Canvas is not available to this window.");
+        return libraryRefused("unavailable", "This artifact is not available to this window.");
       }
       const pinned = dependencies.canvasChoiceAnswerService?.pinnedKeep(command.canvasId, {
         blockId: String(command.blockId),
@@ -3908,7 +3920,7 @@ async function resolveDesignAssetsForReader(
     return {
       kind: "unavailable",
       canvasId: input.canvasId,
-      reason: "Canvas is unavailable. Reopen it from the Project.",
+      reason: "Artifact is unavailable. Reopen it from the Project.",
     };
   }
   const definition = read.version.definition;
@@ -3928,7 +3940,7 @@ async function resolveDesignAssetsForReader(
     return {
       kind: "unavailable",
       canvasId: input.canvasId,
-      reason: "That design is not in this Canvas version.",
+      reason: "That design is not in this artifact version.",
     };
   }
   const resolve = dependencies.resolveDesignAssets;
@@ -3982,7 +3994,7 @@ async function resolveLookFontsForReader(
     return {
       kind: "unavailable",
       canvasId,
-      reason: "Canvas is unavailable. Reopen it from the Project.",
+      reason: "Artifact is unavailable. Reopen it from the Project.",
     };
   }
   const definition = read.version.definition;
@@ -4021,14 +4033,14 @@ async function renderCanvasHtmlFileForReader(
     return {
       kind: "refused",
       code: "unauthorized",
-      message: "This Canvas is not available to this window.",
+      message: "This artifact is not available to this window.",
     };
   }
   if (read.kind !== "ready") {
     return {
       kind: "refused",
       code: "unavailable",
-      message: "Canvas is unavailable. Reopen it from the Project.",
+      message: "Artifact is unavailable. Reopen it from the Project.",
     };
   }
   const definition = read.version.definition;
@@ -4077,7 +4089,7 @@ async function renderCanvasHtmlFileForReader(
       return {
         kind: "refused",
         code: "unavailable",
-        message: "This Canvas holds no mockup to hand off.",
+        message: "This artifact holds no mockup to hand off.",
       };
     }
     if (canvasExportBodyByteLength(tsx) > CANVAS_HTML_FILE_MAX_BYTES) {
@@ -4143,7 +4155,7 @@ async function renderCanvasHtmlFileForReader(
       return {
         kind: "refused",
         code: "unavailable",
-        message: "This Canvas version is unavailable.",
+        message: "This artifact version is unavailable.",
       };
     }
     const file = renderCanvasEditableExport(read.version, input.form, input);
@@ -4208,7 +4220,7 @@ async function renderCanvasHtmlFileForReader(
     return {
       kind: "refused",
       code: "too-large",
-      message: `This Canvas is too large for one HTML file (over ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB).`,
+      message: `This artifact is too large for one HTML file (over ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB).`,
     };
   }
   return {
@@ -4244,14 +4256,14 @@ async function issueDesignRun(
   const read = await resolveCanvasGet(dependencies, reader, input.canvasId, input.versionId);
   if (read.kind === "unauthorized") return { kind: "unauthorized", canvasId: input.canvasId };
   if (read.kind !== "ready")
-    return unavailable("Canvas is unavailable. Reopen it from the Project.");
+    return unavailable("Artifact is unavailable. Reopen it from the Project.");
   const definition = read.version.definition;
   const block = definition.blocks.find(
     (candidate): candidate is CanvasDesignBlock =>
       candidate.kind === "design" && String(candidate.blockId) === String(input.blockId),
   );
   if (block === undefined || block.runsScript !== true) {
-    return unavailable("That prototype is not in this Canvas version.");
+    return unavailable("That prototype is not in this artifact version.");
   }
   const startFrameId = input.frameId ?? block.frames[0]?.frameId;
   if (

@@ -4,7 +4,7 @@ A small service you run on your own server. Each of your computers and phones
 signs in to it once and is accepted once, on a computer you already use. Then it
 has all your computers, at home and away. Computers can share a profile and
 [thread settings](../../docs/design/octant-connect.md#thread-settings) independently.
-It runs beside the [Canvas share service](../share/README.md), so one
+It runs beside the [artifact share service](../share/README.md), so one
 setup gives you both, and it can send [phone
 notifications](#phone-notifications) if you publish your own build of the phone
 app. Octant works without one. The rules are in [Octant

@@ -47,12 +47,12 @@ body { margin: 0; background: #111; }
 </head>
 <body>
 <div class="frame" id="frame">
-  <canvas class="app-backdrop__photo" id="photo"></canvas>
+  <artifact class="app-backdrop__photo" id="photo"></canvas>
 </div>
 <script>
 function paint(dithered, cssWidth, cssHeight, ratio) {
   const frame = document.getElementById("frame");
-  const canvas = document.getElementById("photo");
+  const artifact = document.getElementById("photo");
   frame.style.width = cssWidth + "px";
   frame.style.height = cssHeight + "px";
   canvas.dataset.dithered = dithered ? "true" : "false";
@@ -109,7 +109,7 @@ window.paint = paint;
           await page.screenshot({ path: cleanPath });
           const pixelated = await page.evaluate(() => {
             const photo = document.getElementById("photo");
-            if (photo === null) throw new Error("missing photo canvas");
+            if (photo === null) throw new Error("missing photo artifact");
             return getComputedStyle(photo).imageRendering;
           });
           expect(pixelated === "auto" || pixelated === "crisp-edges" || pixelated === "").toBe(
@@ -141,7 +141,7 @@ window.paint = paint;
           await page.screenshot({ path: ditheredPath });
           const ditheredSampling = await page.evaluate(() => {
             const photo = document.getElementById("photo");
-            if (photo === null) throw new Error("missing photo canvas");
+            if (photo === null) throw new Error("missing photo artifact");
             return getComputedStyle(photo).imageRendering;
           });
           expect(ditheredSampling).toMatch(/pixelated|crisp-edges/i);

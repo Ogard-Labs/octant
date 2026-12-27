@@ -1822,7 +1822,7 @@ describe("canvas export service", () => {
     expect(prepared).toMatchObject({
       kind: "refused",
       code: "refused",
-      message: "Only a deck exports to PowerPoint. This Canvas holds none.",
+      message: "Only a deck exports to PowerPoint. This artifact holds none.",
     });
     expect(requests).toEqual([]);
     connection.close();

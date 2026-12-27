@@ -102,11 +102,11 @@ export function CanvasActionPanel(props: CanvasActionPanelProps) {
   }
 
   return (
-    <section className="canvas-actions" aria-label={props.heading ?? "Canvas actions"}>
+    <section className="canvas-actions" aria-label={props.heading ?? "Artifact actions"}>
       <h3 className="canvas-actions__title">{props.heading ?? "Actions"}</h3>
       {props.actions.length === 0 ? (
         <p className="canvas-actions__empty" role="note">
-          This canvas has no actions.
+          This artifact has no actions.
         </p>
       ) : (
         <ul className="canvas-actions__list">

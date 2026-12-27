@@ -170,14 +170,14 @@ export function createArtifactLibraryRouteHandler(deps: ArtifactLibraryRouteDepe
       try {
         copyRequest = decodeArtifactLibraryClaudeCopyRequest(body);
       } catch {
-        return failure("Copy into Canvas request is invalid.", 400, origin);
+        return failure("Copy into Octant request is invalid.", 400, origin);
       }
       if (!principalActsAsHostPerson(principal) || deps.copyClaudePage === undefined) {
         return json(
           decodeCanvasHtmlImportResult({
             kind: "denied",
             denialCode: "unavailable",
-            message: "Copy into Canvas is available only in Octant on this computer.",
+            message: "Copying into Octant is available only on this computer.",
           }),
           origin,
         );
@@ -187,7 +187,7 @@ export function createArtifactLibraryRouteHandler(deps: ArtifactLibraryRouteDepe
         .catch((): CanvasHtmlImportResult => ({
           kind: "denied",
           denialCode: "unavailable",
-          message: "The page could not be copied into a Canvas.",
+          message: "The page could not be copied into an artifact.",
         }));
       return json(decodeCanvasHtmlImportResult(result), origin);
     }

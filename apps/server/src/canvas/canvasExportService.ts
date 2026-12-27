@@ -384,7 +384,7 @@ export class CanvasExportService {
       try {
         this.#eventStore.append({ record, occurredAt: recordedAt, actor });
       } catch {
-        console.error("An unconfirmed Canvas export could not be settled; it stays unsettled.");
+        console.error("An unconfirmed artifact export could not be settled; it stays unsettled.");
       }
       // Shown either way: the journal still holds only the intent, which the
       // next start settles again, and the person must not read silence.
@@ -423,7 +423,7 @@ export class CanvasExportService {
     const notices = this.#unconfirmed.get(key) ?? [];
     const notice = notices.find((record) => String(record.exportId) === String(input.exportId));
     if (notice === undefined) {
-      return refused("unavailable", "That export has no unconfirmed notice on this Canvas.");
+      return refused("unavailable", "That export has no unconfirmed notice on this artifact.");
     }
     try {
       this.#eventStore.appendNoticeDismissed({
@@ -476,13 +476,13 @@ export class CanvasExportService {
     }
     const document = this.#load(request.canvasId, request.versionId);
     if (document === undefined) {
-      return decodeCanvasExportPrepareResult(refused("unavailable", "Canvas is unavailable."));
+      return decodeCanvasExportPrepareResult(refused("unavailable", "Artifact is unavailable."));
     }
     if (this.#planMode?.(document) === true) {
       return decodeCanvasExportPrepareResult(
         refused(
           "unauthorized",
-          "The Canvas of a thread with Plan access cannot be exported or published.",
+          "The artifact of a thread with Plan access cannot be exported or published.",
         ),
       );
     }
@@ -491,7 +491,7 @@ export class CanvasExportService {
       document.sequence !== request.expectedSequence
     ) {
       return decodeCanvasExportPrepareResult(
-        refused("malformed", "Export does not match the open canvas version."),
+        refused("malformed", "Export does not match the open artifact version."),
       );
     }
     if (!isCanvasExportImplementedFormat(request.format)) {
@@ -561,7 +561,7 @@ export class CanvasExportService {
     const title =
       request.editableDeck === undefined
         ? document.title
-        : canvasDeckExportText(document.title, "Canvas");
+        : canvasDeckExportText(document.title, "Artifact");
     const approvalId = decodeApprovalId(this.#uuid());
     let output: CanvasExportRenderedOutput;
     try {
@@ -808,7 +808,7 @@ export class CanvasExportService {
         return decodeCanvasExportDecideResult(
           refused(
             "unauthorized",
-            "The Canvas of a thread with Plan access cannot be exported or published.",
+            "The artifact of a thread with Plan access cannot be exported or published.",
           ),
         );
       }
@@ -896,7 +896,7 @@ export class CanvasExportService {
     try {
       this.#eventStore.append({ record, occurredAt: recordedAt, actor: input.actor });
     } catch {
-      console.error("The Canvas export outcome could not be journaled.");
+      console.error("The artifact export outcome could not be journaled.");
       return decodeCanvasExportDecideResult({
         kind: "unrecorded",
         outcome: delivery,
@@ -989,7 +989,7 @@ export class CanvasExportService {
   async framePicture(input: FramePictureInput): Promise<FramePictureResult> {
     const loaded = this.#load(input.canvasId, input.versionId);
     if (loaded === undefined || String(loaded.versionId) !== String(input.versionId)) {
-      return refused("unavailable", "Canvas is unavailable.");
+      return refused("unavailable", "Artifact is unavailable.");
     }
     const renderer = this.#renderer;
     if (renderer === undefined || !(await renderer.available())) {
@@ -997,7 +997,7 @@ export class CanvasExportService {
     }
     const source = loaded.blocks.find((block) => String(block.blockId) === input.blockId);
     if (source?.kind !== "design") {
-      return refused("unavailable", "That design is no longer on the Canvas.");
+      return refused("unavailable", "That design is no longer on the artifact.");
     }
     // A document-size design is one page that grows with its content, with
     // no frame of a fixed size to draw.
@@ -1031,7 +1031,7 @@ export class CanvasExportService {
         drawn.reason === "no-browser"
           ? "This computer has no browser to draw pictures with."
           : drawn.reason === "no-renderer"
-            ? "This build carries no Canvas renderer to draw pictures with."
+            ? "This build carries no artifact renderer to draw pictures with."
             : drawn.reason === "busy"
               ? "This computer is drawing other pictures. Try again in a moment."
               : drawn.reason === "timed-out"
@@ -1253,7 +1253,10 @@ export class CanvasExportService {
       definition === undefined ||
       String(document.versionId) !== String(input.versionId)
     ) {
-      return { kind: "unavailable", message: "Canvas is unavailable. Reopen it from the Project." };
+      return {
+        kind: "unavailable",
+        message: "Artifact is unavailable. Reopen it from the Project.",
+      };
     }
     const deck = definition.blocks.find(
       (block): block is Extract<CanvasBlock, { kind: "deck" }> =>
@@ -1416,7 +1419,7 @@ export class CanvasExportService {
           drawn.reason === "no-browser"
             ? NO_SLIDE_BROWSER
             : drawn.reason === "no-renderer"
-              ? "This build carries no Canvas renderer to draw slides with."
+              ? "This build carries no artifact renderer to draw slides with."
               : drawn.reason === "busy"
                 ? BUSY_DRAWING_SLIDES
                 : drawn.reason === "timed-out"
@@ -1492,12 +1495,12 @@ export class CanvasExportService {
         drawn.reason === "no-browser"
           ? "This host has no browser to draw pictures with. Export as HTML or Markdown instead."
           : drawn.reason === "no-renderer"
-            ? "This build carries no Canvas renderer to draw pictures with."
+            ? "This build carries no artifact renderer to draw pictures with."
             : drawn.reason === "busy"
               ? "This computer is drawing other pictures. Try exporting again in a moment."
               : drawn.reason === "timed-out"
-                ? "The browser took too long to draw this Canvas. Export as HTML or Markdown instead."
-                : "The browser could not draw this Canvas.",
+                ? "The browser took too long to draw this artifact. Export as HTML or Markdown instead."
+                : "The browser could not draw this artifact.",
       );
     }
     const slides = subject.kind === "slides" ? deckSlides(subject) : [];
@@ -1727,7 +1730,7 @@ function deckSlides(
   }));
 }
 
-const NO_DECK_FOR_POWERPOINT = "Only a deck exports to PowerPoint. This Canvas holds none.";
+const NO_DECK_FOR_POWERPOINT = "Only a deck exports to PowerPoint. This artifact holds none.";
 
 /**
  * How much of a picture's frame pages their images may fill, as `data:`
@@ -1935,7 +1938,7 @@ function pictureSubject(
   }
   if (frames.length > 0) return { kind: "frames", frames };
   if (definition === undefined) {
-    return refused("unavailable", "This Canvas cannot be drawn as a picture on this host.");
+    return refused("unavailable", "This artifact cannot be drawn as a picture on this host.");
   }
   return {
     kind: "document",
@@ -2148,7 +2151,7 @@ function renderShareDocument(
     if (error instanceof CanvasSharePolicyRejected) {
       return {
         kind: "refused",
-        message: "This Canvas holds something a public link cannot carry.",
+        message: "This artifact holds something a public link cannot carry.",
       };
     }
     throw error;

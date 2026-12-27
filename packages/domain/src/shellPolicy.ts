@@ -1146,12 +1146,12 @@ function validateTabContext(
     // because the Canvas itself has none to match.
     if (tab.projectId === null) {
       if (mode !== "chat") {
-        reject("invalid-layout", "a canvas tab naming no Project rests only in the chat layout");
+        reject("invalid-layout", "a artifact tab naming no Project rests only in the chat layout");
       }
     } else if (context.projectId === null) {
       reject(
         "invalid-layout",
-        `canvas tabs require a bound Project in the ${mode} workspace context`,
+        `artifact tabs require a bound Project in the ${mode} workspace context`,
       );
     }
   }
@@ -1651,7 +1651,7 @@ export function resolveWorkspaceContext(
   if (tab.kind === "canvas") {
     if (tab.mode !== mode) {
       throw new WorkspaceContextRejected(
-        "This canvas belongs to a different mode. Open it in a new window to switch modes.",
+        "This artifact belongs to a different mode. Open it in a new window to switch modes.",
       );
     }
     const candidate: WorkspaceContextKey = {
@@ -1670,7 +1670,7 @@ export function resolveWorkspaceContext(
       return workspace;
     }
     throw new WorkspaceContextRejected(
-      "This canvas belongs to a different Project. Open it in a new window to keep its authority.",
+      "This artifact belongs to a different Project. Open it in a new window to keep its authority.",
     );
   }
 

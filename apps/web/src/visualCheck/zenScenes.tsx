@@ -382,7 +382,7 @@ export const ZEN_RENDERERS = [
   {
     id: "zen-desk",
     render: () => <Desk />,
-    settled: drawn(".zen-el .xterm-rows > div, .zen-el .xterm-screen canvas"),
+    settled: drawn(".zen-el .xterm-rows > div, .zen-el .xterm-screen artifact"),
   },
   { id: "zen-threads", render: () => <Desk threadPickerOpen /> },
   { id: "zen-add", render: () => <Desk space={space([])} /> },

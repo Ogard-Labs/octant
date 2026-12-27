@@ -1701,7 +1701,7 @@ describe("ShellSidebar", () => {
       projectSection: null,
       settings: defaultShellSettings(),
       whatsNew: {
-        content: { version: "0.2.0", headline: "Canvas comments" },
+        content: { version: "0.2.0", headline: "Artifact comments" },
         onDismiss: vi.fn(),
         onOpenNotes: vi.fn(),
       },

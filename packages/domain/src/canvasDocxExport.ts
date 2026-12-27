@@ -504,7 +504,7 @@ function stylesXml(look: CanvasPaperLook): string {
     '<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="18"/></w:rPr></w:style>' +
     // The table style the look's rule colours, which a table in Word keeps
     // when it is restyled or a new one is inserted.
-    `<w:style w:type="table" w:styleId="CanvasTable"><w:name w:val="Canvas Table"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="${look.rule ?? TABLE_EDGE}"/><w:bottom w:val="single" w:sz="4" w:color="${look.rule ?? TABLE_EDGE}"/><w:insideH w:val="single" w:sz="4" w:color="${look.rule ?? TABLE_RULE}"/></w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblStylePr w:type="firstRow"><w:rPr><w:b/>${look.heading === undefined ? "" : `<w:color w:val="${look.heading}"/>`}</w:rPr>${look.band === undefined ? "" : `<w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="${look.band}"/></w:tcPr>`}</w:tblStylePr></w:style>` +
+    `<w:style w:type="table" w:styleId="CanvasTable"><w:name w:val="artifact Table"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="${look.rule ?? TABLE_EDGE}"/><w:bottom w:val="single" w:sz="4" w:color="${look.rule ?? TABLE_EDGE}"/><w:insideH w:val="single" w:sz="4" w:color="${look.rule ?? TABLE_RULE}"/></w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblStylePr w:type="firstRow"><w:rPr><w:b/>${look.heading === undefined ? "" : `<w:color w:val="${look.heading}"/>`}</w:rPr>${look.band === undefined ? "" : `<w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="${look.band}"/></w:tcPr>`}</w:tblStylePr></w:style>` +
     "</w:styles>"
   );
 }

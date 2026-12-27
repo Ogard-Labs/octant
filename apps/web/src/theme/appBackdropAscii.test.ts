@@ -213,7 +213,7 @@ describe("character ground", () => {
 
   it("measures the content column from the start screen it lies behind", () => {
     document.body.innerHTML =
-      '<div id="stage"><div class="app-backdrop"><canvas id="ground"></canvas></div><div class="welcome"></div></div>';
+      '<div id="stage"><div class="app-backdrop"><artifact id="ground"></canvas></div><div class="welcome"></div></div>';
     const rect = (left: number, width: number) =>
       ({
         left,

@@ -76,7 +76,7 @@ function referencesParagraph(
     files.length === 0
       ? undefined
       : `${files.length === 1 ? "this picture" : "these pictures"} in this Project, which you can read: ${files.map((file) => `\`${file}\``).join(", ")}`;
-  return `References: ${[attached, named].filter((part) => part !== undefined).join(", and ")}. ${use}, rather than copying them into the Canvas.`;
+  return `References: ${[attached, named].filter((part) => part !== undefined).join(", and ")}. ${use}, rather than copying them into the artifact.`;
 }
 
 /** The new thread's title. */
@@ -99,23 +99,23 @@ export function canvasGeneratorPrompt(
   const referred = referencesParagraph(kind, references);
   if (kind === "look") {
     return [
-      "Make a new look for my Canvases.",
+      "Make a new look for my artifacts.",
       asked.length === 0
         ? "Choose its character from what you know of my work, and say why."
         : `What I want: ${asked}`,
       ...(referred === undefined ? [] : [referred]),
-      'Use the Canvas tool: describe with guide "look" first and follow it. Create a specimen Canvas wearing the look, check it with preview, and revise it until it passes the checks and reads well. A look names one scheme; if I want light and dark, make each.',
-      "You cannot save it. When it is right, tell me what you made and ask me to open the Canvas's Look panel and choose Save this look.",
+      'Use the octant_canvas tool: describe with guide "look" first and follow it. Create a specimen artifact wearing the look, check it with preview, and revise it until it passes the checks and reads well. A look names one scheme; if I want light and dark, make each.',
+      "You cannot save it. When it is right, tell me what you made and ask me to open the artifact's Look panel and choose Save this look.",
     ].join("\n\n");
   }
   return [
-    `Make a new ${kind} template for my Canvases.`,
+    `Make a new ${kind} template for my artifacts.`,
     asked.length === 0
       ? "Make a good general one, and say what it is for."
       : `What I want: ${asked}`,
     ...(referred === undefined ? [] : [referred]),
-    `Use the Canvas tool: describe with guide "template" first and follow its ${kind} guide. Create the template as a Canvas with a look that suits it, check it with preview, and revise it until it reads well.`,
-    "You cannot save it. When it is right, tell me what you made and ask me to choose Save as template… in the Canvas's More menu.",
+    `Use the octant_canvas tool: describe with guide "template" first and follow its ${kind} guide. Create the template as an artifact with a look that suits it, check it with preview, and revise it until it reads well.`,
+    "You cannot save it. When it is right, tell me what you made and ask me to choose Save as template… in the artifact's More menu.",
   ].join("\n\n");
 }
 

@@ -288,7 +288,7 @@ export interface SidebarSearchLine {
   readonly text: string;
   readonly matchRanges: ReadonlyArray<ThreadSearchMatchRange>;
   /** Where the line comes from when it is not the conversation itself. */
-  readonly source?: "Tool output" | "Canvas" | "Imported";
+  readonly source?: "Tool output" | "Artifact" | "Imported";
 }
 
 /** One thread in the sidebar's search results. */
@@ -500,7 +500,7 @@ function withoutAnchor(hit: ThreadSearchHit): ThreadSearchHit {
 function lineSource(hit: ThreadSearchContentHit): SidebarSearchLine["source"] {
   if (hit.imported === true) return "Imported";
   if (hit.field === "tool") return "Tool output";
-  if (hit.field === "canvas") return "Canvas";
+  if (hit.field === "canvas") return "Artifact";
   return undefined;
 }
 

@@ -190,14 +190,14 @@ async function openVersionHistory() {
 
 async function openCanvasTool(label: string) {
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "More Canvas actions" }));
+  await user.click(await screen.findByRole("button", { name: "More artifact actions" }));
   await user.click(await screen.findByRole("menuitem", { name: label }));
 }
 
 describe("CanvasWorkspaceTab in a bar", () => {
   it("hands its toolbar to the bar that hosts it, keeps its file note in the tool and draws no header", async () => {
     render(
-      <DockBarTestHost placement="side" toolLabel="Canvas">
+      <DockBarTestHost placement="side" toolLabel="Artifact">
         <CanvasWorkspaceTab tab={canvasTab} client={createCanvasClient(readyVersion)} />
       </DockBarTestHost>,
     );
@@ -230,7 +230,7 @@ describe("CanvasWorkspaceTab", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Signed Q3 report" })).toBeInTheDocument();
     });
-    expect(screen.queryByText("Canvas unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Artifact unavailable")).not.toBeInTheDocument();
   });
 
   it("shows an unavailable placeholder when the projection row is missing", async () => {
@@ -240,15 +240,15 @@ describe("CanvasWorkspaceTab", () => {
         client={createCanvasClient({
           kind: "unavailable",
           canvasId: quarterlyCanvasId,
-          reason: "Canvas is no longer available in this Project.",
+          reason: "Artifact is no longer available in this Project.",
         })}
       />,
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Canvas unavailable")).toBeInTheDocument();
+      expect(screen.getByText("Artifact unavailable")).toBeInTheDocument();
       expect(
-        screen.getByText("Canvas is no longer available in this Project."),
+        screen.getByText("Artifact is no longer available in this Project."),
       ).toBeInTheDocument();
       expect(screen.getByText(quarterlyInventoryEntry.title)).toBeInTheDocument();
     });
@@ -257,7 +257,7 @@ describe("CanvasWorkspaceTab", () => {
 
   it("fails closed when the host canvas client is unavailable", () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={undefined} />);
-    expect(screen.getByText("This computer's canvas client is unavailable.")).toBeInTheDocument();
+    expect(screen.getByText("This computer's artifact client is unavailable.")).toBeInTheDocument();
   });
 
   it("exposes focus-zone pin and attach-context actions when handlers are provided", async () => {
@@ -480,7 +480,7 @@ describe("CanvasWorkspaceTab", () => {
     const reviseDiagramLayout = vi.fn(async () => ({
       kind: "denied" as const,
       denialCode: "stale-version" as const,
-      message: "Canvas diagram layout revision targets a stale Canvas sequence.",
+      message: "Artifact diagram layout revision targets a stale artifact sequence.",
     }));
     const client = createCanvasClient(readyVersion, undefined, { reviseDiagramLayout });
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
@@ -855,12 +855,12 @@ describe("CanvasWorkspaceTab", () => {
       expect(screen.getByRole("heading", { name: "Signed Q3 report" })).toBeInTheDocument();
     });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "More Canvas actions" }));
+    await user.click(await screen.findByRole("button", { name: "More artifact actions" }));
     const exportItem = await screen.findByRole("menuitem", { name: /Export/ });
     expect(exportItem).toHaveAttribute("aria-disabled", "true");
     expect(exportItem).toHaveTextContent(/No export destination is installed/);
     await user.click(exportItem);
-    expect(screen.queryByRole("dialog", { name: "Export canvas" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Export artifact" })).toBeNull();
     expect(prepareExport).not.toHaveBeenCalled();
   });
 
@@ -920,7 +920,7 @@ describe("CanvasWorkspaceTab", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Refresh canvas/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Canvas refreshed.");
+      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Artifact refreshed.");
     });
     // An accepted, ready refresh appends a version, so the tab reloads the
     // canvas and its history rather than showing stale content.
@@ -958,7 +958,7 @@ describe("CanvasWorkspaceTab", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Cancel refresh/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Canvas refreshed.");
+      expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Artifact refreshed.");
     });
     expect(cancelRefresh).toHaveBeenCalledTimes(1);
     expect(client.get).toHaveBeenCalledTimes(2);
@@ -1085,7 +1085,7 @@ describe("CanvasWorkspaceTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect(screen.getByText("Cite the source")).toBeInTheDocument();
     expect(screen.getByText("About a deleted block")).toBeInTheDocument();
-    expect(screen.getByText("No longer on the canvas")).toBeInTheDocument();
+    expect(screen.getByText("No longer on the artifact")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Resolved" }));
     expect(screen.getByText("Already fixed")).toBeInTheDocument();
@@ -1164,7 +1164,7 @@ describe("CanvasWorkspaceTab", () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={createCanvasClient(readyVersion)} />);
 
     await screen.findByRole("heading", { name: "Signed Q3 report" });
-    expect(screen.queryByRole("group", { name: "Canvas tools" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Artifact tools" })).toBeNull();
   });
 
   it("returns focus to the tool after a second pick, when the drawer already held focus", async () => {
@@ -1477,7 +1477,7 @@ describe("CanvasWorkspaceTab", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect(screen.getByText("Hooli dropped out")).toBeInTheDocument();
-    expect(screen.getByText("No longer on the canvas")).toBeInTheDocument();
+    expect(screen.getByText("No longer on the artifact")).toBeInTheDocument();
 
     fireEvent.keyDown(close, { key: "Escape" });
     expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull();
@@ -1679,7 +1679,7 @@ describe("CanvasWorkspaceTab", () => {
       render(<CanvasWorkspaceTab client={createCanvasClient(withPrototype)} tab={canvasTab} />);
       await screen.findByRole("region", { name: /Live board/ });
       expect(screen.queryByRole("button", { name: "Network on" })).toBeNull();
-      const more = screen.queryByRole("button", { name: "More Canvas actions" });
+      const more = screen.queryByRole("button", { name: "More artifact actions" });
       if (more !== null) {
         await userEvent.setup().click(more);
         expect(screen.queryByRole("menuitem", { name: "Allow network…" })).toBeNull();
@@ -1781,7 +1781,7 @@ describe("CanvasWorkspaceTab", () => {
     // is set up first, because setting one up installs its own clipboard.
     const user = userEvent.setup();
     const choose = async (label: string) => {
-      await user.click(await screen.findByRole("button", { name: "More Canvas actions" }));
+      await user.click(await screen.findByRole("button", { name: "More artifact actions" }));
       await user.click(await screen.findByRole("menuitem", { name: label }));
     };
     const writeText = vi.fn(async (_value: string) => undefined);
@@ -1790,7 +1790,7 @@ describe("CanvasWorkspaceTab", () => {
     try {
       await choose("Copy HTML");
       expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
-        "Copied the Canvas as HTML.",
+        "Copied the artifact as HTML.",
       );
       expect(writeText).toHaveBeenCalledWith(ready.html);
       expect(htmlFile).toHaveBeenLastCalledWith({
@@ -1843,12 +1843,12 @@ describe("CanvasWorkspaceTab", () => {
       htmlFile.mockResolvedValueOnce({
         kind: "refused",
         code: "too-large",
-        message: "This Canvas is too large for one HTML file (over 7 MB).",
+        message: "This artifact is too large for one HTML file (over 7 MB).",
       } as never);
       await openCanvasTool("Save as HTML file");
       await waitFor(() =>
         expect(screen.getByTestId("canvas-html-file-status")).toHaveTextContent(
-          "This Canvas is too large for one HTML file (over 7 MB).",
+          "This artifact is too large for one HTML file (over 7 MB).",
         ),
       );
       expect(clicked).toHaveLength(1);
@@ -1863,7 +1863,7 @@ describe("CanvasWorkspaceTab", () => {
     const user = userEvent.setup();
     render(<CanvasWorkspaceTab tab={canvasTab} client={createCanvasClient(readyVersion)} />);
     await screen.findByText("Q3 Overview");
-    const more = screen.queryByRole("button", { name: "More Canvas actions" });
+    const more = screen.queryByRole("button", { name: "More artifact actions" });
     if (more !== null) {
       await user.click(more);
       expect(screen.queryByRole("menuitem", { name: "Copy HTML" })).toBeNull();
@@ -2011,7 +2011,9 @@ describe("CanvasWorkspaceTab", () => {
     // the person is already reviewing an export of the older version.
     const user = userEvent.setup();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Refine canvas" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Refine artifact" })).toBeNull(),
+    );
     await openCanvasTool("Export…");
     await user.click(await screen.findByRole("button", { name: "Review export" }));
     expect(await screen.findByText("Export to Reading copy")).toBeInTheDocument();
@@ -2169,7 +2171,7 @@ describe("CanvasWorkspaceTab", () => {
     await screen.findByText("older");
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
+    await user.click(screen.getByRole("button", { name: "More artifact actions" }));
     const refine = await screen.findByRole("menuitem", { name: "Refine…" });
     expect(refine).toHaveAttribute("aria-disabled", "true");
     expect(refine).toHaveAccessibleDescription("Older versions can't be refined.");
@@ -2496,7 +2498,7 @@ describe("CanvasWorkspaceTab templates", () => {
 
   it("offers no template to a host that keeps no library", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={createCanvasClient(readyVersion)} />);
-    await userEvent.click(await screen.findByRole("button", { name: "More Canvas actions" }));
+    await userEvent.click(await screen.findByRole("button", { name: "More artifact actions" }));
     await screen.findByRole("menu");
     expect(screen.queryByRole("menuitem", { name: "Save as template…" })).toBeNull();
   });
@@ -2699,7 +2701,7 @@ describe("Code Canvas plan preview", () => {
     );
     const client = createCanvasClient(codeCanvas([{ ...codePlan, tasks }]));
     render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
-    expect(await screen.findByText("Unable to render canvas")).toBeInTheDocument();
+    expect(await screen.findByText("Unable to render artifact")).toBeInTheDocument();
     expect(screen.queryByRole("button", preview)).toBeNull();
   });
 
@@ -2829,7 +2831,7 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
     );
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
+    await user.click(screen.getByRole("button", { name: "More artifact actions" }));
     const menu = await screen.findByRole("menu");
     expect(paintsAboveSheet(menu)).toBe(true);
   });
@@ -3031,7 +3033,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       payload: {
         mode: "chat",
         prompt: [
-          `My answer to "Which rollout should we take?" in the Canvas "Signed Q3 report" (canvasId ${String(quarterlyCanvasId)}, choice block "pick-rollout"):`,
+          `My answer to "Which rollout should we take?" in the artifact "Signed Q3 report" (canvasId ${String(quarterlyCanvasId)}, choice block "pick-rollout"):`,
           "- Rollout: Staged",
         ].join("\n"),
       },
@@ -3066,7 +3068,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
   it("reads only where the window has no way to send to the Canvas's thread", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={createCanvasClient(withChoice)} />);
     expect(
-      await screen.findByText("This window cannot send to this Canvas's thread."),
+      await screen.findByText("This window cannot send to this artifact's thread."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Send to/ })).not.toBeInTheDocument();
   });
@@ -3081,7 +3083,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       />,
     );
     expect(
-      await screen.findByText("This Canvas's thread cannot be reached from here."),
+      await screen.findByText("This artifact's thread cannot be reached from here."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Send to/ })).not.toBeInTheDocument();
   });
@@ -3317,7 +3319,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     expect(screen.getByTestId("design-studio-expand")).toBeInTheDocument();
     // The Studio's own bar is its one tool bar, even where the Canvas takes comments.
     expect(screen.getByRole("button", { name: /^Comments/ })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Canvas tools" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Artifact tools" })).toBeNull();
   });
 
   it("flushes pending Studio edits before Export HTML, exports the new version, and aborts if save fails", async () => {
@@ -4366,7 +4368,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       expect(printFrame.getAttribute("sandbox")).not.toContain("allow-scripts");
       expect(printFrame.srcdoc).toBe(exportedHtml);
       expect(screen.getByTestId("canvas-html-file-status")).toHaveTextContent(
-        "Opened the print dialog for this Canvas.",
+        "Opened the print dialog for this artifact.",
       );
 
       printFrame.contentWindow?.dispatchEvent(new Event("afterprint"));
@@ -4405,8 +4407,8 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       } as unknown as Partial<CanvasClient>);
 
       const first = render(<CanvasWorkspaceTab client={failingClient} tab={canvasTab} />);
-      expect(await screen.findByText("Canvas unavailable")).toBeInTheDocument();
-      expect(screen.queryByText("Loading canvas…")).toBeNull();
+      expect(await screen.findByText("Artifact unavailable")).toBeInTheDocument();
+      expect(screen.queryByText("Loading artifact…")).toBeNull();
       expect(screen.getByText(/host unreachable/i)).toBeInTheDocument();
       first.unmount();
 
@@ -4481,7 +4483,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
         inlineFrameBar === null ||
         inlineOverlay === null
       ) {
-        throw new Error("Expected Canvas view and inline Design Studio elements.");
+        throw new Error("Expected artifact view and inline Design Studio elements.");
       }
 
       // 1. Inline Design Studio inside Canvas tab (no dialog open):
@@ -5081,7 +5083,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       );
       await userEvent
         .setup()
-        .click(await screen.findByRole("button", { name: "More Canvas actions" }));
+        .click(await screen.findByRole("button", { name: "More artifact actions" }));
       expect(
         await screen.findByRole("menuitem", { name: "Save as Word (.docx)…" }),
       ).toBeInTheDocument();
@@ -5255,10 +5257,10 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     rerender(view("revoked"));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull());
     expect(screen.queryByRole("button", { name: "Download DOCX" })).toBeNull();
-    expect(screen.getByText("Canvas unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Artifact unavailable")).toBeInTheDocument();
     expect(client.get).toHaveBeenCalledOnce();
     rerender(view("restored"));
-    await screen.findByRole("button", { name: "More Canvas actions" });
+    await screen.findByRole("button", { name: "More artifact actions" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(client.htmlFile).not.toHaveBeenCalled();
   });
@@ -5591,11 +5593,11 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     vi.mocked(client.history).mockResolvedValueOnce({
       kind: "unavailable",
       canvasId: quarterlyCanvasId,
-      reason: "The Canvas Project is unavailable.",
+      reason: "The artifact's Project is unavailable.",
     });
     refresh("unavailable");
-    await screen.findByText("Canvas unavailable");
-    expect(screen.getByText("The Canvas Project is unavailable.")).toBeInTheDocument();
+    await screen.findByText("Artifact unavailable");
+    expect(screen.getByText("The artifact's Project is unavailable.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Save as Excel" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Excel preview" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Download XLSX" })).toBeNull();
@@ -5865,7 +5867,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
         "This version is no longer available.",
       );
-      await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
+      await user.click(screen.getByRole("button", { name: "More artifact actions" }));
       await screen.findByRole("menuitem", { name: "Save as Word (.docx)…" });
       expect(screen.queryByRole("menuitem", { name: menu })).toBeNull();
     },
@@ -5921,12 +5923,12 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       }
       available = false;
       rerender(view("unavailable"));
-      await screen.findByText("Canvas unavailable");
+      await screen.findByText("Artifact unavailable");
       expect(screen.queryByRole("region", { name: "Excel preview" })).toBeNull();
       expect(screen.queryByRole("region", { name: "PowerPoint preview" })).toBeNull();
       available = true;
       rerender(view("restored"));
-      await screen.findByRole("button", { name: "More Canvas actions" });
+      await screen.findByRole("button", { name: "More artifact actions" });
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(htmlFile).not.toHaveBeenCalled();
     },
@@ -6138,7 +6140,7 @@ describe("CanvasWorkspaceTab suggestions", () => {
     const decideSuggestion = vi.fn(async () => ({
       kind: "denied" as const,
       denialCode: "stale-head" as const,
-      message: "The Canvas changed after this suggestion. Only Reject all is left.",
+      message: "The artifact changed after this suggestion. Only Reject all is left.",
     }));
     const client = createCanvasClient(readyVersion, undefined, {
       suggestions,
@@ -6149,9 +6151,9 @@ describe("CanvasWorkspaceTab suggestions", () => {
     await user.click(await screen.findByRole("button", { name: "Review" }));
     const review = await screen.findByTestId("canvas-suggestion-review");
     await within(review).findByText("Changes the title.");
-    await user.click(within(review).getByRole("button", { name: "Accept: The Canvas itself" }));
+    await user.click(within(review).getByRole("button", { name: "Accept: The artifact itself" }));
     expect(await within(review).findByRole("alert")).toHaveTextContent(
-      "The Canvas changed after this suggestion. Only Reject all is left.",
+      "The artifact changed after this suggestion. Only Reject all is left.",
     );
     // A stale head asks the host again for the suggestion as it now stands.
     await waitFor(() => expect(suggestions.mock.calls.length).toBeGreaterThan(1));
@@ -6303,7 +6305,7 @@ describe("CanvasWorkspaceTab suggestions", () => {
       ),
     );
     expect(
-      await screen.findByText("The agent's changes to this Canvas now wait for your review."),
+      await screen.findByText("The agent's changes to this artifact now wait for your review."),
     ).toBeInTheDocument();
   });
 });

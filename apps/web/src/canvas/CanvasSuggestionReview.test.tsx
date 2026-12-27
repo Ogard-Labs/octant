@@ -220,7 +220,7 @@ describe("canvas suggestion comparison", () => {
     expect(canvasSuggestionFieldsSentence(["the title", "the look", "the page setup"])).toBe(
       "Changes the title, the look and the page setup.",
     );
-    expect(canvasSuggestionFieldsSentence([])).toBe("Changes the Canvas.");
+    expect(canvasSuggestionFieldsSentence([])).toBe("Changes the artifact.");
   });
 });
 
@@ -251,7 +251,7 @@ describe("canvas suggestion review", () => {
     expect(other.className).toContain("border-transparent");
     // The Canvas's own row says what happened as every row does.
     expect(within(changes[0] as HTMLElement).getByText("Changed")).toBeInTheDocument();
-    expect(within(changes[0] as HTMLElement).queryByText("Canvas")).toBeNull();
+    expect(within(changes[0] as HTMLElement).queryByText("Artifact")).toBeNull();
     const text = changes[1] as HTMLElement;
     expect(text.querySelector("del")?.textContent).toBe("Removed: quick ");
     expect(text.querySelector("ins")?.textContent).toBe("Added: slow ");
@@ -324,7 +324,7 @@ describe("canvas suggestion review", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Loading the Canvas the agent started from…",
+      "Loading the artifact the agent started from…",
     );
     expect(screen.getByRole("button", { name: "Accept all" })).toBeDisabled();
   });

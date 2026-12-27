@@ -118,30 +118,30 @@ export function admitCanvasCommentCommand(
 ): CanvasCommentAdmitResult {
   const decodedCommand = decodeCanvasCommentCommand(input);
   if (decodedCommand._tag === "Failure") {
-    return reject("malformed-request", "Canvas comment command is malformed.");
+    return reject("malformed-request", "Artifact comment command is malformed.");
   }
   const command: CanvasCommentCommand = decodedCommand.success;
 
   if (command.expectedSequence !== state.sequence) {
-    return reject("stale-version", "Canvas comment command targets a stale board sequence.");
+    return reject("stale-version", "Artifact comment command targets a stale board sequence.");
   }
 
   switch (command.kind) {
     case "canvas-comment-add": {
       if (!isUserOrAgent(command.author)) {
-        return reject("unauthorized", "Canvas comments must be authored by a user or agent.");
+        return reject("unauthorized", "Artifact comments must be authored by a user or agent.");
       }
       if (command.body.length > CANVAS_COMMENT_BODY_MAX_CHARS) {
-        return reject("oversized-payload", "Canvas comment body exceeds the allowed length.");
+        return reject("oversized-payload", "Artifact comment body exceeds the allowed length.");
       }
       if (state.comments.length >= CANVAS_MAX_COMMENTS_PER_CANVAS) {
         return reject(
           "comment-budget-exceeded",
-          `Canvas cannot hold more than ${CANVAS_MAX_COMMENTS_PER_CANVAS} comments.`,
+          `Artifact cannot hold more than ${CANVAS_MAX_COMMENTS_PER_CANVAS} comments.`,
         );
       }
       if (findComment(state.comments, String(command.commentId)) !== undefined) {
-        return reject("duplicate-comment", "Canvas comment id already exists.");
+        return reject("duplicate-comment", "Artifact comment id already exists.");
       }
       let comment: CanvasComment;
       try {
@@ -155,7 +155,7 @@ export function admitCanvasCommentCommand(
           createdAt: command.issuedAt,
         });
       } catch {
-        return reject("malformed-request", "Canvas comment entity is malformed.");
+        return reject("malformed-request", "Artifact comment entity is malformed.");
       }
       const event: CanvasCommentAdded = {
         canvasId: command.canvasId,
@@ -168,28 +168,31 @@ export function admitCanvasCommentCommand(
       if (!isUserOrAgent(command.author)) {
         return reject(
           "unauthorized",
-          "Canvas comment replies must be authored by a user or agent.",
+          "Artifact comment replies must be authored by a user or agent.",
         );
       }
       if (command.body.length > CANVAS_COMMENT_BODY_MAX_CHARS) {
-        return reject("oversized-payload", "Canvas comment reply body exceeds the allowed length.");
+        return reject(
+          "oversized-payload",
+          "Artifact comment reply body exceeds the allowed length.",
+        );
       }
       const parent = findComment(state.comments, String(command.commentId));
       if (parent === undefined) {
         return reject(
           "unknown-reply-target",
-          "Canvas reply targets a comment that does not exist.",
+          "Artifact reply targets a comment that does not exist.",
         );
       }
       if (state.replies.some((reply) => String(reply.replyId) === String(command.replyId))) {
-        return reject("duplicate-reply", "Canvas comment reply id already exists.");
+        return reject("duplicate-reply", "Artifact comment reply id already exists.");
       }
       if (
         countReplies(state.replies, String(command.commentId)) >= CANVAS_MAX_REPLIES_PER_COMMENT
       ) {
         return reject(
           "reply-budget-exceeded",
-          `Canvas comment cannot hold more than ${CANVAS_MAX_REPLIES_PER_COMMENT} replies.`,
+          `Artifact comment cannot hold more than ${CANVAS_MAX_REPLIES_PER_COMMENT} replies.`,
         );
       }
       let reply: CanvasCommentReply;
@@ -203,7 +206,7 @@ export function admitCanvasCommentCommand(
           createdAt: command.issuedAt,
         });
       } catch {
-        return reject("malformed-request", "Canvas comment reply entity is malformed.");
+        return reject("malformed-request", "Artifact comment reply entity is malformed.");
       }
       const event: CanvasCommentReplied = {
         canvasId: command.canvasId,
@@ -215,12 +218,12 @@ export function admitCanvasCommentCommand(
     case "canvas-comment-resolve": {
       const target = findComment(state.comments, String(command.commentId));
       if (target === undefined) {
-        return reject("unknown-comment", "Canvas comment to resolve does not exist.");
+        return reject("unknown-comment", "Artifact comment to resolve does not exist.");
       }
       if (!isUserOrAgent(command.resolvedBy)) {
         return reject(
           "unauthorized",
-          "Canvas comment resolution must be performed by a user or agent.",
+          "Artifact comment resolution must be performed by a user or agent.",
         );
       }
       const event: CanvasCommentResolved = {
@@ -235,12 +238,12 @@ export function admitCanvasCommentCommand(
     case "canvas-comment-delete": {
       const target = findComment(state.comments, String(command.commentId));
       if (target === undefined) {
-        return reject("unknown-comment", "Canvas comment to delete does not exist.");
+        return reject("unknown-comment", "Artifact comment to delete does not exist.");
       }
       if (!isUserOrAgent(command.deletedBy)) {
         return reject(
           "unauthorized",
-          "Canvas comment deletion must be performed by a user or agent.",
+          "Artifact comment deletion must be performed by a user or agent.",
         );
       }
       const event: CanvasCommentDeleted = {
@@ -255,10 +258,13 @@ export function admitCanvasCommentCommand(
     case "canvas-comment-send-to-agent": {
       const target = findComment(state.comments, String(command.commentId));
       if (target === undefined) {
-        return reject("unknown-comment", "Canvas comment to send to the agent does not exist.");
+        return reject("unknown-comment", "Artifact comment to send to the agent does not exist.");
       }
       if (!isUserOrAgent(command.sentBy)) {
-        return reject("unauthorized", "Canvas comments are sent to the agent by a user or agent.");
+        return reject(
+          "unauthorized",
+          "Artifact comments are sent to the agent by a user or agent.",
+        );
       }
       const event: CanvasCommentSentToAgent = {
         canvasId: command.canvasId,
@@ -438,17 +444,17 @@ export function admitCanvasDiagramLayoutRevision(
   try {
     command = decodeCanvasDiagramLayoutReviseCommand(input);
   } catch {
-    return reject("malformed-request", "Canvas diagram layout revision command is malformed.");
+    return reject("malformed-request", "Artifact diagram layout revision command is malformed.");
   }
 
   if (!isUserOrAgent(command.actor)) {
-    return reject("unauthorized", "Canvas layout revision must be authored by a user or agent.");
+    return reject("unauthorized", "Artifact layout revision must be authored by a user or agent.");
   }
 
   if (command.expectedSequence !== current.sequence) {
     return reject(
       "stale-version",
-      "Canvas diagram layout revision targets a stale Canvas sequence.",
+      "Artifact diagram layout revision targets a stale artifact sequence.",
     );
   }
 
@@ -456,24 +462,24 @@ export function admitCanvasDiagramLayoutRevision(
   try {
     decodedNextVersionId = decodeCanvasVersionId(nextVersionId);
   } catch {
-    return reject("malformed-request", "Canvas diagram layout revision version id is invalid.");
+    return reject("malformed-request", "Artifact diagram layout revision version id is invalid.");
   }
 
   if (String(command.canvasId) !== String(current.canvasId)) {
-    return reject("malformed-request", "Canvas layout revision targets a different Canvas.");
+    return reject("malformed-request", "Artifact layout revision targets a different artifact.");
   }
   if (String(command.versionId) !== String(decodedNextVersionId)) {
-    return reject("malformed-request", "Canvas layout revision targets a different new version.");
+    return reject("malformed-request", "Artifact layout revision targets a different new version.");
   }
   if (String(decodedNextVersionId) === String(current.versionId)) {
-    return reject("malformed-request", "Canvas layout revision must create a new version id.");
+    return reject("malformed-request", "Artifact layout revision must create a new version id.");
   }
 
   const block = current.definition.blocks.find(
     (candidate) => String(candidate.blockId) === String(command.blockId),
   );
   if (block === undefined || (!isDiagramBlock(block) && !isFlowBlock(block))) {
-    return reject("not-a-diagram", "Canvas layout revision target is not a board block.");
+    return reject("not-a-diagram", "Artifact layout revision target is not a board block.");
   }
 
   const nodeIds = new Set(
@@ -484,12 +490,12 @@ export function admitCanvasDiagramLayoutRevision(
   if (command.positions.length > CANVAS_MAX_DIAGRAM_NODES) {
     return reject(
       "oversized-payload",
-      `Canvas diagram layout revision positions exceed the node budget of ${CANVAS_MAX_DIAGRAM_NODES}.`,
+      `Artifact diagram layout revision positions exceed the node budget of ${CANVAS_MAX_DIAGRAM_NODES}.`,
     );
   }
   for (const position of command.positions) {
     if (!nodeIds.has(String(position.nodeId))) {
-      return reject("unknown-node", "Canvas diagram layout revision positions an unknown node.");
+      return reject("unknown-node", "Artifact diagram layout revision positions an unknown node.");
     }
   }
 
@@ -505,7 +511,8 @@ export function admitCanvasDiagramLayoutRevision(
   try {
     validatedDefinition = validateCanvasDefinition(revisedDefinition);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Canvas definition validation failed.";
+    const message =
+      error instanceof Error ? error.message : "Artifact definition validation failed.";
     return reject("oversized-payload", message);
   }
 
@@ -524,7 +531,7 @@ export function admitCanvasDiagramLayoutRevision(
   } catch {
     return reject(
       "malformed-request",
-      "Canvas diagram layout revision produced an invalid version.",
+      "Artifact diagram layout revision produced an invalid version.",
     );
   }
 
@@ -548,36 +555,45 @@ export function admitCanvasPlanTaskRevision(
   try {
     command = decodeCanvasPlanTaskReviseCommand(input);
   } catch {
-    return reject("malformed-request", "Canvas plan task revision command is malformed.");
+    return reject("malformed-request", "Artifact plan task revision command is malformed.");
   }
   if (!isUserOrAgent(command.actor)) {
-    return reject("unauthorized", "Canvas plan task revision must be authored by a user or agent.");
+    return reject(
+      "unauthorized",
+      "Artifact plan task revision must be authored by a user or agent.",
+    );
   }
   if (command.expectedSequence !== current.sequence) {
-    return reject("stale-version", "Canvas plan task revision targets a stale Canvas sequence.");
+    return reject(
+      "stale-version",
+      "Artifact plan task revision targets a stale artifact sequence.",
+    );
   }
   let decodedNextVersionId: ReturnType<typeof decodeCanvasVersionId>;
   try {
     decodedNextVersionId = decodeCanvasVersionId(nextVersionId);
   } catch {
-    return reject("malformed-request", "Canvas plan task revision version id is invalid.");
+    return reject("malformed-request", "Artifact plan task revision version id is invalid.");
   }
   if (
     String(command.canvasId) !== String(current.canvasId) ||
     String(command.versionId) !== String(decodedNextVersionId) ||
     String(decodedNextVersionId) === String(current.versionId)
   ) {
-    return reject("malformed-request", "Canvas plan task revision targets the wrong version.");
+    return reject("malformed-request", "Artifact plan task revision targets the wrong version.");
   }
 
   const block = current.definition.blocks.find(
     (candidate) => String(candidate.blockId) === String(command.blockId),
   );
   if (block?.kind !== "plan") {
-    return reject("not-a-plan", "Canvas plan task revision target is not a plan block.");
+    return reject("not-a-plan", "Artifact plan task revision target is not a plan block.");
   }
   if (!block.tasks.some((task) => String(task.taskId) === String(command.taskId))) {
-    return reject("unknown-task", "Canvas plan task revision names a task the plan does not hold.");
+    return reject(
+      "unknown-task",
+      "Artifact plan task revision names a task the plan does not hold.",
+    );
   }
   const revisedBlock: CanvasBlock = {
     ...block,
@@ -593,7 +609,8 @@ export function admitCanvasPlanTaskRevision(
       blocks: replaceBlock(current.definition.blocks, String(command.blockId), revisedBlock),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Canvas definition validation failed.";
+    const message =
+      error instanceof Error ? error.message : "Artifact definition validation failed.";
     return reject("oversized-payload", message);
   }
 
@@ -609,7 +626,7 @@ export function admitCanvasPlanTaskRevision(
   try {
     decodeCanvasVersion(next);
   } catch {
-    return reject("malformed-request", "Canvas plan task revision produced an invalid version.");
+    return reject("malformed-request", "Artifact plan task revision produced an invalid version.");
   }
   return { kind: "accepted", next };
 }
@@ -631,32 +648,32 @@ export function admitCanvasDeckProposal(
   try {
     command = decodeCanvasDeckProposeCommand(input);
   } catch {
-    return reject("malformed-request", "Canvas deck proposal is malformed.");
+    return reject("malformed-request", "Artifact deck proposal is malformed.");
   }
   if (!isUserOrAgent(command.actor)) {
-    return reject("unauthorized", "Canvas deck proposal must be authored by a user or agent.");
+    return reject("unauthorized", "Artifact deck proposal must be authored by a user or agent.");
   }
   if (command.expectedSequence !== current.sequence) {
-    return reject("stale-version", "Canvas deck proposal targets a stale Canvas sequence.");
+    return reject("stale-version", "Artifact deck proposal targets a stale artifact sequence.");
   }
   let decodedNextVersionId: ReturnType<typeof decodeCanvasVersionId>;
   try {
     decodedNextVersionId = decodeCanvasVersionId(nextVersionId);
   } catch {
-    return reject("malformed-request", "Canvas deck proposal version id is invalid.");
+    return reject("malformed-request", "Artifact deck proposal version id is invalid.");
   }
   if (
     String(command.canvasId) !== String(current.canvasId) ||
     String(command.versionId) !== String(decodedNextVersionId) ||
     String(decodedNextVersionId) === String(current.versionId)
   ) {
-    return reject("malformed-request", "Canvas deck proposal targets the wrong version.");
+    return reject("malformed-request", "Artifact deck proposal targets the wrong version.");
   }
   const deck = proposeCanvasDeck(current.definition);
   if (deck === undefined) {
     return reject(
       "nothing-to-present",
-      "This Canvas has too little to present: a deck needs at least two screens or readings that nothing else already places.",
+      "This artifact has too little to present: a deck needs at least two screens or readings that nothing else already places.",
     );
   }
   // The proposer already chose a block id the document has not taken and
@@ -678,7 +695,7 @@ export function admitCanvasDeckProposal(
     }
     return reject(
       "malformed-request",
-      error instanceof Error ? error.message : "Canvas deck proposal failed validation.",
+      error instanceof Error ? error.message : "Artifact deck proposal failed validation.",
     );
   }
   const next: CanvasVersion = {
@@ -693,7 +710,7 @@ export function admitCanvasDeckProposal(
   try {
     decodeCanvasVersion(next);
   } catch {
-    return reject("malformed-request", "Canvas deck proposal produced an invalid version.");
+    return reject("malformed-request", "Artifact deck proposal produced an invalid version.");
   }
   return { kind: "accepted", next };
 }
@@ -713,26 +730,29 @@ export function admitCanvasDocumentRevision(
   try {
     command = decodeCanvasDocumentReviseCommand(input);
   } catch {
-    return reject("malformed-request", "Canvas document revision is malformed.");
+    return reject("malformed-request", "Artifact document revision is malformed.");
   }
   if (!isUserOrAgent(command.actor)) {
-    return reject("unauthorized", "Canvas document revision must be authored by a user or agent.");
+    return reject(
+      "unauthorized",
+      "Artifact document revision must be authored by a user or agent.",
+    );
   }
   if (command.expectedSequence !== current.sequence) {
-    return reject("stale-version", "Canvas document revision targets a stale sequence.");
+    return reject("stale-version", "Artifact document revision targets a stale sequence.");
   }
   let decodedNextVersionId: ReturnType<typeof decodeCanvasVersionId>;
   try {
     decodedNextVersionId = decodeCanvasVersionId(nextVersionId);
   } catch {
-    return reject("malformed-request", "Canvas document revision version id is invalid.");
+    return reject("malformed-request", "Artifact document revision version id is invalid.");
   }
   if (
     String(command.canvasId) !== String(current.canvasId) ||
     String(command.versionId) !== String(decodedNextVersionId) ||
     String(decodedNextVersionId) === String(current.versionId)
   ) {
-    return reject("malformed-request", "Canvas document revision targets the wrong version.");
+    return reject("malformed-request", "Artifact document revision targets the wrong version.");
   }
   let validatedDefinition: typeof current.definition;
   try {
@@ -754,7 +774,7 @@ export function admitCanvasDocumentRevision(
     }
     return reject(
       "malformed-request",
-      error instanceof Error ? error.message : "Canvas document revision failed validation.",
+      error instanceof Error ? error.message : "Artifact document revision failed validation.",
     );
   }
   const next: CanvasVersion = {
@@ -769,7 +789,7 @@ export function admitCanvasDocumentRevision(
   try {
     decodeCanvasVersion(next);
   } catch {
-    return reject("malformed-request", "Canvas document revision produced an invalid version.");
+    return reject("malformed-request", "Artifact document revision produced an invalid version.");
   }
   return { kind: "accepted", next };
 }

@@ -54,7 +54,7 @@ describe("the host's check of an artifact command", () => {
     });
     expect(admit({ mode: "chat", threadId: "t-1", prompt: "/sheet" })).toEqual({
       kind: "send",
-      prompt: "Make a sheet in a new Canvas.",
+      prompt: "Make a sheet in a new artifact.",
     });
   });
 
@@ -88,7 +88,7 @@ describe("the host's check of an artifact command", () => {
       // Words after the command need no lookup, so they are sent as the request.
       expect(admit({ mode, threadId, prompt: "/doc minutes" })).toEqual({
         kind: "send",
-        prompt: "Make a document in a new Canvas: minutes",
+        prompt: "Make a document in a new artifact: minutes",
       });
     }
   });

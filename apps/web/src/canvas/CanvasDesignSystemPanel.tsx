@@ -218,15 +218,15 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
   // What the Canvas wears now: the title's own line.
   const wearing =
     props.current === undefined
-      ? "This Canvas wears no look: its blocks use the workspace colours."
+      ? "This artifact wears no look: its blocks use the workspace colours."
       : wornLook !== undefined || wornScheme !== undefined
-        ? `This Canvas wears ${props.current.name}, ${wornScheme ?? "light"}. Every block and brand design draws in it, wherever the Canvas is shown.`
-        : `This Canvas follows ${props.current.name}${props.current.source === undefined ? "" : ` (${props.current.source})`}. Its charts, tables, and brand designs draw in its colours.`;
+        ? `This artifact wears ${props.current.name}, ${wornScheme ?? "light"}. Every block and brand design draws in it, wherever the artifact is shown.`
+        : `This artifact follows ${props.current.name}${props.current.source === undefined ? "" : ` (${props.current.source})`}. Its charts, tables, and brand designs draw in its colours.`;
   const reset =
     props.current === undefined ? undefined : (
       <OctantButton
         disabled={pending}
-        onClick={() => void apply(null, "This Canvas uses the workspace colours now.")}
+        onClick={() => void apply(null, "This artifact uses the workspace colours now.")}
         type="button"
         variant="ghost"
       >
@@ -234,7 +234,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
       </OctantButton>
     );
   return (
-    <section aria-label="Canvas look" className="canvas-design-system-panel">
+    <section aria-label="Artifact look" className="canvas-design-system-panel">
       <OctantDialogHeader
         description={wearing}
         descriptionId={CANVAS_LOOK_DESCRIPTION_ID}
@@ -255,7 +255,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
                     onChoose={() =>
                       void apply(
                         { look: look.id, scheme },
-                        `This Canvas now wears ${look.name}, ${scheme}.`,
+                        `This artifact now wears ${look.name}, ${scheme}.`,
                       )
                     }
                     worn={wornLook === look.id && wornScheme === scheme}
@@ -285,7 +285,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
                       )
                     }
                     onUse={() =>
-                      void apply({ savedLook: saved.lookId }, `This Canvas now wears ${name}.`)
+                      void apply({ savedLook: saved.lookId }, `This artifact now wears ${name}.`)
                     }
                     pending={pending}
                     worn={wornSavedLook === String(saved.lookId)}
@@ -390,8 +390,8 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
                           void apply(
                             { folder: system.folder, path: system.path },
                             applied
-                              ? `This Canvas now has the latest of ${system.name}.`
-                              : `This Canvas now follows ${system.name}.`,
+                              ? `This artifact now has the latest of ${system.name}.`
+                              : `This artifact now follows ${system.name}.`,
                           )
                         }
                         type="button"

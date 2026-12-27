@@ -429,7 +429,7 @@ const cornerRuntime = createPlaywrightBrowserRuntime(dataDirectory, {
           `{
             const encode = VideoEncoder.prototype.encode;
             VideoEncoder.prototype.encode = function (frame, options) {
-              const canvas = new OffscreenCanvas(1, 1);
+              const artifact = new OffscreenCanvas(1, 1);
               const drawing = canvas.getContext("2d");
               drawing.drawImage(frame, 0, 0, 1, 1, 0, 0, 1, 1);
               const [red, green, blue] = drawing.getImageData(0, 0, 1, 1).data;

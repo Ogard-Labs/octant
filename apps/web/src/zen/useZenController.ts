@@ -1209,7 +1209,7 @@ export function useZenController(options: UseZenControllerOptions) {
         }
       } catch (error) {
         if (mounted.current) {
-          setMessage(error instanceof Error ? error.message : "That canvas could not be pinned.");
+          setMessage(error instanceof Error ? error.message : "That artifact could not be pinned.");
         }
       } finally {
         releaseBusy();

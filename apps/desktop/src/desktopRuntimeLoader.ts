@@ -36,7 +36,7 @@ export async function loadCanvasPrototypeHostRuntime(): Promise<CanvasPrototypeH
     new URL(CANVAS_PROTOTYPE_HOST_RUNTIME_FILENAME, import.meta.url).href
   );
   if (!isCanvasPrototypeHostRuntime(loaded)) {
-    throw new Error("Octant's Canvas prototype runtime is invalid.");
+    throw new Error("Octant's artifact prototype runtime is invalid.");
   }
   return loaded;
 }

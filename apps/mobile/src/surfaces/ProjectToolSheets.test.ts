@@ -570,7 +570,7 @@ describe("importing HTML into a Canvas from a Chat thread on the phone", () => {
     const { transport } = host(() => ({
       kind: "denied",
       denialCode: "unauthorized",
-      message: "Canvas create is not authorized in this workspace.",
+      message: "Artifact create is not authorized in this workspace.",
     }));
     await render(
       createElement(CanvasHtmlImportSheet, {
@@ -589,7 +589,7 @@ describe("importing HTML into a Canvas from a Chat thread on the phone", () => {
     await press("mobile-canvas-import-choose");
     await press("mobile-canvas-import-submit");
     expect(byTestId("mobile-canvas-import-problem").textContent).toBe(
-      "Canvas create is not authorized in this workspace.",
+      "Artifact create is not authorized in this workspace.",
     );
     expect(document.body.textContent).toContain("page.html");
   });

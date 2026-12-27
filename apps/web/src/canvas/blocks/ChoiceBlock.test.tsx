@@ -246,7 +246,7 @@ describe("canvasChoiceMessage", () => {
       }),
     ).toBe(
       [
-        'My answer to "Which rollout should we take?" in the Canvas "Rollout plan" (canvasId canvas-1, choice block "pick-rollout"):',
+        'My answer to "Which rollout should we take?" in the artifact "Rollout plan" (canvasId canvas-1, choice block "pick-rollout"):',
         "- Rollout: Staged",
         "- Anything else: written answer: Start with staff.",
       ].join("\n"),
@@ -609,7 +609,7 @@ describe("a choice whose options stand for looks and templates", () => {
     expect(await keeper.keep(calmOffer("template"))).toEqual({
       status: "kept",
       message:
-        "Calm brief is in your templates now. 2 pictures, files, or sources stayed with its Canvas, each marked by a note.",
+        "Calm brief is in your templates now. 2 pictures, files, or sources stayed with its artifact, each marked by a note.",
     });
     const refused = canvasChoiceKeeper({
       canvasId: formId,

@@ -1283,7 +1283,10 @@ export async function runCanvasPrototypeHost(): Promise<void> {
     })
     .catch(() => {
       try {
-        send({ kind: "unavailable", reason: "Octant could not start its Canvas prototype host." });
+        send({
+          kind: "unavailable",
+          reason: "Octant could not start its artifact prototype host.",
+        });
         removeData();
       } finally {
         app.exit(1);

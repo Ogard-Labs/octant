@@ -1351,7 +1351,7 @@ export function shellRenderers(
         if (window.desktop) await drawn(`.floating-environment ${OPEN_IN_MENU}`)();
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
-        await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
+        await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen artifact")();
       if (window.dock === "none")
         await drawn(".side-panel-empty__tile:nth-child(8) .side-panel-empty__state")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();

@@ -67,8 +67,8 @@ export function ConnectShareAddress(props: {
           inUse
             ? `Links you publish go to ${nameOf(props.shareAddress)}.`
             : settings.serviceUrl === ""
-              ? `Publish Canvas links to ${nameOf(props.shareAddress)}, which runs beside Octant Connect.`
-              : `Publish Canvas links to ${nameOf(props.shareAddress)} instead of ${nameOf(settings.serviceUrl)}.`
+              ? `Publish artifact links to ${nameOf(props.shareAddress)}, which runs beside Octant Connect.`
+              : `Publish artifact links to ${nameOf(props.shareAddress)} instead of ${nameOf(settings.serviceUrl)}.`
         }
         focused={props.focused}
         label="Public links"

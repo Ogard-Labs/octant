@@ -166,7 +166,7 @@ describe("importing an HTML page into a Canvas from a Chat thread on the phone",
           JSON.stringify({
             kind: "denied",
             denialCode: "unauthorized",
-            message: "Canvas create is not authorized in this workspace.",
+            message: "Artifact create is not authorized in this workspace.",
           }),
         ),
     );
@@ -181,7 +181,7 @@ describe("importing an HTML page into a Canvas from a Chat thread on the phone",
     expect(answer).toEqual({
       kind: "denied",
       denialCode: "unauthorized",
-      message: "Canvas create is not authorized in this workspace.",
+      message: "Artifact create is not authorized in this workspace.",
     });
     expect(calls[0]?.path).toBe("/api/canvas/import-html");
   });

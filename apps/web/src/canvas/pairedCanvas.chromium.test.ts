@@ -31,7 +31,7 @@ async function checkWordDownload(page: Page, origin: string, artifacts: string) 
     for (const width of [340, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`${origin}/canvas-inventory-browser-evidence.html?word=${mode}`);
-      await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
+      await page.getByRole("button", { name: "More artifact actions" }).press("Enter");
       await page.getByRole("menuitem", { name: "Save as Word (.docx)…" }).click();
       const dialog = page.getByRole("dialog", { name: "Save as Word" });
       const preview = dialog.getByRole("region", { name: "Word preview" });
@@ -82,7 +82,7 @@ async function checkPowerPointDownload(page: Page, origin: string, artifacts: st
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`${origin}/canvas-inventory-browser-evidence.html?powerpoint=${mode}`);
       await page.getByRole("article", { name: "Earlier report" }).waitFor();
-      await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
+      await page.getByRole("button", { name: "More artifact actions" }).press("Enter");
       await page.getByRole("menuitem", { name: "Save as PowerPoint (.pptx)…" }).click();
       const dialog = page.getByRole("dialog", { name: "Save as PowerPoint" });
       const button = dialog.getByRole("button", { name: "Download PPTX" });
@@ -149,7 +149,7 @@ async function checkExcelDownload(page: Page, origin: string, artifacts: string)
     for (const width of [340, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`${origin}/canvas-inventory-browser-evidence.html?excel=${mode}`);
-      await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
+      await page.getByRole("button", { name: "More artifact actions" }).press("Enter");
       await page.getByRole("menuitem", { name: "Save as Excel (.xlsx)…" }).click();
       const dialog = page.getByRole("dialog", { name: "Save as Excel" });
       const preview = dialog.getByRole("region", { name: "Excel preview" });
@@ -223,7 +223,7 @@ async function checkExcelDownload(page: Page, origin: string, artifacts: string)
 }
 
 async function checkCsvDownload(page: Page, artifacts: string, file: string) {
-  await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
+  await page.getByRole("button", { name: "More artifact actions" }).press("Enter");
   await page.getByRole("menuitem", { name: "Save as CSV…" }).click();
   const dialog = page.getByRole("dialog", { name: "Save as CSV" });
   const preview = dialog.getByRole("region", { name: "CSV preview" });
@@ -273,7 +273,7 @@ async function checkPublishingReceipt(page: Page, origin: string, artifacts: str
       // Ready to be pressed: Enter on a button still held back does nothing.
       await button("Approve export").click({ trial: true });
       await button("Approve export").press("Enter");
-      const description = dialog.getByText("Exported. Version 1 · Canvas page · Public link");
+      const description = dialog.getByText("Exported. Version 1 · artifact page · Public link");
       await description.waitFor();
       await page.waitForFunction(() =>
         document.activeElement?.textContent?.startsWith("Exported. Version 1"),
@@ -455,7 +455,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
         // action to wait in the menu beside it, so no menu is drawn.
         const share = page.getByRole("button", { name: "Share", exact: true });
         await share.waitFor();
-        expect(await page.getByRole("button", { name: "More Canvas actions" }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: "More artifact actions" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: /^(Refine|Export)/ }).count()).toBe(0);
         await share.click();
         // The dialog is named by the title it draws, as every Canvas dialog is.

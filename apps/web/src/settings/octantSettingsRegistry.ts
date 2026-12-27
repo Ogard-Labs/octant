@@ -2680,7 +2680,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("public-link-setup"),
-          label: "Set up the self-hosted Canvas share service",
+          label: "Set up the self-hosted artifact share service",
           scope: "host",
           keywords:
             "public links deploy deployment docker compose caddy https self hosted canvas sharing artifact hosting guide",

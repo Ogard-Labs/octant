@@ -33,15 +33,15 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
     history: (canvasId) => load().then((c) => c.history(canvasId)),
     designAssets: callOptional(
       "designAssets",
-      "Canvas design assets are unavailable.",
+      "Artifact design assets are unavailable.",
     ) as NonNullable<CanvasClient["designAssets"]>,
     listDesignFonts: callOptional(
       "listDesignFonts",
-      "Canvas design fonts are unavailable.",
+      "Artifact design fonts are unavailable.",
     ) as NonNullable<CanvasClient["listDesignFonts"]>,
     downloadDesignFont: callOptional(
       "downloadDesignFont",
-      "Canvas design font downloads are unavailable.",
+      "Artifact design font downloads are unavailable.",
     ) as NonNullable<CanvasClient["downloadDesignFont"]>,
     runDesign: (input) =>
       load().then((c) =>
@@ -67,12 +67,12 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
           ? { kind: "refused" as const, reason: "Published snapshot execution is unavailable." }
           : c.runPublishedSnapshot(input),
       ),
-    revise: callOptional("revise", "Canvas revision is unavailable.") as NonNullable<
+    revise: callOptional("revise", "Artifact revision is unavailable.") as NonNullable<
       CanvasClient["revise"]
     >,
     restoreVersion: callOptional(
       "restoreVersion",
-      "Canvas version restore is unavailable.",
+      "Artifact version restore is unavailable.",
     ) as NonNullable<CanvasClient["restoreVersion"]>,
     reviseDiagramLayout: callOptional(
       "reviseDiagramLayout",
@@ -90,63 +90,65 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
       "revisePlanTask",
       "Plan item revision is unavailable.",
     ) as NonNullable<CanvasClient["revisePlanTask"]>,
-    comments: callOptional("comments", "Canvas comments are unavailable.") as NonNullable<
+    comments: callOptional("comments", "Artifact comments are unavailable.") as NonNullable<
       CanvasClient["comments"]
     >,
-    comment: callOptional("comment", "Canvas comments are unavailable.") as NonNullable<
+    comment: callOptional("comment", "Artifact comments are unavailable.") as NonNullable<
       CanvasClient["comment"]
     >,
     choiceAnswers: callOptional(
       "choiceAnswers",
-      "Canvas choice answers are unavailable.",
+      "Artifact choice answers are unavailable.",
     ) as NonNullable<CanvasClient["choiceAnswers"]>,
     reviseChoiceAnswers: callOptional(
       "reviseChoiceAnswers",
-      "Canvas choice answers are unavailable.",
+      "Artifact choice answers are unavailable.",
     ) as NonNullable<CanvasClient["reviseChoiceAnswers"]>,
-    refresh: callOptional("refresh", "Canvas refresh is unavailable.") as NonNullable<
+    refresh: callOptional("refresh", "Artifact refresh is unavailable.") as NonNullable<
       CanvasClient["refresh"]
     >,
-    cancelRefresh: callOptional("cancelRefresh", "Canvas refresh is unavailable.") as NonNullable<
+    cancelRefresh: callOptional("cancelRefresh", "Artifact refresh is unavailable.") as NonNullable<
       CanvasClient["cancelRefresh"]
     >,
-    executeAction: callOptional("executeAction", "Canvas actions are unavailable.") as NonNullable<
-      CanvasClient["executeAction"]
-    >,
-    cancelAction: callOptional("cancelAction", "Canvas actions are unavailable.") as NonNullable<
+    executeAction: callOptional(
+      "executeAction",
+      "Artifact actions are unavailable.",
+    ) as NonNullable<CanvasClient["executeAction"]>,
+    cancelAction: callOptional("cancelAction", "Artifact actions are unavailable.") as NonNullable<
       CanvasClient["cancelAction"]
     >,
-    shareOverview: callOptional("shareOverview", "Canvas sharing is unavailable.") as NonNullable<
+    shareOverview: callOptional("shareOverview", "Artifact sharing is unavailable.") as NonNullable<
       CanvasClient["shareOverview"]
     >,
-    share: callOptional("share", "Canvas sharing is unavailable.") as NonNullable<
+    share: callOptional("share", "Artifact sharing is unavailable.") as NonNullable<
       CanvasClient["share"]
     >,
-    revokeShare: callOptional("revokeShare", "Canvas sharing is unavailable.") as NonNullable<
+    revokeShare: callOptional("revokeShare", "Artifact sharing is unavailable.") as NonNullable<
       CanvasClient["revokeShare"]
     >,
-    accessShare: callOptional("accessShare", "Canvas sharing is unavailable.") as NonNullable<
+    accessShare: callOptional("accessShare", "Artifact sharing is unavailable.") as NonNullable<
       CanvasClient["accessShare"]
     >,
     sharedDesignPageUrl: (path) => new URL(path, options.baseUrl).toString(),
-    exportOffers: callOptional("exportOffers", "Canvas exports are unavailable.") as NonNullable<
+    exportOffers: callOptional("exportOffers", "Artifact exports are unavailable.") as NonNullable<
       CanvasClient["exportOffers"]
     >,
     exportHistory: callOptional(
       "exportHistory",
-      "Canvas export history is unavailable.",
+      "Artifact export history is unavailable.",
     ) as NonNullable<CanvasClient["exportHistory"]>,
-    prepareExport: callOptional("prepareExport", "Canvas exports are unavailable.") as NonNullable<
-      CanvasClient["prepareExport"]
-    >,
-    decideExport: callOptional("decideExport", "Canvas exports are unavailable.") as NonNullable<
+    prepareExport: callOptional(
+      "prepareExport",
+      "Artifact exports are unavailable.",
+    ) as NonNullable<CanvasClient["prepareExport"]>,
+    decideExport: callOptional("decideExport", "Artifact exports are unavailable.") as NonNullable<
       CanvasClient["decideExport"]
     >,
     dismissExportNotice: callOptional(
       "dismissExportNotice",
-      "Canvas exports are unavailable.",
+      "Artifact exports are unavailable.",
     ) as NonNullable<CanvasClient["dismissExportNotice"]>,
-    htmlFile: callOptional("htmlFile", "Canvas HTML export is unavailable.") as NonNullable<
+    htmlFile: callOptional("htmlFile", "Artifact HTML export is unavailable.") as NonNullable<
       CanvasClient["htmlFile"]
     >,
     framePicture: callOptional("framePicture", "Frame pictures are unavailable.") as NonNullable<
@@ -209,7 +211,7 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
     browseFolders: callOptional("browseFolders", "Folder browsing is unavailable.") as NonNullable<
       CanvasClient["browseFolders"]
     >,
-    create: callOptional("create", "Canvas creation is unavailable.") as NonNullable<
+    create: callOptional("create", "Artifact creation is unavailable.") as NonNullable<
       CanvasClient["create"]
     >,
     importHtml: callOptional("importHtml", "HTML import is unavailable.") as NonNullable<
@@ -219,7 +221,7 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
       "importDocument",
       "Document import is unavailable.",
     ) as NonNullable<CanvasClient["importDocument"]>,
-    recipes: callOptional("recipes", "Canvas recipes are unavailable.") as NonNullable<
+    recipes: callOptional("recipes", "Artifact recipes are unavailable.") as NonNullable<
       CanvasClient["recipes"]
     >,
     threadReferenceCards: (input) => load().then((c) => c.threadReferenceCards(input)),

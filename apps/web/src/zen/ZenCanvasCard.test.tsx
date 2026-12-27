@@ -41,7 +41,7 @@ describe("ZenCanvasCard", () => {
     const get = vi.fn(async () => ({ kind: "unauthorized", canvasId }) as never);
     render(<ZenCanvasCard canvasId={canvasId} client={{ get } as Pick<CanvasClient, "get">} />);
 
-    expect(await screen.findByText("This canvas is unavailable.")).toBeTruthy();
+    expect(await screen.findByText("This artifact is unavailable.")).toBeTruthy();
   });
 
   it("keeps the last reading on screen and says it is old when a re-read refuses", async () => {
@@ -55,12 +55,12 @@ describe("ZenCanvasCard", () => {
     );
     expect(await screen.findByText("Ship the technical preview.")).toBeTruthy();
 
-    (await screen.findByRole("button", { name: "Re-read this canvas" })).click();
+    (await screen.findByRole("button", { name: "Re-read this artifact" })).click();
     rerender(<ZenCanvasCard canvasId={canvasId} client={{ get } as Pick<CanvasClient, "get">} />);
 
     await waitFor(() =>
       expect(
-        screen.getByText(/This canvas is unavailable\. This is the last reading\./),
+        screen.getByText(/This artifact is unavailable\. This is the last reading\./),
       ).toBeTruthy(),
     );
     expect(screen.getByText("Ship the technical preview.")).toBeTruthy();

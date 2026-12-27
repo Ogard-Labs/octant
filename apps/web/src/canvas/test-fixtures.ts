@@ -117,7 +117,7 @@ export const canvasFixture = {
       ],
       rows: [
         ["Octant", 2],
-        ["Canvas", 5],
+        ["Artifact", 5],
       ],
     },
     {
@@ -474,7 +474,7 @@ export const openSourceActionFixture: CanvasActionBlock = decodeCanvasActionBloc
   blockId: "action-open-source",
   kind: "action",
   label: "Open notes source",
-  description: "Reveal the attachment this canvas summarizes.",
+  description: "Reveal the attachment this artifact summarizes.",
   command: { command: "canvas.open-source", sourceId: ids.source },
 });
 
@@ -491,7 +491,7 @@ export const requestRefreshActionFixture: CanvasActionBlock = decodeCanvasAction
   blockId: "action-refresh",
   kind: "action",
   label: "Request a refresh",
-  description: "Ask the host to refresh this canvas from its sources.",
+  description: "Ask the host to refresh this artifact from its sources.",
   command: { command: "canvas.request-refresh" },
 });
 

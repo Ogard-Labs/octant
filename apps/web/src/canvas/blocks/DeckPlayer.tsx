@@ -238,7 +238,7 @@ export function DeckPlayer(props: {
     : runStopped !== undefined
       ? runStopped
       : running && runtime?.networkOn === true
-        ? "Network on: this slide can fetch public addresses through this computer and send them what this Canvas holds."
+        ? "Network on: this slide can fetch public addresses through this computer and send them what this artifact holds."
         : holdsRunning && !runChosen && runtime?.contained !== true
           ? "In a browser, a running slide is not network-contained: its script can connect to another computer and send what the slide holds."
           : undefined;

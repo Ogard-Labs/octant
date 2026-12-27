@@ -74,18 +74,18 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
     "code/pull-request-page.css .pr-detail .pr-detail__title",
     "the shared pull request and issue page title, 22px",
   ],
-  ["styles/canvas.css .canvas-view__header h1", "a Canvas document's title, 22px"],
+  ["styles/canvas.css .canvas-view__header h1", "an artifact document's title, 22px"],
   [
     "styles/canvas.css .canvas-view[data-look] > .canvas-view__header h1",
-    "a Canvas document's title under a look, 28px and up",
+    "an artifact document's title under a look, 28px and up",
   ],
   [
     'styles/canvas.css :is(.canvas-view, .canvas-share__snapshot-document)[data-look] :is(h1.canvas-block__heading, .canvas-block__rich-text h1):not([data-block-kind="deck"] *)',
-    "a first heading in a Canvas wearing a look, 36px",
+    "a first heading in an artifact wearing a look, 36px",
   ],
   [
     'styles/canvas.css :is(.canvas-view, .canvas-share__snapshot-document)[data-look] :is(h2.canvas-block__heading, .canvas-block__rich-text h2):not([data-block-kind="deck"] *)',
-    "a second heading in a Canvas wearing a look, 22px",
+    "a second heading in an artifact wearing a look, 22px",
   ],
   [
     "styles/chat-project-overview.css .chat-project-overview__quick-start h2",

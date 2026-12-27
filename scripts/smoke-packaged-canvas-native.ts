@@ -188,7 +188,7 @@ async function seedPairedFixture(dataDirectory: string, projectId: string, signa
         });
         const device = lifecycle.admitIntroducedDevice({
           devicePublicKey: publicKeyPem,
-          deviceLabel: "Owned Canvas acceptance client",
+          deviceLabel: "Owned artifact acceptance client",
           origin,
           sourceClass: "lan-private",
         });
@@ -211,7 +211,7 @@ async function seedPairedFixture(dataDirectory: string, projectId: string, signa
               id: randomUUID(),
               projectId,
               mode: "chat",
-              title: "Canvas fixtures",
+              title: "Artifact fixtures",
             },
           },
         });
@@ -302,7 +302,7 @@ async function seedPairedFixture(dataDirectory: string, projectId: string, signa
 
 async function main(): Promise<void> {
   if (process.platform !== "darwin" || process.arch !== "arm64")
-    throw Error("Packaged native Canvas validation requires Apple Silicon macOS.");
+    throw Error("Packaged native artifact validation requires Apple Silicon macOS.");
   const nativeControllerPath = process.env.OCTANT_QA_NATIVE_CONTROLLER;
   if (nativeControllerPath === undefined) throw Error("Supply the built owned native controller.");
   await runBoundedCommand(nativeControllerPath, ["preflight"], process.env, 5000);
@@ -368,8 +368,8 @@ async function main(): Promise<void> {
       30_000,
     );
     await writeFile(join(artifacts, "seeded-canvas.txt"), seed);
-    const projectId = /Chat Project Canvas fixtures: ([0-9a-f-]{36})/.exec(seed)?.[1];
-    if (projectId === undefined) throw Error("The owned Canvas Project seed is missing.");
+    const projectId = /Chat Project artifact fixtures: ([0-9a-f-]{36})/.exec(seed)?.[1];
+    if (projectId === undefined) throw Error("The owned artifact Project seed is missing.");
     fixtureDataDirectory = await realpath(join(root, "data"));
     if (fixtureDataDirectory !== join(await realpath(root), "data"))
       throw Error("The unique fixture data directory is not confined to its created root.");
@@ -785,9 +785,9 @@ const timer = setInterval(() => {
       8000,
     );
     await observeUntil("canvas-start", (snapshot) => hasText(snapshot, "Signups this week"));
-    await nativeInput("canvas-open-tab-target", "click-described", "Open Canvas");
+    await nativeInput("canvas-open-tab-target", "click-described", "Open artifact");
     await observeUntil("canvas-tab", (snapshot) => showsFixtureCanvasTab(snapshot.texts));
-    await nativeInput("canvas-actions-menu-target", "click-described", "More Canvas actions");
+    await nativeInput("canvas-actions-menu-target", "click-described", "More artifact actions");
     await observeUntil("canvas-actions", (snapshot) => hasText(snapshot, "Export"));
     await nativeInput("canvas-export-target", "click-described", "Export…");
     // The panel names only the destinations that cannot be used yet, so a ready
@@ -813,7 +813,7 @@ const timer = setInterval(() => {
     if (publicLinkOption === undefined) throw Error("Expected one ready Public link menu row.");
     await nativeInput("destination-public-link", "click", publicLinkOption, publicLinkOption);
     await observeUntil("destination-public-link-selected", (snapshot) =>
-      hasText(snapshot, "Canvas page"),
+      hasText(snapshot, "Artifact page"),
     );
     await runBoundedCommand(
       nativeControllerPath,
@@ -830,7 +830,7 @@ const timer = setInterval(() => {
         (snapshot) =>
           showsCardQuestion(snapshot.texts, heading) &&
           hasOwnedCardAccount(snapshot) &&
-          hasText(snapshot, "Canvas page") &&
+          hasText(snapshot, "Artifact page") &&
           hasText(snapshot, "Anyone with the link can open it"),
         "observe-detail",
       );
@@ -1093,9 +1093,9 @@ const timer = setInterval(() => {
         }),
       )(storedUpdate).document.title !== "Weekly signups brief"
     )
-      throw Error("The approved update did not carry the owned Canvas.");
+      throw Error("The approved update did not carry the owned artifact.");
     const locked = await fetch(publishedUrl);
-    if (locked.status !== 401 || !(await locked.text()).includes("Password-protected Canvas"))
+    if (locked.status !== 401 || !(await locked.text()).includes("Password-protected artifact"))
       throw Error("The updated public link did not require its password.");
     const unlock = await fetch(publishedUrl, {
       method: "POST",

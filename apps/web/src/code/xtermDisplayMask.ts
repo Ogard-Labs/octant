@@ -157,7 +157,7 @@ export function maskTerminalView(
     }
     const renderer = core._renderService?._renderer?.value;
     if (!view && renderer) view = protectRows(terminal, renderer, scope, keyBlockOpen);
-    if (!view || element.querySelector(".xterm-screen canvas")) return withhold();
+    if (!view || element.querySelector(".xterm-screen artifact")) return withhold();
     view.update(scope);
     return view;
   } catch {

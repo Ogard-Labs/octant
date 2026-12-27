@@ -69,7 +69,7 @@ async function compare(page: Page, before: Buffer, after: Buffer, tolerance: num
         canvas.width = image.naturalWidth;
         canvas.height = image.naturalHeight;
         const context = canvas.getContext("2d");
-        if (context === null) throw new Error("No canvas context.");
+        if (context === null) throw new Error("No artifact context.");
         context.drawImage(image, 0, 0);
         return { canvas, context, data: context.getImageData(0, 0, canvas.width, canvas.height) };
       };
