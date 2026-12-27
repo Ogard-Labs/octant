@@ -61,7 +61,8 @@ mark says so, and a form that keeps showing what it saved marks itself with
 **Width.** How much room Settings has depends on the sidebar, the side panel
 and a split, so every rule here follows Settings' own width, never the
 window's. The list is about 17em wide, at least 236px, and the page's text stands in
-a column of at most 760px, centred in what is left. Below 920px the two take
+a column of at most 760px, or 880px where Settings is 1480px wide or more, centred
+in what is left. Below 920px the two take
 turns: the list is Settings' index, with its name where a page's title stands
 and rows 36px tall, and a page replaces it with **Back to Settings** before its
 title. Settings then opens on its index until a page has been used in this

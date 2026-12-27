@@ -1246,9 +1246,11 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
 ### Focus
 
 One indicator, declared once in `octant.css`: a 2px inset outline
-(`outline-offset: -2px`) in `--oct-focus-edge` (the ink at 62%), following the
-control's radius, on `:focus-visible` while focus moves by keyboard
-(`data-octant-input`). A checked box or a switch that is on, filled with the
+(`outline-offset: -2px`) in `--oct-focus-edge` (the ink at 50%, at least 3:1),
+following the control's radius, on `:focus-visible` once a key has moved the focus
+(`data-octant-input="keyboard"`). Focus that a page or a dialog places when it opens
+draws none before that: Settings opened with a white frame round its search
+(maintainer decision, 2026-12-27). A checked box or a switch that is on, filled with the
 accent, inverts it to `--oct-focus-edge-on-accent`; the solid-ink primary
 button takes the page colour as its edge. A focused text field or text area
 draws no 2px edge, however focus arrived: it shows its caret and its own edge
@@ -1941,9 +1943,11 @@ float follows [Translucency](#translucency).
 - **Tokens.** 20px tall, `--oct-radius-sm`, 8px inline padding, 4px gap,
   `--oct-fg-soft` fill, no border; the word at the small size (13px), weight 500;
   a 16px glyph. Beside a glyph the word is the neutral ink (`--oct-fg-2`) in
-  every tone and the glyph takes the tone's colour. With no glyph the word takes
-  it for `positive` (`--oct-success-fg`) and `negative` (`--oct-danger-fg`) only.
-  The word and the fill never carry amber or the accent.
+  every tone but `held`, and the glyph takes the tone's colour. `held` (**Needs
+  you** in a thread's header) takes the warning ink on 14% of the held mark, so
+  what waits on the person is found at a glance (maintainer decision, 2026-12-27).
+  With no glyph the word takes the tone for `positive` (`--oct-success-fg`) and
+  `negative` (`--oct-danger-fg`). No chip carries the accent.
 - **Accessibility.** The word carries the state; the glyph is decorative.
 - **Don't** round a chip into a pill: the round badge is for a count or a tag.
 
@@ -2406,6 +2410,12 @@ is costly to render mounts only while open.
 - **Anatomy.** The state's 16px glyph in its tone's ink (`ui/StatusMark.tsx`),
   beside the state's word. Working turns; `still` holds it for a heading over a
   group where nothing runs.
+- **With its word** (`StateWord`). Wherever a list, a table, a page row or
+  Settings says a state, it is this pair: the mark, 8px, the word. The word takes
+  the mark's colour for `held` and `negative` only (Needs you, Limited, Failed);
+  every other word keeps its line's ink, so a list of running and finished work
+  stays quiet. A row under a heading that names the state draws neither
+  (maintainer decision, 2026-12-27: one state had looked four ways).
 - **Accessibility.** Hidden from a screen reader, which reads the word.
 - **Don't** pick a glyph or an ink for a state in a feature: take the entry.
 
@@ -3152,7 +3162,7 @@ Every list, board, reader and preference page is a `Surface`:
 Surface (measure 960px and centred, or wide)
 
   SurfaceHeader   the top row: title · detail · scope · freshness, Refresh · actions
-  surface-toolbar search · filters · view switch
+  surface-toolbar search · Filter · Sort · View
   SurfaceSection  the page section heading: 15px/600 in the reading ink
                   over a hairline
     surface-row   label + detail left, control right
@@ -3177,9 +3187,17 @@ Surface (measure 960px and centred, or wide)
 - **One order.** Every header reads the title, its detail, what the page shows
   where a person picks it there (a repository, a saved view), how fresh that is
   with Refresh, and then the page's actions, with the one filled action last
-  (maintainer decision, 2026-12-23). Search, **Filter** and the view stand on the
-  toolbar row under it. Refresh stood in five places in three forms, so a person
-  looked for it on each page.
+  (maintainer decision, 2026-12-23). Refresh stood in five places in three forms,
+  so a person looked for it on each page.
+- **One toolbar.** The row under the header has the search on the left edge and
+  **Filter**, **Sort** and **View** at the end, in that order, each an outline
+  button (maintainer decision, 2026-12-27). All that narrows a list beyond its
+  search is in the one **Filter** menu, which counts what is on; a page never
+  sets out its filters as a row of selects. A page with a reader keeps the row
+  over its list, and a second line under it for quick choices and the count.
+- **Nothing says nothing.** A part with no rows is not drawn, and neither is a
+  count of zero in a heading. When a page's first question has no rows, the
+  header's detail answers it (Inbox: "Nothing needs you").
 - **Refresh** is one icon button in the header, named by the page ("Refresh
   board"), with "Updated 3m ago" before it. The age counts from the last
   answer, the page's own reads included, and says "Checking…" before a first
@@ -3201,7 +3219,10 @@ Surface (measure 960px and centred, or wide)
   (`--oct-surface-measure`, 960px), centred in the stage, with a 24px gutter where
   the stage is narrower (maintainer decision, 2026-12-26; pages stood against the left
   gutter before and left half of a wide window empty on one side): Home, Inbox, To-dos,
-  Projects, Agents, Automations, Workflows, Artifacts, Archive. No page sets its own; four pages had four
+  Projects, a Project's page, Agents, Automations, Workflows, Artifacts, Archive. On a wide
+  stage the column grows with it, to 58% of the stage and at most 1240px
+  (`--oct-surface-measure-wide`): at 960px a 2400px window was mostly margin. A page's
+  header and every tab under it have the column's whole width. No page sets its own; four pages had four
   right edges in one window. Boards, and pages with a reader beside their list,
   take the pane's full width (`measure="wide"`): the Board, To review, Issues, Linear, Pull requests, the agents graph, and
   Agents while a detail is open. An open automation and an open workflow run stand
@@ -3210,8 +3231,13 @@ Surface (measure 960px and centred, or wide)
 - **One list.** A list page's parts are `PageSection`: the part's name in 15px/600 at the
   start, its count at the end, and the strong hairline under both. Its rows are a
   `page-list`: 48px, 60px with a second line, a faint hairline between them, the name on
-  the page's left edge and what places it (Project, state, time) at the end. The wash
-  under the pointer reaches 12px past both edges, so it never cuts into the words. A
+  the page's left edge and what places it (Project, state, time) at the end, each in a
+  column of its own (152px, 104px, 72px) so marks and times stand under each other. The wash
+  under the pointer reaches 12px past both edges, so it never cuts into the words. What a
+  row offers (**Settle**, **Restore**, **Review**, **Open**) shows in the time's place while
+  the pointer or the focus is on the row, and always where there is no pointer to hover with:
+  a button on every row at rest outweighed what the rows said (maintainer decision,
+  2026-12-27). An answer a row asks for (**Allow once**, **Deny**) is always shown. A
   part that is history (Done, Finished) is folded to its heading, which is then the
   button that opens it. A page says where things stand with parts, never with a switch
   between states: a switch hid what it did not show.
@@ -3325,11 +3351,11 @@ The kit is `settings/primitives.tsx`; contents are in
   fold's content edge. A whole page with nothing on it is one boxed group
   (`SettingsEmptyPage`): a mark (or the marks of the services it can hold), a
   title, one sentence and one button, since sections that each say "nothing yet" say one thing four times.
-- **State words** (`SettingsStateWord`): plain words at the row's end or under
-  its label, never a chip beside a button, which read as a second button.
-  The positive ink for what works, the held ink for what needs the person, the
-  danger ink for what failed, and the secondary ink for what is off, not
-  installed or not looked for. A state that is what the person expects
+- **State words** (`SettingsStateWord`): the [status mark](#statusmark) and its
+  word at the row's end or under its label, never a chip beside a button, which
+  read as a second button. A ticked circle for what works, an amber mark and word
+  for what needs the person, a red one for what failed; what is off, not
+  installed or not looked for is a word alone in the secondary ink. A state that is what the person expects
   (Installed, beside a list of installed things) is left out.
 - **Row**: at least 52px, 12px above and under (16px at the sides in a box),
   label 14px, detail 13px, control at
@@ -4114,9 +4140,8 @@ The cells tables have in common are components in
 - `LeadingMark` is what leads a row, in one 20px column: the Project's mark, a
   provider's logo or the icon of a kind. It is there only where it tells rows
   apart, and it is decoration, since the row's words name what it shows.
-- `StateCell` is the entry of the [state table](#colour-roles-and-surfaces):
-  its glyph in its tone, its word in the row's ink, never a coloured word or a
-  chip, and one quiet line under it only for what the word leaves out (what it
+- `StateCell` is the entry of the [state table](#colour-roles-and-surfaces) as
+  its [mark and word](#statusmark), never a chip, and one quiet line under it only for what the word leaves out (what it
   waits for, or when it happened).
 - `AgeCell` is how long ago ("4m ago") with the exact time on hover. `Age` is
   the same words inside a sentence.

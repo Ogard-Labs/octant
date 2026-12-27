@@ -1289,21 +1289,35 @@ panel's does.
 
 1. Use an already open, empty tool column first, under the panel's own bar.
    Its launcher returns when Environment closes. A hidden panel stays hidden. Asking for the picker while
-   inspecting shows it alongside the inspector where both fit.
-2. Otherwise measure the focused pane. At the default size, reserve 328px
+   inspecting shows it beside the line of item 2.
+2. Beside a panel that holds a tool, it is **one line** under the thread's
+   header, as wide as the thread (maintainer decision, 2026-12-27): the
+   computer, the branch, `2 to push`, what is uncommitted (`4 files`), and at
+   the far end the plan's tighter limit with the composer's ring (`60% left`)
+   and a chevron. It is 36px tall on the title's own inset, in the quiet ink,
+   with the pane's line under it. The words are the card's own and a fact with
+   nothing to say is not drawn. A thread without Git names its folder instead,
+   and a move that waits for the person leads the line in amber (**Move needs
+   you**). Under 560px the computer gives way and under 440px what waits to be
+   pushed; a long branch ends in an ellipsis first. The whole line is one
+   button: pressing it opens the full card over the thread, under the line at
+   the pane's trailing edge and no lower than 8px above what stands at the
+   thread's foot. The line again, **Close details** or Escape folds the card
+   and returns the keyboard to the line. Opening Environment leaves focus
+   where it was, since the line covers nothing. Why: as a card beside a tool
+   it narrowed the thread a second time, and where the thread had no width to
+   spare it hid the tool the person had just opened.
+3. Otherwise measure the focused pane. At the default size, reserve 328px
    for Environment and 12px of clearance where at least 480px remains for
-   the thread. The two widths grow with the interface type. In an unsplit
-   workspace, the tool column can temporarily give back width down to 400px
-   (568px for a split) to make room. Never borrow from another thread pane.
-3. Where the thread cannot spare that width, an open tool column shows
-   Environment in place of its tools. The panel's bar stays: its tabs, **+**
-   and panel toggles are in reach, and no tab reads as the open one while
-   Environment stands under them. Choosing a tab or a tool closes
-   Environment, so the tool can be seen, and so does **Close Environment**;
-   there is no Back row. The same mounted tools return with their scroll
-   positions. A native Browser page leaves the window while hidden and
-   reattaches to the same running page. Why the bar stays: hidden, it took
-   the way to every other tool and both panel toggles with it.
+   the thread. The two widths grow with the interface type. **Pinned**, it
+   keeps this column beside a tool too, wherever the thread has the room: in
+   an unsplit workspace the tool column can then temporarily give back width
+   down to 400px (568px for a split). Never borrow from another thread pane.
+   Without the room, a pinned Environment is the line of item 2 until there
+   is. A workspace with no thread pane of its own shows Environment in the
+   tool column, under the panel's bar, whose tabs stay in reach; choosing one
+   closes Environment. A native Browser page leaves the window while hidden
+   and reattaches to the same running page.
 4. Without a second column, the inspector is the narrow side panel's sheet
    ([The narrow sheet](#right-dock-and-bottom-panel)) docked to the pane's
    right edge: under the pane's top row, ending 8px above the thread's
@@ -1352,8 +1366,8 @@ picture-in-picture cards at its foot, under the body and in view while it
 scrolls: one column at the region's width, flat on its surface, taking no more
 than half its height and scrolling on their own past that
 ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)).
-Unpinned as the card, lent a tool column or shown as the sheet, it holds
-none, and the cards float over the thread.
+Unpinned as the card or the line, lent a tool column or shown as the sheet, it
+holds none, and the cards float over the thread.
 A draft's controls stay inside the draft column, even when the header shows
 only tools, so the Environment button never covers the inspector's Close button.
 Recalculate placement on resize and when focus moves to another pane.
@@ -2453,7 +2467,7 @@ token the cards stood darker than the page in dark and read as holes, and an
 underlined title was the only sign of the pointer. The title takes no
 underline of its own: the wash is the one sign. Its first line pairs the Project mark and name with the
 age. The title leads into live activity (a turning arc and the latest subagent
-line, or "Working…"), or the [waiting request](workspace.md#boards-and-integrations).
+line; nothing while none has reported, since the column says it works), or the [waiting request](workspace.md#boards-and-integrations).
 Active runs, failing checks and linked pull request previews follow. The
 pull request mark and number take the reported state colour independently
 of checks. An unknown state stays neutral. The footer shows the named provider
@@ -2683,12 +2697,18 @@ header before its Refresh ("Updated 6m ago", or "Last refresh
 failed"), never in the list. Refresh stays at every width; only a page too
 narrow for the words lets them step aside. Like Projects, To-dos and Board, these
 headers draw no rule under themselves. Beside its title Pull requests carries
-**Saved views** in words and one **…** menu holding the repositories'
-settings, and **Babysit pull requests** joins the header's actions; **Filter** and **Sort**, which shape the list, end the list's count
-row as words, where Issues and Linear keep **Sort**. No bare icon stands beside
-the title or on the count row, the side panel's list included: four icons there
-read as one unlabelled cluster, and two left alone still had to be hovered to
-be told apart. Issues, Linear and Pull requests are one list page: the list column with its
+**Saved views** in words, the repository choice and one **…** menu holding the
+repositories' settings, and **Babysit pull requests** joins the header's actions.
+What shapes the list stands on one toolbar row over it, the same on all three
+pages (maintainer decision, 2026-12-27): the search, then **Filter** and **Sort**
+as words, each where the page has it. The quick choices and the list's count
+share the line under that. Linear's team, state, assignee and Project are groups
+of its one **Filter** menu; as four selects over the list they took two rows and
+said "All" four times. No bare icon stands beside the title or over the list, the
+side panel's list included: four icons there read as one unlabelled cluster, and
+two left alone still had to be hovered to be told apart. The list column is 384px
+and takes 26% of a wider page, at most 560px; the text beside it keeps its 68ch
+and stands up to 96px in from the line between them. Issues, Linear and Pull requests are one list page: the list column with its
 search and filters always stays, an empty list says so once in that column,
 and the reader shows "Select an issue to read it" only beside rows to select;
 an empty Linear workspace dropped the whole column while empty Issues kept it,
@@ -2717,10 +2737,10 @@ closed the open issue, and a failed read could only be asked again by choosing
 another row and coming back. A failure is said once: when the list and the
 issue opened from its kept rows both fail, the reader holds the one notice and
 its Retry reads both again; two blocks said "unavailable" with two Retry
-buttons. A Linear row, and the reader's header, show the workflow state as the
-same chip in the same tone, and the identifier in the one meta ink; green for
-three states and purple for one said little, and the reader's purple pill gave
-Done a second colour.
+buttons. A Linear row leads with the state's glyph and names the state in its
+line's ink; the reader's header names it in a neutral chip. The glyph is green
+for what somebody has started, purple for what is done and quiet for the rest,
+and the identifier keeps the one meta ink.
 A list left with no rows clears the reader to its empty state. An empty Issues
 list says what it holds under its title ("Issues opened in this repository
 are listed here."), as Linear's does, and a search or filter that matches

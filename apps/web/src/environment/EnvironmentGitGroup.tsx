@@ -132,7 +132,7 @@ const counted = (count: number, one: string, many: string) =>
  * then the lines. The lines stand only where the host measured some: a binary
  * file has none, and "+0 −0" beside "3 files" read as nothing changed.
  */
-function changesReading(
+export function changesReading(
   observation: Extract<CodeEnvironmentObservation, { readonly status: "ready" }>,
 ): { readonly value: ReactNode; readonly spoken: string } {
   if (observation.changes === "clean") return { value: "None", spoken: "none" };

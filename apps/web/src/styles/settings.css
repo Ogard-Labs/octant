@@ -304,6 +304,9 @@
 
 @container settings-frame (min-width: 1480px) {
   .settings-view__content {
+    /* A wide window has the room: the rows keep their text on one line. */
+    --oct-settings-reading-width: 880px;
+
     display: grid;
     align-content: start;
     grid-template-columns:
@@ -4836,42 +4839,6 @@ html[data-octant-increased-contrast="true"]
   margin: var(--oct-space-3) 0 0;
   padding: var(--oct-space-3) 0 0;
   border-top: 1px solid var(--oct-hairline);
-}
-
-/* The state dot says which of three things a provider is, without colour: a
-   filled ring is ready, a ring in ink needs setup or a sign-in, and a muted
-   ring is off or not checked. A failure keeps its own red role. The colour style colours
-   the ready dot green and the setup ring orange. */
-:is(.settings-view, .first-run) .prov-state {
-  color: var(--octant-text-secondary);
-}
-
-:is(.settings-view, .first-run) .prov-state::before {
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  background: transparent;
-  border: 1.5px solid var(--octant-text-muted);
-  opacity: 1;
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="ok"]::before {
-  background: var(--oct-provider-ready, var(--octant-text-primary));
-  border-color: var(--oct-provider-ready, var(--octant-text-primary));
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="warn"]::before {
-  background: transparent;
-  border-color: var(--oct-provider-setup, var(--octant-text-primary));
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="danger"] {
-  color: var(--oct-danger-fg);
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="danger"]::before {
-  background: transparent;
-  border-color: var(--oct-danger-fg);
 }
 
 .settings-view .provider-settings__summary {

@@ -11,8 +11,11 @@
 :root {
   /* The one list measure: every list page is this column, centred, and none
      sets its own. Boards, and pages with a reader beside their list, opt out
-     with `.surface--wide`. */
+     with `.surface--wide`. On a stage wider than about 1650px the column takes
+     58% of it, up to the wide measure: at 960px a 2400px window was two empty
+     sides with a page between them. */
   --oct-surface-measure: 960px;
+  --oct-surface-measure-wide: 1240px;
   --oct-surface-gutter: 24px;
   /* A window toolbar's row: the 28px rail button with 6px either side. */
   --oct-surface-header-h: 40px;
@@ -218,7 +221,10 @@
    has its room on both sides rather than all of it at the right. Every list
    page takes the same measure, so their titles open at one x. */
 .surface__inner {
-  width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
+  width: min(
+    100% - var(--oct-surface-gutter) * 2,
+    clamp(var(--oct-surface-measure), 58%, var(--oct-surface-measure-wide))
+  );
   min-width: 0;
   padding: var(--oct-surface-head-pad) 0 64px;
   margin: 0 auto;

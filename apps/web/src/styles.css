@@ -1738,6 +1738,29 @@ strong {
   grid-column: 2;
 }
 
+/* Beside a tool Environment is one line under the header, over the thread and
+   as wide as it: a row of the pane, so the thread starts under it. Its card
+   opens over the thread (dock.css). */
+.workspace-pane:has(> .workspace-pane__environment > .environment-line:not([hidden])) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.workspace-pane > .workspace-pane__environment:has(> .environment-line) {
+  display: contents;
+}
+
+.workspace-pane__environment > .environment-line {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+/* A header of tools alone is laid over the pane and takes no row of it. */
+.workspace-pane__header[data-header-kind="tools"]
+  ~ .workspace-pane__environment
+  > .environment-line {
+  margin-top: var(--oct-pane-header-h);
+}
+
 /* The dedicated view borrows only its own place. The previous view stays
    mounted and keeps its scroll position, with no controls left in tab order.
    In a pane it is a sheet instead (side-panel-sheet.css). */

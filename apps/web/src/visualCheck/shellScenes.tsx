@@ -460,11 +460,20 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     projectTree: true,
   },
   {
-    // The thread, Environment's card and a Browser in the side panel: the
-    // pane bars of the three share one rule, and the panel's leading line
-    // runs from the window's top to its bottom. Drawn at 1600, where the
-    // Browser keeps its floor beside the thread and the card.
+    // The thread beside a Browser in the side panel: Environment is one line
+    // under the thread's header, the thread keeps its width, and the panel's
+    // leading line runs from the window's top to its bottom.
     id: "shell-environment-browser",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "browser",
+    projectAction: false,
+  },
+  {
+    // The same line pressed: the card opens over the thread, under the line,
+    // and ends above what asks at the thread's foot.
+    id: "shell-environment-line-open",
     iconRail: "always",
     sidebarHidden: false,
     desktop: true,

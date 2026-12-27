@@ -90,11 +90,6 @@ export function useInboxFinishedThreads(
   };
 }
 
-/** "8 finished threads to look at." */
-export function inboxFinishedSentence(count: number): string {
-  return `${String(count)} finished ${count === 1 ? "thread" : "threads"} to look at.`;
-}
-
 /**
  * The finished threads under what needs an answer. Its own list with its own
  * count: a finished thread asks nothing, so neither the Inbox's count nor the
@@ -179,7 +174,7 @@ function FinishedRow(props: {
     <OctantButton className="page-row__open" onClick={open} type="button" variant="bare">
       <span className="page-row__title">{card.title}</span>
       {props.projectName === undefined ? null : (
-        <span className="page-row__meta">
+        <span className="page-row__meta page-row__meta--project">
           <ProjectNamed name={props.projectName} projectId={String(card.projectId)} />
         </span>
       )}
@@ -194,7 +189,7 @@ function FinishedRow(props: {
     );
   }
   return (
-    <li className="inbox-finished__item">
+    <li>
       <SettleThread
         onListChanged={props.reread}
         onOpenThread={open}

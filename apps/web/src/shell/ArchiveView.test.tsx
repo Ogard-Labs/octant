@@ -4,7 +4,6 @@ import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contrac
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { ArchiveView, type ArchivedThreadEntry } from "./ArchiveView";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -80,17 +79,19 @@ describe("ArchiveView", () => {
     expect(markOf(/Archived implementation/)).toHaveTextContent("OC");
     expect(markOf(/Archived brief/)).toBeNull();
 
-    await chooseSelectFieldOption(
-      user,
-      screen.getByLabelText("Filter archive by Project"),
-      "Octant",
-    );
+    const choose = async (project: string) => {
+      await user.click(screen.getByRole("button", { name: /^Filter/ }));
+      await user.click(await screen.findByRole("menuitemradio", { name: project }));
+      await user.keyboard("{Escape}");
+    };
+    await choose("Octant");
+    expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
     expect(screen.getByRole("button", { name: /Archived conversation/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Archived implementation/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Archived brief/ })).not.toBeInTheDocument();
 
     // A Project with no archived thread says so without claiming the archive is empty.
-    await chooseSelectFieldOption(user, screen.getByLabelText("Filter archive by Project"), "Site");
+    await choose("Site");
     expect(screen.getByText("No match")).toBeVisible();
     expect(screen.getByText("No archived threads belong to this Project.")).toBeVisible();
     expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();

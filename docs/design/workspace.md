@@ -370,7 +370,8 @@ reachable outside a thread; **Relink folder** and **Archive Project** (Archive o
 Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
-Under the header the page has three tabs, in the page's 960px column:
+Under the header the page has three tabs, each as wide as the header, in the page's one
+column ([One column](../../DESIGN.md#page-shell)):
 
 - **Threads**, where the page opens: the Project's threads, with the Repository
   card (Folders on a Work Project) beside them, 304px wide, at 880px of page
@@ -1161,7 +1162,8 @@ Home's heading opens the Inbox, which lists every one.
 <a id="settling-a-finished-thread"></a>**A finished thread is settled where it
 is listed** (maintainer decision, 2026-12-24). Its Board card, its Inbox row and
 its [Active work](#active-work) row carry **Settle** wherever the sidebar offers
-it for that thread: the same command, refusal and Undo, and never on a thread
+it for that thread, in the time's place while the pointer or the focus is on the
+row: the same command, refusal and Undo, and never on a thread
 that has since started or asks something, a coordinator's worker, or one on a
 paired computer. Once the host accepts, the row leaves the list and its count,
 and the focus goes to the next row, or to the heading when none is left.
@@ -3334,10 +3336,11 @@ each page (maintainer request, 2026-11-29).
 The Inbox opens on **Needs you** on the shared list measure; a question and its choices keep their own reading
 measure inside it. It holds requests alone. The threads that came to an end
 stand under it in a list of their own, [Finished](#inbox-finished). With nothing
-to answer the list says "Nothing needs an answer", which claims no more than it
-knows: when finished threads stand below, the line adds how many ("8 finished
-threads to look at."), and with neither it is a page with nothing on it, the
-`OctantEmpty` line centred under the tabs, with **Start a thread**. With no
+to answer and finished threads listed, the line under the title says "Nothing needs
+you" and the page opens on Finished: a heading with a 0 over an empty part came first
+(maintainer decision, 2026-12-27). A count of 0 is not drawn on a tab. With neither it
+is a page with nothing on it, the `OctantEmpty` line centred under the tabs, with
+**Start a thread**. With no
 other source connected, Needs you is the list's heading rather than a tab to
 pick (no fill, no hover), and the filter is a named **Filter** button.
 While anything waits, the title is followed by today's date and how much of it
@@ -3355,9 +3358,8 @@ item seen. A source that is loading, empty or unavailable reports its own
 state inside its tab. Refresh keeps the last rows in place.
 Linear issue icons and identifiers use the workflow type for colour, with
 completed and cancelled issues distinct and unknown types neutral. The
-workspace's own state name stays visible, in the quiet chip the Linear page
-draws, so a state has one colour, its glyph's: a purple check beside a green
-Done chip gave it two.
+workspace's own state name stays visible in a quiet ink, so a state has one
+colour, its glyph's: a purple check beside a green Done chip gave it two.
 
 **Needs you** carries the count of what asks something. Its filter control reveals All,
 Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you. All
