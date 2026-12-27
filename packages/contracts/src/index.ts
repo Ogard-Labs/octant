@@ -121,6 +121,7 @@ export * from "./hubSignIn";
 export * from "./hubPublic";
 export * from "./octantConnect";
 export * from "./octantConnectCircle";
+export * from "./connectLibrary";
 export * from "./hubPush";
 export * from "./hubWake";
 export * from "./remoteRequestProof";

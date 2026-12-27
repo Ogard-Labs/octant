@@ -1,0 +1,571 @@
+// A small world for the artifact library: computers that sync with a service
+// that may lie, and a thief who has everything a computer that was taken off
+// ever had. Keys are names here and a seal opens for its receiver alone, so
+// that thousands of orders of steps can be tried in a moment. The host's own
+// tests hold the same rules to real keys.
+
+import { createHash } from "node:crypto";
+import type {
+  ConnectLibraryKeyFile,
+  ConnectLibraryListPoint,
+} from "@octant/contracts/connect-library";
+import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
+import { LIBRARY_FIRST } from "./connectLibraryForms";
+import {
+  libraryExtentOf,
+  libraryListOf,
+  libraryListPoint,
+  libraryProgress,
+  libraryStanding,
+  type LibraryCode,
+  type LibraryExtent,
+  type LibraryFile,
+  type LibraryHeld,
+  type LibraryList,
+  type LibraryPoint,
+  type LibraryRow,
+  type LibraryStanding,
+} from "./connectLibraryStanding";
+import {
+  libraryEndsOf,
+  libraryMustWaitFor,
+  planLibraryKeyFile,
+  type LibraryKeyFilePlan,
+} from "./connectLibraryWriting";
+
+export const digestOf = (value: unknown): string =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+/** The same numbers for the same seed, so a failing run can be run again. */
+export function numbersFrom(seed: number): (below: number) => number {
+  let state = seed >>> 0;
+  return (below) => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) % below;
+  };
+}
+
+export const memberOf = (publicKey: string): string => digestOf(["member", publicKey]);
+
+/** One signed list, as far as it goes. The service holds it and may show less. */
+export class SignedList {
+  readonly entries: ConnectCircleEntry[] = [];
+  readonly digests: string[] = [];
+  readonly #read = new Map<number, LibraryList>();
+  /** Two lists that one computer started are not the same list. */
+  readonly #at: string;
+
+  constructor(at = "first") {
+    this.#at = at;
+  }
+
+  #add(change: object, by: string): string {
+    const previous = this.digests.at(-1) ?? LIBRARY_FIRST;
+    const entry = { ...change, previous, by, at: this.#at, signature: "" };
+    this.entries.push(entry as unknown as ConnectCircleEntry);
+    const digest = digestOf(entry);
+    this.digests.push(digest);
+    return digest;
+  }
+  start(publicKey: string): string {
+    const member = { role: "computer", publicKey, hostId: publicKey };
+    return this.#add({ kind: "start", member }, memberOf(publicKey));
+  }
+  accept(publicKey: string, by: string): string {
+    const member = { role: "computer", publicKey, hostId: publicKey };
+    return this.#add({ kind: "accept", member }, memberOf(by));
+  }
+  remove(publicKey: string, by: string): string {
+    return this.#add({ kind: "remove", member: memberOf(publicKey) }, memberOf(by));
+  }
+  /** The first `length` entries, as one who was shown no more reads them. */
+  read(length: number = this.entries.length): LibraryList {
+    const digests = this.digests.slice(0, length);
+    const list =
+      this.#read.get(digests.length) ??
+      libraryListOf(
+        { id: digests[0] ?? LIBRARY_FIRST, entries: this.entries.slice(0, length), digests },
+        memberOf,
+      );
+    this.#read.set(digests.length, list);
+    return list;
+  }
+}
+
+/** A file as the service holds it: a change says nothing until it is opened with its key. */
+export interface StoredFile {
+  readonly row: string;
+  readonly file: LibraryFile;
+  /** Which lock key it takes. A key file takes none. */
+  readonly locked?: string;
+  /** Who gets which lock keys from a key file, by receiving key or a code's. */
+  readonly rings?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The keys in it, which its own computer keeps a note of. */
+  readonly ring?: ReadonlySet<string>;
+  readonly broken?: true;
+}
+
+export class Service {
+  readonly lists = new Map<string, SignedList>();
+  current: SignedList | undefined;
+  readonly rows = new Map<string, Map<number, StoredFile>>();
+  /** What was ever deleted for good, by digest and by place. */
+  readonly dropped = new Set<string>();
+
+  drop(row: string, { digest, number }: LibraryPoint): void {
+    this.rows.get(row)?.delete(number);
+    this.dropped.add(digest).add(`${row}/${String(number)}`);
+  }
+  /** It was put back from a backup, so the newest files of some rows are gone. */
+  putBack(pick: (below: number) => number): void {
+    for (const row of this.rows.values()) {
+      for (let less = pick(4); less > 0 && row.size > 1; less -= 1) {
+        row.delete(Math.max(...row.keys()));
+      }
+    }
+  }
+  put(stored: StoredFile): boolean {
+    const row = this.rows.get(stored.row) ?? new Map<number, StoredFile>();
+    this.rows.set(stored.row, row);
+    if (row.has(stored.file.number)) return false;
+    row.set(stored.file.number, stored);
+    return true;
+  }
+  /** Every lock key that was ever sealed to one receiving key, a computer's or a code's. */
+  sealedTo(receivingKey: string): ReadonlySet<string> {
+    return new Set(
+      [...this.rows.values()].flatMap((row) =>
+        [...row.values()].flatMap(({ rings }) => [...(rings?.get(receivingKey) ?? [])]),
+      ),
+    );
+  }
+  /** Whom an entry let in, on whichever list it is. */
+  memberBy(entry: string): string {
+    const lists = [...this.lists.values()].map((list) => list.read().computers.get(entry));
+    return lists.find((found) => found !== undefined)?.member ?? "";
+  }
+  startList(list: SignedList): void {
+    this.current = list;
+    this.lists.set(list.read(1).id, list);
+  }
+}
+
+/** The files that a note which counts says are deleted for good. */
+const deletedIn = ({ rows }: LibraryStanding): ReadonlySet<string> =>
+  new Set(
+    [...rows.values()].flatMap(({ counts }) =>
+      counts.flatMap(({ holds }) =>
+        holds.kind === "note" ? holds.note.files.map(({ digest }) => digest) : [],
+      ),
+    ),
+  );
+
+/** What a service that lies keeps from one computer. */
+export interface Withheld {
+  readonly files?: (stored: StoredFile) => boolean;
+  /** How many entries of the list it is shown. */
+  readonly entries?: number;
+  /** Another file in the place of the one that is there. */
+  readonly instead?: (stored: StoredFile) => StoredFile | undefined;
+}
+
+export class Computer {
+  readonly name: string;
+  readonly publicKey: string;
+  list: LibraryList;
+  own: string;
+  knows = new Set<string>();
+  read: ReadonlyMap<string, LibraryExtent> = new Map();
+  readonly keys = new Set<string>();
+  readonly service: Service;
+  /** Everything it was ever handed, by row and number: it keeps the first it had. */
+  readonly cache = new Map<string, Map<number, StoredFile>>();
+  row: string | undefined;
+  statement = 0;
+  #lockKey = "";
+  #before: LibraryStanding | undefined;
+  /** Every receiving key it had, whose seals it can open. */
+  readonly #receiving = new Set<string>();
+  readonly #codes = new Set<string>();
+  #made = 0;
+
+  constructor(service: Service, name: string, list: SignedList, own: string) {
+    this.service = service;
+    this.name = name;
+    this.publicKey = name;
+    this.list = list.read();
+    this.own = own;
+  }
+
+  #next(what: string): string {
+    this.#made += 1;
+    return `${this.name}-${what}-${String(this.#made)}`;
+  }
+
+  /** Turns the library on, or begins again after its data was put back from a backup. */
+  beginRow(): void {
+    this.statement += 1;
+    this.row = this.#next("row");
+    this.#receiving.add(`${this.row}-receives`);
+    this.writeKeyFile();
+  }
+
+  held(): LibraryHeld {
+    return {
+      list: this.list,
+      own: this.own,
+      knows: this.knows,
+      rows: this.#rows(),
+      read: this.read,
+    };
+  }
+
+  #rows(): ReadonlyArray<LibraryRow> {
+    return [...this.cache].flatMap(([row, stored]) => {
+      const files = new Map<number, LibraryFile>();
+      const shut = new Map<number, "no-key" | "broken">();
+      let statement: ConnectLibraryKeyFile["statement"] | undefined;
+      for (const [number, { broken, file, locked }] of stored) {
+        if (file.holds.kind === "keys") statement = file.holds.keys.statement;
+        if (broken === true) shut.set(number, "broken");
+        else if (locked !== undefined && !this.keys.has(locked)) shut.set(number, "no-key");
+        else files.set(number, file);
+      }
+      return statement === undefined
+        ? []
+        : [
+            {
+              row,
+              entry: statement.entry,
+              statement: statement.number,
+              member: this.service.memberBy(statement.entry),
+              files,
+              shut,
+            },
+          ];
+    });
+  }
+
+  /** Fetches, opens what it can and works out what counts. */
+  fetch(withheld: Withheld = {}): void {
+    const { service } = this;
+    const counted = new Set(
+      [...libraryStanding(this.held()).rows.values()].flatMap((each) =>
+        each.counts.map(({ digest }) => digest),
+      ),
+    );
+    const counts = ({ file }: StoredFile) => counted.has(file.digest);
+    const list = service.lists.get(this.list.id);
+    if (list !== undefined) {
+      const shown = Math.min(withheld.entries ?? Infinity, list.entries.length);
+      if (shown > this.list.digests.length) this.list = list.read(shown);
+    }
+    for (const [row, stored] of service.rows) {
+      const cached = this.cache.get(row) ?? new Map<number, StoredFile>();
+      this.cache.set(row, cached);
+      for (const [number, one] of stored) {
+        if (withheld.files?.(one) === true) continue;
+        const shown = withheld.instead?.(one) ?? one;
+        const had = cached.get(number);
+        // It keeps what it had, unless that is not a file the row counts.
+        if (had === undefined || (had.file.digest !== shown.file.digest && !counts(had))) {
+          cached.set(number, shown);
+        }
+      }
+    }
+  }
+
+  /** Works out what counts, and takes the keys it is given, until neither changes. */
+  stand(): LibraryStanding {
+    for (;;) {
+      const standing = libraryStanding(this.held());
+      let more = false;
+      for (const entry of standing.knows) this.knows.add(entry);
+      for (const [row, { counts }] of standing.rows) {
+        for (const file of counts) {
+          // A key is taken only with the list as far as the file names it.
+          if (
+            file.holds.kind !== "keys" ||
+            (file.list.id === this.list.id && libraryListPoint(this.list, file.list) !== "held")
+          ) {
+            continue;
+          }
+          const rings = this.cache.get(row)?.get(file.number)?.rings;
+          for (const to of [...this.#receiving, ...this.#codes]) {
+            for (const key of rings?.get(to) ?? []) {
+              if (this.keys.has(key)) continue;
+              this.keys.add(key);
+              more = true;
+            }
+          }
+        }
+      }
+      if (more) continue;
+      this.read = libraryProgress(this.read, standing);
+      return standing;
+    }
+  }
+
+  #point(): ConnectLibraryListPoint {
+    const { digests, id } = this.list;
+    return { id, entries: digests.length, last: digests.at(-1) ?? LIBRARY_FIRST };
+  }
+
+  #place(): { readonly number: number; readonly previous: string } {
+    const own = this.cache.get(this.row ?? "") ?? new Map<number, StoredFile>();
+    const last = Math.max(0, ...own.keys());
+    return { number: last + 1, previous: own.get(last)?.file.digest ?? LIBRARY_FIRST };
+  }
+
+  /** Its newest key file by this acceptance, and which keys that one hands on. */
+  #newest():
+    | { readonly keys: ConnectLibraryKeyFile; readonly ring: ReadonlySet<string> }
+    | undefined {
+    const own = [...(this.cache.get(this.row ?? "")?.values() ?? [])];
+    const { file, ring } = own.findLast(({ file: { holds } }) => holds.kind === "keys") ?? {};
+    return file?.holds.kind === "keys" && ring !== undefined
+      ? { keys: file.holds.keys, ring }
+      : undefined;
+  }
+
+  #lastKeys(): LibraryPoint {
+    const own = [...(this.cache.get(this.row ?? "")?.values() ?? [])].map(({ file }) => file);
+    return libraryExtentOf(own).keys;
+  }
+
+  #send(stored: StoredFile): void {
+    const own = this.cache.get(stored.row) ?? new Map<number, StoredFile>();
+    this.cache.set(stored.row, own.set(stored.file.number, stored));
+    this.service.put(stored);
+  }
+
+  plan(ends?: ReadonlyArray<LibraryExtent & { readonly row: string }>) {
+    const standing = this.stand();
+    const newest = this.#newest();
+    return planLibraryKeyFile({
+      held: this.held(),
+      standing,
+      lockKeys: this.keys,
+      ...(newest === undefined ? {} : { newest }),
+      ...(ends === undefined ? {} : { ends }),
+      ...(this.#before === undefined ? {} : { earlier: this.#before }),
+    });
+  }
+
+  /** Writes a key file when one is due, or whenever it has something of its own to say. */
+  writeKeyFile(
+    say: {
+      readonly ends?: ReadonlyArray<LibraryExtent & { readonly row: string }>;
+      readonly leaving?: true;
+      readonly code?: string;
+      readonly newCode?: string;
+    } = {},
+  ): void {
+    const { row } = this;
+    if (row === undefined) return;
+    const planned = this.plan(say.ends);
+    if (planned === undefined && Object.keys(say).length === 0) return;
+    const plan = planned ?? this.#again();
+    if (plan === undefined) return;
+    const place = this.#place();
+    const replaced =
+      say.newCode === undefined
+        ? []
+        : plan.codes.map(({ signs }) => ({ signs, why: "replaced" as const }));
+    if (plan.lockKey === "new" || (say.newCode !== undefined && plan.codes.length > 0)) {
+      this.#lockKey = this.#next("lock");
+      this.keys.add(this.#lockKey);
+    }
+    const ring = new Set(this.keys);
+    const codes: LibraryCode[] =
+      say.newCode === undefined
+        ? [...plan.codes]
+        : [
+            {
+              signs: say.newCode,
+              receives: `${say.newCode}-receives`,
+              made: { row, number: place.number },
+            },
+          ];
+    const keys = {
+      format: "octant.library-key-file/1",
+      row,
+      ...place,
+      previousKeys: this.#lastKeys(),
+      list: this.#point(),
+      statement: {
+        entry: this.own,
+        number: this.statement,
+        writingKey: `${row}-writes`,
+        receivingKey: `${row}-receives`,
+        signature: "",
+      },
+      lockKey: this.#lockKey,
+      ring: "",
+      receivers: plan.receivers.map((each) => ({ ...each, sealedBy: "", sealed: "" })),
+      knows: plan.knows,
+      stopped: plan.stopped,
+      tookOff: plan.tookOff,
+      ...(say.leaving === undefined ? {} : { leaving: say.leaving }),
+      codes: codes.map((each) => ({ ...each, sealedBy: "", sealed: "" })),
+      codesGone: [...plan.codesGone, ...replaced],
+    } as unknown as ConnectLibraryKeyFile;
+    const rings = new Map<string, ReadonlySet<string>>([
+      ...plan.receivers.map(({ receivingKey }) => [receivingKey, ring] as const),
+      ...codes.map(({ receives }) => [receives, ring] as const),
+    ]);
+    const code = say.code ?? say.newCode;
+    if (code !== undefined) this.#codes.add(`${code}-receives`);
+    this.#send({
+      row,
+      ring,
+      rings,
+      file: {
+        ...place,
+        digest: digestOf(keys),
+        list: this.#point(),
+        holds: { kind: "keys", keys, ...(code === undefined ? {} : { code }) },
+      },
+    });
+    this.#before = undefined;
+  }
+
+  /** What its newest key file says, to say once more with something added. */
+  #again(): LibraryKeyFilePlan | undefined {
+    const plan = planLibraryKeyFile({
+      held: this.held(),
+      standing: this.stand(),
+      lockKeys: this.keys,
+    });
+    return plan === undefined ? undefined : { ...plan, lockKey: "same" };
+  }
+
+  /** Reads all there is and says what it has to; `now` leaves out what may wait an hour. */
+  sync(withheld: Withheld = {}): void {
+    this.fetch(withheld);
+    this.stand();
+    if (this.row === undefined) return;
+    this.#handBack();
+    for (let round = 0; round < 4 && this.plan() !== undefined; round += 1) this.writeKeyFile();
+  }
+
+  /** Files that count and that the service lost, before anything new. */
+  #handBack(): void {
+    const standing = this.stand();
+    const deleted = deletedIn(standing);
+    for (const [row, { counts }] of standing.rows) {
+      for (const { digest, number } of counts) {
+        const stored = this.cache.get(row)?.get(number);
+        if (stored !== undefined && !deleted.has(digest)) this.service.put(stored);
+      }
+    }
+  }
+
+  waitsFor(): "list" | "key-file" | undefined {
+    return libraryMustWaitFor({ standing: this.stand(), plan: this.plan() });
+  }
+
+  #seen() {
+    return [...this.stand().rows].flatMap(([row, { counts }]) => {
+      const last = counts.at(-1);
+      return last === undefined || row === this.row
+        ? []
+        : [{ row, number: last.number, digest: last.digest }];
+    });
+  }
+
+  /** Sends one change, unless it has to wait. Answers where it went. */
+  write(text: string): LibraryFile | undefined {
+    if (this.row === undefined || this.waitsFor() !== undefined) return undefined;
+    return this.#lock({ kind: "change", seen: this.#seen() }, text);
+  }
+
+  /** Deletes for good: a note first, and then the service drops the files. */
+  deleteForGood(files: ReadonlyArray<{ readonly row: string; readonly file: LibraryFile }>): void {
+    if (this.row === undefined || files.length === 0 || this.waitsFor() !== undefined) return;
+    const gone = files.map(({ file: { digest, number, previous }, row }) => ({
+      row,
+      number,
+      digest,
+      previous,
+    }));
+    const note = { artifact: {}, files: gone } as never;
+    this.#lock({ kind: "note", seen: this.#seen(), note }, "note");
+    for (const { row, ...file } of gone) this.service.drop(row, file);
+  }
+
+  #lock(holds: LibraryFile["holds"], text: string): LibraryFile {
+    const row = this.row ?? "";
+    const place = this.#place();
+    const list = this.#point();
+    const file = { ...place, list, holds, digest: digestOf([row, place, list, holds, text]) };
+    this.#send({ row, file, locked: this.#lockKey });
+    return file;
+  }
+
+  /** The first half of taking another off: the end in its own row. Stopping here changes nothing. */
+  setEnd(entry: string): boolean {
+    const acceptance = this.list.computers.get(entry);
+    if (acceptance === undefined || this.row === undefined) return false;
+    const standing = this.stand();
+    const found = libraryEndsOf({
+      held: this.held(),
+      standing,
+      lockKeys: this.keys,
+      acceptance,
+    });
+    if (found === undefined) return false;
+    this.writeKeyFile({ ends: found.ends });
+    return true;
+  }
+
+  /** The other half: off the list, which the service then shows. */
+  takeOff(entry: string): void {
+    const acceptance = this.list.computers.get(entry);
+    const list = this.service.lists.get(this.list.id);
+    if (acceptance === undefined || list === undefined) return;
+    list.remove(acceptance.publicKey, this.publicKey);
+    this.fetch();
+  }
+
+  makeCode(code: string): void {
+    this.writeKeyFile({ newCode: code });
+  }
+
+  /** Goes on on another list, and brings what it has along. */
+  moveTo(list: SignedList, own: string): void {
+    this.#before = this.stand();
+    this.knows = new Set([...this.knows, own]);
+    this.list = list.read();
+    this.own = own;
+    this.statement = 0;
+    if (this.row !== undefined) this.beginRow();
+  }
+
+  /** Every lock key it could get out of what the service holds, were it handed all of it. */
+  couldOpenWith(codes: "with its codes" | "without its codes"): ReadonlySet<string> {
+    const keys = new Set(this.keys);
+    const has = [...this.#receiving, ...(codes === "with its codes" ? this.#codes : [])];
+    for (const to of has) for (const key of this.service.sealedTo(to)) keys.add(key);
+    return keys;
+  }
+
+  /**
+   * What counts for it, as text two computers can compare. Files deleted for
+   * good are left out, since one may still have them and another never had.
+   */
+  library(): ReadonlyMap<string, string> {
+    const { dropped } = this.service;
+    return new Map(
+      [...this.stand().rows]
+        .map(([row, { counts, reach }]) => {
+          const kept = counts.filter(({ digest }) => !dropped.has(digest));
+          const to = reach.kind === "whole" ? "" : String(reach.to.number);
+          return [row, [reach.kind, to, ...kept.map(({ digest }) => digest)].join(" ")] as const;
+        })
+        .sort(([one], [other]) => (one < other ? -1 : 1)),
+    );
+  }
+}
