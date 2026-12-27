@@ -286,6 +286,7 @@ describe("push deliveries and live-status token route policy", () => {
       onLiveStatusTokenChanged: () => happened.push("changed"),
       onLiveStatusActivityTokenDropped: ({ token }) => happened.push(`dropped ${token}`),
       pushTokenStore: {
+        get: () => alerts.at(-1),
         getLiveStatus: () => stored,
         registerLiveStatus: ({ now: _now, ...registration }: Record<string, unknown>) => {
           const same = JSON.stringify(stored) === JSON.stringify(registration);
@@ -524,12 +525,9 @@ describe("push deliveries and live-status token route policy", () => {
     const phone = phoneOnLiveStatusRoute({
       pushStatus: async () => ({ status: "available", platforms, service }) as const,
     });
-    expect(await phone.readStatus()).toEqual({
-      status: "available",
-      platforms,
-      service,
-      takesTextKey: true,
-    });
+    // Live status goes through the service too, so it waits for the person's yes.
+    const asked = { status: "available", platforms, service, takesTextKey: true };
+    expect(await phone.readStatus()).toEqual({ ...asked, liveStatus: false });
 
     const path = "/api/remote/auth/push-token";
     const registration = {
@@ -546,6 +544,7 @@ describe("push deliveries and live-status token route policy", () => {
     };
     const textKey = "k".repeat(43);
     expect((await phone.ask("PUT", { ...registration, textKey }, path)).status).toBe(200);
+    expect(await phone.readStatus()).toEqual(asked);
     // An app from before there was a key registers as it always has.
     expect((await phone.ask("PUT", registration, path)).status).toBe(200);
     expect((await phone.ask("PUT", { ...registration, textKey: "short" }, path)).status).toBe(400);

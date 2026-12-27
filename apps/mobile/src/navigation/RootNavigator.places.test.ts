@@ -174,7 +174,7 @@ vi.mock("../notifications/usePhoneNotificationRotation", () => ({
 }));
 vi.mock("../notifications/mobileNotificationPort", () => ({ mobileNotificationPort: {} }));
 vi.mock("../notifications/mobilePushRegistrationBook", () => ({
-  mobilePushRegistrationBook: () => ({}),
+  mobilePushRegistrationBook: () => ({ onTurnedOn: () => () => undefined }),
 }));
 vi.mock("../hosts/HostsScreen", () => ({
   HostsScreen: (props: {

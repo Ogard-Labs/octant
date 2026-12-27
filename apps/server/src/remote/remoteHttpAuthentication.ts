@@ -1259,7 +1259,13 @@ async function handlePushTokenRoute(
     // belong to the local listener's device, never the forwarding hub.
     // Live status is closed wherever its registration below is refused, and
     // the phone is told so here instead of finding out by being refused.
-    const liveStatusClosed = !liveStatusOpen(options);
+    // Through a service it opens once the person has turned notifications on,
+    // so a phone nobody asked yet keeps its start token to itself.
+    const liveStatusClosed =
+      !liveStatusOpen(options) ||
+      (status.status === "available" &&
+        status.service !== undefined &&
+        store.get({ hostId, deviceId }) === undefined);
     const available =
       status.status === "available"
         ? {

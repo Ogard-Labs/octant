@@ -111,9 +111,19 @@ export interface PushRegistrationBook {
   readonly list: () => Promise<ReadonlyArray<PushRegistrationRecord>>;
   readonly record: (entry: PushRegistrationRecord) => Promise<void>;
   readonly remove: (hostId: string) => Promise<void>;
+  /** Hears of each computer notifications were off for and have just come on for. */
+  readonly onTurnedOn: (listener: (hostId: string) => void) => () => void;
+  /**
+   * Whether the person said Not now when Octant asked about notifications. It
+   * is not asked again, whatever computer comes next, until they turn them on
+   * for one themselves.
+   */
+  readonly declined: () => Promise<boolean>;
+  readonly decline: () => Promise<void>;
 }
 
 const BOOK_KEY = "octant.mobile.push-registrations.v2";
+const DECLINED_KEY = "octant.mobile.notifications-not-now.v1";
 
 function isRecord(value: unknown): value is PushRegistrationRecord {
   if (typeof value !== "object" || value === null) return false;
@@ -177,14 +187,26 @@ export function createPushRegistrationBook(
     return run;
   };
 
+  const listeners = new Set<(hostId: string) => void>();
   return {
     lifecycle: createPhoneNotificationLifecycle(),
     list: () => serialized(readAll),
     record: (entry) =>
       serialized(async () => {
-        const others = (await readAll()).filter((existing) => existing.hostId !== entry.hostId);
-        await writeAll([...others, entry]);
+        const entries = await readAll();
+        const earlier = entries.find((existing) => existing.hostId === entry.hostId);
+        await writeAll([...entries.filter((existing) => existing !== earlier), entry]);
+        const wasOn = earlier?.deviceId === entry.deviceId && earlier.forgetPending !== true;
+        if (wasOn || entry.forgetPending === true) return;
+        await storage.deleteItem(DECLINED_KEY);
+        for (const listener of listeners) listener(entry.hostId);
       }),
+    declined: () => serialized(async () => (await storage.getItem(DECLINED_KEY)) !== null),
+    decline: () => serialized(() => storage.setItem(DECLINED_KEY, "yes")),
+    onTurnedOn: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     remove: (hostId) =>
       serialized(async () => {
         const entries = await readAll();

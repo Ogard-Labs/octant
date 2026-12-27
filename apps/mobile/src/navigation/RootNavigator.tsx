@@ -86,6 +86,7 @@ import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferen
 import { awaitReadingClaim } from "../voice/readAloudParking";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
+import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { useLiveStatusSync } from "../notifications/useLiveStatusSync";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ShareProvider, useMobileShare } from "../share/ShareContext";
@@ -934,6 +935,7 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
     transportForHost,
     permission: mobileNotificationPort,
     preferences: mobileLiveStatusPreferences(),
+    registrations: mobilePushRegistrationBook(),
   });
   return (
     <ThreadViewsContext.Provider value={views}>

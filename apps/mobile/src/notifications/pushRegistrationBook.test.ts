@@ -35,6 +35,18 @@ describe("the record of computers this phone registered notifications with", () 
     expect(store.values.size).toBe(0);
   });
 
+  it("remembers a Not now until notifications come on for a computer", async () => {
+    const book = createPushRegistrationBook(storage());
+    await book.record(record("one"));
+    expect(await book.declined()).toBe(false);
+    await book.decline();
+    // A new token for a computer they were on for is no change of mind.
+    await book.record(record("one", "b".repeat(64)));
+    expect(await book.declined()).toBe(true);
+    await book.record(record("two"));
+    expect(await book.declined()).toBe(false);
+  });
+
   it("does not lose a record when changes overlap", async () => {
     const book = createPushRegistrationBook(storage());
     await Promise.all(["a", "b", "c", "d"].map((hostId) => book.record(record(hostId))));

@@ -27,6 +27,9 @@
 // was out of reach, and then it is deleted. The next card gets a new channel,
 // so an end kept for the last one can never meet it.
 //
+// Through a notification service, none of this begins before the phone's person
+// has turned notifications on: until then no token, count or name goes to it.
+//
 // Hidden threads and hidden bots are filtered out before entering the builder.
 // On revoke, sign-out, or loss of standing, `endDeviceBestEffort` sends an
 // `end` update before the token store drops every token for that device.
@@ -347,6 +350,20 @@ export class LiveStatusDeliveryService {
   }
 
   /**
+   * Whether this phone's live status waits for its person. An iPhone follows
+   * live status without having been asked about notifications. Straight to
+   * Apple that tells nobody new, but a notification service would learn the
+   * phone's token and what its card says, so there it begins only once the
+   * person has turned notifications on for this computer.
+   */
+  waitsForPerson(device: { readonly hostId: string; readonly deviceId: string }): boolean {
+    return (
+      this.#transport.liveStatusPassesService?.() === true &&
+      this.#registrations.get(device) === undefined
+    );
+  }
+
+  /**
    * Ends the activity an iPhone started itself once the phone stops reporting
    * its token, so a card the host no longer updates does not stay behind
    * beside the one the host starts.
@@ -359,7 +376,7 @@ export class LiveStatusDeliveryService {
     if (this.#stopped) return;
     this.#enqueue(async () => {
       if (this.#transport.providerDelivery() !== "available") return;
-      if (!this.#hasStanding(input.hostId, input.deviceId)) return;
+      if (!this.#hasStanding(input.hostId, input.deviceId) || this.waitsForPerson(input)) return;
       await this.#sendEnd(input.hostId as StableHostId, input.deviceId, "ios", input.token);
     });
   }
@@ -427,6 +444,7 @@ export class LiveStatusDeliveryService {
     destination: LiveStatusTokenRecord,
     alertToken: string | undefined,
   ): ActivityAddress | undefined {
+    if (this.waitsForPerson(destination)) return undefined;
     if (destination.platform === "android") {
       // Android live-status updates travel over FCM using the device's FCM token.
       const token = destination.activityToken ?? alertToken;
@@ -479,7 +497,8 @@ export class LiveStatusDeliveryService {
       record.pushToStartToken !== undefined &&
       channels !== undefined &&
       channels.available() &&
-      this.#hasStanding(record.hostId, record.deviceId);
+      this.#hasStanding(record.hostId, record.deviceId) &&
+      !this.waitsForPerson(input);
     const starts =
       able &&
       (record.broadcastChannel !== undefined || (await this.#createChannel(input)) !== undefined);
@@ -545,9 +564,9 @@ export class LiveStatusDeliveryService {
     // A card this host started is taken back when the phone's registration no
     // longer asks the host to start one (the phone reports its own, or it was
     // told the host does not start it), when this host is told to stop sending,
-    // and when the person chose another way that reaches no iPhone. A host that
-    // only has no key at hand keeps the card on record and picks it up when it
-    // has.
+    // when the person chose another way that reaches no iPhone, and when that
+    // way is a service this phone's person has not let it use. A host that only
+    // has no key at hand keeps the card on record and picks it up when it has.
     const asksForStart =
       record.activityToken === undefined &&
       record.startsByPush === true &&
@@ -557,6 +576,7 @@ export class LiveStatusDeliveryService {
       record.remoteActivityStartedAt !== undefined &&
       (!asksForStart ||
         this.#transport.liveActivityChannels?.stopped() === true ||
+        this.waitsForPerson(device) ||
         (address === undefined && this.#leftBehind(record)))
     ) {
       record = await this.#takeBackStartedCard(record);

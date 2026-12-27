@@ -427,9 +427,25 @@ describe("a card through a notification service", () => {
     rows: [],
   };
 
-  function withCard(options: { readonly threadTitles?: boolean; readonly ownKey?: boolean } = {}) {
+  function withCard(
+    options: {
+      readonly threadTitles?: boolean;
+      readonly ownKey?: boolean;
+      /** False where the phone's person has not turned notifications on. */
+      readonly turnedOn?: boolean;
+    } = {},
+  ) {
     const computer = setup(options.ownKey === undefined ? {} : { ownKey: options.ownKey });
     const { world, store, transport } = computer;
+    if (options.turnedOn !== false) {
+      store.register({
+        ...device,
+        platform: "ios",
+        token,
+        preferences: { ...preferences, threadTitles: options.threadTitles === true },
+        now: new Date(world.nowMs).toISOString(),
+      });
+    }
     const live = new LiveStatusDeliveryService({
       registrations: store,
       transport,
@@ -493,6 +509,31 @@ describe("a card through a notification service", () => {
     // The next work gets a card of its own.
     await change(working, 60_000);
     expect(service.cards.size).toBe(2);
+    expect(apple).toEqual([]);
+  });
+
+  it("says nothing of a phone whose person has not turned notifications on", async () => {
+    const { apple, change, enter, live, pushSender, service, settle, store, world } = withCard({
+      turnedOn: false,
+    });
+    expect(await enter()).toBe(false);
+    await change(working);
+    await change(waiting, 60_000);
+    // Nor of a card the phone drew itself.
+    store.registerLiveStatus({
+      ...device,
+      platform: "ios",
+      activityToken: "0a".repeat(32),
+      now: new Date(world.nowMs).toISOString(),
+    });
+    await change(working, 60_000);
+    live.endDeviceBestEffort(device);
+    await settle();
+    expect(await pushSender.pushStatusForPhone(false, deviceId)).toMatchObject({
+      service: connect,
+    });
+    // All the service heard is the question of what it can send.
+    expect(service.requests).toEqual([{ kind: "about" }]);
     expect(apple).toEqual([]);
   });
 

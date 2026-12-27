@@ -532,6 +532,8 @@ describe("a Live Activity the computer starts by push", () => {
       /** What the transport says of sending at all; a host with no key says unavailable. */
       provider: "available" as "available" | "unavailable",
       standing: true,
+      /** Whether the way out is a notification service, which learns what it carries. */
+      throughService: false,
       removable: true,
       end: undefined as undefined | (() => LiveActivityChannelSendResult),
       create: undefined as
@@ -574,6 +576,7 @@ describe("a Live Activity the computer starts by push", () => {
       },
     };
     const transport: PushDeliveryTransport = {
+      liveStatusPassesService: () => world.throughService,
       providerDelivery: () => (world.stopped ? "unavailable" : world.provider),
       send: async ({ destination, message }) => {
         calls.push(`send ${eventOf(message)} to ${destination.token}`);
@@ -636,6 +639,24 @@ describe("a Live Activity the computer starts by push", () => {
         world.snapshot = snapshot;
         service.refreshAll();
         await settle(service);
+      },
+      /** The person turns notifications on for this computer on the phone. */
+      turnOn: async () => {
+        files.store.register({
+          ...device,
+          platform: "ios",
+          token: "f".repeat(64),
+          preferences: {
+            approvalNeeded: true,
+            waiting: true,
+            completion: true,
+            failure: true,
+            threadTitles: false,
+          },
+          now: new Date(nowMs()).toISOString(),
+        });
+        services[0]!.refreshDevice({ ...device, forceRedraw: true });
+        await settle();
       },
       record: () => files.store.getLiveStatus(device),
       retired: () => files.store.listRetiredLiveStatusChannels(),
@@ -836,6 +857,51 @@ describe("a Live Activity the computer starts by push", () => {
       });
       expect(await host.service.prepareStartByPush(device)).toBe(false);
       expect(host.calls).toEqual([]);
+    } finally {
+      host.close();
+    }
+  });
+
+  it("tells a notification service nothing of a phone before its person turned notifications on", async () => {
+    const host = setup();
+    try {
+      host.world.throughService = true;
+      // The phone follows live status by itself, and nobody was asked yet.
+      expect(await host.register()).toBe(false);
+      await host.change(working(1));
+      await host.change(waiting, 60_000);
+      // Its own card, on its screen while Octant is open, is not followed either.
+      expect(await host.register({ activityToken, pushToStartToken: startToken })).toBe(false);
+      await host.change(working(2), 60_000);
+      host.service.endPhoneStartedActivity({ ...device, token: activityToken });
+      host.service.endDeviceBestEffort(device);
+      await host.settle();
+      expect(host.calls).toEqual([]);
+      expect(host.service.waitsForPerson(device)).toBe(true);
+
+      // Once they are on, the phone registers again and the card starts.
+      await host.turnOn();
+      expect(host.service.waitsForPerson(device)).toBe(false);
+      expect(await host.register()).toBe(true);
+      expect(host.calls.at(-1)).toBe(start(1));
+    } finally {
+      host.close();
+    }
+  });
+
+  it("takes back a card it started itself when the way out becomes a service nobody let it use", async () => {
+    const host = setup();
+    try {
+      expect(await host.register()).toBe(true);
+      await host.change(working(1));
+      expect(host.calls).toEqual(["create", start()]);
+
+      host.world.throughService = true;
+      await host.change(working(2), 60_000);
+      expect(host.calls.slice(2)).toEqual([end()]);
+      await host.change(working(3), 60_000);
+      expect(host.calls.slice(2).filter((call) => call !== end())).toEqual([]);
+      expect(host.record()?.remoteActivityStartedAt).toBeUndefined();
     } finally {
       host.close();
     }
