@@ -58,15 +58,16 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   searchMobileTranscripts: transcriptSearch,
   listAllHostsMobileInbox: async (
-    _transports: ReadonlyArray<MobileRemoteTransport>,
+    transports: ReadonlyArray<MobileRemoteTransport>,
     options: { readonly onHost?: (answer: unknown) => void },
   ) => {
-    for (const [hostId, older] of context.older) {
+    for (const { hostId } of transports) {
+      const older = context.older.get(hostId);
       options.onHost?.({
         hostId,
         modes: "all",
         rows: context.rows.filter((row) => (row as MobileInboxRow).hostId === hostId),
-        olderSettled: { count: older.length, before: "cursor" },
+        ...(older === undefined ? {} : { olderSettled: { count: older.length, before: "cursor" } }),
       });
     }
     return { rows: context.rows, failures: [] };
@@ -754,8 +755,8 @@ describe("the phone's navigation", () => {
       await render();
       await press("mobile-home-thread-row-code-same");
       const open = seen("thread")?.dataset.host;
-      await press("mobile-sidebar-list-menu");
-      await press("mobile-sidebar-list-menu-list-select");
+      await press("mobile-sidebar-title");
+      await press("mobile-sidebar-title-list-select");
       expect(seen("mobile-selection-count")?.textContent).toBe("0 selected");
       await press("mobile-home-thread-row-code-same");
       expect(seen("mobile-selection-count")?.textContent).toBe("1 selected");
@@ -764,6 +765,24 @@ describe("the phone's navigation", () => {
       await press("mobile-selection-done");
       expect(seen("mobile-selection-count")).toBeUndefined();
       expect(seen("thread")?.dataset.host).toBe(open);
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("tells Projects of one name apart by their computer in the sidebar's menu", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      context.projects = [{ projectId: "notes", name: "Team notes" }];
+      context.rows = [row("first", { projectId: "notes" })];
+      await render();
+      await press("mobile-sidebar-title");
+      const named = [studio, laptop].map(
+        (hostId) => seen(`mobile-sidebar-title-projects-${hostId}:notes`)?.textContent,
+      );
+      expect(named.every((name) => name?.startsWith("Team notes · "))).toBe(true);
+      expect(new Set(named).size).toBe(2);
     } finally {
       await resize(width);
     }
@@ -845,13 +864,9 @@ describe("the phone's navigation", () => {
       expect(sidebar).toBeDefined();
       expect(getComputedStyle(sidebar!).paddingLeft).toBe("84px");
       expect(getComputedStyle(sidebar!.parentElement!).width).toBe("388px");
-      // The search field stands on the list's own edges, past the cutout.
-      let dock = seen("mobile-sidebar-search")?.parentElement ?? null;
-      while (dock !== null && getComputedStyle(dock).position !== "absolute") {
-        dock = dock.parentElement;
-      }
-      expect(getComputedStyle(dock!).left).toBe(`${String(84 + SIDEBAR_ROW.edge)}px`);
-      expect(getComputedStyle(dock!).right).toBe(`${String(SIDEBAR_ROW.edge)}px`);
+      // The mark starts the sidebar's one line on the list's own edge.
+      const line = seen("mobile-sidebar-brand")?.parentElement;
+      expect(line && getComputedStyle(line).paddingLeft).toBe(`${String(SIDEBAR_ROW.edge)}px`);
     } finally {
       await resize(original);
     }
@@ -1036,8 +1051,6 @@ describe("the phone's navigation", () => {
       await render();
       await press("mobile-tab-threads");
       expect(seen("mobile-place-columns")).toBeDefined();
-      // With no thread open the stage is Home's overview.
-      expect(seen("mobile-stage-overview")).toBeDefined();
       await press("mobile-home-thread-row-code-code");
       expect(seen("thread")?.textContent).toBe("code");
       expect(seen("mobile-home-thread-row-work-work")).toBeDefined();
@@ -1051,6 +1064,7 @@ describe("the phone's navigation", () => {
     await resize(952);
     try {
       await render({}, 84, 62);
+      await press("mobile-sidebar-brand");
       const controls = seen("mobile-pad-controls");
       expect(controls && getComputedStyle(controls).paddingRight).toBe("84px");
       const gutters = () => {
@@ -1174,8 +1188,11 @@ describe("the phone's navigation", () => {
     try {
       await render();
       expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
-      // The glass is part of the field, not a way out of it.
-      await press("mobile-sidebar-search-glyph");
+      expect(seen("mobile-sidebar-search")).toBeUndefined();
+      await press("mobile-sidebar-search-open");
+      await act(async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      });
       expect(document.activeElement).toBe(seen("mobile-sidebar-search"));
       expect(seen("mobile-go-to-input")).toBeUndefined();
       await typeInSearch(seen("mobile-sidebar-search"), "work");
@@ -1213,7 +1230,10 @@ describe("the phone's navigation", () => {
         ["inbox", "waiting"],
       ]) {
         await press(`mobile-tab-${place}`);
-        await press("mobile-sidebar-search-glyph");
+        await press("mobile-sidebar-search-open");
+        await act(async () => {
+          await new Promise<void>((resolve) => setTimeout(resolve, 80));
+        });
         expect(document.activeElement).toBe(field());
         await press(`mobile-home-thread-row-code-${thread}`);
         expect(seen("thread")?.textContent).toBe(thread);
@@ -1230,6 +1250,7 @@ describe("the phone's navigation", () => {
     try {
       await render();
       await press("mobile-tab-inbox");
+      await press("mobile-sidebar-search-open");
       await typeInSearch(seen("mobile-sidebar-search"), "invoice");
       await press("mobile-stage-more");
       await press("mobile-stage-more-app-go-to");
@@ -1271,12 +1292,133 @@ describe("the phone's navigation", () => {
       await lookAt("2026-12-17T10:05:00.000Z");
       expect(counted()?.textContent).toContain("held");
       await lookAt("2026-12-17T10:00:00.000Z");
-      await press("mobile-sidebar-activity");
+      await press("mobile-stage-more");
+      await press("mobile-stage-more-app-activity");
       expect(seen("mobile-activity-asking")?.textContent).toBe("0");
       await lookAt("2026-12-17T10:05:00.000Z");
       expect(seen("mobile-activity-asking")?.textContent).toBe("1");
     } finally {
       vi.useRealTimers();
+      await resize(width);
+    }
+  });
+
+  it("opens a wide layout on the thread that waits, and leaves the overview up once asked for", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      await render();
+      expect(seen("thread")?.textContent).toBe("waiting");
+      await press("mobile-sidebar-brand");
+      expect(seen("mobile-stage-overview")).toBeDefined();
+      await press("mobile-tab-inbox");
+      await press("mobile-tab-threads");
+      expect(seen("mobile-stage-overview")).toBeDefined();
+      expect(seen("thread")).toBeUndefined();
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("opens the waiting thread as a phone unfolds from its list", async () => {
+    const width = document.documentElement.clientWidth;
+    try {
+      await render();
+      expect(seen("thread")).toBeUndefined();
+      await resize(951);
+      expect(seen("thread")?.textContent).toBe("waiting");
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("keeps the overview the person chose across an unlock and a fold, until they open a thread", async () => {
+    const width = document.documentElement.clientWidth;
+    const unlockLocation = { current: undefined as UnlockLocation | undefined };
+    await resize(1024);
+    try {
+      await render({ unlockLocation });
+      await press("mobile-sidebar-brand");
+      await transition("background");
+      await transition("active");
+      expect(seen("mobile-stage-overview")).toBeDefined();
+      expect(seen("thread")).toBeUndefined();
+      await resize(390);
+      await press("mobile-tab-inbox");
+      await press("mobile-tab-threads");
+      await resize(1024);
+      expect(seen("mobile-stage-overview")).toBeDefined();
+      expect(seen("thread")).toBeUndefined();
+      await resize(390);
+      await press("mobile-home-thread-row-code-code");
+      await back();
+      await resize(1024);
+      expect(seen("thread")?.textContent).toBe("waiting");
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("opens nothing behind the Snooze picker on a wide layout", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      await render({ pendingDeepLinkRow: { ...row("waiting"), entryFocus: "snooze" } });
+      await render();
+      expect(seen("thread")).toBeUndefined();
+      expect(seen("mobile-stage-overview")).toBeDefined();
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("leaves a sidebar the person opened over the stage as the first thread opens under it", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(669);
+    try {
+      context.session = {
+        ...session,
+        transports: [],
+        health: [{ hostId: studio, kind: "connecting" }],
+      };
+      await render();
+      expect(seen("thread")).toBeUndefined();
+      await press("mobile-sidebar-toggle");
+      expect(seen("mobile-pad-sidebar")).toBeDefined();
+      context.session = session;
+      await render();
+      expect(seen("thread")?.textContent).toBe("waiting");
+      expect(seen("mobile-pad-sidebar")).toBeDefined();
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("selects among what a search in the sidebar found", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      await render();
+      await press("mobile-sidebar-search-open");
+      await typeInSearch(seen("mobile-sidebar-search"), "work");
+      expect(seen("mobile-home-thread-row-code-code")).toBeUndefined();
+      await press("mobile-sidebar-title");
+      await press("mobile-sidebar-title-list-select");
+      await press("mobile-selection-all");
+      expect(seen("mobile-selection-count")?.textContent).toBe("1 selected");
+    } finally {
+      act(() => livePlaceListState.threads.keep({ search: "" }));
+      await resize(width);
+    }
+  });
+
+  it("opens a followed link on a wide layout, not the thread that waits", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      await render({ pendingDeepLinkRow: row("code") });
+      expect(seen("thread")?.textContent).toBe("code");
+    } finally {
       await resize(width);
     }
   });
@@ -1296,14 +1438,13 @@ describe("the phone's navigation", () => {
     }
   });
 
-  it("opens a narrow window on the overview, slides the sidebar over it when a place is chosen, and steps it aside once a thread opens", async () => {
+  it("opens a narrow window with no drawer over it, slides the sidebar in when a place is chosen, and steps it aside once a thread opens", async () => {
     const width = document.documentElement.clientWidth;
     // A foldable's inner screen held upright.
     await resize(669);
     try {
       await render();
-      // The overview is what the app opens on, with no drawer over it.
-      expect(seen("mobile-stage-overview")).toBeDefined();
+      expect(seen("thread")?.textContent).toBe("waiting");
       expect(seen("mobile-sidebar-scrim")).toBeUndefined();
       expect(seen("mobile-pad-sidebar")).toBeUndefined();
       await press("mobile-tab-threads");
@@ -1320,45 +1461,47 @@ describe("the phone's navigation", () => {
     }
   });
 
-  // A phone opens on its list; a foldable opened and an iPad open on the overview.
+  // The list has it wherever the list is in sight; a narrow window's overview has it instead.
   it.each([
     [390, "mobile-threads"],
     [669, "mobile-stage-overview"],
-    [1024, "mobile-stage-overview"],
-  ])(
-    "shows a thread waiting to move to a computer once, where a %ipx screen opens",
-    async (size, place) => {
-      const width = document.documentElement.clientWidth;
-      const card = {
-        requestId: "33333333-3333-4333-8333-333333333333",
-        source: "Studio",
-        destination: "Laptop",
-        threadId: "44444444-4444-4444-8444-444444444444",
-        mode: "work",
-        title: "Quarterly report",
-        expiresAt: "2026-12-17T10:05:00.000Z",
-      };
-      context.session = {
-        ...session,
-        transports: [
-          transport(studio),
-          {
-            hostId: laptop,
-            authenticatedFetch: async ({ path }: { readonly path: string }) =>
-              Response.json(path === MOVE_PHONE_PATH ? [card] : {}),
-          },
-        ],
-      };
-      await resize(size);
-      try {
-        await render();
-        expect(seen(place)?.textContent).toContain("Quarterly report");
-        expect(container.querySelectorAll('[aria-label="Approve move"]')).toHaveLength(1);
-      } finally {
-        await resize(width);
-      }
-    },
-  );
+    [1024, "mobile-pad-sidebar"],
+  ])("shows a thread waiting to move to a computer once, on a %ipx screen", async (size, place) => {
+    const width = document.documentElement.clientWidth;
+    const card = {
+      requestId: "33333333-3333-4333-8333-333333333333",
+      source: "Studio",
+      destination: "Laptop",
+      threadId: "44444444-4444-4444-8444-444444444444",
+      mode: "work",
+      title: "Quarterly report",
+      expiresAt: "2026-12-17T10:05:00.000Z",
+    };
+    context.session = {
+      ...session,
+      transports: [
+        transport(studio),
+        {
+          hostId: laptop,
+          authenticatedFetch: async ({ path }: { readonly path: string }) =>
+            Response.json(path === MOVE_PHONE_PATH ? [card] : {}),
+        },
+      ],
+    };
+    // Nothing waits, so the wide layouts open on their overview.
+    context.rows = [row("code")];
+    await resize(size);
+    try {
+      await render();
+      expect(seen(place)?.textContent).toContain("Quarterly report");
+      const offered = [...container.querySelectorAll('[aria-label="Approve move"]')];
+      expect(
+        offered.filter((offer) => offer.closest('[aria-hidden="true"]') === null),
+      ).toHaveLength(1);
+    } finally {
+      await resize(width);
+    }
+  });
 
   it("runs an opened list to the bottom of a phone, and keeps a reply field clear of its edge", async () => {
     await render({}, 62, 62);
@@ -1380,6 +1523,7 @@ describe("the phone's navigation", () => {
     await resize(1024);
     try {
       await render({}, 62, 62);
+      await press("mobile-sidebar-brand");
       expect(seen("mobile-stage-overview")).toBeDefined();
       expect(roomUnder("mobile-stage-overview")).toBe(0);
       await press("mobile-threads-open-archived");

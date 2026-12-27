@@ -45,6 +45,8 @@ const footerColumn: ViewStyle = { display: "flex", flexDirection: "column" };
  * of a 600-thread list, and with 6,000 the thread never opened.
  */
 export function ThreadList(props: {
+  /** Whether its threads run on more than one computer, folded groups and all. */
+  readonly namesComputer: boolean;
   readonly items: ReadonlyArray<ThreadListItem>;
   readonly selection: ThreadSelection;
   readonly onOpen: (row: MobileInboxRow) => void;
@@ -63,11 +65,11 @@ export function ThreadList(props: {
   readonly testID?: string | undefined;
 }) {
   const { inset, items, onOpen, onShowOlderSettled, onToggleGroup, selectedKey } = props;
-  const { hiddenDetails, hideOlderCount, selection } = props;
+  const { hiddenDetails, hideOlderCount, namesComputer, selection } = props;
   const { keys, toggle } = selection;
   const extraData = useMemo(
-    () => ({ selectedKey, hiddenDetails, hideOlderCount, keys }),
-    [selectedKey, hiddenDetails, hideOlderCount, keys],
+    () => ({ selectedKey, hiddenDetails, hideOlderCount, keys, namesComputer }),
+    [selectedKey, hiddenDetails, hideOlderCount, keys, namesComputer],
   );
   const focused = useIsFocused();
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
@@ -150,6 +152,7 @@ export function ThreadList(props: {
           onSelect={toggle}
           onOpen={onOpen}
           hidden={hiddenDetails?.get(item.row.hostId)}
+          namesComputer={namesComputer}
           row={item.row}
           stateSaid={item.stateSaid}
           selected={selectedKey !== undefined && selectedKey === item.key}
@@ -162,6 +165,7 @@ export function ThreadList(props: {
       hideOlderCount,
       inset,
       keys,
+      namesComputer,
       toggle,
       onOpen,
       onShowOlderSettled,

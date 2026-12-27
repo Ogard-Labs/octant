@@ -77,8 +77,8 @@ maintainer's device acceptance pass.
 2. **Platform parts** — the table above. Screens compose these and
    `ListSection`, `ListRow` and `ListNote` (`src/ui/NativeChrome.tsx`) rather
    than drawing page headings, chip rows, or free-floating text.
-3. **Overview** — the workbench's stage with no thread open, and the phone's
-   first place before a computer is paired:
+3. **Overview** — the workbench's stage once the person asks for it or nothing
+   waits, and the phone's first place before a computer is paired:
    one row of three count tiles, each in the ink of the rows it counts (Needs
    you in the held amber with a tray, Working in a working thread's blue with
    a play circle, To review in the Ready state's green with its tick in a

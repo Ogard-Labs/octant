@@ -218,7 +218,7 @@ afterEach(() => {
 describe("the phone's issues", { timeout: 30_000 }, () => {
   it("lists issues beside pull requests, by state and repository", async () => {
     expect(seen("mobile-issues")).toBeUndefined();
-    await press("mobile-place-list-issues");
+    await press("mobile-place-list", "mobile-place-list-show-issues");
     expect(rows()).toEqual(["412", "409", "77"]);
     await press("mobile-issues-state", "mobile-issues-state-closed");
     expect(rows()).toEqual(["398", "371"]);
@@ -227,14 +227,14 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
     expect(text("mobile-issues")).toContain("No issues match.");
     await press("mobile-issues-state", "mobile-issues-state-all");
     expect(rows()).toEqual(["77"]);
-    await press("mobile-place-list-pulls");
+    await press("mobile-place-list", "mobile-place-list-show-pulls");
     expect(seen("mobile-issues")).toBeUndefined();
-    await press("mobile-place-list-issues");
+    await press("mobile-place-list", "mobile-place-list-show-issues");
     expect(rows()).toEqual(["77"]);
   });
 
   it("reads an issue, comments, closes it with a reason and opens it again", async () => {
-    await press("mobile-place-list-issues", "mobile-issue-row-412");
+    await press("mobile-place-list", "mobile-place-list-show-issues", "mobile-issue-row-412");
     const page = text("mobile-issue-detail");
     expect(page).toContain("Sync stops after the laptop wakes from sleep");
     expect(page).toContain("Same here. Closing the window");
@@ -264,7 +264,12 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
   });
 
   it("changes labels and assignees as one answer each", async () => {
-    await press("mobile-place-list-issues", "mobile-issue-row-412", "mobile-issue-labels");
+    await press(
+      "mobile-place-list",
+      "mobile-place-list-show-issues",
+      "mobile-issue-row-412",
+      "mobile-issue-labels",
+    );
     expect(seen("mobile-issue-labels-sheet-save")?.getAttribute("aria-disabled")).toBe("true");
     await press(
       "mobile-issue-labels-sheet-bug",
@@ -287,7 +292,8 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
 
   it("answers a Linear issue with its team's own statuses and people", async () => {
     await press(
-      "mobile-place-list-issues",
+      "mobile-place-list",
+      "mobile-place-list-show-issues",
       "mobile-issues-tracker",
       "mobile-issues-tracker-linear",
     );
@@ -313,7 +319,7 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
   });
 
   it("creates an issue where the list stands and opens it", async () => {
-    await press("mobile-place-list-issues", "mobile-issues-create");
+    await press("mobile-place-list", "mobile-place-list-show-issues", "mobile-issues-create");
     expect(seen("mobile-issue-create-send")?.getAttribute("aria-disabled")).toBe("true");
     await press("mobile-issue-create-repository", "mobile-issue-repository-acme/octant");
     await write("mobile-issue-create-title", " Pictures are blurred ");
@@ -333,7 +339,7 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
   });
 
   it("sends the same request again when the answer was lost, and a new one after that", async () => {
-    await press("mobile-place-list-issues", "mobile-issue-row-409");
+    await press("mobile-place-list", "mobile-place-list-show-issues", "mobile-issue-row-409");
     await write("mobile-issue-comment-input", "Yes please");
     instead = (request) =>
       request.path === ACTIONS ? Promise.reject(new Error("offline")) : undefined;
@@ -351,7 +357,7 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
   });
 
   it("keeps the words and says why when the computer refuses", async () => {
-    await press("mobile-place-list-issues", "mobile-issue-row-409");
+    await press("mobile-place-list", "mobile-place-list-show-issues", "mobile-issue-row-409");
     await write("mobile-issue-comment-input", "Yes please");
     instead = (request) =>
       request.path === ACTIONS ? Response.json({ status: "refused", reason: "locked" }) : undefined;
@@ -365,7 +371,7 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
   it("still reads issues through an older computer, and says answers need an update", async () => {
     instead = (request) =>
       request.path === CONTEXT ? new Response("missing", { status: 404 }) : undefined;
-    await press("mobile-place-list-issues", "mobile-issue-row-412");
+    await press("mobile-place-list", "mobile-place-list-show-issues", "mobile-issue-row-412");
     expect(text("mobile-issue-detail")).toContain("Same here.");
     expect(text("mobile-issue-answer-withheld")).toContain("too old to answer issues");
     expect(seen("mobile-issue-comment-input")).toBeUndefined();
@@ -393,14 +399,19 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
             assignable: [],
           })
         : undefined;
-    await press("mobile-place-list-issues", "mobile-issue-row-412");
+    await press("mobile-place-list", "mobile-place-list-show-issues", "mobile-issue-row-412");
     expect(seen("mobile-issue-comment-input")).toBeDefined();
     expect(seen("mobile-issue-close")).toBeUndefined();
     expect(text("mobile-issue-facts")).toContain("may not change labels or assignees");
   });
 
   it("opens New thread on the issue, and starts nothing by itself", async () => {
-    await press("mobile-place-list-issues", "mobile-issue-row-412", "mobile-issue-start-thread");
+    await press(
+      "mobile-place-list",
+      "mobile-place-list-show-issues",
+      "mobile-issue-row-412",
+      "mobile-issue-start-thread",
+    );
     expect(text("new-thread")).toBe(
       "Work on acme/octant#412: Sync stops after the laptop wakes from sleep",
     );
@@ -410,7 +421,7 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
     const width = document.documentElement.clientWidth;
     await resize(1024);
     try {
-      await press("mobile-tab-prs", "mobile-place-list-issues");
+      await press("mobile-tab-prs", "mobile-place-list", "mobile-place-list-show-issues");
       expect(text("mobile-place-columns-empty")).toContain("Select an issue to read it");
       await press("mobile-issue-row-412");
       expect(rows()).toEqual(["412", "409", "77"]);
@@ -451,7 +462,7 @@ describe("a phone that may not read issues", { timeout: 30_000 }, () => {
         : undefined;
     };
     await mount();
-    await press("mobile-place-list-issues");
+    await press("mobile-place-list", "mobile-place-list-show-issues");
     expect(text("mobile-issues")).toContain("Pair it again with Full access");
     expect(asked.filter((path) => path.startsWith("/api/github/catalogue"))).toEqual([]);
     expect(seen("mobile-issues-create")).toBeUndefined();

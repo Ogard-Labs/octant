@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { space, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
-import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
+import { SIDEBAR_FOOT_CLEARANCE } from "../navigation/columns";
 import { PageScroll } from "../navigation/pageScroll";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenBody } from "../navigation/ScreenBody";
-import { ScreenHeader } from "../navigation/ScreenHeader";
+import { ScreenHeader, type PlaceTitleMenu } from "../navigation/ScreenHeader";
+import { SidebarHeader } from "../navigation/SidebarHeader";
 import { hasFullForgeAccess, hostHealthIsStale } from "../pulls/pullRequestPresentation";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -45,11 +46,12 @@ const OWN_WORKSPACE = "own";
 /**
  * The issues of one computer's repositories or Linear workspaces, read with
  * the accounts signed in there. It stands in the Pull requests place, whose
- * switch is drawn above the list.
+ * name opens the other list.
  */
 export function IssuesScreen(props: {
   readonly onOpen: (issue: MobileIssueRouteParams) => void;
-  readonly switcher: ReactNode;
+  /** What the list's name opens: the place's other list. */
+  readonly titleMenu: PlaceTitleMenu;
   readonly embeddedInSidebar?: boolean | undefined;
   readonly selectedKey?: string | undefined;
   /** The sidebar's own search field, in place of the bar's. */
@@ -122,7 +124,7 @@ export function IssuesScreen(props: {
       StyleSheet.create({
         fill: { flex: 1 },
         content: {
-          paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
         filterRow: { flexGrow: 0 },
@@ -151,11 +153,14 @@ export function IssuesScreen(props: {
 
   return (
     <ScreenBody style={styles.fill} testID="mobile-issues">
-      {embedded ? null : (
+      {embedded ? (
+        <SidebarHeader title={ISSUES_COPY.issues} {...props.titleMenu} />
+      ) : (
         <ScreenHeader
           place
           search={{ placeholder: ISSUES_COPY.search, onChangeText: setOwnQuery }}
           title={ISSUES_COPY.issues}
+          titleMenu={props.titleMenu}
         />
       )}
       <PageScroll
@@ -170,7 +175,6 @@ export function IssuesScreen(props: {
           />
         }
       >
-        {props.switcher}
         <ChipStrip
           contentContainerStyle={filterLine(embedded)}
           embedded={embedded}

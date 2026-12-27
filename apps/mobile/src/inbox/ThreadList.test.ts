@@ -88,6 +88,7 @@ function draw(
             },
           ]),
           selection: { active: false, keys: undefined } as unknown as ThreadSelection,
+          namesComputer: true,
           onOpen: () => undefined,
         }),
       ),

@@ -114,6 +114,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly selected?: boolean | undefined;
   /** Rounded, inset row geometry inside the iPad workbench's sidebar. */
   readonly inset?: boolean | undefined;
+  /** False in a list whose threads all run on one computer, which its rows then leave unnamed. */
+  readonly namesComputer?: boolean | undefined;
   /** Its heading says Finished, so a finished row leaves the word to a screen reader. */
   readonly stateSaid?: boolean | undefined;
   /**
@@ -201,7 +203,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const named =
     state.kind !== "idle" && !slim && !(props.stateSaid === true && state.kind === "finished");
   const padding = compact ? 5 : spacious ? 13 : 7;
-  const minimum = slim || compact ? TOUCH_SIZE : 52;
   const ink = threadRowInk(state.kind, colors);
   const letters = project === undefined ? "" : projectMonogram(project);
   // The Project's own picture where its folder has one; its letters otherwise.
@@ -210,7 +211,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
   // The glyphs stand for words, so they follow the text size as words would.
   const fontScale = useTextScale();
   const large = fontScale >= LARGE_TEXT;
-  const centered = !expanded && !large && (slim || (compact && !named));
   const glyph = (size: number) => Math.round(size * Math.min(Math.max(fontScale, 1), 2));
   const stateSize = glyph(16);
   const mark = slim || inset ? SIDEBAR_ROW.mark : 30;
@@ -220,6 +220,59 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const bodyPadding = slim ? Math.max(2, padding - 4) : padding;
   const lineGap = spacious ? 5 : 1;
   const titleHeight = typography.rowLabel.lineHeight * fontScale;
+  const title = formatScreenshotSafeLabel(row.title);
+  const roleLabel =
+    row.coordinator === true
+      ? t("Coordinator")
+      : row.coordinatorThreadId !== undefined
+        ? t("Worker")
+        : undefined;
+  const computer = hidden?.includes("computer")
+    ? undefined
+    : formatScreenshotSafeLabel(hostLabel(row.hostId));
+  const branch =
+    hidden?.includes("branch") || row.branch === undefined
+      ? undefined
+      : formatScreenshotSafeLabel(row.branch);
+  const stateGlyphName = THREAD_ROW_PRESENTATION[state.kind].glyph;
+  const pullRequests = hidden?.includes("pullRequest") ? undefined : row.pullRequests;
+  const expandable =
+    !selecting &&
+    (project !== undefined ||
+      computer !== undefined ||
+      provider !== undefined ||
+      roleLabel !== undefined ||
+      branch !== undefined ||
+      pullRequests !== undefined);
+  const detailed = expanded && expandable;
+  const hasTime = state.age !== "" || state.wakes === true;
+  const showDetails = detailed || (!slim && !compact);
+  const stacked = large || detailed;
+  // One computer's name under every title said nothing and cost each quiet row
+  // a line. Opened details and a screen reader still have it.
+  const place = props.namesComputer === false && !detailed ? "" : (computer ?? "");
+  const branchShown = branch !== undefined && showDetails;
+  // With no computer on it the state's own line has room for the branch.
+  const branchOnState = branchShown && !stacked && place === "" && roleLabel === undefined;
+  // A pull request beside the state squeezed the computer down to "Studio M…"
+  // even with a short name in a 300-point sidebar.
+  const pullRequestOnBranch = branchShown && !stacked;
+  const pullRequestOnTitle = slim && !stacked && !compact;
+  const pullRequestBelow =
+    pullRequests !== undefined &&
+    !pullRequestOnBranch &&
+    !pullRequestOnTitle &&
+    (detailed || !compact);
+  const showMetadata =
+    named ||
+    branchOnState ||
+    (large && hasTime) ||
+    pullRequestBelow ||
+    (showDetails && (place.length > 0 || roleLabel !== undefined || provider !== undefined)) ||
+    (detailed && project !== undefined);
+  const oneLine = !showMetadata && !branchShown;
+  const centered = !detailed && !large && (slim || (compact && !named) || oneLine);
+  const minimum = slim || compact || oneLine ? TOUCH_SIZE : 52;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -294,7 +347,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
         about: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5 },
         aboutAlone: { flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap" },
         // Keep the glyph and its label together as a large age or host wraps.
-        state: { flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" },
+        // Beside a branch the state keeps its words and the branch is cut.
+        state: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space.xs,
+          maxWidth: "100%",
+          ...(branchOnState ? { flexShrink: 0, marginRight: space.xs } : {}),
+        },
         stateWord: {
           flexShrink: 1,
           fontSize: typography.detail.fontSize,
@@ -344,6 +404,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
       }),
     [
       bodyPadding,
+      branchOnState,
       centered,
       colors,
       gutter,
@@ -359,50 +420,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
       titleHeight,
     ],
   );
-  const title = formatScreenshotSafeLabel(row.title);
-  const roleLabel =
-    row.coordinator === true
-      ? t("Coordinator")
-      : row.coordinatorThreadId !== undefined
-        ? t("Worker")
-        : undefined;
-  const computer = hidden?.includes("computer")
-    ? undefined
-    : formatScreenshotSafeLabel(hostLabel(row.hostId));
-  const place = computer ?? "";
-  const branch =
-    hidden?.includes("branch") || row.branch === undefined
-      ? undefined
-      : formatScreenshotSafeLabel(row.branch);
-  const stateGlyphName = THREAD_ROW_PRESENTATION[state.kind].glyph;
-  const pullRequests = hidden?.includes("pullRequest") ? undefined : row.pullRequests;
-  const expandable =
-    !selecting &&
-    (project !== undefined ||
-      place.length > 0 ||
-      provider !== undefined ||
-      roleLabel !== undefined ||
-      branch !== undefined ||
-      pullRequests !== undefined);
-  const detailed = expanded && expandable;
-  const hasTime = state.age !== "" || state.wakes === true;
-  const showDetails = detailed || (!slim && !compact);
-  const stacked = large || detailed;
-  // A pull request beside the state squeezed the computer down to "Studio M…"
-  // even with a short name in a 300-point sidebar.
-  const pullRequestOnBranch = branch !== undefined && showDetails && !stacked;
-  const pullRequestOnTitle = slim && !stacked && !compact;
-  const pullRequestBelow =
-    pullRequests !== undefined &&
-    !pullRequestOnBranch &&
-    !pullRequestOnTitle &&
-    (detailed || !compact);
-  const showMetadata =
-    named ||
-    (large && hasTime) ||
-    pullRequestBelow ||
-    (showDetails && (place.length > 0 || roleLabel !== undefined || provider !== undefined)) ||
-    (detailed && project !== undefined);
   // The pull request's own state colours its glyph and number; its checks and
   // review say theirs on the thread's bar.
   const pullRequestInk =
@@ -486,6 +503,19 @@ export const ThreadRow = memo(function ThreadRow(props: {
         </Text>
       </View>
     );
+  const branchView =
+    branch === undefined ? null : (
+      <>
+        <Icon color={colors.textTertiary} name="git-branch-outline" size={glyph(13)} />
+        <Text
+          numberOfLines={detailed ? 0 : 1}
+          style={styles.branch}
+          testID={`mobile-thread-row-branch-${row.mode}-${row.threadId}`}
+        >
+          {branch}
+        </Text>
+      </>
+    );
   const content = (
     <ThreadRowSwipe
       leading={leading}
@@ -515,7 +545,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
               state.spoken,
               project === undefined ? "" : formatScreenshotSafeLabel(project),
               roleLabel ?? "",
-              place,
+              computer ?? "",
               branch === undefined ? "" : t`Branch ${branch}`,
               pullRequests === undefined ? "" : pullRequestSpoken(pullRequests),
               provider === undefined ? "" : formatScreenshotSafeLabel(provider.displayName),
@@ -629,7 +659,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                           {state.word}
                         </Text>
                       </View>
-                    ) : computer === undefined || !showDetails ? null : (
+                    ) : place === "" || !showDetails ? null : (
                       <Icon color={colors.textTertiary} name="desktop-outline" size={glyph(13)} />
                     )}
                     {large && named ? time : null}
@@ -649,11 +679,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
                         <Text style={styles.roleBadgeText}>{roleLabel}</Text>
                       </View>
                     )}
+                    {branchOnState ? branchView : null}
                   </View>
                   {detailed && project !== undefined ? (
                     <Text style={styles.placeText}>{formatScreenshotSafeLabel(project)}</Text>
                   ) : null}
-                  {pullRequestBelow ? pullRequestChipView : null}
+                  {pullRequestBelow || branchOnState ? pullRequestChipView : null}
                   {provider === undefined || !showDetails ? null : detailed ? (
                     <View style={styles.line}>
                       <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
@@ -666,16 +697,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
                   )}
                 </View>
               )}
-              {branch === undefined || !showDetails ? null : (
+              {!branchShown || branchOnState ? null : (
                 <View style={styles.branchLine}>
-                  <Icon color={colors.textTertiary} name="git-branch-outline" size={glyph(13)} />
-                  <Text
-                    numberOfLines={detailed ? 0 : 1}
-                    style={styles.branch}
-                    testID={`mobile-thread-row-branch-${row.mode}-${row.threadId}`}
-                  >
-                    {branch}
-                  </Text>
+                  {branchView}
                   {pullRequestOnBranch ? pullRequestChipView : null}
                 </View>
               )}

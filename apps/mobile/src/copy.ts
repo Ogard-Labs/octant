@@ -62,6 +62,7 @@ export const MOBILE_COPY = {
   moveToFolder: t("Move to folder…"),
   threadsNone: t("No threads yet. Start one with New."),
   allProjects: t("All Projects"),
+  allThreads: t("All threads"),
   newThread: t("New thread"),
   // The New tab's caption. UIKit captions a search-role tab "Search" unless it has a title.
   newTab: t("New"),

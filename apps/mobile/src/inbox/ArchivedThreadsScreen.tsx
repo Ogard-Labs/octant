@@ -17,6 +17,7 @@ import { ListRow } from "../ui/NativeChrome";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { ThreadGroup } from "./ThreadGroup";
+import { runsOnSeveralComputers } from "./threadRowPresentation";
 import { visibleThreadRows } from "./threadRowReuse";
 
 /** Whether a computer's archive is this phone's to read, as far as it has said. */
@@ -182,6 +183,7 @@ export function ArchivedThreadsScreen(props: {
         ) : null}
         {rows.length > 0 ? (
           <ThreadGroup
+            namesComputer={runsOnSeveralComputers(rows)}
             onChanged={readAgain}
             onOpen={props.onOpenThread}
             rows={rows}

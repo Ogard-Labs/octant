@@ -15,6 +15,8 @@ const FADE_WIDTH = 40;
 export function ChipStrip(props: {
   readonly children: ReactNode;
   readonly contentContainerStyle?: StyleProp<ViewStyle>;
+  /** Stands past the row's end and never scrolls away. */
+  readonly end?: ReactNode;
   /** In the workbench's sidebar, whose tone the end fades into. */
   readonly embedded?: boolean | undefined;
   readonly style?: StyleProp<ViewStyle>;
@@ -28,33 +30,37 @@ export function ChipStrip(props: {
   const more = width > 0 && contentWidth - width - offset > END_SLACK;
   return (
     <View style={styles.strip}>
-      <ScrollView
-        contentContainerStyle={props.contentContainerStyle}
-        horizontal
-        onContentSizeChange={(next) => setContentWidth(next)}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        onScroll={(event) => setOffset(event.nativeEvent.contentOffset.x)}
-        scrollEventThrottle={32}
-        showsHorizontalScrollIndicator={false}
-        style={props.style}
-        testID={props.testID}
-      >
-        {props.children}
-      </ScrollView>
-      {more ? (
-        <LinearGradient
-          colors={[withAlpha(page, 0), page]}
-          end={{ x: 1, y: 0.5 }}
-          pointerEvents="none"
-          start={{ x: 0, y: 0.5 }}
-          style={styles.fade}
-        />
-      ) : null}
+      <View style={styles.row}>
+        <ScrollView
+          contentContainerStyle={props.contentContainerStyle}
+          horizontal
+          onContentSizeChange={(next) => setContentWidth(next)}
+          onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+          onScroll={(event) => setOffset(event.nativeEvent.contentOffset.x)}
+          scrollEventThrottle={32}
+          showsHorizontalScrollIndicator={false}
+          style={props.style}
+          testID={props.testID}
+        >
+          {props.children}
+        </ScrollView>
+        {more ? (
+          <LinearGradient
+            colors={[withAlpha(page, 0), page]}
+            end={{ x: 1, y: 0.5 }}
+            pointerEvents="none"
+            start={{ x: 0, y: 0.5 }}
+            style={styles.fade}
+          />
+        ) : null}
+      </View>
+      {props.end}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: { flexGrow: 0 },
+  strip: { flexGrow: 0, flexDirection: "row", alignItems: "center" },
+  row: { flex: 1 },
   fade: { position: "absolute", top: 0, right: 0, bottom: 0, width: FADE_WIDTH },
 });
