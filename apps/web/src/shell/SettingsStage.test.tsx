@@ -92,6 +92,14 @@ describe("SettingsStage", () => {
     expect(draw).not.toHaveBeenCalled();
   });
 
+  it("closes an empty Settings layer and counts the next visit", () => {
+    const { container, rerender } = render(<SettingsStage open>{() => null}</SettingsStage>);
+    rerender(stage(false));
+    expect(container).toBeEmptyDOMElement();
+    rerender(stage(true));
+    expect(screen.getByRole("form")).toHaveAttribute("data-visit", "2");
+  });
+
   it("keeps text the person typed out of sight until they come back, and empties a secret", async () => {
     const user = userEvent.setup();
     const { container, rerender } = render(stage(true));

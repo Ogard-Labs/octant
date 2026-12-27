@@ -63,7 +63,11 @@ export function SettingsStage({ open, children }: SettingsStageProps) {
   }
   if (open) drawn.current = children(visit);
   useLayoutEffect(() => {
-    if (open || drawn.current === null) return undefined;
+    if (open) return undefined;
+    if (drawn.current === null) {
+      setStage("gone");
+      return undefined;
+    }
     setStage("kept");
     return leave(() => {
       drawn.current = null;
