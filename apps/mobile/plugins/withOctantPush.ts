@@ -39,6 +39,7 @@ const NOTIFICATION_SHARED_SOURCES = [
   "ios/NotificationKeyVault.swift",
   "ios/SealedPushText.swift",
   "ios/WidgetSnapshot.swift",
+  "ios/OutsideWords.swift",
 ] as const;
 const NOTIFICATION_EXTENSION_SOURCES = ["notification-service/NotificationService.swift"] as const;
 const WIDGET_SHARED_SOURCES = [
@@ -48,6 +49,7 @@ const WIDGET_SHARED_SOURCES = [
   "ios/UsageWidgetSnapshot.swift",
   "ios/AgentActivityAttributes.swift",
   "ios/ComputerNames.swift",
+  "ios/OutsideWords.swift",
 ] as const;
 const WIDGET_EXTENSION_SOURCES = [
   "status-widget/OctantStatusWidget.swift",

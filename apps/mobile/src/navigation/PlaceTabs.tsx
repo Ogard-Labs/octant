@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../ui/Icon";
-import { radii, useTheme } from "../../design-system";
+import { Text } from "../ui/Text";
+import { radii, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { badgeText } from "./badgeText";
 import type { PlaceTabsProps } from "./PlaceTabs.types";
 import { phoneTabs, shippedMobilePlaces } from "./places";
 
@@ -10,6 +12,7 @@ import { phoneTabs, shippedMobilePlaces } from "./places";
 export function PlaceTabs(props: PlaceTabsProps) {
   const { colors } = useTheme();
   const tabs = phoneTabs(props.phone);
+  const waiting = badgeText(props.inboxCount);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -53,6 +56,20 @@ export function PlaceTabs(props: PlaceTabsProps) {
         },
         disabled: { opacity: 0.45 },
         tab: { flex: 1, alignItems: "center", justifyContent: "center" },
+        badge: {
+          position: "absolute",
+          top: 8,
+          left: "50%",
+          marginLeft: 6,
+          minWidth: 17,
+          paddingHorizontal: 4,
+          borderRadius: radii.pill,
+          textAlign: "center",
+          color: colors.switchThumbOn,
+          backgroundColor: colors.primary,
+          fontSize: typography.micro.fontSize,
+          fontWeight: "700",
+        },
       }),
     [colors],
   );
@@ -67,46 +84,55 @@ export function PlaceTabs(props: PlaceTabsProps) {
           {props.screens[place.id]}
         </View>
       ))}
-      <View style={styles.dock}>
-        <View accessibilityRole="tablist" style={styles.bar} testID="mobile-tab-bar">
-          {tabs.map((place) => {
-            const active =
-              place.id === "more"
-                ? !tabs.some((entry) => entry.id === props.active)
-                : place.id === props.active;
-            return (
-              <Pressable
-                accessibilityLabel={place.label}
-                accessibilityRole="tab"
-                aria-selected={active}
-                accessibilityState={{ selected: active }}
-                key={place.id}
-                onPress={() => (place.id === "more" ? props.onMore?.() : props.onSelect(place.id))}
-                style={styles.tab}
-                testID={`mobile-tab-${place.id}`}
-              >
-                {active ? <View style={styles.selected} /> : null}
-                <Icon
-                  color={active ? colors.accent : colors.textPrimary}
-                  name={active ? place.selectedIcon : place.icon}
-                  size={24}
-                />
-              </Pressable>
-            );
-          })}
+      {props.tabsHidden ? null : (
+        <View style={styles.dock}>
+          <View accessibilityRole="tablist" style={styles.bar} testID="mobile-tab-bar">
+            {tabs.map((place) => {
+              const active =
+                place.id === "more"
+                  ? !tabs.some((entry) => entry.id === props.active)
+                  : place.id === props.active;
+              return (
+                <Pressable
+                  accessibilityLabel={place.label}
+                  accessibilityRole="tab"
+                  aria-selected={active}
+                  accessibilityState={{ selected: active }}
+                  key={place.id}
+                  onPress={() =>
+                    place.id === "more" ? props.onMore?.() : props.onSelect(place.id)
+                  }
+                  style={styles.tab}
+                  testID={`mobile-tab-${place.id}`}
+                >
+                  {active ? <View style={styles.selected} /> : null}
+                  <Icon
+                    color={active ? colors.accent : colors.textPrimary}
+                    name={active ? place.selectedIcon : place.icon}
+                    size={24}
+                  />
+                  {place.id === "inbox" && waiting !== undefined ? (
+                    <Text style={styles.badge} testID="mobile-tab-inbox-count">
+                      {waiting}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+          <Pressable
+            accessibilityLabel={MOBILE_COPY.newThread}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: props.newDisabled }}
+            disabled={props.newDisabled}
+            onPress={props.onNew}
+            style={[styles.create, props.newDisabled ? styles.disabled : null]}
+            testID="mobile-new-thread"
+          >
+            <Icon color={colors.textPrimary} name="create-outline" size={23} />
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityLabel={MOBILE_COPY.newThread}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: props.newDisabled }}
-          disabled={props.newDisabled}
-          onPress={props.onNew}
-          style={[styles.create, props.newDisabled ? styles.disabled : null]}
-          testID="mobile-new-thread"
-        >
-          <Icon color={colors.textPrimary} name="create-outline" size={23} />
-        </Pressable>
-      </View>
+      )}
     </View>
   );
 }

@@ -388,7 +388,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
   // what works, what waits for review, and each computer. A "Select a thread"
   // card there repeated what the sidebar already says. It has the stage's own
   // bar, as an open thread does: a second "Octant" under a sidebar button
-  // floating alone repeated the wordmark beside it.
+  // floating alone repeated the brand beside it.
   return (
     <View style={styles.fill} testID="mobile-stage-overview">
       <StageHeaderBar

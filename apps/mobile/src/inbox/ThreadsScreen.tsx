@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { OpenThread } from "../navigation/routes";
 import { RESTRICTED_REMOTE_SESSION } from "@octant/client-runtime";
@@ -27,6 +27,7 @@ import { useProjectComputers } from "../projects/useProjectComputers";
 import { useThreadFolders } from "./useThreadFolders";
 import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
+import { FILTER_WORD, filterLine } from "../ui/filterLine";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
@@ -59,6 +60,10 @@ import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 import { t, tShared } from "../language/translate";
+
+const VIEWS_GLYPH = 20;
+/** What the button's touch size adds on each side of its glyph. */
+const VIEWS_GLYPH_ROOM = (FILTER_WORD.height - VIEWS_GLYPH) / 2;
 
 export const THREAD_ROLE_OPTIONS = [
   { id: "all", label: t("All threads") },
@@ -327,14 +332,14 @@ export function ThreadsScreen(props: {
     (entry) => inboxHostFilter === "all" || entry.hostId === inboxHostFilter,
   );
   const filtered = collectionId !== undefined || inboxHostFilter !== "all" || heldProject !== "all";
-  // The workbench's More menu offers roles and arrangements beside the
-  // sidebar, so there their pills show only while one narrows or reorders
-  // the list, and the computer and Project pills fit the column on one line.
+  // The workbench's More menu offers roles beside the sidebar, and the sliders
+  // at the line's end offer arrangements everywhere, so their words show only
+  // while one narrows or reorders the list, and the line fits its column.
   const showRolePill =
     props.role === "coordinators" || (!embedded && rows.some((row) => row.coordinator === true));
-  const showArrangementPill = !embedded || arrangement !== "status";
+  const showArrangementPill = arrangement !== "status";
   // One computer leaves nothing to choose. A filter left on a computer that is
-  // gone keeps the pill, which is where it is cleared.
+  // gone keeps its word, which is where it is cleared.
   const showComputerPill = hosts.length > 1 || inboxHostFilter !== "all";
 
   const searching = query.trim().length > 0;
@@ -385,14 +390,10 @@ export function ThreadsScreen(props: {
           paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
-        pills: {
-          gap: space.sm,
-          paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
-          paddingTop: space.xs,
-          paddingBottom: space.sm,
-        },
-        // A pill's glass casts past the strip, which would cut it off.
-        pillRow: { flexGrow: 0, overflow: "visible" },
+        filters: { flexDirection: "row", alignItems: "center" },
+        filterRow: { flex: 1 },
+        // Its glyph ends where the rows' ages do.
+        views: { marginRight: (embedded ? SIDEBAR_ROW.edge : space.md) - VIEWS_GLYPH_ROOM },
       }),
     [embedded],
   );
@@ -406,6 +407,17 @@ export function ThreadsScreen(props: {
         <ScreenHeader
           selection={selection}
           actions={[
+            ...(onQuickOpen === undefined
+              ? []
+              : [
+                  {
+                    label: MOBILE_COPY.goToAnything,
+                    icon: "search" as const,
+                    onPress: () => onQuickOpen(query),
+                    testID: "mobile-threads-go-to",
+                    folds: true,
+                  },
+                ]),
             ...(props.onOpenActivity
               ? [
                   {
@@ -413,6 +425,7 @@ export function ThreadsScreen(props: {
                     icon: "pulse-outline" as const,
                     onPress: () => props.onOpenActivity?.(),
                     testID: "mobile-open-activity",
+                    folds: true,
                   },
                 ]
               : []),
@@ -423,6 +436,7 @@ export function ThreadsScreen(props: {
                     icon: "checkbox-outline" as const,
                     onPress: props.onOpenTodos,
                     testID: "mobile-threads-open-todos",
+                    folds: true,
                   },
                 ]
               : []),
@@ -433,6 +447,7 @@ export function ThreadsScreen(props: {
                     icon: "calendar-outline" as const,
                     onPress: props.onOpenAutomations,
                     testID: "mobile-threads-open-automations",
+                    folds: true,
                   },
                 ]
               : []),
@@ -483,140 +498,141 @@ export function ThreadsScreen(props: {
                 last
               />
             ) : null}
-            {onQuickOpen !== undefined && !embedded ? (
-              <ListRow
-                icon="search"
-                label={MOBILE_COPY.goToAnything}
-                last
-                onPress={() => onQuickOpen(query)}
-                testID="mobile-threads-go-to"
-              />
-            ) : null}
-            <ScrollView
-              contentContainerStyle={styles.pills}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.pillRow}
-            >
-              {/* First, so a narrow list column shows what narrowed it. The
+            <View style={styles.filters}>
+              <ScrollView
+                contentContainerStyle={filterLine(embedded)}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.filterRow}
+              >
+                {/* First, so a narrow list column shows what narrowed it. The
               sidebar's own search field already shows its words. */}
-              {embedded ? null : (
-                <SearchPill
-                  onClear={() => keep({ search: "" })}
-                  search={query}
-                  testID="mobile-threads-active-query"
+                {embedded ? null : (
+                  <SearchPill
+                    onClear={() => keep({ search: "" })}
+                    search={query}
+                    testID="mobile-threads-active-query"
+                  />
+                )}
+                {showComputerPill ? (
+                  <ChoicePill
+                    look="filter"
+                    neutral="all"
+                    onSelect={(hostId) => {
+                      if (saved?.hostId !== hostId)
+                        keep({ saved: undefined, collectionId: undefined });
+                      setInboxHostFilter(hostId);
+                      // A Project leaves the filter with the computer that holds it.
+                      const held = livePlaceListState.threads.read().project;
+                      if (held !== "all" && held.hostId !== hostId) keep({ project: "all" });
+                    }}
+                    options={[
+                      { id: "all", label: MOBILE_COPY.allHosts },
+                      ...hosts.map((host) => ({ id: host.hostId, label: host.label })),
+                    ]}
+                    selected={inboxHostFilter}
+                    testID="mobile-threads-filter-host"
+                    title={MOBILE_COPY.workspaces}
+                  />
+                ) : null}
+                <ChoicePill
+                  look="filter"
+                  neutral="all"
+                  onSelect={(id) => {
+                    if (id === "saved") return;
+                    if (shared.collections.some((c) => c.id === id)) {
+                      applyCollection(id);
+                      return;
+                    }
+                    if (id === collectionId) return;
+                    const chosen = offeredProjects.find(
+                      (entry) => `${entry.hostId}:${entry.projectId}` === id,
+                    );
+                    keep({
+                      saved: undefined,
+                      collectionId: undefined,
+                      project:
+                        chosen === undefined
+                          ? "all"
+                          : { hostId: chosen.hostId, projectId: chosen.projectId },
+                    });
+                  }}
+                  options={[
+                    { id: "all", label: MOBILE_COPY.allProjects },
+                    ...(saved && saved.hostId === inboxHostFilter
+                      ? [
+                          {
+                            id: "saved",
+                            label: active
+                              ? formatScreenshotSafeLabel(active.name)
+                              : t("Filter unavailable"),
+                          },
+                        ]
+                      : []),
+                    ...shared.collections.map((c) => ({
+                      id: c.id,
+                      label: formatScreenshotSafeLabel(c.name),
+                    })),
+                    ...(collectionId && !collection
+                      ? [{ id: collectionId, label: t("Collection unavailable") }]
+                      : []),
+                    ...offeredProjects.map((entry) => ({
+                      id: `${entry.hostId}:${entry.projectId}`,
+                      label: formatScreenshotSafeLabel(entry.name),
+                    })),
+                  ]}
+                  selected={
+                    collectionId ??
+                    (saved && saved.hostId === inboxHostFilter ? "saved" : projectId)
+                  }
+                  testID="mobile-threads-filter-project"
+                  action={
+                    projectComputers.length === 0
+                      ? undefined
+                      : {
+                          label: ADD_PROJECT_COPY.addProject,
+                          icon: "add",
+                          onPress: () => setAddingProject(true),
+                        }
+                  }
+                  title={MOBILE_COPY.projects}
                 />
-              )}
+                {showRolePill ? (
+                  <ChoicePill
+                    look="filter"
+                    neutral="all"
+                    onSelect={props.onSelectRole}
+                    options={THREAD_ROLE_OPTIONS}
+                    selected={props.role}
+                    testID="mobile-threads-role"
+                    title={t("Role")}
+                  />
+                ) : null}
+                {showArrangementPill ? (
+                  <ChoicePill
+                    look="filter"
+                    onSelect={props.onSelectArrangement}
+                    options={threadArrangementChoices(threadFolders.on)}
+                    selected={arrangement}
+                    testID="mobile-home-arrangement"
+                    title={MOBILE_COPY.arrangement}
+                  />
+                ) : null}
+              </ScrollView>
               <IconButton
                 name="options-outline"
                 accessibilityLabel={t("Thread views and details")}
-                size={34}
+                iconSize={VIEWS_GLYPH}
+                size={FILTER_WORD.height}
                 onPress={() => {
                   setViewsOpen(true);
                   void shared.reload();
                 }}
+                style={styles.views}
                 testID="mobile-thread-views-open"
+                variant="ghost"
               />
-              {showComputerPill ? (
-                <ChoicePill
-                  neutral="all"
-                  onSelect={(hostId) => {
-                    if (saved?.hostId !== hostId)
-                      keep({ saved: undefined, collectionId: undefined });
-                    setInboxHostFilter(hostId);
-                    // A Project leaves the filter with the computer that holds it.
-                    const held = livePlaceListState.threads.read().project;
-                    if (held !== "all" && held.hostId !== hostId) keep({ project: "all" });
-                  }}
-                  options={[
-                    { id: "all", label: MOBILE_COPY.allHosts },
-                    ...hosts.map((host) => ({ id: host.hostId, label: host.label })),
-                  ]}
-                  selected={inboxHostFilter}
-                  testID="mobile-threads-filter-host"
-                  title={MOBILE_COPY.workspaces}
-                />
-              ) : null}
-              <ChoicePill
-                neutral="all"
-                onSelect={(id) => {
-                  if (id === "saved") return;
-                  if (shared.collections.some((c) => c.id === id)) {
-                    applyCollection(id);
-                    return;
-                  }
-                  if (id === collectionId) return;
-                  const chosen = offeredProjects.find(
-                    (entry) => `${entry.hostId}:${entry.projectId}` === id,
-                  );
-                  keep({
-                    saved: undefined,
-                    collectionId: undefined,
-                    project:
-                      chosen === undefined
-                        ? "all"
-                        : { hostId: chosen.hostId, projectId: chosen.projectId },
-                  });
-                }}
-                options={[
-                  { id: "all", label: MOBILE_COPY.allProjects },
-                  ...(saved && saved.hostId === inboxHostFilter
-                    ? [
-                        {
-                          id: "saved",
-                          label: active
-                            ? formatScreenshotSafeLabel(active.name)
-                            : t("Filter unavailable"),
-                        },
-                      ]
-                    : []),
-                  ...shared.collections.map((c) => ({
-                    id: c.id,
-                    label: formatScreenshotSafeLabel(c.name),
-                  })),
-                  ...(collectionId && !collection
-                    ? [{ id: collectionId, label: t("Collection unavailable") }]
-                    : []),
-                  ...offeredProjects.map((entry) => ({
-                    id: `${entry.hostId}:${entry.projectId}`,
-                    label: formatScreenshotSafeLabel(entry.name),
-                  })),
-                ]}
-                selected={
-                  collectionId ?? (saved && saved.hostId === inboxHostFilter ? "saved" : projectId)
-                }
-                testID="mobile-threads-filter-project"
-                action={
-                  projectComputers.length === 0
-                    ? undefined
-                    : {
-                        label: ADD_PROJECT_COPY.addProject,
-                        icon: "add",
-                        onPress: () => setAddingProject(true),
-                      }
-                }
-                title={MOBILE_COPY.projects}
-              />
-              {showRolePill ? (
-                <ChoicePill
-                  neutral="all"
-                  onSelect={props.onSelectRole}
-                  options={THREAD_ROLE_OPTIONS}
-                  selected={props.role}
-                  testID="mobile-threads-role"
-                  title={t("Role")}
-                />
-              ) : null}
-              {showArrangementPill ? (
-                <ChoicePill
-                  onSelect={props.onSelectArrangement}
-                  options={threadArrangementChoices(threadFolders.on)}
-                  selected={arrangement}
-                  testID="mobile-home-arrangement"
-                  title={MOBILE_COPY.arrangement}
-                />
-              ) : null}
-            </ScrollView>
+            </View>
             {collectionMissing ? (
               <ListRow
                 label={collection ? t("Some views are unavailable") : t("Collection unavailable")}

@@ -202,13 +202,13 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
   /// What a widget with nothing to report says: that all is done only while
   /// that is known, then how old the answer is, and nothing before the first.
   func quietText(
-    at now: Date, calendar: Calendar = .current, locale: Locale = .current
+    at now: Date, calendar: Calendar = .current, locale: Locale = OutsideWords.locale
   ) -> String? {
-    if isCurrent(at: now) { return "All caught up" }
+    if isCurrent(at: now) { return OutsideWords.text("All caught up") }
     guard let oldest = hosts.map(\.updatedAt).min() else { return nil }
     let time = WidgetSnapshotStore.restingLabel(
       updatedAt: oldest, now: now, calendar: calendar, locale: locale)
-    return time.isEmpty ? nil : "Updated \(time)"
+    return time.isEmpty ? nil : OutsideWords.text("Updated {0}", time)
   }
 
   /// Nothing to list, only because the person keeps thread names off widgets.
@@ -241,7 +241,7 @@ struct WidgetActivityView {
   }
 
   static func options(in snapshot: WidgetSnapshotV1?) -> [Self] {
-    var views = [Self(id: allID, title: "All threads", subtitle: nil, snapshot: snapshot)]
+    var views = [Self(id: allID, title: OutsideWords.text("All threads"), subtitle: nil, snapshot: snapshot)]
     guard let snapshot else { return views }
     let filters = snapshot.filters ?? []
     let byID = Dictionary(grouping: filters, by: \.id)
@@ -256,7 +256,7 @@ struct WidgetActivityView {
       numbers[host.hostId] = number
       views.append(Self(
         id: "saved:\(filter.id)",
-        title: filter.name ?? "\(host.computerName) · View \(number)",
+        title: filter.name ?? "\(host.computerName) · \(OutsideWords.text("View {0}", number))",
         subtitle: filter.name == nil ? nil : host.computerName,
         snapshot: WidgetSnapshotV1(
           hosts: [host], updatedAt: host.updatedAt, staleAt: host.staleAt,
@@ -270,7 +270,7 @@ struct WidgetActivityView {
       else { continue }
       views.append(Self(
         id: collection.id,
-        title: collection.name ?? "Collection \(index + 1)",
+        title: collection.name ?? OutsideWords.text("Collection {0}", index + 1),
         subtitle: nil,
         snapshot: WidgetSnapshotV1(
           hosts: collection.hosts, updatedAt: updatedAt, staleAt: staleAt,
@@ -285,7 +285,7 @@ struct WidgetActivityView {
     // Only a widget with no selection defaults to all threads.
     let id = selection ?? allID
     return options(in: snapshot).first { $0.id == id }
-      ?? Self(id: id, title: "View unavailable", subtitle: nil, snapshot: nil)
+      ?? Self(id: id, title: OutsideWords.text("View unavailable"), subtitle: nil, snapshot: nil)
   }
 }
 
@@ -511,22 +511,23 @@ public enum WidgetSnapshotStore {
 
   public static func statusLabel(for status: String, staleAt: String, now: Date) -> String {
     if isRowOutOfDate(status: status, staleAt: staleAt, now: now) {
-      return "Out of date"
+      return OutsideWords.text("Out of date")
     }
     switch status {
-    case "approval-needed": return "Approval needed"
-    case "needs-input": return "Needs input"
-    case "failed": return "Failed"
-    case "working": return "Working"
-    case "done": return "Done"
-    default: return "Update"
+    case "approval-needed": return OutsideWords.text("Approval needed")
+    case "needs-input": return OutsideWords.text("Needs input")
+    case "failed": return OutsideWords.text("Failed")
+    case "working": return OutsideWords.text("Working")
+    case "done": return OutsideWords.text("Done")
+    default: return OutsideWords.text("Update")
     }
   }
 
   /// When a resting thread last moved: the time today, the weekday within the
   /// week, otherwise the date.
   static func restingLabel(
-    updatedAt: String, now: Date, calendar: Calendar = .current, locale: Locale = .current
+    updatedAt: String, now: Date, calendar: Calendar = .current,
+    locale: Locale = OutsideWords.locale
   ) -> String {
     guard let moved = parseISO(updatedAt) else { return "" }
     let days = calendar.dateComponents(
@@ -581,7 +582,7 @@ public enum WidgetSnapshotStore {
       let candidate = String(body[range.upperBound...]).trimmingCharacters(in: .whitespaces)
       if !candidate.isEmpty { return candidate }
     }
-    return "Your computer"
+    return OutsideWords.text("Your computer")
   }
 
   private static func extractCheckedTitle(from alertTitle: String) -> String? {

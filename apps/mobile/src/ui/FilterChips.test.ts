@@ -23,7 +23,7 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/tokens")),
 }));
 
-it("draws the count on a selected chip at 4.5:1 on the chip's fill in light and dark", async () => {
+it("reads at 4.5:1 on the page and the sidebar, chosen or not, in light and dark", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const { FilterChips } = await import("./FilterChips");
   for (const scheme of ["light", "dark"] as const) {
@@ -36,7 +36,10 @@ it("draws the count on a selected chip at 4.5:1 on the chip's fill in light and 
         createElement(ThemeProvider, {
           preference: scheme,
           children: createElement(FilterChips, {
-            options: [{ id: "all", label: "All", count: 12 }],
+            options: [
+              { id: "all", label: "All", count: 12 },
+              { id: "stuck", label: "Stuck", count: 34 },
+            ],
             selected: "all",
             onSelect: () => undefined,
             testID: "chips",
@@ -44,21 +47,21 @@ it("draws the count on a selected chip at 4.5:1 on the chip's fill in light and 
         }),
       ),
     );
-    const count = [...host.querySelectorAll("div")].find((el) => el.textContent === "12");
-    const ink = count ? getComputedStyle(count).color : "";
-    const rgb = /(\d+), (\d+), (\d+)/.exec(ink);
-    const hex = rgb
-      ? `#${[1, 2, 3].map((i) => Number(rgb[i]).toString(16).padStart(2, "0")).join("")}`
-      : "";
-    expect(contrastRatio(hex, colors.controlPressed), `${scheme} ${hex}`).toBeGreaterThanOrEqual(
-      4.5,
-    );
+    for (const words of ["All", "12", "Stuck", "34"]) {
+      const word = [...host.querySelectorAll("div")].find((el) => el.textContent === words);
+      const rgb = /(\d+), (\d+), (\d+)/.exec(word ? getComputedStyle(word).color : "");
+      const hex = rgb
+        ? `#${[1, 2, 3].map((i) => Number(rgb[i]).toString(16).padStart(2, "0")).join("")}`
+        : "";
+      for (const page of [colors.canvas, colors.sidebar])
+        expect(contrastRatio(hex, page), `${scheme} ${words} ${hex}`).toBeGreaterThanOrEqual(4.5);
+    }
     act(() => hostRoot.unmount());
     host.remove();
   }
 });
 
-it("aligns embedded sidebar filter chips to SIDEBAR_ROW.edge when inset is set", async () => {
+it("starts on the sidebar's edge when it stands in the sidebar", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const { FilterChips } = await import("./FilterChips");
   const { StyleSheet } = await import("react-native");

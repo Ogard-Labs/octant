@@ -15,8 +15,8 @@ class OctantWidgetFilterActivity : Activity() {
     val options = listOf(null) + choices
     val selection = OctantStatusWidget.selected(this, id)
     val checked = options.indexOfFirst { it?.id == selection }
-    val labels = options.map { it?.label ?: getString(R.string.octant_widget_all) }
-    setTitle(if (choices.isEmpty()) R.string.octant_widget_load else R.string.octant_widget_choose)
+    val labels = options.map { it?.label ?: OutsideWords.text("All threads") }
+    setTitle(OutsideWords.text(if (choices.isEmpty()) "Open Octant to load saved views" else "Choose view"))
     setFinishOnTouchOutside(true)
     setContentView(ListView(this).apply {
       choiceMode = ListView.CHOICE_MODE_SINGLE

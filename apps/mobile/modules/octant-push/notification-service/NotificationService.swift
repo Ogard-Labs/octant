@@ -3,6 +3,8 @@
 // against this phone's rules, builds the deep link, sets `threadIdentifier`,
 // and replaces alert text with a generic placeholder for malformed payloads,
 // a text no key here opens, or computers the person removed from this phone.
+// The computer writes its status words in English; the phone says them in the
+// app's language.
 
 import UserNotifications
 #if canImport(WidgetKit)
@@ -36,8 +38,8 @@ class NotificationService: UNNotificationServiceExtension {
       contentHandler(placeholder)
       return
     }
-    content.title = parsed.title
-    content.body = parsed.body
+    content.title = OutsideWords.alertTitle(parsed.title)
+    content.body = OutsideWords.alertBody(parsed.body)
     // `kind` lets the app tell a completion about the open thread (listed
     // quietly) from an approval about it (still a banner).
     content.userInfo = ["url": parsed.deepLink, "kind": parsed.kind]
@@ -73,7 +75,7 @@ class NotificationService: UNNotificationServiceExtension {
     let mutable =
       original.mutableCopy() as? UNMutableNotificationContent ?? UNMutableNotificationContent()
     mutable.title = DirectNotificationParser.placeholderTitle
-    mutable.body = DirectNotificationParser.placeholderBody
+    mutable.body = OutsideWords.alertBody(DirectNotificationParser.placeholderBody)
     mutable.threadIdentifier = ""
     // A placeholder for a computer this phone forgot offers no action.
     mutable.categoryIdentifier = ""

@@ -45,11 +45,11 @@ enum DirectNotificationAction: String {
 
   var title: String {
     switch self {
-    case .review: return "Review"
-    case .reply: return "Reply"
-    case .followUp: return "Follow up"
-    case .snooze: return "Snooze"
-    case .activity: return "View activity"
+    case .review: return OutsideWords.text("Review")
+    case .reply: return OutsideWords.text("Reply")
+    case .followUp: return OutsideWords.text("Follow up")
+    case .snooze: return OutsideWords.text("Snooze")
+    case .activity: return OutsideWords.text("View activity")
     }
   }
 }

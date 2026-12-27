@@ -33,6 +33,13 @@ func checkComputerNames() throws {
   // A computer that was removed is gone from the list.
   precondition(ComputerNames.write(["two": "Laptop"], toContainer: container))
   precondition(shown("Your computer", "one") == "Your computer")
+  // In the app's language, once the app has written its words.
+  OutsideWords.container = container
+  defer { OutsideWords.container = nil }
+  let words = Data(#"{"v":1,"words":{"Your computer":"Datamaskinen din"},"alerts":{}}"#.utf8)
+  precondition(OutsideWords.save(words, toContainer: container) == true)
+  precondition(shown("Your computer", "one") == "Datamaskinen din")
+  precondition(shown("Your computer", "two") == "Laptop")
 }
 
 @main

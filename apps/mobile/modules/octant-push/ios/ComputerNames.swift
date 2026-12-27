@@ -3,7 +3,8 @@
 //
 // A notification service can read a Live Activity's state, so a computer that
 // sends through one leaves its name out while Show thread names is off and
-// says "Your computer" instead. The phone draws the name it knows.
+// says "Your computer" instead. The phone draws the name it knows, or says
+// that in the app's language.
 //
 // Kept like the widget snapshot: under the status App Group's
 // `Library/Caches/`, never in UserDefaults, and out of device backups.
@@ -47,10 +48,9 @@ enum ComputerNames {
     _ sent: String, hostId: String,
     fromContainer containerURL: URL? = WidgetSnapshotStore.appGroupContainerURL()
   ) -> String {
-    guard sent == unnamed, let containerURL,
-      let data = try? Data(contentsOf: fileURL(inContainer: containerURL)),
-      let names = try? JSONDecoder().decode([String: String].self, from: data)
-    else { return sent }
-    return names[hostId] ?? sent
+    guard sent == unnamed else { return sent }
+    let data = containerURL.flatMap { try? Data(contentsOf: fileURL(inContainer: $0)) }
+    let names = data.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+    return names?[hostId] ?? OutsideWords.text(unnamed)
   }
 }

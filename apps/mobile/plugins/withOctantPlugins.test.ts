@@ -227,6 +227,7 @@ async function prebuildIosProject(tempProject: string): Promise<string> {
     "modules/octant-push/ios/UsageWidgetSnapshot.swift",
     "modules/octant-push/ios/AgentActivityAttributes.swift",
     "modules/octant-push/ios/ComputerNames.swift",
+    "modules/octant-push/ios/OutsideWords.swift",
     "modules/octant-push/notification-service/NotificationService.swift",
     "modules/octant-push/notification-service/Info.plist",
     "modules/octant-push/status-widget/OctantStatusWidget.swift",

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { MOBILE_COPY } from "../copy";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { ThreadRowSwipe, type SwipeAction } from "../inbox/ThreadRowSwipe";
 import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -14,6 +14,7 @@ import {
   statusChipInk,
   statusInk,
 } from "../ui/statusPresentation";
+import { useTextScale } from "../ui/textSizes";
 import {
   pullRequestBadges,
   pullRequestChecks,
@@ -31,7 +32,9 @@ import { t } from "../language/translate";
  * One pull request in the list using the desktop's row anatomy at phone scale:
  * a 16px state glyph, a two-line title with one quiet trailing attention chip
  * (or a passing check), a single meta line with author, age, host and tabular
- * number at the trailing edge, plus native swipe actions when live.
+ * number at the trailing edge, plus native swipe actions when live. At the
+ * largest text sizes the title takes the width and its chips go under it, as
+ * they do in a thread row.
  */
 export function PullRequestRow(props: {
   readonly pullRequest: MobilePullRequest;
@@ -70,6 +73,9 @@ export function PullRequestRow(props: {
     attention === undefined &&
     row.checks === "passing" &&
     row.mergeability === "mergeable";
+  const fontScale = useTextScale();
+  const large = fontScale >= LARGE_TEXT;
+  const markSize = Math.round(16 * Math.min(Math.max(fontScale, 1), 2));
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -96,6 +102,7 @@ export function PullRequestRow(props: {
           fontWeight: "500",
         },
         trailing: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 1 },
+        under: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
         chip: {
           paddingHorizontal: 7,
           paddingVertical: 1,
@@ -206,6 +213,37 @@ export function PullRequestRow(props: {
     props.hostLabel,
   ].filter((part): part is string => part !== undefined && part.length > 0);
 
+  // How the pull request stands: beside the title, or under it in large text.
+  const hasStanding = stale === true || attention !== undefined || readyCheck;
+  const standing = (
+    <>
+      {stale === true ? (
+        <Text
+          style={[styles.chip, { color: colors.textSecondary }]}
+          testID={`mobile-pr-stale-${row.number}`}
+        >
+          {MOBILE_COPY.pullRequestStaleBadge}
+        </Text>
+      ) : null}
+      {attention !== undefined ? (
+        <Text
+          style={[
+            styles.chip,
+            {
+              color:
+                "state" in attention
+                  ? pullRequestStateInk(attention.state, colors)
+                  : statusChipInk(attention.tone, colors),
+            },
+          ]}
+        >
+          {attention.label}
+        </Text>
+      ) : readyCheck ? (
+        <Icon color={colors.success} name="checkmark-circle-outline" size={markSize} />
+      ) : null}
+    </>
+  );
   const rowContent = (
     <Pressable
       accessibilityLabel={[
@@ -236,37 +274,12 @@ export function PullRequestRow(props: {
       </View>
       <View style={styles.body}>
         <View style={styles.line}>
-          <Text numberOfLines={2} style={styles.title}>
+          <Text numberOfLines={large ? 4 : 2} style={styles.title}>
             {title}
           </Text>
-          <View style={styles.trailing}>
-            {stale === true ? (
-              <Text
-                style={[styles.chip, { color: colors.textSecondary }]}
-                testID={`mobile-pr-stale-${row.number}`}
-              >
-                {MOBILE_COPY.pullRequestStaleBadge}
-              </Text>
-            ) : null}
-            {attention !== undefined ? (
-              <Text
-                style={[
-                  styles.chip,
-                  {
-                    color:
-                      "state" in attention
-                        ? pullRequestStateInk(attention.state, colors)
-                        : statusChipInk(attention.tone, colors),
-                  },
-                ]}
-              >
-                {attention.label}
-              </Text>
-            ) : readyCheck ? (
-              <Icon color={colors.success} name="checkmark-circle-outline" size={16} />
-            ) : null}
-          </View>
+          {large ? null : <View style={styles.trailing}>{standing}</View>}
         </View>
+        {large && hasStanding ? <View style={styles.under}>{standing}</View> : null}
         <View style={styles.metaRow}>
           <Text numberOfLines={1} style={styles.place}>
             {metaParts.join(" · ")}

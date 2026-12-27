@@ -405,6 +405,11 @@ async function press(testId: string): Promise<void> {
   await act(async () => element.click());
   await settle();
 }
+/** What a place keeps in its bar's menu rather than as a button. */
+async function pressInMenu(testId: string): Promise<void> {
+  await press("mobile-header-more");
+  await press(`mobile-header-more-page-${testId}`);
+}
 // Changing the width also updates mounted screens when a test restores it.
 async function resize(width: number): Promise<void> {
   await act(async () => {
@@ -484,7 +489,7 @@ describe("the phone's navigation", () => {
           },
     );
     await render();
-    await press("mobile-threads-go-to");
+    await pressInMenu("mobile-threads-go-to");
     await typeInSearch(seen("mobile-go-to-input"), "quartz");
     expect(seen("mobile-search-progress")?.textContent).toContain("Searching");
     await act(async () => {
@@ -518,7 +523,7 @@ describe("the phone's navigation", () => {
       })),
     }));
     await render();
-    await press("mobile-threads-go-to");
+    await pressInMenu("mobile-threads-go-to");
     await typeInSearch(seen("mobile-go-to-input"), "quartz");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 400));
@@ -542,7 +547,7 @@ describe("the phone's navigation", () => {
     livePlaceListState.threads.keep({ search: "work" });
     try {
       await render();
-      await press("mobile-threads-go-to");
+      await pressInMenu("mobile-threads-go-to");
       expect(seen("mobile-go-to-input")).toHaveProperty("value", "work");
       await typeInSearch(seen("mobile-go-to-input"), "");
       expect(seen("mobile-go-to-action-new-thread")).toBeUndefined();
@@ -1112,7 +1117,7 @@ describe("the phone's navigation", () => {
       expect(seen("mobile-stage-more-app-todos")).toBeDefined();
       await press("mobile-stage-more-page-mobile-thread-details-open");
       expect(context.detailsOpened).toBe(1);
-      // The wordmark closes the thread and shows the overview again.
+      // The mark closes the thread and shows the overview again.
       await press("mobile-sidebar-brand");
       expect(seen("mobile-stage-overview")).toBeDefined();
     } finally {
@@ -1398,8 +1403,9 @@ describe("the phone's navigation", () => {
       });
       await press("mobile-new-thread");
       expect(seen("new-thread-page"), place).toBeDefined();
-      // New pressed where the bar still shows it leaves the one page there.
-      await press("mobile-new-thread");
+      // The page ends in the reply field, with no tabs or New under it.
+      expect(seen("mobile-tab-bar"), place).toBeUndefined();
+      expect(seen("mobile-new-thread"), place).toBeUndefined();
       await back();
       expect(seen("new-thread-page"), place).toBeUndefined();
     }
@@ -1538,12 +1544,12 @@ describe("the phone's navigation", () => {
     );
   });
 
-  it("keeps the bar in a thread, and Back returns to the list it was opened from", async () => {
+  it("puts the tabs away in a thread, and Back returns to them and the list it was opened from", async () => {
     await render();
     await press("mobile-tab-inbox");
     await press("mobile-home-thread-row-code-waiting");
     expect(seen("thread")?.textContent).toBe("waiting");
-    expect(seen("mobile-tab-bar")).toBeDefined();
+    expect(seen("mobile-tab-bar")).toBeUndefined();
     await back();
     expect(seen("mobile-inbox")).toBeDefined();
     expect(seen("mobile-tab-bar")).toBeDefined();
@@ -1600,12 +1606,22 @@ describe("the phone's navigation", () => {
 
   it("keeps each place where the person left it", async () => {
     await render();
-    await press("mobile-home-thread-row-code-code");
-    expect(seen("thread")?.textContent).toBe("code");
+    await pressInMenu("mobile-threads-open-todos");
+    expect(seen("todos")).toBeDefined();
     await press("mobile-tab-inbox");
     expect(seen("mobile-inbox")).toBeDefined();
     await press("mobile-tab-threads");
-    expect(seen("thread")?.textContent).toBe("code");
+    expect(seen("todos")).toBeDefined();
+  });
+
+  it("wears on Inbox the threads that wait for the person, as the Inbox counts them", async () => {
+    context.rows = [
+      row("asks", { live: "needs-input", waitingAsk: { label: "Approval" } }),
+      row("asks-too", { live: "needs-input", hostId: laptop }),
+      row("runs", { live: "working" }),
+    ];
+    await render();
+    expect(seen("mobile-tab-inbox-count")?.textContent).toBe("2");
   });
 
   it.each([390, 669])(

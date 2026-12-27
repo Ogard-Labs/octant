@@ -29,7 +29,15 @@ export const SHARE_RECEIVER_ACTIVITY = "sh.octant.share.ShareReceiverActivity";
 const EXTENSION_BUNDLE_SUFFIX = "share";
 const IOS_DEPLOYMENT_TARGET = "16.4";
 
-const EXTENSION_SOURCES = ["share-extension/ShareViewController.swift"] as const;
+/**
+ * Source in `modules/octant-share` to its name in the extension. The words file
+ * is the push module's; the `xcode` library keeps one reference per bare file
+ * name, so this target's copy has a name of its own.
+ */
+const EXTENSION_SOURCES = {
+  "share-extension/ShareViewController.swift": "ShareViewController.swift",
+  "../octant-push/ios/OutsideWords.swift": "ShareOutsideWords.swift",
+} as const;
 const PRIVACY_MANIFEST_FILE = "PrivacyInfo.xcprivacy";
 
 function bundleIdentifierOf(config: { ios?: { bundleIdentifier?: string | undefined } }): string {
@@ -127,11 +135,9 @@ const withShareExtensionTarget: ConfigPlugin = (config) => {
     const moduleRoot = join(mod.modRequest.projectRoot, "modules", "octant-share");
     const folder = join(mod.modRequest.platformProjectRoot, SHARE_EXTENSION_TARGET);
     mkdirSync(folder, { recursive: true });
-    const sources: string[] = [];
-    for (const source of EXTENSION_SOURCES) {
-      const name = source.slice(source.lastIndexOf("/") + 1);
+    const sources = Object.values(EXTENSION_SOURCES);
+    for (const [source, name] of Object.entries(EXTENSION_SOURCES)) {
       copyFileSync(join(moduleRoot, source), join(folder, name));
-      sources.push(name);
     }
     const infoPlist = readFileSync(
       join(moduleRoot, "share-extension", "Info.plist"),

@@ -39,7 +39,11 @@ private fun checkComputerNames() {
   check(named("Your computer").computerName == "Studio")
   check(LiveStatusNotificationParser.formatSummaryTitle(named("Your computer"), 0) == "Studio · 1 working")
   check(named("Your computer 2").computerName == "Your computer 2")
-  check(LiveStatusNotificationParser.named(status("Your computer")) { null }.computerName == "Your computer")
+  val unknown = { LiveStatusNotificationParser.named(status("Your computer")) { null }.computerName }
+  check(unknown() == "Your computer")
+  check(OutsideWords.use("""{"v":1,"words":{"Your computer":"Datamaskinen din"},"alerts":{}}"""))
+  check(unknown() == "Datamaskinen din")
+  check(named("Your computer").computerName == "Studio")
 }
 
 fun main() {

@@ -104,6 +104,14 @@ class OctantPushModule : Module() {
       OctantStatusWidget.update(context, removeHost = hostId)
     }
 
+    // The app's words for what Android draws, written at each start. Only a
+    // change of language redraws the widget.
+    AsyncFunction("setOutsideWords") { json: String ->
+      val changed = OctantOutsideWords.save(context, json)
+      if (changed == true) OctantStatusWidget.update(context)
+      changed != null
+    }
+
     AsyncFunction("allowHost") { hostId: String ->
       OctantForgottenHosts.allow(context, hostId)
       true

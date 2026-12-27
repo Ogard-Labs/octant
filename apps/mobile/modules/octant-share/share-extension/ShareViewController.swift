@@ -54,23 +54,23 @@ private enum ShareStageError: Error {
   var message: String {
     switch self {
     case .unavailable:
-      return "Could not save shared items for Octant."
+      return OutsideWords.text("Could not save shared items for Octant.")
     case .queueFull:
-      return "Octant already has 5 shares waiting. Open Octant to send or discard them first."
+      return OutsideWords.text("Octant already has 5 shares waiting. Open Octant to send or discard them first.")
     case .tooManyItems:
-      return "You can share at most 16 items to Octant at once."
+      return OutsideWords.text("You can share at most 16 items to Octant at once.")
     case .itemTooLarge:
-      return "A shared item is larger than 10 MB."
+      return OutsideWords.text("A shared item is larger than 10 MB.")
     case .totalTooLarge:
-      return "Shared items together are larger than 40 MB."
+      return OutsideWords.text("Shared items together are larger than 40 MB.")
     case .emptyItem:
-      return "A shared item is empty."
+      return OutsideWords.text("A shared item is empty.")
     case .heicConversionFailed:
-      return "Could not convert this HEIC photo to JPEG."
+      return OutsideWords.text("Could not convert this HEIC photo to JPEG.")
     case .invalidLink:
-      return "Only http and https links can be shared to Octant."
+      return OutsideWords.text("Only http and https links can be shared to Octant.")
     case .noSupportedItems:
-      return "Nothing could be saved from this share."
+      return OutsideWords.text("Nothing could be saved from this share.")
     }
   }
 }
@@ -108,7 +108,7 @@ public final class ShareViewController: UIViewController {
     titleLabel.font = .preferredFont(forTextStyle: .headline)
     titleLabel.adjustsFontForContentSizeCategory = true
 
-    statusLabel.text = "Saving…"
+    statusLabel.text = OutsideWords.text("Saving…")
     statusLabel.font = .preferredFont(forTextStyle: .body)
     statusLabel.textColor = .secondaryLabel
     statusLabel.textAlignment = .center
@@ -116,7 +116,7 @@ public final class ShareViewController: UIViewController {
     statusLabel.adjustsFontForContentSizeCategory = true
 
     var config = UIButton.Configuration.filled()
-    config.title = "Done"
+    config.title = OutsideWords.text("Done")
     config.cornerStyle = .capsule
     doneButton.configuration = config
     doneButton.isEnabled = false
@@ -143,7 +143,7 @@ public final class ShareViewController: UIViewController {
     let providers = collectProviders()
     do {
       try await stageProviders(providers)
-      statusLabel.text = "Saved. Open Octant to send."
+      statusLabel.text = OutsideWords.text("Saved. Open Octant to send.")
     } catch let error as ShareStageError {
       statusLabel.text = error.message
     } catch {

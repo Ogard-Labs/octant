@@ -239,6 +239,20 @@ public class OctantPushModule: Module {
       return removed
     }
 
+    // The app's words for what the system draws, written at each start. Only a
+    // change of language redraws anything.
+    AsyncFunction("setOutsideWords") { (json: String) async -> Bool in
+      guard let changed = OutsideWords.save(Data(json.utf8)) else { return false }
+      if changed {
+        OctantPushAppDelegateSubscriber.offerNotificationActions()
+        Self.reloadStatus()
+        #if canImport(WidgetKit)
+          WidgetCenter.shared.reloadTimelines(ofKind: UsageWidgetSnapshotStore.widgetKind)
+        #endif
+      }
+      return true
+    }
+
     // The usage widget: present only when the status App Group exists (a build
     // made with the widget extension). Writes the backup-excluded snapshot
     // under App Group Library/Caches, or deletes it when the person turns the
@@ -514,6 +528,20 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
   ) -> Bool {
     // Set before launch finishes, so a tap that launched the app is delivered.
     UNUserNotificationCenter.current().delegate = self
+    Self.offerNotificationActions()
+    #if canImport(ActivityKit)
+      if #available(iOS 16.2, *) {
+        LiveStatusWatcher.start()
+      }
+    #endif
+    if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
+      Self.openQuickAction(shortcutItem)
+    }
+    return true
+  }
+
+  /// The buttons on a notification, named in the app's language.
+  static func offerNotificationActions() {
     let categories = DirectNotificationCategory.allCases.map { category in
       UNNotificationCategory(
         identifier: category.identifier,
@@ -525,15 +553,6 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
         intentIdentifiers: [], options: [])
     }
     UNUserNotificationCenter.current().setNotificationCategories(Set(categories))
-    #if canImport(ActivityKit)
-      if #available(iOS 16.2, *) {
-        LiveStatusWatcher.start()
-      }
-    #endif
-    if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
-      Self.openQuickAction(shortcutItem)
-    }
-    return true
   }
 
   public func application(
