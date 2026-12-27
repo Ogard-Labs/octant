@@ -955,7 +955,8 @@ card.
   removes every Connect key and every passkey, so everyone signs in again and a
   device removed since the backup does not come back. What the same server has of
   an account's lists stands, the ended ones too, and of two copies of one list
-  the longer counts. The backup's list stands where the server has none, and the
+  the longer counts. An account that is newer than the backup goes, unless it has an
+  [artifact library](connect-artifact-library.md#backup-and-restore). The backup's list stands where the server has none, and the
   computers add the end it lacks. A new server cannot know that somebody signed
   out everywhere since the backup. Their computers then wait for one that never
   answers, so the command says to ask them to start over. The person signs in

@@ -373,6 +373,25 @@ describe("the space", () => {
     expect(await send(library, one, row, 5, lockedFile(), "change")).toBe("done");
   });
 
+  test("is not given to two accounts that send at the same moment", async () => {
+    const { library, one, row } = await two();
+    const stranger = computer("other@example.com");
+    const theirs = new List(stranger).row(stranger);
+    expect(await send(library, stranger, theirs, 1, theirs.keys(1))).toBe("done");
+    const file = lockedFile(8192);
+    const used = theStore().library.spaceOfAll().bytes;
+    theStore().library.setRules({ allBytes: used + file.byteLength });
+    const both = await Promise.all([
+      send(library, one, row, 3, file, "change"),
+      send(library, stranger, theirs, 2, file, "change"),
+    ]);
+    expect(both).toEqual(["done", "full"]);
+    expect(theStore().library.spaceOfAll().bytes).toBe(used + file.byteLength);
+    // Neither one that was refused nor one that was kept is counted twice from then on.
+    theStore().library.setRules({ allBytes: used + 2 * file.byteLength });
+    expect(await send(library, stranger, theirs, 2, file, "change")).toBe("done");
+  });
+
   test("what always fits has a limit too", async () => {
     const { library, one, row } = await two();
     theStore().library.setRules({ eachBytes: 0 });
@@ -864,6 +883,41 @@ describe("a restore", () => {
       "end 3",
     ]);
     expect(stateOf(library, again)).toMatchObject({ over: [said], rows: [{ newest: 3 }] });
+  });
+
+  test("keeps the library of somebody who came after the backup, and lets nobody in by it", async () => {
+    const library = open();
+    // An account that was deleted since, and made anew by the same person.
+    computer();
+    const backup = join(folder, "backup.sqlite");
+    theStore().backup(backup);
+    theStore().deleteAccount(ME);
+    const later = "later@example.com";
+    theStore().addAddress(later);
+    const [one, other, without] = [computer(), computer(later), computer("other@example.com")];
+    const rows = [one, other].map((who) => new List(who).row(who));
+    for (const [at, who] of [one, other].entries()) {
+      const row = rows[at];
+      if (row === undefined) throw new Error("No row.");
+      expect(await send(library, who, row, 1, row.keys(1))).toBe("done");
+      expect(await send(library, who, row, 2, lockedFile(), "change")).toBe("done");
+    }
+
+    expect(theStore().restore(backup)).toMatchObject({ status: "restored", accounts: 2 });
+    for (const each of [one, other, without]) expect(() => signedIn(each)).toThrow("Signed out.");
+    expect(theStore().hasAccount("other@example.com")).toBe(false);
+    expect(theStore().isListed(later)).toBe(false);
+    now += 2 * 60 * 60 * 1000;
+    await library.lookOver();
+    theStore().addAddress(later);
+    for (const [at, email] of [ME, later].entries()) {
+      const again = computer(email, [one, other][at]?.identity);
+      expect(kinds(await read(library, again, rows[at]?.row ?? ""))).toEqual([
+        "keys 1",
+        "locked 2",
+        "end 2",
+      ]);
+    }
   });
 
   test.each([true, false])(

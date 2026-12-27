@@ -346,7 +346,8 @@ docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < 
 
 A backup holds email addresses, computer names, profiles, shared thread settings
 and locked artifacts. What the libraries got since the backup stays, and so does what
-was deleted since. Computers send again what is missing. `connect restore <file>` puts it back without any app's key or
+was deleted since. An account that is newer than the backup stays when it has a library,
+and has to be added with `connect add <address>` again. Computers send again what is missing. `connect restore <file>` puts it back without any app's key or
 anyone's passkey, so everyone signs in again and a device you signed out since
 stays out. Sign in on one of your own computers first: until one is signed in,
 someone who reads your mail could start your list over. Then add your passkeys

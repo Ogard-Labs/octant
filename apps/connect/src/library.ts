@@ -112,6 +112,8 @@ export class Library {
   readonly #changed: (accountId: string) => void;
   /** The last thing that each account's library was asked to do, which the next one waits for. */
   readonly #turns = new Map<string, Promise<unknown>>();
+  /** What the disk is writing for any account, which nothing else counts yet. */
+  #coming = 0;
 
   constructor(options: {
     readonly store: ConnectStore;
@@ -290,12 +292,12 @@ export class Library {
     const space = this.#records.space(accountId);
     // Where it was never offered, nothing is begun.
     if (!takes && (kind === "change" || space.places === 0)) return notTaken("off");
-    const free = this.#records.disk.free() - bytes;
+    const free = this.#records.disk.free() - this.#coming - bytes;
     if (space.places >= MOST_PLACES || free < DISK_LAST) return notTaken("full");
     const fits =
       space.bytes + bytes <= eachBytes &&
       space.files < LIBRARY_MOST_FILES &&
-      this.#records.spaceOfAll().bytes + bytes <= allBytes &&
+      this.#records.spaceOfAll().bytes + this.#coming + bytes <= allBytes &&
       free >= DISK_KEPT_FREE;
     if (fits) return undefined;
     if (kind === "change") return notTaken("full");
@@ -306,46 +308,56 @@ export class Library {
 
   add(asking: StoredEntry, sent: Sent, bytes: Uint8Array): Promise<Done | Refused | NotTaken> {
     return this.#inTurn(asking.accountId, async () => {
-      const { kind, number, row } = sent;
       const asker = this.#asker(asking);
       if (asker === undefined) return refused("not-allowed");
       const noRoom = this.#whyNoRoom(asker, sent, bytes.byteLength);
       if (noRoom !== undefined) return noRoom;
-      const { accountId } = asker;
-      const held = this.#records.row({ accountId, row });
-      const read = kind === "keys" ? this.#readKeys(accountId, sent, bytes) : undefined;
-      if (read !== undefined && "status" in read) return read;
-      if (read === undefined && !isLockedFile(bytes)) return notTaken("broken");
-      const target: Target | undefined = held ?? read?.target;
-      if (target === undefined) return notTaken("not-next");
-      // A row has one statement, whoever hands in a file of it.
-      const says = read?.target ?? target;
-      const isOfRow =
-        says.entry === target.entry &&
-        says.statement === target.statement &&
-        says.list === target.list;
-      if (!isOfRow) return notTaken("broken");
-      const facts = read?.facts ?? [];
-      const byOwn = target.entry === asker.own.entry;
-      const why = byOwn
-        ? await this.#whyNotNext(target, held, number)
-        : await this.#whyNotBack(asker, target, held, number, facts);
-      if (why !== undefined) return why;
-      const { disk } = this.#records;
-      const name = await disk.write(target, number, bytes);
-      // The account may be deleted while the disk writes, on the server and at once.
-      if (this.#store.standingCircle(accountId) === undefined) {
-        disk.removeAccount(accountId);
-        return refused("not-allowed");
+      // Other accounts are not waited for, and must not take the same room meanwhile.
+      this.#coming += bytes.byteLength;
+      try {
+        return await this.#put(asker, sent, bytes);
+      } finally {
+        this.#coming -= bytes.byteLength;
       }
-      const kept = facts.length === 0 ? new Map() : this.#records.factsKept(accountId);
-      const mostFacts = leftOf(FACTS, kept, asker.list, target.entry);
-      const put = { row: target, number, kind, name, sentBy: asker.own.entry, facts, mostFacts };
-      const before = this.#records.put({ ...put, bytes: bytes.byteLength });
-      if (before !== undefined) await disk.remove(target, [before.name]);
-      this.#changed(accountId);
-      return DONE;
     });
+  }
+
+  async #put(asker: Asker, sent: Sent, bytes: Uint8Array): Promise<Done | Refused | NotTaken> {
+    const { kind, number, row } = sent;
+    const { accountId } = asker;
+    const held = this.#records.row({ accountId, row });
+    const read = kind === "keys" ? this.#readKeys(accountId, sent, bytes) : undefined;
+    if (read !== undefined && "status" in read) return read;
+    if (read === undefined && !isLockedFile(bytes)) return notTaken("broken");
+    const target: Target | undefined = held ?? read?.target;
+    if (target === undefined) return notTaken("not-next");
+    // A row has one statement, whoever hands in a file of it.
+    const says = read?.target ?? target;
+    const isOfRow =
+      says.entry === target.entry &&
+      says.statement === target.statement &&
+      says.list === target.list;
+    if (!isOfRow) return notTaken("broken");
+    const facts = read?.facts ?? [];
+    const byOwn = target.entry === asker.own.entry;
+    const why = byOwn
+      ? await this.#whyNotNext(target, held, number)
+      : await this.#whyNotBack(asker, target, held, number, facts);
+    if (why !== undefined) return why;
+    const { disk } = this.#records;
+    const name = await disk.write(target, number, bytes);
+    // The account may be deleted while the disk writes, on the server and at once.
+    if (this.#store.standingCircle(accountId) === undefined) {
+      disk.removeAccount(accountId);
+      return refused("not-allowed");
+    }
+    const kept = facts.length === 0 ? new Map() : this.#records.factsKept(accountId);
+    const mostFacts = leftOf(FACTS, kept, asker.list, target.entry);
+    const put = { row: target, number, kind, name, sentBy: asker.own.entry, facts, mostFacts };
+    const before = this.#records.put({ ...put, bytes: bytes.byteLength });
+    if (before !== undefined) await disk.remove(target, [before.name]);
+    this.#changed(accountId);
+    return DONE;
   }
 
   /** A key file and what it says, once it is right and names a list and an acceptance held here. */
