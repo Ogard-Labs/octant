@@ -4978,6 +4978,17 @@ describe("CanvasWorkspaceTab choice blocks", () => {
   });
 });
 
+async function tabToDownload(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: ReturnType<typeof within>,
+) {
+  await user.tab();
+  expect(dialog.getByText("What the file holds", { selector: "summary" })).toHaveFocus();
+  await user.tab();
+  expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await user.tab();
+}
+
 describe("CanvasWorkspaceTab page setup and inserts", () => {
   beforeAll(installProseMirrorDom);
 
@@ -5126,9 +5137,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(dialog.getByText(/discarded/)).toBeInTheDocument();
     expect(dialog.getByText(/Print \/ Save PDF/)).toBeInTheDocument();
     expect(htmlFile).not.toHaveBeenCalled();
-    await user.tab();
-    expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
-    await user.tab();
+    await tabToDownload(user, dialog);
     expect(dialog.getByRole("button", { name: "Download DOCX" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
@@ -5416,8 +5425,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(htmlFile).not.toHaveBeenCalled();
     await user.tab();
     expect(preview).toHaveFocus();
-    await user.tab();
-    await user.tab();
+    await tabToDownload(user, dialog);
     expect(download).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
@@ -5661,9 +5669,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     try {
       await user.tab();
       expect(dialog.getByRole("region", { name: "Excel preview" })).toHaveFocus();
-      await user.tab();
-      expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
-      await user.tab();
+      await tabToDownload(user, dialog);
       expect(dialog.getByRole("button", { name: "Download XLSX" })).toHaveFocus();
       await user.keyboard("{Enter}");
       expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
@@ -5760,9 +5766,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     try {
       await user.tab();
       expect(dialog.getByRole("region", { name: "CSV preview" })).toHaveFocus();
-      await user.tab();
-      expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
-      await user.tab();
+      await tabToDownload(user, dialog);
       expect(dialog.getByRole("button", { name: "Download CSV" })).toHaveFocus();
       await user.keyboard("{Enter}");
       expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
