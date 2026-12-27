@@ -161,8 +161,6 @@ describe("adding a Project from the phone", () => {
 
   it("keeps the name but asks for the folder again after a refusal", async () => {
     refuse = Response.json({ category: "unavailable", message: "Git failed." }, { status: 503 });
-    await press("mobile-add-project-kind-work");
-    expect(find("mobile-add-project-git")).toBeNull();
     await press("mobile-add-project-folder");
     await pressNamed("Select Documents");
     await press("mobile-add-project-save");
@@ -173,17 +171,18 @@ describe("adding a Project from the phone", () => {
     expect(commands()).toHaveLength(1);
   });
 
-  it("adds a Chat Project by name and says where its chats start", async () => {
-    await press("mobile-add-project-kind-chat");
-    expect(find("mobile-add-project-folder")).toBeNull();
-    await press("mobile-add-project-save");
-    expect(commands()).toEqual([]);
+  it("offers a single folder flow, keeping a typed name and the choice to leave Git alone", async () => {
+    expect(container.querySelector('[data-testid^="mobile-add-project-kind-"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/\b(Chat|Work|Code)\b/);
     await type("mobile-add-project-name", "Garden");
     await press("mobile-add-project-save");
-    expect(commands()).toMatchObject([{ kind: "create-chat-project", name: "Garden" }]);
-    expect(find("mobile-add-project-done")?.textContent).toContain(
-      "“Garden” is added on Studio Mac",
-    );
-    expect(find("mobile-add-project-open")).toBeNull();
+    expect(commands()).toEqual([]);
+    await press("mobile-add-project-folder");
+    await pressNamed("Select Documents");
+    await act(async () => find("mobile-add-project-git")?.querySelector("input")?.click());
+    await press("mobile-add-project-save");
+    expect(commands()).toMatchObject([{ kind: "create-code-project", name: "Garden" }]);
+    expect(commands()[0]).not.toHaveProperty("initializeGit");
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ mode: "code" }));
   });
 });

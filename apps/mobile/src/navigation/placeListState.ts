@@ -49,6 +49,7 @@ export interface PlaceList<State> {
 
 export interface PlaceListState {
   readonly threads: PlaceList<ThreadsListState>;
+  readonly shelves: PlaceList<{ readonly scroll: KeptListScroll }>;
   readonly inbox: PlaceList<InboxListState>;
 }
 
@@ -82,6 +83,7 @@ export function createPlaceListState(): PlaceListState {
       folded: new Set(["snoozed", "settled"]),
       scroll: { offset: 0 },
     }),
+    shelves: placeList({ scroll: { offset: 0 } }),
     inbox: placeList<InboxListState>({ search: "", filter: "all", scroll: { offset: 0 } }),
   };
 }

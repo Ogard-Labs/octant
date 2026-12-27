@@ -141,7 +141,6 @@
   "A paired computer’s sign-ins, notifications, access and removal stand on this page.": "Los inicios de sesión, notificaciones, acceso y eliminación de un equipo vinculado están en esta página.",
   "A pairing link starts with https://.": "Un enlace de vinculación empieza por https://.",
   "A password needs at least {0} characters.": "Una contraseña necesita al menos {0} caracteres.",
-  "A place for chats and what they remember. It cannot open files or run commands.": "Un lugar para chats y lo que recuerdan. No puede abrir archivos ni ejecutar comandos.",
   "A private folder is created when you send.": "Al enviar se crea una carpeta privada.",
   "A proposed routine": "Una rutina propuesta",
   "A proposed thread": "Un hilo propuesto",
@@ -5851,7 +5850,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Primera ejecución {2}{3}. Cada ejecución es una ronda nueva en este hilo, en una sesión nueva, con esta instrucción{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Primera ejecución {2}{3}. Cada ejecución es una ronda nueva en este hilo con esta instrucción{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Primera ejecución {2}{3}. Cada ejecución empieza un hilo nuevo en este proyecto con esta instrucción{4}.{5}{6}",
-  "“{0}” is added on {1}. Start its chats there: this phone cannot start a chat in a Project yet.": "“{0}” se añadió en {1}. Empieza sus chats allí: este teléfono aún no puede iniciar un chat en un proyecto.",
   "“{0}” is ready": "“{0}” está listo",
   "↑ {0} in": "↑ {0} entrada",
   "↓ {0} out": "↓ {0} salida"
