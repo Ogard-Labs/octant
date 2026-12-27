@@ -170,6 +170,7 @@ export function MoveToFolderSheet(props: {
           <ListSection>
             {naming ? null : (
               <ListRow
+                accessory="none"
                 icon="add"
                 label={t("New folder")}
                 last={!filed}
@@ -179,6 +180,7 @@ export function MoveToFolderSheet(props: {
             )}
             {filed ? (
               <ListRow
+                accessory="none"
                 disabled={busy}
                 icon="close"
                 label={t("Take out of folder")}

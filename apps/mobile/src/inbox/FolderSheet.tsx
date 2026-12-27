@@ -178,6 +178,7 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
         </View>
         <ListSection footer={t("Deleting a folder keeps its threads.")}>
           <ListRow
+            accessory="none"
             disabled={busy}
             icon={folder.pinned ? "pin" : "pin-outline"}
             label={folder.pinned ? t("Unpin folder") : t("Pin folder to the top")}
@@ -185,6 +186,7 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
             testID="mobile-folder-pin"
           />
           <ListRow
+            accessory="none"
             disabled={busy}
             icon="trash-outline"
             label={t("Delete folder")}
