@@ -31,7 +31,6 @@ import type {
   StoredLibraryFile,
   StoredLibraryRow,
 } from "./libraryRecords.ts";
-import type { Clock } from "./limits.ts";
 import { type ConnectStore, readStoredCircle, type StoredEntry } from "./store.ts";
 
 const MIB = 1024 * 1024;

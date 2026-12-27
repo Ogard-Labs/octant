@@ -32,16 +32,14 @@ function holds(publicKey: string, text: string, signature: string): boolean {
 
 /** The row that a writing key names: the start of its digest, written as a UUIDv8. */
 function rowOf(writingKey: string): string {
-  const hex = [...sha256Hex(Buffer.from(writingKey, "base64")).slice(0, 32)];
-  hex[12] = "8";
-  hex[16] = ((Number.parseInt(hex[16] ?? "0", 16) & 0x3) | 0x8).toString(16);
-  const text = hex.join("");
+  const hex = sha256Hex(Buffer.from(writingKey, "base64"));
+  const variant = ((Number.parseInt(hex.charAt(16), 16) & 0x3) | 0x8).toString(16);
   return [
-    text.slice(0, 8),
-    text.slice(8, 12),
-    text.slice(12, 16),
-    text.slice(16, 20),
-    text.slice(20),
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `8${hex.slice(13, 16)}`,
+    `${variant}${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
   ].join("-");
 }
 
