@@ -669,8 +669,7 @@ describe("Xterm runtime", () => {
     expect(mocks.registerCharacterJoiner.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.webglConstruct.mock.invocationCallOrder[0] ?? 0,
     );
-    // CSSOM omits the default "on" value for an enabled feature.
-    expect(element.style.fontFeatureSettings).toBe('"calt"');
+    expect(element.style.fontFeatureSettings).toBe('"calt" on');
     expect(ligatureRanges("a => b !== c")).toEqual([
       [2, 4],
       [7, 10],
