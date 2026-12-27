@@ -169,17 +169,28 @@ it("promises no more than the focus lets through", async () => {
 });
 
 it("says which service carries them, and that an old iPhone cannot show their text", async () => {
-  const push = {
-    [STUDIO]: { ...CAN_SEND, service: "https://connect.example.com" },
-    [LAPTOP]: CAN_SEND,
-  };
+  const carried = { ...CAN_SEND, service: "https://connect.example.com" };
+  const push = { [STUDIO]: carried, [LAPTOP]: carried };
   const usual = await ask({ push });
   expect(usual.container.textContent).toContain(
-    "Sent through connect.example.com. It can't read the text.\nYou can change",
+    "For Studio Mac, MacBook Pro.\nSent through connect.example.com. It can't read the text.\nYou can change",
   );
   await act(async () => root?.unmount());
   const old = await ask({ push, permission: { opensSealedText: false } });
   expect(old.container.textContent).toContain("This iPhone needs iOS 17 to show it");
+});
+
+it("names every service that will hear of the phone, with the computers it carries", async () => {
+  const by = (host: string) => ({ ...CAN_SEND, service: `https://${host}` });
+  const push = { [STUDIO]: by("connect.example.com"), [LAPTOP]: by("push.example.org") };
+  const two = await ask({ push });
+  expect(two.container.textContent).toContain(
+    "For Studio Mac. Sent through connect.example.com. It can't read the text.\nFor MacBook Pro. Sent through push.example.org. It can't read the text.\nYou can change",
+  );
+  await act(async () => root?.unmount());
+  // One of them sends by itself, which no service hears of.
+  const own = await ask({ push: { ...push, [LAPTOP]: CAN_SEND } });
+  expect(own.container.textContent).toContain("can't read the text.\nFor MacBook Pro.\nYou can");
 });
 
 it("asks only about computers that can send, and leads straight on when a yes would not work", async () => {

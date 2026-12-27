@@ -143,7 +143,16 @@ export function NotificationsQuestion(props: NotificationsQuestionProps) {
   }
   const offered = computers.filter(({ hostId }) => able.has(hostId));
   const left = offered.filter(({ hostId }) => !on.includes(hostId));
-  const service = [...able.values()].find((each) => each !== undefined);
+  // Each service hears of the phone once this is answered, so each is named with its computers.
+  const services = [...new Set(left.map(({ hostId }) => able.get(hostId)))];
+  const carried = services.map((service) => {
+    const names = left.filter(({ hostId }) => able.get(hostId) === service);
+    const words = [
+      t`For ${names.map(({ label }) => label).join(", ")}.`,
+      ...(service === undefined ? [] : [notificationServiceWords(service, permission)]),
+    ];
+    return words.join(services.length === 1 ? "\n" : " ");
+  });
 
   const turnOn = async (): Promise<void> => {
     setBusy(true);
@@ -203,11 +212,7 @@ export function NotificationsQuestion(props: NotificationsQuestionProps) {
       title={t("Turn on notifications?")}
     >
       <StepNote
-        words={[
-          t`For ${left.map(({ label }) => label).join(", ")}.`,
-          ...(service === undefined ? [] : [notificationServiceWords(service, permission)]),
-          t("You can change this in Settings › Notifications."),
-        ].join("\n")}
+        words={[...carried, t("You can change this in Settings › Notifications.")].join("\n")}
       />
       <StepButton
         busy={busy}
