@@ -126,8 +126,14 @@ private struct WidgetSummary {
   var working = 0
   var done = 0
   var outOfDate = 0
+  /// Said when nothing is counted.
+  let quiet: String?
+  let quietSymbol: String
 
   init(_ entry: AgentActivityEntry) {
+    let snapshot = entry.view.snapshot
+    quiet = snapshot?.quietText(at: entry.date)
+    quietSymbol = snapshot?.isCurrent(at: entry.date) == true ? "checkmark.circle" : "clock"
     for host in entry.view.snapshot?.hosts ?? [] {
       if let deadline = WidgetSnapshotStore.parseISO(host.staleAt), entry.date < deadline {
         needsYou += host.counts.needsYou
@@ -147,7 +153,7 @@ private struct WidgetSummary {
     if working > 0 { parts.append("\(working) working") }
     if outOfDate > 0 { parts.append("\(outOfDate) out of date") }
     if done > 0 { parts.append("\(done) done") }
-    return parts.isEmpty ? "All caught up" : parts.prefix(limit).joined(separator: " · ")
+    return parts.isEmpty ? quiet ?? "" : parts.prefix(limit).joined(separator: " · ")
   }
 }
 
@@ -228,8 +234,8 @@ private struct AgentActivityWidgetView: View {
         case .accessoryInline:
           let headline = WidgetHeadline(counts)
           Label(
-            headline == nil ? "Octant: all caught up" : counts.text(limit: 2),
-            systemImage: headline?.symbol ?? "checkmark.circle"
+            headline == nil ? spoken(counts, separator: " · ") : counts.text(limit: 2),
+            systemImage: headline?.symbol ?? counts.quietSymbol
           )
         case .systemSmall:
           smallView(rows: rows, counts: counts)
@@ -240,6 +246,10 @@ private struct AgentActivityWidgetView: View {
     }
     .widgetURL(entry.view.openURL(firstRow: singleLink ? target : nil))
     .octantWidgetContainerBackground()
+  }
+
+  private func spoken(_ counts: WidgetSummary, separator: String = ", ") -> String {
+    ["Octant", counts.text()].filter { !$0.isEmpty }.joined(separator: separator)
   }
 
   private var savedTitle: String? {
@@ -281,7 +291,7 @@ private struct AgentActivityWidgetView: View {
       }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Octant, \(counts.text())")
+    .accessibilityLabel(spoken(counts))
   }
 
   @ViewBuilder

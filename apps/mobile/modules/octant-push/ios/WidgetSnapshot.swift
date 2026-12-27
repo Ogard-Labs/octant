@@ -182,14 +182,33 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
     return Set(deadlines.filter { $0 > now }).sorted()
   }
 
-  /// The deadlines, and each midnight of the coming week while a resting
-  /// thread shows the day it last moved.
+  /// The deadlines, and each midnight of the coming week, since a resting
+  /// thread and an old reading show the day they are from.
   func redrawDates(after now: Date, calendar: Calendar = .current) -> [Date] {
     let deadlines = staleDeadlines(after: now)
-    guard hosts.contains(where: { $0.rows.contains(where: \.resting) }) else { return deadlines }
+    guard !hosts.isEmpty else { return [] }
     let today = calendar.startOfDay(for: now)
     let midnights = (1...7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
     return Set(deadlines + midnights).sorted()
+  }
+
+  /// Every computer was heard from recently enough to say how it stands now.
+  func isCurrent(at now: Date) -> Bool {
+    !hosts.isEmpty && hosts.allSatisfy { host in
+      WidgetSnapshotStore.parseISO(host.staleAt).map { $0 > now } ?? false
+    }
+  }
+
+  /// What a widget with nothing to report says: that all is done only while
+  /// that is known, then how old the answer is, and nothing before the first.
+  func quietText(
+    at now: Date, calendar: Calendar = .current, locale: Locale = .current
+  ) -> String? {
+    if isCurrent(at: now) { return "All caught up" }
+    guard let oldest = hosts.map(\.updatedAt).min() else { return nil }
+    let time = WidgetSnapshotStore.restingLabel(
+      updatedAt: oldest, now: now, calendar: calendar, locale: locale)
+    return time.isEmpty ? nil : "Updated \(time)"
   }
 
   /// Nothing to list, only because the person keeps thread names off widgets.

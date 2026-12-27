@@ -560,7 +560,10 @@ These rules hold for every phase and are not reopened by any slice:
   thread needs, the last moved first and always after the active ones
   (maintainer request, 2026-12-27). They count as nothing in the summary and
   never go out of date. The iPhone shows when each last moved: the time today,
-  the weekday within a week, otherwise the date. Such a row needs its name, so
+  the weekday within a week, otherwise the date. With nothing to count, the
+  iPhone says **All caught up** only while every computer's reading is in date.
+  After that it says when the oldest was **Updated**, in the same way, and
+  before the first reading it claims nothing. A row at rest needs its name, so
   a computer whose names are hidden lists none. When that leaves a widget
   empty, it says so and a tap opens Settings › Notifications. The phone publishes rows within Focus independently
   of transient search and list filters. On iOS 17 and later and Android each instance can follow

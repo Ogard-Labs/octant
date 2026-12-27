@@ -364,11 +364,22 @@ enum WidgetSnapshotTestMain {
     precondition(snapshot(rows, arrangement: "projects").orderedRows.map(\.row.threadId) == ["run", "older", "newer"])
     precondition(!WidgetSnapshotStore.isRowOutOfDate(status: "recent", staleAt: staleAt, now: .distantFuture))
 
-    // Their day changes at midnight, so the widget redraws then.
+    // The day a time is from changes at midnight, so the widget redraws then.
     let dates = snapshot(rows).redrawDates(after: now, calendar: calendar)
     precondition(dates.count == 8 && dates[0] == now.addingTimeInterval(600))
     precondition(dates[1] == WidgetSnapshotStore.parseISO("2026-11-28T23:00:00.000Z"))
-    precondition(snapshot([rows[2]]).redrawDates(after: now, calendar: calendar) == [dates[0]])
+    precondition(snapshot([rows[2]]).redrawDates(after: now, calendar: calendar) == dates)
+    let unread = WidgetSnapshotV1(hosts: [], updatedAt: at, staleAt: staleAt)
+    precondition(unread.redrawDates(after: now, calendar: calendar).isEmpty)
+
+    // A quiet widget says all is done only while that is known.
+    func quiet(_ snapshot: WidgetSnapshotV1, after seconds: TimeInterval) -> String? {
+      snapshot.quietText(at: now.addingTimeInterval(seconds), calendar: calendar, locale: locale)
+    }
+    precondition(quiet(snapshot([]), after: 599) == "All caught up")
+    precondition(quiet(snapshot([]), after: 600) == "Updated \(label(at))")
+    precondition(quiet(snapshot([]), after: 86_400) == "Updated Sat")
+    precondition(quiet(unread, after: 0) == nil)
 
     // An alert takes the thread's own row and counts no thread at rest.
     precondition(WidgetSnapshotStore.save(snapshot([rows[0], rows[1]]), toContainer: root))
