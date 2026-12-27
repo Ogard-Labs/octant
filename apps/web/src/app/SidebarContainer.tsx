@@ -1,6 +1,7 @@
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import { couldNot, LazyPartBoundary } from "../shell/windowNotice";
 import { computerGroupId } from "../shell/sidebarFolds";
+import type { ArchivedThreadEntry, ArchiveReaders } from "../shell/archivedThreads";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
@@ -171,7 +172,9 @@ export interface SidebarContainerProps {
     | "openPullRequests"
     | "openSelectedProject"
     | "openSearchResult"
+    | "openArchivedThread"
     | "openSettings"
+    | "restoreArchivedThread"
     | "openThreadBoard"
     | "openTodos"
     | "pinChatThreadInPane"
@@ -284,6 +287,8 @@ export interface SidebarContainerProps {
   /** Absent where this window cannot change memory, which hides Leave no trace. */
   readonly personMemoryClient?: PersonMemoryClient;
   readonly ownGroups?: ThreadGroupsSidebarBinding;
+  /** The host's archive, for the archived threads the person can show in the list. */
+  readonly archiveReaders?: ArchiveReaders;
   readonly workStatus: ReturnType<typeof useWorkThreadNavigation>["status"];
   readonly workspace: ShellSidebarProps["workspace"];
 }
@@ -445,6 +450,20 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   // reads where thread notices already appear.
   const allProjectsRef = useRef(allProjects);
   allProjectsRef.current = allProjects;
+
+  const { archiveReaders } = props;
+  const archivedThreads = useMemo(
+    () =>
+      archiveReaders === undefined
+        ? undefined
+        : {
+            ...archiveReaders,
+            onOpenThread: actions.openArchivedThread,
+            onRestoreThread: (entry: ArchivedThreadEntry) =>
+              void actions.restoreArchivedThread(entry),
+          },
+    [actions, archiveReaders],
+  );
 
   const rowActions = useMemo(() => {
     const exportThreadFromRow = (
@@ -1109,6 +1128,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       ),
                     }}
                     {...(props.ownGroups === undefined ? {} : { ownGroups: props.ownGroups })}
+                    archivedThreads={archivedThreads}
                     projectViewsMode="all"
                     projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
                     onProjectViewSwitcherPresentationChange={(presentation) =>

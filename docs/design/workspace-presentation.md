@@ -1000,16 +1000,18 @@ only), not a switch of buttons and not an icon in the header. Choosing Groups
 turns [thread groups](workspace.md#thread-groups) on. The menu says **Activity**
 and not "By status" (maintainer decision, 2026-12-27; it said List before): with
 its headings turned off the list is not grouped by status, so that name would
-promise what the rows do not show. In the menu the filter by thread
-state is **Show threads that are…** and the sort by state is **Status order**,
-two names for what could both be called "Status".
-Under it the **Filters** group holds Projects, Computer, Show threads
-that are…, Activity and Show empty Projects; how the list is laid out (Group by,
-Sort by, Show views as, New view, Customize thread rows…) waits one level down
-under **View options**, because thirteen rows in five groups were too long to
-read at a glance. Group by arranges the Projects view's Projects, so in the
-other views it is one disabled row whose second line says "Only for Projects": a
-checked "Project" beside **Activity** said two things about one list. The menu is a menu of choices, so its rows carry checks and
+promise what the rows do not show. Under it stand
+**Show archived threads** ([Archived threads in the sidebar](workspace.md#archived-threads-in-the-sidebar))
+and **Only coordinators**, then **Status**, **Computer** (only with more than one),
+**Last active** and **Sort by**, each saying at its end what it is set to ("Any",
+"All", "Recency") so the menu is read without opening one (maintainer decision,
+2026-12-27: a filter of Projects by Active, Archived or All stood first, which is
+not what a person looking for old threads wants). **Group by** and, under
+**View options**, **Show empty Projects** are about Projects and stand only over
+the Projects view; View options also holds Show views as and Customize thread
+rows…, and **New view** ends the menu. A saved view that lists archived Projects
+from before still does, counts as a filter, and Reset filters or the heading's
+own button ends it. The menu is a menu of choices, so its rows carry checks and
 no icons ([Menus](../../DESIGN.md#menus)). A list with no
 Project views to filter keeps the choice behind one glyph on that row
 (maintainer request, 2026-11-16). The phone offers the

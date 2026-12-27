@@ -614,7 +614,8 @@ look and fold is in
 
 An archived thread of any mode leaves the sidebar, the shelves and the
 boards and is listed on the Archive page and in the thread search, where it
-opens to be read. The Archive opens from the account menu and, under the same
+opens to be read; the sidebar can
+[show the newest ones](#archived-threads-in-the-sidebar) too. The Archive opens from the account menu and, under the same
 name, from the command palette's Go to group, so while it is open
 the rail's account face takes the current look; archiving keeps the thread and everything in it. A Chat,
 Work or Code row offers **Archive** in the same places (see
@@ -1265,6 +1266,20 @@ saved views across Chat, Work and Code. **Project view filters** controls
 status filtering and ordering. Until the person saves a view in the
 unified list, the sidebar reads the older Work and Code views together
 without rewriting either set.
+
+### Archived threads in the sidebar
+
+**Show archived threads** in the sidebar's menu, off until the person ticks it and
+kept on this device, adds an **Archived** group after Settled in every view
+(maintainer decision, 2026-12-27). The thread lists carry no archived threads, so
+the group reads the newest of each kind from the host's archive pages, as the
+Archive page does, and only while it is shown. It reads again when a thread joins
+or leaves the sidebar, so one just archived appears and one just restored goes. A
+row opens its thread or offers **Restore**, with Undo, and nothing else: it is not
+dragged and takes no part in a selection. Eight rows, then **Show more (n)**, and
+**Open Archive** for the rest. The heading counts them once every page is read; while
+the host says older ones remain it shows no number, since it does not say how
+many. The menu's own count is for filters, and showing more threads is not one.
 
 ### Thread groups
 

@@ -420,7 +420,7 @@ import {
   type SidebarThreadDragRow,
   type SidebarThreadDragTargets,
 } from "./shell/useWorkspaceTabDrag";
-import type { ArchivedThreadEntry } from "./shell/ArchiveView";
+import type { ArchivedThreadEntry, ArchiveReaders } from "./shell/archivedThreads";
 import { withGithubIssuesReadSync } from "./github/githubIssuesReadAvailable";
 import type { IntegrationAccountEntry } from "@octant/contracts/integration";
 import {
@@ -2780,6 +2780,16 @@ function LaunchedShell(
   // Archived group reads the host's archive pages for the mode it searches.
   const archivedCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archivedWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
+  const archiveReaders = useMemo<ArchiveReaders | undefined>(() => {
+    const chat = chatClient === undefined ? undefined : archiveReaderOf(chatClient);
+    if (chat === undefined && archivedCodeReader === undefined && archivedWorkReader === undefined)
+      return undefined;
+    return {
+      ...(chat === undefined ? {} : { chatClient: chat }),
+      ...(archivedCodeReader === undefined ? {} : { codeClient: archivedCodeReader }),
+      ...(archivedWorkReader === undefined ? {} : { workClient: archivedWorkReader }),
+    };
+  }, [archivedCodeReader, archivedWorkReader, chatClient]);
   const archivedCodeSearch = useArchivedModeThreads(archivedCodeReader, searchOpen);
   const archivedWorkSearch = useArchivedModeThreads(
     archivedWorkReader,
@@ -13056,6 +13066,7 @@ function LaunchedShell(
                 source={sidebarPendingRequests}
               >
                 <SidebarContainer
+                  {...(archiveReaders === undefined ? {} : { archiveReaders })}
                   drafts={sidebarDrafts}
                   zenEnabled={zen.enabled}
                   threadSearchFocusRequest={threadSearchFocusRequest}

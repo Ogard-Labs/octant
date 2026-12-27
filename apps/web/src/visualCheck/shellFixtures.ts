@@ -1,5 +1,5 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
-import { decodeChatThreadView } from "@octant/contracts/chat";
+import { decodeChatArchivedThreads, decodeChatThreadView } from "@octant/contracts/chat";
 import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
 import { decodeProjectActions, type ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -184,6 +184,43 @@ export const SHELL_THREAD_GROUPS: ThreadGroupsController = {
   undoLastProposal: done,
   dismissNotice: noop,
 };
+
+/** One thread as the host's archive pages carry it. */
+export function archivedThread(n: number, title: string, updatedAt: string, projectId?: string) {
+  return {
+    id: `00000000-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`,
+    title,
+    lifecycle: "archived",
+    providerInstanceId: "00000000-0000-4000-8000-0000000003a1",
+    modelId: "claude-sonnet-4",
+    researchEnabled: false,
+    researchRouting: "automatic",
+    personalityInstructions: "Be brief.",
+    version: 1,
+    createdAt: updatedAt,
+    updatedAt,
+    ...(projectId === undefined ? {} : { projectId }),
+  };
+}
+
+/** What the sidebar's Archived fold holds in the scene that shows it. */
+export const SHELL_ARCHIVED_THREADS = decodeChatArchivedThreads({
+  threads: [
+    archivedThread(
+      51,
+      "Compare the three search libraries",
+      "2026-08-17T15:10:00.000Z",
+      String(CODE_PROJECT.id),
+    ),
+    archivedThread(
+      52,
+      "Fix the checkout total on refunds",
+      "2026-08-12T08:00:00.000Z",
+      String(STOREFRONT.id),
+    ),
+    archivedThread(53, "Plan a weekend in Bergen", "2026-08-02T08:00:00.000Z"),
+  ],
+});
 
 /** What a person types into the sidebar's search in the search scene. */
 export const SHELL_SEARCH_QUERY = "focus";

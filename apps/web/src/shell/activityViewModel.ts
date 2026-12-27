@@ -171,6 +171,31 @@ export function writeThreadArrangement(
   }
 }
 
+const ARCHIVED_THREADS_STORAGE_KEY = "octant.sidebar.archived-threads.v1";
+
+/** Whether the sidebar shows archived threads after the settled ones, on this device. */
+export function readShowsArchivedThreads(
+  storageHolder: { readonly localStorage?: Storage } = globalThis,
+): boolean {
+  try {
+    return storageHolder.localStorage?.getItem(ARCHIVED_THREADS_STORAGE_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function writeShowsArchivedThreads(
+  shown: boolean,
+  storageHolder: { readonly localStorage?: Storage } = globalThis,
+): void {
+  try {
+    if (shown) storageHolder.localStorage?.setItem(ARCHIVED_THREADS_STORAGE_KEY, "on");
+    else storageHolder.localStorage?.removeItem(ARCHIVED_THREADS_STORAGE_KEY);
+  } catch {
+    // Presentation persistence is best-effort; the current session still toggles.
+  }
+}
+
 const FOLDED_COORDINATORS_STORAGE_KEY = "octant.sidebar.folded-coordinators.v1";
 
 /**

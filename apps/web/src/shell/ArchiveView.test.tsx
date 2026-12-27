@@ -4,7 +4,8 @@ import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contrac
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ArchiveView, type ArchivedThreadEntry } from "./ArchiveView";
+import type { ArchivedThreadEntry } from "./archivedThreads";
+import { ArchiveView } from "./ArchiveView";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
 

@@ -131,8 +131,10 @@ import {
   buildSidebarFolderView,
   buildSidebarStatusView,
   flattenSidebarStatusView,
+  readShowsArchivedThreads,
   readThreadArrangement,
   resolveThreadArrangement,
+  writeShowsArchivedThreads,
   writeThreadArrangement,
   type SidebarThreadArrangement,
   type SidebarListScope,
@@ -142,6 +144,7 @@ import {
 import { SidebarFoldMarks, SidebarFoldRow, SidebarGroup } from "../shell/SidebarGroup";
 import {
   ARCHIVED_PROJECTS_GROUP_ID,
+  ARCHIVED_THREADS_GROUP_ID,
   SETTLED_GROUP_ID,
   SidebarFoldsContext,
   SNOOZED_GROUP_ID,
@@ -211,7 +214,8 @@ import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
 import { threadRowFileDrop } from "./sidebarRowDrop";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { AddRepositoryToComputerContext } from "./addRepositoryToComputerContext";
-import type { ProjectViewFilterKit } from "./ProjectViewFilterMenuItems";
+import type { ArchivedThreadsSource } from "./ArchivedThreadsGroup";
+import type { ArchivedThreadsChoice, ProjectViewFilterKit } from "./ProjectViewFilterMenuItems";
 import type { ProjectActionsMenuProps } from "./ProjectActionsMenuItems";
 import type { ThreadGroupsController } from "./threadGroupStore";
 import {
@@ -261,6 +265,10 @@ const SidebarRowCustomizer = lazy(() =>
   })),
 );
 
+const ArchivedThreadsGroup = lazy(() =>
+  import("./ArchivedThreadsGroup").then((module) => ({ default: module.ArchivedThreadsGroup })),
+);
+
 const DeferredThreadFolderList = lazy(() =>
   import("./ThreadFolderList").then((module) => ({ default: module.ThreadFolderList })),
 );
@@ -285,6 +293,7 @@ const PROJECT_VIEW_FILTER_KIT: ProjectViewFilterKit = {
   normalizeFilters: normalizeProjectViewFilters,
   statusOrder: SIDEBAR_THREAD_STATUS_ORDER,
   statusLabel: SIDEBAR_THREAD_STATUS_LABEL,
+  ListShowsItems,
   ThreadListViewGroup,
 };
 
@@ -378,6 +387,8 @@ export interface ProjectSidebarSectionProps {
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly archivedProjects: ReadonlyArray<ProjectSummary>;
+  /** Reads, opens and restores archived threads; absent where this list has none to show. */
+  readonly archivedThreads?: ArchivedThreadsSource | undefined;
   readonly availabilityByProject: ReadonlyMap<ProjectId, ProjectAvailability>;
   /**
    * Each Project's last known context health. A Project the window has never
@@ -565,6 +576,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   >();
   const activityMode = props.activityMode ?? "chat";
   const [filterRangeOpen, setFilterRangeOpen] = useState(false);
+  const [showsArchived, setShowsArchived] = useState(() => readShowsArchivedThreads());
   const [rowCustomizerView, setRowCustomizerView] = useState<SidebarRowPropertyView | undefined>();
   const [rawArrangement, setArrangement] = useState(() =>
     readThreadArrangement(undefined, globalThis, activityMode),
@@ -915,10 +927,23 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const showArchivedProjects =
     (currentFilters === undefined || currentFilters.lifecycle === "active") &&
     listedArchivedProjects.length > 0;
+  const archivedChoice: ArchivedThreadsChoice | undefined =
+    props.archivedThreads === undefined || onSelectThread === undefined
+      ? undefined
+      : {
+          shown: showsArchived,
+          onChange: (shown) => {
+            setShowsArchived(shown);
+            writeShowsArchivedThreads(shown);
+            // What was just asked for is not left folded away.
+            if (shown) folds.setFolded([ARCHIVED_THREADS_GROUP_ID], false);
+          },
+        };
   const projectViewFilterMenu = projectViewsAvailable ? (
     <ProjectViewFilterMenu
       triggerRef={projectViewFiltersRef}
       coordinatorFilter={props.coordinatorFilter}
+      archivedThreads={archivedChoice}
       environmentOptions={props.projectViewEnvironmentOptions ?? [{ id: "local", name: "Local" }]}
       filters={currentFilters ?? normalizeProjectViewFilters(undefined)}
       onChange={persistProjectViewFilters}
@@ -1033,10 +1058,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       : [snoozedShelf, settledShelf].filter((shelf) => shelf.threads.length > 0);
   // The running and put-away threads keep the foot in every arrangement. The
   // tree lists the running ones under their Projects.
-  const footLabels = [
+  const footLabels: Array<string> = [
     ...(listsThreads && activity.working.length > 0 ? [workingShelf] : []),
     ...shelves,
   ].map((group) => group.label);
+  if (archivedChoice?.shown === true) footLabels.push("Archived");
   const showFoot = onSelectThread !== undefined && footLabels.length > 0;
   const working = listsThreads && activity.working.length > 0 ? [WORKING_GROUP_ID] : [];
   const listIds =
@@ -1061,6 +1087,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const foldableIds = [
     ...listIds,
     ...shelves.map((shelf) => shelf.id),
+    ...(archivedChoice?.shown === true ? [ARCHIVED_THREADS_GROUP_ID] : []),
     ...(showArchivedProjects ? [ARCHIVED_PROJECTS_GROUP_ID] : []),
     ...(props.groupsBelow?.ids ?? []),
   ];
@@ -1216,6 +1243,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       <CodeProjectViewSwitcher
         filtersRef={projectViewFiltersRef}
         coordinatorFilter={props.coordinatorFilter}
+        archivedThreads={archivedChoice}
         onCreate={() => setProjectViewEditor({ mode: "create" })}
         onDelete={(viewId, trigger) => {
           const view = projectViewState.views.find((v) => v.id === viewId);
@@ -1306,6 +1334,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         {foldAll}
         <ThreadListViewMenu
           coordinatorFilter={props.coordinatorFilter}
+          archivedThreads={archivedChoice}
           arrangement={arrangement}
           onChange={showArrangement}
           {...(canCustomizeRows
@@ -1639,6 +1668,28 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   )}
                   {renderShelf(snoozedShelf)}
                   {renderShelf(settledShelf)}
+                  {archivedChoice?.shown !== true || props.archivedThreads === undefined ? null : (
+                    <LazyPartBoundary what="the archived threads">
+                      <Suspense fallback={null}>
+                        <ArchivedThreadsGroup
+                          {...(props.activeThreadId === undefined
+                            ? {}
+                            : { activeThreadId: props.activeThreadId })}
+                          {...(props.openThreadIds === undefined
+                            ? {}
+                            : { openThreadIds: props.openThreadIds })}
+                          collapsedLimit={SIDEBAR_THREAD_LIMIT}
+                          folds={folds}
+                          listedThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
+                          {...(props.onOpenArchive === undefined
+                            ? {}
+                            : { onOpenArchive: props.onOpenArchive })}
+                          projectNameForThread={projectNameForThread}
+                          source={props.archivedThreads}
+                        />
+                      </Suspense>
+                    </LazyPartBoundary>
+                  )}
                 </div>
               ) : null}
             </nav>
@@ -2093,6 +2144,35 @@ function ThreadListViewGroup(props: {
   );
 }
 
+/** The threads the list adds or keeps to, in both of the sidebar's menus. */
+function ListShowsItems(props: {
+  readonly archivedThreads?: ArchivedThreadsChoice | undefined;
+  readonly coordinatorFilter?: CoordinatorFilter | undefined;
+}) {
+  return (
+    <>
+      {props.archivedThreads === undefined ? null : (
+        <OctantMenuCheckboxItem
+          checked={props.archivedThreads.shown}
+          onCheckedChange={props.archivedThreads.onChange}
+        >
+          Show archived threads
+        </OctantMenuCheckboxItem>
+      )}
+      {props.coordinatorFilter === undefined ? null : (
+        <OctantMenuCheckboxItem
+          checked={props.coordinatorFilter.active}
+          onCheckedChange={props.coordinatorFilter.onChange}
+        >
+          {/* Said as what the tick does: a bare "Coordinators" with no
+              tick read as neither on nor off. */}
+          Only coordinators
+        </OctantMenuCheckboxItem>
+      )}
+    </>
+  );
+}
+
 /**
  * The same choice where there is no filter menu to hold it (a list with no
  * Project views yet): a single glyph for the current arrangement, so the way
@@ -2100,6 +2180,7 @@ function ThreadListViewGroup(props: {
  */
 function ThreadListViewMenu(props: {
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
+  readonly archivedThreads?: ArchivedThreadsChoice | undefined;
   readonly arrangement: SidebarThreadArrangement;
   readonly onChange: (arrangement: SidebarThreadArrangement) => void;
   readonly onCustomizeRows?: () => void;
@@ -2119,13 +2200,14 @@ function ThreadListViewMenu(props: {
         <OctantMenuPositioner align="end" className="outline-none window-no-drag" side="bottom">
           <OctantMenuPopup aria-label="Thread list view" className="min-w-[14rem]">
             <ThreadListViewGroup arrangement={props.arrangement} onChange={props.onChange} />
-            {props.coordinatorFilter && (
-              <OctantMenuCheckboxItem
-                checked={props.coordinatorFilter.active}
-                onCheckedChange={props.coordinatorFilter.onChange}
-              >
-                Only coordinators
-              </OctantMenuCheckboxItem>
+            {props.archivedThreads === undefined && props.coordinatorFilter === undefined ? null : (
+              <>
+                <OctantMenuSeparator />
+                <ListShowsItems
+                  archivedThreads={props.archivedThreads}
+                  coordinatorFilter={props.coordinatorFilter}
+                />
+              </>
             )}
             {props.onCustomizeRows === undefined ? null : (
               <>
@@ -2551,6 +2633,7 @@ function CodeProjectViewSwitcher(props: {
   readonly state: CodeProjectViewState;
   /** How the thread list is arranged; absent where the list has nothing to arrange. */
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
+  readonly archivedThreads?: ArchivedThreadsChoice | undefined;
   readonly arrangement?: SidebarThreadArrangement;
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
   /** Folds or opens every group of the list at once. */
@@ -2665,6 +2748,7 @@ function CodeProjectViewSwitcher(props: {
       <ProjectViewFilterMenu
         triggerRef={props.filtersRef}
         coordinatorFilter={props.coordinatorFilter}
+        archivedThreads={props.archivedThreads}
         environmentOptions={props.environmentOptions}
         filters={props.filters}
         onChange={props.onFiltersChange}
@@ -2755,6 +2839,7 @@ function ProjectViewFilterMenu(props: {
   readonly presentation: ProjectViewSwitcherPresentation;
   readonly onPresentationChange?: (presentation: ProjectViewSwitcherPresentation) => void;
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
+  readonly archivedThreads?: ArchivedThreadsChoice | undefined;
   readonly arrangement?: SidebarThreadArrangement;
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
   readonly onCustomizeRows?: () => void;
@@ -2816,6 +2901,7 @@ function ProjectViewFilterMenu(props: {
             <Suspense fallback={null}>
               <ProjectViewFilterMenuItems
                 coordinatorFilter={props.coordinatorFilter}
+                archivedThreads={props.archivedThreads}
                 activeCount={activeCount}
                 environmentOptions={options}
                 filters={props.filters}

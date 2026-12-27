@@ -596,6 +596,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
   { id: "shell-project-tree", waitFor: ".rail-usage-ring" },
   { id: "shell-sidebar-groups", waitFor: ".thread-folder__naming input" },
+  {
+    id: "shell-sidebar-archived",
+    open: 'button[aria-label^="Project view filters"]',
+    waitFor: '[data-group="archived-threads"] button[data-thread-id]',
+  },
   // The window's notice stack with two notices, and the centred ⌘Q hint, over
   // the thread with Environment's card open.
   { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },

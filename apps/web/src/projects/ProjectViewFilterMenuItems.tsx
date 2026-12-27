@@ -1,4 +1,3 @@
-import { useId } from "react";
 import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
 import type { ProjectViewSwitcherPresentation } from "@octant/contracts/shell";
@@ -20,6 +19,12 @@ import {
   OctantMenuSubTrigger,
 } from "../ui/base/OctantMenu";
 
+/** Whether the sidebar shows archived threads, and the way to change it. */
+export interface ArchivedThreadsChoice {
+  readonly shown: boolean;
+  readonly onChange: (shown: boolean) => void;
+}
+
 /** What the items read that the sidebar also holds; handed in, so this module imports none of it. */
 export interface ProjectViewFilterKit {
   readonly normalizeFilters: (filters: undefined) => ProjectViewFilters;
@@ -29,21 +34,18 @@ export interface ProjectViewFilterKit {
     readonly arrangement: SidebarThreadArrangement;
     readonly onChange: (arrangement: SidebarThreadArrangement) => void;
   }) => React.ReactNode;
+  readonly ListShowsItems: (props: {
+    readonly archivedThreads?: ArchivedThreadsChoice | undefined;
+    readonly coordinatorFilter?: CoordinatorFilter | undefined;
+  }) => React.ReactNode;
 }
 
-const PROJECT_VIEW_LIFECYCLE_OPTIONS = [
-  { id: "active", label: "Active" },
-  { id: "archived", label: "Archived" },
-  { id: "all", label: "All" },
-] as const;
 const PROJECT_VIEW_GROUPING_OPTIONS = [
   { id: "project", label: "Project" },
   { id: "environment", label: "Computer" },
   { id: "status", label: "Status" },
   { id: "none", label: "None" },
 ] as const;
-// "Status" named three things in this one menu: the list's arrangement, a
-// sort and a filter. The sort and the filter say what they do instead.
 const PROJECT_VIEW_SORTING_OPTIONS = [
   { id: "recency", label: "Recency" },
   { id: "alphabetical", label: "Alphabetical" },
@@ -68,6 +70,8 @@ export function ProjectViewFilterMenuItems(props: {
   readonly kit: ProjectViewFilterKit;
   readonly activeCount: number;
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
+  /** Whether the list shows archived threads too; absent where it cannot read them. */
+  readonly archivedThreads?: ArchivedThreadsChoice | undefined;
   readonly environmentOptions: ReadonlyArray<ProjectViewEnvironment>;
   readonly filters: ProjectViewFilters;
   readonly onChange: (filters: ProjectViewFilters) => void;
@@ -82,10 +86,10 @@ export function ProjectViewFilterMenuItems(props: {
   readonly onCustomizeRows?: () => void;
 }) {
   const environmentSelection = props.filters.environmentIds;
-  // Grouping arranges the Projects view; the other arrangements list
-  // threads, not Projects, and leave it unused.
-  const groupingApplies = props.arrangement === undefined || props.arrangement === "projects";
-  const groupById = useId();
+  // Grouping and empty Projects are about Projects; the other views list threads.
+  const listsProjects = props.arrangement === undefined || props.arrangement === "projects";
+  const statuses = props.filters.statuses ?? [];
+  const computer = props.environmentOptions.find(({ id }) => id === environmentSelection[0]);
   function update(change: Partial<ProjectViewFilters>): void {
     props.onChange({ ...props.filters, ...change });
   }
@@ -113,167 +117,123 @@ export function ProjectViewFilterMenuItems(props: {
               <OctantMenuSeparator />
             </>
           )}
-          <OctantMenuGroup>
-            <OctantMenuGroupLabel>Filters</OctantMenuGroupLabel>
-            {props.coordinatorFilter && (
-              <OctantMenuCheckboxItem
-                checked={props.coordinatorFilter.active}
-                onCheckedChange={props.coordinatorFilter.onChange}
-              >
-                {/* Said as what the tick does: a bare "Coordinators" with no
-                    tick read as neither on nor off. */}
-                Only coordinators
-              </OctantMenuCheckboxItem>
-            )}
-            <FilterRadioSubmenu
-              label="Projects"
-              onValueChange={(value) => {
-                const option = PROJECT_VIEW_LIFECYCLE_OPTIONS.find(
-                  (candidate) => candidate.id === value,
-                );
-                if (option !== undefined) update({ lifecycle: option.id });
-              }}
-              options={PROJECT_VIEW_LIFECYCLE_OPTIONS}
-              value={props.filters.lifecycle}
-            />
-            <OctantMenuSub>
-              <OctantMenuSubTrigger>Computer</OctantMenuSubTrigger>
-              <OctantMenuSubPopup>
-                <OctantMenuCheckboxItem
-                  checked={environmentSelection.length === 0}
-                  onCheckedChange={(checked) => {
-                    if (checked) update({ environmentIds: [] });
-                  }}
-                >
-                  All computers
-                </OctantMenuCheckboxItem>
-                {props.environmentOptions.map((option) => (
-                  <OctantMenuCheckboxItem
-                    checked={environmentSelection.includes(option.id)}
-                    key={option.id}
-                    onCheckedChange={() => toggleEnvironment(option.id)}
-                  >
-                    {option.name}
-                  </OctantMenuCheckboxItem>
-                ))}
-              </OctantMenuSubPopup>
-            </OctantMenuSub>
+          {props.archivedThreads === undefined && props.coordinatorFilter === undefined ? null : (
+            <>
+              <OctantMenuGroup aria-label="Show">
+                <props.kit.ListShowsItems
+                  archivedThreads={props.archivedThreads}
+                  coordinatorFilter={props.coordinatorFilter}
+                />
+              </OctantMenuGroup>
+              <OctantMenuSeparator />
+            </>
+          )}
+          {/* Each row says what it is set to, so the menu is read without
+              opening any of them. */}
+          <OctantMenuGroup aria-label="Filters">
             <ProjectViewStatusMenu
               kit={props.kit}
-              onChange={(statuses) => update({ statuses })}
-              statuses={props.filters.statuses}
+              onChange={(next) => update({ statuses: next })}
+              statuses={statuses}
             />
-            <OctantMenuSub>
-              <OctantMenuSubTrigger>Last active</OctantMenuSubTrigger>
-              <OctantMenuSubPopup>
-                <OctantMenuRadioGroup
-                  onValueChange={(value) => {
-                    const option = PROJECT_VIEW_ACTIVITY_OPTIONS.find(
-                      (candidate) => candidate.id === value,
-                    );
-                    if (option !== undefined) update({ activity: option.id });
-                  }}
-                  value={props.filters.activity}
-                >
-                  {PROJECT_VIEW_ACTIVITY_OPTIONS.map((option) => (
-                    <OctantMenuRadioItem
-                      closeOnClick
+            {props.environmentOptions.length < 2 && environmentSelection.length === 0 ? null : (
+              <OctantMenuSub>
+                <FilterSubTrigger
+                  label="Computer"
+                  value={
+                    environmentSelection.length === 0
+                      ? "All"
+                      : environmentSelection.length === 1 && computer !== undefined
+                        ? computer.name
+                        : String(environmentSelection.length)
+                  }
+                />
+                <OctantMenuSubPopup>
+                  <OctantMenuCheckboxItem
+                    checked={environmentSelection.length === 0}
+                    onCheckedChange={(checked) => {
+                      if (checked) update({ environmentIds: [] });
+                    }}
+                  >
+                    All computers
+                  </OctantMenuCheckboxItem>
+                  {props.environmentOptions.map((option) => (
+                    <OctantMenuCheckboxItem
+                      checked={environmentSelection.includes(option.id)}
                       key={option.id}
-                      value={option.id}
-                      onClick={() => {
-                        if (option.id === "custom") props.onRangeOpen();
-                      }}
+                      onCheckedChange={() => toggleEnvironment(option.id)}
                     >
-                      {option.label}
-                    </OctantMenuRadioItem>
+                      {option.name}
+                    </OctantMenuCheckboxItem>
                   ))}
-                </OctantMenuRadioGroup>
+                </OctantMenuSubPopup>
+              </OctantMenuSub>
+            )}
+            <FilterRadioSubmenu
+              closeOnPick
+              label="Last active"
+              onValueChange={(activity) => {
+                update({ activity });
+                if (activity === "custom") props.onRangeOpen();
+              }}
+              options={PROJECT_VIEW_ACTIVITY_OPTIONS}
+              value={props.filters.activity}
+            />
+            <FilterRadioSubmenu
+              label="Sort by"
+              onValueChange={(sorting) => update({ sorting })}
+              options={PROJECT_VIEW_SORTING_OPTIONS}
+              value={props.filters.sorting}
+            />
+            {listsProjects ? (
+              <FilterRadioSubmenu
+                label="Group by"
+                onValueChange={(grouping) => update({ grouping })}
+                options={PROJECT_VIEW_GROUPING_OPTIONS}
+                value={props.filters.grouping}
+              />
+            ) : null}
+          </OctantMenuGroup>
+          <OctantMenuSeparator />
+          {/* How the list looks, set once and seldom changed, waits one level down. */}
+          {!listsProjects &&
+          props.onPresentationChange === undefined &&
+          props.onCustomizeRows === undefined ? null : (
+            <OctantMenuSub>
+              <OctantMenuSubTrigger>View options</OctantMenuSubTrigger>
+              <OctantMenuSubPopup>
+                {listsProjects ? (
+                  <OctantMenuCheckboxItem
+                    checked={props.filters.showEmptyProjects}
+                    onCheckedChange={(checked) => update({ showEmptyProjects: checked })}
+                  >
+                    Show empty Projects
+                  </OctantMenuCheckboxItem>
+                ) : null}
+                {props.onPresentationChange === undefined ? null : (
+                  <>
+                    {listsProjects ? <OctantMenuSeparator /> : null}
+                    <FilterRadioGroup
+                      label="Show views as"
+                      onValueChange={props.onPresentationChange}
+                      options={PROJECT_VIEW_PRESENTATION_OPTIONS}
+                      value={props.presentation}
+                    />
+                  </>
+                )}
+                {props.onCustomizeRows === undefined ? null : (
+                  <>
+                    {listsProjects || props.onPresentationChange !== undefined ? (
+                      <OctantMenuSeparator />
+                    ) : null}
+                    <OctantMenuActionItem onClick={props.onCustomizeRows}>
+                      Customize thread rows…
+                    </OctantMenuActionItem>
+                  </>
+                )}
               </OctantMenuSubPopup>
             </OctantMenuSub>
-            <OctantMenuCheckboxItem
-              checked={props.filters.showEmptyProjects}
-              onCheckedChange={(checked) => update({ showEmptyProjects: checked })}
-            >
-              Show empty Projects
-            </OctantMenuCheckboxItem>
-          </OctantMenuGroup>
-          {/* How the list is laid out, set once and seldom changed, waits one
-              level down: in the open menu it made thirteen rows in five groups,
-              too long to read at a glance. */}
-          <OctantMenuSeparator />
-          <OctantMenuSub>
-            <OctantMenuSubTrigger>View options</OctantMenuSubTrigger>
-            <OctantMenuSubPopup>
-              {groupingApplies ? (
-                <FilterRadioGroup
-                  label="Group by"
-                  onValueChange={(value) => {
-                    const option = PROJECT_VIEW_GROUPING_OPTIONS.find(
-                      (candidate) => candidate.id === value,
-                    );
-                    if (option !== undefined) update({ grouping: option.id });
-                  }}
-                  options={PROJECT_VIEW_GROUPING_OPTIONS}
-                  value={props.filters.grouping}
-                />
-              ) : (
-                // Only Projects groups its Projects. Over the other
-                // lists, a checked "Project" said one thing about it while Show
-                // threads as said another.
-                <OctantMenuActionItem
-                  aria-describedby={`${groupById}-reason`}
-                  aria-labelledby={`${groupById}-label`}
-                  disabled
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span id={`${groupById}-label`}>Group by</span>
-                    <span
-                      className="oct-menu-detail whitespace-normal leading-snug"
-                      id={`${groupById}-reason`}
-                    >
-                      Only for Projects
-                    </span>
-                  </span>
-                </OctantMenuActionItem>
-              )}
-              <OctantMenuSeparator />
-              <FilterRadioGroup
-                label="Sort by"
-                onValueChange={(value) => {
-                  const option = PROJECT_VIEW_SORTING_OPTIONS.find(
-                    (candidate) => candidate.id === value,
-                  );
-                  if (option !== undefined) update({ sorting: option.id });
-                }}
-                options={PROJECT_VIEW_SORTING_OPTIONS}
-                value={props.filters.sorting}
-              />
-              {props.onPresentationChange === undefined ? null : (
-                <>
-                  <OctantMenuSeparator />
-                  <FilterRadioGroup
-                    label="Show views as"
-                    onValueChange={(value) => {
-                      const option = PROJECT_VIEW_PRESENTATION_OPTIONS.find(
-                        (candidate) => candidate.id === value,
-                      );
-                      if (option !== undefined) props.onPresentationChange?.(option.id);
-                    }}
-                    options={PROJECT_VIEW_PRESENTATION_OPTIONS}
-                    value={props.presentation}
-                  />
-                </>
-              )}
-              {props.onCustomizeRows === undefined ? null : (
-                <>
-                  <OctantMenuSeparator />
-                  <OctantMenuActionItem onClick={props.onCustomizeRows}>
-                    Customize thread rows…
-                  </OctantMenuActionItem>
-                </>
-              )}
-            </OctantMenuSubPopup>
-          </OctantMenuSub>
+          )}
           {props.onCreateView === undefined ? null : (
             <OctantMenuActionItem onClick={props.onCreateView}>New view</OctantMenuActionItem>
           )}
@@ -310,14 +270,24 @@ export function ProjectViewFilterMenuItems(props: {
 function ProjectViewStatusMenu(props: {
   readonly kit: ProjectViewFilterKit;
   readonly onChange: (statuses: ReadonlyArray<SidebarThreadStatus>) => void;
-  readonly statuses: ReadonlyArray<SidebarThreadStatus> | undefined;
+  readonly statuses: ReadonlyArray<SidebarThreadStatus>;
 }) {
-  const selected = props.statuses ?? [];
+  const selected = props.statuses;
+  const [only] = selected;
   return (
     <OctantMenuSub>
-      <OctantMenuSubTrigger>Show threads that are…</OctantMenuSubTrigger>
+      <FilterSubTrigger
+        label="Status"
+        value={
+          only === undefined
+            ? "Any"
+            : selected.length === 1
+              ? props.kit.statusLabel[only]
+              : String(selected.length)
+        }
+      />
       <OctantMenuSubPopup>
-        <OctantMenuGroup aria-label="Show threads that are">
+        <OctantMenuGroup aria-label="Status">
           {props.kit.statusOrder.map((status) => (
             <OctantMenuCheckboxItem
               checked={selected.includes(status)}
@@ -354,56 +324,75 @@ const PROJECT_VIEW_PRESENTATION_OPTIONS = [
   readonly label: string;
 }>;
 
+/** A filter's row: its name, and what it is set to in quiet ink. */
+function FilterSubTrigger(props: { readonly label: string; readonly value: string }) {
+  return (
+    <OctantMenuSubTrigger className="[&>svg]:ml-0">
+      {props.label} <span className="ml-auto truncate pl-4 text-(--oct-meta)">{props.value}</span>
+    </OctantMenuSubTrigger>
+  );
+}
+
 /** A labelled set of choices inside View options; a pick keeps the menu open. */
-function FilterRadioGroup(props: {
+function FilterRadioGroup<Id extends string>(props: {
   readonly label: string;
-  readonly onValueChange: (value: string) => void;
-  readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
-  readonly value: string;
+  readonly onValueChange: (value: Id) => void;
+  readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
+  readonly value: Id;
 }) {
   return (
     <OctantMenuGroup>
       <OctantMenuGroupLabel>{props.label}</OctantMenuGroupLabel>
-      <OctantMenuRadioGroup
-        aria-label={props.label}
-        onValueChange={(value) => {
-          if (typeof value === "string") props.onValueChange(value);
-        }}
-        value={props.value}
-      >
-        {props.options.map((option) => (
-          <OctantMenuRadioItem closeOnClick={false} key={option.id} value={option.id}>
-            {option.label}
-          </OctantMenuRadioItem>
-        ))}
-      </OctantMenuRadioGroup>
+      <FilterRadioItems {...props} />
     </OctantMenuGroup>
   );
 }
 
-function FilterRadioSubmenu(props: {
+function FilterRadioSubmenu<Id extends string>(props: {
   readonly label: string;
-  readonly onValueChange: (value: string) => void;
-  readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
-  readonly value: string;
+  readonly closeOnPick?: boolean;
+  readonly onValueChange: (value: Id) => void;
+  readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
+  readonly value: Id;
 }) {
   return (
     <OctantMenuSub>
-      <OctantMenuSubTrigger>{props.label}</OctantMenuSubTrigger>
+      <FilterSubTrigger
+        label={props.label}
+        value={props.options.find(({ id }) => id === props.value)?.label ?? ""}
+      />
       <OctantMenuSubPopup>
-        <OctantMenuRadioGroup
-          onValueChange={(value) => {
-            if (typeof value === "string") props.onValueChange(value);
-          }}
-          value={props.value}
-        >
-          {props.options.map((option) => (
-            <OctantMenuRadioItem closeOnClick={false} key={option.id} value={option.id}>
-              {option.label}
-            </OctantMenuRadioItem>
-          ))}
-        </OctantMenuRadioGroup>
+        <FilterRadioItems {...props} />
       </OctantMenuSubPopup>
     </OctantMenuSub>
+  );
+}
+
+function FilterRadioItems<Id extends string>(props: {
+  readonly label: string;
+  readonly closeOnPick?: boolean;
+  readonly onValueChange: (value: Id) => void;
+  readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
+  readonly value: Id;
+}) {
+  return (
+    <OctantMenuRadioGroup
+      aria-label={props.label}
+      onValueChange={(value) => {
+        const option = props.options.find(({ id }) => id === value);
+        if (option !== undefined) props.onValueChange(option.id);
+      }}
+      value={props.value}
+    >
+      {props.options.map((option) => (
+        <OctantMenuRadioItem
+          closeOnClick={props.closeOnPick === true}
+          key={option.id}
+          value={option.id}
+        >
+          {option.label}
+        </OctantMenuRadioItem>
+      ))}
+    </OctantMenuRadioGroup>
   );
 }

@@ -65,7 +65,12 @@ import { dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import type { DockLiveThread } from "../shell/useDockToolStates";
 import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { describeUtilityTabs } from "../shell/utilityTabs";
-import { writeThreadArrangement, type SidebarThreadArrangement } from "../shell/activityViewModel";
+import {
+  writeShowsArchivedThreads,
+  writeThreadArrangement,
+  type SidebarThreadArrangement,
+} from "../shell/activityViewModel";
+import type { ArchivedThreadsSource } from "../projects/ArchivedThreadsGroup";
 import {
   ALL_CODE_PROJECTS_VIEW_ID,
   createCodeProjectView,
@@ -101,6 +106,7 @@ import {
   SHELL_SEARCH_QUERY,
   SHELL_THREAD,
   SHELL_THREAD_ID,
+  SHELL_ARCHIVED_THREADS,
   SHELL_THREAD_GROUPS,
   SHELL_THREADS,
   SHELL_WINDOW_CONTROLS,
@@ -190,6 +196,8 @@ interface ShellWindow {
   readonly sidebarRows?: "flat" | "headings";
   /** The list stands as Projects, under two saved Project views, or as the person's Groups. */
   readonly arrangement?: "projects" | "folders";
+  /** The archived threads are shown too, last at the sidebar's foot. */
+  readonly archivedThreads?: true;
   /**
    * What the window says over itself: a lost connection and downloaded update, or
    * the centred ⌘Q hint. Both are the app's own components, drawn as `App.tsx`
@@ -479,6 +487,17 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     arrangement: "folders",
   },
   {
+    // The list with archived threads shown at its foot, and its menu open.
+    id: "shell-sidebar-archived",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    sidebarRows: "headings",
+    archivedThreads: true,
+  },
+  {
     // The thread beside a Browser in the side panel: Environment floats over
     // the thread, which keeps its width, and ends above what stands at the
     // thread's foot. The panel's leading line runs the window's whole height.
@@ -734,9 +753,10 @@ const PINNED_SHELL_THREADS = SHELL_THREADS.map((thread) =>
 );
 
 /** The arrangement and views the list reads as it mounts, kept on the device. */
-function useStoredList(arrangement: SidebarThreadArrangement) {
+function useStoredList(arrangement: SidebarThreadArrangement, archived: boolean) {
   useState(() => {
     writeThreadArrangement(arrangement, undefined, globalThis, "code");
+    writeShowsArchivedThreads(archived);
     const views = [
       { id: "client-work", name: "Client work", icon: "briefcase", color: "orange" },
       { id: "launch", name: "Launch", icon: "rocket", color: "teal" },
@@ -786,7 +806,14 @@ const SHELL_GROUPS: ThreadGroupsSidebarBinding = {
   onTurnOn: noop,
 };
 
+const ARCHIVED_THREADS: ArchivedThreadsSource = {
+  chatClient: { archivedThreads: async () => SHELL_ARCHIVED_THREADS },
+  onOpenThread: noop,
+  onRestoreThread: noop,
+};
+
 function ThreadList(props: {
+  readonly archived?: boolean;
   readonly reader: boolean;
   readonly headings?: boolean;
   readonly pinned?: boolean;
@@ -795,7 +822,7 @@ function ThreadList(props: {
   const { arrangement = "status" } = props;
   // Groups hold threads of every kind, so there a thread is known by both.
   const openThread = arrangement === "folders" ? `code:${SHELL_THREAD_ID}` : SHELL_THREAD_ID;
-  useStoredList(arrangement);
+  useStoredList(arrangement, props.archived === true);
   return (
     <ThreadSnoozeProvider>
       <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
@@ -818,6 +845,8 @@ function ThreadList(props: {
             onRestore={noop}
             onSelectThread={noop}
             openThreadIds={[openThread]}
+            archivedThreads={ARCHIVED_THREADS}
+            onOpenArchive={noop}
             {...(arrangement === "folders" ? { ownGroups: SHELL_GROUPS } : {})}
             projects={SHELL_PROJECTS}
             projectViewsEnabled
@@ -1107,6 +1136,7 @@ function ShellWindowScene(props: {
                 ) : (
                   <ServerCodeProjectsContext.Provider value={SHELL_SERVER_PROJECTS}>
                     <ThreadList
+                      archived={props.window.archivedThreads === true}
                       headings={props.window.sidebarRows === "headings"}
                       pinned={props.window.sidebarRows === "flat"}
                       reader={false}
