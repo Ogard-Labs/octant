@@ -24,6 +24,33 @@ export interface MenuBarOpenThread {
   readonly threadId: string;
 }
 
+/** A display hint from the local window's own navigation. Never an opening authority. */
+export interface MenuBarRecentThread extends MenuBarOpenThread {
+  readonly title: string;
+  readonly projectName?: string;
+}
+
+/** The window's Navigator activity, without any conversation content. */
+export type MenuBarNavigatorStatus =
+  | "idle"
+  | "needs-you"
+  | "working"
+  | "failed"
+  | "unread"
+  | "unsupported";
+
+/** Navigation only. A window can report a thread, never a destination. */
+export type MenuBarTask =
+  | MenuBarOpenThread
+  | {
+      readonly destination:
+        | "search-threads"
+        | "inbox"
+        | "providers"
+        | "navigator"
+        | "quick-navigator";
+    };
+
 export type ResolvedSidebarMaterial = "opaque" | "translucent";
 /**
  * The native material behind the window's web contents: macOS 26's Liquid

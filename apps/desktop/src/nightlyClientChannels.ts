@@ -23,6 +23,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   nativeMenu: "local",
   menuBarOpenThread: "local",
   menuBarTask: "local",
+  showMenuBarWindow: "local",
   attentionBadge: "local",
   attentionNotify: "local",
   browserHumanPresentation: "local",

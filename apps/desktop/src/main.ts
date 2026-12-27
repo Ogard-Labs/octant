@@ -289,6 +289,8 @@ import { createNativePreviewHandoffExecutor, openPreviewHandoffFromServer } from
 import {
   createRendererNavigationPolicy,
   installRendererNavigationGuards,
+  NAVIGATOR_PANEL_WINDOW_NAME,
+  navigatorPanelWindowOptions,
   presentAudienceWindowOptions,
   type RendererNavigationWebContentsPort,
 } from "./rendererNavigationPolicy";
@@ -380,13 +382,18 @@ import { createDesktopBackendSupervisor } from "./desktopBackendSupervision";
 import {
   buildMenuBarItems,
   formatRedactedHostDiagnostics,
-  hostStateLabel,
+  menuBarIndicator,
   decodeMenuBarOpenThread,
   MenuBarFleet,
-  menuBarTitle,
   openMenuBarOffer,
   type MenuBarOpenThread,
 } from "./menuBar";
+import {
+  decodeMenuBarNavigatorStatus,
+  decodeMenuBarRecents,
+  type MenuBarNavigatorStatus,
+  type MenuBarTask,
+} from "./menuBarOpenThread";
 import { createMenuBarFleetReader } from "./menuBarFleetRead";
 import { protectWindowTitle, remotePageWindowTitle } from "./desktopDisplayMask";
 import { createHostTrayImage, hostTrayIconFileName, shouldPresentHostTray } from "./menuBarIcon";
@@ -3029,6 +3036,7 @@ function settleLaunchWindow(
  */
 async function createWindow(stillRequested: () => boolean): Promise<void> {
   if (mainWindow !== undefined && !mainWindow.isDestroyed()) return;
+  const startForQuickChat = isQuickNavigator(pendingMenuBarOpen);
   const root = repositoryRoot();
   markHostInteraction("host", "window-create-start");
   // The host is the longest step, so it starts first and everything local
@@ -3106,8 +3114,10 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   };
   window.once("ready-to-show", () => {
     markHostInteraction("native-window", "ready-to-show");
-    if (state.maximized) window.maximize();
-    window.show();
+    if (!startForQuickChat) {
+      if (state.maximized) window.maximize();
+      window.show();
+    }
     shown = true;
     startBackgroundServices();
   });
@@ -3898,16 +3908,20 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
   }
 }
 
-function hostStatusLabel(): string {
-  return hostStateLabel(hostLifecycle.snapshot());
-}
-
 /** The thread each trusted window last reported showing; `undefined` when none. */
-const menuBarOpenThreads = new Map<number, MenuBarOpenThread | undefined>();
+const menuBarOpenThreads = new Map<
+  number,
+  {
+    readonly thread: MenuBarOpenThread | undefined;
+    readonly navigator: MenuBarNavigatorStatus | undefined;
+  }
+>();
 const menuBarFleet = new MenuBarFleet();
 let menuBarFleetInstanceId: string | undefined;
 /** A row picked while no window could open it yet; the next ready main window takes it. */
-let pendingMenuBarOpen: MenuBarOpenThread | undefined;
+type MenuBarSelection = MenuBarTask | "start-new-agent";
+let pendingMenuBarOpen: MenuBarSelection | undefined;
+let navigatorPanelRequest: { readonly owner: BrowserWindow; readonly expires: number } | undefined;
 const menuBarFleetReader = createMenuBarFleetReader({
   register: (host) =>
     createProjectWindowAuthority({
@@ -3920,7 +3934,7 @@ const menuBarFleetReader = createMenuBarFleetReader({
 
 function watchedMenuBarThreads(): ReadonlyArray<MenuBarOpenThread> {
   const watched: MenuBarOpenThread[] = [];
-  for (const [windowId, thread] of menuBarOpenThreads) {
+  for (const [windowId, { thread }] of menuBarOpenThreads) {
     const window = BrowserWindow.fromId(windowId);
     if (thread !== undefined && window !== null && !window.isDestroyed() && window.isFocused()) {
       watched.push(thread);
@@ -3931,7 +3945,7 @@ function watchedMenuBarThreads(): ReadonlyArray<MenuBarOpenThread> {
 
 async function refreshMenuBarFleet(host: { readonly url: string; readonly instanceId: string }) {
   if (menuBarFleetInstanceId !== host.instanceId) {
-    menuBarFleet.clear();
+    if (menuBarFleetInstanceId !== undefined) menuBarFleet.clear();
     menuBarFleetInstanceId = host.instanceId;
   }
   const activity = await menuBarFleetReader.read(host);
@@ -3940,15 +3954,32 @@ async function refreshMenuBarFleet(host: { readonly url: string; readonly instan
   menuBarFleet.observe(activity, watchedMenuBarThreads());
 }
 
-function sendMenuBarOpen(window: BrowserWindow, thread: MenuBarOpenThread): void {
+function isQuickNavigator(task: MenuBarSelection | undefined): boolean {
+  return (
+    typeof task === "object" && "destination" in task && task.destination === "quick-navigator"
+  );
+}
+
+function revealMenuWindow(window: BrowserWindow): void {
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
-  window.webContents.send(IPC_CHANNELS.menuBarTask, thread);
 }
 
-async function openMenuBarThread(
-  thread: MenuBarOpenThread,
+function sendMenuBarOpen(window: BrowserWindow, task: MenuBarSelection): void {
+  if (isQuickNavigator(task)) {
+    // The originating workspace draws the panel without coming to the front.
+    navigatorPanelRequest = { owner: window, expires: Date.now() + 5_000 };
+  } else {
+    navigatorPanelRequest = undefined;
+    revealMenuWindow(window);
+  }
+  if (task === "start-new-agent") window.webContents.send(IPC_CHANNELS.startNewAgent);
+  else window.webContents.send(IPC_CHANNELS.menuBarTask, task);
+}
+
+async function openMenuBarTask(
+  task: MenuBarSelection,
   offerWindowId?: string,
 ): Promise<"opened" | "queued" | "offer-window-unavailable"> {
   if (offerWindowId !== undefined) {
@@ -3956,25 +3987,31 @@ async function openMenuBarThread(
       offerWindowId,
       desktopWindows.active(),
       (window) => menuBarOpenThreads.has(window.id),
-      (window) => sendMenuBarOpen(window, thread),
+      (window) => sendMenuBarOpen(window, task),
     );
   }
-  menuBarFleet.looked(thread);
-  updateHostTray();
+  if (task !== "start-new-agent" && "threadId" in task) {
+    menuBarFleet.looked(task);
+    updateHostTray();
+  }
   const ready =
     mainWindow !== undefined && !mainWindow.isDestroyed() && menuBarOpenThreads.has(mainWindow.id)
       ? mainWindow
       : undefined;
   if (ready !== undefined) {
-    sendMenuBarOpen(ready, thread);
+    sendMenuBarOpen(ready, task);
     return "opened";
   }
   // No window can take it yet: open one, and hand it the thread once its
   // renderer reports it is ready to open threads.
-  pendingMenuBarOpen = thread;
-  await ensureMenuWindow();
-  mainWindow?.show();
-  mainWindow?.focus();
+  pendingMenuBarOpen = task;
+  try {
+    await ensureMenuWindow();
+  } catch (error) {
+    if (pendingMenuBarOpen === task) pendingMenuBarOpen = undefined;
+    throw error;
+  }
+  if (!isQuickNavigator(task) && mainWindow !== undefined) revealMenuWindow(mainWindow);
   return "queued";
 }
 
@@ -3982,9 +4019,20 @@ function updateHostTray(): void {
   if (hostTray === undefined) return;
   const snapshot = hostLifecycle.snapshot();
   const fleet = snapshot.state === "stopped" ? [] : menuBarFleet.threads();
-  const items = buildMenuBarItems(snapshot, fleet);
+  const navigatorStatus = mainWindow && menuBarOpenThreads.get(mainWindow.id)?.navigator;
+  const items = buildMenuBarItems(
+    snapshot,
+    fleet,
+    undefined,
+    menuBarFleet.recents(),
+    Date.now(),
+    navigatorStatus,
+  );
   const toTemplate = (item: (typeof items)[number]): MenuItemConstructorOptions => {
     if (item.id === "separator") return { type: "separator" };
+    if (process.platform === "darwin" && (item.id === "activity" || item.id === "status")) {
+      return { type: "header", label: item.label };
+    }
     const thread = item.thread;
     if (thread !== undefined)
       return {
@@ -3992,9 +4040,9 @@ function updateHostTray(): void {
         enabled: item.enabled,
         ...(item.toolTip === undefined ? {} : { toolTip: item.toolTip }),
         click: () => {
-          void openMenuBarThread(
+          void openMenuBarTask(
             { mode: thread.mode, threadId: thread.threadId },
-            thread.offerWindowId,
+            thread.state === "needs-you" ? thread.offerWindowId : undefined,
           )
             .then((result) => {
               if (result === "offer-window-unavailable")
@@ -4014,20 +4062,28 @@ function updateHostTray(): void {
     return {
       label: item.label,
       enabled: item.enabled,
+      ...(process.platform === "darwin" && item.id === "navigator"
+        ? {
+            icon: nativeImage.createMenuSymbol(
+              navigatorStatus === "unread" || navigatorStatus === "needs-you"
+                ? "bubble.left.fill"
+                : "bubble.left",
+            ),
+          }
+        : {}),
       ...(item.submenu === undefined
         ? { click: () => void runMenuBarAction(item.id) }
         : { submenu: item.submenu.map(toTemplate) }),
     };
   };
-  const toolTip = `Octant — ${hostStatusLabel()}`;
-  const title = process.platform === "darwin" ? menuBarTitle(snapshot, fleet) : undefined;
+  const { toolTip, title } = menuBarIndicator(snapshot, fleet);
   const signature = JSON.stringify({ items, toolTip, title });
   if (signature === lastHostTraySignature) return;
   lastHostTraySignature = signature;
   const template = items.map(toTemplate);
   hostTray.setContextMenu(Menu.buildFromTemplate(template));
   hostTray.setToolTip(toolTip);
-  if (title !== undefined) hostTray.setTitle(title);
+  if (process.platform === "darwin") hostTray.setTitle(title);
 }
 
 function ensureHostTray(): void {
@@ -4077,6 +4133,9 @@ function destroyHostTray(): void {
   hostTray = undefined;
   lastHostTraySignature = undefined;
   menuBarFleet.clear();
+  menuBarFleetInstanceId = undefined;
+  pendingMenuBarOpen = undefined;
+  navigatorPanelRequest = undefined;
   void menuBarFleetReader.revoke();
 }
 
@@ -4203,15 +4262,16 @@ async function runMenuBarAction(
       await ensureMenuWindow();
       mainWindow?.show();
       mainWindow?.focus();
+    } else if (action === "navigator") {
+      await openMenuBarTask({
+        destination: process.platform === "darwin" ? "quick-navigator" : "navigator",
+      });
+    } else if (action === "inbox" || action === "search-threads" || action === "providers") {
+      await openMenuBarTask({ destination: action });
     } else if (action === "open-web") {
       await openLocalWebApp();
     } else if (action === "start-new-agent") {
-      await ensureMenuWindow();
-      mainWindow?.show();
-      mainWindow?.focus();
-      if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(IPC_CHANNELS.startNewAgent);
-      }
+      await openMenuBarTask(action);
     } else if (action === "start-host") {
       await startHostFromMenu();
     } else if (action === "stop-host") {
@@ -4219,16 +4279,17 @@ async function runMenuBarAction(
     } else if (action === "restart-host") {
       await restartHostFromMenu();
     } else if (action === "diagnostics") {
-      // Attached to a window so it is a sheet: an alert with no parent blocks
-      // the main loop, and a quit requested meanwhile would wait for it.
-      await ensureMenuWindow();
+      // Opening a new Project window would itself require the host to answer.
       const diagnosticsOptions = {
         type: "info" as const,
         title: "Octant host diagnostics",
         message: formatRedactedHostDiagnostics(hostLifecycle.snapshot()),
       };
-      if (mainWindow !== undefined && !mainWindow.isDestroyed())
+      if (mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
         await dialog.showMessageBox(mainWindow, diagnosticsOptions);
+      } else {
+        showNoticeWithoutBlocking(undefined, diagnosticsOptions.title, diagnosticsOptions.message);
+      }
     } else if (action === "fully-quit") {
       requestInteractiveQuit();
     }
@@ -4618,20 +4679,32 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.windowAskReply, (event, payload: unknown) =>
     windowAsk.reply(ownedTopLevelWindowContext(event).window, payload),
   );
-  ipcMain.handle(IPC_CHANNELS.menuBarOpenThread, (event, value: unknown) => {
+  ipcMain.handle(IPC_CHANNELS.showMenuBarWindow, (event) => {
     const { window } = ownedTopLevelWindowContext(event);
-    const thread = decodeMenuBarOpenThread(value);
-    menuBarOpenThreads.set(window.id, thread);
-    if (thread !== undefined) menuBarFleet.looked(thread);
-    // The first report from the main window means its renderer can open a
-    // thread, so a row picked while it was still loading goes to it now.
-    const pending = pendingMenuBarOpen;
-    if (pending !== undefined && window === mainWindow) {
-      pendingMenuBarOpen = undefined;
-      sendMenuBarOpen(window, pending);
-    }
-    updateHostTray();
+    if (navigatorPanelRequest?.owner === window) navigatorPanelRequest = undefined;
+    revealMenuWindow(window);
   });
+  ipcMain.handle(
+    IPC_CHANNELS.menuBarOpenThread,
+    (event, value: unknown, recent?: unknown, status?: unknown) => {
+      const { window } = ownedTopLevelWindowContext(event);
+      const thread = decodeMenuBarOpenThread(value);
+      const navigator = status === undefined ? undefined : decodeMenuBarNavigatorStatus(status);
+      if (recent !== undefined) {
+        menuBarFleet.reportRecents(window.id, window.isFocused(), decodeMenuBarRecents(recent));
+      }
+      menuBarOpenThreads.set(window.id, { thread, navigator });
+      if (thread !== undefined && window.isFocused()) menuBarFleet.looked(thread);
+      // The first report from the main window means its renderer can open a
+      // thread, so a row picked while it was still loading goes to it now.
+      const pending = pendingMenuBarOpen;
+      if (pending !== undefined && window === mainWindow) {
+        pendingMenuBarOpen = undefined;
+        sendMenuBarOpen(window, pending);
+      }
+      updateHostTray();
+    },
+  );
   ipcMain.handle(IPC_CHANNELS.attentionNotify, (event, request: unknown) => {
     const window = ownedWindow(event);
     // A focused window is already showing the thread, so a banner would only
@@ -6331,14 +6404,27 @@ function rendererNavigationWebContents(window: BrowserWindow): RendererNavigatio
   return {
     ...guardedWebContents(window.webContents),
     // Present's audience window goes on the display the app is not on.
-    presentAudience: {
-      windowOptions: () =>
+    blankChildren: {
+      audienceWindowOptions: () =>
         presentAudienceWindowOptions(
           screen.getAllDisplays(),
           window.isDestroyed() ? undefined : screen.getDisplayMatching(window.getBounds()).id,
         ),
+      takeNavigatorPanel: () => {
+        const request = navigatorPanelRequest;
+        if (request?.owner !== window) return undefined;
+        navigatorPanelRequest = undefined;
+        if (
+          request.expires < Date.now() ||
+          !menuBarOpenThreads.has(window.id) ||
+          hostTray === undefined
+        )
+          return undefined;
+        const tray = hostTray.getBounds();
+        return navigatorPanelWindowOptions(tray, screen.getDisplayMatching(tray).workArea);
+      },
       onChildWindow: (listener) => {
-        window.webContents.on("did-create-window", (child) => {
+        window.webContents.on("did-create-window", (child, details) => {
           protectWindowTitle(child);
           // The audience's slides are Canvas frames too, held by the same
           // frame and WebRTC guards as the app window's.
@@ -6346,6 +6432,16 @@ function rendererNavigationWebContents(window: BrowserWindow): RendererNavigatio
             serverUrl: () => activeServerUrl,
           });
           listener(guardedWebContents(child.webContents));
+          if (details.frameName === NAVIGATOR_PANEL_WINDOW_NAME) {
+            child.once("ready-to-show", () => {
+              if (child.isDestroyed()) return;
+              child.show();
+              child.focus();
+              child.once("blur", () => {
+                if (!child.isDestroyed()) child.close();
+              });
+            });
+          }
         });
       },
     },
@@ -6354,7 +6450,7 @@ function rendererNavigationWebContents(window: BrowserWindow): RendererNavigatio
 
 function guardedWebContents(
   contents: WebContents,
-): Omit<RendererNavigationWebContentsPort, "presentAudience"> {
+): Omit<RendererNavigationWebContentsPort, "blankChildren"> {
   return {
     on: (event, listener) => {
       if (event === "will-navigate") {
@@ -7069,7 +7165,11 @@ const requestActiveWindow = async () => {
   if (process.platform === "darwin") void app.dock?.show();
   await requestProjectWindowWhileRunning({
     isTearingDown: () => preparingQuit || quitPrepared,
-    request: requestWindow,
+    request: async () => {
+      await requestWindow();
+      // Dock activation can find a workspace opened solely to host quick chat.
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) mainWindow.show();
+    },
     handleFailure: handleFatalStartup,
   });
 };

@@ -256,6 +256,7 @@ export function installNightlyClientSurfaces(options: {
   // Octant's menu bar lists the host's threads; Nightly has no menu-bar item
   // of its own, so the open-thread report has nowhere to go.
   register(DESKTOP_IPC_CHANNELS.menuBarOpenThread, () => undefined);
+  register(DESKTOP_IPC_CHANNELS.showMenuBarWindow, () => undefined);
 
   const readApplicationIcon = applicationIconReader((path) => app.getFileIcon(path));
   register(DESKTOP_IPC_CHANNELS.listOpenInApplications, () =>

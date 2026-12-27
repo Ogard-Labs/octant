@@ -8,6 +8,7 @@ export interface NavigatorActivity {
   readonly unread: boolean;
   /** What Navigator's conversation reports; `undefined` when it stops being followed. */
   readonly note: (activity: NavigatorConversationActivity | undefined) => void;
+  readonly noteQuickChat: (activity: NavigatorConversationActivity | undefined) => void;
   /**
    * What a second view of the same conversation reports (Navigator as a side
    * panel tab): only whether it is on screen, `undefined` when it leaves.
@@ -43,7 +44,7 @@ export function useNavigatorActivity(open: boolean): NavigatorActivity {
   const noteSecondView = useCallback((activity: NavigatorConversationActivity | undefined) => {
     secondViewShown.current = activity !== undefined;
   }, []);
-  const note = useCallback((activity: NavigatorConversationActivity | undefined) => {
+  const report = useCallback((activity: NavigatorConversationActivity | undefined) => {
     if (
       activity !== undefined &&
       wasReplying.current &&
@@ -57,5 +58,30 @@ export function useNavigatorActivity(open: boolean): NavigatorActivity {
     wasReplying.current = next.replying;
     setReported(next);
   }, []);
-  return { replying: reported.replying, failed: reported.failed, unread, note, noteSecondView };
+  // Once the workspace follows this same conversation, its stream takes
+  // precedence so two views never count the same reply twice.
+  const workspace = useRef<NavigatorConversationActivity | undefined>(undefined);
+  const quickChat = useRef<NavigatorConversationActivity | undefined>(undefined);
+  const note = useCallback(
+    (activity: NavigatorConversationActivity | undefined) => {
+      workspace.current = activity;
+      report(activity ?? quickChat.current);
+    },
+    [report],
+  );
+  const noteQuickChat = useCallback(
+    (activity: NavigatorConversationActivity | undefined) => {
+      quickChat.current = activity;
+      if (workspace.current === undefined) report(activity);
+    },
+    [report],
+  );
+  return {
+    replying: reported.replying,
+    failed: reported.failed,
+    unread,
+    note,
+    noteQuickChat,
+    noteSecondView,
+  };
 }
