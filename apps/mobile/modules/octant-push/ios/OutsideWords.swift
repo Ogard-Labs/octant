@@ -42,17 +42,19 @@ public enum OutsideWords {
     guard let alerts = held()?.alerts else { return body }
     let parts = body.components(separatedBy: " · ")
     return parts.enumerated().map { index, part in
-      if let whole = alerts[part] { return whole }
+      // A Project's name can come first and read like Octant's own words, so
+      // only a count is taken for ours there: "3 more".
+      let last = index == parts.count - 1
+      if last, let whole = alerts[part] { return whole }
       for (english, translated) in alerts {
         guard let slot = english.range(of: "{0}") else { continue }
         let before = english[..<slot.lowerBound]
         let after = english[slot.upperBound...]
-        guard part.hasPrefix(before), part.hasSuffix(after),
+        guard before.isEmpty != last, part.hasPrefix(before), part.hasSuffix(after),
           part.count > before.count + after.count
         else { continue }
         let value = String(part.dropFirst(before.count).dropLast(after.count))
-        // Only a count comes before the last part, so "Read more" is a Project.
-        guard index == parts.count - 1 || value.allSatisfy(\.isNumber) else { continue }
+        guard last || value.allSatisfy(\.isNumber) else { continue }
         return fill(translated, [alerts[value] ?? value])
       }
       return part

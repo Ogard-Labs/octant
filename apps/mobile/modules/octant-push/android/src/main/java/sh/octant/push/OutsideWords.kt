@@ -14,6 +14,7 @@ object OutsideWords {
   @Volatile private var alerts: Map<*, *> = emptyMap<String, String>()
 
   /** False when the words cannot be read; the ones held stay in use. */
+  @Synchronized
   fun use(next: String): Boolean {
     if (next == json) return true
     val root = MinimalJson.parse(next) as? Map<*, *> ?: return false
@@ -44,17 +45,19 @@ object OutsideWords {
   }
 
   private fun alertPart(part: String, last: Boolean): String {
-    (alerts[part] as? String)?.let { return it }
+    // A Project's name can come first and read like Octant's own words, so
+    // only a count is taken for ours there: "3 more".
+    if (last) (alerts[part] as? String)?.let { return it }
     for ((english, translated) in alerts) {
       if (english !is String || translated !is String) continue
       val slot = english.indexOf("{0}")
       if (slot < 0) continue
       val before = english.substring(0, slot)
       val after = english.substring(slot + 3)
+      if (before.isEmpty() == last) continue
       if (part.length <= before.length + after.length) continue
       if (!part.startsWith(before) || !part.endsWith(after)) continue
       val value = part.substring(before.length, part.length - after.length)
-      // Only a count comes before the last part, so "Read more" is a Project.
       if (!last && !value.all(Char::isDigit)) continue
       return fill(translated, listOf(alerts[value] as? String ?: value))
     }

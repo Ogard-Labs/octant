@@ -43,6 +43,8 @@ enum OutsideWordsTest {
     precondition(OutsideWords.alertBody("Read more · On Studio Mac") == "Read more · På Studio Mac")
     precondition(OutsideWords.alertBody("On call · On Studio Mac") == "On call · På Studio Mac")
     precondition(
+      OutsideWords.alertBody("Test notification · On Read more") == "Test notification · På Read more")
+    precondition(
       OutsideWords.alertBody("On your paired computer") == "På den tilkoblede datamaskinen")
 
     // Another language, read by an extension that is still running.

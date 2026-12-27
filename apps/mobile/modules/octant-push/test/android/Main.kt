@@ -100,6 +100,7 @@ private fun checkOutsideWords() {
   check(words.alertBody("3 more · On Studio Mac") == "3 til · På Studio Mac")
   check(words.alertBody("Read more · On Studio Mac") == "Read more · På Studio Mac")
   check(words.alertBody("On call · On Studio Mac") == "On call · På Studio Mac")
+  check(words.alertBody("Test notification · On Read more") == "Test notification · På Read more")
   check(words.alertBody("On your paired computer") == "På den tilkoblede datamaskinen")
   val alert = mapOf(
     "v" to "2", "hostId" to "studio", "threadId" to "one", "mode" to "work", "kind" to "waiting", "title" to "One",
