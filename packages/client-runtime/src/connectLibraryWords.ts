@@ -100,7 +100,9 @@ export function connectLibraryStandingWords(
       return {
         tone: "held",
         state: "Not syncing",
-        detail: connectLibraryRefusalWords(status.problem ?? "unavailable"),
+        detail: `${connectLibraryRefusalWords(status.problem ?? "unavailable")}${
+          status.waiting === 0 ? "" : ` ${waitHere(status.waiting)}.`
+        }`,
       };
     case "needs-digits":
       return {
@@ -125,14 +127,13 @@ export function connectLibraryStandingWords(
       return {
         tone: "held",
         state: "No room left",
-        detail: "New changes wait on this computer until there is room on Octant Connect.",
+        detail: `${waitHere(status.waiting)} until there is room on Octant Connect.`,
       };
     case "paused":
       return {
         tone: "held",
         state: "Paused",
-        detail:
-          "Whoever runs Octant Connect lets nothing new in right now. New changes wait on this computer.",
+        detail: `Whoever runs Octant Connect lets nothing new in right now. ${waitHere(status.waiting)}.`,
       };
     case "missing":
       return {
@@ -146,10 +147,15 @@ export function connectLibraryStandingWords(
 
 const changes = (count: number): string =>
   count === 1 ? "1 change" : `${count.toLocaleString("en-US")} changes`;
+const waitHere = (count: number): string =>
+  `${count === 0 ? "New changes" : changes(count)} ${count === 1 ? "waits" : "wait"} on this computer`;
 
-/** Whether a recovery code would help, and what became of the last one. */
+/**
+ * Whether a recovery code would help, and what became of the last one. There
+ * is nothing to say before this computer has read whether there is one.
+ */
 export function connectLibraryCodeWords(
-  code: ConnectLibraryHostCode,
+  code: Exclude<ConnectLibraryHostCode, { readonly kind: "unread" }>,
   { alone, day }: { readonly alone: boolean; readonly day: (at: string) => string },
 ): { readonly ok: boolean; readonly detail: string } {
   if (code.kind === "stands") {

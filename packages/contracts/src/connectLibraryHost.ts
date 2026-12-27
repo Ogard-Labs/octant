@@ -32,6 +32,8 @@ export const ConnectLibraryHostComputer = Schema.Struct({
 export type ConnectLibraryHostComputer = typeof ConnectLibraryHostComputer.Type;
 
 export const ConnectLibraryHostCode = Schema.Union([
+  /** Nothing was read yet since Octant started, so whether there is one is not known. */
+  Schema.Struct({ kind: Schema.Literal("unread") }),
   Schema.Struct({
     kind: Schema.Literal("none"),
     /** There was one, and why it no longer stands. */
@@ -40,6 +42,7 @@ export const ConnectLibraryHostCode = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("stands"),
     /** The computer it was made on, and when this one first saw it. */
+    by: Schema.optional(ConnectMemberKey),
     on: Schema.optional(ComputerName),
     here: Schema.optional(Schema.Literal(true)),
     at: Schema.optional(UtcTimestamp),
@@ -78,6 +81,8 @@ export const ConnectLibraryHostStatus = Schema.Struct({
   ),
   /** All of it goes at this time, unless somebody stops it. */
   goesAt: Schema.optional(UtcTimestamp),
+  /** Sync through a folder or a bucket is on here, and stops when this is turned on. */
+  otherStoreIsOn: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectLibraryHostStatus = typeof ConnectLibraryHostStatus.Type;
 export const decodeConnectLibraryHostStatus = Schema.decodeUnknownSync(
@@ -92,6 +97,7 @@ export const ConnectLibraryHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("look") }),
   /** How many versions are here already, and how large they are. */
   Schema.Struct({ kind: Schema.Literal("count") }),
+  /** On a computer where it is on, `everything` also sends what was here before that. */
   Schema.Struct({
     kind: Schema.Literal("turn-on"),
     send: Schema.Literals(["new", "everything"]),
@@ -147,6 +153,8 @@ export const ConnectLibraryHostQuestion = Schema.Struct({
   member: ConnectMemberKey,
   name: Schema.optional(ComputerName),
   offAt: Schema.optional(UtcTimestamp),
+  /** Which one took it off, and what that called itself. */
+  by: Schema.optional(ConnectMemberKey),
   offBy: Schema.optional(ComputerName),
 });
 export type ConnectLibraryHostQuestion = typeof ConnectLibraryHostQuestion.Type;

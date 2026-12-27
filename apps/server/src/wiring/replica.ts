@@ -169,6 +169,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     displayName: () => replicaComputerName(hostname(), localHostDisplayName()),
     otherStore: {
       isMember: () => persistence.replicaMembershipProjection.state().local !== undefined,
+      isOn: () => replicaStoreSettingsService.settings().syncOn,
       turnOff: () => replicaStoreSettingsService.turnSyncOff(),
     },
     artifacts: {

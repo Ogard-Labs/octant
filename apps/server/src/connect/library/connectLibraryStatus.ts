@@ -27,6 +27,8 @@ export interface LibraryStatusGiven {
   /** This computer is signed in, as far as it knows. */
   readonly isSignedIn: boolean;
   readonly isOn: boolean;
+  /** Sync through a folder or a bucket is on instead. */
+  readonly otherStoreIsOn: boolean;
   /** Something that was here before it was turned on has not been sent yet. */
   readonly hasMoreToSend: boolean;
   /** How many changes made here wait to be sent. */
@@ -85,12 +87,13 @@ export function libraryHostStatus(given: LibraryStatusGiven): ConnectLibraryHost
       ? {}
       : { space: { bytes: state.space.bytes, mostBytes: state.space.mostBytes } }),
     computers,
-    code: open === undefined ? { kind: "none" } : codeOf(open, names),
+    code: open === undefined ? { kind: "unread" } : codeOf(open, names),
     earlier: there?.earlier ?? (open === undefined ? 0 : earlierOf(open)),
     ...(deleted === undefined
       ? {}
       : { deleted: deletedBy(deleted, names, open?.computer.own?.member) }),
     ...(state?.goesAt === undefined ? {} : { goesAt: state.goesAt }),
+    ...(given.otherStoreIsOn && !isOn ? { otherStoreIsOn: true as const } : {}),
   };
 }
 
@@ -177,7 +180,7 @@ function codeOf(
   { codesSeen, computer, store, sync }: Open,
   names: ReadonlyMap<string, string>,
 ): ConnectLibraryHostCode {
-  if (computer.list === undefined) return { kind: "none" };
+  if (computer.list === undefined) return { kind: "unread" };
   const standing = computer.stand();
   const code = standing.codes.at(-1);
   if (code === undefined) {
@@ -194,6 +197,7 @@ function codeOf(
   const at = codesSeen[code.signs];
   return {
     kind: "stands",
+    ...(member === undefined ? {} : { by: member as ConnectLibraryHostComputer["member"] }),
     ...(on === undefined ? {} : { on }),
     ...(member !== undefined && member === computer.own?.member ? { here: true as const } : {}),
     ...(at === undefined ? {} : { at: at as UtcTimestamp }),
@@ -264,6 +268,7 @@ export function libraryQuestions(
       ...(name === undefined ? {} : { name }),
       ...(offAt === undefined ? {} : { offAt }),
       ...(offBy === undefined ? {} : { offBy }),
+      ...(offBy === undefined ? {} : { by: by as ConnectLibraryHostQuestion["member"] }),
     };
   });
 }

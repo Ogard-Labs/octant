@@ -128,6 +128,7 @@ export class TestHost {
       displayName: () => this.name,
       otherStore: {
         isMember: () => this.isMemberElsewhere,
+        isOn: () => this.otherStoreIsOn,
         turnOff: async () => void (this.otherStoreIsOn = false),
       },
       artifacts: {

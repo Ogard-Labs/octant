@@ -461,6 +461,9 @@ export interface ReplicaArtifactSyncPorts {
   readonly afterPull?: () => void;
 }
 
+/** How many versions are measured before anything else gets its turn. */
+const COUNTED_AT_ONCE = 20;
+
 interface HeldVersion {
   readonly canvasId: CanvasId;
   readonly createdAt: string;
@@ -949,6 +952,8 @@ export class ReplicaArtifactSyncService {
       for (const [at, version] of versions.entries()) {
         const { createdAt, sequence, versionId } = version;
         if (version.definition.provenance.projectId === null) continue;
+        // One artifact can have versions from several threads.
+        if (!this.#publicationAllowed(version)) continue;
         if (known.has(String(versionId)) || !isSent(String(versionId), createdAt)) continue;
         const previous = versions[at - 1];
         const parents = previous === undefined ? [] : [String(previous.versionId)];
@@ -966,10 +971,16 @@ export class ReplicaArtifactSyncService {
   }
 
   /** What there is to send when a person turns a library on for everything made so far. */
-  countHeld(): { readonly versions: number; readonly bytes: number } {
+  async countHeld(): Promise<{ readonly versions: number; readonly bytes: number }> {
     let bytes = 0;
     let versions = 0;
+    let looked = 0;
     for (const { version } of this.#held(() => true)) {
+      looked += 1;
+      // Each is written out to be measured, and others on this computer wait meanwhile.
+      if (looked % COUNTED_AT_ONCE === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
       const size = this.#sentBytes(version);
       if (size === undefined) continue;
       versions += 1;

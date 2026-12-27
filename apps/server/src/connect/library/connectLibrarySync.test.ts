@@ -451,6 +451,28 @@ describe("a service that is not there", () => {
     expect(service.rows.size).toBe(2);
   });
 
+  it("reads no further than it says that a row goes", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    for (let at = 1; at <= 7; at += 1) await a.write(`Note ${String(at)}`);
+    const newest = service.rows.get(a.row)?.newest ?? 0;
+    const real = b.client.files;
+    let asked = 0;
+    b.client.files = async (row, after) => {
+      asked += 1;
+      if (asked > 50) throw new Error("It never stops asking.");
+      const reply = await real(row, after);
+      if (reply.status === "refused" || row !== a.row) return reply;
+      const parts = reply.value.filter(({ kind }) => kind !== "end" && kind !== "more");
+      const last = after + 3;
+      const endless = { kind: "dropped", number: Math.max(last, newest + 1) } as const;
+      return { status: "ok", value: [...parts, endless, { kind: "more", number: last }] };
+    };
+    await b.look();
+    expect(b.reads()).toHaveLength(7);
+    expect(b.store.last(a.row)).toBe(newest);
+  });
+
   it("begins nothing where the operator does not offer it", async () => {
     const service = new TestService();
     service.takes = false;

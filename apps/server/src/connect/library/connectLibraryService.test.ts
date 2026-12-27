@@ -98,6 +98,47 @@ describe("turning the library on", () => {
     expect(await studio.refusal(EVERYTHING)).toBe("no-sign-in");
   });
 
+  it("goes on with what was here before after the connection was gone for a while", async () => {
+    const { hosts, service } = await testHosts("Studio");
+    const [studio] = hosts as [Host];
+    for (let at = 1; at <= 45; at += 1) await studio.write(`Old ${String(at)}`);
+    service.sendsLeft = 8;
+    await studio.does(EVERYTHING);
+    await studio.library.idle();
+    expect(studio.synced().length).toBeLessThan(45);
+    service.down = undefined;
+    // Only the regular look, which nobody asks for.
+    for (let round = 0; round < 3; round += 1) {
+      service.now += 5 * 60_000;
+      studio.library.look();
+      await studio.library.idle();
+    }
+    expect(studio.synced()).toHaveLength(45);
+    expect(studio.standing()).toBe("in-step");
+  });
+
+  it("also sends what was here before when the person says so later", async () => {
+    const { hosts } = await testHosts("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await studio.write("Old plan");
+    for (const host of [studio, laptop]) await host.does(NEW_ONLY);
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual([]);
+    await studio.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Old plan"]);
+  });
+
+  it("does not say that there is no recovery code before it has read anything", async () => {
+    const { hosts } = await on("Studio");
+    const [studio] = hosts as [Host];
+    expect(studio.library.status().code).toEqual({ kind: "none" });
+    studio.isSignedIn = false;
+    studio.restart();
+    studio.isSignedIn = true;
+    expect(studio.library.status().code).toEqual({ kind: "unread" });
+  });
+
   it("goes on after a restart, also with what was made before anything was read", async () => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -225,6 +266,96 @@ describe("turning the library off", () => {
     await settleHosts(studio, laptop);
     expect(laptop.synced()).toEqual(["Kept", "Stays here", "Waits"]);
   });
+
+  it("sends nothing afterwards that was signed before and did not get there", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await studio.write("Kept");
+    await settleHosts(studio, laptop);
+    const { row } = studio;
+    service.down = "unreachable";
+    await studio.write("Not sent");
+    await studio.does({ kind: "turn-off" });
+    service.down = undefined;
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Kept"]);
+
+    // New versions only is taken at its word, and its row goes on where it was.
+    await studio.does(NEW_ONLY);
+    await studio.write("After");
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["After", "Kept"]);
+    expect(studio.row).toBe(row);
+    expect(studio.standing()).toBe("in-step");
+  });
+
+  it("goes on in its row when what it took for lost had arrived", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const { row } = studio;
+    service.losesAnswer = true;
+    await studio.write("Arrived");
+    await studio.does({ kind: "turn-off" });
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Arrived"]);
+    await studio.does(NEW_ONLY);
+    await studio.write("After");
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["After", "Arrived"]);
+    expect(studio.row).toBe(row);
+  });
+
+  it("sends nothing that waited for its turn, and takes nothing more in", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await laptop.write("From the laptop");
+    let goOn = (): void => undefined;
+    service.holds = new Promise((resolve) => {
+      goOn = resolve;
+    });
+    studio.library.soon();
+    const writing = studio.write("Queued");
+    await studio.does({ kind: "turn-off" });
+    service.holds = undefined;
+    goOn();
+    await writing;
+    await settleHosts(laptop);
+    expect(studio.synced()).toEqual([]);
+    expect(laptop.synced()).toEqual(["From the laptop"]);
+  });
+
+  it("sends nothing that waited for its turn to another account", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    let goOn = (): void => undefined;
+    service.holds = new Promise((resolve) => {
+      goOn = resolve;
+    });
+    studio.library.soon();
+    const writing = studio.write("Queued");
+    studio.email = "somebody.else@example.com";
+    service.holds = undefined;
+    goOn();
+    await writing;
+    await studio.library.idle();
+    await settleHosts(laptop);
+    expect(laptop.synced()).toEqual([]);
+    expect(studio.standing()).toBe("off");
+  });
+
+  it("says why it cannot tell what is there", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio] = hosts as [Host];
+    await studio.does({ kind: "turn-off" });
+    studio.restart();
+    service.down = "unreachable";
+    expect(await studio.refusal({ kind: "look" })).toBe("unreachable");
+    service.down = undefined;
+    expect((await studio.does({ kind: "look" })).library).toMatchObject({
+      standing: "off",
+      offered: true,
+    });
+  });
 });
 
 describe("a recovery code", () => {
@@ -233,7 +364,9 @@ describe("a recovery code", () => {
     const { code = "" } = await host.does({ kind: "make-code" });
     expect(await host.refusal({ kind: "keep-code", typed: "ABCD-EFGH" })).toBe("code-mistyped");
     expect(host.library.status().code).toEqual({ kind: "none" });
-    await host.does({ kind: "keep-code", typed: code.slice(-9).toLowerCase() });
+    const done = await host.does({ kind: "keep-code", typed: code.slice(-9).toLowerCase() });
+    // Said at once, and not only when it has looked again.
+    expect(done.library.code).toMatchObject({ kind: "stands", here: true, reaches: true });
     return code;
   }
 
@@ -279,6 +412,26 @@ describe("a recovery code", () => {
       standing: "in-step",
       code: { kind: "stands", here: true, reaches: true },
     });
+  });
+
+  it("is not called ready before the service has it, and can be typed again", async () => {
+    const { hosts, service } = await on("Studio");
+    const [studio] = hosts as [Host];
+    await studio.write("Plan");
+    await settleHosts(studio);
+    const { code = "" } = await studio.does({ kind: "make-code" });
+    const keep = { kind: "keep-code", typed: code.slice(-9) } as const;
+    service.sendsLeft = 0;
+    expect(await studio.refusal(keep)).toBe("unreachable");
+    expect(studio.library.status().code).not.toMatchObject({ reaches: true });
+    service.down = undefined;
+    expect((await studio.does(keep)).library.code).toMatchObject({ kind: "stands", reaches: true });
+
+    const bought = new TestHost(service, "New one");
+    await bought.listed.start();
+    await bought.does({ kind: "use-code", code });
+    await settleHosts(bought);
+    expect(bought.synced()).toEqual(["Plan"]);
   });
 
   it("asks about a computer that somebody took off, before it reads what that one wrote", async () => {
@@ -378,6 +531,9 @@ describe("taking a computer off", () => {
     await settleHosts(laptop, mini);
     expect(await studio.library.takingOff(members, { anyway: false })).toBe("library-no-end");
     expect(await studio.library.takingOff(members, { anyway: true })).toBeUndefined();
+    // It may be the last one, which nobody can tell now.
+    service.down = "too-many";
+    expect(await studio.library.takingOff(members, { anyway: false })).toBe("library-no-end");
     // Connect itself would take nobody off now, and says so better.
     service.down = "unreachable";
     expect(await studio.library.takingOff(members, { anyway: false })).toBeUndefined();
@@ -389,6 +545,24 @@ describe("taking a computer off", () => {
     await laptop.write("Before");
     await laptop.library.leaving();
     expect(laptop.library.isOn).toBe(false);
+    await laptop.listed.remove(laptop.listed);
+    laptop.isSignedIn = false;
+    await studio.listed.hear();
+    await settleHosts(studio);
+    expect(studio.synced()).toEqual(["Before"]);
+    expect(studio.standing()).toBe("in-step");
+  });
+
+  it("sends nothing on its way out that did not get there while it was on", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await laptop.write("Before");
+    service.down = "unreachable";
+    await laptop.write("Not sent");
+    await laptop.does({ kind: "turn-off" });
+    await laptop.library.idle();
+    service.down = undefined;
+    await laptop.library.leaving();
     await laptop.listed.remove(laptop.listed);
     laptop.isSignedIn = false;
     await studio.listed.hear();

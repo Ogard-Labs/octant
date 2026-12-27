@@ -42,6 +42,8 @@ export interface LibrarySyncOptions {
   readonly circleIsNewer: () => void;
   /** The acceptances whose eight digits were matched on this computer. */
   readonly matched: () => Iterable<string>;
+  /** Whether the person has it on here, which they may change at any time. */
+  readonly isOn: () => boolean;
   readonly now: () => number;
 }
 
@@ -144,6 +146,22 @@ export class LibrarySync {
   isThere = (row: string, number: number): boolean =>
     this.#state?.rows.some((head) => head.row === row && head.newest >= number) === true;
 
+  /** The service took one of this computer's own just now, which it did not say in its last answer. */
+  #noteThere({ number, row }: { readonly row: string; readonly number: number }): void {
+    const { list, own, statement } = this.#computer;
+    const state = this.#state;
+    if (state === undefined || list === undefined || own === undefined) return;
+    if (this.isThere(row, number)) return;
+    const sentAt = new Date(this.#options.now()).toISOString();
+    const had = state.rows.find((head) => head.row === row);
+    const head = {
+      ...(had ?? { row, list: list.id, entry: own.entry, statement, empty: 0 }),
+      newest: number,
+      sentAt,
+    } as ConnectLibraryRowHead;
+    this.#state = { ...state, rows: [...state.rows.filter((each) => each !== had), head] };
+  }
+
   /** Whether the service keeps a library for this account, or would begin one. */
   get isOffered(): boolean {
     return this.#state !== undefined && (this.#state.takes || this.#state.rows.length > 0);
@@ -207,6 +225,8 @@ export class LibrarySync {
     if (again !== undefined) return again;
     const notBack = await this.#handBack();
     if (notBack !== undefined) return notBack;
+    const notKept = await this.keepBack();
+    if (notKept !== undefined) return notKept;
     computer.writeDue(this.#isLongDue());
     const notSent = await this.#push();
     if (notSent !== undefined) return notSent;
@@ -339,7 +359,7 @@ export class LibrarySync {
         const goesOn = everything || computer.knows(entry);
         // Of one that it does not know only the start matters: a recovery code may have signed it.
         if (from >= newest || (!goesOn && from > 0)) continue;
-        const why = await this.#fetch(row, from, goesOn);
+        const why = await this.#fetch(row, { from, newest, goesOn });
         if (why !== undefined) return why;
         isMore ||= (this.#asked.get(row) ?? 0) > from;
       }
@@ -353,16 +373,23 @@ export class LibrarySync {
     return await this.#fetchAll(true);
   }
 
-  async #fetch(row: string, from: number, goesOn: boolean): Promise<LibraryStop | undefined> {
+  /** No further than the service said that the row goes, or it could go on for ever. */
+  async #fetch(
+    row: string,
+    { from, goesOn, newest }: { from: number; newest: number; goesOn: boolean },
+  ): Promise<LibraryStop | undefined> {
     for (let after = from; ;) {
       const reply = await this.#client.files(row, after);
       if (reply.status === "refused") return reply.kind === "not-found" ? undefined : reply.kind;
-      const isOther = this.#takeParts(row, reply.value);
+      const parts = reply.value.filter(({ number }) => after < number && number <= newest);
+      const isOther = this.#takeParts(row, parts);
       const last = reply.value.at(-1);
       // Its own row is read once more as that of another when it has begun a new one.
       if (isOther || last === undefined) return undefined;
-      this.#setAsked(row, last.number);
-      if (last.kind !== "more" || last.number <= after || !goesOn) return undefined;
+      this.#setAsked(row, Math.min(last.number, newest));
+      if (last.kind !== "more" || last.number <= after || last.number >= newest || !goesOn) {
+        return undefined;
+      }
       after = last.number;
     }
   }
@@ -531,7 +558,9 @@ export class LibrarySync {
         if (kind !== "end" && kind !== "more") places.add(number);
       }
       const last = reply.value.at(-1);
-      if (last?.kind !== "more" || last.number <= after) return (number) => places.has(number);
+      if (last?.kind !== "more" || last.number <= after || last.number >= head.newest) {
+        return (number) => places.has(number);
+      }
       after = last.number;
     }
   }
@@ -556,12 +585,48 @@ export class LibrarySync {
     return why;
   }
 
+  /**
+   * While it is off here, no change goes out any more. One that was signed
+   * before and did not get there is taken back, unless the service has it
+   * after all and only its answer was lost.
+   */
+  async keepBack(): Promise<LibraryStop | undefined> {
+    const computer = this.#computer;
+    const next = () => computer.waiting().find((place) => this.#isChange(place));
+    for (let place = next(); place !== undefined && !this.#options.isOn(); place = next()) {
+      const { number, row } = place;
+      const { mark } = this.#vault;
+      if (mark?.row === row && mark.number >= number) {
+        const there = await this.#client.files(row, number - 1);
+        if (there.status === "refused" && there.kind !== "not-found") return there.kind;
+        const parts = there.status === "ok" ? there.value : [];
+        const isOther = this.#takeParts(
+          row,
+          parts.filter((part) => part.number === number),
+        );
+        if (isOther) return "new-row";
+        if (next()?.number !== number) continue;
+        await this.#vault.back({ row, number: number - 1 });
+        if (this.#options.isOn()) return undefined;
+      }
+      computer.takeBack(place);
+      if (next()?.number === number) return "broken";
+    }
+    return undefined;
+  }
+
+  #isChange({ number, row }: { readonly row: string; readonly number: number }): boolean {
+    return this.#store.file(row, number)?.kind === "locked";
+  }
+
   /** Sends what it wrote, first to last, and says why the rest has to wait. */
   async #push(): Promise<LibraryStop | undefined> {
     const computer = this.#computer;
     for (let began = 0; ;) {
       const [place] = computer.waiting();
       if (place === undefined) return undefined;
+      // It may have been turned off since the one before went out.
+      if (this.#isChange(place) && !this.#options.isOn()) return "waits";
       const file = computer.outgoing(place);
       if (file === undefined) return this.#lose();
       // Known before it goes out, so a copy from before that is never taken for what is there.
@@ -572,6 +637,7 @@ export class LibrarySync {
         case "done":
           computer.setSent(place, true);
           this.#setAsked(place.row, place.number);
+          this.#noteThere(place);
           break;
         case "taken": {
           // It arrived and the answer was lost, or this computer is not the only one that writes here.
@@ -625,6 +691,7 @@ export class LibrarySync {
         const why = await this.look({ begins: true });
         if (why !== undefined) return why;
       }
+      if (!this.#options.isOn()) return "waits";
       computer.writeDue(false);
       const wrote = computer.write(asked);
       if (typeof wrote === "string") return wrote === "too-large" ? wrote : "waits";
@@ -642,6 +709,8 @@ export class LibrarySync {
    * along what was said after it, so then it is said once more.
    */
   async say(write: () => void): Promise<LibraryStop | undefined> {
+    const notKept = await this.keepBack();
+    if (notKept !== undefined) return notKept;
     for (let turn = 0; ; turn += 1) {
       write();
       const why = await this.#push();

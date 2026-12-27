@@ -71,6 +71,8 @@ export class TestService {
   holds: Promise<void> | undefined;
   /** The next file is kept, and its answer does not come back. */
   losesAnswer = false;
+  /** How many more files arrive before the connection is gone. */
+  sendsLeft: number | undefined;
   asked = 0;
   /** Somebody had all of it go after seven days. */
   goesAt: UtcTimestamp | undefined;
@@ -132,7 +134,11 @@ export class TestService {
           return refused("not-found");
         }),
       files: (row, after) => asking(() => this.#files(row, after)),
-      send: (file) => asking((own) => this.#add(file, own)),
+      send: (file) => {
+        if (this.sendsLeft === 0) this.down = "unreachable";
+        this.sendsLeft = this.sendsLeft ? this.sendsLeft - 1 : undefined;
+        return asking((own) => this.#add(file, own));
+      },
       over: (said) => asking(() => this.#end(said)),
       order: (goes) =>
         asking(() => {
@@ -255,6 +261,7 @@ export class TestComputer {
   store!: LibraryStore;
   vault!: LibraryVault;
   sync!: LibrarySync;
+  client!: ReturnType<TestService["for"]>;
 
   private constructor(service: TestService) {
     this.#service = service;
@@ -297,13 +304,15 @@ export class TestComputer {
       vault,
       identity: this.identity,
     });
+    this.client = this.#service.for(this.member);
     this.sync = new LibrarySync({
       computer: this.computer,
       store,
       vault,
-      client: this.#service.for(this.member),
+      client: this.client,
       circle: async () => this.circle,
       circleIsNewer: () => undefined,
+      isOn: () => this.isOn,
       matched: () => this.matched,
       now: () => this.#service.now,
     });

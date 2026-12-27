@@ -39,9 +39,25 @@ describe("how the artifacts on Octant Connect stand", () => {
     expect(
       connectLibraryStandingWords({ standing: "trouble", waiting: 0, problem: "clock-differs" }),
     ).toMatchObject({ tone: "held", detail: connectLibraryRefusalWords("clock-differs") });
+    expect(
+      connectLibraryStandingWords({ standing: "trouble", waiting: 1, problem: "clock-differs" })
+        .detail,
+    ).toBe(`${connectLibraryRefusalWords("clock-differs")} 1 change waits on this computer.`);
     // Signing in has another sentence for the same kind.
     expect(connectLibraryRefusalWords("not-offered")).toContain("does not keep artifacts");
   });
+});
+
+it("says how much waits while nothing new is let in", () => {
+  const detail = (standing: "full" | "paused", waiting: number) =>
+    connectLibraryStandingWords({ standing, waiting }).detail;
+  expect(detail("full", 0)).toBe(
+    "New changes wait on this computer until there is room on Octant Connect.",
+  );
+  expect(detail("full", 1_204)).toBe(
+    "1,204 changes wait on this computer until there is room on Octant Connect.",
+  );
+  expect(detail("paused", 3)).toMatch(/right now\. 3 changes wait on this computer\.$/);
 });
 
 describe("a recovery code", () => {
