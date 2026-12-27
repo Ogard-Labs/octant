@@ -679,6 +679,8 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "shell-environment-margin", waitFor: ".rail-usage-ring", measureAt: [FULL] },
   // Usage on a plan: requests were counted and none has a price.
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
+  // The connectors a person can add, which the Settings page's own scene has none of.
+  { id: "connector-library", measureAt: [NARROW] },
 ];
 
 /** One drawing the check makes: a scene, in one theme, at one window size. */

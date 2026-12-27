@@ -1842,10 +1842,14 @@ remembered tool approvals), and **Claude and Codex** (each account's own tools)
 using the same segmented control as Usage. **Skills** renders discovered
 `SKILL.md` skills directly above **Skill folders** without sub-tabs or a
 Marketplace view. A connector row names its item at the row label's 14px medium
-weight (15px semibold was the heaviest text in Settings), names its category
-only where it differs from the fold it sits in (under Featured it names its
-source, as the category folds do, since the picks are mostly Popular and the
-word stood on nearly every row), and says **High authority** in words only on
+weight (15px semibold was the heaviest text in Settings) and says after it what the
+service is, from the bundled list's own description, cut at the end with the whole
+line in its tooltip: "Connector catalog" stood on every row and told nothing apart.
+An installed item or a found server says where it comes from instead, or its
+category where that differs from the fold it sits in. The search has one **Filter**
+menu beside it (Kind, State and, with more than one, Provider), as every list page
+has (maintainer decision, 2026-12-27); three selects and a link to the next view
+stood between the switch and the first row. A row says **High authority** in words only on
 an item that has it, the level of the others kept for assistive technology:
 dots with one "High" read as an unexplained rating. A search or filter that
 leaves nothing is the section's empty row, **No tools match.** with **Clear

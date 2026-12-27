@@ -71,6 +71,8 @@ import { ComposerMark } from "../composer/ComposerMark";
 import { ComposerPlace } from "../composer/ComposerPlace";
 import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
+import { LibraryView } from "../extensions/LibraryView";
+import { buildLibrary } from "../extensions/libraryModel";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
 import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
 import { setEnvironmentCardHost } from "../shell/environmentCardHost";
@@ -1336,6 +1338,24 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           } as never
         }
       />
+    ),
+  },
+  {
+    id: "connector-library",
+    render: () => (
+      <div className="visual-check__pane settings-view">
+        <div className="settings-view__content">
+          <div className="settings-view__content-inner">
+            <LibraryView
+              disabled={false}
+              items={buildLibrary({ snapshot: undefined })}
+              onOpen={noop}
+              onPluginDesired={noop}
+              onTrust={noop}
+            />
+          </div>
+        </div>
+      </div>
     ),
   },
   {

@@ -90,6 +90,7 @@ it("measures a thread of a few words under Environment's card, and Usage without
     ["shell-environment-browser-brief", [FULL]],
     ["shell-environment-margin", [FULL]],
     ["settings-usage-unpriced", [NARROW]],
+    ["connector-library", [NARROW]],
   ]);
 });
 

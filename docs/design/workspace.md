@@ -3431,7 +3431,9 @@ group heading. The title opens the thread.
   two never count different threads: a turn that ended in a thread that is not
   settled (maintainer decision, 2026-12-23). The heading and the rows start on the
   page's left edge, under the title and the tabs. The heading has the state's mark, the
-  count and "Not settled yet"; a row has the title, the Project and the age.
+  count and "Not settled yet"; a row has the title over what came of the thread (the
+  files it changed and its pull request, or what it made, as Home says it; no line
+  when the host knows of nothing), the Project and the age.
   A row opens the thread, and **Settle** at its end
   [puts it away](#settling-a-finished-thread). The first 25 are drawn, then **Show all**.
   A finished thread asks nothing, so it counts neither in the page's count, the

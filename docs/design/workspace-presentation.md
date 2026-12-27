@@ -2464,7 +2464,7 @@ wrap at narrow widths. Each pair has a **Preview branches** action and
 closing the dialog returns focus to that action while it remains visible.
 
 A narrow window stacks the lanes as a grouped list, and each thread keeps the
-lane's card there (project and age, title, one line of status, the footer),
+lane's card there (project, or **No Project**, and age, title, one line of status, the footer),
 12px apart as in a lane.
 Under a status heading, as in a status lane, the card's own status word is
 said only to a screen reader, which the heading already says to everyone else;
@@ -2580,9 +2580,12 @@ in words. **Tidy** and a space's name stand in the same material at the top; a
 space's × is offered over its name under the pointer or the keyboard.
 
 Threads, Add, Navigator and Appearance open in one place, at the desk's left
-edge between the spaces bar and the dock, 400px wide, under one head with one ×.
+edge beside the dock, 400px wide, under one head with one ×. A sheet stands on the
+dock's own line (above the dock in a window under 1320px) and grows up from it, so
+it comes out next to the key that opened it (maintainer decision, 2026-12-27; it
+hung from the top corner before).
 One is open at a time: opening another takes its place, and pressing the key of
-the open one closes it. A sheet is as tall as what it holds up to that room and
+the open one closes it. A sheet is as tall as what it holds up to the spaces bar and
 scrolls under its head. On a wall the cards stand beside it; in a window under
 880px wide a card beside it would be narrower than the wall allows, so the wall
 keeps the whole width and the sheet lies over it. In the middle of the desk, a

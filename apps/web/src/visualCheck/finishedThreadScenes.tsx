@@ -102,7 +102,20 @@ const CODE_CARDS = [
       hiddenCount: 0,
     },
   }),
-  codeCard(12, "Checkout totals round twice", STOREFRONT, 190),
+  codeCard(12, "Checkout totals round twice", STOREFRONT, 190, {
+    changedFiles: {
+      kind: "observed",
+      freshness: "fresh",
+      changedPathCount: 4,
+      stagedCount: 0,
+      committedAhead: 1,
+      workingTreeClean: true,
+      insertions: 38,
+      deletions: 12,
+    },
+  }),
+  // Started with no Project, so no list names one for it.
+  codeCard(16, "Rename the backup folders by date", { id: id(92) }, 300),
   codeCard(13, "Which currency should refunds use?", STOREFRONT, 6, {
     statusReason: "awaiting-input",
     deliverySatisfaction: "pending",
