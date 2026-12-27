@@ -6097,7 +6097,11 @@ only, with no telemetry and no copy kept by the shell.
   `~/.aws`, and `~/.config/gh` are never listed. Homebrew and other prefixes
   outside the home are already readable. A path a rc sources that is not
   listed fails at the prompt as a permission error rather than widening the
-  grant; adding one is a change to the list under this rule. On Linux the
+  grant; adding one is a change to the list under this rule. An app opened from the
+  Dock or at login inherits no locale on macOS, and a shell without one reads
+  each byte of a letter such as "ø" as a character of its own, so a terminal
+  whose environment names none (`LC_ALL`, `LC_CTYPE`, `LANG`) starts with
+  `LANG=en_US.UTF-8`; what the person's shell files set wins. On Linux the
   shell's HOME is its state directory with a minimal rc, so none of this
   applies there.
 - **Keys and glyphs.** A terminal answers the first level of the progressive
