@@ -1565,6 +1565,39 @@ describe("the relay", () => {
     expect(await reachFor(device).closed).toBe(4403);
   });
 
+  test("shows whoever runs it a connection that came and went between two looks", async () => {
+    const free = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+    const port = free.port ?? 0;
+    void free.stop(true);
+    const address = `http://localhost:${String(port)}`;
+    start({ panel: { address, email: ME, port } });
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const { waiting, deviceEnd } = await joined(device, computer);
+    deviceEnd.socket.close();
+    await deviceEnd.closed;
+    waiting.socket.close();
+    await waiting.closed;
+    await settled();
+
+    const post = (path: string, value: object) =>
+      fetch(`${address}${path}`, {
+        method: "POST",
+        headers: { origin: address, "content-type": "application/json" },
+        body: JSON.stringify(value),
+      });
+    const sent = (await (await post("/panel/code/send", {})).json()) as { askedId: string };
+    const code = /\b\d{4} \d{4}\b/.exec(mails.at(-1)?.text ?? "")?.[0] ?? "";
+    const entered = await post("/panel/code/use", { askedId: sent.askedId, code });
+    const cookie = entered.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const state = await fetch(`${address}/panel/state`, { headers: { cookie } });
+    expect(await state.json()).toMatchObject({
+      use: { computers: 0, connections: 0 },
+      day: { points: [{ computers: 1, connections: 1 }] },
+    });
+  });
+
   test("lets in no stranger, no replay and no computer that was not asked", async () => {
     start();
     const device = await signIn();

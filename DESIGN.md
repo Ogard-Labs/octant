@@ -1041,8 +1041,8 @@ never passes `strokeWidth`, `stroke` or `fill`.
 **Drawings of our own.** Where the family has no glyph for a meaning, the app
 draws one in `ui/icons/ownDrawings.ts` to stand beside it: the same 16-unit box
 (or 24), a 1.5-unit line whose edges fall on whole pixels, and round ends. They
-are the three panels, the agent's head (`Bot`), a compass, a microphone, the
-spinner's arc, a power mark, a slash, a square and a dashed one, a tree, two
+are the three panels, the agent's head (`Bot`), Navigator's solid one
+(`BotSparkle`), a compass, a microphone, the spinner's arc, a power mark, a slash, a square and a dashed one, a tree, two
 chevrons apart, a pause in a circle, braces, an open and a new folder, a page
 of text, several pictures, a keyboard, a tablet, a picture in a picture, a truck, a saved
 file, a move cross, a quieter speaker, and the reply and history arrows turned
@@ -1065,8 +1065,8 @@ exports register the same drawing, but for the globe:
   server that is listening draws the live mark (`Radio`), not the screen.
 - The Environment button and the Environment tab: the letter i in a ring
   (`Info`), what the panel is, facts about the thread.
-- Navigator: a north star (`BotSparkle`), wherever Navigator is named. An agent
-  is a head (`Bot`); a coordinator and its workers are joined points
+- Navigator: a solid robot head with a ball on its antenna (`BotSparkle`),
+  wherever Navigator is named. An agent is an outlined head (`Bot`); a coordinator and its workers are joined points
   (`Network`).
 - Maximize and restore the side panel: the diagonal arrows pointing out and in
   (`Maximize2`, `Minimize2`), apart from the full-screen corners (`Maximize`).
@@ -1635,7 +1635,7 @@ place (maintainer decision, 2026-12-07;
 window's edge and no popover. It can also be a tab in a thread's side panel,
 where it is a tool tile like any other. Its head is the stage's 42px header at
 every interface size and starts with Navigator's face, a 24px round tile
-in the accent's 16% wash holding a robot with a small star in accent ink. Its words are one
+in the accent's 16% wash holding Navigator's robot head in accent ink. Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
 its tooltip, then "Replying…", which is never cut. Zen's panel has a
 taller head with the model under the name. Before the first message the view is

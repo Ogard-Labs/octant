@@ -1,6 +1,41 @@
 import { classifyRemoteListenerAddress, remoteListenerOrigin } from "./remoteAccessPolicy";
 
-export type MachineConnectionPath = "lan" | "tailscale" | "unknown";
+/**
+ * What a connection to a machine goes over. An address says the first two;
+ * only the connection itself says that a relay carries it.
+ */
+export type MachineConnectionPath = "lan" | "tailscale" | "connect" | "entrance" | "unknown";
+
+/** The paths in the order a map draws them, from the nearest to the farthest. */
+export const MACHINE_CONNECTION_PATHS: ReadonlyArray<MachineConnectionPath> = [
+  "lan",
+  "tailscale",
+  "connect",
+  "entrance",
+  "unknown",
+];
+
+export type MachineConnectionWayState = "in-use" | "standby" | "offline";
+
+/** One path to a machine, and whether it is the one that carries the connection now. */
+export interface MachineConnectionWay {
+  readonly path: MachineConnectionPath;
+  readonly state: MachineConnectionWayState;
+}
+
+/** What this device knows about reaching one machine beyond its first address. */
+export interface MachineRoutesInput {
+  /** Every private address this device may dial it at. */
+  readonly origins?: ReadonlyArray<string> | undefined;
+  /** The addresses that failed when they were last dialled. */
+  readonly offlineOrigins?: ReadonlyArray<string> | undefined;
+  /** The address the open connection uses. */
+  readonly activeOrigin?: string | undefined;
+  /** What carries the open connection when no address does. */
+  readonly relay?: "connect" | "entrance" | "unnamed" | undefined;
+  /** Whether Octant Connect could carry one: absent when the machine is not on it. */
+  readonly connect?: "standby" | "offline" | undefined;
+}
 
 export type MachineConnectionTrust = "paired" | "hub-introduced";
 
@@ -40,6 +75,7 @@ export interface MachineRegistryEntryInput {
   readonly through?: "hub" | undefined;
   readonly role?: "hub" | undefined;
   readonly state: MachineRegistryLifecycleState;
+  readonly routes?: MachineRoutesInput | undefined;
 }
 
 export interface MachineRosterEntryInput {
@@ -68,8 +104,11 @@ export interface MachineConnectionNode {
   readonly displayName: string;
   readonly role: MachineConnectionRole;
   readonly origin?: string | undefined;
+  /** The path in use, or the one its address names while nothing is connected. */
   readonly path: MachineConnectionPath;
   readonly pathLabel: string;
+  /** Every known path to it, one of each kind, in map order. Empty for this computer. */
+  readonly ways: ReadonlyArray<MachineConnectionWay>;
   readonly trust?: MachineConnectionTrust | undefined;
   readonly trustLabel?: string | undefined;
   readonly inHub: boolean;
@@ -174,7 +213,8 @@ function extractHostname(originOrAddress: string): string {
 
 /**
  * Classifies how this window reaches a machine from its listener origin or address.
- * Distinguishes Tailscale vs private LAN; the hub is never a transport path.
+ * Distinguishes Tailscale vs private LAN; the hub is never a transport path, and
+ * no address says that a relay carries the connection.
  */
 export function classifyMachineConnectionPath(
   originOrAddress: string | undefined,
@@ -194,6 +234,10 @@ export function machineConnectionPathLabel(path: MachineConnectionPath): string 
       return "LAN";
     case "tailscale":
       return "Tailscale";
+    case "connect":
+      return "Octant Connect";
+    case "entrance":
+      return "Public entrance";
     case "unknown":
       return "Unknown network";
   }
@@ -239,6 +283,79 @@ function originFromRoster(member: MachineRosterEntryInput): string | undefined {
     : preferred.trim();
 }
 
+const WAY_STATES: ReadonlyArray<MachineConnectionWayState> = ["in-use", "standby", "offline"];
+
+/**
+ * The known paths to one machine. Several addresses on one network are one
+ * way there, as good as the best of them. Only an open connection has a way in
+ * use, and an address stands by only beside one: what a machine that does not
+ * answer could be reached at is not known to work.
+ */
+function waysToMachine(input: {
+  readonly connected: boolean;
+  readonly origins: ReadonlyArray<string>;
+  readonly routes: MachineRoutesInput | undefined;
+}): ReadonlyArray<MachineConnectionWay> {
+  const { connected, routes } = input;
+  const relay = connected ? routes?.relay : undefined;
+  const active = relay !== undefined ? undefined : (routes?.activeOrigin ?? input.origins[0]);
+  const found = new Map<MachineConnectionPath, MachineConnectionWayState>();
+  const add = (path: MachineConnectionPath, state: MachineConnectionWayState): void => {
+    const before = found.get(path);
+    if (before === undefined || WAY_STATES.indexOf(state) < WAY_STATES.indexOf(before)) {
+      found.set(path, state);
+    }
+  };
+  for (const origin of new Set([...input.origins, ...(active === undefined ? [] : [active])])) {
+    add(
+      classifyMachineConnectionPath(origin),
+      !connected
+        ? "offline"
+        : origin === active
+          ? "in-use"
+          : relay !== undefined || routes?.offlineOrigins?.includes(origin) === true
+            ? "offline"
+            : "standby",
+    );
+  }
+  if (routes?.connect !== undefined) add("connect", routes.connect);
+  if (relay !== undefined) add(relay === "unnamed" ? "unknown" : relay, "in-use");
+  return MACHINE_CONNECTION_PATHS.flatMap((path) => {
+    const state = found.get(path);
+    return state === undefined ? [] : [{ path, state }];
+  });
+}
+
+/**
+ * The other machines as a map lists them: those on the same path together, in
+ * the order of the paths, then those that are not connected.
+ */
+export function machinesInMapOrder(
+  nodes: ReadonlyArray<MachineConnectionNode>,
+): ReadonlyArray<MachineConnectionNode> {
+  const place = (node: MachineConnectionNode): number => {
+    const inUse = node.ways.find(({ state }) => state === "in-use");
+    return inUse === undefined
+      ? MACHINE_CONNECTION_PATHS.length
+      : MACHINE_CONNECTION_PATHS.indexOf(inUse.path);
+  };
+  return nodes.toSorted(
+    (left, right) =>
+      place(left) - place(right) || left.displayName.localeCompare(right.displayName),
+  );
+}
+
+export function machineConnectionWayStateLabel(state: MachineConnectionWayState): string {
+  switch (state) {
+    case "in-use":
+      return "In use";
+    case "standby":
+      return "Standby";
+    case "offline":
+      return "Offline";
+  }
+}
+
 function statusFromRegistry(
   state: MachineRegistryLifecycleState,
 ): Exclude<MachineConnectionStatus, "this-computer"> {
@@ -250,9 +367,10 @@ function statusFromRegistry(
 /**
  * Derives the connections map from this computer, this window's federation
  * registry, and the hub roster. Nothing is probed or persisted: direct edges
- * carry both transport path (LAN or Tailscale) and trust reason ("Paired by
- * you" or "Introduced by the hub"); edges between two other hub members are
- * drawn strictly as "Both in the hub" and never as measured connections.
+ * carry both transport path (LAN, Tailscale, or the relay in use) and trust
+ * reason ("Paired by you" or "Introduced by the hub"); edges between two other
+ * hub members are drawn strictly as "Both in the hub" and never as measured
+ * connections.
  */
 export function buildMachineConnectionMap(input: MachineConnectionMapInput): MachineConnectionMap {
   const heldSet = new Set(input.heldMemberIds ?? []);
@@ -266,6 +384,7 @@ export function buildMachineConnectionMap(input: MachineConnectionMapInput): Mac
     ...(input.local.listenerOrigin === undefined ? {} : { origin: input.local.listenerOrigin }),
     path: localPath,
     pathLabel: machineConnectionPathLabel(localPath),
+    ways: [],
     inHub: input.local.role === "hub" || input.local.role === "spoke",
     status: "this-computer",
     statusLabel: machineConnectionStatusLabel("this-computer"),
@@ -301,7 +420,6 @@ export function buildMachineConnectionMap(input: MachineConnectionMapInput): Mac
       registered !== undefined && registered.through !== "hub" ? "paired" : "hub-introduced";
     const origin =
       registered?.origin ?? (rostered === undefined ? undefined : originFromRoster(rostered));
-    const path = classifyMachineConnectionPath(origin);
     const inHub = rostered !== undefined || registered?.through === "hub";
     const role: MachineConnectionRole =
       rostered?.role ?? (registered?.role === "hub" ? "hub" : inHub ? "spoke" : "standalone");
@@ -317,6 +435,13 @@ export function buildMachineConnectionMap(input: MachineConnectionMapInput): Mac
       status = "offline";
     }
 
+    const ways = waysToMachine({
+      connected: status === "connected",
+      origins: registered?.routes?.origins ?? (origin === undefined ? [] : [origin]),
+      routes: registered?.routes,
+    });
+    const path =
+      ways.find(({ state }) => state === "in-use")?.path ?? classifyMachineConnectionPath(origin);
     const trustLabel = machineConnectionTrustLabel(trust);
     const pathLabel = machineConnectionPathLabel(path);
     const statusLabel = machineConnectionStatusLabel(status);
@@ -329,6 +454,7 @@ export function buildMachineConnectionMap(input: MachineConnectionMapInput): Mac
       ...(origin === undefined ? {} : { origin }),
       path,
       pathLabel,
+      ways,
       trust,
       trustLabel,
       inHub,

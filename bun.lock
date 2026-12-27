@@ -19,6 +19,8 @@
         "octant-connect": "src/adminCli.ts",
       },
       "dependencies": {
+        "@fontsource-variable/geist": "5.3.0",
+        "@fontsource-variable/geist-mono": "5.3.0",
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
         "lean-qr": "2.7.4",

@@ -42,7 +42,12 @@ import {
   shouldRotateSession,
 } from "@octant/domain";
 import { bindFetchPort } from "./bindFetchPort";
-import { carriedByRelay, dialledOriginOf, markCarriedByRelay } from "./hostConnectionFailure";
+import {
+  carriedByRelay,
+  dialledOriginOf,
+  hostRelayOf,
+  markCarriedByRelay,
+} from "./hostConnectionFailure";
 import {
   createHelloClientNonce,
   HOST_HELLO_OUTDATED_STATUS,
@@ -705,7 +710,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       idleExpiresAt: issued.idleExpiresAt,
       absoluteExpiresAt: issued.absoluteExpiresAt,
     };
-    return carriedByRelay(response) ? markCarriedByRelay(facts) : facts;
+    return carriedByRelay(response) ? markCarriedByRelay(facts, hostRelayOf(response)) : facts;
   };
 
   /**

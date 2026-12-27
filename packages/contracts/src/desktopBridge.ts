@@ -766,8 +766,10 @@ export type PairedComputerAnswer =
       readonly httpStatus: number;
       readonly headers: ReadonlyArray<readonly [string, string]>;
       readonly body: Uint8Array;
-      /** The hub's relay carried the answer; a diagnosis then names the relay route. */
+      /** A relay carried the answer; a diagnosis then names the relay route. */
       readonly relayed?: true;
+      /** Which one: Octant Connect, or the computer's public entrance. */
+      readonly relay?: "connect" | "entrance";
       /** The computer's other origin that answered, when it was not the one asked. */
       readonly dialledOrigin?: string;
     }

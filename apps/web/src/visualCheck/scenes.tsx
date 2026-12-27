@@ -12,6 +12,7 @@ import {
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
+import { ConnectionsMapScene } from "./connectionsMapScene";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
@@ -1250,6 +1251,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       />
     ),
   },
+  { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
+  { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
   {
     id: "settings-octant-connect-list",

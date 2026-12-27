@@ -1375,7 +1375,7 @@ describe("reaching a paired computer when away", () => {
       ...scene.options(pins),
       ...signedIn,
     });
-    expect(answer).toMatchObject({ status: "answered", relayed: true });
+    expect(answer).toMatchObject({ status: "answered", relayed: true, relay: "connect" });
     expect(scene.direct).toHaveBeenCalledTimes(1);
     expect(scene.connects.map((route) => route.hostId)).toEqual([HOST]);
     expect(scene.relayed).toHaveBeenCalledTimes(1);
@@ -1392,7 +1392,7 @@ describe("reaching a paired computer when away", () => {
       ...scene.options(pins),
       ...signedIn,
     });
-    expect(second).toMatchObject({ status: "answered", relayed: true });
+    expect(second).toMatchObject({ status: "answered", relayed: true, relay: "entrance" });
     expect(scene.relayed).toHaveBeenCalledTimes(3);
   });
 

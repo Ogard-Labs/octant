@@ -34,6 +34,13 @@ export const bot24: IconDrawing = {
   box: 24,
   line: "M12 2.75v4M5.25 7.25h13.5a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5.25a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 2-2ZM.75 12v3M23.25 12v3M8.75 12v3M15.25 12v3",
 };
+// Navigator: a solid head with a ball on its antenna, so it stands apart from
+// an agent's outlined one. Whole pixels throughout.
+export const navigatorBot16: IconDrawing = {
+  box: 16,
+  evenOdd: true,
+  fill: "M8 0a2 2 0 0 1 1 3.73V5h2.5A2.5 2.5 0 0 1 14 7.5V8h1a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-1v.5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 12.5V12H1a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h1v-.5A2.5 2.5 0 0 1 4.5 5H7V3.73A2 2 0 0 1 8 0ZM4 9v2a1 1 0 0 0 2 0V9a1 1 0 0 0-2 0ZM10 9v2a1 1 0 0 0 2 0V9a1 1 0 0 0-2 0Z",
+};
 export const braces16: IconDrawing = {
   box: 16,
   line: "M6.25 2.25H5.5a1.75 1.75 0 0 0-1.75 1.75v2.25A1.75 1.75 0 0 1 2 8a1.75 1.75 0 0 1 1.75 1.75V12a1.75 1.75 0 0 0 1.75 1.75h.75M9.75 2.25h.75a1.75 1.75 0 0 1 1.75 1.75v2.25A1.75 1.75 0 0 0 14 8a1.75 1.75 0 0 0-1.75 1.75V12a1.75 1.75 0 0 1-1.75 1.75h-.75",

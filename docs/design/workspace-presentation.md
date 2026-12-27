@@ -1104,8 +1104,8 @@ decision, 2026-12-09).
 Navigator, the first bot, stands at the rail's foot
 in both states, over a divider above plan usage and the account face, in every
 window that has a Navigator (maintainer decision, 2026-12-07): its
-robot icon opens and closes Navigator. The small star distinguishes it from
-the plain robot used for Agents in the same tool menu. While open it shows the hover wash and
+robot icon opens and closes Navigator. Its head is solid, which sets it apart from
+the outlined one used for Agents in the same tool menu. While open it shows the hover wash and
 reports its expanded state. The current destination alone keeps the selected
 wash and filled silhouette. When Navigator closes, focus goes back to
 where the person was. Navigator uses the rail's rounded square tool shape.
