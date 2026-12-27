@@ -9,7 +9,7 @@ import {
   type MobileInboxRow,
 } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
-import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
@@ -22,9 +22,9 @@ import { ChipStrip } from "../ui/ChipStrip";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
-import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { PILL_CHEVRON, PILL_HEIGHT, PILL_TEXT } from "../ui/pillText";
+import { FilterWord } from "../ui/FilterWord";
+import { filterLine } from "../ui/filterLine";
 import { PullRequestGroup } from "./PullRequestGroup";
 import {
   filterAndSortMobilePullRequests,
@@ -436,13 +436,7 @@ export function PullRequestsScreen(props: {
           paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
-        pills: {
-          gap: space.sm,
-          paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
-          paddingTop: space.xs,
-          paddingBottom: space.sm,
-        },
-        pillRow: { flexGrow: 0, overflow: "visible" },
+        filterRow: { flexGrow: 0 },
         disclosure: {
           minHeight: 44,
           flexDirection: "row",
@@ -465,21 +459,6 @@ export function PullRequestsScreen(props: {
           fontSize: typography.detail.fontSize,
           lineHeight: 20,
         },
-        pillButton: {
-          minHeight: PILL_HEIGHT,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 5,
-          paddingHorizontal: 13,
-          paddingVertical: 5,
-        },
-        pillButtonActive: {},
-        pillLabel: {
-          maxWidth: 160,
-          color: colors.textSecondary,
-          ...PILL_TEXT,
-        },
-        pillLabelActive: { color: colors.textPrimary },
         sheetContent: { paddingBottom: space.lg, gap: space.sm },
         saveBox: {
           flexDirection: "row",
@@ -544,34 +523,22 @@ export function PullRequestsScreen(props: {
         }
       >
         {props.switcher}
-        <ChipStrip contentContainerStyle={styles.pills} style={styles.pillRow}>
-          <Pressable
-            accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
-            accessibilityRole="button"
+        <ChipStrip
+          contentContainerStyle={filterLine(embedded)}
+          embedded={embedded}
+          style={styles.filterRow}
+        >
+          <FilterWord
+            chevron
+            icon="bookmark-outline"
+            label={viewsButtonLabel}
+            on={activeView !== undefined}
             onPress={() => setViewsOpen(true)}
+            spoken={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
             testID="mobile-prs-views"
-          >
-            <LiquidGlassSurface
-              contentStyle={styles.pillButton}
-              interactive
-              radius={17}
-              tintColor={activeView !== undefined ? withAlpha(colors.accent, 0.14) : undefined}
-            >
-              <Icon
-                color={activeView !== undefined ? colors.accent : colors.textTertiary}
-                name="bookmark-outline"
-                size={14}
-              />
-              <Text
-                numberOfLines={1}
-                style={[styles.pillLabel, activeView !== undefined ? styles.pillLabelActive : null]}
-              >
-                {viewsButtonLabel}
-              </Text>
-              <Icon color={colors.textSecondary} name="chevron-down" size={PILL_CHEVRON} />
-            </LiquidGlassSurface>
-          </Pressable>
+          />
           <ChoicePill
+            look="filter"
             onSelect={(groupBy) => updateFilter({ groupBy })}
             options={GROUP_OPTIONS}
             selected={filter.groupBy}
@@ -579,6 +546,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsGroupBy}
           />
           <ChoicePill
+            look="filter"
             neutral="any"
             onSelect={(stateFilter) => updateFilter({ stateFilter })}
             options={STATE_OPTIONS}
@@ -587,6 +555,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsStateFilter}
           />
           <ChoicePill
+            look="filter"
             neutral="any"
             onSelect={(reviewFilter) => updateFilter({ reviewFilter })}
             options={reviewOptions}
@@ -595,6 +564,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsReviewFilter}
           />
           <ChoicePill
+            look="filter"
             neutral="updated"
             onSelect={(sort) => updateFilter({ sort })}
             options={SORT_OPTIONS}
@@ -604,6 +574,7 @@ export function PullRequestsScreen(props: {
           />
           {severalHosts ? (
             <ChoicePill
+              look="filter"
               neutral="all"
               onSelect={(hostId) => updateFilter({ hostId })}
               options={[
@@ -617,6 +588,7 @@ export function PullRequestsScreen(props: {
           ) : null}
           {projectOptions.length > 0 ? (
             <ChoicePill
+              look="filter"
               neutral="all"
               onSelect={(id) => {
                 const chosen = projectOptions.find(
@@ -643,23 +615,13 @@ export function PullRequestsScreen(props: {
           ) : null}
           {/* The sidebar's own search field already shows its words. */}
           {!embedded && filter.query.trim().length > 0 ? (
-            <Pressable
-              accessibilityLabel={t`Clear search ${filter.query.trim()}`}
-              accessibilityRole="button"
+            <FilterWord
+              label={`“${filter.query.trim()}” ×`}
+              on
               onPress={() => updateFilter({ query: "" })}
+              spoken={t`Clear search ${filter.query.trim()}`}
               testID="mobile-prs-active-query"
-            >
-              <LiquidGlassSurface
-                contentStyle={styles.pillButton}
-                interactive
-                radius={17}
-                tintColor={withAlpha(colors.accent, 0.14)}
-              >
-                <Text numberOfLines={1} style={[styles.pillLabel, styles.pillLabelActive]}>
-                  {`“${filter.query.trim()}” ×`}
-                </Text>
-              </LiquidGlassSurface>
-            </Pressable>
+            />
           ) : null}
         </ChipStrip>
 

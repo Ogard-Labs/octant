@@ -8,7 +8,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Text, TextInput, type TextInputRef } from "../ui/Text";
+import { TextInput, type TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   hasActiveGroundPicture,
@@ -39,6 +39,7 @@ import { useIssuesPlace } from "../issues/issuesPlace";
 import { ISSUES_COPY } from "../issues/issuesCopy";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { Icon } from "../ui/Icon";
+import { OctantMark } from "../ui/OctantMark";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import type { MoreMenuSection } from "../ui/MoreMenu";
@@ -56,9 +57,10 @@ import { t } from "../language/translate";
 
 const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
 
-/** The controls beside the wordmark share one glyph size in one touch size. */
+/** The controls beside the mark share one glyph size in one touch size. */
 const HEADER_CONTROL = Platform.OS === "android" ? 48 : 44;
 const HEADER_GLYPH = 20;
+const HEADER_MARK = 26;
 
 export interface PadWorkbenchProps {
   readonly width: number;
@@ -98,7 +100,7 @@ export interface PadWorkbenchProps {
 /**
  * Full-height collapsible workbench layout for iPad, Android tablets, and
  * unfolded screens (`width >= COLUMNS_MIN_WIDTH`): a tonal sidebar holding
- * only the wordmark, the list with its filter pills, and a search field
+ * only Octant's mark, the list with its filter line, and a search field
  * floating at its foot; the reading stage; an optional inspector column; and
  * the trailing controls column (`PadControls`) with New, More, the places
  * and Settings.
@@ -378,18 +380,13 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           paddingTop: topInset + 4,
           paddingLeft: insets.left,
         },
+        brand: { flex: 1, minHeight: HEADER_CONTROL, justifyContent: "center" },
         brandRow: {
           flexDirection: "row",
           alignItems: "center",
           minHeight: 56,
           paddingLeft: SIDEBAR_ROW.edge,
           paddingRight: 6,
-        },
-        brandText: {
-          color: colors.textStrong,
-          fontSize: typography.large.fontSize,
-          fontWeight: "700",
-          letterSpacing: -0.6,
         },
         searchDock: {
           position: "absolute",
@@ -491,11 +488,11 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           accessibilityLabel={MOBILE_PRODUCT_NAME}
           accessibilityRole="button"
           hitSlop={6}
-          style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => [styles.brand, pressed ? { opacity: 0.7 } : null]}
           onPress={() => props.onSelectPlace("home")}
           testID="mobile-sidebar-brand"
         >
-          <Text style={styles.brandText}>{MOBILE_PRODUCT_NAME}</Text>
+          <OctantMark color={colors.textStrong} size={HEADER_MARK} />
         </Pressable>
         <IconButton
           name="pulse-outline"

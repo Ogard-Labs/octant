@@ -1121,7 +1121,7 @@ describe("the phone's navigation", () => {
       expect(seen("mobile-stage-more-app-todos")).toBeDefined();
       await press("mobile-stage-more-page-mobile-thread-details-open");
       expect(context.detailsOpened).toBe(1);
-      // The wordmark closes the thread and shows the overview again.
+      // The mark closes the thread and shows the overview again.
       await press("mobile-sidebar-brand");
       expect(seen("mobile-stage-overview")).toBeDefined();
     } finally {

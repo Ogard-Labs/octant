@@ -9,7 +9,7 @@ import { Icon } from "./Icon";
 /** No option is called this, so the menu can tell the action from a choice. */
 const ACTION_ID = "choice-pill:action";
 
-/** A filter as a Material 3 dropdown chip backed by Compose's DropdownMenu. */
+/** A Material 3 dropdown backed by Compose's DropdownMenu. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const { colors, scheme } = useTheme();
   const chosen = props.options.find((option) => option.id === props.selected);

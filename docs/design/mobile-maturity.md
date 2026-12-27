@@ -91,7 +91,16 @@ These rules hold for every phase and are not reopened by any slice:
   address typed there stay in memory until the phone is signed in, never the
   code. Never replay a prompt, approval or pairing flow. A link, quick action
   or share takes precedence.
-- **Thread views.** The sliders beside the computer filter open List,
+- **The filter line.** A list's filters are words in one line, each with its
+  chevron, 16pt apart on the list's edge, as New thread names its choices: no
+  fill, no border, no capsule (maintainer request, 2026-12-27). A filter that
+  narrows the list says so by its own words in the accent. Threads, Pull
+  requests, Issues, Automations and Activity share it (`FilterWord`,
+  `ChoicePill` with the `filter` look). Inbox chooses one of a few the same way,
+  with an accent rule under the chosen word (`FilterChips`), drawn alike on
+  both systems. The menu a word opens is the system's. In Threads the sliders
+  stay at the line's end, their glyph under the rows' ages.
+- **Thread views.** The sliders at the filter line's end open List,
   Projects and, once a paired computer has thread folders on, Folders. The device remembers its arrangement, and one that had stored
   Activity, which grouped the same rows by day, opens on List (maintainer
   decision, 2026-12-20: every row shows its age). List's first group goes
@@ -373,7 +382,9 @@ These rules hold for every phase and are not reopened by any slice:
   trailing controls edge to edge behind calibrated contrast-safe veils; an
   overlaid sidebar drawer stays opaque so stage text never bleeds behind it.
   Left and right cutouts are reserved outside the sidebar's usable width, and
-  wide iOS layouts align the sidebar header, filter strip, stage bar, native
+  the sidebar's header holds Octant's mark and not its name (maintainer
+  request, 2026-12-27; VoiceOver says the name), and
+  wide iOS layouts align that header, the filter line, stage bar, native
   pushed bar, and trailing controls onto one top baseline. Where the system
   keeps its clock and status in a strip down the right edge (iPhone Duo held
   sideways and unfolded), the trailing controls stand in that strip instead:
