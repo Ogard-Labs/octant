@@ -267,6 +267,92 @@ a {
   color: var(--oct-danger-fg);
 }
 
+/* ── scores ──
+   A filled label for a score or a verdict in a table of many. A badge tints
+   its words and stays quiet in running text; here the fill carries the tone,
+   so a column reads at a glance, and the words keep the strong ink. The info
+   tone is the first chart series, not the accent: an accent may be any hue,
+   and a scale needs four that stay apart. */
+
+.oct-score {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 2.75em;
+  padding: 1px var(--oct-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--oct-leading-snug);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.oct-score--danger {
+  background: color-mix(in srgb, var(--oct-danger-fg) 28%, var(--oct-bg));
+}
+
+.oct-score--warn {
+  background: color-mix(in oklab, var(--oct-warn-fg) 16%, var(--oct-warn-soft));
+}
+
+.oct-score--info {
+  background: color-mix(in srgb, var(--oct-series-1) 28%, var(--oct-bg));
+}
+
+.oct-score--success {
+  background: color-mix(in oklab, var(--oct-success-fg) 16%, var(--oct-success-soft));
+}
+
+/* ── change ──
+   One score now and after, on a line from 0 to 10: a dot at --now, a ring at
+   --after. The two numbers stand beside it as text, so the drawing repeats
+   them and needs no label of its own. */
+
+.oct-change {
+  --oct-change-mark: 10px;
+  --oct-change-run: calc(100% - var(--oct-change-mark));
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 72px;
+  height: var(--oct-change-mark);
+  background:
+    radial-gradient(circle closest-side, var(--oct-fg-strong) 92%, transparent) calc(var(--now) * 10%)
+      50% / var(--oct-change-mark) var(--oct-change-mark) no-repeat,
+    linear-gradient(var(--oct-border), var(--oct-border)) 0 50% / 100% 1px no-repeat;
+  vertical-align: middle;
+}
+
+.oct-change::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  left: calc(var(--oct-change-run) * min(var(--now), var(--after)) / 10 + var(--oct-change-mark));
+  width: max(
+    0px,
+    var(--oct-change-run) * (max(var(--now), var(--after)) - min(var(--now), var(--after))) / 10 -
+      var(--oct-change-mark)
+  );
+  height: 2px;
+  background: var(--oct-meta);
+}
+
+.oct-change::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--oct-change-run) * var(--after) / 10);
+  box-sizing: border-box;
+  width: var(--oct-change-mark);
+  height: var(--oct-change-mark);
+  border: 2px solid var(--oct-fg-strong);
+  border-radius: 50%;
+}
+
 /* ── callouts ── */
 
 /* A quiet note: one hairline all round, like the tiles and tables beside it.
@@ -966,8 +1052,18 @@ pre {
   .oct-badge--accent,
   .oct-badge--success,
   .oct-badge--warn,
-  .oct-badge--danger {
+  .oct-badge--danger,
+  .oct-score {
     border-color: CanvasText;
+  }
+
+  .oct-change {
+    --oct-fg-strong: CanvasText;
+    --oct-border: CanvasText;
+  }
+
+  .oct-change::before {
+    background: CanvasText;
   }
 
   .oct-tabs > label {

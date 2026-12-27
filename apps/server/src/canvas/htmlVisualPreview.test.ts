@@ -22,7 +22,7 @@ function fixture() {
   const previewStandaloneHtml = vi.fn<NonNullable<CanvasPreviewRenderer["previewStandaloneHtml"]>>(
     async () => ({
       kind: "rendered",
-      png: new Uint8Array([1]),
+      pngs: [new Uint8Array([1])],
       height: 140,
       consoleOutput: [],
     }),

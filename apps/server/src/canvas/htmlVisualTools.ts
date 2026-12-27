@@ -17,6 +17,9 @@ import type {
 import {
   HTML_VISUAL_TOOL_DEFINITION,
   HTML_VISUAL_TOOL_NAME,
+  MAX_HTML_BYTES,
+  MAX_HTML_FILE_BYTES,
+  authoredHtmlBytes,
   builtinHtmlVisualToolPlugin,
   composeBuiltinPlatformToolSet,
   detectHtmlInlineLayoutIssues,
@@ -32,13 +35,12 @@ import { resolveContainedWorkPath } from "../work/workPathConfinement";
 export { HTML_VISUAL_TOOL_DEFINITION, HTML_VISUAL_TOOL_NAME, detectHtmlInlineLayoutIssues };
 export type HtmlPreviewOutcome = PlatformHtmlPreviewOutcome;
 
-const MAX_HTML_BYTES = 256 * 1024;
-
 export interface HtmlVisualToolDeps {
   readonly workspaceRoot?: string;
   /** Confined filesystem port for reading workspace `.html` files and images; defaults to `liveWorkFilesystem`. */
   readonly filesystem?: WorkFilesystemPort;
   readonly canReadImages?: () => boolean;
+  /** Absent where the thread has no Project folder; embedded pictures then stay in the page. */
   readonly keepImage?: (bytes: Uint8Array) => Promise<CanvasKeptImageOutcome>;
   readonly previewHtml: (input: {
     readonly html: string;
@@ -53,6 +55,8 @@ export interface HtmlVisualToolDeps {
     readonly height: number;
     readonly assets?: ReadonlyArray<CanvasDesignAsset>;
     readonly pictures?: ReadonlyArray<CanvasDesignAssetResolution>;
+    /** The host read a picture file for this page, so its authority is checked again to publish. */
+    readonly readsImages?: boolean;
     readonly signal?: AbortSignal;
   }) => Promise<
     | { readonly status: "rendered"; readonly canvasId: string; readonly versionId?: string }
@@ -65,9 +69,104 @@ export interface HtmlVisualToolDeps {
 }
 
 const SKIPPED_ADDRESS_PREFIX =
-  /^(?:data:|blob:|https?:|\/\/|#|mailto:|tel:|javascript:|octant-asset:)/i;
+  /^(?:data:|blob:|https?:|\/\/|#|mailto:|tel:|javascript:|octant-asset:|octant-embedded:)/i;
 const IMG_SRC_PATTERN = /(<img\b[^>]*?\bsrc\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi;
 const CSS_URL_PATTERN = /(url\(\s*)(?:"([^"]*)"|'([^']*)'|([^"')\s][^)]*?))(\s*\))/gi;
+
+// Where a page may name a declared picture: a `src` value or a `url()`.
+const EMBEDDED_PICTURE_PATTERN =
+  /((?<=[\s"'/])src\s*=\s*["']?|\burl\(\s*["']?)(data:image\/(?:png|jpe?g|gif|webp);base64,([A-Za-z0-9+/]+={0,2}))/gi;
+const EMBEDDED_TOKEN_PATTERN = /octant-embedded:(\d+);/g;
+const KEPT_PICTURES_NOTE = `A visual keeps up to ${String(CANVAS_MAX_DESIGN_ASSETS)} pictures, ${String(CANVAS_DESIGN_ASSET_MAX_BYTES / 1024 / 1024)} MB each and ${String(CANVAS_DESIGN_ASSETS_MAX_BYTES / 1024 / 1024)} MB in all. Use fewer or smaller pictures.`;
+
+type VisualImageType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+
+interface EmbeddedPicture {
+  readonly address: string;
+  readonly mediaType: VisualImageType;
+  readonly bytes: Uint8Array;
+}
+
+/** Rewrites the page outside its `<script>` elements, in one pass over the text. */
+function outsideScripts(html: string, rewrite: (part: string) => string): string {
+  const lower = html.toLowerCase();
+  let written = "";
+  let from = 0;
+  while (from < html.length) {
+    const open = lower.indexOf("<script", from);
+    if (open === -1) return written + rewrite(html.slice(from));
+    const close = lower.indexOf("</script", open);
+    const end = close === -1 ? html.length : close;
+    written += rewrite(html.slice(from, open)) + html.slice(open, end);
+    from = end;
+    if (close !== -1) {
+      written += html.slice(close, close + 8);
+      from = close + 8;
+    }
+  }
+  return written;
+}
+
+/**
+ * Takes the pictures an agent embedded as base64 out of the page and leaves a
+ * short token for each, so the page's own size and the scans below never carry
+ * them. The bytes came with the page: keeping them reads no file.
+ */
+function liftEmbeddedPictures(html: string): {
+  readonly html: string;
+  readonly pictures: ReadonlyArray<EmbeddedPicture>;
+} {
+  const pictures: EmbeddedPicture[] = [];
+  const indexes = new Map<string, number>();
+  const lifted = outsideScripts(html, (part) =>
+    part.replace(
+      EMBEDDED_PICTURE_PATTERN,
+      (whole, lead: string, address: string, base64: string) => {
+        let index = indexes.get(address);
+        if (index === undefined) {
+          const bytes = Buffer.from(base64, "base64");
+          const mediaType = sniffGeneratedImageMediaType(bytes);
+          if (mediaType === undefined) return whole;
+          index = pictures.push({ address, mediaType, bytes }) - 1;
+          indexes.set(address, index);
+        }
+        return `${lead}octant-embedded:${String(index)};`;
+      },
+    ),
+  );
+  return { html: lifted, pictures };
+}
+
+/**
+ * The embedded pictures a visual keeps beside its page: the largest first,
+ * within what its picture files left of the budget. The rest stay written in
+ * the page and count toward its size, as small icons always have.
+ */
+function embeddedPicturesToKeep(
+  pictures: ReadonlyArray<EmbeddedPicture>,
+  used: { readonly count: number; readonly bytes: number },
+): ReadonlySet<number> {
+  const kept = new Set<number>();
+  let bytes = used.bytes;
+  const largestFirst = pictures
+    .map((picture, index) => ({ index, size: picture.bytes.length }))
+    .sort((left, right) => right.size - left.size || left.index - right.index);
+  for (const { index, size } of largestFirst) {
+    if (used.count + kept.size >= CANVAS_MAX_DESIGN_ASSETS) break;
+    if (size > CANVAS_DESIGN_ASSET_MAX_BYTES || bytes + size > CANVAS_DESIGN_ASSETS_MAX_BYTES)
+      continue;
+    kept.add(index);
+    bytes += size;
+  }
+  return kept;
+}
+
+function placeEmbeddedPictures(html: string, addresses: ReadonlyArray<string>): string {
+  return html.replace(
+    EMBEDDED_TOKEN_PATTERN,
+    (whole, index: string) => addresses[Number(index)] ?? whole,
+  );
+}
 
 function isLocalImageCandidate(raw: string): boolean {
   const trimmed = raw.trim();
@@ -78,7 +177,7 @@ function isLocalImageCandidate(raw: string): boolean {
 
 interface ResolvedLocalImage {
   readonly relativePath: string;
-  readonly mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+  readonly mediaType: VisualImageType;
   readonly bytes: Uint8Array;
 }
 
@@ -156,6 +255,7 @@ async function rewriteWorkspaceImages(input: {
   readonly html: string;
   readonly assets: ReadonlyArray<CanvasDesignAsset>;
   readonly pictures?: ReadonlyArray<CanvasDesignAssetResolution>;
+  readonly pictureBytes?: number;
   readonly warnings: ReadonlyArray<string>;
 }> {
   const resolvedRoot = path.resolve(input.workspaceRoot);
@@ -187,7 +287,9 @@ async function rewriteWorkspaceImages(input: {
 
   for (const raw of candidates) {
     if (input.canReadImages?.() !== true) {
-      warnings.push("Local images need Full access. Embed the picture as a data URI instead.");
+      warnings.push(
+        "Local images need Full access. Write the page to an .html file with each picture as a base64 data URI, and pass its path.",
+      );
       break;
     }
     const resolved = await readConfinedWorkspaceImage(
@@ -212,7 +314,7 @@ async function rewriteWorkspaceImages(input: {
       assetIdByRelPath.size >= CANVAS_MAX_DESIGN_ASSETS ||
       totalBytes + resolved.bytes.length > CANVAS_DESIGN_ASSETS_MAX_BYTES
     ) {
-      warnings.push("The pictures exceed the inline image budget. Use fewer or smaller pictures.");
+      warnings.push(KEPT_PICTURES_NOTE);
       break;
     }
     if (input.canReadImages() !== true) {
@@ -276,7 +378,81 @@ async function rewriteWorkspaceImages(input: {
       },
     );
 
-  return { html: rewritten, assets, pictures, warnings };
+  return { html: rewritten, assets, pictures, pictureBytes: totalBytes, warnings };
+}
+
+/** Resolves picture files, then settles which embedded pictures the visual keeps. */
+async function resolveVisualPictures(
+  deps: HtmlVisualToolDeps,
+  filesystem: WorkFilesystemPort,
+  input: { readonly html: string; readonly baseDir?: string; readonly mode: "preview" | "render" },
+): Promise<{
+  readonly html: string;
+  readonly assets: ReadonlyArray<CanvasDesignAsset>;
+  readonly pictures: ReadonlyArray<CanvasDesignAssetResolution>;
+  readonly readsImages: boolean;
+  readonly warnings: ReadonlyArray<string>;
+  /** Why the page may be too large: pictures its budget could not take. */
+  readonly leftInPage?: string;
+}> {
+  const lifted = liftEmbeddedPictures(input.html);
+  const files =
+    deps.workspaceRoot === undefined
+      ? { html: lifted.html, assets: [], pictures: [], pictureBytes: 0, warnings: [] }
+      : await rewriteWorkspaceImages({
+          filesystem,
+          canReadImages: deps.canReadImages,
+          keepImage: deps.keepImage,
+          html: lifted.html,
+          workspaceRoot: deps.workspaceRoot,
+          ...(input.baseDir === undefined ? {} : { baseDir: input.baseDir }),
+          mode: input.mode,
+        });
+  const assets = [...files.assets];
+  const pictures = [...(files.pictures ?? [])];
+  const keepImage = deps.keepImage;
+  const kept =
+    keepImage === undefined
+      ? new Set<number>()
+      : embeddedPicturesToKeep(lifted.pictures, {
+          count: assets.length,
+          bytes: files.pictureBytes ?? 0,
+        });
+  const addresses = lifted.pictures.map((picture) => picture.address);
+  const warnings = [...files.warnings];
+  if (input.mode === "render" && keepImage !== undefined && warnings.length === 0) {
+    for (const index of kept) {
+      const picture = lifted.pictures[index];
+      if (picture === undefined) continue;
+      const copy = await keepImage(picture.bytes);
+      if (copy.status !== "kept") {
+        warnings.push(copy.reason);
+        break;
+      }
+      const assetId = `img-${String(assets.length + 1)}` as CanvasDesignAsset["assetId"];
+      assets.push({
+        assetId,
+        source: { kind: "kept-image", sha256: copy.sha256, byteLength: copy.byteLength },
+      });
+      pictures.push({
+        assetId,
+        status: "resolved",
+        mediaType: picture.mediaType,
+        data: Buffer.from(picture.bytes).toString("base64"),
+      });
+      addresses[index] = `${CANVAS_DESIGN_ASSET_SCHEME}${assetId}`;
+    }
+  }
+  return {
+    html: placeEmbeddedPictures(files.html, addresses),
+    assets,
+    pictures,
+    readsImages: files.assets.length > 0,
+    warnings,
+    ...(kept.size < lifted.pictures.length && keepImage !== undefined
+      ? { leftInPage: KEPT_PICTURES_NOTE }
+      : {}),
+  };
 }
 
 /**
@@ -351,11 +527,11 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
           message: "path refers to a protected secret file.",
         };
       }
-      if (resolved.stat.size === 0 || resolved.stat.size > MAX_HTML_BYTES) {
+      if (resolved.stat.size === 0 || resolved.stat.size > MAX_HTML_FILE_BYTES) {
         return {
           ok: false,
           error: "invalid-input",
-          message: `HTML file must be 1 to ${MAX_HTML_BYTES} UTF-8 bytes.`,
+          message: `HTML file must be 1 to ${MAX_HTML_FILE_BYTES} UTF-8 bytes.`,
         };
       }
       if ((await filesystem.realpath(root).catch(() => undefined)) !== canonicalRoot) {
@@ -369,12 +545,12 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
         filesystem,
         canonicalPath: resolved.canonical,
         expected: resolved.stat,
-        maximumBytes: MAX_HTML_BYTES,
+        maximumBytes: MAX_HTML_FILE_BYTES,
         ...(resolved.stat.changedAt === undefined
           ? {}
           : { unchangedSince: resolved.stat.changedAt }),
       });
-      if (bytes === undefined || bytes.byteLength === 0 || bytes.byteLength > MAX_HTML_BYTES) {
+      if (bytes === undefined || bytes.byteLength === 0 || bytes.byteLength > MAX_HTML_FILE_BYTES) {
         return {
           ok: false,
           error: "invalid-input",
@@ -382,68 +558,61 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
         };
       }
       const content = Buffer.from(bytes).toString("utf8");
-      if (content.trim().length === 0) {
+      if (content.trim().length === 0 || authoredHtmlBytes(content) > MAX_HTML_BYTES) {
         return {
           ok: false,
           error: "invalid-input",
-          message: `HTML file must be 1 to ${MAX_HTML_BYTES} UTF-8 bytes.`,
+          message: `HTML file must be 1 to ${MAX_HTML_BYTES} UTF-8 bytes without its embedded pictures.`,
         };
       }
       const baseDir = path.relative(canonicalRoot, path.dirname(resolved.canonical));
       return { ok: true, html: content, baseDir };
     },
     preview: async ({ baseDir, ...input }, signal) => {
-      const resolved =
-        deps.workspaceRoot === undefined
-          ? { html: input.html, warnings: [] as ReadonlyArray<string> }
-          : await rewriteWorkspaceImages({
-              filesystem,
-              canReadImages: deps.canReadImages,
-              keepImage: deps.keepImage,
-              html: input.html,
-              workspaceRoot: deps.workspaceRoot,
-              ...(baseDir === undefined ? {} : { baseDir }),
-              mode: "preview",
-            });
+      const resolved = await resolveVisualPictures(deps, filesystem, {
+        html: input.html,
+        ...(baseDir === undefined ? {} : { baseDir }),
+        mode: "preview",
+      });
       const outcome = await deps.previewHtml({
         ...input,
         html: resolved.html,
         ...(signal === undefined ? {} : { signal }),
       });
-      if (outcome.status === "unavailable" || resolved.warnings.length === 0) {
-        return outcome;
-      }
-      return {
-        ...outcome,
-        warnings: [...(outcome.warnings ?? []), ...resolved.warnings],
-      };
+      const warnings = [
+        ...resolved.warnings,
+        ...(resolved.leftInPage === undefined ? [] : [resolved.leftInPage]),
+      ];
+      if (outcome.status === "unavailable" || warnings.length === 0) return outcome;
+      return { ...outcome, warnings: [...(outcome.warnings ?? []), ...warnings] };
     },
     render: async ({ baseDir, ...input }, signal) => {
-      const resolved =
-        deps.workspaceRoot === undefined
-          ? { html: input.html, assets: [], pictures: [], warnings: [] }
-          : await rewriteWorkspaceImages({
-              filesystem,
-              canReadImages: deps.canReadImages,
-              keepImage: deps.keepImage,
-              html: input.html,
-              workspaceRoot: deps.workspaceRoot,
-              ...(baseDir === undefined ? {} : { baseDir }),
-              mode: "render",
-            });
+      const resolved = await resolveVisualPictures(deps, filesystem, {
+        html: input.html,
+        ...(baseDir === undefined ? {} : { baseDir }),
+        mode: "render",
+      });
       if (resolved.warnings.length > 0) {
         return { status: "refused", message: resolved.warnings[0] ?? "Cannot keep the images." };
       }
-      if (signal?.aborted || (resolved.assets.length > 0 && !deps.canReadImages?.())) {
+      if (signal?.aborted || (resolved.readsImages && !deps.canReadImages?.())) {
         return { status: "refused", message: "The visual no longer has permission to publish." };
       }
-      return deps.renderInlineHtml({
+      const rendered = await deps.renderInlineHtml({
         ...input,
         html: resolved.html,
-        ...(resolved.assets.length === 0 ? {} : { assets: resolved.assets }),
-        ...(resolved.pictures === undefined ? {} : { pictures: resolved.pictures }),
+        ...(resolved.assets.length === 0
+          ? {}
+          : {
+              assets: resolved.assets,
+              pictures: resolved.pictures,
+              readsImages: resolved.readsImages,
+            }),
         ...(signal === undefined ? {} : { signal }),
       });
+      return rendered.status === "refused" && resolved.leftInPage !== undefined
+        ? { ...rendered, message: `${rendered.message} ${resolved.leftInPage}` }
+        : rendered;
     },
   };
 }

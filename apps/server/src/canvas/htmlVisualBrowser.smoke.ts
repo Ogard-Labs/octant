@@ -50,8 +50,9 @@ assert.equal(approved.status, "previewed");
 assert.ok(approved.consoleOutput?.includes("log: Loaded chart"));
 assert.ok(approved.consoleOutput?.includes("log: 390 true"));
 // The PNG's IHDR width starts at byte 16. Check the screenshot as well as the CSS viewport.
-assert.ok(approved.image);
-assert.equal(Buffer.from(approved.image.data, "base64").readUInt32BE(16), 390);
+const [picture] = approved.images ?? [];
+assert.ok(picture);
+assert.equal(Buffer.from(picture.data, "base64").readUInt32BE(16), 390);
 assert.equal(approved.warnings, undefined);
 
 // The next preview must not inherit the permission or the approved bytes.
@@ -60,6 +61,23 @@ assert.equal(offline.status, "previewed");
 assert.ok(offline.consoleOutput?.includes("log: 728 false"));
 assert.ok(!offline.consoleOutput?.includes("log: Loaded chart"));
 assert.deepEqual(requests, ["ask", "ask", "cdn.example.org", chart]);
+
+// A long report reaches the agent whole, in pictures it can read.
+const report = await preview({
+  html: '<div style="height:9000px"></div><p>Last row</p>',
+  appearance: "dark",
+  width: 728,
+});
+assert.equal(report.status, "previewed");
+assert.ok(report.contentHeight > 9_000 && report.contentHeight < 9_200);
+const heights = (report.images ?? []).map((page) =>
+  Buffer.from(page.data, "base64").readUInt32BE(20),
+);
+assert.deepEqual(heights.slice(0, 2), [4_096, 4_096]);
+assert.equal(
+  heights.reduce((sum, height) => sum + height, 0),
+  report.contentHeight,
+);
 
 const source = importCanvasHtmlPage(
   '<h2>Budget</h2><div hidden>Private draft</div><output id="total"></output>' +
@@ -82,5 +100,5 @@ const reopened = await reopenSavedVisual("chat", "Monthly 60", async (publish) =
 assert.match((await publishedVisualText(renderer, reopened)) ?? "", /Monthly 60/);
 await exerciseSavedSlider(reopened, executable);
 console.log(
-  "Passed saved slider interaction, viewport and theme, asset refusal and approval, offline isolation and visible text at publication.",
+  "Passed saved slider interaction, viewport and theme, a whole long report, asset refusal and approval, offline isolation and visible text at publication.",
 );
