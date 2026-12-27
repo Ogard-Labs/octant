@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
+import type { KeptLibraryFile } from "./connectLibraryStore";
 import {
   forgetTestFolders,
   library,
@@ -263,6 +264,68 @@ describe("after a backup", () => {
     service.lose(a.row, wrote.number);
     await a.look();
     expect(service.rows.get(a.row)?.files.has(wrote.number)).toBe(true);
+  });
+
+  it("hands back no artifact while sync is off, and all of them once it is on", async () => {
+    const { computers, service } = await library(3);
+    const [a, b] = computers as Three;
+    const restore = service.backup();
+    const lost = await a.write("Lost by a disk");
+    await b.write("From b");
+    await a.write("After it");
+    await settle(a, b);
+    if (typeof lost === "string") throw new Error(lost);
+    const { row } = a;
+    const files = () => [...(service.rows.get(row)?.files.values() ?? [])];
+    const changes = () => files().filter(({ kind }) => kind === "locked").length;
+    for (const each of [a, b]) each.isOn = false;
+
+    // A place in the middle, which is no news to a computer that has it off, a day later either.
+    service.lose(row, 1, lost.number);
+    for (let day = 0; day < 3; day += 1) {
+      for (const each of [a, b]) expect(await each.look()).toBeUndefined();
+      service.now += DAY_MS;
+    }
+    expect(service.rows.get(row)?.files.has(1)).toBe(true);
+    expect(service.rows.get(row)?.files.has(lost.number)).toBe(false);
+    a.isOn = true;
+    await a.look();
+    expect(service.rows.get(row)?.files.has(lost.number)).toBe(true);
+
+    // The end of its row. It still says what it has to, and goes on in another row for that.
+    restore();
+    a.isOn = false;
+    for (let day = 0; day < 2; day += 1) {
+      for (const each of [a, b]) expect(await each.look()).toBeUndefined();
+      service.now += DAY_MS;
+    }
+    expect(changes()).toBe(0);
+    expect(a.row).not.toBe(row);
+    expect(await a.sync.end([b.member], { anyway: true })).toBeUndefined();
+    a.isOn = true;
+    // Turned off again while the first one is told to wait, it is not tried again.
+    service.whileItWaits = () => (a.isOn = false);
+    await a.look();
+    expect(changes()).toBe(0);
+    a.isOn = true;
+    await a.look();
+    expect(changes()).toBe(2);
+    const late = await TestComputer.make(service);
+    await a.accept(late);
+    await settle(a, late);
+    expect(late.reads()).toEqual(expect.arrayContaining(["After it", "Lost by a disk"]));
+  });
+});
+
+describe("what is kept on the computer", () => {
+  it("finds the last file of a row with as many as an account may have", async () => {
+    const { computers } = await library(1);
+    const [a] = computers as Three;
+    const files = a.store.rows.get(a.row) as Map<number, KeptLibraryFile>;
+    const [some] = files.values();
+    if (some === undefined) throw new Error("It has no file.");
+    for (let number = 1; number <= 200_000; number += 1) files.set(number, some);
+    expect(a.store.last(a.row)).toBe(200_000);
   });
 });
 

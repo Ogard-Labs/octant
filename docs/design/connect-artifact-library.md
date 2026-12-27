@@ -791,7 +791,8 @@ device, and two more cost a second.
   goes out any more, one that waits for its turn or that did not get through included. One
   that was on its way is asked about, since the service may have it without having said
   so, and is taken back if it does not. One that the service told to wait is not tried
-  again. What was not sent stays on the computer. The page goes on showing Octant Connect
+  again, and one that the service lost is not handed back before it is on again. Key files
+  still go. What was not sent stays on the computer. The page goes on showing Octant Connect
   until the person leaves it.
 - **Coming from a folder or a bucket**, a computer that is in a replica there leaves that
   first. One that only chose the place stops using it. With **Everything already here

@@ -215,7 +215,10 @@ export class LibraryStore {
 
   /** The number of the last file that is held of a row, of any kind. */
   last(row: string): number {
-    return Math.max(0, ...(this.#files.get(row)?.keys() ?? []));
+    let last = 0;
+    // A row may hold more files than a call takes arguments.
+    for (const number of this.#files.get(row)?.keys() ?? []) last = Math.max(last, number);
+    return last;
   }
 
   #rowOf(row: string): Map<number, KeptLibraryFile> {

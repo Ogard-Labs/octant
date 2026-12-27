@@ -97,7 +97,7 @@ const NAMES = {
   /** Up to where each row was read, whatever was made of it. */
   asked: "asked",
   over: "over",
-  /** Since when the service lacks something of a row that this computer holds. */
+  /** What the service lacks of a row that this computer holds, as `Lacks`. */
   lacks: "lacks",
   /** Since when something of a row is missing here, and when it was last asked for. */
   missing: "missing",
@@ -105,6 +105,8 @@ const NAMES = {
 } as const;
 
 type MissingSince = readonly [since: number, asked: number];
+/** Since when it lacks something, or when that was last handed back, and whether sync was off then. */
+type Lacks = readonly [at: number, wasOff: boolean];
 
 export class LibrarySync {
   readonly #options: LibrarySyncOptions;
@@ -509,14 +511,15 @@ export class LibrarySync {
   /**
    * What is missing of its own row goes back before anything new is written,
    * and what is missing of another's once that computer had a day to do it.
+   * While sync is off only key files do, and the rest as soon as it is on.
    */
   async #handBack(): Promise<LibraryStop | undefined> {
     const computer = this.#computer;
     const now = this.#options.now();
     const state = this.#state;
     if (state === undefined) return undefined;
-    const had = new Map(this.#store.read<ReadonlyArray<[string, number]>>(NAMES.lacks));
-    const lacks = new Map<string, number>();
+    const had = new Map(this.#store.read<ReadonlyArray<[string, Lacks]>>(NAMES.lacks));
+    const lacks = new Map<string, Lacks>();
     const heads = new Map<string, ConnectLibraryRowHead>(
       state.rows.map((head) => [head.row, head]),
     );
@@ -532,11 +535,14 @@ export class LibrarySync {
       if (last === 0 || (head?.empty === 0 && head.newest >= last)) continue;
       const isOwn = row === computer.row;
       const isShort = isOwn && (head?.newest ?? 0) < last;
-      const since = had.get(row) ?? (isOwn ? -Infinity : now);
-      const isDue = isShort || now - since >= DAY_MS;
+      const before = had.get(row) ?? [isOwn ? 0 : now, false];
+      const [at, wasOff] = before;
+      const isDue = isShort || now - at >= DAY_MS || (wasOff && this.#options.isOn());
+      lacks.set(row, before);
+      if (!isDue || why !== undefined) continue;
+      why = await this.#handBackRow(row, head, mine);
       // Tried once more a day later when that does not make it whole.
-      lacks.set(row, isDue ? now : since);
-      if (isDue) why ??= await this.#handBackRow(row, head, mine);
+      lacks.set(row, [now, !this.#options.isOn()]);
     }
     if (had.size > 0 || lacks.size > 0) this.#store.write(NAMES.lacks, [...lacks]);
     return why;
@@ -554,13 +560,19 @@ export class LibrarySync {
     if (typeof there === "string") return there;
     for (const number of mine) {
       if (there(number)) continue;
+      const goesOn = () => !this.#isChange({ row, number }) || this.#options.isOn();
+      if (!goesOn()) {
+        // Nothing of its own goes in past that place, and what it has to say does not wait for it.
+        if (isOwn && number > (head?.newest ?? 0)) return this.#lose();
+        continue;
+      }
       const file = computer.outgoing({ row, number });
       if (file === undefined) {
         // The person deleted here what it held, and its own row does not go on without it.
         if (isOwn) return this.#lose();
         continue;
       }
-      const reply = await this.#client.send(file, () => true);
+      const reply = await this.#client.send(file, goesOn);
       if (reply.status === "refused") {
         // It may have no right to that one.
         return reply.kind === "not-allowed" && !isOwn ? undefined : reply.kind;

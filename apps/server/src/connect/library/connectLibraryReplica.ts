@@ -119,7 +119,7 @@ export function libraryShown(
   const cameAfter = new Map<string, Slot>();
   for (const [row, { counts, missing }] of rows) {
     if (counts.length > 0) members.push(memberOf(store, row));
-    if (!heldBack.has(row)) listed.push(...missing.map(({ from }) => slotOf(row, from)));
+    if (!heldBack.has(row)) for (const { from } of missing) listed.push(slotOf(row, from));
     for (const { number } of counts) {
       const slot = slotOf(row, number);
       if (!isChange.has(keyOf(slot))) settled.push(slot);
