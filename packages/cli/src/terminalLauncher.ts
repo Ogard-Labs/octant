@@ -1,7 +1,7 @@
 import { runMcpCliCommand, type McpCommandPorts } from "./mcpCommand";
 
 /**
- * The `octant` the desktop app puts on a Code thread terminal's `PATH` while
+ * The `octant` the desktop app puts on a thread terminal's `PATH` while
  * that terminal holds a Browser grant. It runs `octant mcp` and nothing else.
  * The full command manages hosts, Projects, and agents through the data
  * directory and the desktop bridge secret, which carry the owner's authority;
@@ -11,7 +11,7 @@ import { runMcpCliCommand, type McpCommandPorts } from "./mcpCommand";
 export const TERMINAL_LAUNCHER_USAGE = [
   "octant (the Octant app's terminal launcher)",
   "",
-  "This octant comes with the Octant app and is on a Code thread terminal's PATH",
+  "This octant comes with the Octant app and is on a thread terminal's PATH",
   "only while the terminal is allowed to use the Browser. It runs one command:",
   "",
   "  octant mcp    a stdio MCP server that lends a provider CLI the thread's Browser",

@@ -195,7 +195,7 @@ function completeWithComment(
       : {
           kind: "asking",
           answers,
-          note: "Chat cannot deliver that comment. Keep it under 2,000 characters, or press Enter to send without one.",
+          note: "The comment couldn’t be sent. Keep it under 2,000 characters, or press Enter to send without one.",
         };
   try {
     decodeWorkQuestionnaireResponse(response);
@@ -203,7 +203,7 @@ function completeWithComment(
     return {
       kind: "asking",
       answers,
-      note: "Work cannot deliver that comment. Keep it under 2,000 characters, without paths or links.",
+      note: "The comment couldn’t be sent. Keep it under 2,000 characters, without paths or links.",
     };
   }
   return { kind: "complete", response };
@@ -275,7 +275,7 @@ function readQuestionAnswer(
     // Work answers carry no path or link; refuse here rather than after the last question.
     decodeWorkQuestionnaireResponse({ version: 1, answers: [answer] });
   } catch {
-    return "Work cannot deliver that answer. Leave out paths and links.";
+    return "The answer couldn’t be sent. Leave out paths and links.";
   }
   return answer;
 }

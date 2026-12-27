@@ -1092,11 +1092,10 @@ class AgentScreen {
     const contextLabel =
       percentUsed === undefined ? "Context: unreported" : `Context: ${percentUsed}%`;
     const costLabel = cost === undefined ? "Cost: unreported" : `Cost: $${cost.toFixed(4)}`;
-    this.#composerBox.title = ` ${this.#mode} · ${this.#thread?.modelId ?? "model"} · ${this.#thread?.modelOptionValues?.effort ?? this.#thread?.modelOptionValues?.reasoning_effort ?? this.#thread?.modelOptionValues?.reasoning ?? "default effort"} · ${this.#thread?.access ?? "access unreported"} `;
+    this.#composerBox.title = ` ${this.#thread?.modelId ?? "model"} · ${this.#thread?.modelOptionValues?.effort ?? this.#thread?.modelOptionValues?.reasoning_effort ?? this.#thread?.modelOptionValues?.reasoning ?? "default effort"} · ${this.#thread?.access ?? "access unreported"} `;
     this.#info.content = [
       this.#thread?.title ?? "Thread",
       "",
-      `Mode: ${this.#mode}`,
       `Model: ${this.#thread?.modelId ?? "Unavailable"}`,
       "",
       "Context and usage",
@@ -1141,18 +1140,13 @@ class AgentScreen {
             : p.muted;
     this.#ticks += 1;
     const spinner = SPINNER[this.#ticks % SPINNER.length] ?? "";
-    const mode =
-      this.#home !== undefined
-        ? " · side chat · /back returns"
-        : this.#thread === undefined
-          ? ""
-          : ` · ${this.#thread.mode}`;
+    const sideChat = this.#home === undefined ? "" : " · Side Chat · /back returns";
     const percent = contextPercent(this.#thread, this.#models);
     const context =
       percent === undefined
         ? ""
         : `  ${"▰".repeat(Math.round(percent / 20))}${"▱".repeat(5 - Math.round(percent / 20))} ${percent}% context`;
-    this.#header.content = t`${fg(p.accent)(bold("◆ Octant"))} ${fg(p.muted)("·")} ${fg(p.text)(title)}${dim(fg(p.muted)(mode))}  ${fg(statusColor)(status === "running" ? `${spinner} running` : status)}${dim(fg(percent !== undefined && percent >= 80 ? p.warning : p.muted)(context))}`;
+    this.#header.content = t`${fg(p.accent)(bold("◆ Octant"))} ${fg(p.muted)("·")} ${fg(p.text)(title)}${dim(fg(p.muted)(sideChat))}  ${fg(statusColor)(status === "running" ? `${spinner} running` : status)}${dim(fg(percent !== undefined && percent >= 80 ? p.warning : p.muted)(context))}`;
 
     const entries = transcriptFrom(this.#thread, session);
     // Chat keeps its question on the turn, not in the harness session.
@@ -1300,7 +1294,7 @@ class AgentScreen {
     const site = this.#siteApproval;
     if (this.#workRequest !== undefined) {
       const request = this.#workRequest;
-      this.#panel.title = request.kind === "approval" ? " Work approval " : " Work question ";
+      this.#panel.title = request.kind === "approval" ? " Approval " : " Question ";
       this.#panelText.content =
         request.text +
         "\n" +
@@ -1586,7 +1580,7 @@ class AgentScreen {
       box.add(tree);
       tree.add(
         new TextRenderable(this.#renderer, {
-          content: t`${fg(p.textSecondary)(counts.join(" · "))}${a.failed > 0 ? fg(p.danger)(` · ${a.failed} failed`) : ""} ${dim(fg(p.muted)(`· ${this.#mode} · ${a.model}${routeNote} · ${a.duration}${a.speed === undefined ? "" : ` · ${a.speed}`}`))}`,
+          content: t`${fg(p.textSecondary)(counts.join(" · "))}${a.failed > 0 ? fg(p.danger)(` · ${a.failed} failed`) : ""} ${dim(fg(p.muted)(`· ${a.model}${routeNote} · ${a.duration}${a.speed === undefined ? "" : ` · ${a.speed}`}`))}`,
         }),
       );
       this.#toolTree(tree, a.tools, a.toolCalls, undefined);
@@ -1910,7 +1904,7 @@ class AgentScreen {
         const threadId = this.#threadId;
         const checkoutId = this.#thread?.checkoutId;
         if (this.#thread?.mode !== "code" || checkoutId === undefined)
-          this.#note = "Checkout files are available on Code threads.";
+          this.#note = "This thread has no checkout to browse.";
         else if (
           this.#session?.approvals?.some((entry) => entry.status === "pending") ||
           this.#session?.questions.some((entry) => entry.status === "pending") ||
@@ -1940,7 +1934,7 @@ class AgentScreen {
     if (text === "/diff" || text.startsWith("/diff ")) {
       if (this.#diff !== undefined) this.#diff = undefined;
       else if (this.#thread?.mode !== "code" || this.#thread.checkoutId === undefined)
-        this.#note = "Checkout review is available on Code threads.";
+        this.#note = "This thread has no checkout to review.";
       else if (
         this.#session?.approvals?.some((entry) => entry.status === "pending") ||
         this.#session?.questions.some((entry) => entry.status === "pending") ||
@@ -2657,8 +2651,8 @@ class AgentScreen {
       previewed.preview.wouldCreate.kind === "same-thread"
         ? "continues in this thread"
         : previewed.preview.wouldCreate.kind === "new-thread"
-          ? `starts a new ${previewed.preview.wouldCreate.mode} thread`
-          : "starts a new Code thread on its own worktree";
+          ? "starts a new thread"
+          : "starts a new thread on its own worktree";
     this.#pendingFollowUp = {
       suggestionId: String(suggestion.id),
       turnId: String(session.followUps.turnId),
@@ -2694,7 +2688,7 @@ class AgentScreen {
         }
       }
     } else if (created.threadId !== undefined) {
-      this.#note = `Created ${created.mode} thread ${created.threadId} — octant agent --thread ${created.threadId}`;
+      this.#note = `Created thread ${created.threadId} — octant agent --thread ${created.threadId}`;
     }
     await this.refresh();
   }

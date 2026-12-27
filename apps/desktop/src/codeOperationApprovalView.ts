@@ -643,7 +643,7 @@ function approvalPaletteCss(palette: CodeOperationApprovalPalette | undefined): 
 }
 
 export function approvalViewHtml(palette?: CodeOperationApprovalPalette): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';"><title>Code approval</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';"><title>Approve an action</title><style>
 ${approvalPaletteCss(palette)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 *{box-sizing:border-box}html,body{height:100%;margin:0;background:transparent}
@@ -745,7 +745,7 @@ export function decodeCodeOperationApprovalAnchor(value: unknown): CodeOperation
     !("kind" in value) ||
     (value.kind !== "thread" && value.kind !== "draft")
   ) {
-    throw new Error("Octant rejected invalid Code approval anchor bounds.");
+    throw new Error("Octant rejected invalid approval anchor bounds.");
   }
   const record = value as Record<string, unknown>;
   const expectedKeys =
@@ -753,11 +753,11 @@ export function decodeCodeOperationApprovalAnchor(value: unknown): CodeOperation
       ? ["bounds", "kind", "projectId", "threadId"]
       : ["bounds", "composerId", "kind", "projectId"];
   if (!isStrictRecord(record, expectedKeys)) {
-    throw new Error("Octant rejected invalid Code approval anchor bounds.");
+    throw new Error("Octant rejected invalid approval anchor bounds.");
   }
   const bounds = record.bounds;
   if (!isStrictRecord(bounds, ["height", "width", "x", "y"])) {
-    throw new Error("Octant rejected invalid Code approval anchor bounds.");
+    throw new Error("Octant rejected invalid approval anchor bounds.");
   }
   const { x, y, width, height } = bounds;
   if (
@@ -774,7 +774,7 @@ export function decodeCodeOperationApprovalAnchor(value: unknown): CodeOperation
     (record.kind === "draft" &&
       (typeof record.composerId !== "string" || !APPROVAL_UUID_PATTERN.test(record.composerId)))
   ) {
-    throw new Error("Octant rejected invalid Code approval anchor bounds.");
+    throw new Error("Octant rejected invalid approval anchor bounds.");
   }
   return {
     projectId: record.projectId,
@@ -796,7 +796,7 @@ export function decodeCodeOperationApprovalViewDecision(value: unknown): {
   readonly decision: "approve" | "cancel" | "next" | "previous";
 } {
   if (!isStrictRecord(value, ["challengeId", "decision", "token"])) {
-    throw new Error("Octant rejected invalid Code approval decision.");
+    throw new Error("Octant rejected invalid approval decision.");
   }
   if (
     typeof value.token !== "string" ||
@@ -809,7 +809,7 @@ export function decodeCodeOperationApprovalViewDecision(value: unknown): {
       value.decision !== "next" &&
       value.decision !== "previous")
   ) {
-    throw new Error("Octant rejected invalid Code approval decision.");
+    throw new Error("Octant rejected invalid approval decision.");
   }
   return {
     token: value.token,
@@ -829,7 +829,7 @@ export function decodeCodeOperationApprovalPresentation(value: unknown): {
     typeof value.composerId !== "string" ||
     !APPROVAL_UUID_PATTERN.test(value.composerId)
   ) {
-    throw new Error("Octant rejected invalid Code approval presentation.");
+    throw new Error("Octant rejected invalid approval presentation.");
   }
   return { projectId: value.projectId, composerId: value.composerId };
 }

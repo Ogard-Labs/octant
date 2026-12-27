@@ -1583,11 +1583,11 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "project access <name> full-access|approval-gated" },
   {
     octant:
-      "settings access ask-first|accept-edits|auto|plan|full-access [--work]  (the default new threads start at, Code unless --work)",
+      "settings access ask-first|accept-edits|auto|plan|full-access [--work]  (default access for new threads, --work for folder threads)",
   },
   {
     octant:
-      "settings sandbox on|off [--work]  (whether new Full access threads keep the sandbox, Code unless --work; additional folder/network limits follow Settings > Permissions > Protections)",
+      "settings sandbox on|off [--work]  (sandbox for new Full access threads, --work for folder threads. See Settings > Permissions > Protections for folder and network limits)",
   },
   { octant: "account list" },
   { octant: "account add claude|codex [--name <name>] [--no-sign-in]" },

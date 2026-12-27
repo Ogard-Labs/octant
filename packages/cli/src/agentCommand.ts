@@ -516,7 +516,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
 }
 
 const DETACH_NEEDS_WORK_OR_CODE =
-  "--detach starts Work and Code turns. A Chat turn answers only when it ends, so run it without --detach.\n";
+  "--detach requires a thread with folder access. For a text conversation, omit --detach and wait for the reply.\n";
 
 /**
  * Whether `--detach` would land on a Chat thread, decided before anything is
@@ -589,11 +589,8 @@ async function showThreadState(
     input.stdout.write(`${JSON.stringify({ kind: "thread-state", state })}\n`);
     return 0;
   }
-  const where =
-    state.mode === "chat"
-      ? "Chat thread"
-      : `${state.mode === "code" ? "Code" : "Work"} thread in ${state.projectName ?? "its Project"}`;
-  input.stdout.write(`${state.title} · ${where} · ${state.status}\n`);
+  const where = state.projectName ? ` · ${state.projectName}` : "";
+  input.stdout.write(`${state.title}${where} · ${state.status}\n`);
   const turn = state.turns.at(-1);
   if (turn !== undefined) {
     input.stdout.write(`> ${turn.prompt.split("\n")[0] ?? ""}\n`);
@@ -658,7 +655,7 @@ async function branchCommand(
     if (result.kind === "refused") input.stderr.write(`${result.message}\n`);
     else
       input.stdout.write(
-        `Created ${result.mode} thread ${result.threadId}. Continue it with: octant agent --thread ${result.threadId}\n`,
+        `Created thread ${result.threadId}. Continue it with: octant agent --thread ${result.threadId}\n`,
       );
   };
   if (prompt === "/fork") {
@@ -902,8 +899,8 @@ async function takeFollowUp(
     preview.wouldCreate.kind === "same-thread"
       ? "continues in this thread"
       : preview.wouldCreate.kind === "new-thread"
-        ? `starts a new ${preview.wouldCreate.mode} thread`
-        : "starts a new Code thread on its own worktree";
+        ? "starts a new thread"
+        : "starts a new thread on its own worktree";
   input.stdout.write(`${suggestion.title} — ${target}\n${suggestion.prompt}\nGo ahead? [y/N] `);
   const answer = (await lines.next())?.trim() ?? "";
   if (!/^y(es)?$/i.test(answer)) {
@@ -937,7 +934,7 @@ async function takeFollowUp(
     return;
   }
   input.stdout.write(
-    `Created ${result.created.mode} thread ${result.created.threadId}. Continue there with:\n  octant agent --thread ${result.created.threadId} --prompt ${JSON.stringify(suggestion.prompt)}\n`,
+    `Created thread ${result.created.threadId}. Continue there with:\n  octant agent --thread ${result.created.threadId} --prompt ${JSON.stringify(suggestion.prompt)}\n`,
   );
 }
 
@@ -1300,17 +1297,15 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
     if (attached.kind === "attached") {
       resolvedMode = attached.mode;
       if (!input.command.json) {
-        input.stdout.write(
-          `Continuing ${attached.mode === "code" ? "Code" : "Work"} thread in ${attached.projectName}.\n`,
-        );
+        input.stdout.write(`Continuing thread in ${attached.projectName}.\n`);
       }
       return attached.threadId;
     }
     if (input.command.mode !== "auto") {
       input.stderr.write(
         input.command.threadId === undefined
-          ? `There is no ${input.command.mode === "code" ? "Code" : "Work"} thread to continue in this folder's Project.\n`
-          : `No ${input.command.mode === "code" ? "Code" : "Work"} thread ${input.command.threadId} on this host.\n`,
+          ? `There is no matching thread to continue in this folder's Project.\n`
+          : `No matching thread ${input.command.threadId} on this host.\n`,
       );
       return undefined;
     }
@@ -1322,7 +1317,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
   if (input.command.last) {
     const latest = (await listAgentThreads(input.session))[0];
     if (latest === undefined) {
-      input.stderr.write("There is no Chat thread to continue yet.\n");
+      input.stderr.write("There is no text conversation to continue yet.\n");
       return undefined;
     }
     return await openedChatThread(input, String(latest.id));
@@ -1371,15 +1366,15 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
   if (!input.command.json) {
     input.stdout.write(
       created.mode === "chat"
-        ? "New Chat thread.\n"
-        : `New ${created.mode === "code" ? "Code" : "Work"} thread in ${created.projectName ?? "the Project"}.\n`,
+        ? "New thread without folder access.\n"
+        : `New thread in ${created.projectName ?? "the Project"}.\n`,
     );
   }
   if (created.projectRemembersFullAccess === true) {
     // The flag saved Full access on the Project, not only on this thread, so
     // say so where the person can see it and undo it.
     input.stderr.write(
-      `Project ${created.projectName ?? ""} now remembers Full access: new Code threads there start at Full access. Undo with: octant project access ${JSON.stringify(created.projectName ?? "")} approval-gated\n`,
+      `Project ${created.projectName ?? ""} now remembers Full access. New threads there start at Full access. To undo, run octant project access ${JSON.stringify(created.projectName ?? "")} approval-gated\n`,
     );
   }
   return created.threadId;
@@ -1407,13 +1402,14 @@ async function offerCheckoutAsProject(
   if (projects.status !== 200) return "unchanged";
   const active = decodeHostAnswer(ProjectBootstrap)(projects.body).active;
   if (projectHolding(active, folder) !== undefined) return "unchanged";
-  input.stdout.write(`${checkout} is not an Octant Project yet. Add it as a Code Project? [Y/n] `);
+  input.stdout.write(`${checkout} is not an Octant Project yet. Add it as a Project? [Y/n] `);
   const lines = lineSource(input.stdin);
   const answer = await lines.next();
   lines.close();
   const yes = answer !== undefined && /^\s*(y|yes)?\s*$/i.test(answer);
   if (!yes) {
-    if (input.command.mode === "auto") input.stdout.write("Starting a Chat thread instead.\n");
+    if (input.command.mode === "auto")
+      input.stdout.write("Starting a thread without folder access.\n");
     return "unchanged";
   }
   const added = await addProject(input.session, { path: checkout, projectType: "code" });
@@ -1421,7 +1417,7 @@ async function offerCheckoutAsProject(
     input.stderr.write(`${added.message}\n`);
     return "refused";
   }
-  input.stdout.write(`Added Code Project ${added.name}.\n`);
+  input.stdout.write(`Added Project ${added.name}.\n`);
   return "added";
 }
 

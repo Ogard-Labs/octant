@@ -525,7 +525,7 @@ describe("octant agent command line", () => {
       const { root, inside } = await checkout();
       try {
         const { requests, stdout, created } = await run({ cwd: inside, answer: "n\n" });
-        expect(stdout).toContain("Starting a Chat thread instead.");
+        expect(stdout).toContain("Starting a thread without folder access.");
         expect(requests.some((request) => request.path.startsWith("/api/desktop/"))).toBe(false);
         expect(created).toHaveLength(1);
       } finally {
@@ -770,7 +770,7 @@ describe("octant agent command line", () => {
         stderr,
       });
       expect(code).toBe(1);
-      expect(stderr.text()).toContain("--detach starts Work and Code turns");
+      expect(stderr.text()).toContain("--detach requires a thread with folder access");
       expect(create).not.toHaveBeenCalled();
     } finally {
       create.mockRestore();
@@ -945,7 +945,7 @@ describe("octant agent command line", () => {
     expect(code).toBe(0);
     expect(seen.filter((entry) => entry.endsWith("/activate"))).toHaveLength(1);
     expect(stdout.text()).toContain("Left as a suggestion.");
-    expect(stdout.text()).toContain("Created chat thread 00000000-0000-4000-8000-000000000077");
+    expect(stdout.text()).toContain("Created thread 00000000-0000-4000-8000-000000000077");
   });
 
   it("lists the goal's criteria with their check, evidence and state, not only a count", async () => {

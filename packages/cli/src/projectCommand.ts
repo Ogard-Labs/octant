@@ -142,9 +142,7 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
       input.stderr.write(`${added.message}\n`);
       return 1;
     }
-    input.stdout.write(
-      `${command.projectType === "work" ? "Work" : "Code"} Project ${added.name}\n`,
-    );
+    input.stdout.write(`Project ${added.name}\n`);
     input.stdout.write(`${added.path}\n`);
     return 0;
   }
@@ -169,7 +167,7 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
   if (command.action === "access") {
     if (project.type !== "code") {
       input.stderr.write(
-        `Project ${project.name} is a ${project.type} Project. Only Code Projects can remember Full access.\n`,
+        `Project ${project.name} cannot remember Full access. Set access for each thread instead.\n`,
       );
       return 1;
     }
@@ -199,7 +197,7 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
     }
     input.stdout.write(
       command.access === "full-access"
-        ? `Project ${project.name} remembers Full access. New Code threads that ask for it start without a per-thread confirmation.\n`
+        ? `Project ${project.name} remembers Full access. New threads that ask for it start without a per-thread confirmation.\n`
         : `Project ${project.name} no longer remembers Full access. It needs a per-thread confirmation again.\n`,
     );
     return 0;

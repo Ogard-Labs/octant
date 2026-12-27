@@ -1376,7 +1376,7 @@ export function createHostBridge(
           : await invokeBrokered(IPC_CHANNELS.requestCodeOperationApproval, request, presentation);
       if (value === undefined) return undefined;
       if (typeof value !== "string" || !PROVIDER_INSTANCE_ID_PATTERN.test(value)) {
-        throw new Error("Octant received an invalid Code approval receipt.");
+        throw new Error("Octant received an invalid approval receipt.");
       }
       return value as CodeApprovalId;
     },
@@ -3307,7 +3307,7 @@ function validateCodeOperationApprovalAnchor(value: CodeOperationApprovalAnchor)
       (entry): entry is number => typeof entry === "number" && Number.isFinite(entry),
     )
   ) {
-    throw new TypeError("Invalid Code operation approval anchor.");
+    throw new TypeError("Invalid approval anchor.");
   }
   if (
     value.bounds.x < 0 ||
@@ -3319,7 +3319,7 @@ function validateCodeOperationApprovalAnchor(value: CodeOperationApprovalAnchor)
     value.bounds.width > 32_768 ||
     value.bounds.height > 32_768
   ) {
-    throw new TypeError("Invalid Code operation approval anchor.");
+    throw new TypeError("Invalid approval anchor.");
   }
 }
 
@@ -3335,7 +3335,7 @@ function validateCodeOperationApprovalPresentation(value: {
     typeof value.composerId !== "string" ||
     !PROVIDER_INSTANCE_ID_PATTERN.test(value.composerId)
   ) {
-    throw new TypeError("Invalid Code operation approval presentation.");
+    throw new TypeError("Invalid approval presentation.");
   }
 }
 

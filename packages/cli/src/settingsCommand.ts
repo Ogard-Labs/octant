@@ -56,7 +56,9 @@ export async function runSettingsCliCommand(input: {
   if (!command.work) {
     const { response, settings } = await readHostCodeSettings(session);
     if (settings === undefined) {
-      stderr.write(`${failureMessage(response, "Code settings are unavailable on this host.")}\n`);
+      stderr.write(
+        `${failureMessage(response, "Settings for general threads are unavailable on this host.")}\n`,
+      );
       return 1;
     }
     const access = threadAccessOf(command.mode);
@@ -77,14 +79,16 @@ export async function runSettingsCliCommand(input: {
     }
     stdout.write(
       command.mode === "full-access"
-        ? "New Code threads now start at Full access by default (remembered per Project where one overrides the global default).\n"
-        : `New Code threads now start at ${command.mode} by default.\n`,
+        ? "New general threads now start at Full access by default (remembered per Project where one overrides the global default).\n"
+        : `New general threads now start at ${command.mode} by default.\n`,
     );
     return 0;
   }
   const { response, settings } = await readHostWorkSettings(session);
   if (settings === undefined) {
-    stderr.write(`${failureMessage(response, "Work settings are unavailable on this host.")}\n`);
+    stderr.write(
+      `${failureMessage(response, "Settings for folder threads are unavailable on this host.")}\n`,
+    );
     return 1;
   }
   const access = workAccessOfPermissionMode(command.mode);
@@ -109,7 +113,7 @@ export async function runSettingsCliCommand(input: {
     stderr.write(`${failureMessage(executed, "Octant refused this settings change.")}\n`);
     return 1;
   }
-  stdout.write(`New Work threads now start at ${command.mode} by default.\n`);
+  stdout.write(`New folder threads now start at ${command.mode} by default.\n`);
   return 0;
 }
 
@@ -123,12 +127,14 @@ async function runSandboxDefault(
 ): Promise<number> {
   const { session, stdout, stderr } = input;
   const said = command.sandboxed
-    ? `New ${command.work ? "Work" : "Code"} threads at Full access now keep the sandbox: no prompts, writes stay in the Project folder, secret files stay closed. Codex and Octant Harness models only; other providers refuse such a thread.\n`
-    : `New ${command.work ? "Work" : "Code"} threads at Full access now run with no sandbox.\n`;
+    ? `New ${command.work ? "folder" : "general"} threads at Full access now keep the sandbox: no prompts, writes stay in the Project folder, secret files stay closed. Codex and Octant Harness models only; other providers refuse such a thread.\n`
+    : `New ${command.work ? "folder" : "general"} threads at Full access now run with no sandbox.\n`;
   if (!command.work) {
     const { response, settings } = await readHostCodeSettings(session);
     if (settings === undefined) {
-      stderr.write(`${failureMessage(response, "Code settings are unavailable on this host.")}\n`);
+      stderr.write(
+        `${failureMessage(response, "Settings for general threads are unavailable on this host.")}\n`,
+      );
       return 1;
     }
     const executed = await session.send({
@@ -151,7 +157,7 @@ async function runSandboxDefault(
   }
   const { settings } = await readHostWorkSettings(session);
   if (settings === undefined) {
-    stderr.write("Work settings are unavailable on this host.\n");
+    stderr.write("Settings for folder threads are unavailable on this host.\n");
     return 1;
   }
   const executed = await session.send({

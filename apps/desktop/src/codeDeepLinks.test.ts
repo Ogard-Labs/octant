@@ -102,7 +102,7 @@ describe("parseCodeDeepLink", () => {
       `octant://code/new?prompt=${"a".repeat(16_384)}`,
     ];
     for (const url of rejected) {
-      expect(() => parseCodeDeepLink(url), url).toThrow("invalid Code deep link");
+      expect(() => parseCodeDeepLink(url), url).toThrow("invalid deep link");
     }
     const atBound = "octant://code/new?prompt=";
     expect(parseCodeDeepLink(`${atBound}${"a".repeat(16_384 - atBound.length)}`)).toMatchObject({
@@ -136,7 +136,7 @@ describe("parseCodeDeepLink", () => {
       "octant://code/pull?number=12",
       "octant://work/pull?repo=Ogard-Labs/octant&number=12",
     ]) {
-      expect(() => parseCodeDeepLink(url), url).toThrow("invalid Code deep link");
+      expect(() => parseCodeDeepLink(url), url).toThrow("invalid deep link");
     }
   });
 
@@ -152,6 +152,6 @@ describe("parseCodeDeepLink", () => {
     `octant://code/file/${ids.thread}/${ids.checkout}/${ids.file}?path=a%5cb&line=1&column=1`,
     `octant://code/thread/not-a-uuid`,
   ])("rejects non-canonical or authority-bearing input %s", (url) => {
-    expect(() => parseCodeDeepLink(url)).toThrow("invalid Code deep link");
+    expect(() => parseCodeDeepLink(url)).toThrow("invalid deep link");
   });
 });

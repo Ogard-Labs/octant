@@ -372,7 +372,7 @@ export async function probeLinuxReadiness(
     warnings.push(
       inContainer
         ? "Unprivileged user namespaces for `bwrap` are blocked by the container runtime. Confined sandboxes stay closed (Octant never falls back to unconfined execution or requests `--privileged`)."
-        : "`bwrap --unshare-user` failed; unprivileged user namespaces may be restricted on this kernel, so confined Work/Code sandboxes stay closed.",
+        : "`bwrap --unshare-user` failed; unprivileged user namespaces may be restricted on this kernel, so thread sandboxes stay closed.",
     );
   }
   if (userManagerAvailable && !detachedRunnerAvailable) {
@@ -401,7 +401,7 @@ export async function probeLinuxReadiness(
     );
   }
   if (!gitAvailable) {
-    warnings.push("`git` was not found; Code projects require Git.");
+    warnings.push("`git` was not found. Install Git to use repository features.");
   }
   for (const provider of providers) {
     if (provider.name === "git") continue;

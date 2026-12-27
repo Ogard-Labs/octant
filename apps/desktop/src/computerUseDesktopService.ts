@@ -357,7 +357,7 @@ export function createComputerUseDesktopService(options: {
         return {
           kind: "refused" as const,
           reason: "view-ended",
-          message: "Open the Mac desktop in this Code thread to use it.",
+          message: "Open the Mac desktop in this thread to use it.",
         };
       return controls.execute(
         owner,
@@ -384,7 +384,7 @@ export function createComputerUseDesktopService(options: {
         return {
           kind: "refused" as const,
           reason: "view-ended",
-          message: "Open the Mac desktop in this Code thread to use it.",
+          message: "Open the Mac desktop in this thread to use it.",
         };
       return controls.inspectSecretTarget(
         owner,
@@ -411,7 +411,7 @@ export function createComputerUseDesktopService(options: {
         return {
           kind: "refused" as const,
           reason: "view-ended",
-          message: "Open the Mac desktop in this Code thread to use it.",
+          message: "Open the Mac desktop in this thread to use it.",
         };
       return controls.typeSecret(
         owner,

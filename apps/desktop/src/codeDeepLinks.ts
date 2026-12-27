@@ -218,5 +218,5 @@ function exactQuery(url: URL, keys: ReadonlyArray<string>): void {
 }
 
 function invalid(): never {
-  throw new TypeError("Octant rejected an invalid Code deep link.");
+  throw new TypeError("Octant rejected an invalid deep link.");
 }

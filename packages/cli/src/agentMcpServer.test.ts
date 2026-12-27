@@ -367,6 +367,20 @@ describe("octant agent mcp", () => {
     await server.end();
   });
 
+  it.each(["work", "code"])(
+    "explains the missing Project for %s without a thread label",
+    async (mode) => {
+      const fake = host({ projects: [codeProject()] });
+      const create = vi.spyOn(agentThreads, "createAgentThread");
+      const server = serve(fake);
+      const refused = await server.call("start_work", { prompt: "Fix it", mode });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain("Choose a Project by passing `folder` or `project`.");
+      expect(create).not.toHaveBeenCalled();
+      await server.end();
+    },
+  );
+
   it("never starts a thread at Full access, and says the person turns it on", async () => {
     const fake = host({ projects: [codeProject()] });
     const create = vi.spyOn(agentThreads, "createAgentThread");

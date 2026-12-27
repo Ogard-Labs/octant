@@ -168,19 +168,13 @@ export interface MenuBarItem {
   readonly enabled: boolean;
 }
 
-const MODE_LABELS: Record<MenuBarThreadMode, string> = {
-  chat: "Chat",
-  work: "Work",
-  code: "Code",
-};
-
 function threadLabel(thread: MenuBarRow, now: number): string {
   const title = thread.title.length > 44 ? `${thread.title.slice(0, 43)}…` : thread.title;
   const project =
     thread.projectName === undefined
       ? ""
       : ` · ${thread.projectName.length > 28 ? `${thread.projectName.slice(0, 27)}…` : thread.projectName}`;
-  const label = `${title} — ${MODE_LABELS[thread.mode]}${project}`;
+  const label = title + project;
   if (thread.state === "recent" || thread.state === "done") return label;
   if (thread.activitySource === "screen") return `${label} · seen in terminal`;
   const kind =

@@ -148,7 +148,7 @@ describe("runProjectCliCommand", () => {
       name: "repo",
       receiptId,
     });
-    expect(fixture.out.join("")).toContain("Code Project repo");
+    expect(fixture.out.join("")).toContain("Project repo");
   });
 
   it("reports the reason Octant refused a Project root", async () => {
@@ -298,7 +298,7 @@ describe("runProjectCliCommand", () => {
     });
     expect(code).toBe(1);
     expect(fixture.sent).toHaveLength(1);
-    expect(fixture.err.join("")).toContain("Only Code Projects can remember Full access");
+    expect(fixture.err.join("")).toContain("cannot remember Full access");
   });
 
   it("sends nothing when the Code Project already remembers Full access", async () => {

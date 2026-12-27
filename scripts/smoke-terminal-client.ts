@@ -173,9 +173,7 @@ for (const width of [70, 80, 100, 160]) {
     await test.waitForFrame((frame) => frame.includes("Command palette"));
     await test.mockInput.typeText("diff");
     test.mockInput.pressEnter();
-    await test.waitForFrame((frame) =>
-      frame.includes("Checkout review is available on Code threads."),
-    );
+    await test.waitForFrame((frame) => frame.includes("This thread has no checkout to review."));
     if (width === 100) {
       approvalPending = true;
       await screen.refresh();

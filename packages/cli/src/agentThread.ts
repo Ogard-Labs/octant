@@ -396,7 +396,7 @@ function workThreadPort(session: OpenedLocalControlSession, threadId: string): A
     send: async (prompt, extras) => {
       const current = thread ?? (await loadThread());
       if (current === undefined)
-        return { kind: "refused", message: "The Work thread could not be read." };
+        return { kind: "refused", message: "The thread could not be read." };
       const projects = await session.send({ path: "/api/projects/bootstrap", method: "GET" });
       const project =
         projects.status === 200
@@ -405,7 +405,7 @@ function workThreadPort(session: OpenedLocalControlSession, threadId: string): A
             )
           : undefined;
       if (project === undefined || project.type !== "work") {
-        return { kind: "refused", message: "The Work Project is unavailable." };
+        return { kind: "refused", message: "The Project is unavailable." };
       }
       const response = await session.send({
         path: "/api/work/turns",
@@ -614,7 +614,7 @@ function codeThreadPort(session: OpenedLocalControlSession, threadId: string): A
     send: async (prompt, extras) => {
       const current = await view();
       if (current === undefined)
-        return { kind: "refused", message: "The Code thread could not be read." };
+        return { kind: "refused", message: "The thread could not be read." };
       const staged = await session.send({
         path: "/api/code/evidence",
         method: "PUT",
@@ -782,15 +782,15 @@ export async function createAgentThread(
       kind: "refused",
       message:
         project === undefined
-          ? `This folder is not a ${mode === "work" ? "Work" : "Code"} Project yet. Add it with: octant project add ${JSON.stringify(folder)} --type ${mode}  — or name one with --project <name>.`
-          : `"${project.name}" is a ${project.type} Project; --mode ${mode} needs a ${mode} one.`,
+          ? `No matching Project for this folder. Run octant project add ${JSON.stringify(folder)} --type ${mode} or name one with --project <name>.`
+          : `"${project.name}" cannot be used with --mode ${mode}. Use --mode auto to follow the Project.`,
     };
   }
   if (mode === "chat") {
     if (input.access !== undefined) {
       return {
         kind: "refused",
-        message: "Chat threads have no access level; --access applies to Work and Code threads.",
+        message: "--access requires a thread with folder access. Omit it for a text conversation.",
       };
     }
     const models = input.model === undefined ? [] : await listAgentModels(session, "chat");
@@ -913,12 +913,12 @@ export async function createAgentThread(
     if (response.status !== 200) {
       return {
         kind: "refused",
-        message: refusalMessage(response, "The host did not create the Work thread."),
+        message: refusalMessage(response, "The host did not create the thread."),
       };
     }
     const created = decodeHostAnswer(WorkThreadCommandResult)(response.body);
     if (!("kind" in created) || created.kind !== "thread-created") {
-      return { kind: "refused", message: "The host did not create the Work thread." };
+      return { kind: "refused", message: "The host did not create the thread." };
     }
     // Plan is entered by a change, which records the level it returns to.
     if (workAccess === "plan") {
@@ -936,7 +936,7 @@ export async function createAgentThread(
       if (changed.status !== 200) {
         return {
           kind: "refused",
-          message: refusalMessage(changed, "The host did not change the Work thread's access."),
+          message: refusalMessage(changed, "The host did not change the thread’s access."),
         };
       }
     }
@@ -958,17 +958,17 @@ export async function createAgentThread(
   if (prepared.status !== 200) {
     return {
       kind: "refused",
-      message: refusalMessage(prepared, "The Code checkout could not be prepared."),
+      message: refusalMessage(prepared, "The checkout could not be prepared."),
     };
   }
   const checkout = decodeHostAnswer(CodeCommandResult)(prepared.body);
   if (checkout.kind !== "checkout-prepared") {
-    return { kind: "refused", message: "The Code checkout could not be prepared." };
+    return { kind: "refused", message: "The checkout could not be prepared." };
   }
   if (checkout.checkout.head.kind !== "branch") {
     return {
       kind: "refused",
-      message: "Create or select a branch before starting a Code thread in the current checkout.",
+      message: "Create or select a branch before starting a thread in the current checkout.",
     };
   }
   // The app's composer asks for project-default Full access only when the
@@ -1060,12 +1060,12 @@ export async function createAgentThread(
   if (response.status !== 200) {
     return {
       kind: "refused",
-      message: refusalMessage(response, "The host did not create the Code thread."),
+      message: refusalMessage(response, "The host did not create the thread."),
     };
   }
   const created = decodeHostAnswer(CodeCommandResult)(response.body);
   if (created.kind !== "thread-created") {
-    return { kind: "refused", message: "The host did not create the Code thread." };
+    return { kind: "refused", message: "The host did not create the thread." };
   }
   const threadOpened = await openAgentWindow(session, {
     mode,
@@ -1175,7 +1175,7 @@ export async function openChatAgentThread(
   if (response.status !== 200) {
     return {
       kind: "refused",
-      message: refusalMessage(response, `No Chat thread ${threadId} on this host.`),
+      message: refusalMessage(response, `No thread ${threadId} on this host.`),
     };
   }
   const { thread } = decodeHostAnswer(ChatThreadView)(response.body);

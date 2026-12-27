@@ -73,7 +73,7 @@ export async function forkAgentThread(
       ? { kind: "created", threadId, mode: "chat" }
       : { kind: "refused", message: refusalMessage(response, "The thread could not be forked.") };
   }
-  return { kind: "refused", message: "Work threads cannot be forked yet." };
+  return { kind: "refused", message: "This thread cannot be forked yet." };
 }
 
 /** Marks the newest finished reply as a checkpoint the thread can be restored from. */
@@ -86,7 +86,7 @@ export async function markAgentCheckpoint(
   if (turn === undefined)
     return { kind: "refused", message: "There is no finished reply to mark yet." };
   if (snapshot.mode === "work")
-    return { kind: "refused", message: "Work threads have no checkpoints yet." };
+    return { kind: "refused", message: "Checkpoints are unavailable for this thread." };
   const response = await session.send({
     path: "/api/checkpoints/commands",
     method: "POST",

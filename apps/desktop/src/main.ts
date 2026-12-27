@@ -1895,7 +1895,8 @@ function installCodeOperationApprovalViews(): void {
       isWindowDestroyed: (window) => window.isDestroyed(),
     },
     prepare: ({ request, windowCapability }) => {
-      if (activeServerUrl === undefined) throw new Error("Octant Code approval is unavailable.");
+      if (activeServerUrl === undefined)
+        throw new Error("Octant cannot request approval for this action.");
       return prepareCodeOperationApprovalChallengeFromServer({
         serverUrl: activeServerUrl,
         brokerHeaders: {
@@ -1907,7 +1908,8 @@ function installCodeOperationApprovalViews(): void {
       });
     },
     confirm: ({ challengeId, windowCapability }) => {
-      if (activeServerUrl === undefined) throw new Error("Octant Code approval is unavailable.");
+      if (activeServerUrl === undefined)
+        throw new Error("Octant cannot request approval for this action.");
       return confirmCodeOperationApprovalFromServer({
         serverUrl: activeServerUrl,
         brokerHeaders: {
@@ -4914,11 +4916,11 @@ function installIpcHandlers(): void {
     async (event, request: unknown, requestPresentation: unknown) => {
       const context = ownedWindowContext(event);
       if (activeServerUrl === undefined) {
-        throw new Error("Octant Code approval is unavailable.");
+        throw new Error("Octant cannot request approval for this action.");
       }
       const decoded = decodeCodeOperationApprovalRequest(request);
       if (codeOperationApprovalViews === undefined) {
-        throw new Error("Octant Code approval is unavailable.");
+        throw new Error("Octant cannot request approval for this action.");
       }
       const presentation =
         requestPresentation === undefined
