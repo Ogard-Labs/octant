@@ -86,6 +86,7 @@ describe("phone native direct v2 push parsers", () => {
       "swiftc",
       [
         join(pushModuleRoot, "ios", "DirectNotification.swift"),
+        join(pushModuleRoot, "ios", "OutsideWords.swift"),
         join(pushModuleRoot, "test", "ios", "notification_actions_main.swift"),
         "-o",
         binary,
@@ -97,6 +98,22 @@ describe("phone native direct v2 push parsers", () => {
     );
   });
 
+  it.skipIf(!canRunSwift)("says what the app wrote down in the app's own language", () => {
+    const binary = join(scratch, "outside-words-swift");
+    execFileSync(
+      "swiftc",
+      [
+        join(pushModuleRoot, "ios", "DirectNotification.swift"),
+        join(pushModuleRoot, "ios", "OutsideWords.swift"),
+        join(pushModuleRoot, "test", "ios", "outside_words_main.swift"),
+        "-o",
+        binary,
+      ],
+      { stdio: "pipe" },
+    );
+    expect(execFileSync(binary, [], { encoding: "utf8" }).trim()).toBe("Outside words passed");
+  });
+
   it.skipIf(!canRunSwift)(
     "parses host v2 alerts and hides forgotten hosts in the iOS Swift parser",
     () => {
@@ -105,6 +122,7 @@ describe("phone native direct v2 push parsers", () => {
         "swiftc",
         [
           join(pushModuleRoot, "ios", "DirectNotification.swift"),
+          join(pushModuleRoot, "ios", "OutsideWords.swift"),
           join(pushModuleRoot, "test", "ios", "main.swift"),
           "-o",
           binary,
@@ -370,6 +388,28 @@ describe("phone native direct v2 push parsers", () => {
             "push",
             "DirectNotification.kt",
           ),
+          join(
+            pushModuleRoot,
+            "android",
+            "src",
+            "main",
+            "java",
+            "sh",
+            "octant",
+            "push",
+            "LiveStatusNotification.kt",
+          ),
+          join(
+            pushModuleRoot,
+            "android",
+            "src",
+            "main",
+            "java",
+            "sh",
+            "octant",
+            "push",
+            "OutsideWords.kt",
+          ),
           join(pushModuleRoot, "test", "android", "Main.kt"),
           "-include-runtime",
           "-d",
@@ -451,6 +491,7 @@ describe("phone native direct v2 push parsers", () => {
           join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
           join(pushModuleRoot, "ios", "ShortcutEntry.swift"),
           join(pushModuleRoot, "ios", "AgentActivityAttributes.swift"),
+          join(pushModuleRoot, "ios", "OutsideWords.swift"),
           join(pushModuleRoot, "test", "ios", "widget_main.swift"),
           "-o",
           binary,
@@ -523,6 +564,7 @@ describe("phone native direct v2 push parsers", () => {
           join(pushModuleRoot, "ios", "ShortcutEntry.swift"),
           join(pushModuleRoot, "ios", "AgentActivityAttributes.swift"),
           join(pushModuleRoot, "ios", "LiveStatusHosts.swift"),
+          join(pushModuleRoot, "ios", "OutsideWords.swift"),
           join(pushModuleRoot, "test", "ios", "live_status_main.swift"),
           "-o",
           binary,
@@ -609,6 +651,7 @@ describe("phone native direct v2 push parsers", () => {
         [
           join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
           join(pushModuleRoot, "ios", "UsageWidgetSnapshot.swift"),
+          join(pushModuleRoot, "ios", "OutsideWords.swift"),
           join(pushModuleRoot, "test", "ios", "usage_widget_main.swift"),
           "-o",
           binary,
@@ -666,6 +709,17 @@ describe("phone native direct v2 push parsers", () => {
             "octant",
             "push",
             "LiveStatusNotification.kt",
+          ),
+          join(
+            pushModuleRoot,
+            "android",
+            "src",
+            "main",
+            "java",
+            "sh",
+            "octant",
+            "push",
+            "OutsideWords.kt",
           ),
           join(pushModuleRoot, "test", "android", "LiveStatusMain.kt"),
           "-include-runtime",

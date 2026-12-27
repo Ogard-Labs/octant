@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useFrameSize } from "@react-navigation/elements";
 import { useNavigation } from "@react-navigation/native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
 import type {
   NativeStackHeaderItem,
@@ -18,6 +19,7 @@ import type { MobileIconName } from "../ui/IconButton";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { systemSymbol } from "../ui/symbols";
 import { typography, useTheme } from "../../design-system";
+import { controlsColumn } from "./columns";
 import { useRunsUnderBar } from "./pageScroll";
 import { BAR_TEXT_SCALE, OnWorkbenchStage } from "./stageBar";
 import { t } from "../language/translate";
@@ -29,6 +31,16 @@ import { t } from "../language/translate";
 const BACK_ROOM = 112;
 const ITEM_ROOM = 50;
 const LEAST_TITLE_ROOM = 110;
+/**
+ * iOS sets a bar this wide or wider 20 points in from the side, a narrower one
+ * 16. The lists keep 16, so a title that starts the bar steps back out by the
+ * difference: on iPhone Duo and the largest iPhones it stood 4 points inside
+ * the rows under it.
+ */
+const WIDE_PHONE_BAR = 414;
+const WIDE_BAR_OUTSET = -4;
+/** From here a bar holds two buttons and More beside a title of 200 points. */
+const TWO_BUTTONS_BAR = 462;
 // On an iPad the system's tab bar stands in the middle of a wide bar, so a
 // title beside Back has only the room left of it. A title wider than that went
 // into the bar's overflow menu, out of sight: on an iPad mini (iOS 27.2) the
@@ -49,30 +61,44 @@ export interface ScreenHeaderAction {
   readonly prominent?: boolean | undefined;
   /** Stands in the bar as a button however many actions the screen has; the first two that ask. */
   readonly bar?: boolean | undefined;
+  /** On a place, a way to another page that the bar's menu holds, so the bar stays quiet. */
+  readonly folds?: boolean | undefined;
 }
 
 /**
  * Which of a screen's actions stand in the bar and which fold into its one
- * system menu. A place keeps every action as a button, since its short name
- * stands at the leading edge, and two actions stay two buttons, since a menu
- * of one would cost a tap and save no room. Past two, the actions a screen
- * marks for the bar stay buttons, two at most, and the rest share the menu: a
- * Code thread keeps Changes and Files one tap away, which were three taps
- * through More and a sheet (maintainer request, 2026-11-30). A screen that
- * marks none keeps its first, so a long title keeps its room: with every
- * action a button, a Code thread's title kept 110 points of a 390-point bar
- * ("Polish the …"). Android and the browser fold the same way, into a More
- * button that lists the rest in a sheet.
+ * system menu. A place keeps its actions as buttons, since its short name
+ * stands at the leading edge, apart from those it marks to fold: Threads had
+ * four glyphs beside its name, and only search was in daily use (maintainer
+ * decision, 2026-12-27). Two actions stay two buttons, since a menu of one
+ * would cost a tap and save no room. Past two, the actions a screen marks for
+ * the bar stay buttons and the rest share the menu: a Code thread marks
+ * Changes and Files, which were three taps through More and a sheet
+ * (maintainer request, 2026-11-30). A bar wide enough for both keeps both. On
+ * an upright phone they left the title 140 of 402 points ("Speed up the
+ * sync…"), so there the first stands alone and the second leads the menu
+ * (maintainer decision, 2026-12-27). A screen that marks none keeps its first.
+ * Android and the browser fold the same way, into a More button that lists the
+ * rest in a sheet.
  */
 export function barActions(
   actions: ReadonlyArray<ScreenHeaderAction>,
   place: boolean,
+  barWidth: number,
 ): {
   readonly buttons: ReadonlyArray<ScreenHeaderAction>;
   readonly menu: ReadonlyArray<ScreenHeaderAction>;
 } {
-  if (place || actions.length <= 2) return { buttons: actions, menu: [] };
-  const marked = actions.filter((action) => action.bar === true).slice(0, 2);
+  if (place) {
+    return {
+      buttons: actions.filter((action) => action.folds !== true),
+      menu: actions.filter((action) => action.folds === true),
+    };
+  }
+  if (actions.length <= 2) return { buttons: actions, menu: [] };
+  const marked = actions
+    .filter((action) => action.bar === true)
+    .slice(0, barWidth >= TWO_BUTTONS_BAR ? 2 : 1);
   const buttons = marked.length === 0 ? actions.slice(0, 1) : marked;
   return { buttons, menu: actions.filter((action) => !buttons.includes(action)) };
 }
@@ -131,6 +157,10 @@ export function ScreenHeader(props: {
   // title of a thread pushed from Home, so every title stands there.
   const pad = Platform.OS === "ios" && Platform.isPad;
   const leadingTitles = hasLiquidGlass() && (subtitle !== undefined || pad);
+  // iPhone Duo keeps Back in the strip under its clock, so there a page's title
+  // starts the bar as a place's does.
+  const insets = useContext(SafeAreaInsetsContext);
+  const backInStrip = insets !== null && controlsColumn(insets).inStrip;
   const { selection } = props;
   const select: ScreenHeaderAction[] =
     selection === undefined
@@ -143,21 +173,22 @@ export function ScreenHeader(props: {
             onPress: selection.start,
           },
         ];
-  const ordinary = barActions(actions ?? [], props.place === true);
-  const { buttons } = ordinary;
-  const menu = [...select, ...ordinary.menu];
-  const items = buttons.length + (menu.length === 0 ? 0 : 1);
-  const [menuOpen, setMenuOpen] = useState(false);
   // The bar is as wide as the stack it belongs to, which in a split layout is a
   // column and not the window: sized from the window, a title ran past the list
   // column's bar. The stack measures itself; no view is added to the screen,
   // whose first view the system follows to find the list under the bar.
   const barWidth = useFrameSize((frame) => Math.round(frame.width), true);
+  const ordinary = barActions(actions ?? [], props.place === true, barWidth);
+  const { buttons } = ordinary;
+  const menu = [...select, ...ordinary.menu];
+  const items = buttons.length + (menu.length === 0 ? 0 : 1);
+  const [menuOpen, setMenuOpen] = useState(false);
   // The tab bar takes an iPad bar's centre only where there is one. A page on
   // the workbench's stage has none above it, yet its title was given the room
   // beside one: "Settings" read "S…" (iPad mini Simulator, iOS 27.2).
   const onStage = useContext(OnWorkbenchStage);
   const room = titleRoom(barWidth, items, pad && leadingTitles && !onStage);
+  const outset = ios && !pad && barWidth >= WIDE_PHONE_BAR ? WIDE_BAR_OUTSET : 0;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -171,12 +202,13 @@ export function ScreenHeader(props: {
           fontSize: typography.large.fontSize,
           fontWeight: "700",
           letterSpacing: -0.4,
+          marginLeft: outset,
         },
         subtitle: { color: colors.textSecondary, fontSize: typography.meta.fontSize },
-        titles: { maxWidth: room },
+        titles: { maxWidth: room, marginLeft: backInStrip ? outset : 0 },
         actions: { flexDirection: "row", alignItems: "center" },
       }),
-    [colors, room],
+    [backInStrip, colors, outset, room],
   );
 
   // The header keeps its options until what it shows changes. Handing the

@@ -11,9 +11,9 @@ import java.time.Instant
 data class TurnProgress(val completed: Int, val total: Int?) {
   val label: String
     get() = when {
-      total != null -> "$completed/$total tasks"
-      completed == 1 -> "1 step"
-      else -> "$completed steps"
+      total != null -> OutsideWords.text("{0}/{1} tasks", completed, total)
+      completed == 1 -> OutsideWords.text("1 step")
+      else -> OutsideWords.text("{0} steps", completed)
     }
 }
 
@@ -73,7 +73,7 @@ data class WidgetFilter(
   val host: ParsedLiveStatus,
   val number: Int,
 ) : WidgetChoice {
-  override val label = if (name == null) "${host.computerName} · View $number" else "$name · ${host.computerName}"
+  override val label = if (name == null) "${host.computerName} · ${OutsideWords.text("View {0}", number)}" else "$name · ${host.computerName}"
   override val hosts = listOf(host)
 }
 
@@ -83,7 +83,7 @@ data class WidgetCollection(
   override val hosts: List<ParsedLiveStatus>,
   val number: Int,
 ) : WidgetChoice {
-  override val label = name ?: "Collection $number"
+  override val label = name ?: OutsideWords.text("Collection {0}", number)
 }
 
 data class WidgetView(
@@ -414,17 +414,17 @@ object LiveStatusNotificationParser {
   // The collapsed title has room for two counts. Use the full computer
   // totals, not the number of rows that fit in the push.
   fun compactSummary(status: ParsedLiveStatus, nowMs: Long): String? {
-    if (status.rows.any { isRowOutOfDate(it.status, status.staleAt, nowMs) }) return "Out of date"
+    if (status.rows.any { isRowOutOfDate(it.status, status.staleAt, nowMs) }) return OutsideWords.text("Out of date")
     val counts = status.counts
     val attention = counts.needsYou.toLong() + counts.failed
     if (attention + counts.working < 2) return null
     val parts = mutableListOf<String>()
     when {
-      counts.needsYou > 0 && counts.failed > 0 -> parts.add("$attention need you")
-      counts.needsYou > 0 -> parts.add("${counts.needsYou} waiting")
-      counts.failed > 0 -> parts.add("${counts.failed} failed")
+      counts.needsYou > 0 && counts.failed > 0 -> parts.add(OutsideWords.text("{0} need you", attention))
+      counts.needsYou > 0 -> parts.add(OutsideWords.text("{0} waiting", counts.needsYou))
+      counts.failed > 0 -> parts.add(OutsideWords.text("{0} failed", counts.failed))
     }
-    if (counts.working > 0) parts.add("${counts.working} working")
+    if (counts.working > 0) parts.add(OutsideWords.text("{0} working", counts.working))
     return parts.joinToString(" · ")
   }
 
@@ -456,14 +456,14 @@ object LiveStatusNotificationParser {
   }
 
   fun statusLabel(status: String, staleAt: String, nowEpochMs: Long): String {
-    if (isRowOutOfDate(status, staleAt, nowEpochMs)) return "Out of date"
+    if (isRowOutOfDate(status, staleAt, nowEpochMs)) return OutsideWords.text("Out of date")
     return when (status) {
-      "approval-needed" -> "Approval needed"
-      "needs-input" -> "Needs input"
-      "failed" -> "Failed"
-      "working" -> "Working"
-      "done" -> "Done"
-      else -> "Update"
+      "approval-needed" -> OutsideWords.text("Approval needed")
+      "needs-input" -> OutsideWords.text("Needs input")
+      "failed" -> OutsideWords.text("Failed")
+      "working" -> OutsideWords.text("Working")
+      "done" -> OutsideWords.text("Done")
+      else -> OutsideWords.text("Update")
     }
   }
 
@@ -472,15 +472,17 @@ object LiveStatusNotificationParser {
   ): String {
     val prefix = if (includeComputer) "${status.computerName} · " else ""
     if (status.rows.any { isRowOutOfDate(it.status, status.staleAt, nowEpochMs) }) {
-      return "${prefix}Out of date"
+      return prefix + OutsideWords.text("Out of date")
     }
     val parts = mutableListOf<String>()
     val waiting = status.counts.needsYou
-    if (waiting > 0) parts.add(if (waiting == 1) "1 needs you" else "$waiting need you")
-    if (status.counts.failed > 0) parts.add("${status.counts.failed} failed")
-    if (status.counts.working > 0) parts.add("${status.counts.working} working")
-    if (status.counts.done > 0) parts.add("${status.counts.done} done")
-    val summary = if (parts.isEmpty()) "All caught up" else parts.joinToString(" · ")
+    if (waiting > 0) {
+      parts.add(if (waiting == 1) OutsideWords.text("1 needs you") else OutsideWords.text("{0} need you", waiting))
+    }
+    if (status.counts.failed > 0) parts.add(OutsideWords.text("{0} failed", status.counts.failed))
+    if (status.counts.working > 0) parts.add(OutsideWords.text("{0} working", status.counts.working))
+    if (status.counts.done > 0) parts.add(OutsideWords.text("{0} done", status.counts.done))
+    val summary = if (parts.isEmpty()) OutsideWords.text("All caught up") else parts.joinToString(" · ")
     return prefix + summary
   }
 
@@ -488,9 +490,9 @@ object LiveStatusNotificationParser {
     status.rows.map { row ->
       val stale = isRowOutOfDate(row.status, status.staleAt, nowEpochMs)
       val label = when {
-        stale -> "Out of date"
-        row.status == "approval-needed" -> "Waiting for approval"
-        row.status == "needs-input" -> "Waiting for input"
+        stale -> OutsideWords.text("Out of date")
+        row.status == "approval-needed" -> OutsideWords.text("Waiting for approval")
+        row.status == "needs-input" -> OutsideWords.text("Waiting for input")
         else -> statusLabel(row.status, status.staleAt, nowEpochMs)
       }
       val progress = row.turnProgress?.takeUnless {
@@ -519,7 +521,7 @@ object LiveStatusNotificationParser {
 }
 
 /** Tiny strict recursive-descent JSON reader so pure JVM tests need zero external JARs. */
-private class MinimalJson(private val input: String) {
+internal class MinimalJson(private val input: String) {
   private var pos = 0
 
   companion object {
