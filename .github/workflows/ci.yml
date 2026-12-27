@@ -754,7 +754,8 @@ jobs:
           port="$($compose port proxy 443 | sed 's/.*://')"
           ask https://connect.localhost/v1/about | grep -q '"shareAddress":"https://pages.localhost"'
           ask https://pages.localhost/healthz
-          ask https://frames.localhost/healthz
+          # Frames have no health page. That 404 is the share service's own.
+          test "$(curl --silent --insecure --connect-to "::127.0.0.1:$port" -o /dev/null -w '%{http_code}' https://frames.localhost/healthz)" = 404
       - name: Back it up twice, with the files of artifact libraries
         env:
           CONNECT_DOMAIN: connect.localhost
