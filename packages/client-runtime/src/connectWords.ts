@@ -48,7 +48,8 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "no-sign-in": "Nothing is waiting for a code, or it ran out. Start again.",
   "list-full":
     "The list of your computers and devices is full. Sign out everywhere, then sign in again.",
-  "wrong-code": "That is not the code on its screen.",
+  "wrong-code":
+    "That is not the code on its screen. The code from the mail is typed on the new device.",
   "needs-proof": "Show that this is you first. A mailed code is not enough for this.",
   "another-account":
     "That is another account than the one this computer uses, so nothing was changed. To change account, sign out here first.",
@@ -108,7 +109,6 @@ export function connectCodeWords({ address, linking, returns, via }: ConnectHost
     return `${linking === true ? "Choose the account to link" : "Sign in"} with ${via.name} in your browser, then type the code it shows.`;
   }
   switch (via.delivery) {
-    // Its length is named, so nobody takes it for the six digits a computer asks for.
     case "mail":
       return `If ${via.email} may sign in to ${connectAddressName(address)}, an eight-digit code is on its way to that address.`;
     case "too-many":
@@ -127,19 +127,21 @@ export function connectAskedAgo(askedAt: string, now: number): string {
 
 const withoutBreaks = (typed: string): string => typed.replace(/[\s-]/g, "");
 
-/** Why a typed six-digit code cannot be one, or nothing. Eight digits are the code from the mail. */
+/**
+ * Why what was typed cannot be the code a new device shows, or nothing. Octant
+ * showed six digits before it showed eight, and six are never taken.
+ */
 export function connectJoinCodeProblem(typed: string): string | undefined {
   const bare = withoutBreaks(typed);
-  if (/^\d{6}$/.test(bare)) return undefined;
-  if (/^\d{0,5}$/.test(bare)) return "Type the six digits.";
-  if (/^\d{8}$/.test(bare)) {
-    return "That is the code from the mail. Type the six digits on the new device's screen.";
+  if (/^\d{8}$/.test(bare)) return undefined;
+  if (/^\d{0,7}$/.test(bare)) {
+    return "Type all eight digits. If the new device shows six, update Octant on it first.";
   }
-  return "A code has six digits.";
+  return "A code has eight digits.";
 }
 
-/** `482915`, `482-915` or `482 915` as `482 915`. */
+/** `48291507`, `4829-1507` or `4829 1507` as `4829 1507`. */
 export function connectJoinCodeFrom(typed: string): string | undefined {
   const bare = withoutBreaks(typed);
-  return /^\d{6}$/.test(bare) ? `${bare.slice(0, 3)} ${bare.slice(3)}` : undefined;
+  return /^\d{8}$/.test(bare) ? `${bare.slice(0, 4)} ${bare.slice(4)}` : undefined;
 }

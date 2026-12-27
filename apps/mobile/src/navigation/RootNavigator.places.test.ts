@@ -2048,7 +2048,7 @@ describe("the phone's navigation", () => {
 
   it("opens where the code is shown while a phone without computers waits to be accepted", async () => {
     const session = context.session as object;
-    const waiting = { signedIn: { standing: { kind: "waiting", code: "418 052" } } };
+    const waiting = { signedIn: { standing: { kind: "waiting", code: "4180 5207" } } };
     context.session = {
       ...session,
       hosts: [],
@@ -2093,7 +2093,7 @@ describe("the phone's navigation", () => {
 
   it("leaves a phone that has computers where it was while it waits to be accepted", async () => {
     const session = context.session as object;
-    const waiting = { signedIn: { standing: { kind: "waiting", code: "418 052" } } };
+    const waiting = { signedIn: { standing: { kind: "waiting", code: "4180 5207" } } };
     context.session = { ...session, connect: { status: async () => waiting } };
     await render();
     expect(container.querySelector('[data-testid="settings"]')).toBeNull();

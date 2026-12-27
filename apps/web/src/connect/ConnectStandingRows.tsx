@@ -135,7 +135,7 @@ export function ConnectStandingRows(props: {
             ) : standing.code === undefined ? (
               <AskingComputers />
             ) : (
-              "Type this code in Octant on a computer you already use."
+              "Type this code in Octant on a computer you already use. If it asks for six digits, update Octant there first."
             )
           }
           focused={focused}

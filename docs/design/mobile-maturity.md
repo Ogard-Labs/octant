@@ -288,7 +288,7 @@ These rules hold for every phase and are not reopened by any slice:
   by themselves with nothing to type. The code's page names the email it was
   made for, with a way to use another, since a code for another one is refused,
   and says that the code from the mail has eight digits. A sign-in that waits
-  survives the app's lock and opens again there. It then shows the six digits
+  survives the app's lock and opens again there. It then shows the eight digits
   the person types on a computer they already use, says to give them to nobody,
   and after ten seconds without an answer says to open Octant on one. The page
   opens again after a lock while no computer is there yet. When the code kept

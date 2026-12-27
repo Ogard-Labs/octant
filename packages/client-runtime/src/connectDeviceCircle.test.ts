@@ -456,7 +456,7 @@ describe("a phone and a service that lies about the circle", () => {
     made.service.refuses = "unreachable";
     expect((await made.look()).standing).toEqual(standing);
     made.service.refuses = undefined;
-    const wrong = standing.code === "000 000" ? "000 001" : "000 000";
+    const wrong = standing.code === "0000 0000" ? "0000 0001" : "0000 0000";
     expect(await confirmConnectCircle(made.port(), wrong)).toBe("not-found");
     expect((await made.look()).standing.kind).toBe("confirm");
     expect(await confirmConnectCircle(made.port(), standing.code)).toBeUndefined();

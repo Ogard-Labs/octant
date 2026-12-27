@@ -93,7 +93,7 @@ describe("the port a browser comes back to", () => {
     const tried: ReadonlyArray<readonly [number, () => Promise<Response>]> = [
       [400, () => post({ request: "another", code: CODE })],
       [400, () => post({ request: REQUEST })],
-      [400, () => post({ request: REQUEST, code: "482 915" })],
+      [400, () => post({ request: REQUEST, code: "4829 1507" })],
       [400, () => post({ request: REQUEST, code: CODE, more: "1" })],
       [405, () => fetch(url)],
       [404, () => fetch(`${url}?${answer}`)],

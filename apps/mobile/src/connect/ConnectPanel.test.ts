@@ -127,7 +127,7 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
     enterCode: async (code) => {
       calls.push(["code", code]);
       if (code !== "1234 5678") return "code-refused";
-      become(signedInAnd({ kind: "waiting", code: "123 456" }));
+      become(signedInAnd({ kind: "waiting", code: "1234 5607" }));
       return undefined;
     },
     stopSignIn: async () => {
@@ -277,7 +277,7 @@ describe("signing this phone in to Octant Connect", () => {
     );
     await type("mobile-connect-code", "12345678");
     expect(seen("mobile-connect-waiting")?.textContent).toContain("Accept this phone");
-    expect(seen("mobile-connect-join-code")?.textContent).toBe("123 456");
+    expect(seen("mobile-connect-join-code")?.textContent).toBe("1234 5607");
     expect(container.textContent).not.toContain("Your computers");
     expect(calls.map(([kind]) => kind)).toEqual(["look", "look", "email", "code", "code"]);
   });
@@ -323,7 +323,7 @@ describe("signing this phone in to Octant Connect", () => {
   });
 
   it("shows the computers as they come once this phone is accepted, then leads to the threads", async () => {
-    const { become, connect } = phone(signedInAnd({ kind: "waiting", code: "123 456" }));
+    const { become, connect } = phone(signedInAnd({ kind: "waiting", code: "1234 5607" }));
     const { computers } = computersHere([
       { ...studio, identityFingerprint: "b".repeat(64), hostId: LAPTOP, here: "adding" },
       studio,
@@ -563,14 +563,14 @@ describe("the person's computers on this phone", () => {
   });
 
   it("asks whether the person typed the code when another list took the place of theirs, and signs out when not", async () => {
-    const again = signedInAnd({ kind: "confirm", code: "418 052" });
+    const again = signedInAnd({ kind: "confirm", code: "4180 5207" });
     const { calls, connect } = phone(again);
     await show({ connect });
     expect(seen("mobile-connect-confirm")?.textContent).toContain(
-      "Your list of computers is another one now. Say yes only if you typed 418 052 on one of your computers.",
+      "Your list of computers is another one now. Say yes only if you typed 4180 5207 on one of your computers.",
     );
     await press("mobile-connect-accepted-it");
-    expect(calls).toEqual([["confirm", "418 052"]]);
+    expect(calls).toEqual([["confirm", "4180 5207"]]);
     expect(seen("mobile-connect-confirm")).toBeNull();
     act(() => root.unmount());
     root = createRoot(container);
@@ -591,7 +591,7 @@ describe("the person's computers on this phone", () => {
       expect(seen("mobile-connect-waiting")?.textContent).toContain(
         "No computer has answered yet. Open Octant on one you already use. After several tries, a new code can take ten minutes.",
       );
-      await act(async () => become(signedInAnd({ kind: "waiting", code: "123 456" })));
+      await act(async () => become(signedInAnd({ kind: "waiting", code: "1234 5607" })));
       expect(seen("mobile-connect-waiting")?.textContent).toContain("Give this code to nobody.");
       await act(async () => become(signedInAnd({ kind: "stopped" })));
       expect(seen("mobile-connect-stopped")?.textContent).toContain("The code kept changing");

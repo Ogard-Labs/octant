@@ -24,8 +24,9 @@ cares about — Projects, threads, memory, event history, credential references,
 layouts — stays on the host machine. Artifact versions are the one exception
 once sync is enabled: they are copied into a folder or bucket the person owns.
 They may also be kept on an Octant Connect server the person chooses, locked so
-that whoever runs it cannot read them (maintainer decision, 2026-12-27; designed,
-not built: [Connect artifact library](design/connect-artifact-library.md)). No
+that whoever runs it cannot read them (maintainer decision, 2026-12-27; the
+locking is built and nothing offers it yet: [Connect artifact
+library](design/connect-artifact-library.md)). No
 readable copy ever goes into an Octant-operated cloud. The event journal never
 leaves the host. See [Persistence](#persistence).
 

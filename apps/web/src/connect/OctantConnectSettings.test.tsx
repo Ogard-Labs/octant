@@ -186,7 +186,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
           status: "ok",
           connect: connectStatus({
             signedIn: signedInAs(),
-            standing: { kind: "waiting", code: "123 456" },
+            standing: { kind: "waiting", code: "1234 5607" },
           }),
         };
       },
@@ -220,7 +220,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     ]);
     // Signing in alone opens nothing: a computer already in use accepts this one.
     const waits = screen.getByRole("group", { name: "Waiting to be accepted setting" });
-    expect(within(waits).getByText("123 456")).toBeVisible();
+    expect(within(waits).getByText("1234 5607")).toBeVisible();
     // Until then it reads nobody's names, and offers no choice that depends on being in.
     expect(operations).not.toContain("connect-account");
     expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
@@ -370,16 +370,16 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     const listed = await screen.findByRole("group", { name: "iPhone or iPad setting" });
     expect(within(listed).getByText(/Not accepted yet/)).toBeVisible();
     // This computer cannot tell anyone the code: it is on the phone alone.
-    expect(document.body.textContent).not.toMatch(/\d{3} \d{3}/);
+    expect(document.body.textContent).not.toMatch(/\d{4} \d{4}/);
     await userEvent.click(within(asks).getByRole("button", { name: "Enter its code…" }));
     const dialog = await screen.findByRole("dialog", { name: "Accept a new iPhone or iPad?" });
-    await userEvent.type(within(dialog).getByLabelText("Code on its screen"), "123456{Enter}");
-    expect(await within(dialog).findByText("That is not the code on its screen.")).toBeVisible();
+    await userEvent.type(within(dialog).getByLabelText("Code on its screen"), "12345607{Enter}");
+    expect(await within(dialog).findByText(/^That is not the code on its screen\./)).toBeVisible();
     await userEvent.click(within(dialog).getByRole("button", { name: "Not now" }));
     await userEvent.click(within(asks).getByRole("button", { name: "Not mine" }));
     await waitFor(() => expect(asks).not.toBeInTheDocument());
     expect(commands).toEqual([
-      { kind: "accept", code: "123 456" },
+      { kind: "accept", code: "1234 5607" },
       { kind: "decline", joinId: JOIN },
     ]);
   });
@@ -388,7 +388,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     const { commands, hub } = connectHub({
       status: connectStatus({
         signedIn: signedInAs(),
-        standing: { kind: "confirm", code: "123 456" },
+        standing: { kind: "confirm", code: "1234 5607" },
       }),
       account: () => account,
       answer: (_command, status) => ({
@@ -400,13 +400,13 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     const asks = await screen.findByRole("group", {
       name: "Did you just accept this computer? setting",
     });
-    expect(within(asks).getByText(/only if you typed the code 123 456 on one of/)).toBeVisible();
+    expect(within(asks).getByText(/only if you typed the code 1234 5607 on one of/)).toBeVisible();
     expect(screen.queryByText("Ada's phone")).toBeNull();
     expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
     await userEvent.click(within(asks).getByRole("button", { name: "Yes" }));
     expect(await screen.findByText("Ada's phone")).toBeVisible();
     expect(screen.getByRole("group", { name: "Account" })).toBeVisible();
-    expect(commands).toEqual([{ kind: "confirm", code: "123 456", matches: true }]);
+    expect(commands).toEqual([{ kind: "confirm", code: "1234 5607", matches: true }]);
   });
 
   it.each([

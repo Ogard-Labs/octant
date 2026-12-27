@@ -1662,6 +1662,7 @@
   "Idle": "Inactif",
   "If GitLab still requires a rebase, Octant rebases the branch and stops for another review.": "Si GitLab exige encore un rebase, Octant rebase la branche et s’arrête pour une nouvelle revue.",
   "If a completed run reports nothing to do, Octant settles the thread without an alert only when it can confirm no files changed and no requests are open. The summary stays in run history.": "Si une exécution terminée signale qu’il n’y a rien à faire, Octant classe le fil sans alerte, seulement s’il peut confirmer qu’aucun fichier n’a changé et qu’aucune demande n’est ouverte. Le résumé reste dans l’historique.",
+  "If it asks for six digits, update Octant there first.": "S’il demande six chiffres, mettez d’abord Octant à jour sur cet ordinateur.",
   "If it keeps failing, pair again from that computer.": "Si l’échec persiste, jumelez à nouveau depuis cet ordinateur.",
   "If it keeps failing, pair this device again from that computer.": "Si l’échec persiste, jumelez à nouveau cet appareil depuis cet ordinateur.",
   "If it was not, the address may now belong to another device: check the network you are on.": "Sinon, l’adresse appartient peut-être à un autre appareil : vérifiez votre réseau.",

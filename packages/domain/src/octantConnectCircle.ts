@@ -333,8 +333,8 @@ export function connectCircleComputers(
 // The newcomer commits to its random half first, a computer answers with its
 // own, and only then does the newcomer show what it committed to. The code is
 // made from both, so a service in the middle that swaps a key cannot try first.
-// It gets as many chances in a million as there are answers it may choose
-// among: see `CONNECT_CODES_SHOWN`.
+// It gets as many chances in a hundred million as there are answers it may
+// choose among: see `CONNECT_CODES_SHOWN`.
 
 /** What a newcomer hides in its commitment. */
 export function connectJoinCommitmentText(input: {
@@ -363,7 +363,11 @@ export function connectJoinAnswerText(input: {
   ].join("|");
 }
 
-/** Six digits, the same on both sides only when both saw the same keys and circle. */
+/**
+ * Eight digits, the same on both sides only when both saw the same keys and
+ * circle. The first version had six. It has another name, so that an app that
+ * knows only six never finds a match for part of eight.
+ */
 export async function connectJoinCode(
   input: {
     readonly circleId: string;
@@ -374,17 +378,17 @@ export async function connectJoinCode(
   crypto: Pick<ConnectCircleCrypto, "digest">,
 ): Promise<string> {
   const text = [
-    "octant/connect-join-code/v1",
+    "octant/connect-join-code/v2",
     input.circleId,
     memberText(input.member),
     input.nonce,
     input.random,
   ].join("|");
-  // Forty-eight bits, so no code is likelier than another by more than one in a hundred million.
-  const value = Number.parseInt((await crypto.digest({ text })).slice(0, 12), 16) % 1_000_000;
+  // Forty-eight bits, so no code is likelier than another by more than one in two million.
+  const value = Number.parseInt((await crypto.digest({ text })).slice(0, 12), 16) % 100_000_000;
   return String(value)
-    .padStart(6, "0")
-    .replace(/^(...)/, "$1 ");
+    .padStart(8, "0")
+    .replace(/^(....)/, "$1 ");
 }
 
 const isFresh = (at: string, now: number, lifetime: number): boolean =>
