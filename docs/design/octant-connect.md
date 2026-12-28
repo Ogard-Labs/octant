@@ -919,9 +919,8 @@ card.
 - The owner proof still controls updating and revoking, so a link can be revoked
   after signing out.
 - Anyone with the link and any required password can open it. Naming who may
-  view, live viewing and contributions are not part of Connect. The
-  [sharing walkthrough](#sharing-across-instances) explores those choices with
-  synthetic data.
+  view is not part of a link. [Connect shared artifacts](connect-shared-artifacts.md)
+  owns sharing with people, which is not built yet.
 - A share service run on its own works as before.
 
 ## Phone notifications
@@ -1051,7 +1050,8 @@ for secrets before it encrypts, as it does without a service.
   that still holds a list of its own begins none by itself: its person chooses
   between a new one and their own. A phone says to open Octant on a computer.
 - **Removing an account** is done on the server, so a taken-over mailbox cannot
-  do it. It deletes the account's keys, passkeys, list, provider links, profile
+  do it. [Doing it from a computer that is in](connect-allowances.md#leaving-the-service)
+  is not built yet. It deletes the account's keys, passkeys, list, provider links, profile
   and shared thread settings. A person can sign out every device and delete
   either shared copy themselves. Pairings made with a code stay in place.
   Published links stay until they expire or their computer revokes them, and the
@@ -1418,7 +1418,8 @@ forgets its key at once and says that the service may still list it.
 
 ## Sharing across instances
 
-**Discovery only.** A wants to tell B which gate to use and later ask B to
+**Discovery only.** What was decided since, for artifacts, is in [Connect shared
+artifacts](connect-shared-artifacts.md), which holds where the two differ. A wants to tell B which gate to use and later ask B to
 improve one Canvas document. They have independent Octant instances, accounts
 and model plans. C receives a forwarded link. All three are fictional. No
 one joins another person's device list.
