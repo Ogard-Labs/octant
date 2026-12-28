@@ -1096,7 +1096,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-desktop-recipe`}
                     label="Disposable desktop"
-                    summary="The Linux desktop this Project's threads can start"
+                    summary="A throwaway Linux desktop for this Project's threads"
                   >
                     <ProjectDesktopRecipeSection
                       {...(desktopPaneClient === undefined ? {} : { client: desktopPaneClient })}
@@ -1209,7 +1209,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-design-system`}
                     label="Design system"
-                    summary="DESIGN.md: the look code, documents, and decks follow"
+                    summary="DESIGN.md: the look for code, documents, and decks"
                   >
                     <ProjectDesignSystemSection
                       client={props.projectClient}

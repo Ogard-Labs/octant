@@ -8,7 +8,7 @@ const STARTING_RULE =
   "How coordinators start workers in this Project. A coordinator designated to survey the board always needs your approval.";
 
 const REVIEW_RULE =
-  "When a worker finishes with changes, a Reviewer on another provider checks them. This runs only where workers start without asking.";
+  "With On, a Reviewer on another provider checks a worker's changes once the worker finishes. This runs only where workers start without asking.";
 
 type ProjectStartingChoice = CoordinatorStartingChoice | "use-settings";
 type ProjectReviewChoice = "use-settings" | "on" | "off";

@@ -102,6 +102,21 @@ describe("CodeProjectCoordinatorStarting", () => {
     );
   });
 
+  it("says what On does beside a review that is off until chosen", () => {
+    render(
+      <CodeProjectCoordinatorStarting
+        controller={controller({}).controller}
+        projectId={projectId}
+      />,
+    );
+    const review = screen.getByRole("region", { name: "Automatic worker review" });
+    expect(within(review).getByRole("combobox")).toHaveTextContent("Use Settings (Off)");
+    expect(
+      within(review).getByText(/^Choose whether a Reviewer checks/),
+    ).toHaveAccessibleDescription(/^With On, a Reviewer on another provider checks/);
+    expect(review).toHaveTextContent(/With On, a Reviewer on another provider checks/);
+  });
+
   it("says a refused choice under the choice it was made in", async () => {
     const { controller: code, updateSettings } = controller({});
     updateSettings.mockResolvedValue(false);

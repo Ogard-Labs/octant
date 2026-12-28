@@ -646,10 +646,10 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
         <div>
           <h2 id={headingId}>Disposable desktop</h2>
           <p>
-            The throwaway Linux desktop this Project's threads start from the Desktop tool. It holds
-            none of this computer's files, only what an agent sends it, and starts offline unless
-            network is allowed. Removing the recipe or changing its provider ends this Project's
-            running desktops.
+            Set a recipe, and the Desktop tool in this Project's threads can start a throwaway Linux
+            desktop. The desktop holds none of this computer's files, only what an agent sends it,
+            and starts offline unless network is allowed. Removing the recipe or changing its
+            provider ends this Project's running desktops.
           </p>
         </div>
       </div>

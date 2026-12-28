@@ -425,8 +425,8 @@ function DesignSystemView(props: {
       ) : null}
       {reading.frontMatter === "absent" ? (
         <p className="project-provider-policy__hint">
-          This file has no tokens. Turns still follow its text; add colours, typography, radius, and
-          spacing in front matter for artifacts to use them.
+          This file has only text, no tokens. Add colours, typography, radius, and spacing in front
+          matter for artifacts to use them.
         </p>
       ) : null}
       {groups.map(({ group, tokens }) => (
