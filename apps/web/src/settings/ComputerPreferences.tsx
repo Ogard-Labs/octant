@@ -26,7 +26,7 @@ export function ProviderRuntimeSettings(props: {
         <div className="setgroup">
           <SettingRow
             description="Lets Claude Code use the browser you are signed in to, through its own extension."
-            more="Works in new sessions on a Claude subscription, while Run Claude Code as itself is on for the account. It stays off with Strict on, with Plan access and in a sandbox. Claude handles the connection and which sites it may use."
+            more="Works from the next session in general and folder threads on a Claude subscription, where Claude Code runs as itself. At Full access, or in a Project that trusts Claude Code, it does so even with Run Claude Code as itself off. Strict, Plan access, a sandbox and a Project on a server keep it off. Claude handles the connection and which sites it may use."
             focused={focusedSetting === settingId("claude-in-chrome")}
             label="Claude in Chrome"
             scope="host"
@@ -44,7 +44,7 @@ export function ProviderRuntimeSettings(props: {
         <div className="setgroup">
           <SettingRow
             description="Lets providers collect usage numbers, error reports and feedback."
-            more="They come from the providers' own tools. Applies from the next turn. With Strict on it stays off."
+            more="Off, Octant turns it off in every provider that has a way to. Some have none. A change applies from the next turn. It stays off with Strict on, and in a thread that uses Octant's sandbox."
             focused={focusedSetting === settingId("provider-own-telemetry")}
             label="Let providers send their own telemetry"
             scope="host"
@@ -58,7 +58,7 @@ export function ProviderRuntimeSettings(props: {
           </SettingRow>
           <SettingRow
             description="Lets providers replace their own programs with newer ones."
-            more="Seldom needed. Applies from the next turn. With Strict on it stays off."
+            more="Seldom needed. A change applies from the next turn. It stays off with Strict on, and in a thread that uses Octant's sandbox."
             focused={focusedSetting === settingId("provider-self-update")}
             label="Let providers update themselves"
             scope="host"

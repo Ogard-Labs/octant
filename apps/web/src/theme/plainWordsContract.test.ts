@@ -248,7 +248,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
     { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
     {
-      where: /^shell\/WorkspaceView\.tsx:/,
+      where: /^(settings\/ComputerPreferences|shell\/WorkspaceView)\.tsx:/,
       text: /Project on a server/,
     },
     {
