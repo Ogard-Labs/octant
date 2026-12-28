@@ -26,7 +26,10 @@ picture reads as a character mosaic. The glyph table is one pure table in
 because a GL shader has no font and a system font would differ between the
 two. An ASCII cell is never smaller than 10 pixels (a 5×5 glyph below that
 reads as a checker pattern on a phone), and choosing ASCII at a smaller saved
-size starts it at 14; the ground at half the cell's colour keeps titles laid
+size starts it at 14. On the desktop the saved size and colour count stay as they are, so
+Pixelate and Dither come back as they were once ASCII or Off has been tried (2026-12-28;
+until then ASCII left its own size behind, and the pixels came back as big blocks).
+The ground at half the cell's colour keeps titles laid
 over it readable. It has no
 Colors dial. An ASCII print is always still: a wave pushing through
 characters read as flicker, so it offers no Motion. Like every print,

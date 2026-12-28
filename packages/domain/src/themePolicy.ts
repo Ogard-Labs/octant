@@ -7,7 +7,7 @@ import type {
 } from "@octant/contracts/theme";
 import { getZenBuiltinBackground } from "@octant/contracts/zen";
 import { resolveTypographyProjection } from "@octant/theme/typography";
-import { asciiCell } from "./asciiPrint";
+import { asciiCellFor } from "./asciiPrint";
 
 /** The character field's default cells: letters and digits. */
 export const DEFAULT_CHARACTER_SET =
@@ -163,8 +163,11 @@ export function resolveAppBackground(
     ? { kind: "dither" as const, cell: 2, levels: 4 }
     : {
         kind: background.effect ?? ("none" as const),
+        // The pixel field has no characters: it dithers in their place, at the saved size.
         cell:
-          background.effect === "ascii" ? asciiCell(background.effectCell) : background.effectCell,
+          background.effect === "ascii" && background.kind !== "pixels"
+            ? asciiCellFor(background.effectCell)
+            : background.effectCell,
         levels: background.effectTones,
       };
   const tuning = {

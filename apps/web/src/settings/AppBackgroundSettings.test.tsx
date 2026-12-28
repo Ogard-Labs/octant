@@ -510,19 +510,20 @@ describe("AppBackgroundSettings", () => {
       expect.objectContaining({ effect: "dither", effectTones: 5 }),
     );
 
-    // ASCII starts at a readable character size and offers no tones or Motion.
+    // ASCII starts at a readable character size, leaves the pixels' own size
+    // alone, and offers no tones or Motion.
     await user.click(screen.getByRole("button", { name: "ASCII" }));
     expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ effect: "ascii", effectCell: 14 }),
+      expect.objectContaining({ effect: "ascii", effectCell: 3 }),
     );
     rerender(
       <AppBackgroundSettings
-        background={{ ...walnut, effect: "ascii", effectCell: 14 }}
+        background={{ ...walnut, effect: "ascii" }}
         library={library()}
         onChange={onChange}
       />,
     );
-    expect(screen.getByRole("slider", { name: "Character size" })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Character size" })).toHaveValue("14");
     expect(screen.queryByRole("slider", { name: "Colors" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Background motion" })).toBeNull();
   });
@@ -1252,6 +1253,41 @@ describe("AppBackgroundSettings", () => {
         "aria-pressed",
         "true",
       );
+    });
+
+    it.each([
+      [
+        "a picture",
+        { kind: "builtin", presetId: "lofoten-night", effect: "dither", effectCell: 4 },
+      ],
+      ["an old photo", oldPhoto],
+    ])(
+      "brings the print of %s back once ASCII or no effect has been tried on it",
+      async (_, ground) => {
+        const view = openBackground(ground);
+        for (const tried of ["ASCII", "Off"]) {
+          await view.tune("Background effect", tried);
+          expect(drawn(view.saved.at(-1))).not.toEqual(drawn(ground));
+          await view.tune("Background effect", "Dither");
+          expect(drawn(view.saved.at(-1))).toEqual(drawn(ground));
+        }
+      },
+    );
+
+    it("draws the pixel ground at the pixel size when the picture before it was printed as ASCII", async () => {
+      const picture = {
+        kind: "builtin",
+        presetId: "lofoten-night",
+        effect: "dither",
+        effectCell: 4,
+      };
+      const view = openBackground(picture);
+      await view.tune("Background effect", "ASCII");
+
+      await view.bring("Pixels");
+
+      expect(drawn(view.saved.at(-1)).effect).toEqual({ kind: "dither", cell: 4, levels: 4 });
+      expect(screen.getByRole("slider", { name: "Pixel size" })).toHaveValue("4");
     });
 
     it("shows the outline on a tile whose photo can no longer be read", async () => {

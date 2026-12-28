@@ -10,7 +10,7 @@ import {
   type SidebarBackgroundMetadata,
 } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
-import { ASCII_DEFAULT_CELL, ASCII_MIN_CELL, asciiCell } from "@octant/domain/ascii-print";
+import { ASCII_MIN_CELL, asciiCellFor } from "@octant/domain/ascii-print";
 import {
   DEFAULT_CHARACTER_LEVEL,
   DEFAULT_CHARACTER_SET,
@@ -432,15 +432,15 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const moves =
     (printed && !ascii) || background.kind === "characters" || background.kind === "flowing";
   // A photo dithered before the effect choice existed prints at 2 px and 4
-  // colours. Moving one slider saves an explicit effect, which retires that
-  // legacy reading, so the untouched slider's value is saved with it rather
-  // than jumping to the decoded default.
+  // colours. Choosing an effect or moving one slider saves an explicit effect,
+  // which retires that legacy reading, so the values it stood for are saved
+  // with it rather than jumping to the decoded defaults.
   const legacyPrint =
     background.kind === "photo" && background.effect === undefined && effect === "dither";
   const printCell = legacyPrint
     ? 2
     : ascii
-      ? asciiCell(background.effectCell)
+      ? asciiCellFor(background.effectCell)
       : background.effectCell;
   const printTones = legacyPrint ? 4 : background.effectTones;
 
@@ -869,13 +869,12 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                   onValueChange={(value) => {
                     const next = value[0];
                     if (next === undefined) return;
-                    // A character needs room to read, so ASCII starts at a
-                    // readable cell rather than inheriting a 2 px one.
-                    const effectCell =
-                      next === "ascii" && background.effectCell < ASCII_MIN_CELL
-                        ? ASCII_DEFAULT_CELL
-                        : background.effectCell;
-                    props.onChange({ ...background, effect: next, effectCell });
+                    // The size and the shades stay as they are, so a print
+                    // comes back as it was once another has been tried.
+                    const sizes = legacyPrint
+                      ? { effectCell: printCell, effectTones: printTones }
+                      : {};
+                    props.onChange({ ...background, ...sizes, effect: next });
                   }}
                   value={[effect]}
                 >
