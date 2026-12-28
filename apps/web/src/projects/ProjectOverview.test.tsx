@@ -198,7 +198,13 @@ describe("ProjectOverview", () => {
     openTab("Settings");
     const toggle = screen.getByRole("switch", { name: "Use the Project's own toolchain" });
     expect(toggle).not.toBeChecked();
-    expect(toggle).toHaveAccessibleDescription(/runs code from the repository/);
+    // It is off here, so the text says what on does, not that it is used now.
+    expect(toggle).toHaveAccessibleDescription(
+      /^Use the TypeScript this Project installs .*runs code from the repository.*With Full access it does not ask/,
+    );
+    expect(
+      screen.getByText(/^Use the TypeScript this Project installs .*except with Full access\.$/),
+    ).toBeVisible();
     await user.click(toggle);
     expect(onOwnToolchainChange).toHaveBeenCalledWith(codeProject.id, true);
 
@@ -263,6 +269,50 @@ describe("ProjectOverview", () => {
     });
   });
 
+  it.each([true, false])(
+    "says what agents may do with linked issues so that it holds with the switch set to %s",
+    (agentsMayUpdateIssues) => {
+      render(
+        <ProjectOverview
+          onArchive={vi.fn()}
+          onCodeIssueUpdatesChange={vi.fn(async () => true)}
+          onRelink={vi.fn()}
+          onRename={vi.fn()}
+          project={
+            {
+              id: "20000000-0000-4000-8000-000000000005",
+              name: "Linear only",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1",
+              version: 1,
+              createdAt: "2026-07-21T12:00:00.000Z",
+              updatedAt: "2026-07-21T12:00:00.000Z",
+              type: "code",
+              binding: { canonicalRoot: "/opaque/repository" },
+              codeAccessPersistence: "current-session",
+              agentsMayUpdateIssues,
+            } as unknown as ProjectSummary
+          }
+        />,
+      );
+      openTab("Settings");
+      const toggle = screen.getByRole("switch", { name: "Agents may update linked issues" });
+      if (agentsMayUpdateIssues) expect(toggle).toBeChecked();
+      else expect(toggle).not.toBeChecked();
+      // The line names the two levels the switch does not decide; the spoken
+      // text adds the one ask Strict keeps.
+      expect(
+        screen.getByText(
+          "Let agents move and comment on linked issues without asking you. With Plan access they never do, and with Full access they never ask.",
+        ),
+      ).toBeVisible();
+      expect(toggle).toHaveAccessibleDescription(
+        /^Let agents move and comment on linked issues without asking you\..*Strict on still asks.*With Full access they never ask, and with Plan access they change nothing\.$/,
+      );
+    },
+  );
+
   it("offers every Project a switch, on until the person turns it off, that lets agents write its memory without asking", async () => {
     const user = userEvent.setup();
     const onAgentMemoryWritesChange = vi.fn(async () => true);
@@ -292,15 +342,26 @@ describe("ProjectOverview", () => {
     const toggle = screen.getByRole("switch", {
       name: "Agents may write Project memory without asking",
     });
+    const says = () =>
+      expect(
+        screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
+      ).toHaveAccessibleDescription(
+        /^Let agents save to this Project's memory without asking you\..*With Full access they never ask, and with Plan access they never save\.$/,
+      );
     expect(toggle).toBeChecked();
-    expect(toggle).toHaveAccessibleDescription(/With Full access they never ask/);
+    says();
     await user.click(toggle);
     expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(chatProject.id, false);
 
+    // Off, the same words still hold: they say what on does.
     rerender(overview({ ...chatProject, agentMemoryWrites: "disabled" } as ProjectSummary));
     expect(
       screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
     ).not.toBeChecked();
+    says();
+    expect(
+      screen.getByText(/^Let agents save .*With Plan access they never do, and with Full access/),
+    ).toBeVisible();
   });
 
   it("lets the person restore video confirmation separately from image confirmation", async () => {
@@ -349,12 +410,14 @@ describe("ProjectOverview", () => {
     openTab("Settings");
     const video = screen.getByRole("region", { name: "Video generation" });
     expect(video).toHaveTextContent("gemini-omni-1.2-flash");
+    expect(video).toHaveTextContent("A clip made from images still asks you first");
     await user.click(within(video).getByRole("button", { name: "Ask again" }));
     expect(onGenerationAskAgain).toHaveBeenCalledExactlyOnceWith(chatProject.id, "video");
 
     rerender(overview(withImage));
     expect(screen.queryByRole("region", { name: "Video generation" })).not.toBeInTheDocument();
     const image = screen.getByRole("region", { name: "Image generation" });
+    expect(image).toHaveTextContent("An image made from reference images still asks you first");
     await user.click(within(image).getByRole("button", { name: "Ask again" }));
     expect(onGenerationAskAgain).toHaveBeenLastCalledWith(chatProject.id, "image");
   });
@@ -924,7 +987,12 @@ describe("ProjectOverview", () => {
       "Confined overview",
     );
     expect(screen.queryByText(/Git|worktree|pull request/i)).not.toBeInTheDocument();
-    expect(screen.getByText("Stays inside the Project's folders.")).toBeVisible();
+    // At Full access a thread may leave the folders, so the page never says it cannot.
+    expect(
+      screen.getByText(
+        "Threads work in these folders. Each thread’s access setting decides whether it may go outside them.",
+      ),
+    ).toBeVisible();
   });
 
   it("offers ordinary authenticated-web relink for an available bound Project", async () => {
@@ -1104,7 +1172,7 @@ describe("ProjectOverview", () => {
     expect(notice).toHaveAttribute("data-tone", "warning");
     expect(notice).toHaveAttribute("role", "status");
     expect(notice?.querySelector("svg")).not.toBeNull();
-    expect(screen.getByText(/Stale snapshot · read-only/i)).toBeInTheDocument();
+    expect(screen.getByText("May be out of date · read-only")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /relink/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More Project actions" })).not.toBeInTheDocument();
   });

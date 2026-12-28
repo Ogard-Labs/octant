@@ -21,6 +21,9 @@ export function KeptGenerationChoice(props: KeptGenerationChoiceProps) {
   const label = props.media === "image" ? "Image generation" : "Video generation";
   const output = props.media === "image" ? "images" : "video clips";
   const unit = props.media === "image" ? "image" : "clip";
+  // Sharing pictures asks at every level: a kept model is no permission for that.
+  const fromPictures =
+    props.media === "image" ? "An image made from reference images" : "A clip made from images";
   const handleAskAgain = () => {
     setPending(true);
     setFailed(false);
@@ -43,8 +46,8 @@ export function KeptGenerationChoice(props: KeptGenerationChoiceProps) {
           <h3>{label}</h3>
           <p>
             Agents in this Project generate {output} with {props.modelId} without asking, in
-            automations too. Each {unit} is billed to your {props.media} provider. Threads with Plan
-            access never generate.
+            automations too. Your {props.media} provider may charge for each {unit}. {fromPictures}{" "}
+            still asks you first, and threads with Plan access never generate.
           </p>
         </div>
         <OctantButton

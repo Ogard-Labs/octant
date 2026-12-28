@@ -501,7 +501,10 @@ the same label and rule, their titles on the label's edge, closed by a
 hairline. Settings
 rows keep a 13px label, a one-line 12px description (a longer explanation is the
 description's tooltip and its accessible description, never a paragraph) and the
-control at the right, with switches in neutral ink. A row that opens a panel is
+control at the right, with switches in neutral ink. The description holds for
+every value the row can have: beside a switch it says what on does, never what
+agents do as if it were on, and it names the access levels the switch does not
+decide (2026-12-28). A row that opens a panel is
 one button across the column (a heading around it, named "Manage" and the row's
 label), with a chevron at its end and the hover wash a rounded band 12px wider
 than the column on each side, and it keeps
@@ -4193,8 +4196,8 @@ on the host or on a device they paired (a device only the hub introduced is
 refused, since a link decides what the host's tracker accounts may write).
 A change refreshes the Code navigation, so an open dialog shows it at once.
 
-Each Code Project's Pull requests settings menu has two switches, both off by
-default and set only by the host's own person. Project Overview shows them
+Each Code Project's Pull requests settings menu has two switches, the first off
+by default and the second on, set only by the host's own person. Project Overview shows them
 too, for a Project the Pull requests menu does not list (one working on
 Linear issues with no GitHub repository):
 

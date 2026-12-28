@@ -11,7 +11,7 @@ describe("a Code Project's Review flows choice", () => {
     const onChange = vi.fn(async () => true);
     render(<ProjectReviewFlowsChoice off={false} onChange={onChange} />);
     expect(screen.getByRole("group", { name: "Review flows" })).toHaveTextContent(
-      "The review flows in Settings apply to threads here. Choose Off to leave them out.",
+      "Settings says which threads use review flows. Choose Off to leave this Project out.",
     );
     expect(choice()).toHaveTextContent("Use Settings");
 
@@ -40,7 +40,7 @@ describe("a Code Project's Review flows choice", () => {
       "This choice could not be saved.",
     );
     expect(row).toHaveTextContent(
-      "The review flows in Settings apply to threads here. Choose Off to leave them out.",
+      "Settings says which threads use review flows. Choose Off to leave this Project out.",
     );
     expect(choice()).toBeEnabled();
   });
