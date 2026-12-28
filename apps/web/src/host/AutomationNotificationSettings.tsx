@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import type { AutomationNotificationDeliveryStatus } from "@octant/contracts";
 import {
   AutomationNotificationClientFailure,
@@ -19,6 +19,8 @@ export interface AutomationNotificationSettingsProps {
   readonly client: AutomationNotificationClient;
   /** A Settings deep link or search result landed on the Notifications row. */
   readonly focused?: boolean;
+  /** Says whether the row stands: not before it is read, nor where that failed. */
+  readonly onRowShownChange?: (shown: boolean) => void;
 }
 
 type LoadState =
@@ -50,6 +52,13 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
   useEffect(() => {
     void load();
   }, [load]);
+
+  const { onRowShownChange } = props;
+  const rowShown = state.kind === "ready";
+  useLayoutEffect(() => {
+    onRowShownChange?.(rowShown);
+    return () => onRowShownChange?.(false);
+  }, [onRowShownChange, rowShown]);
 
   const toggleEnabled = async () => {
     if (state.kind !== "ready" || saving) return;

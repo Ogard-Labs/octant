@@ -818,9 +818,10 @@ section whose rows all differ is named once by its heading ("except Agents and
 Coordinator playbooks"); it wraps where the window is narrow, since the exceptions are the point of it. A row
 most windows do not draw, such as the choice between two image profiles, is left
 out, and so is a row the page does not have now: one this window cannot draw, such as
-phone notifications where the computer sends none, one that comes with a switch that is
-off, such as the two under Thread groups, or one on another tab, as Usage's
-preferences are while Requests is in front (2026-12-28). No row carries a mark of its own, since on a mixed page nearly every row had one,
+phone notifications where the computer sends none, one that is still being read or could
+not be read, one that comes with a switch that is off, such as the two under Thread
+groups, or one on another tab, as Usage's preferences are while Requests is in front
+(2026-12-28). No row carries a mark of its own, since on a mixed page nearly every row had one,
 and a page of one place says nothing in view and keeps the scope in the header
 for a screen reader. Settings folds long choices it does not need
 open: the built-in background pictures are the **All pictures** fold under the tiles,

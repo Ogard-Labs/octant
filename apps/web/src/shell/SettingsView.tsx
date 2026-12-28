@@ -621,6 +621,9 @@ export function SettingsView(props: SettingsViewProps) {
   const [catalogEntry, setCatalogEntry] = useState<string>();
   // Usage draws its rows under one of its tabs alone.
   const [usageRowsShown, setUsageRowsShown] = useState(true);
+  // Two parts of Notifications draw their row once it is read.
+  const [phoneRowShown, setPhoneRowShown] = useState(false);
+  const [automationRowShown, setAutomationRowShown] = useState(false);
   const stackTransports = useHostFederationStack()?.transports;
   const federationTransports = props.hostFederationTransports ?? stackTransports;
   const { localLabel: localProviderComputerLabel, remoteSlots: remoteProviderComputers } =
@@ -899,7 +902,10 @@ export function SettingsView(props: SettingsViewProps) {
           settings: activeSectionEntry.settings.filter(
             (row) =>
               isSettingAvailable(row, capabilities) &&
-              isRowDrawnHere(row.id, props) &&
+              isRowDrawnHere(row.id, props, {
+                phone: phoneRowShown,
+                automation: automationRowShown,
+              }) &&
               (usageRowsShown || !USAGE_PREFERENCE_IDS.has(row.id)),
           ),
         });
@@ -1099,6 +1105,8 @@ export function SettingsView(props: SettingsViewProps) {
                               onHarnessEndpointChange={setHarnessEndpoint}
                               onCatalogEntryChange={setCatalogEntry}
                               onUsageRowsShownChange={setUsageRowsShown}
+                              onPhoneRowShownChange={setPhoneRowShown}
+                              onAutomationRowShownChange={setAutomationRowShown}
                               onSelectProviderHost={selectProviderHost}
                               harnessEndpointOpen={subPage !== undefined}
                               catalogEntryOpen={catalogEntry !== undefined}
@@ -1244,6 +1252,8 @@ interface ActiveSectionContentProps {
   readonly onHarnessEndpointChange: (endpointName: string | undefined) => void;
   readonly onCatalogEntryChange: (entryName: string | undefined) => void;
   readonly onUsageRowsShownChange: (shown: boolean) => void;
+  readonly onPhoneRowShownChange: (shown: boolean) => void;
+  readonly onAutomationRowShownChange: (shown: boolean) => void;
   readonly harnessEndpointOpen: boolean;
   /** A Provider catalog entry's setup is open; Model endpoints steps aside. */
   readonly catalogEntryOpen: boolean;
@@ -1264,6 +1274,8 @@ function ActiveSectionContent({
   onHarnessEndpointChange,
   onCatalogEntryChange,
   onUsageRowsShownChange,
+  onPhoneRowShownChange,
+  onAutomationRowShownChange,
   harnessEndpointOpen,
   catalogEntryOpen,
   integrationEntryPoints,
@@ -1327,6 +1339,8 @@ function ActiveSectionContent({
         <NotificationsSection
           focusedSetting={focusedSetting}
           onApplyDeepLink={onApplyDeepLink}
+          onAutomationRowShownChange={onAutomationRowShownChange}
+          onPhoneRowShownChange={onPhoneRowShownChange}
           props={props}
         />
       );
@@ -2249,27 +2263,24 @@ function ActiveSectionContent({
 }
 
 /**
- * Whether the page draws a row now. One that is set up on another computer, or
- * comes with a switch that is off, is not there, so the page's scope line does
- * not name it.
+ * Whether the page draws a row now. One that is set up on another computer,
+ * comes with a switch that is off, or is not read yet is not there, so the
+ * page's scope line does not name it.
  */
 function isRowDrawnHere(
   id: string,
   props: Pick<
     SettingsViewProps,
     | "agentRunSettingsClient"
-    | "automationNotificationClient"
     | "checkoutThreadController"
     | "folderSettings"
-    | "hostBridge"
     | "settings"
     | "usageClient"
   >,
+  notificationRows: { readonly phone: boolean; readonly automation: boolean },
 ): boolean {
-  if (id === "host-phone-notifications") return hubAdministrationOf(props.hostBridge) !== undefined;
-  if (id === "host-automation-notifications") {
-    return props.automationNotificationClient !== undefined;
-  }
+  if (id === "host-phone-notifications") return notificationRows.phone;
+  if (id === "host-automation-notifications") return notificationRows.automation;
   if (
     id === "checkout-default-model" ||
     id === "code-background-fetch" ||
@@ -2878,8 +2889,14 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
 function NotificationsSection({
   focusedSetting,
   onApplyDeepLink,
+  onAutomationRowShownChange,
+  onPhoneRowShownChange,
   props,
-}: SectionProps & { readonly onApplyDeepLink: (link: SettingsDeepLink) => void }) {
+}: SectionProps &
+  Pick<
+    ActiveSectionContentProps,
+    "onApplyDeepLink" | "onAutomationRowShownChange" | "onPhoneRowShownChange"
+  >) {
   return (
     <section
       aria-label="Notifications"
@@ -2896,6 +2913,7 @@ function NotificationsSection({
         onOpenPushSender={() =>
           onApplyDeepLink({ section: "remote-access", setting: settingId("hub-push-sender") })
         }
+        onRowShownChange={onPhoneRowShownChange}
       />
       {props.automationNotificationClient === undefined ? (
         <SettingsSection title="Automation notifications">
@@ -2907,6 +2925,7 @@ function NotificationsSection({
         <AutomationNotificationSettings
           client={props.automationNotificationClient}
           focused={focusedSetting === "host-automation-notifications"}
+          onRowShownChange={onAutomationRowShownChange}
         />
       )}
     </section>

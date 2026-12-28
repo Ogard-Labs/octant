@@ -11,7 +11,15 @@ import {
 } from "@octant/contracts";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement, useState } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -1608,6 +1616,61 @@ describe("SettingsView", () => {
       }
       unmount();
     }
+  });
+
+  it("names each notification row this computer answers for in the scope line once it stands", async () => {
+    const phone = Promise.withResolvers<unknown>();
+    const automation = Promise.withResolvers<unknown>();
+    renderSettings({
+      ...NOTIFICATIONS_PAGE,
+      automationNotificationClient: { status: () => automation.promise } as never,
+      hostBridge: { hubAdministrationRequest: () => phone.promise } as never,
+    });
+    const main = within(screen.getByRole("main"));
+    const line = () => main.queryByText(/^Applies to/)?.textContent;
+
+    expect(main.getByText("Reading phone notification settings…")).toBeVisible();
+    expect(line()).toBeUndefined();
+    await act(async () =>
+      phone.resolve({
+        status: 200,
+        body: {
+          pushSender: {
+            enabled: false,
+            environment: "production",
+            ios: "not-stored",
+            android: "not-stored",
+          },
+        },
+      }),
+    );
+    expect(line()).toBe(
+      "Applies to this app, except Send to paired phones, which applies to this computer.",
+    );
+    await act(async () =>
+      automation.resolve({ preferences: { enabled: false }, providerDelivery: "unavailable" }),
+    );
+    expect(line()).toBe(
+      "Applies to this app, except Send to paired phones and Send automation updates, which apply to this computer.",
+    );
+  });
+
+  it("leaves a notification row that could not be read out of the scope line", async () => {
+    const fails = () => Promise.reject(new Error("no answer"));
+    renderSettings({
+      ...NOTIFICATIONS_PAGE,
+      automationNotificationClient: { status: fails } as never,
+      hostBridge: { hubAdministrationRequest: fails } as never,
+    });
+    const main = within(screen.getByRole("main"));
+
+    expect(
+      await main.findByText("Phone notification settings could not be read from this computer."),
+    ).toBeVisible();
+    expect(
+      await main.findByText("Automation notification settings are unavailable."),
+    ).toBeVisible();
+    expect(main.queryByText(/^Applies to/)).toBeNull();
   });
 
   it("names the choices under Thread groups in the scope line once it is on", () => {

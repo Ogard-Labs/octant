@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   describePushTestResult,
   pushFailureAdvice,
@@ -31,6 +31,8 @@ export interface PhoneNotificationSettingsProps {
    * people look for it here, so this section names it in one row.
    */
   readonly onOpenPushSender?: () => void;
+  /** Says whether "Send to paired phones" stands: not before it is read, nor where that failed. */
+  readonly onRowShownChange?: (shown: boolean) => void;
 }
 
 const PHONE_NOTIFICATIONS_FACT =
@@ -283,6 +285,13 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const { onRowShownChange } = props;
+  const rowShown = hub !== undefined && status !== undefined && !loadFailed;
+  useLayoutEffect(() => {
+    onRowShownChange?.(rowShown);
+    return () => onRowShownChange?.(false);
+  }, [onRowShownChange, rowShown]);
 
   async function act(
     operation: HubAdministrationOperation,
