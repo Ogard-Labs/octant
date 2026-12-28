@@ -45,7 +45,7 @@ const boundedToken = <B extends string>(brand: Parameters<typeof Schema.brand<B>
   );
 
 const FiniteNumber = Schema.Number.check(
-  Schema.makeFilter(Number.isFinite, { message: "Canvas action numbers must be finite." }),
+  Schema.makeFilter(Number.isFinite, { message: "Artifact action numbers must be finite." }),
 );
 
 // External entities (threads, pull requests) are addressed only through

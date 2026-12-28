@@ -567,7 +567,7 @@ export function ChatComposer(props: ChatComposerProps) {
       ) : null}
       {(props.pendingCanvasSelections ?? []).length > 0 ? (
         <ul
-          aria-label="Attached canvas selections"
+          aria-label="Attached artifact selections"
           className="composer-chips chat-composer__selections"
         >
           {(props.pendingCanvasSelections ?? []).map((selection) => (
@@ -575,7 +575,7 @@ export function ChatComposer(props: ChatComposerProps) {
               <span>{selection.displayName}</span>
               {props.onRemoveCanvasSelection === undefined ? null : (
                 <OctantButton
-                  aria-label={`Remove ${selection.displayName} canvas selection`}
+                  aria-label={`Remove ${selection.displayName} artifact selection`}
                   className="chip-x window-no-drag"
                   onClick={() => props.onRemoveCanvasSelection?.(selection.id)}
                   type="button"

@@ -72,7 +72,7 @@ function scopeMode(scope: CanvasWorkspaceScope): "chat" | "work" | "code" {
 
 function assertScopeMatchesMode(request: CanvasCreateRequest): void {
   if (scopeMode(request.workspace) !== request.mode) {
-    reject("mode-mismatch", "Canvas workspace scope does not match the requested mode.");
+    reject("mode-mismatch", "Artifact workspace scope does not match the requested mode.");
   }
 }
 
@@ -82,7 +82,7 @@ function assertOriginThreadValid(request: CanvasCreateRequest): void {
   } catch {
     reject(
       "origin-thread-mismatch",
-      "Canvas origin thread is not a valid mode-specific thread identity.",
+      "Artifact origin thread is not a valid mode-specific thread identity.",
     );
   }
 }
@@ -102,19 +102,19 @@ export function clampCanvasAuthority(input: {
   ) {
     reject(
       "chat-implicit-authority",
-      "Chat Canvases cannot receive implicit filesystem, shell, or Git authority.",
+      "Chat artifacts cannot receive implicit filesystem, shell, or Git authority.",
     );
   }
   if (workspace.kind === "work-root" && (authority.shell || authority.git)) {
     reject(
       "work-implicit-authority",
-      "Work Canvases cannot receive implicit shell or Git authority outside the confined root.",
+      "Work artifacts cannot receive implicit shell or Git authority outside the confined root.",
     );
   }
   if (workspace.kind === "code-worktree" && workspace.verified !== true) {
     reject(
       "code-worktree-unverified",
-      "A Code Canvas requires a verified worktree before admission.",
+      "A Code artifact requires a verified worktree before admission.",
     );
   }
   return authority;
@@ -125,17 +125,17 @@ export function validateCanvasThreadReferenceCard(input: unknown): CanvasThreadR
     decodeCanvasThreadReferenceCard,
     input,
     "malformed-request",
-    "Canvas thread reference card is malformed.",
+    "Artifact thread reference card is malformed.",
   );
   const scope = card.scope;
   if (scopeMode(scope.workspace) !== scope.mode) {
-    reject("mode-mismatch", "Canvas reference card scope does not match its recorded mode.");
+    reject("mode-mismatch", "Artifact reference card scope does not match its recorded mode.");
   }
   clampCanvasAuthority({ requestedAuthority: card.authority, scope: scope.workspace });
   try {
     decodeCanvasOriginThreadId(card.originThreadId);
   } catch {
-    reject("origin-thread-mismatch", "Canvas reference card origin thread is invalid.");
+    reject("origin-thread-mismatch", "Artifact reference card origin thread is invalid.");
   }
   return card;
 }
@@ -160,31 +160,31 @@ export function authorizeCanvasCreateRequest(input: {
     decodeCanvasCreateRequest,
     input.request,
     "malformed-request",
-    "Canvas create request is malformed.",
+    "Artifact create request is malformed.",
   );
   assertScopeMatchesMode(request);
   assertOriginThreadValid(request);
   if (request.mode !== input.activeContext.mode) {
-    reject("mode-mismatch", "Canvas create mode does not match the active workspace.");
+    reject("mode-mismatch", "Artifact create mode does not match the active workspace.");
   }
   const requestProjectId = request.workspace.projectId;
   if (String(requestProjectId ?? "") !== String(input.activeContext.projectId ?? "")) {
-    reject("scope-mismatch", "Canvas create Project does not match the active workspace.");
+    reject("scope-mismatch", "Artifact create Project does not match the active workspace.");
   }
   if (input.activeContext.hostId !== undefined && request.hostId !== input.activeContext.hostId) {
-    reject("scope-mismatch", "Canvas create host does not match the active workspace.");
+    reject("scope-mismatch", "Artifact create host does not match the active workspace.");
   }
   if (
     input.activeContext.originThreadId !== undefined &&
     String(request.originThreadId) !== input.activeContext.originThreadId
   ) {
-    reject("origin-thread-mismatch", "Canvas create thread does not match the active thread.");
+    reject("origin-thread-mismatch", "Artifact create thread does not match the active thread.");
   }
   if (
     input.activeContext.workspace !== undefined &&
     JSON.stringify(request.workspace) !== JSON.stringify(input.activeContext.workspace)
   ) {
-    reject("scope-mismatch", "Canvas create workspace does not match the active workspace.");
+    reject("scope-mismatch", "Artifact create workspace does not match the active workspace.");
   }
   clampCanvasAuthority({
     requestedAuthority: request.requestedAuthority,
@@ -211,7 +211,7 @@ export function admitCanvasCreate(input: AdmitCanvasCreateInput): AdmitCanvasCre
     decodeCanvasCreateRequest,
     input.request,
     "malformed-request",
-    "Canvas create request is malformed.",
+    "Artifact create request is malformed.",
   );
   assertScopeMatchesMode(request);
   assertOriginThreadValid(request);
@@ -219,19 +219,19 @@ export function admitCanvasCreate(input: AdmitCanvasCreateInput): AdmitCanvasCre
     decodeCanvasCreateReceiptId,
     input.receiptId,
     "malformed-request",
-    "Canvas create receipt ID is invalid.",
+    "Artifact create receipt ID is invalid.",
   );
   const canvasId = decodeOrReject(
     decodeCanvasId,
     input.canvasId,
     "malformed-request",
-    "Canvas identity is invalid.",
+    "Artifact identity is invalid.",
   );
   const versionId = decodeOrReject(
     decodeCanvasVersionId,
     input.versionId,
     "malformed-request",
-    "Canvas version identity is invalid.",
+    "Artifact version identity is invalid.",
   );
 
   const effectiveAuthority = clampCanvasAuthority({
@@ -262,7 +262,7 @@ export function admitCanvasCreate(input: AdmitCanvasCreateInput): AdmitCanvasCre
     decodeCanvasCreateReceipt as (input: unknown) => CanvasCreateReceipt,
     receipt,
     "malformed-request",
-    "Canvas create receipt could not be constructed.",
+    "Artifact create receipt could not be constructed.",
   );
   return { kind: "accepted", receipt };
 }
@@ -298,7 +298,7 @@ export interface BuildCreateVersionInput {
 export function buildCreateVersion(input: BuildCreateVersionInput): CanvasVersion {
   const authored = input.blocks;
   if (input.request.intent === "prompt" && input.request.prompt === undefined) {
-    reject("invalid-prompt", "Canvas prompt is required.");
+    reject("invalid-prompt", "Artifact prompt is required.");
   }
   const blocks: CanvasBlock[] =
     authored !== undefined && authored.length > 0
@@ -343,10 +343,10 @@ export function buildCreateVersion(input: BuildCreateVersionInput): CanvasVersio
     createdAt: input.createdAt,
   });
   if (String(input.admitted.receipt.canvasId) !== String(input.canvasId)) {
-    reject("scope-mismatch", "Canvas create receipt does not match the version identity.");
+    reject("scope-mismatch", "Artifact create receipt does not match the version identity.");
   }
   if (String(input.admitted.receipt.versionId) !== String(input.versionId)) {
-    reject("scope-mismatch", "Canvas create receipt does not match the version identity.");
+    reject("scope-mismatch", "Artifact create receipt does not match the version identity.");
   }
   return version;
 }

@@ -110,7 +110,7 @@ export async function copyCanvasHtml(
     // The host refused the clipboard; nothing was copied and nothing is claimed.
     return "The clipboard refused the HTML. Use Save as HTML file instead.";
   }
-  return withNotes("Copied the Canvas as HTML.", result);
+  return withNotes("Copied the artifact as HTML.", result);
 }
 
 /**
@@ -178,9 +178,9 @@ export async function printCanvasHtml(
   if (result.kind !== "ready") return result.message;
   const printed = await printHtmlInFrame(result.html, result.fileName);
   if (!printed) {
-    return "This window cannot print this Canvas directly. Use Export HTML instead.";
+    return "This window cannot print this artifact directly. Use Export HTML instead.";
   }
-  return withNotes("Opened the print dialog for this Canvas.", result);
+  return withNotes("Opened the print dialog for this artifact.", result);
 }
 
 /**

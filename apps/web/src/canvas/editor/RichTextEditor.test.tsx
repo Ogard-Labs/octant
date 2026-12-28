@@ -142,11 +142,11 @@ describe("RichTextEditor", () => {
 
   it("names a Canvas the host lists with @, as a link to it", async () => {
     const searchReferences = vi.fn(async () => [
-      { href: `octant:canvas/${ID}`, title: "Q3 plan", meta: "Canvas" },
+      { href: `octant:canvas/${ID}`, title: "Q3 plan", meta: "Artifact" },
     ]);
     const { onChange } = setup("See @q3", { searchReferences });
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
-    const menu = await screen.findByRole("listbox", { name: "Canvases and threads you can name" });
+    const menu = await screen.findByRole("listbox", { name: "Artifacts and threads you can name" });
     expect(searchReferences).toHaveBeenCalledWith("q3", expect.any(AbortSignal));
     fireEvent.click(await within(menu).findByRole("option", { name: /Q3 plan/ }));
     await waitFor(() =>

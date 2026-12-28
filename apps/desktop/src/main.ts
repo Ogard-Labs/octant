@@ -2612,6 +2612,9 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       }),
     });
     launch.acquired({ managedTools: nextManagedToolService });
+    // A fatal error ends the app without closing the launch, and a device stream
+    // left running would hold its Simulator.
+    process.once("exit", () => nextManagedToolService.terminateTrackedProcesses());
     // Simulators exist on macOS only. The broker still starts when the native
     // helper binary is missing, so a managed serve-sim stream can drive the
     // pane. Without either, input is reported unavailable.
@@ -6704,7 +6707,7 @@ async function stopHostForQuit(): Promise<void> {
   if (hostResult.status === "rejected") throw hostResult.reason;
   if (prototypeResult.status === "rejected") throw prototypeResult.reason;
   if (prototypeResult.value?.status === "failed") {
-    throw new Error(`Canvas prototype shutdown failed: ${prototypeResult.value.reason}.`);
+    throw new Error(`Artifact prototype shutdown failed: ${prototypeResult.value.reason}.`);
   }
   // Native close can retain an OS launch after its deadline. Report failure
   // only after every sibling has settled, so quit never records it as clean.

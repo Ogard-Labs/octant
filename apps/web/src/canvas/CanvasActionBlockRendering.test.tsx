@@ -92,6 +92,6 @@ describe("Canvas action blocks", () => {
     await screen.findByRole("heading", { name: canvasFixture.title }, { timeout: 5000 });
 
     expect(document.querySelector('[data-block-kind="action"]')).toBeNull();
-    expect(screen.getByRole("region", { name: "Canvas actions" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Artifact actions" })).toBeVisible();
   });
 });

@@ -722,7 +722,7 @@ function runRefusal(
   if (blocker === undefined) return undefined;
   switch (blocker.kind) {
     case "data":
-      return `This ${noun} reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.`;
+      return `This ${noun} reads this artifact's own tables and sheets, which this link cannot run. Open it in Octant to run it.`;
     case "jsx":
       return `This ${noun} writes its script as JSX, which only Octant turns into script. Open it in Octant to run it.`;
     case "kit":
@@ -1703,7 +1703,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
               .join("")}`,
         )
         .join("");
-      return `${paragraphs(block.prompt)}${body}<p class="choice-note">This is a shared copy. Answers are sent from the Canvas in Octant, not from this page.</p>`;
+      return `${paragraphs(block.prompt)}${body}<p class="choice-note">This is a shared copy. Answers are sent from the artifact in Octant, not from this page.</p>`;
     }
     case "dashboard":
     case "tabs":

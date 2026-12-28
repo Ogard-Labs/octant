@@ -143,7 +143,6 @@ export interface SidebarContainerProps {
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
     | "setCoordinatorFilter"
-    | "startNewCoordinator"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "restoreCodeThreadDoneMark"
@@ -874,7 +873,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     setSharing(undefined);
     actions.setWindowNotice({
       title: "Making a private copy",
-      detail: "It opens as a Canvas when it is ready.",
+      detail: "It opens as an artifact when it is ready.",
     });
     void prepareThreadSnapshot(prepare, mode, threadId, (card) => {
       void actions.openCanvas({
@@ -973,7 +972,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       <ShellSidebar
         accountCurrent={accountPageOpen}
         drafts={props.drafts}
-        onNewCoordinator={actions.startNewCoordinator}
         {...(activeSidebarDestination === undefined
           ? {}
           : {

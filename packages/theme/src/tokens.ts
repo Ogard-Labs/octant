@@ -154,7 +154,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
     defaultLight: "#16181d",
-    defaultDark: "#f3f4f6",
+    defaultDark: "#eceef1",
   },
   {
     // Reading text: replies, the composer, row labels, menu options.
@@ -164,7 +164,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
     defaultLight: "#2a2d35",
-    defaultDark: "#e3e5ea",
+    defaultDark: "#d8dadf",
   },
   {
     // Secondary copy sits on the workspace, the sidebar, and the control
@@ -175,7 +175,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
     defaultLight: "#4a4f5a",
-    defaultDark: "#b9bcc5",
+    defaultDark: "#a8abb4",
   },
   {
     // Muted carries the meta layer (timestamps, counts, identifiers), so it is
@@ -187,7 +187,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
     defaultLight: "#646a76",
-    defaultDark: "#8d919c",
+    defaultDark: "#868a94",
   },
   {
     // Placeholders and disabled text. Disabled text is exempt from the text
@@ -197,7 +197,7 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     displayName: "Faint text",
     category: "text",
     defaultLight: "#9a9faa",
-    defaultDark: "#5f636e",
+    defaultDark: "#5b5f69",
   },
   {
     // Primary actions put this ink on the accent in each mode.
@@ -518,12 +518,12 @@ export const MONO_STYLE_TOKENS: Readonly<
     "warning-text": "#16181d",
   },
   dark: {
-    accent: "#f3f4f6",
+    accent: "#eceef1",
     "accent-foreground": "#141519",
-    "accent-text": "#f3f4f6",
+    "accent-text": "#eceef1",
     "primary-foreground": "#141519",
     "warning-surface": "#26272e",
     "warning-border": "#8b8e99",
-    "warning-text": "#f3f4f6",
+    "warning-text": "#eceef1",
   },
 };

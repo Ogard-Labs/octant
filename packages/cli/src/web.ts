@@ -98,7 +98,7 @@ export async function runWebCommand(options: WebCommandOptions): Promise<WebComm
     });
     if (previewPage.status === "failed") {
       stderr.write(
-        `Octant could not build the Canvas preview page (exit code ${String(previewPage.exitCode)}); previews on this host report no renderer until \`bun run --cwd apps/web build:canvas-preview\` succeeds.\n`,
+        `Octant could not build the artifact preview page (exit code ${String(previewPage.exitCode)}); previews on this host report no renderer until \`bun run --cwd apps/web build:canvas-preview\` succeeds.\n`,
       );
     }
   }
@@ -170,7 +170,7 @@ export async function runWebCommand(options: WebCommandOptions): Promise<WebComm
     // command's call, so it says so and goes on.
     if (host.kind === "attached" && host.canvasPreviewPage === false) {
       stderr.write(
-        `The Octant host at ${host.url.toString()} was started without the web build, so Canvas previews on it report no renderer. Stop that host and run this command again to start it with OCTANT_WEB_DIST_PATH.\n`,
+        `The Octant host at ${host.url.toString()} was started without the web build, so artifact previews on it report no renderer. Stop that host and run this command again to start it with OCTANT_WEB_DIST_PATH.\n`,
       );
     }
     const startDevServer = options.startDevServer ?? defaultStartDevServer;

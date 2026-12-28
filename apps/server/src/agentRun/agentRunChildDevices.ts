@@ -7,8 +7,13 @@ import type {
   CodeThread,
   ToolActionApproval,
   ToolActionAuthority,
+  WindowId,
 } from "@octant/contracts";
-import { decidesCodeEffectsByApproval, isDeviceLifecycleKind } from "@octant/domain";
+import {
+  decidesCodeEffectsByApproval,
+  deviceEffectIsSettled,
+  isDeviceLifecycleKind,
+} from "@octant/domain";
 import {
   createCodeAppManagedTools,
   type CodeAndroidToolPort,
@@ -133,6 +138,12 @@ export interface ChildDeviceToolInput extends ChildCodeToolInput {
    * tool. Absent, or unreadable, reads as Strict.
    */
   readonly strict?: () => boolean;
+  /**
+   * Whether the parent thread's own agent would run a device effect of this
+   * kind with no card now: its Auto, or a person's answer for the session. A
+   * helper acts for that thread, so it is asked no more than the thread is.
+   */
+  readonly settledForParent?: (windowId: WindowId, kind: string) => boolean;
 }
 
 /** Whether a helper's device effect of this kind runs with no card: a lifecycle effect outside Strict. */
@@ -155,6 +166,28 @@ function strictNow(input: Pick<ChildDeviceToolInput, "strict">): boolean {
   }
 }
 
+/**
+ * Whether a helper's device effect runs with no card because its parent thread's
+ * would, or because the helper runs at Auto under a parent with Full access.
+ */
+function settledForHelper(
+  input: Pick<ChildDeviceToolInput, "host" | "settledForParent" | "strict">,
+  thread: CodeThread,
+  kind: string | undefined,
+): boolean {
+  const windowId = input.host.window();
+  if (kind === undefined || windowId === undefined) return false;
+  if (!decidesCodeEffectsByApproval(thread.executionPolicy)) return false;
+  return deviceEffectIsSettled({
+    kind,
+    strict: strictNow(input),
+    origin: "agent",
+    autoApprove:
+      thread.executionPolicy === "approval-gated" && input.host.authority.reviewer !== undefined,
+    allowedForSession: input.settledForParent?.(windowId, kind) === true,
+  });
+}
+
 /** The parts a child's device tool shares whichever platform it drives. */
 function deviceTool(
   input: ChildDeviceToolInput,
@@ -171,6 +204,7 @@ function deviceTool(
           readonly head: string;
           readonly approvalValid: boolean;
           readonly outsideStrict: boolean;
+          readonly settled: boolean;
         }
       | undefined
     >;
@@ -221,6 +255,7 @@ function deviceTool(
       if (thread === undefined || head === undefined) return undefined;
       // Read once here, after the awaits, so the effect runs on the Strict it was judged by.
       const outsideStrict = lifecycleOutsideStrict(input, thread, kind);
+      const settled = settledForHelper(input, thread, kind);
       // A one-use answer is spent by this call whatever else lets it run, so
       // one given under Strict cannot be reused after Strict turns back on.
       const answered =
@@ -229,8 +264,10 @@ function deviceTool(
         thread,
         folder: child.folder,
         head,
-        approvalValid: host.executionPolicy === "full-access" || outsideStrict || answered,
+        approvalValid:
+          host.executionPolicy === "full-access" || outsideStrict || settled || answered,
         outsideStrict,
+        settled,
       };
     },
     booted: async (deviceId) => {
@@ -267,6 +304,10 @@ function deviceTool(
     executeOperation: unavailable,
     terminal: { read: unavailable },
     ...(input.strict === undefined ? {} : { strict: () => strictNow(input) }),
+    deviceEffectSettled: (kind) => {
+      const thread = threadNow();
+      return thread !== undefined && settledForHelper(input, thread, kind);
+    },
     deviceApproval: {
       request: async (effect, signal) => {
         const thread = threadNow();
@@ -418,6 +459,7 @@ export function childAppleTools(
             executionPolicy: facts.thread.executionPolicy,
             approvalValid: approval === undefined || facts.approvalValid,
             ...(facts.outsideStrict ? { outsideStrict: true } : {}),
+            ...(facts.settled ? { settled: true } : {}),
           };
     };
     const stateOf = (context: AppleExecutionContext, id: string | undefined) =>
@@ -638,6 +680,7 @@ export function childAndroidTools(
             executionPolicy: facts.thread.executionPolicy,
             approvalValid: approval === undefined || facts.approvalValid,
             ...(facts.outsideStrict ? { outsideStrict: true } : {}),
+            ...(facts.settled ? { settled: true } : {}),
           };
     };
     const port: CodeAndroidToolPort = {

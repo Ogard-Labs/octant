@@ -21,6 +21,7 @@ export function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       className={cn(
+        "octant-control-line",
         variant === "bare"
           ? "inline-flex min-h-[round(1.714rem,2px)] items-center gap-1 rounded-md bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-xs)"
           : [

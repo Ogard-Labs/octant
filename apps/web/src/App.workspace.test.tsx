@@ -332,10 +332,15 @@ describe("App", () => {
       "aria-current",
       "page",
     );
+    // The background is drawn for what is on screen, and the panes are not: a
+    // start screen under Settings would leave its own background behind it.
+    const panes = () => document.querySelector("main.workspace");
+    expect(panes()).toHaveAttribute("hidden");
 
     // Escape gives focus back to the control whose menu opened it.
     await leaveSettings(user);
     expect(settings()).toBeNull();
+    expect(panes()).not.toHaveAttribute("hidden");
     expect(screen.getByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Account menu/ })).toHaveFocus();
 
@@ -511,12 +516,12 @@ describe("App", () => {
           "Left over from an earlier task",
         ),
       );
-      // The draft itself in Home's composer, without the list of Projects.
+      // The draft itself, back on its page, without the list of Projects.
       expect(screen.queryByRole("dialog", { name: "Start a thread in" })).not.toBeInTheDocument();
-      const home = screen.getByRole("region", { name: "Home" });
       await waitFor(() =>
-        expect(within(home).getByRole("textbox", { name: "First message" })).toHaveFocus(),
+        expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus(),
       );
+      expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     },
   );
 
@@ -2091,16 +2096,14 @@ describe("App", () => {
     expect(within(sidebar).queryByRole("button", { name: "Hide sidebar" })).toBeNull();
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
     expect(screen.queryByLabelText(/^Workspace mode/)).toBeNull();
-    // Code puts the two creation actions beside Search, outside the window drag region.
+    // New thread stands beside Search, outside the window drag region.
     const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
     expect(searchToggle).toBeVisible();
     expect(searchToggle).toHaveClass("window-no-drag");
-    for (const name of ["New thread", "New coordinator"]) {
-      const create = within(sidebar).getByRole("button", { name });
-      expect(create).toBeVisible();
-      expect(create).not.toHaveAttribute("aria-haspopup");
-      expect(searchToggle.closest(".sidebar__primary-actions")).toContainElement(create);
-    }
+    const create = within(sidebar).getByRole("button", { name: "New thread" });
+    expect(create).toBeVisible();
+    expect(create).not.toHaveAttribute("aria-haspopup");
+    expect(searchToggle.closest(".sidebar__primary-actions")).toContainElement(create);
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");
@@ -2362,7 +2365,7 @@ describe("App", () => {
     await openThreadSearchFromPalette(user);
     await user.type(screen.getByRole("combobox", { name: "Search threads" }), "pricing");
     const hit = await screen.findByRole("option", { name: /Ship the pricing page/ });
-    expect(hit).toHaveTextContent("Canvas");
+    expect(hit).toHaveTextContent("Artifact");
     await user.click(hit);
 
     await waitFor(() =>
@@ -2909,7 +2912,7 @@ describe("App", () => {
     const create = vi.fn(async (_request: CanvasCreateRequest): Promise<CanvasCreateResult> => ({
       kind: "denied",
       denialCode: "mode-mismatch",
-      message: "This test stops before the Canvas opens.",
+      message: "This test stops before the artifact opens.",
     }));
     const canvasApi: CanvasClient = {
       ...createLazyCanvasClient({
@@ -3862,13 +3865,17 @@ describe("App", () => {
       );
       expect(stop).not.toHaveBeenCalled();
 
-      const pip = await screen.findByRole("group", { name: "Browser preview" });
-      expect(pip).toBeVisible();
-      expect(within(pip).getByText("Live dashboard")).toBeVisible();
-      expect(pip.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
+      // The card is built anew as it finds its place beside the thread, so an
+      // element kept from an earlier look may have left the page. Every look
+      // here is a fresh one, and the press follows its look at once.
+      const pip = () => screen.getByRole("group", { name: "Browser preview" });
+      await waitFor(() => {
+        expect(within(pip()).getByText("Live dashboard")).toBeVisible();
+        expect(pip().querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
+      });
 
       // Reopen in side panel from the PiP card.
-      await user.click(within(pip).getByRole("button", { name: "Open in side panel" }));
+      fireEvent.click(within(pip()).getByRole("button", { name: "Open in side panel" }));
       await waitFor(() =>
         expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull(),
       );

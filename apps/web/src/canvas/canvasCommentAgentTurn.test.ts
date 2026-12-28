@@ -204,9 +204,9 @@ describe("canvasCommentAgentPrompt", () => {
       canvasId,
       sequence: 1,
       thread,
-      anchorLabel: "No longer on the canvas",
+      anchorLabel: "No longer on the artifact",
     });
-    expect(prompt).toContain('block "diagram-1" (no longer on the canvas)');
+    expect(prompt).toContain('block "diagram-1" (no longer on the artifact)');
   });
 });
 

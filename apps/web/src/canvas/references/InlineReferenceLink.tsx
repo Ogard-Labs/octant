@@ -116,14 +116,14 @@ function CanvasInlineReference(props: {
   const open = target.open;
   if (open === undefined) {
     return (
-      <span className={INLINE_REFERENCE_CLASS} title={`Canvas: ${target.title}`}>
+      <span className={INLINE_REFERENCE_CLASS} title={`Artifact: ${target.title}`}>
         {face}
       </span>
     );
   }
   return (
     <OctantButton
-      aria-label={`Open Canvas ${target.title}`}
+      aria-label={`Open artifact ${target.title}`}
       className={INLINE_REFERENCE_CLASS}
       onClick={open}
       type="button"

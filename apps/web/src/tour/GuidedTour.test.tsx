@@ -190,7 +190,7 @@ describe("GuidedTour", () => {
     rerender(<Window blocked firstRunStatus="skipped" />);
     rerender(<Window blocked={false} firstRunStatus="skipped" withTools />);
     expect(isGuidedTourOpen()).toBe(false);
-    render(<NewThreadFoot needYou={0} working={0} onOpenHome={vi.fn()} />);
+    render(<NewThreadFoot />);
     fireEvent.click(screen.getByRole("button", { name: "Take the tour" }));
     expect(await screen.findByRole("dialog", { name: "Say what you want done" })).toBeVisible();
   });

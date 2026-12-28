@@ -39,7 +39,7 @@ const definition = {
   title: "Action fixture",
   provenance,
   sourceManifest: [],
-  blocks: [{ blockId: "block-1", schemaVersion: 1, kind: "heading", level: 1, text: "Canvas" }],
+  blocks: [{ blockId: "block-1", schemaVersion: 1, kind: "heading", level: 1, text: "Artifact" }],
 } as const;
 
 function version(overrides: Record<string, unknown> = {}): CanvasVersion {

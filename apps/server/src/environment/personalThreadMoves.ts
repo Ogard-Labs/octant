@@ -2490,7 +2490,7 @@ export class PersonalThreadMoves {
         // Cancelling or retrying preparation must leave the fallback intact.
         if (!move.checkpoint && (move.work || move.code)) this.#retireCheckpoints(move);
         for (const canvas of carried) {
-          if (!this.#options.canvases) throw Error("Canvas service unavailable.");
+          if (!this.#options.canvases) throw Error("Artifact service unavailable.");
           this.#options.canvases.carryMovedCanvas({
             ...canvas,
             afterCommit: (publish) => announcements.push(publish),

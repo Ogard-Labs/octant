@@ -28,6 +28,43 @@ export type SimulatorGesture =
 const TAP_SLOP_PX = 10;
 const SHORTEST_SWIPE_MS = 80;
 const LONGEST_SWIPE_MS = 2_000;
+/** A press that rests this long is a hold, on the device as in the pane. */
+export const HOLD_AFTER_MS = 500;
+/** How long the device's finger stays down for a hold: past iOS's own threshold with room to spare. */
+export const HOLD_MS = 800;
+/** How long two fingers take on the device for one pinch of the trackpad. */
+export const PINCH_MS = 400;
+/** A pinch that changes less than this is a wobble, not a zoom. */
+const SMALLEST_PINCH = 1.05;
+const LARGEST_PINCH = 10;
+/** Browsers report a trackpad pinch as wheel movement; this much of it doubles or halves. */
+const PINCH_WHEEL_PER_E = 100;
+
+/** Whether a press has moved far enough to be a drag. */
+export function hasMoved(
+  from: { readonly x: number; readonly y: number },
+  to: { readonly x: number; readonly y: number },
+): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) >= TAP_SLOP_PX;
+}
+
+/** How much a trackpad pinch zooms, from the wheel movement it was reported as; nothing for a wobble. */
+export function pinchScaleFrom(wheelDelta: number): number | undefined {
+  const scale = clamp(Math.exp(-wheelDelta / PINCH_WHEEL_PER_E), 1 / LARGEST_PINCH, LARGEST_PINCH);
+  if (Math.max(scale, 1 / scale) < SMALLEST_PINCH) return undefined;
+  return Math.round(scale * 100) / 100;
+}
+
+/** A point on the drawn screen in the device's own pixels; nothing beside the screen. */
+export function devicePointAt(
+  at: { readonly x: number; readonly y: number },
+  drawn: DrawnScreen,
+  screen: { readonly width: number; readonly height: number },
+  turned = false,
+): DevicePoint | undefined {
+  const gesture = gestureFrom({ ...at, atMs: 0 }, { ...at, atMs: 0 }, drawn, screen, turned);
+  return gesture?.kind === "tap" ? gesture.point : undefined;
+}
 
 /**
  * What a press and a release on the drawn screen mean to the device. Both are
@@ -61,7 +98,7 @@ export function gestureFrom(
     const [x, y] = turned ? [down, 1 - across] : [across, down];
     return { x: Math.round(x * screen.width), y: Math.round(y * screen.height) };
   };
-  if (Math.hypot(up.x - down.x, up.y - down.y) < TAP_SLOP_PX) {
+  if (!hasMoved(down, up)) {
     return { kind: "tap", point: onDevice(down) };
   }
   return {

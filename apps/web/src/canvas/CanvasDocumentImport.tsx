@@ -154,8 +154,8 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
           }
         >
           <p className="canvas-html-import__line">
-            Its headings, text, lists, tables, and code are Canvas blocks you can edit. It is marked
-            as content from outside Octant.
+            Its headings, text, lists, tables, and code are artifact blocks you can edit. It is
+            marked as content from outside Octant.
           </p>
         </OctantAlert>
         <LeftOutSummary leftOut={imported.leftOut} />
@@ -274,7 +274,7 @@ function LeftOutSummary(props: { readonly leftOut: CanvasDocumentImportLeftOut }
   const items = [
     images === 0 ? null : count(images, "picture", "pictures"),
     markup === 0 ? null : count(markup, "piece of HTML", "pieces of HTML"),
-    truncated ? "the part past what one Canvas holds" : null,
+    truncated ? "the part past what one artifact holds" : null,
   ].filter((item): item is string => item !== null);
   if (items.length === 0) {
     return (

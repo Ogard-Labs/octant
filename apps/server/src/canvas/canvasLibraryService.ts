@@ -120,7 +120,7 @@ export class CanvasLibraryService {
     if (worn === undefined || canvasBrandScheme(worn.brand) === undefined) {
       return refused(
         "not-a-look",
-        "This Canvas wears no look to save. Choose one under Look… first.",
+        "This artifact wears no look to save. Choose one under Look… first.",
       );
     }
     return this.#keepLook(
@@ -169,7 +169,7 @@ export class CanvasLibraryService {
     } catch (error) {
       return refused(
         "check-failed",
-        `This Canvas cannot be kept as a template: ${error instanceof Error ? error.message : "it does not pass Octant's checks."}`,
+        `This artifact cannot be kept as a template: ${error instanceof Error ? error.message : "it does not pass Octant's checks."}`,
       );
     }
     const template: CanvasLibraryTemplate = {

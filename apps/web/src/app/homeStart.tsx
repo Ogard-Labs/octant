@@ -12,7 +12,6 @@ import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
 import {
   type CodeBoardQuery,
   type CodeBoardView,
-  type ProjectId,
   type ProjectSummary,
   type RunningService,
 } from "@octant/contracts";
@@ -106,8 +105,6 @@ export interface HomeStartInput {
     | "updateSettings"
   >;
   readonly activeMode: OctantMode;
-  /** The active Project id, when one is open; scopes Routines due today when set. */
-  readonly activeProjectId?: ProjectId | undefined;
   /** Every Project name by id across all modes, for Pinned threads and Routines due today. */
   readonly allProjectNames?: ReadonlyMap<string, string> | undefined;
   /** Off when the Board plugin is switched off: Running cards lead to Activity instead. */
@@ -589,7 +586,6 @@ function buildHomeReadSources(
           },
         }
       : {}),
-    ...(input.activeProjectId === undefined ? {} : { activeProjectId: input.activeProjectId }),
     now,
     needsYou:
       pendingRequestClient === undefined

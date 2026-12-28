@@ -160,6 +160,31 @@ export function paintedRoles(
   return painted;
 }
 
+/**
+ * The two quiet inks over the window's glass. A bright desktop behind a dark
+ * window, or a dark one behind a light window, moves the ground toward the ink,
+ * so both inks move toward the reading ink by one share: as far as the muted
+ * ink needs to read on the page and on the sidebar at this density, over the
+ * worst desktop. One share keeps the two a step apart however thin the glass
+ * is, and a dense window keeps them close to the theme's own.
+ */
+export function inksOverGlass(
+  tokens: Readonly<Record<string, string>>,
+  mode: "light" | "dark",
+  density: number,
+): { readonly secondary: string; readonly muted: string } {
+  const own = (role: string): string => tokens[role] ?? getDefaultToken(role, mode);
+  const desktop = mode === "light" ? "#000000" : "#ffffff";
+  const grounds = ["workspace", "sidebar"].map((role) => mixHex(desktop, own(role), density / 100));
+  const ink = own("text-primary");
+  const muted = own("text-muted");
+  const share = inkShare((amount) => mixHex(muted, ink, amount), grounds) ?? 1;
+  return {
+    secondary: mixHex(own("text-secondary"), ink, share),
+    muted: mixHex(muted, ink, share),
+  };
+}
+
 export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
   return [
     paint.base,
@@ -172,24 +197,36 @@ export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
   ];
 }
 
-// Leave enough room for the renderer to round a mixed channel either way.
+/**
+ * How far an ink has to be strengthened, from 0 to 1, to read on every surface;
+ * undefined when even the whole way falls short. It leaves enough room for the
+ * renderer to round a mixed channel either way.
+ */
+function inkShare(
+  strengthen: (amount: number) => string,
+  surfaces: ReadonlyArray<string>,
+): number | undefined {
+  const passes = (amount: number) =>
+    surfaces.every((surface) => contrastRatio(strengthen(amount), surface) >= 4.55);
+  if (passes(0)) return 0;
+  if (!passes(1)) return undefined;
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 10; step += 1) {
+    const mid = (low + high) / 2;
+    if (passes(mid)) high = mid;
+    else low = mid;
+  }
+  return high;
+}
+
 function readableInk(
   candidate: string,
   surfaces: ReadonlyArray<string>,
   strengthen: (amount: number) => string,
 ): string {
-  const passes = (color: string) =>
-    surfaces.every((surface) => contrastRatio(color, surface) >= 4.55);
-  if (passes(candidate)) return candidate;
-  if (!passes(strengthen(1))) return candidate;
-  let low = 0;
-  let high = 1;
-  for (let step = 0; step < 10; step += 1) {
-    const mid = (low + high) / 2;
-    if (passes(strengthen(mid))) high = mid;
-    else low = mid;
-  }
-  return strengthen(high);
+  const share = inkShare((amount) => (amount === 0 ? candidate : strengthen(amount)), surfaces);
+  return share === undefined || share === 0 ? candidate : strengthen(share);
 }
 
 export function readableText(

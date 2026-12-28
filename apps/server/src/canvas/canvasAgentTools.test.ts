@@ -111,7 +111,7 @@ describe("createCanvasAgentTools", () => {
       const answer = await set.execute({ name, inputJson });
       return { resultJson: JSON.stringify(answer.result), isError: answer.isError === true };
     });
-    if (server.kind !== "ready") throw new Error("Canvas tools must form a valid catalogue.");
+    if (server.kind !== "ready") throw new Error("Artifact tools must form a valid catalogue.");
     const client = new Client({ name: "canvas-agent", version: "1" });
     const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
     await server.server.connect(serverTransport);
@@ -168,7 +168,7 @@ describe("createCanvasAgentTools", () => {
         blocks: [{ blockId: "summary", kind: "rich-text", text: "The report goes here." }],
       },
     });
-    expect(set.definitions[0]?.description).toContain("Open Canvas");
+    expect(set.definitions[0]?.description).toContain("Open artifact");
     expect(create).not.toHaveBeenCalled();
     expect(revise).not.toHaveBeenCalled();
   });
@@ -372,7 +372,7 @@ describe("createCanvasAgentTools", () => {
     ];
     for (const set of sets) {
       const [definition] = set.definitions;
-      if (definition === undefined) throw new Error("Expected the Canvas definition.");
+      if (definition === undefined) throw new Error("Expected the artifact definition.");
       // Every definition serialized to about 15,250 bytes while it carried each
       // block kind's guidance. That guidance is answered by describe now; the
       // budget catches it growing back into every turn's tool prefix. The
@@ -452,7 +452,7 @@ describe("createCanvasAgentTools", () => {
         inputJson: JSON.stringify({ operation: "describe", blockKinds: [kind] }),
       });
       const { guidance } = outcome.result as { guidance: Readonly<Record<string, string>> };
-      expect(guidance[kind]).toContain(`From Canvas schema version ${String(version)} ${phrase}`);
+      expect(guidance[kind]).toContain(`From artifact schema version ${String(version)} ${phrase}`);
     },
   );
 
@@ -1008,7 +1008,7 @@ describe("createCanvasAgentTools", () => {
       });
       expect(refused.isError).toBe(true);
       expect((refused.result as { error: string }).error).toMatch(
-        /each candidate must name a Canvas this thread made/,
+        /each candidate must name an artifact this thread made/,
       );
     }
     expect(create).toHaveBeenCalledOnce();
@@ -2285,7 +2285,7 @@ describe("createCanvasAgentTools", () => {
         [{ anchor: { kind: "block", blockId: "landing" }, body: "Mine now" }],
         "99999999-9999-4999-8999-999999999999",
       ),
-    ).toContain("Only the thread that made this Canvas");
+    ).toContain("Only the thread that made this artifact");
 
     // A host without comments refuses rather than pretending to keep them.
     const without = await tools({ canvas: ownedCanvas(threadId) }).set.execute({
@@ -2607,7 +2607,7 @@ describe("createCanvasAgentTools", () => {
         create: vi.fn(() => ({
           kind: "denied" as const,
           denialCode: "unauthorized",
-          message: "Canvas create is not authorized in this workspace.",
+          message: "Artifact create is not authorized in this workspace.",
         })),
         revise: vi.fn(),
       },
@@ -2657,7 +2657,7 @@ describe("createCanvasAgentTools", () => {
       const resolveWorkspace = vi.fn(() => workspaces[mode]);
       const port = {
         activeContext: vi.fn(() => {
-          throw new Error("A Work or Code Canvas must not follow the window's active mode.");
+          throw new Error("A Work or Code artifact must not follow the window's active mode.");
         }),
         project: vi.fn(async () => ({ id: projectId, type: mode, lifecycle: "active" })),
         canvas: { create, revise, get: vi.fn(() => ({ kind: "unavailable" })) },
@@ -2788,7 +2788,7 @@ describe("createCanvasAgentTools", () => {
 
       expect(outcome.isError).toBe(true);
       expect(outcome.result).toEqual({
-        error: "This Code thread's workspace is unavailable, so no Canvas can be bound to it.",
+        error: "This Code thread's workspace is unavailable, so no artifact can be bound to it.",
       });
       expect(create).not.toHaveBeenCalled();
     });
@@ -2819,7 +2819,7 @@ describe("createCanvasAgentTools", () => {
       });
 
       expect(outcome.isError).toBe(true);
-      expect(outcome.result).toEqual({ error: "The Canvas Project is unavailable." });
+      expect(outcome.result).toEqual({ error: "The artifact's Project is unavailable." });
       expect(create).not.toHaveBeenCalled();
     });
 
@@ -2867,7 +2867,7 @@ describe("createCanvasAgentTools", () => {
 
     it("tells the agent to deliver what the user will keep, share, or iterate on as a Canvas bound to the thread's checkout, and to keep one-off answers in the reply", () => {
       const description = boundTools("code").set.definitions[0]?.description ?? "";
-      expect(description).toContain("Deliver work as a Canvas rather than as a long reply");
+      expect(description).toContain("Deliver work as an artifact rather than a long reply");
       expect(description).toContain("keep, share, present, or come back to");
       for (const deliverable of [
         "report",
@@ -2885,13 +2885,13 @@ describe("createCanvasAgentTools", () => {
       expect(description).toContain("short answers, a one-off snippet or command");
       // The old description let the agent ask first; a deliverable the user
       // then had to request twice is the behaviour this replaces.
-      expect(description).toContain("When in doubt, make the Canvas");
-      expect(description).not.toContain("ask whether they want it as a Canvas");
+      expect(description).toContain("When in doubt, make the artifact");
+      expect(description).not.toContain("ask whether they want it as an artifact");
       expect(description).toContain("make it look finished");
       expect(description).toContain("rich-text renders safe Markdown");
       expect(description).toContain("call describe");
       expect(description).toContain(
-        "revise the thread's existing Canvas instead of creating another",
+        "revise the thread's existing artifact instead of creating another",
       );
       expect(description).toContain("this Code thread's checkout");
       expect(description).toContain("grants no file, shell, Git, or network access");
@@ -3052,7 +3052,7 @@ describe("createCanvasAgentTools", () => {
         expect(JSON.stringify(outcome.result)).not.toContain("Renderer");
         expect(outcome.result).toEqual({
           error:
-            "That Canvas carries outside content, and this thread could not be marked with it, so it was not read. Try again.",
+            "That artifact carries outside content, and this thread could not be marked with it, so it was not read. Try again.",
         });
       }
     });
@@ -3071,7 +3071,7 @@ describe("createCanvasAgentTools", () => {
       });
 
       expect(outcome.isError).toBe(true);
-      expect(outcome.result).toEqual({ error: "That Canvas is unavailable." });
+      expect(outcome.result).toEqual({ error: "That artifact is unavailable." });
     });
   });
 });
@@ -3138,7 +3138,7 @@ describe("an inline Canvas's revision", () => {
     expect(outcome.isError).not.toBe(true);
     const result = outcome.result as { presentation?: string; whereShown?: string };
     expect(result.presentation).toBe("inline");
-    expect(result.whereShown).toContain("redraws this Canvas in place");
+    expect(result.whereShown).toContain("redraws this artifact in place");
     expect(result.whereShown).toContain("say in your reply what changed");
     expect(result.whereShown).not.toContain("do not describe it");
   });
@@ -3239,10 +3239,10 @@ describe("a managed child's Canvas tool", () => {
     const resolveChildWorkspace = vi.fn(() => resolution);
     const port = {
       activeContext: vi.fn(() => {
-        throw new Error("A child Canvas must not follow the window.");
+        throw new Error("A child artifact must not follow the window.");
       }),
       project: vi.fn(async () => {
-        throw new Error("A child Canvas must not ask the window for a Project.");
+        throw new Error("A child artifact must not ask the window for a Project.");
       }),
       canvas: {
         create,
@@ -3379,7 +3379,7 @@ describe("a managed child's Canvas tool", () => {
     });
     expect(outcome.isError).toBe(true);
     expect(outcome.result).toEqual({
-      error: "This run's workspace is unavailable, so no Canvas can be bound to it.",
+      error: "This run's workspace is unavailable, so no artifact can be bound to it.",
     });
     expect(create).not.toHaveBeenCalled();
   });
@@ -3391,7 +3391,7 @@ describe("a managed child's Canvas tool", () => {
       inputJson: JSON.stringify({ operation: "create", blocks: [diagram] }),
     });
     expect(outcome.isError).toBe(true);
-    expect(outcome.result).toEqual({ error: "The Canvas Project is unavailable." });
+    expect(outcome.result).toEqual({ error: "The artifact's Project is unavailable." });
     expect(create).not.toHaveBeenCalled();
   });
 });
@@ -3469,11 +3469,11 @@ describe("Canvas preview through the tool", () => {
   it.each([
     [
       "no-browser",
-      "No picture was taken because this host has no browser to draw the Canvas, so rely on the listed warnings only.",
+      "No picture was taken because this host has no browser to draw the artifact, so rely on the listed warnings only.",
     ],
     [
       "no-renderer",
-      "No picture was taken because this build carries no Canvas preview page, so rely on the listed warnings only.",
+      "No picture was taken because this build carries no artifact preview page, so rely on the listed warnings only.",
     ],
     [
       "render-failed",
@@ -3648,7 +3648,7 @@ describe("Canvas preview through the tool", () => {
     });
     expect(outcome.isError).toBe(true);
     expect(outcome.result).toEqual({
-      error: "A preview needs the canvasId of the Canvas to look at.",
+      error: "A preview needs the canvasId of the artifact to look at.",
     });
   });
 

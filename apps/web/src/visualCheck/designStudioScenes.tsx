@@ -165,7 +165,7 @@ function ExportFramesScene() {
     <OctantDialog
       className="canvas-workspace-tab__share-dialog"
       describedBy="canvas-export-description"
-      label="Export canvas"
+      label="Export artifact"
       labelledBy="canvas-export-title"
       onClose={noop}
       open

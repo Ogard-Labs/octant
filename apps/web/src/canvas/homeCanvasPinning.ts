@@ -104,7 +104,7 @@ function preferredBlockTitle(block: CanvasBlock, canvasTitle: string): string {
   if (label.length > 0) {
     return clampText(`${label.slice(0, 1).toUpperCase()}${label.slice(1)}`, 80);
   }
-  return "Canvas block";
+  return "Artifact block";
 }
 
 function preferredBlockIcon(block: CanvasBlock): HomeWidgetGlyph {

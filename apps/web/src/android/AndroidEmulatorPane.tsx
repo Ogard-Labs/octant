@@ -135,7 +135,11 @@ export function AndroidEmulatorPane(props: {
   const [shuttingDownId, setShuttingDownId] = useState<string>();
   const [liveViewStopped, setLiveViewStopped] = useState(false);
   const [liveViewAttempt, setLiveViewAttempt] = useState(0);
-  const approvalGated = decidesCodeEffectsByApproval(props.thread.executionPolicy);
+  // The host says when this person's own clicks run without a card. It decides
+  // every request again, so a pane that stops asking only spares a question.
+  const approvalGated =
+    decidesCodeEffectsByApproval(props.thread.executionPolicy) &&
+    controller.runtime?.capabilities?.actsWithoutAsking !== true;
   const rememberedInputGrants = useRef(new Map<string, number>());
   const inputFlight = useRef(Promise.resolve());
   // The epoch only wakes this surface after the host records a grant; the
@@ -351,6 +355,9 @@ export function AndroidEmulatorPane(props: {
             orientation: action.orientation ?? "landscape",
           });
         return;
+      case "fold":
+        // No emulator reports a hinge, so the pane never offers this.
+        return;
       case "boot":
       case "select": {
         const emulator = emulators.find((one) => String(one.emulatorId) === action.deviceId);
@@ -392,6 +399,7 @@ export function AndroidEmulatorPane(props: {
       canOpenUrl={controller.runtime?.capabilities?.openUrl === true}
       canRotate={controller.runtime?.capabilities?.rotate === true}
       canVolume={controller.runtime?.capabilities?.volume === true}
+      canHold
       canRecordScreen={controller.runtime?.capabilities?.recordScreen === true}
       recording={
         liveEmulatorId !== undefined &&
@@ -412,8 +420,10 @@ export function AndroidEmulatorPane(props: {
       {...(liveEmulatorId === undefined || !frameAttach
         ? {}
         : {
-            onInput: (intent: DeviceInputIntent) =>
-              void run(androidInputIntent(liveEmulatorId, intent)),
+            onInput: (intent: DeviceInputIntent) => {
+              // The pane is not told it can pinch, so it never sends one here.
+              if (intent.kind !== "pinch") void run(androidInputIntent(liveEmulatorId, intent));
+            },
           })}
       platform="android"
       {...(problem === undefined ? {} : { problem })}
@@ -565,7 +575,7 @@ function emulatorChoice(emulator: AndroidEmulatorRecord): DeviceChoice {
 
 function androidInputIntent(
   emulatorId: AndroidEmulatorId,
-  intent: DeviceInputIntent,
+  intent: Exclude<DeviceInputIntent, { readonly kind: "pinch" }>,
 ): AndroidEmulatorIntent {
   switch (intent.kind) {
     case "tap":
@@ -576,6 +586,16 @@ function androidInputIntent(
         emulatorId,
         point: intent.from,
         toPoint: intent.to,
+        durationMs: intent.durationMs,
+      };
+    case "long-press":
+      // Android has no input of its own for this: a finger that goes down,
+      // stays where it is and lifts later is a swipe that goes nowhere.
+      return {
+        kind: "swipe",
+        emulatorId,
+        point: intent.point,
+        toPoint: intent.point,
         durationMs: intent.durationMs,
       };
     case "type-text":

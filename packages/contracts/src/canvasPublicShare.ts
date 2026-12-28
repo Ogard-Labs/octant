@@ -183,13 +183,13 @@ export const CanvasPublicShareDocument = Schema.Struct({
     (document) =>
       document.shareSchemaVersion >= CANVAS_SHARE_IMAGES_SCHEMA_VERSION ||
       document.images === undefined,
-    { message: "Shared images require Canvas share version 18." },
+    { message: "Shared images require artifact share version 18." },
   ),
   Schema.makeFilter(
     (document) => canvasShareLookIsAdmitted(document, document.shareSchemaVersion),
     {
       message:
-        "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
+        "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires artifact share version 22.",
     },
   ),
   Schema.makeFilter(
@@ -204,7 +204,7 @@ export const CanvasPublicShareDocument = Schema.Struct({
     (document) =>
       document.shareSchemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
       document.document === undefined,
-    { message: "A shared document header, figures, or notes require Canvas share version 25." },
+    { message: "A shared document header, figures, or notes require artifact share version 25." },
   ),
   Schema.makeFilter(
     (document) =>

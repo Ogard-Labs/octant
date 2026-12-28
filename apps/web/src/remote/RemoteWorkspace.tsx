@@ -828,7 +828,7 @@ function RemoteWorkSurface(
                 : { desktopPaneClient: props.clients.desktop })}
               onOpenCanvas={props.onOpenCanvas}
               onOpenCanvasInSidebar={props.onOpenCanvas}
-              canvasOpenLabel="Open Canvas"
+              canvasOpenLabel="Open artifact"
               threadClient={props.clients.workThread}
               turnClient={props.clients.workTurn}
               mutationClient={props.clients.workMutation}
@@ -1488,7 +1488,7 @@ function RemoteCodeConversation(
             {...serviceOfferProps(props)}
             onOpenCanvas={props.onOpenCanvas}
             onOpenCanvasInSidebar={props.onOpenCanvas}
-            canvasOpenLabel="Open Canvas"
+            canvasOpenLabel="Open artifact"
             controller={controller}
             {...(props.extensionClient === undefined
               ? {}

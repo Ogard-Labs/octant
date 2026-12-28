@@ -76,11 +76,11 @@ describe("Octant's artifact commands in a composer", () => {
     });
     expect(await result.current("/sheet")).toEqual({
       kind: "send",
-      text: "Make a sheet in a new Canvas.",
+      text: "Make a sheet in a new artifact.",
     });
     expect(await result.current("/deck launch review for the board")).toEqual({
       kind: "send",
-      text: "Make a slide deck in a new Canvas: launch review for the board",
+      text: "Make a slide deck in a new artifact: launch review for the board",
     });
     // Words after the command always ask; the thread is read only for a bare one.
     expect(host.newest).toHaveBeenCalledTimes(1);
@@ -152,15 +152,15 @@ describe("Octant's artifact commands in a composer", () => {
     });
     noteTypedComposerText(scope, "/doc meeting notes");
     expect(result.current("/doc meeting notes")).toBe(
-      "Make a document in a new Canvas: meeting notes",
+      "Make a document in a new artifact: meeting notes",
     );
-    expect(composerTextWasTyped(scope, "Make a document in a new Canvas: meeting notes")).toBe(
+    expect(composerTextWasTyped(scope, "Make a document in a new artifact: meeting notes")).toBe(
       true,
     );
 
     // A draft a button wrote claims nothing, and its request claims nothing either.
     forgetTypedComposerText(scope);
-    expect(result.current("/doc agenda")).toBe("Make a document in a new Canvas: agenda");
-    expect(composerTextWasTyped(scope, "Make a document in a new Canvas: agenda")).toBe(false);
+    expect(result.current("/doc agenda")).toBe("Make a document in a new artifact: agenda");
+    expect(composerTextWasTyped(scope, "Make a document in a new artifact: agenda")).toBe(false);
   });
 });

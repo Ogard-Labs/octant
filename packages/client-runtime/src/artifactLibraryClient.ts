@@ -241,7 +241,7 @@ export async function copyClaudePageToCanvas(
       options,
       "/api/artifacts/claude-copy",
       request,
-      "The page could not be copied into a Canvas.",
+      "The page could not be copied into an artifact.",
     ),
   );
 }

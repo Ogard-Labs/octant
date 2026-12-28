@@ -299,7 +299,7 @@ any moment.
 
 - **Quick starts (built).** **New document**, **New sheet**, and **New
   presentation** open a blank, editable artifact at once, in the workspace
-  theme, and a look chosen afterwards restyles it. The Create Canvas chooser
+  theme, and a look chosen afterwards restyles it. The Create artifact chooser
   offers them beside the recipes and your templates. The Artifacts library
   offers them in its **New** menu and, before anything is made, as start tiles,
   each beside a new Chat thread.
@@ -1007,8 +1007,7 @@ that changes what people can do links a user guide PR.
    the `preview` warning for motion under Reduce motion, with no schema
    change, and a script written as JSX on a public link, at share version 36
    with no Canvas schema change.
-10. **Creating and editing with agents (in part).** Quick starts in the Create
-    Canvas chooser and the Artifacts page's **New** menu, Word, Markdown, and
+10. **Creating and editing with agents (in part).** Quick starts in the Create artifact chooser and the Artifacts page's **New** menu, Word, Markdown, and
     PowerPoint imports into a new Canvas, addressing every open comment in one
     turn, comments on several parts, and Copy data and Copy as PNG for tables,
     charts, diagrams, and slides are built, with no Canvas schema change. The

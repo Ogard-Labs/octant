@@ -678,7 +678,7 @@ describe("decision form message", () => {
     }) as CanvasChoiceBlock;
     expect(
       canvasDecisionFormMessage({ canvasTitle: "Big", canvasId, block: long, answers: [] }),
-    ).toMatch(/too long to send here\. Read the answers from the Canvas/);
+    ).toMatch(/too long to send here\. Read the answers from the artifact/);
   });
 });
 

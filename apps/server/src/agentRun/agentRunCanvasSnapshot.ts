@@ -98,7 +98,7 @@ export function createAgentRunForestCanvasSnapshot(
   try {
     originThreadId = decodeCanvasOriginThreadId(input.parentThreadId);
   } catch {
-    return { kind: "denied", message: "The parent thread is not a valid Canvas origin." };
+    return { kind: "denied", message: "The parent thread is not a valid artifact origin." };
   }
 
   const contextProjectId = workspace.projectId === null ? null : String(workspace.projectId);
@@ -129,7 +129,7 @@ export function createAgentRunForestCanvasSnapshot(
   if (created.kind !== "accepted" || created.card === undefined) {
     return {
       kind: "denied",
-      message: created.message ?? "The host could not save this graph as a Canvas.",
+      message: created.message ?? "The host could not save this graph as an artifact.",
     };
   }
 

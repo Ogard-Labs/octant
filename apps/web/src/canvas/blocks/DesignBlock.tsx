@@ -1786,7 +1786,7 @@ function RunningDesignBlock({
       {runtime?.networkOn === true ? (
         <p className="canvas-design__notice" role="note">
           Network on: this prototype can fetch public addresses through this computer and send them
-          what this Canvas holds.
+          what this artifact holds.
         </p>
       ) : null}
       {/* In the desktop app a page with the network on still has no route of

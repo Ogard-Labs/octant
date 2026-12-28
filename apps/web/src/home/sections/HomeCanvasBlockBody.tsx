@@ -20,7 +20,7 @@ class CanvasBlockErrorBoundary extends Component<
 
   override render() {
     if (this.state.failed) {
-      return <p className="home-section__quiet">This Canvas block could not be shown.</p>;
+      return <p className="home-section__quiet">This artifact block could not be shown.</p>;
     }
     return this.props.children;
   }

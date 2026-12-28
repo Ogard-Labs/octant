@@ -54,7 +54,7 @@ function assertNoSecrets(request: CanvasRefreshRequest): void {
     if (!/^(?:opaque|ref):[A-Za-z0-9._:-]+$/i.test(parameter.value)) {
       reject(
         "malformed-request",
-        "Canvas refresh recipe parameters must be server-owned opaque references; raw values are not accepted.",
+        "Artifact refresh recipe parameters must be server-owned opaque references; raw values are not accepted.",
       );
     }
   }
@@ -65,18 +65,18 @@ function assertUniqueSources(request: CanvasRefreshRequest): void {
   for (const source of request.recipe.sourceManifest) {
     const sourceId = String(source.sourceId);
     if (seen.has(sourceId)) {
-      reject("malformed-request", "Canvas refresh recipe contains a duplicate source.");
+      reject("malformed-request", "Artifact refresh recipe contains a duplicate source.");
     }
     seen.add(sourceId);
     if (source.hostId !== request.hostId) {
-      reject("scope-mismatch", "Canvas refresh source host does not match the recipe host.");
+      reject("scope-mismatch", "Artifact refresh source host does not match the recipe host.");
     }
     if (String(source.projectId) !== String(request.recipe.workspace.projectId ?? "")) {
       // Chat workspaces are virtual and carry a null workspace Project; their
       // source manifest is still bound to the owning Canvas Project and is
       // checked against provenance by the server before this policy runs.
       if (request.recipe.workspace.projectId !== null) {
-        reject("scope-mismatch", "Canvas refresh source Project does not match the recipe.");
+        reject("scope-mismatch", "Artifact refresh source Project does not match the recipe.");
       }
     }
   }
@@ -104,53 +104,53 @@ export function validateCanvasRefreshRequest(input: {
   try {
     request = decodeCanvasRefreshRequest(input.request);
   } catch {
-    reject("malformed-request", "Canvas refresh request is malformed.");
+    reject("malformed-request", "Artifact refresh request is malformed.");
   }
   const provenance = input.current.definition.provenance;
   if (String(request.recipe.canvasId) !== String(input.current.canvasId)) {
-    reject("scope-mismatch", "Canvas refresh recipe does not match the Canvas.");
+    reject("scope-mismatch", "Artifact refresh recipe does not match the artifact.");
   }
   if (request.expectedSequence !== input.current.sequence) {
-    reject("stale-version", "Canvas refresh expected sequence is stale.");
+    reject("stale-version", "Artifact refresh expected sequence is stale.");
   }
   if (request.hostId !== provenance.hostId || request.recipe.hostId !== provenance.hostId) {
-    reject("scope-mismatch", "Canvas refresh host does not match the Canvas.");
+    reject("scope-mismatch", "Artifact refresh host does not match the artifact.");
   }
   if (input.context.hostId !== undefined && request.hostId !== input.context.hostId) {
-    reject("scope-mismatch", "Canvas refresh host does not match the active host.");
+    reject("scope-mismatch", "Artifact refresh host does not match the active host.");
   }
   if (request.mode !== provenance.mode || request.recipe.mode !== provenance.mode) {
-    reject("mode-mismatch", "Canvas refresh mode does not match the Canvas.");
+    reject("mode-mismatch", "Artifact refresh mode does not match the artifact.");
   }
   if (input.context.mode !== request.mode) {
-    reject("mode-mismatch", "Canvas refresh mode does not match the active workspace.");
+    reject("mode-mismatch", "Artifact refresh mode does not match the active workspace.");
   }
   if (String(request.originThreadId) !== String(provenance.threadId)) {
-    reject("origin-thread-mismatch", "Canvas refresh thread does not match the Canvas.");
+    reject("origin-thread-mismatch", "Artifact refresh thread does not match the artifact.");
   }
   if (String(request.recipe.originThreadId) !== String(provenance.threadId)) {
-    reject("origin-thread-mismatch", "Canvas refresh recipe thread does not match the Canvas.");
+    reject("origin-thread-mismatch", "Artifact refresh recipe thread does not match the artifact.");
   }
   if (String(input.context.projectId ?? "") !== String(provenance.projectId ?? "")) {
-    reject("scope-mismatch", "Canvas refresh Project does not match the active workspace.");
+    reject("scope-mismatch", "Artifact refresh Project does not match the active workspace.");
   }
   if (!sameWorkspace(request.workspace, request.recipe.workspace)) {
-    reject("scope-mismatch", "Canvas refresh workspace differs from its approved recipe.");
+    reject("scope-mismatch", "Artifact refresh workspace differs from its approved recipe.");
   }
   if (
     input.context.workspace !== undefined &&
     !sameWorkspace(request.workspace, input.context.workspace)
   ) {
-    reject("scope-mismatch", "Canvas refresh workspace does not match the active server scope.");
+    reject("scope-mismatch", "Artifact refresh workspace does not match the active server scope.");
   }
   if (
     String(request.providerInstanceId) !== String(provenance.providerInstanceId) ||
     String(request.recipe.providerInstanceId) !== String(provenance.providerInstanceId)
   ) {
-    reject("unauthorized", "Canvas refresh provider is no longer authorized.");
+    reject("unauthorized", "Artifact refresh provider is no longer authorized.");
   }
   if (request.modelId !== provenance.modelId || request.recipe.modelId !== provenance.modelId) {
-    reject("unauthorized", "Canvas refresh model is no longer authorized.");
+    reject("unauthorized", "Artifact refresh model is no longer authorized.");
   }
   try {
     clampCanvasAuthority({
@@ -160,7 +160,7 @@ export function validateCanvasRefreshRequest(input: {
   } catch (error) {
     reject(
       "unauthorized",
-      error instanceof Error ? error.message : "Canvas refresh authority is invalid.",
+      error instanceof Error ? error.message : "Artifact refresh authority is invalid.",
     );
   }
   assertNoSecrets(request);
@@ -168,7 +168,7 @@ export function validateCanvasRefreshRequest(input: {
   if (request.recipe.sourceManifest.length === 0) {
     reject(
       "malformed-request",
-      "Canvas refresh recipes must name at least one canonical source; source-free regeneration is unavailable.",
+      "Artifact refresh recipes must name at least one canonical source; source-free regeneration is unavailable.",
     );
   }
   return request;
@@ -215,10 +215,13 @@ function refreshedSourceManifest(
 export function buildCanvasRefreshVersion(input: BuildCanvasRefreshVersionInput): CanvasVersion {
   const outcome = classifyCanvasRefreshOutcome(input.sources);
   if (outcome !== "ready") {
-    reject("unavailable", "Canvas refresh did not produce a complete version.");
+    reject("unavailable", "Artifact refresh did not produce a complete version.");
   }
   if (input.sources.length === 0 && input.refreshedDefinition === undefined) {
-    reject("unavailable", "A source-free Canvas refresh must provide regenerated Canvas content.");
+    reject(
+      "unavailable",
+      "A source-free artifact refresh must provide regenerated artifact content.",
+    );
   }
   const next = decodeCanvasVersion({
     schemaVersion: input.current.schemaVersion,

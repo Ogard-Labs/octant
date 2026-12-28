@@ -72,7 +72,7 @@ describe("Canvas revision UI", () => {
     {
       outcome: "held for review",
       suggested: { changes: 2, replaced: false },
-      says: "The agent's revision is held for your review above the Canvas.",
+      says: "The agent's revision is held for your review above the artifact.",
     },
     {
       outcome: "taking back the earlier suggestion",
@@ -136,11 +136,11 @@ describe("Canvas revision UI", () => {
         requestBase={{} as never}
       />,
     );
-    expect(screen.getByRole("heading", { level: 2, name: "Refine canvas" })).toHaveClass(
+    expect(screen.getByRole("heading", { level: 2, name: "Refine artifact" })).toHaveClass(
       "octant-dialog__title",
     );
     // The line under the title says what the empty box is for.
-    expect(screen.getByText("Say what to change in this canvas.")).toHaveClass(
+    expect(screen.getByText("Say what to change in this artifact.")).toHaveClass(
       "octant-dialog__description",
     );
     const field = screen.getByLabelText("Revision prompt");

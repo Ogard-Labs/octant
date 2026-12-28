@@ -66,10 +66,16 @@ describe("the composer's columns", () => {
     );
     const narrow = styles.slice(styles.indexOf("@container composer-under (max-width: 440px) {"));
     const one = narrow.slice(0, narrow.indexOf("\n}\n"));
-    // A thread's strip stays one line and the level is in the model's menu. A
-    // start screen's is two lines.
+    // A thread's strip stays one line and the level is in the model's menu.
     expect(one).toContain(".composer-row:not([data-start]) .composer-model-picker__level");
-    expect(one).toMatch(/\.composer-row\[data-start\] \{\s*flex-wrap: wrap;/);
+    // A start screen's line is two before anything on it is cut: where the
+    // thread runs, and under it how.
+    const start = styles.slice(styles.indexOf("@container composer-under (max-width: 600px) {"));
+    const two = start.slice(0, start.indexOf("\n}\n"));
+    expect(two).toMatch(
+      /\.composer-row\[data-start\],\s*\.composer-row\[data-start\] > \.composer-row__how \{\s*flex-wrap: wrap;/,
+    );
+    expect(two).toMatch(/\.composer-row\[data-start\] > div \{\s*flex: 1 1 100%;/);
     for (const [, prelude] of styles.matchAll(
       /@media \(([^)]*width[^)]*)\) \{\s*\.composer-row/g,
     )) {

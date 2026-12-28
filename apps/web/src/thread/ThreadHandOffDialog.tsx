@@ -77,7 +77,7 @@ export function ThreadHandOffDialog(props: {
       onConfirm={write}
     >
       {inProject
-        ? `This ${noun}'s model writes a hand-off document: what it is about, what was done and what is left. It is kept as a Canvas of the ${noun} and opens beside it, for whoever picks the work up.`
+        ? `This ${noun}'s model writes a hand-off document: what it is about, what was done and what is left. It is kept as an artifact of the ${noun} and opens beside it, for whoever picks the work up.`
         : `A hand-off document is kept in the ${noun}'s Project. Move the ${noun} into a Project first.`}
     </OctantConfirmDialog>
   );

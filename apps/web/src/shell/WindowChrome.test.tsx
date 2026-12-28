@@ -468,7 +468,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(
       cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
-    ).toContain("color: var(--oct-fg);");
+    ).toContain("color: var(--oct-muted);");
     // A thread that is running, waiting or unread stands out
     // by weight, so an idle title stays regular.
     expect(
@@ -941,7 +941,7 @@ describe("WindowChrome", () => {
     ];
     const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
     const veiled =
-      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\([^)]*\) \)) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-stage-page\)\);/.exec(
+      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\([^)]*\) \), \.settings-layer) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-stage-page\)\);/.exec(
         flattened,
       )?.[1] ?? "";
     expect(veiled).toContain(

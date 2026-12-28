@@ -287,7 +287,7 @@
 .endpoint-row__name {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .endpoint-row__sub,
@@ -664,7 +664,7 @@
 .endpoint-kind__name {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .endpoint-kind__detail {
@@ -955,7 +955,7 @@
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
-  min-height: 52px;
+  min-height: var(--oct-settings-section-row-h, 52px);
   padding: var(--oct-space-2) var(--oct-space-4);
 }
 
@@ -1421,7 +1421,7 @@
   min-width: 0;
   color: var(--octant-text-primary);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   overflow-wrap: anywhere;
 }
 
@@ -1576,11 +1576,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-6);
-  min-height: 52px;
-  padding-block: var(--oct-space-3);
+  min-height: var(--oct-settings-section-row-h, 52px);
+  padding-block: var(--oct-settings-row-pad, var(--oct-space-3));
   color: var(--octant-text-primary);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .settings-view .provider-settings__create.provider-settings__create--rows > label + label {

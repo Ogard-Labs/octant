@@ -386,6 +386,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     ...(props.accessLevel === undefined ? {} : { accessLevel: props.accessLevel }),
     grantLive: inputGrantLive,
     canAskApproval: requestApproval !== undefined,
+    actsWithoutAsking: snapshot?.capabilities?.actsWithoutAsking === true,
   });
 
   const buildRequest = (payload: Record<string, unknown>): AndroidEmulatorRequest =>
@@ -409,7 +410,9 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     setSending(true);
     setNotice(undefined);
     try {
-      const needsApproval = decidesCodeEffectsByApproval(thread.executionPolicy);
+      const needsApproval =
+        decidesCodeEffectsByApproval(thread.executionPolicy) &&
+        snapshot?.capabilities?.actsWithoutAsking !== true;
       const isInputAction = isAndroidEmulatorInputKind(payload.kind);
 
       if (isInputAction) {

@@ -114,7 +114,7 @@ export class CanvasExportFolderService {
     if (input.scope === "project" && input.projectId === undefined) {
       return this.#refused(
         "canvas-unavailable",
-        "That Canvas has no Project to remember an export folder for.",
+        "That artifact has no Project to remember an export folder for.",
       );
     }
     if (input.expectedVersion !== this.#settings.version) {

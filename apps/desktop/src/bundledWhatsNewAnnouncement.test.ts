@@ -17,7 +17,7 @@ const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 function announcementJson(extra: Readonly<Record<string, unknown>> = {}): string {
   return JSON.stringify({
     schemaVersion: 1,
-    title: "Canvas comments",
+    title: "Artifact comments",
     body: "Point at it.",
     ...extra,
   });
@@ -72,7 +72,7 @@ describe("bundled What's new announcement", () => {
       ),
     ).toEqual([
       {
-        title: "Canvas comments",
+        title: "Artifact comments",
         body: "Point at it.",
         actionLabel: "Take a look",
         pictureName: "canvas.png",
@@ -121,7 +121,7 @@ describe("bundled What's new announcement", () => {
       }),
     });
 
-    expect(announcement?.[0]?.title).toBe("Canvas comments");
+    expect(announcement?.[0]?.title).toBe("Artifact comments");
     expect(announcement?.[0]?.picture?.alt).toBe("A mark on a block");
     expect(announcement?.[0]?.picture?.dataUrl).toBe(
       `data:image/png;base64,${Buffer.from(pngBytes()).toString("base64")}`,
@@ -164,7 +164,7 @@ describe("bundled What's new announcement", () => {
 
     const due = await load("0.1.0");
     expect(due.kind === "notes" ? due.announcements?.map((one) => one.title) : undefined).toEqual([
-      "Canvas comments",
+      "Artifact comments",
     ]);
     const settled = await load("0.2.0");
     expect(settled.kind === "notes" ? settled.announcements : "empty").toBeUndefined();

@@ -53,7 +53,7 @@ describe("canvas inventory contracts", () => {
       decodeCanvasGetOutcome({
         kind: "unavailable",
         canvasId: ids.canvas,
-        reason: "Canvas is unavailable.",
+        reason: "Artifact is unavailable.",
       }).kind,
     ).toBe("unavailable");
     expect(decodeCanvasGetOutcome({ kind: "unauthorized", canvasId: ids.canvas }).kind).toBe(

@@ -3,11 +3,35 @@ import {
   decodeSimulatorUiDescription,
   type SimulatorUiDescription,
 } from "@octant/contracts/simulator-device";
+import type { FingerPath } from "./pinchPath";
 import {
   createNativeHelperShutdown,
   type NativeHelperChild,
   type NativeHelperStopOutcome,
 } from "./nativeHelperShutdown";
+
+export interface ScreenSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Which way a Simulator's screen is drawn. In `landscape-left` the top edge of
+ * the device is on the left.
+ */
+export type ScreenFacing = "portrait" | "upside-down" | "landscape-left" | "landscape-right";
+
+const SCREEN_FACINGS: ReadonlySet<unknown> = new Set<ScreenFacing>([
+  "portrait",
+  "upside-down",
+  "landscape-left",
+  "landscape-right",
+]);
+
+/** The screen a finger goes to, on a Simulator that folds. Absent, it is the main one. */
+interface OnScreen {
+  readonly screen?: ScreenSize;
+}
 
 /**
  * Input the device helper delivers to one booted Simulator. Coordinates are
@@ -17,21 +41,34 @@ import {
 export type DeviceHelperRequest =
   /** Asks the helper what it is attached to; delivers nothing. */
   | { readonly op: "hello" }
-  | { readonly op: "tap"; readonly x: number; readonly y: number }
-  | {
+  /** With `holdMs` the finger stays down that long, which the device reads as a long press. */
+  | ({
+      readonly op: "tap";
+      readonly x: number;
+      readonly y: number;
+      readonly holdMs?: number;
+    } & OnScreen)
+  /** Two fingers that go down, move and lift together. */
+  | ({
+      readonly op: "pinch";
+      readonly first: FingerPath;
+      readonly second: FingerPath;
+      readonly durationMs: number;
+    } & OnScreen)
+  | ({
       readonly op: "swipe";
       readonly fromX: number;
       readonly fromY: number;
       readonly toX: number;
       readonly toY: number;
       readonly durationMs?: number;
-    }
-  | {
+    } & OnScreen)
+  | ({
       readonly op: "touch";
       readonly phase: "down" | "move" | "up";
       readonly x: number;
       readonly y: number;
-    }
+    } & OnScreen)
   | {
       readonly op: "stream-start";
       readonly maxHeight: number;
@@ -58,9 +95,20 @@ export type DeviceHelperRequest =
   | { readonly op: "rotate"; readonly orientation?: "portrait" | "landscape" }
   /** Reads which way the Simulator shows its screen now, from a screenshot's size; changes nothing. */
   | { readonly op: "orientation" }
+  /** Reads which way the screen's content is drawn now, to turn a point with; changes nothing. */
+  | ({ readonly op: "facing" } & OnScreen)
+  /** Sets the hinge of a Simulator that folds: 0 is shut and 180 is flat. */
+  | { readonly op: "fold"; readonly degrees: number }
+  /** Reads the hinge angle of a Simulator that folds; changes nothing. */
+  | { readonly op: "read-fold" }
   /** Reads the booted Simulator's live accessibility hierarchy in tap pixels; changes nothing. */
   | {
       readonly op: "describe-ui";
+      /**
+       * The screen that is lit, on a Simulator that folds. The helper itself
+       * knows only the size of the one a device type calls its main screen.
+       */
+      readonly screen?: ScreenSize;
       readonly feedback?: true;
       readonly maxElements?: number;
       readonly timeoutMs?: number;
@@ -70,9 +118,19 @@ export type DeviceHelperReply =
   | {
       readonly status: "delivered";
       /** The device's screen in pixels, when the helper reported one. */
-      readonly screen?: { readonly width: number; readonly height: number };
+      readonly screen?: ScreenSize;
+      /** After a `hello`: the device has a hinge, and `screen` is its outer one. */
+      readonly folds?: true;
+      /** The screen's size can change without this helper being asked to change it. */
+      readonly screenMayChange?: true;
       /** After a rotate: which way the Simulator sits now. */
       readonly orientation?: "portrait" | "landscape";
+      /** After a `facing`: which way the screen's content is drawn. */
+      readonly facing?: ScreenFacing;
+      /** After a fold or a fold read: the hinge angle. */
+      readonly foldDegrees?: number;
+      /** After typed text: it went in through the Simulator's pasteboard, not as keys. */
+      readonly pasted?: true;
       /** After a `describe-ui`: the Simulator's on-screen accessibility elements in tap pixels. */
       readonly ui?: SimulatorUiDescription;
     }
@@ -177,6 +235,10 @@ function frame(value: Record<string, unknown>): Buffer {
   return Buffer.concat([header, payload]);
 }
 
+function isScreenFacing(value: unknown): value is ScreenFacing {
+  return SCREEN_FACINGS.has(value);
+}
+
 function replyFrom(value: unknown): DeviceHelperReply {
   if (typeof value !== "object" || value === null) {
     return {
@@ -188,7 +250,11 @@ function replyFrom(value: unknown): DeviceHelperReply {
     readonly ok?: unknown;
     readonly code?: unknown;
     readonly message?: unknown;
-    readonly device?: { readonly screen?: { readonly width?: unknown; readonly height?: unknown } };
+    readonly device?: {
+      readonly screen?: { readonly width?: unknown; readonly height?: unknown };
+      readonly folds?: unknown;
+    };
+    readonly facing?: unknown;
     readonly elements?: unknown;
     readonly total?: unknown;
     readonly truncated?: unknown;
@@ -211,10 +277,15 @@ function replyFrom(value: unknown): DeviceHelperReply {
         };
       }
     }
+    if (isScreenFacing(reply.facing)) return { status: "delivered", facing: reply.facing };
     const width = reply.device?.screen?.width;
     const height = reply.device?.screen?.height;
     return typeof width === "number" && typeof height === "number" && width > 0 && height > 0
-      ? { status: "delivered", screen: { width, height } }
+      ? {
+          status: "delivered",
+          screen: { width, height },
+          ...(reply.device?.folds === true ? { folds: true } : {}),
+        }
       : { status: "delivered" };
   }
   return {
@@ -449,7 +520,8 @@ export function createSimulatorDeviceHelpers(options: SimulatorDeviceHelpersOpti
       request.op !== "hello" &&
       request.op !== "stream-start" &&
       request.op !== "stream-stop" &&
-      request.op !== "describe-ui";
+      request.op !== "describe-ui" &&
+      request.op !== "facing";
     return new Promise<DeviceHelperReply>((resolve) => {
       const expire = (message: string) => {
         const waiting = helper.pending.get(id);

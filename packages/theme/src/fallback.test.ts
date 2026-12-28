@@ -353,7 +353,7 @@ describe("theme fallback policy", () => {
 
     it("keeps enabled text readable on the painted workspace, card, composer, selected tab and popup at Soft", () => {
       for (const [mode, id, base, card, composer, selected, popup] of [
-        ["dark", "system", "#141519", "#1b1c21", "#1b1c21", "#2b2c30", "#212228"],
+        ["dark", "system", "#141519", "#1b1c21", "#1b1c21", "#2a2b2f", "#212228"],
         ["dark", "moss", "#151a15", "#1b211b", "#1b211b", "#272b27", "#212721"],
         ["dark", "slate", "#111920", "#172028", "#172028", "#232b31", "#1d262e"],
         ["dark", "ink", "#020405", "#080c0e", "#080c0e", "#161819", "#0d1215"],

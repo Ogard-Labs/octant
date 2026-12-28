@@ -545,7 +545,7 @@ const contentTabKinds = {
   files: { name: "files", icon: Folder },
   "side-chat": { name: "side chat", icon: MessagesSquare },
   preview: { name: "preview", icon: Eye },
-  canvas: { name: "Canvas", icon: PanelsTopLeft },
+  canvas: { name: "Artifact", icon: PanelsTopLeft },
   "agent-run": { name: "agent", icon: Bot },
 };
 

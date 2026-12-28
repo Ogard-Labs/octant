@@ -411,8 +411,8 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
   },
   {
     id: "canvas",
-    label: "Canvas",
-    description: "The thread's canvases as the host last rendered them.",
+    label: "Artifact",
+    description: "The thread's artifacts as the host last rendered them.",
     observeAction: "project.overview.read",
   },
   {

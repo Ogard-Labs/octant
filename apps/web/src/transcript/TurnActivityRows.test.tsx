@@ -1347,7 +1347,7 @@ describe("a Canvas preview's row", () => {
         id: "preview-1",
         toolName: "octant_canvas",
         state: "completed",
-        summary: "Previewed the Canvas.",
+        summary: "Previewed the artifact.",
         canvasPreview: preview,
       },
     ],
