@@ -76,7 +76,7 @@ export interface WorkPendingQuestion {
 /** The host's Work records and commands the thread actions act through. */
 export interface FolderThreadLifecycleDeps {
   /**
-   * The calling turn's thread when it is not a folder thread: a Code turn acting
+   * The calling turn's thread when it is not a folder thread: a checkout turn acting
    * on a folder thread in another Project. Absent, the caller is a folder thread.
    */
   readonly outsideCaller?: OutsideCaller;
@@ -223,7 +223,7 @@ const referenceOf = (thread: ThreadWithFolderGrant) =>
   `${String(thread.id)}@${String(thread.projectId)}`;
 
 /**
- * The media types a Work turn carries for files an agent attaches, by name:
+ * The media types a folder turn carries for files an agent attaches, by name:
  * pictures and PDFs as themselves, text and source as plain text.
  */
 const ATTACHMENT_MEDIA_TYPES: Readonly<Record<string, string>> = {

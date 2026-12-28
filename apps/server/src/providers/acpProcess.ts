@@ -319,7 +319,7 @@ export interface AcpProcessOptions {
  * Why a Windows launch below Full access of an agent that holds its own setup
  * back refuses while the person has that setup turned off.
  */
-/** Chat turns always run at Ask first, so the refusal offers Full access only to Work and Code. */
+/** Folderless turns always run at Ask first, so the refusal offers Full access only to Work and Code. */
 export function acpWindowsSetupOffRefusal(
   profile: AcpProviderProfile,
   mode: AcpSessionMode,

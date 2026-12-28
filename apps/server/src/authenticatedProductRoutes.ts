@@ -199,7 +199,7 @@ export function classifyProductAction(request: Request): string | undefined {
     if (method === "PUT" && path === "/api/code/attachments") return "code.plan-turn";
     if (method === "POST" && path.includes("/threads")) return "code.create-thread";
     // Local servers is a catalogued authority of its own, so it must not
-    // ride in on the Code turn action. Admission is granted at the surface's
+    // ride in on the checkout turn action. Admission is granted at the surface's
     // least authority; the service re-derives the actor from the bound
     // principal and the domain policy still keeps a leftover Stop on the host.
     if (method === "POST" && path === "/api/code/local-servers/commands") {

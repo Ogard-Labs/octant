@@ -284,7 +284,7 @@ function draftBilled(
 }
 
 /**
- * A Code Project's disposable desktop recipe: the provider, screen, and lease
+ * A checkout Project's disposable desktop recipe: the provider, screen, and lease
  * limits its threads' desktops start from. The host decides which providers a
  * recipe may name and validates the recipe again when it is saved; this only
  * offers what the host said it offers.

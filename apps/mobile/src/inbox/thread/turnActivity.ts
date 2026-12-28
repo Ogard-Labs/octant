@@ -68,7 +68,7 @@ export interface TurnActivity {
   };
 }
 
-/** Whether a Chat attempt is still running or parked mid-turn. */
+/** Whether a folderless attempt is still running or parked mid-turn. */
 export function isLiveFolderlessAttempt(attempt: FolderlessAttempt): boolean {
   return (
     attempt.outcome === "queued" || attempt.outcome === "streaming" || attempt.outcome === "waiting"
@@ -80,7 +80,7 @@ export function folderlessAttemptRuns(attempt: FolderlessAttempt): boolean {
   return isLiveFolderlessAttempt(attempt) && attempt.usageLimit === undefined;
 }
 
-/** Tool activity, reasoning duration, task progress, and connector apps reported on one Chat attempt. */
+/** Tool activity, reasoning duration, task progress, and connector apps reported on one folderless attempt. */
 export function folderlessAttemptActivity(attempt: FolderlessAttempt): TurnActivity {
   const live = folderlessAttemptRuns(attempt);
   const steps = attempt.toolSteps ?? [];

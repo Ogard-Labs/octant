@@ -1157,7 +1157,7 @@ export type RememberedBrowserProfileSite = typeof RememberedBrowserProfileSite.T
 export const RememberedBrowserTransfer = Schema.Struct({
   direction: Schema.Literals(["upload", "download"]),
   origin: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2048)),
-  /** The thread workspace on this host: a Work Project folder or a Code checkout. */
+  /** The thread workspace on this host: a folder Project folder or a Code checkout. */
   workspaceRoot: Schema.NonEmptyString.check(Schema.isMaxLength(4096)),
   /** The stored profile the page was in. Absent for a Private page. */
   profile: Schema.optional(StoredBrowserProfile),
@@ -1480,7 +1480,7 @@ export const ShellSettings = Schema.Struct({
    */
   accountCompaction: Schema.optional(Schema.Record(ProviderInstanceId, AccountCompactionRules)),
   /**
-   * Cut a Chat, Work or Code turn off once its provider has sent no event for
+   * Cut a folderless, folder or checkout turn off once its provider has sent no event for
    * this many minutes. `null` means never: only the person stops such a turn.
    * A store persisted before the setting existed decodes to the default.
    */
@@ -1488,7 +1488,7 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_STALLED_TURN_LIMIT_MINUTES)),
   ),
   /**
-   * The stalled-turn limit for a Work or Code turn at Full access outside
+   * The stalled-turn limit for a folder or checkout turn at Full access outside
    * Strict. `null`, the default, means never, since at Full access Octant
    * adds no limit of its own; a turn under Strict keeps
    * {@link stalledTurnLimitMinutes} at every level. A store persisted before
@@ -1596,7 +1596,7 @@ export const ShellSettings = Schema.Struct({
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_COORDINATOR_ROUNDS })),
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_COORDINATOR_ROUNDS)),
   ),
-  /** How many coordinators one Code Project may hold, the planner included. */
+  /** How many coordinators one checkout Project may hold, the planner included. */
   coordinatorsPerProject: Schema.Int.pipe(
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_COORDINATORS_PER_PROJECT_SETTING })),
     Schema.withDecodingDefaultType(Effect.succeed(MAX_COORDINATORS_PER_PROJECT)),
@@ -1948,7 +1948,7 @@ export const ShellSettings = Schema.Struct({
    */
   keepToolCallRecords: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
   /**
-   * How many tool calls one Chat or Work turn keeps as steps, and so keeps
+   * How many tool calls one folderless or folder turn keeps as steps, and so keeps
    * records for, while it runs below Full access. A host setting. A turn
    * that calls more still runs; its later calls have no row. A store
    * persisted before this shipped decodes to the default.
@@ -1958,7 +1958,7 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_THREAD_TOOL_STEPS_PER_TURN)),
   ),
   /**
-   * The same limit for a Work turn that runs at Full access. `0`, the
+   * The same limit for a folder turn that runs at Full access. `0`, the
    * default, is off: every call is kept, and the spend ceiling is what
    * bounds the turn. A person may set a number here too.
    */

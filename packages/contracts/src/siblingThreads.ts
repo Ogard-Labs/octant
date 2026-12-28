@@ -19,7 +19,7 @@ import {
 } from "./threadMention";
 
 /**
- * The threads tool: a Work or Code turn's view of the other open threads of
+ * The threads tool: a folder or checkout turn's view of the other open threads of
  * its own Project, and in Code its messaging channel and the planner's board.
  * `list` names the threads, `read` returns the bounded window a `#thread`
  * mention resolves, `wait` blocks until one stops working, `send` leaves one a

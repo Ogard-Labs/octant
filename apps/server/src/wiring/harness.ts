@@ -386,7 +386,7 @@ export function wireHarness(deps: HarnessDependencies) {
     ...(serverSshKeys === undefined ? {} : { sshKeys: serverSshKeys }),
     projectExists: (projectId) => persistence.readProject(projectId as never) !== undefined,
   });
-  // Code Projects bound to a folder on one of those servers.
+  // Checkout Projects bound to a folder on one of those servers.
   serverRegistry.servers = () => shieldServerStore.servers();
   serverRegistry.serversFor = (projectId) => shieldServerStore.serversFor(projectId);
   const serverPreviewTunnels = new ServerPreviewTunnels({
@@ -832,7 +832,7 @@ export function wireHarness(deps: HarnessDependencies) {
           message: "Follow-up creation is unavailable on this host.",
         })
       : createFollowUp(followUpCreation.current, input);
-  // Bound once the Chat, Work, and Code turn services and the message queue
+  // Bound once the folderless, folder, and checkout turn services and the message queue
   // exist, like the creator.
   const sideTaskHost: {
     current:
@@ -1392,7 +1392,7 @@ export function wireHarness(deps: HarnessDependencies) {
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
     }),
-    // Folder threads are reviewed at Auto as checkout threads are; a Work turn's
+    // Folder threads are reviewed at Auto as checkout threads are; a folder turn's
     // level is its running turn's, else the thread's own.
     readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
     readFolderTurnAccess: (threadId) => runningFolderTurnAccess(threadId),

@@ -1046,7 +1046,7 @@ describe("ordinary-thread notifications", () => {
     expect(fixture.receipts()).toHaveLength(1);
   });
 
-  it("notifies each approval and question a Code turn asks, and waiting asks held outside the journal", async () => {
+  it("notifies each approval and question a checkout turn asks, and waiting asks held outside the journal", async () => {
     const { register, service, transport, receipts } = host();
     register(phone);
     service.onCommittedAppend(facts.codeApproval());

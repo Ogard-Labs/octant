@@ -258,7 +258,7 @@ export class AgentMilestoneEvents {
    * One row can stand for several events; they are returned together, so a
    * cursor never lands inside a row. `resume` is where to read from after
    * each event. `seen` holds the ids a subscription already delivered, since
-   * a Chat attempt repeats its answered questions on every later row.
+   * a folderless attempt repeats its answered questions on every later row.
    */
   batch(filter: MilestoneFilter, after: number, maxEvents: number, seen?: Set<string>) {
     const head = this.#journal.headSequence();
@@ -339,7 +339,7 @@ interface Fact {
 }
 
 /**
- * A Chat attempt that ends while it asks drops its question from the row that
+ * A folderless attempt that ends while it asks drops its question from the row that
  * ends it, so that row's own aggregate is read back this far for the question
  * the attempt was waiting on. While an attempt waits it writes nothing, so its
  * waiting row sits just before the row that ends it.

@@ -539,7 +539,7 @@ function recordProbe(
     ...(options.configuration.authentication !== "none" ? { credentialStatus: "stored" } : {}),
     ...(directoryBinding === undefined ? {} : { directoryBinding }),
     // What requests taught about each model's window, and a person's
-    // override, outlive the probe a Chat turn runs first.
+    // override, outlive the probe a folderless turn runs first.
     models: carryModelContextWindowFacts(result.models, prior?.models),
     capabilities: {
       ...capabilitiesFor(options),

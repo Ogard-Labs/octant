@@ -603,7 +603,7 @@ describe("ShellService", () => {
     expect(terminal.kind).toBe("workspace-replaced");
   });
 
-  it("binds the window to a server Work Project with no folder of this host, and opens its thread", () => {
+  it("binds the window to a server folder Project with no folder of this host, and opens its thread", () => {
     const serverThreadId = "00000000-0000-4000-8000-000000000261";
     const fixture = persistenceStub({});
     const service = new ShellService({
@@ -670,7 +670,7 @@ describe("ShellService", () => {
     });
   });
 
-  it("opens a Chat draft without a Project from a Project-bound window", () => {
+  it("opens a folderless draft without a Project from a Project-bound window", () => {
     const base = defaultWindowWorkspace(ids.window);
     const workspace: WindowWorkspace = {
       ...base,
@@ -753,7 +753,7 @@ describe("ShellService", () => {
     });
   });
 
-  it("opens a standalone pull request tab for an active Code Project and fails closed for an archived one", () => {
+  it("opens a standalone pull request tab for an active checkout Project and fails closed for an archived one", () => {
     const activeProject = projectFixture("code");
     const archivedProject = {
       ...projectFixture("code"),
@@ -1515,7 +1515,7 @@ describe("ShellService", () => {
     expect(bootstrap.workspace.contextByMode.code.projectId).toBeNull();
   });
 
-  it("rebinds the context when an active Code Project is relinked to a new root", () => {
+  it("rebinds the context when an active checkout Project is relinked to a new root", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "code" as const };
     const relinkedProject: Project = {
       ...projectFixture("code"),

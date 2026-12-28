@@ -24,7 +24,7 @@ import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import type { CodeLanguageAgentReadResult, CodeLanguageService } from "./codeLanguageService";
 
 /**
- * The language server's reads as one app-managed tool for a Code turn,
+ * The language server's reads as one app-managed tool for a checkout turn,
  * `octant_code`: the diagnostics of one saved file, where a name in it is
  * defined, and where that name is used. Canonical:
  * docs/design/language-services.md (decision D5).
@@ -46,7 +46,7 @@ import type { CodeLanguageAgentReadResult, CodeLanguageService } from "./codeLan
 const MAX_TOOL_INPUT_BYTES = 4 * 1024;
 /**
  * The most bytes one result's list of places or diagnostics may serialize to.
- * A Code turn replaces any tool result over 64 KiB with a bare
+ * A checkout turn replaces any tool result over 64 KiB with a bare
  * `tool-result-too-large` (checkoutTurnRunner), which tells the model nothing and
  * repeats on a retry, so a count bound alone is not enough: 200 references to
  * one 310-character path already serialize to about 72 KiB. 48 KiB leaves a
@@ -84,7 +84,7 @@ type ToolOutcome = {
 };
 
 /**
- * The tool for one Code turn, or nothing when a profile leaves it out or no
+ * The tool for one checkout turn, or nothing when a profile leaves it out or no
  * server an agent may start covers a file of the checkout. A repository no
  * server reads would only ever be answered `no-language-server` or
  * `turned-off`, so the model is not handed a tool that cannot help it.

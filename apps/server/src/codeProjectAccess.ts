@@ -72,7 +72,7 @@ export class CodeProjectAccess {
 
   /**
    * Runs `read` on the window's standing authority: what the window shows,
-   * judged when each check runs, with no request's admission. A Code turn's
+   * judged when each check runs, with no request's admission. A checkout turn's
    * tool call is an async descendant of the request that started the turn
    * and runs after that request ended, so inside it every check refuses as
    * deferred work. The Code runtime runs each of a turn's tool calls here:
@@ -128,7 +128,7 @@ export class CodeProjectAccess {
 
   /**
    * Keeps the admission of the request that is running now for the reads of an
-   * answer that stays open after it, as the live frames of a Code turn do. Each
+   * answer that stays open after it, as the live frames of a checkout turn do. Each
    * read runs inside the function returned here, where every check asks again
    * what `retain` asks, and what a read leaves running after it is refused as a
    * request's own deferred work is. Absent when no request admitted this scope.
@@ -148,7 +148,7 @@ export class CodeProjectAccess {
     };
   }
 
-  /** Whether the Project is an active Code Project, as every device check here reads it. */
+  /** Whether the Project is an active checkout Project, as every device check here reads it. */
   hasActiveCheckoutProject(projectId: ProjectId): boolean {
     return this.#options.hasActiveCheckoutProject(projectId);
   }

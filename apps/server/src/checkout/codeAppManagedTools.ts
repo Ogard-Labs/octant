@@ -980,7 +980,7 @@ export interface CodeAppManagedToolsOptions {
   };
   /**
    * Thread-secret handle consumer wiring for `octant_browser` `type-secret` in
-   * interactive Code turns. Absent for routine runs or headless configurations.
+   * interactive checkout turns. Absent for routine runs or headless configurations.
    */
   readonly browserSecret?: {
     readonly service: Pick<ThreadSecretService, "inspectHandle" | "redeem">;

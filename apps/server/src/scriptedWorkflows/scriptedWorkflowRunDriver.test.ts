@@ -1033,7 +1033,7 @@ describe("scripted workflow run driver", () => {
 describe("a Code step's new thread", () => {
   const FOLDER = "/Users/octant/.octant-worktrees/repo/left-behind";
 
-  /** A Code Project's run whose first step's creation left a folder, so it paused as checkout-pending. */
+  /** A checkout Project's run whose first step's creation left a folder, so it paused as checkout-pending. */
   async function pausedOnCheckout(h: ScriptedTestHarness): Promise<string> {
     h.receiver.checkoutProjects.add(PROJECT_ID);
     const runId = await h.start(h.enable());

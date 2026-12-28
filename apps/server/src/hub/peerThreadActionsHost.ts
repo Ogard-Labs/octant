@@ -1,6 +1,6 @@
 // The receiving computer's side of another member's agent acting on threads
 // here: it reads a target's mode and level, and runs each action through the
-// same folder and checkout thread actions a Work turn uses on a thread in another
+// same folder and checkout thread actions a folder turn uses on a thread in another
 // Project, as the host's own scope with nobody to ask.
 
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";

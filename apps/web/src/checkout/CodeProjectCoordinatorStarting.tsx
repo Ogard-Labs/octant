@@ -27,7 +27,7 @@ function projectOverrides<Value>(
 }
 
 /**
- * A Code Project's own Starting workers and Automatic worker review choices,
+ * A checkout Project's own Starting workers and Automatic worker review choices,
  * beside its board survey (docs/design/coordinator-threads.md#the-start-setting).
  * Use Settings removes the Project's entry, so the Settings choice applies
  * again; any other value wins over Settings. The whole override map is sent

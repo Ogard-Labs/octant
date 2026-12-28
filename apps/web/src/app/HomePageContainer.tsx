@@ -46,7 +46,7 @@ export interface HomePageRows {
   readonly loadOpenLinearIssues?:
     | (() => Promise<{ readonly rows: ReadonlyArray<HomeLinearIssueRow> }>)
     | undefined;
-  /** Code Projects a Linear issue may belong to, by the team or project each is bound to. */
+  /** Checkout Projects a Linear issue may belong to, by the team or project each is bound to. */
   readonly checkoutProjects?: ReadonlyArray<CheckoutProject> | undefined;
   readonly onOpenThread?:
     | ((target: { readonly threadId: ThreadId; readonly projectId: ProjectId }) => void)
@@ -199,7 +199,7 @@ function homeGitlabPullRequests(
 /**
  * Open issues' sources while GitHub or Linear is on. Picking an issue hands
  * it to New thread whole; a Linear issue goes as words with its Create from,
- * in the Code Project bound to its team or project when one is.
+ * in the checkout Project bound to its team or project when one is.
  */
 export function useHomeIssues(
   rows: HomePageRows,

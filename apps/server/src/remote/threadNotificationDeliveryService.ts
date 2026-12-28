@@ -1,7 +1,7 @@
 // Notifications for ordinary threads.
 //
 // The host observes thread lifecycle facts as the journal commits them, in
-// every mode: a Chat attempt, a Work turn, or a Code provider turn that
+// every mode: a folderless attempt, a folder turn, or a Code provider turn that
 // completed, failed, or waits on the person; a Work or Code approval request;
 // and an approval or question the harness asked. The asks a host service
 // holds in memory (an MCP tool approval, a memory or routine proposal, an
@@ -218,7 +218,7 @@ const WorkRequestRecorded = Schema.Struct({
 const CheckoutRuntimeWorkUpdated = Schema.Struct({
   work: Schema.Struct({ id: Id, threadId: Id, kind: Schema.String, state: Schema.String }),
 });
-// A Code turn can ask several approvals and questions; each request is its
+// A checkout turn can ask several approvals and questions; each request is its
 // own run, so a second approval in one turn still reaches the phone.
 const RequestId = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(
   Schema.check(Schema.isMaxLength(255)),

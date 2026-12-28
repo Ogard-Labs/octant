@@ -309,7 +309,7 @@ export function formatMobileHandoffDisclosure(
 
 /**
  * Classifies a boundary between turns or attempts for the phone's Chat, Work,
- * and Code transcripts, mirroring desktop `resolveTranscriptHandoff`.
+ * and checkout transcripts, mirroring desktop `resolveTranscriptHandoff`.
  */
 export function resolveMobileTranscriptHandoff(input: {
   readonly previous?: MobileProviderSelection | undefined;

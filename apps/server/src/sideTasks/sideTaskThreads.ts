@@ -33,7 +33,7 @@ export interface SideTaskTurnReaders {
 
 const FOLDERLESS_IN_FLIGHT = new Set(["queued", "streaming"]);
 const WORK_ACTIVE = new Set(["accepted", "running", "waiting"]);
-/** A Code turn without a result reads as incomplete; one parked on an approval as waiting. */
+/** A checkout turn without a result reads as incomplete; one parked on an approval as waiting. */
 const CODE_ACTIVE = new Set(["incomplete", "waiting"]);
 
 /**

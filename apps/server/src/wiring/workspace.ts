@@ -164,7 +164,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const githubRepositoryObservationPort = new GhRepositoryObservationPort(
       options.ghExecutable === undefined ? {} : { ghExecutable: options.ghExecutable },
     );
-    // A batch the host runs makes its Code Projects through the ordinary
+    // A batch the host runs makes its checkout Projects through the ordinary
     // create path. The Project service is built further down, so the clone
     // service reaches it through this slot, which is filled before any route
     // can confirm a batch.

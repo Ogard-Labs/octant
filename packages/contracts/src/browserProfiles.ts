@@ -4,7 +4,7 @@ import { AccountBrowserProfile, BrowserProfileRefusalReason } from "./browserAut
 import { ProjectId } from "./projects";
 
 /**
- * A profile that lives on disk: a Work or Code Project's, or the host's
+ * A profile that lives on disk: a folder or checkout Project's, or the host's
  * Personal one. Private has no store to list or clear.
  */
 export const StoredBrowserProfile = Schema.Union([

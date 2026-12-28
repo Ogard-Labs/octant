@@ -122,8 +122,8 @@ export interface ZenSurfaceProps {
   /** Reads the thread catalog without opening the Threads panel. */
   readonly onLoadThreads?: () => void;
   /**
-   * The Code Project this window holds, offered as "This Project" for a
-   * terminal with no thread. Absent when the window holds no Code Project or
+   * The checkout Project this window holds, offered as "This Project" for a
+   * terminal with no thread. Absent when the window holds no checkout Project or
    * the host cannot open Project terminals.
    */
   readonly projectTerminalTarget?: { readonly projectId: ProjectId; readonly name: string };
@@ -139,7 +139,7 @@ export interface ZenSurfaceProps {
   /** Pins a card onto a shell another window or device of the person opened. */
   readonly onPickUpProjectTerminal?: (projectId: ProjectId, terminalId: CodeTerminalId) => void;
   /**
-   * The Work or Code Project this window holds, offered as "This Project" for
+   * The folder or checkout Project this window holds, offered as "This Project" for
    * a browser with no thread. Absent when the window holds neither.
    */
   readonly projectBrowserTarget?: { readonly projectId: ProjectId; readonly name: string };

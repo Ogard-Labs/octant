@@ -65,7 +65,7 @@ describe("MemoryProjectOverview", () => {
     expect(
       within(screen.getByRole("region", { name: "Outcomes and decisions" })).getByRole("alert"),
     ).toHaveTextContent("Outcomes could not be loaded.");
-    // Chat Projects have no filesystem or shell authority, so no Work- or
+    // Memory Projects have no filesystem or shell authority, so no Work- or
     // Code-mode surface may leak into this overview.
     expect(
       screen.queryByText(/filesystem|shell|Git|worktree|terminal|Work mode|Code/i),

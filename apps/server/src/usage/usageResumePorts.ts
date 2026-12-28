@@ -215,7 +215,7 @@ export type StoppedTurnResend =
   | { readonly kind: "deferred"; readonly detail: string };
 
 /**
- * Sends a Chat attempt that stopped on a usage limit again as a retry. A limit
+ * Sends a folderless attempt that stopped on a usage limit again as a retry. A limit
  * retry must actually send: `resume-chat-turn` only reattaches the provider
  * session and persists another waiting attempt, while `retry-chat-turn` is
  * the admission path that runs a new attempt.
@@ -363,7 +363,7 @@ export async function resendFolderStoppedTurn(
   // open and borrows no window's identity or Project binding. The turn
   // path still rechecks the thread's Project access and posture.
   const scopeId = ROUTINE_HOST_SCOPE_ID;
-  // The Work turn path does not read the mode switch, and a window used
+  // The folder turn path does not read the mode switch, and a window used
   // to stand in for it (no window opens on a disabled mode). The host
   // has no such stand-in, so it asks the switch itself.
   if (!deps[THREAD_ROUTE.folder].isEnabled()) {

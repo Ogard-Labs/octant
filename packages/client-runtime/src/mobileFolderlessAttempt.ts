@@ -30,7 +30,7 @@ export function latestActiveFolderlessAttempt(
 }
 
 /**
- * Latest parked Chat attempt holding the thread on a provider usage limit,
+ * Latest parked folderless attempt holding the thread on a provider usage limit,
  * absent once a provider change released that stop.
  */
 export function latestUsageLimitedFolderlessAttempt(

@@ -262,7 +262,7 @@ export type AgentThreadStartedV1 = typeof AgentThreadStartedV1.Type;
 
 /**
  * A prompt an outside agent sent a thread, keyed by the id its turn record
- * keeps: a Code turn's operation id, a Chat turn's submission id, a Work
+ * keeps: a checkout turn's operation id, a folderless turn's submission id, a Work
  * turn's id. The id is chosen by the sender before the send, so the host can
  * name the turn without waiting for it to exist.
  */

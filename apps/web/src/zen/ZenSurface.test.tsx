@@ -976,7 +976,7 @@ describe("ZenSurface", () => {
     expect(onAddProjectBrowser).toHaveBeenCalledWith(projectId);
   });
 
-  it("offers no Project terminal to a window that holds no Code Project", () => {
+  it("offers no Project terminal to a window that holds no checkout Project", () => {
     render(
       <ZenSurface
         barCollapsed={false}

@@ -181,7 +181,7 @@ export interface SiblingThreadSnapshot extends SiblingThreadFacts {
 export interface SiblingThreadSource {
   thread(threadId: SiblingThreadId): SiblingThreadSnapshot | undefined;
   /**
-   * The facts a launch into a Work or Code Project decides on; absent where
+   * The facts a launch into a folder or checkout Project decides on; absent where
    * the source knows only its own Project.
    */
   project?(
@@ -198,7 +198,7 @@ export interface SiblingThreadSource {
     | undefined;
   projectThreads(projectId: ProjectId): ReadonlyArray<SiblingThreadSnapshot>;
   /**
-   * True for every running Work and Code turn on this host, routine runs,
+   * True for every running folder and checkout turn on this host, routine runs,
    * message wakes and launched threads included, and for a helper of one,
    * which reads with its parent turn's view. Outside agents leave this
    * false/absent and keep the same-Project view.
@@ -1558,7 +1558,7 @@ export interface CoordinatorToolPort {
 }
 
 /**
- * The threads tool for one Work or Code turn.
+ * The threads tool for one folder or checkout turn.
  *
  * The read operations are offered in Plan, since none changes anything
  * outside the caller's own context. Messaging is Code to Code or Work to
@@ -1631,7 +1631,7 @@ export function createThreadsTools(input: {
   readonly waitLimitMs?: () => number;
   /**
    * Schedules the move of this thread into a worktree of its own after the
-   * turn. Present only for a Code turn on a checkout the thread shares with
+   * turn. Present only for a checkout turn on a checkout the thread shares with
    * its Project; the host asks the person only under Strict below Full access.
    */
   readonly worktreeMove?: {
@@ -1659,7 +1659,7 @@ export function createThreadsTools(input: {
    */
   readonly workReads?: ThreadReadToolPort;
   /**
-   * Paged reads of checkout threads for a Work turn. A Work turn that may read a
+   * Paged reads of checkout threads for a folder turn. A folder turn that may read a
    * checkout thread whole pages it here, under the same admission.
    */
   readonly codeReads?: ThreadReadToolPort;
@@ -1678,7 +1678,7 @@ export function createThreadsTools(input: {
    * other mode always stands in another Project; an action on it goes there.
    */
   readonly otherModeLifecycle?: () => ThreadLifecycleToolPort | undefined;
-  /** Starts threads in another Work or Code Project, for a `launch` naming one. */
+  /** Starts threads in another folder or checkout Project, for a `launch` naming one. */
   readonly launchAcross?: CrossProjectLaunch;
 }): AppManagedToolSet {
   const restricted = input.deviceRestricted === true;
@@ -1934,8 +1934,8 @@ export function createThreadsTools(input: {
       }
 
       if (operation === "search") {
-        // A Work turn's lifecycle port is Work's own and already searches Work
-        // threads; only a Code turn adds Work's search to its own.
+        // A folder turn's lifecycle port is Work's own and already searches Work
+        // threads; only a checkout turn adds Work's search to its own.
         const workSearch =
           input.mode === THREAD_ROUTE.folder && lifecycle !== undefined ? undefined : workReads;
         const searchPorts = [lifecycle, workSearch].filter(
@@ -2880,7 +2880,7 @@ export function createThreadsTools(input: {
             readonly connectorSource?: ConnectorHistoryHandoffSource;
           }
         | undefined;
-      // A structured result is kept by the target's mode: a Work turn waits
+      // A structured result is kept by the target's mode: a folder turn waits
       // on a checkout thread's result through Code's actions.
       const outputPort =
         wantsUntilOutput && typeof fields.reference === "string"

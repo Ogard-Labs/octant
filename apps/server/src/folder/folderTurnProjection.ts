@@ -71,7 +71,7 @@ type FolderTurnEvent =
   | FolderThreadRewound;
 
 /**
- * Rebuildable in-memory Work turn projection. Journaled turn-accepted and
+ * Rebuildable in-memory folder turn projection. Journaled turn-accepted and
  * turn-updated events rebuild durable transcript state after reconnect or
  * restart without a separate store.
  */
@@ -145,7 +145,7 @@ export class FolderTurnProjection {
   }
 
   /**
-   * The whole projection as plain data for the Work turn snapshot. Each turn
+   * The whole projection as plain data for the folder turn snapshot. Each turn
    * is the checked turn memory holds; nothing here is copied deeply, so the
    * caller serializes it before memory moves on.
    */
@@ -640,7 +640,7 @@ export class FolderTurnProjection {
   }
 }
 
-/** The Work turn projection's whole state, as `snapshotState` gives it. */
+/** The folder turn projection's whole state, as `snapshotState` gives it. */
 export interface FolderTurnProjectionState {
   readonly turns: ReadonlyArray<FolderTurnState>;
   readonly threads: ReadonlyArray<readonly [string, ReadonlyArray<FolderTurnRequestId>]>;
@@ -660,7 +660,7 @@ function readProjectionState(state: unknown): {
   readonly rewoundSinceLatest: ReadonlyArray<string>;
   readonly lastSequences: ReadonlyArray<readonly [string, number]>;
 } {
-  const refused = () => new Error("The Work turn snapshot does not hold a projection state.");
+  const refused = () => new Error("The folder turn snapshot does not hold a projection state.");
   if (typeof state !== "object" || state === null) throw refused();
   const record = state as Readonly<Record<string, unknown>>;
   const { turns, threads, rewinds, rewoundSinceLatest, lastSequences } = record;
@@ -694,7 +694,7 @@ function readProjectionState(state: unknown): {
 }
 
 /**
- * A Work turn the previous host was running when it stopped. `reachedRuntime`
+ * A folder turn the previous host was running when it stopped. `reachedRuntime`
  * is false for a turn still only accepted: its provider was never started, so
  * nothing of it ever reached the provider.
  */
@@ -836,7 +836,7 @@ export interface ScannedFolderTurns {
 }
 
 /**
- * Fold the Work turn stream during a full compatibility scan. Keep only the
+ * Fold the folder turn stream during a full compatibility scan. Keep only the
  * projection, never a second copy of the journal. A failed fold must not
  * change compatibility or skip recovery. Fall back to ordinary replay, which
  * enforces the same scan bound and reports the original error.
@@ -894,7 +894,7 @@ export function hydrateFolderTurnProjectionFromJournal(input: {
   readonly projection: FolderTurnProjection;
   readonly maxScan?: number;
   readonly snapshot?: { readonly throughSequence: number; readonly state: unknown };
-  /** Every verified Work turn in the scanned prefix, before any steering. */
+  /** Every verified folder turn in the scanned prefix, before any steering. */
   readonly scannedTurns?: ScannedFolderTurns;
 }): "ok" | "snapshot-required" {
   // A valid snapshot also covers earlier steering. An unrelated deletion

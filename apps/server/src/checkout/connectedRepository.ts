@@ -62,7 +62,7 @@ export function resolveConnectedGitHubRepository(
 }
 
 /**
- * Where a Code Project's remotes place it when they connect no single
+ * Where a checkout Project's remotes place it when they connect no single
  * repository. Remotes that all name github.com, or none at all, are on
  * github.com, as every Project was before Enterprise hosts: a fork's `origin`
  * and `upstream` name no single repository but stay there. Remotes that all

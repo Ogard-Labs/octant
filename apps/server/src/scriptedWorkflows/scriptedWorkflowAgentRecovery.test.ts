@@ -1220,7 +1220,7 @@ describe("a thread wait reading a real folder thread", () => {
 // ---------------------------------------------------------------------------
 // Code agent steps
 //
-// The same paths for a step's Code turn. The loopback provider never reports a
+// The same paths for a step's checkout turn. The loopback provider never reports a
 // usage limit or asks the person a question (only the Claude, Codex and ACP
 // runtimes do), so such an end is journaled the way Code's runtime journals
 // it, on the step's own operation, and everything after it is real.
@@ -1251,7 +1251,7 @@ async function codeHost(): Promise<RealWorkflowHost> {
 }
 
 /**
- * Starts a run on the Code Project whose agent step's turn is open at the
+ * Starts a run on the checkout Project whose agent step's turn is open at the
  * provider and not answered. Every later request is answered plainly.
  */
 async function startOpenCodeStep(
@@ -1379,7 +1379,7 @@ function codeUsageDefaultRecord(host: RealWorkflowHost, threadId: string, operat
   );
 }
 
-/** The person opens the Code Project in their window, which is what lets the window reach its threads. */
+/** The person opens the checkout Project in their window, which is what lets the window reach its threads. */
 async function windowOpensCodeProject(host: RealWorkflowHost): Promise<void> {
   const shell = await host.boot.json("/api/shell/bootstrap", "POST");
   if (!isRecord(shell)) throw new Error("The shell has no workspace.");
@@ -1490,7 +1490,7 @@ function checkoutAvailability(host: RealWorkflowHost, threadId: string): string 
   return host.boot.persistence.readCodeCheckout(thread.checkoutId)?.availability;
 }
 
-describe("a workflow's Code turns", () => {
+describe("a workflow's checkout turns", () => {
   it("Code's restart continuation and resume-at-reset command leave a workflow turn alone", async () => {
     // A restart cuts the step's turn off with Continue after restart on.
     const host = await codeHost();
@@ -1525,7 +1525,7 @@ describe("a workflow's Code turns", () => {
     expect(checkoutTurnsOn(limited, stopped.threadId)).toEqual([stopped.operationId]);
   }, 120_000);
 
-  it("the person's resume-at-reset default never continues a workflow-owned Code turn that stopped at its limit while running", async () => {
+  it("the person's resume-at-reset default never continues a workflow-owned checkout turn that stopped at its limit while running", async () => {
     const host = await codeHost();
     const step = await startOpenCodeStep(host, "[fx:code-default]");
     const limit = { kind: "temporary", resetsAt: later(HOUR_MS) } as const;
@@ -1546,7 +1546,7 @@ describe("a workflow's Code turns", () => {
     expect(host.engine.host.code?.readThread(step.threadId)?.usageResume).toBeUndefined();
   }, 60_000);
 
-  it("no continuation attempt, harness lift or checkout recovery happens until the workflow continues, and the workflow records no Code attempt", async () => {
+  it("no continuation attempt, harness lift or checkout recovery happens until the workflow continues, and the workflow records no checkout attempt", async () => {
     const host = await codeHost();
     const step = await startOpenCodeStep(host, "[fx:code-wait]");
     await crash(host);
@@ -1572,7 +1572,7 @@ describe("a workflow's Code turns", () => {
     expect(checkoutContinuationAttempts(host)).toEqual([]);
   }, 90_000);
 
-  it("the continuation's own accepted Code turn passes Code's later checks", async () => {
+  it("the continuation's own accepted checkout turn passes Code's later checks", async () => {
     const host = await codeHost();
     const step = await startOpenCodeStep(host, "[fx:code-after]");
     await crash(host);
@@ -1663,7 +1663,7 @@ describe("a workflow's Code turns", () => {
     expect(observed(host, asking.operationId).openAsks).toEqual(before.asks);
   }, 120_000);
 
-  it("an owned Code turn that ends asking the person settles the step by the output rule, and the person's reply runs as an ordinary turn", async () => {
+  it("an owned checkout turn that ends asking the person settles the step by the output rule, and the person's reply runs as an ordinary turn", async () => {
     const host = await codeHost();
     const step = await startOpenCodeStep(host, "[fx:code-ask]", {
       first: submitOutput({ label: "bug" }),

@@ -707,7 +707,7 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
       };
       if (observation.status === "unavailable" && observation.reason === "not-repository") {
         // A plain folder that holds Git repositories (1-2 levels down or in
-        // granted extra folders) may bind as a Code Project even while
+        // granted extra folders) may bind as a checkout Project even while
         // `requireGitRepository` is on.
         const linkedCheckouts = await discoverLinked();
         if (options.requireGitRepository?.() === false || linkedCheckouts.length > 0) {
@@ -987,9 +987,9 @@ export type CheckoutThreadDependencies = Pick<ServerStart, "options" | "persiste
     | "refreshStandaloneSkills"
     | "newThreadOfferIds"
   > & {
-    /** The model call behind Suggest name in the Code composer. */
+    /** The model call behind Suggest name in the checkout composer. */
     readonly worktreeBranchSuggestion: CodeWorktreeBranchSuggestionPort;
-    /** The member's Act item, which bounds the Code Projects a hub-introduced device reads. */
+    /** The member's Act item, which bounds the checkout Projects a hub-introduced device reads. */
     readonly hubActScopeSlot: HubActScopeSlot;
     /** Notified after a managed worktree checkout is removed or reclaimed so its caches go too. */
     readonly onCheckoutRemoved?: (checkoutId: string) => void;
@@ -1393,7 +1393,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       thread: ThreadWithCheckout,
     ): Promise<ReadonlyArray<string>> => threadExtraFolders.resolve(thread);
     const codeWorkingDirectoryProbePath = decodeCodeRelativePath("package.json");
-    // The host's background fetch of each active local Code Project's
+    // The host's background fetch of each active local checkout Project's
     // repository. It writes remote-tracking refs only; a Project whose person
     // turned auto-pull on also has its own folder fast-forwarded on its
     // default branch, through the same Git queue and overwrite registry as
@@ -2492,7 +2492,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     });
     // The cadence acts as the host, not as any renderer window. The window
     // identity below exists only to satisfy window-shaped observe signatures;
-    // on this host `projectService.bootstrap` and Code Project access checks
+    // on this host `projectService.bootstrap` and checkout Project access checks
     // do not branch on it, so no renderer authority is borrowed or widened.
     // Thread facts for hasBoardRelevantIdentities are host-wide (above).
     const pullRequestCadenceWindowId = decodeWindowId(randomUUID());

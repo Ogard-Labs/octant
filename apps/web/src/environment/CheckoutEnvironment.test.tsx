@@ -2067,7 +2067,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
     ["in the same folder", "/Users/example/Dev/Repos/octant"],
     ["in another folder, whose refusal the dialog explains", "/Users/example/Dev/Repos/elsewhere"],
   ])(
-    "opens the shared move dialog from the folder's row while another Code Project is %s",
+    "opens the shared move dialog from the folder's row while another checkout Project is %s",
     async (_where, canonicalRoot) => {
       const onMoveToProject = vi.fn();
       const other = {

@@ -176,7 +176,7 @@ const LOCAL_ONLY_PREFIXES = [
   "/api/secret-stores/settings",
   "/api/secret-stores/commands",
   // Source-side repository inspection and ignored-file reads stay local to the
-  // machine that owns the source Code Project.
+  // machine that owns the source checkout Project.
   "/api/projects/repository-bootstrap/inspect",
   "/api/projects/repository-bootstrap/read-ignored-file",
 ] as const;
@@ -1749,7 +1749,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxResponseBytes: 32 * 1_024,
   },
   // Saved-command credential runs on a device that acts as the host's person:
-  // GET reads saved bindings and pending runs for one Code Project or thread,
+  // GET reads saved bindings and pending runs for one checkout Project or thread,
   // POST reviews, approves, denies, or cancels a run (saving or removing
   // bindings stays local-window only). Uncatalogued for restricted devices.
   {

@@ -256,7 +256,7 @@ function admitted(input: DocumentAgentTurn) {
 const refused = { status: "refused" } as const;
 const fitsProviderAnswer = Schema.is(ProviderToolAnswer.fields.resultJson);
 
-/** Private Work and Code turn adapter. No binding means no definition and no provider traffic. */
+/** Private folder and checkout turn adapter. No binding means no definition and no provider traffic. */
 export function createCloudDocumentAgentTools(
   input: DocumentAgentTurn,
 ): AppManagedToolSet | undefined {

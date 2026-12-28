@@ -9,7 +9,7 @@ const change = (path: string, insertions = 1, deletions = 0, binary = false) => 
   binary,
 });
 
-describe("what a Code turn records as changed", () => {
+describe("what a checkout turn records as changed", () => {
   it("keeps no record for a turn that changed nothing", () => {
     expect(turnChangedFiles([])).toBeUndefined();
   });

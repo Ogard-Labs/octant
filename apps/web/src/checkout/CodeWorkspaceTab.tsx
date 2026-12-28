@@ -95,7 +95,7 @@ export default function CodeWorkspaceTab(props: {
     title: string,
     projectId: import("@octant/contracts/projects").ProjectId,
   ) => void;
-  /** Reaches the host's `#thread` mention surface from the Code composer. */
+  /** Reaches the host's `#thread` mention surface from the checkout composer. */
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   /** The thread's Project, when the window has resolved it. */

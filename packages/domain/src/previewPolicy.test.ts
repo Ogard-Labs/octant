@@ -140,7 +140,7 @@ function manifest(
 }
 
 describe("authorizePreviewTarget", () => {
-  it("allows a Work file target inside the active Work Project", () => {
+  it("allows a Work file target inside the active folder Project", () => {
     expect(
       authorizePreviewTarget({
         mode: "work",
@@ -152,7 +152,7 @@ describe("authorizePreviewTarget", () => {
     ).toBe("allow");
   });
 
-  it("allows a Code repository file target inside the active Code Project", () => {
+  it("allows a Code repository file target inside the active checkout Project", () => {
     expect(
       authorizePreviewTarget({
         mode: "code",
@@ -164,7 +164,7 @@ describe("authorizePreviewTarget", () => {
     ).toBe("allow");
   });
 
-  it("allows a Chat attachment target inside the active Chat Project", () => {
+  it("allows a Chat attachment target inside the active memory Project", () => {
     expect(
       authorizePreviewTarget({
         mode: "chat",

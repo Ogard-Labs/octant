@@ -871,7 +871,7 @@ describe("a forked thread reading its conversation for a provider switch", () =>
   });
 });
 
-describe("admitted Chat conversation context", () => {
+describe("admitted folderless conversation context", () => {
   const folderlessThreadId = decodeThreadId(id(7));
   const folderlessThread = {
     id: folderlessThreadId,

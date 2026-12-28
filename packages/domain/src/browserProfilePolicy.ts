@@ -118,7 +118,7 @@ export type BrowserProfileDecision =
  *
  * A stored profile holds sign-ins, so it opens only for the person at a local
  * window or an explicitly delegated session, only in a desktop Browser (a headless copy would hold different
- * cookies from the native one), only for a Work or Code Project the thread
+ * cookies from the native one), only for a folder or checkout Project the thread
  * actually belongs to, and never for Chat, which has no Browser. Private is
  * always allowed here; it carries no sign-in.
  */

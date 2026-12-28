@@ -192,7 +192,7 @@ export interface ReaderPagesContainerProps {
   readonly codePullRequestsOpen: boolean;
   readonly checkoutProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout> | undefined;
-  /** The Chat sidebar's rows, so the Projects page counts a Chat Project's threads too. */
+  /** The Chat sidebar's rows, so the Projects page counts a memory Project's threads too. */
   readonly folderlessThreadRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: import("@octant/client-runtime/github-client").GithubClient;

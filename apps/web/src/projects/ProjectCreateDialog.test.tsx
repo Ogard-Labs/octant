@@ -242,7 +242,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     expect(onCreated).not.toHaveBeenCalled();
   });
 
-  it("creates a Code Project with Git initialization enabled by default", async () => {
+  it("creates a checkout Project with Git initialization enabled by default", async () => {
     const user = userEvent.setup();
     const bridge = hostBridge(selectsDocuments());
     const onCreate = vi.fn(async () => projectId);
@@ -266,7 +266,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     );
   });
 
-  it("lets the person decline Git initialization for a Code Project", async () => {
+  it("lets the person decline Git initialization for a checkout Project", async () => {
     const user = userEvent.setup();
     const bridge = hostBridge(selectsDocuments());
     const onCreate = vi.fn(async () => projectId);
@@ -290,7 +290,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     );
   });
 
-  it("adds several natively chosen folders as Code Projects and says what happened to each", async () => {
+  it("adds several natively chosen folders as checkout Projects and says what happened to each", async () => {
     const user = userEvent.setup();
     const otherReceipt = `${"S".repeat(42)}B`;
     const bridge = {

@@ -43,7 +43,7 @@ export interface CiFailureCardRow {
 }
 
 /**
- * Branches the window already knows a Code Project is on: an active thread's
+ * Branches the window already knows a checkout Project is on: an active thread's
  * available checkout. Archived threads and a checkout the host cannot see are
  * not current.
  */
@@ -101,7 +101,7 @@ function byRecentFailure(left: CiFailureCardRow, right: CiFailureCardRow): numbe
 
 /**
  * Failing checks the pull-request refresh already recorded, on the person's
- * open pull requests and on the current branches of Code Projects. A pull
+ * open pull requests and on the current branches of checkout Projects. A pull
  * request that is neither is left out. At most five rows, most recently
  * failed first.
  */

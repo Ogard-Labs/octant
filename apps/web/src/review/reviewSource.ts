@@ -52,7 +52,7 @@ export interface ReviewReply {
   readonly text: string;
   /** How the last turn ended, so a failed or stopped turn is not read as an answer. */
   readonly outcome: "completed" | "stopped" | "failed";
-  /** Paths a Work turn reports it wrote; Code reads its files from the diff instead. */
+  /** Paths a folder turn reports it wrote; Code reads its files from the diff instead. */
   readonly wrotePaths?: ReadonlyArray<string>;
 }
 

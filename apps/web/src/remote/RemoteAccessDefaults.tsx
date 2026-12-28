@@ -99,7 +99,7 @@ export function RemoteAccessDefaults(props: RemoteAccessDefaultsProps) {
 /**
  * A Project's standing permissions, set as a window sets them: whether agents
  * write its memory, merge, or comment on pull requests without asking, and
- * whether a Code Project runs its own toolchain. The host takes each only from
+ * whether a checkout Project runs its own toolchain. The host takes each only from
  * its own person, so the shell mounts this for no other session. Agents'
  * pushes to the default branch have no switch here or in a window, because no
  * agent tool pushes there yet.
@@ -178,7 +178,7 @@ function ProjectStandingPermissions(props: {
 }
 
 /**
- * Retained image or video generation choices on active Chat Projects, shown in
+ * Retained image or video generation choices on active memory Projects, shown in
  * Chat mode for a Full person-paired browser only while a choice is kept so
  * the person can take it back with "Ask again".
  */

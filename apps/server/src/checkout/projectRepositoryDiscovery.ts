@@ -77,7 +77,7 @@ export interface ProjectRepositoryDiscoveryDependencies {
 }
 
 /**
- * Result of discovering Git repositories inside a Code Project's already-granted
+ * Result of discovering Git repositories inside a checkout Project's already-granted
  * folders (its main folder and approved extra folders) plus any folders named in
  * `.code-workspace` files in the main folder.
  *

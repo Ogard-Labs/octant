@@ -1191,7 +1191,7 @@ it("uses only the queue for a Work follow-up and Send now while an approval wait
   }
 });
 
-it("reads a running Work turn again and again only while its live frames do not come", async () => {
+it("reads a running folder turn again and again only while its live frames do not come", async () => {
   const { state, transport } = computer();
   state.away = false;
   workReads.turns = [{ turnId: "turn-live", requestId: "request-live", status: "running" }];

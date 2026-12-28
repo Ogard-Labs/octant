@@ -69,7 +69,7 @@ import type { SqliteConnection } from "./sqlitePort";
  * restart, an open coordinator wake is held, a worker's open request
  * asks the person and wakes no coordinator, every queued message is
  * cancelled, every pending approval is cancelled, and every Chat answer and
- * Work turn still running is interrupted, as a restart leaves them, so
+ * folder turn still running is interrupted, as a restart leaves them, so
  * Nightly's start finds none to continue. Restart continuations
  * and queued message bodies live outside the journal and are not copied.
  *
@@ -273,7 +273,7 @@ function settleFolderlessAttempts(
   return settled;
 }
 
-/** Every Work turn still accepted or running fails as cut off, the way the host's own start settles them. */
+/** Every folder turn still accepted or running fails as cut off, the way the host's own start settles them. */
 function settleFolderTurns(journal: Journal, append: Append, clock: () => string): number {
   const turns = new FolderTurnProjection();
   const hydrated = hydrateFolderTurnProjectionFromJournal({
@@ -285,7 +285,7 @@ function settleFolderTurns(journal: Journal, append: Append, clock: () => string
       }),
     projection: turns,
   });
-  if (hydrated !== "ok") throw new Error("The snapshot's Work turns could not be read whole.");
+  if (hydrated !== "ok") throw new Error("The snapshot's folder turns could not be read whole.");
   let settled = 0;
   for (const turn of turns.markInterruptedOnRestart(clock())) {
     settled += append(THREAD_PROTOCOL.folderTurn, String(turn.requestId), turn.journaledVersion, [

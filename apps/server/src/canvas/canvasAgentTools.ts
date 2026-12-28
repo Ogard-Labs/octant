@@ -315,7 +315,7 @@ export interface CanvasAgentToolPort {
   >;
   /**
    * The thread's own Project as the host records it, read without a window
-   * for a Chat turn the host runs with none (a routine's or a follow-up's).
+   * for a folderless turn the host runs with none (a routine's or a follow-up's).
    * Absent on a host that runs no such turn, which is then refused a Canvas.
    */
   readonly threadProject?: (
@@ -443,7 +443,7 @@ type CanvasToolOwner =
       readonly thread: CanvasAuthoringThread;
     };
 
-/** Which owner a text thread's Canvases have: its Chat Project, or the thread alone. */
+/** Which owner a text thread's Canvases have: its memory Project, or the thread alone. */
 type FolderlessThreadCanvasOwner = "project" | "thread";
 
 type ResolvedCanvasTarget =
@@ -456,7 +456,7 @@ type ResolvedCanvasTarget =
         | { readonly kind: "chat-virtual"; readonly projectId: string };
       readonly context: {
         readonly mode: ThreadRoute;
-        /** Null for a Canvas owned by a text thread outside a Chat Project. */
+        /** Null for a Canvas owned by a text thread outside a memory Project. */
         readonly projectId: string | null;
         readonly workspace?: CanvasWorkspaceScope;
         readonly originThreadId?: string;
@@ -593,9 +593,9 @@ async function resolveCanvasTarget(
 }
 
 /**
- * Where a host-run Chat turn's Canvas belongs. There is no window whose active
- * Chat Project could decide it, so the thread's own Project does: the one the
- * host bound the thread to, which must still be an active Chat Project. The
+ * Where a host-run folderless turn's Canvas belongs. There is no window whose active
+ * memory Project could decide it, so the thread's own Project does: the one the
+ * host bound the thread to, which must still be an active memory Project. The
  * scope is the same one a window showing that Project would give, and never
  * wider: a thread in no Project owns its Canvas itself, as it does from a
  * window.
@@ -1894,7 +1894,7 @@ function readToolLook(
  * Lend one thread's agent the ability to author a Canvas in its own scope.
  *
  * The scope is never the agent's choice: a Chat Canvas belongs to the window's
- * Chat Project, or to the thread itself when the thread is in no Chat
+ * memory Project, or to the thread itself when the thread is in no Chat
  * Project, and a Work or Code Canvas to the root or worktree the host
  * resolves for that thread now. A thread whose binding the host cannot resolve
  * is refused rather than given an assumed one.
@@ -1904,8 +1904,8 @@ export function createCanvasAgentTools(
     readonly windowId: WindowId;
     readonly port: CanvasAgentToolPort;
     /**
-     * A Chat turn the host runs with no window: its Canvas belongs to the
-     * thread's own Chat Project, never to one a window shows.
+     * A folderless turn the host runs with no window: its Canvas belongs to the
+     * thread's own memory Project, never to one a window shows.
      */
     readonly hostRun?: true;
   } & (
@@ -2064,7 +2064,7 @@ async function resolveChildCanvasTarget(options: {
 function canvasToolSet(options: {
   readonly mode: ThreadRoute;
   readonly scope: "thread" | "run";
-  /** Who owns a text thread's Canvases; a Chat Project unless said otherwise. */
+  /** Who owns a text thread's Canvases; a memory Project unless said otherwise. */
   readonly textOwner?: FolderlessThreadCanvasOwner;
   readonly port: CanvasAgentToolPort;
   readonly originThreadId: string;

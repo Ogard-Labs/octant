@@ -70,8 +70,8 @@ export function projectWork(input: {
     if (row?.projectConversation === true) continue;
     add(String(thread.projectId), row);
   }
-  // A Chat Project's threads are the rows the Chat sidebar lists under it:
-  // left out, a Chat Project with six threads read 0.
+  // A memory Project's threads are the rows the Chat sidebar lists under it:
+  // left out, a memory Project with six threads read 0.
   for (const row of input.textThreadRows) {
     if (row.projectId !== undefined) add(row.projectId, row);
   }

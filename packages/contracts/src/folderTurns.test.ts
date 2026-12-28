@@ -135,7 +135,7 @@ describe("work turn contracts", () => {
     expect(command.attachmentIds).toEqual(["22222222-2222-4222-8222-222222222222"]);
   });
 
-  it("carries a Work turn's `#thread` mentions as ids the host resolves itself", () => {
+  it("carries a folder turn's `#thread` mentions as ids the host resolves itself", () => {
     const command = decodeStartFolderThreadTurnCommand({
       kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
@@ -148,7 +148,7 @@ describe("work turn contracts", () => {
     expect(command.threadMentionIds).toEqual([ids.thread]);
   });
 
-  it("carries a Work turn's `@file` mentions as paths the host re-checks itself", () => {
+  it("carries a folder turn's `@file` mentions as paths the host re-checks itself", () => {
     const command = decodeStartFolderThreadTurnCommand({
       kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
@@ -388,7 +388,7 @@ describe("work turn contracts", () => {
   });
 });
 
-describe("a Work turn's Shield rows on an older client", () => {
+describe("a folder turn's Shield rows on an older client", () => {
   // A client built before tool steps carried Shield's decision or the
   // Watcher's mark: its step has only these fields, and refuses any other.
   const OlderToolStep = Schema.Struct({

@@ -301,7 +301,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   // One server-owned Canvas authority, shared by every Canvas mutation
   // including sharing, so a share can never be admitted under weaker checks
   // than a revise or a refresh.
-  // A text thread in no Chat Project may own a Canvas of its own. Such a
+  // A text thread in no memory Project may own a Canvas of its own. Such a
   // Canvas is read wherever its thread is: a person's window in Chat may
   // reach it while the thread exists and is not being deleted, whatever
   // Project the window shows, because the thread itself has no Project
@@ -978,7 +978,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       },
       resolveWorkspace: resolveCanvasWorkspace,
       authorize: authorizeCanvas,
-      // Only an active text thread outside every Chat Project owns its own
+      // Only an active text thread outside every memory Project owns its own
       // Canvas; a thread in a Project has that Project to hold it.
       threadMayOwnCanvas: (threadId) => {
         let thread;
@@ -1058,7 +1058,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         ? undefined
         : { id: String(project.id), type: project.type, lifecycle: project.lifecycle };
     },
-    // A host-run Chat turn has no window, so its Canvas reads the thread's
+    // A host-run folderless turn has no window, so its Canvas reads the thread's
     // own Project as recorded; the tool still requires an active Chat one.
     threadProject: (projectId) => {
       const project = persistence.readProject(decodeProjectId(projectId));

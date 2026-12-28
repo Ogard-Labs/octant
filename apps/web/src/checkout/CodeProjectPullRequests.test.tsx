@@ -848,7 +848,7 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
-  it("guides setup instead of offering refresh and search before a Code Project exists", async () => {
+  it("guides setup instead of offering refresh and search before a checkout Project exists", async () => {
     renderWorkspace({
       load: vi.fn(async () => view({ projects: [], rows: [] })),
     });

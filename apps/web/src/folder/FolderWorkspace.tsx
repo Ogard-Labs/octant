@@ -1257,7 +1257,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     props.serverUrl,
   );
   const hostAccounts = useHostProviderAccounts();
-  // A Work turn keeps the turn id its sender chose, which is how a turn an
+  // A folder turn keeps the turn id its sender chose, which is how a turn an
   // outside agent sent is named for that agent.
   const senderOf = useTurnSenders();
   const turnSender = useCallback(
@@ -4775,7 +4775,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 onKeyUp={(event) => {
                   rememberDraft(event.currentTarget.value, event.currentTarget.selectionStart);
                   // Escape closed a menu on key down; re-reading the token on its
-                  // release would open it again, as the Code composer knows.
+                  // release would open it again, as the checkout composer knows.
                   if (event.key === "Escape") return;
                   syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}

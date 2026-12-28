@@ -2,7 +2,7 @@ import { applyFolderTurnStreamFrame } from "@octant/client-runtime/folder-turn-s
 import type { FolderTurnState, FolderTurnStreamFrame } from "@octant/contracts";
 import { refreshNewestTurns } from "@octant/domain";
 
-/** The Work turns the phone shows: one contiguous run, oldest first, and whether earlier ones exist. */
+/** The folder turns the phone shows: one contiguous run, oldest first, and whether earlier ones exist. */
 export interface FolderTurnRun {
   readonly turns: ReadonlyArray<FolderTurnState>;
   readonly hasEarlier: boolean;

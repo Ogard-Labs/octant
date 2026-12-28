@@ -49,13 +49,13 @@ export interface ProjectRouteDependencies {
   readonly customIcons?: Pick<ProjectCustomIconStore, "write" | "remove">;
   /** Memory changes agents asked for, answered by the window whose turn raised them. */
   readonly memoryProposals?: Pick<ProjectMemoryProposalService, "list" | "decide">;
-  /** Read-only bounded repository discovery for a bound Code Project. */
+  /** Read-only bounded repository discovery for a bound checkout Project. */
   readonly listRepositories?: (
     windowId: WindowId,
     projectId: ProjectId,
     signal: AbortSignal,
   ) => Promise<ProjectRepositoriesList>;
-  /** Read-only first-run provider folder discovery and one-click Code Project import. */
+  /** Read-only first-run provider folder discovery and one-click checkout Project import. */
   readonly providerFolderScan?: ProviderFolderScanApi;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
@@ -193,7 +193,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
 
     try {
       // A device only the hub introduced starts checkout threads only in a
-      // Project the member's Act item names, so the Code Projects it reads
+      // Project the member's Act item names, so the checkout Projects it reads
       // are those, read at this request; the Code route refuses the rest.
       const actScope = boundPrincipalIsHubIntroduced(request)
         ? dependencies.hubActScope?.()
@@ -601,7 +601,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           origin,
         );
       }
-      // A Work Project's Developer tools switch is the person's, set at a
+      // A folder Project's Developer tools switch is the person's, set at a
       // window on this host and journaled as the host's local user with the
       // time, so a paired device does not set it on their behalf.
       if (

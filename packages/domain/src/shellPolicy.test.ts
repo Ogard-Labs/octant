@@ -2453,7 +2453,7 @@ describe("chat environment projection", () => {
     );
   });
 
-  it("fails closed when a referenced Chat Project cannot be resolved", () => {
+  it("fails closed when a referenced memory Project cannot be resolved", () => {
     const projection = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,

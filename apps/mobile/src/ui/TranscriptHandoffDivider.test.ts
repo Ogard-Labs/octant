@@ -449,7 +449,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     expect(turnDivider?.textContent).toContain("Opus 4");
   });
 
-  it("the phone shows a message steered into a Chat turn after its reply, headed Sent while the turn ran", () => {
+  it("the phone shows a message steered into a folderless turn after its reply, headed Sent while the turn ran", () => {
     const view = twoTurnView();
     const steeredView: FolderlessThreadView = {
       ...view,

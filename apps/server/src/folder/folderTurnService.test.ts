@@ -351,7 +351,7 @@ describe("FolderTurnService", () => {
     },
   );
 
-  it("starts a Windows Work turn at Full access and reaches its provider", async () => {
+  it("starts a Windows folder turn at Full access and reaches its provider", async () => {
     const fixture = serviceFixture({ threadAccess: "full-access", resolveStrict: () => false });
     vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } }));
     try {
@@ -440,7 +440,7 @@ describe("FolderTurnService", () => {
     await fixture.waitForIdle();
     expect(fixture.projection.lookup(ids.request)?.status).toBe("cancelled");
   });
-  it("does not cancel a Work turn that finishes during the window access check", async () => {
+  it("does not cancel a folder turn that finishes during the window access check", async () => {
     const release = deferred<void>();
     const authorize = deferred<void>();
     const fixture = serviceFixture({
@@ -2070,7 +2070,7 @@ describe("FolderTurnService", () => {
     }
   });
 
-  it("records a Work turn once, at its latest usage report and the provider's cost", async () => {
+  it("records a folder turn once, at its latest usage report and the provider's cost", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-work-context-"));
     attachmentRoots.push(root);
     const connection = openSqlite(join(root, "context.sqlite3"));
@@ -2164,7 +2164,7 @@ describe("FolderTurnService", () => {
     }
   });
 
-  it("holds a Work turn while the session compacts, streams the receipt, and sends the summary next turn", async () => {
+  it("holds a folder turn while the session compacts, streams the receipt, and sends the summary next turn", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-work-compaction-"));
     attachmentRoots.push(root);
     const connection = openSqlite(join(root, "context.sqlite3"));
@@ -2355,13 +2355,13 @@ describe("FolderTurnService", () => {
     }
   });
 
-  describe("what a Work turn that did not complete leaves in the usage ledger", () => {
+  describe("what a folder turn that did not complete leaves in the usage ledger", () => {
     type Run = Parameters<FolderTurnRuntimePort["run"]>[0];
     type Outcome = Awaited<ReturnType<FolderTurnRuntimePort["run"]>>;
     type Report = (fields: Record<string, number | string>) => void;
 
     /**
-     * Runs one Work turn whose provider `script` reports usage, and returns the
+     * Runs one folder turn whose provider `script` reports usage, and returns the
      * ledger rows it left. `cancel` is resolved once the person has cancelled.
      */
     async function ledgerAfterTurn(
@@ -2575,7 +2575,7 @@ describe("FolderTurnService", () => {
     });
   });
 
-  it("keeps a Work turn completed when usage reconciliation refuses the report", async () => {
+  it("keeps a folder turn completed when usage reconciliation refuses the report", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-work-context-"));
     attachmentRoots.push(root);
     const connection = openSqlite(join(root, "context.sqlite3"));
@@ -2652,7 +2652,7 @@ describe("FolderTurnService", () => {
     }
   });
 
-  it("records a completed Work turn with no provider usage as unreported", async () => {
+  it("records a completed folder turn with no provider usage as unreported", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-work-context-"));
     attachmentRoots.push(root);
     const connection = openSqlite(join(root, "context.sqlite3"));
@@ -2747,7 +2747,7 @@ describe("FolderTurnService", () => {
     },
   );
 
-  it("refuses oversized native instructions before accepting or starting the Work turn", async () => {
+  it("refuses oversized native instructions before accepting or starting the folder turn", async () => {
     const run = vi.fn(async () => ({ kind: "completed" as const, response: "Should not run" }));
     const turnStarted = vi.fn();
     const fixture = serviceFixture({
@@ -2885,7 +2885,7 @@ describe("FolderTurnService", () => {
     expect(drain.status()).toEqual({ state: "drained" });
   });
 
-  it("hands what a Work turn cost and how it ran to the harness when it completes and when it ends", async () => {
+  it("hands what a folder turn cost and how it ran to the harness when it completes and when it ends", async () => {
     const summary: TurnEndSummary = {
       stopReason: "end-of-turn",
       startedAt: "2026-07-29T11:59:00.000Z",
@@ -3044,7 +3044,7 @@ describe("FolderTurnService", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
-  it("runs a Work turn at its thread's level and records shell and Git at that level", async () => {
+  it("runs a folder turn at its thread's level and records shell and Git at that level", async () => {
     const levels: Array<{
       readonly access: FolderThreadAccess;
       readonly shell: string;
@@ -3659,7 +3659,7 @@ describe("FolderTurnService", () => {
     expect(confirmed).toEqual([["message-1"]]);
   });
 
-  it("leaves a carried message waiting when the Work turn never reaches a provider", async () => {
+  it("leaves a carried message waiting when the folder turn never reaches a provider", async () => {
     const confirmed = vi.fn(async () => {});
     const fixture = serviceFixture({
       carryAgentMessages: async () => [{ messageId: "message-1", text: "Framed sibling message" }],
@@ -3925,7 +3925,7 @@ describe("FolderTurnService", () => {
     expect(fixture.acquireInputs).toHaveLength(0);
   });
 
-  it("ignores a Browser selection from an older draft and runs the Work turn", async () => {
+  it("ignores a Browser selection from an older draft and runs the folder turn", async () => {
     const fixture = serviceFixture();
     const result = await fixture.service.startFirstTurn(ids.window, {
       ...startCommand(),
@@ -3973,7 +3973,7 @@ describe("FolderTurnService", () => {
     await reader;
   });
 
-  it("counts the Browser tool and its host line against a Work turn's input limit", async () => {
+  it("counts the Browser tool and its host line against a folder turn's input limit", async () => {
     const run = vi.fn(async () => ({ kind: "completed" as const, response: "Should not run" }));
     const browser = serviceFixture({
       safeInputBudgetTokens: 200,
@@ -4020,7 +4020,7 @@ describe("FolderTurnService", () => {
     );
   });
 
-  it("leaves Browser out of a Work turn's context when the turn does not offer it", async () => {
+  it("leaves Browser out of a folder turn's context when the turn does not offer it", async () => {
     const contexts: Array<ReadonlyArray<{ readonly kind: string; readonly text: string }>> = [];
     const fixture = serviceFixture({
       turnRuntime: {
@@ -4037,7 +4037,7 @@ describe("FolderTurnService", () => {
     await fixture.waitForIdle();
     expect(JSON.stringify(contexts.flat())).not.toContain("octant_browser");
   });
-  it("carries the Project's active memory in a Work turn's context, as a Chat turn does", async () => {
+  it("carries the Project's active memory in a folder turn's context, as a folderless turn does", async () => {
     const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
     const entry = (id: string, content: string) => ({
       id,
@@ -4181,7 +4181,7 @@ describe("FolderTurnService", () => {
     expect(runs).toHaveLength(1);
   });
 
-  it("allows host-initiated and person-initiated Work turns on Google Antigravity personal sign-in", async () => {
+  it("allows host-initiated and person-initiated folder turns on Google Antigravity personal sign-in", async () => {
     const runs: Array<string> = [];
     const fixture = serviceFixture({
       turnRuntime: {
@@ -4204,7 +4204,7 @@ describe("FolderTurnService", () => {
     expect(runs).toHaveLength(1);
   });
 
-  it("gives a routine's Work turn your instructions though it gets no person memory", async () => {
+  it("gives a routine's folder turn your instructions though it gets no person memory", async () => {
     const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
     const fixture = serviceFixture({
       octantInstructionBlocks: () => [
@@ -4352,7 +4352,7 @@ describe("FolderTurnService", () => {
     );
   });
 
-  it("lists the tasks a restart cut off in the next Work turn's instructions, once", async () => {
+  it("lists the tasks a restart cut off in the next folder turn's instructions, once", async () => {
     const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
     const note =
       'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
@@ -4840,7 +4840,7 @@ describe("FolderTurnService", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
-  it("keeps a supported stopped Work attempt addressable and force-stops only its exact identity", async () => {
+  it("keeps a supported stopped folder attempt addressable and force-stops only its exact identity", async () => {
     const gate = deferred<void>();
     const forced = vi.fn(async () => true);
     const runtime = {
@@ -5112,7 +5112,7 @@ describe("FolderTurnService", () => {
     });
   });
 
-  it("releases the spend reservation when a Work turn is cancelled", async () => {
+  it("releases the spend reservation when a folder turn is cancelled", async () => {
     const gate = deferred<void>();
     const settle = vi.fn();
     const admit = vi.fn().mockReturnValue({
@@ -5145,7 +5145,7 @@ describe("FolderTurnService", () => {
     expect(settle).toHaveBeenCalledOnce();
   });
 
-  it("releases the spend reservation when a Work turn fails at runtime", async () => {
+  it("releases the spend reservation when a folder turn fails at runtime", async () => {
     const settle = vi.fn();
     const admit = vi.fn().mockReturnValue({
       status: "admitted",
@@ -5166,7 +5166,7 @@ describe("FolderTurnService", () => {
     expect(admit).toHaveBeenCalledOnce();
   });
 
-  it("releases the spend reservation when a Work turn fails to persist", async () => {
+  it("releases the spend reservation when a folder turn fails to persist", async () => {
     const settle = vi.fn();
     const admit = vi.fn().mockReturnValue({
       status: "admitted",
@@ -6747,7 +6747,7 @@ describe("FolderTurnService", () => {
   });
 
   it.each([true, false])(
-    "keeps a native Work conversation after a switch to another model of the same provider only when it can: %s",
+    "keeps a native folder conversation after a switch to another model of the same provider only when it can: %s",
     async (canSwitch) => {
       const run = vi.fn(async (input: Parameters<FolderTurnRuntimePort["run"]>[0]) => {
         input.onSessionReady?.({
@@ -7245,7 +7245,7 @@ describe("FolderTurnService", () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
-  describe("moving a Work conversation to another provider", () => {
+  describe("moving a folder conversation to another provider", () => {
     const nextProvider = decodeProviderInstanceId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
     const followUpCommand = () => ({
       ...startCommand(),
@@ -8540,9 +8540,9 @@ describe("FolderTurnService", () => {
 });
 
 /** Run `count` turns on the one thread, each settled before the next starts. */
-describe("a Work turn in a Project on a server", () => {
+describe("a folder turn in a Project on a server", () => {
   // The Project is in its own catalog: the local one names nothing, and no
-  // local Work Project is open to the window.
+  // local folder Project is open to the window.
   function onServer(
     bind: ReturnType<NonNullable<FolderTurnServiceDependencies["serverProjects"]>["bind"]>,
     extensions: Pick<
@@ -8594,7 +8594,7 @@ describe("a Work turn in a Project on a server", () => {
     expect(fixture.workingDirectories.resolve).not.toHaveBeenCalled();
   });
 
-  it("a Work turn on a server may use a hosted connector", async () => {
+  it("a folder turn on a server may use a hosted connector", async () => {
     const serverTools = {
       definitions: [{ name: "octant_shell", inputSchema: { type: "object" } }],
       execute: async () => ({ result: "shell" }),
@@ -8655,7 +8655,7 @@ describe("a Work turn in a Project on a server", () => {
     ).toEqual(["octant_shell", "notes_search"]);
   });
 
-  it("refuses a Work turn on a server whose connector runs a program on this computer", async () => {
+  it("refuses a folder turn on a server whose connector runs a program on this computer", async () => {
     const { fixture, run } = onServer(
       {
         status: "bound",
@@ -9466,7 +9466,7 @@ it("requires returned Side Chat provenance before Work runtime admission and ret
   expect(run).toHaveBeenCalledOnce();
 });
 
-describe("continuing a Work turn a restart cut off", () => {
+describe("continuing a folder turn a restart cut off", () => {
   type Host = ReturnType<typeof serviceFixture>;
   const restartedAt = "2026-08-11T12:05:00.000Z";
   const directories: string[] = [];

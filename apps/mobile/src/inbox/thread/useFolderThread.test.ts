@@ -130,7 +130,7 @@ it("skips metadata reads during steady-state live polls but refreshes on turn tr
   act(() => root.unmount());
 });
 
-it("draws earlier Work turns on reopening before the computer answers and keeps them on refresh", async () => {
+it("draws earlier folder turns on reopening before the computer answers and keeps them on refresh", async () => {
   const recent = recentThreadTestSession();
   const guard = createSelectedThreadGuard();
   guard.select("host:work-1");

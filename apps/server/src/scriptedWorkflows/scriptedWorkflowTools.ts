@@ -476,7 +476,7 @@ export function createScriptedWorkflowsHostPort(
 // Composing the tool
 
 /**
- * The Work turn's `octant_workflows`: the platform plugin over this port,
+ * The folder turn's `octant_workflows`: the platform plugin over this port,
  * wrapped so a read of a run, a step or a result marks the reading thread.
  * Code builds the same plugin inside its platform set instead.
  */

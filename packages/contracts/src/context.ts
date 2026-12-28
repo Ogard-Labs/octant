@@ -536,7 +536,7 @@ export const IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE = "image-description-usage";
 
 /**
  * One branch name a person asked a model to suggest for a new worktree. No
- * thread exists yet, so it is recorded under the Code Project it was for.
+ * thread exists yet, so it is recorded under the checkout Project it was for.
  */
 export const WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE = "worktree-branch-suggestion";
 export const WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE = "worktree-branch-suggestion-usage";

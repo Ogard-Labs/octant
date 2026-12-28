@@ -93,7 +93,7 @@ describe("Work mutation routes", () => {
     expect(response?.status).toBe(404);
   });
 
-  it("creates a Work artifact for an accessible Work Project", async () => {
+  it("creates a Work artifact for an accessible folder Project", async () => {
     const route = createRoute();
     const response = await route(
       new Request("http://127.0.0.1/api/work/mutations", {

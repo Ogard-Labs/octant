@@ -24,7 +24,7 @@ import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 /**
- * One computer's open pull requests, across every Code Project it connects to
+ * One computer's open pull requests, across every checkout Project it connects to
  * a repository. A paired phone reads the same Project overview the desktop
  * reads; the host decides which rows the session may see.
  */

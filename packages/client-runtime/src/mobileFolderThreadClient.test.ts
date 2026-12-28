@@ -769,7 +769,7 @@ describe("mobile work follow-through", () => {
     });
   });
 
-  it("reads a Work transcript whose answer carries fields this build does not know", async () => {
+  it("reads a folder transcript whose answer carries fields this build does not know", async () => {
     const port = transport(
       [
         {
@@ -784,7 +784,7 @@ describe("mobile work follow-through", () => {
     expect(transcript.turns[0]).not.toHaveProperty("futureActivity");
   });
 
-  it("refuses a Work transcript whose threadId does not match the request", async () => {
+  it("refuses a folder transcript whose threadId does not match the request", async () => {
     const otherThreadId = "00000000-0000-4000-8000-000000000202";
     const fetch = async ({ method, path }: { method: string; path: string }) => {
       if (method === "GET" && path === `/api/work/turns/transcript/${threadId}`) {

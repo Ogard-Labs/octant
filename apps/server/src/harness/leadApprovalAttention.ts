@@ -250,7 +250,7 @@ export async function listLeadApprovalRequests(
  * The thread's inline question card answers it through the harness session
  * route, which checks the window and the principal first, so this read adds no
  * way to answer. A Code lead's question is already a Code question with its
- * own answer handle, and a Chat lead's question parks the Chat attempt and is
+ * own answer handle, and a Chat lead's question parks the folderless attempt and is
  * listed as a Chat question, so only Work is listed here. The rules are the
  * approval rows': the thread's own title and Project, the window's reach, and
  * Work's sanitized text.

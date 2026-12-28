@@ -664,7 +664,7 @@ describe("Folder threads' read state", () => {
     unmount();
   });
 
-  it("marks lasting Work Project conversations as coordinator rows with projectConversation set", async () => {
+  it("marks lasting folder Project conversations as coordinator rows with projectConversation set", async () => {
     const base = reading(2);
     const bootstrap = vi.fn(async () =>
       decodeFolderThreadBootstrap({

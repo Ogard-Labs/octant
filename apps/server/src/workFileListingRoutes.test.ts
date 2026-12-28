@@ -307,7 +307,7 @@ describe("Work file listing route", () => {
     expect(resolvePrinted).not.toHaveBeenCalled();
   });
 
-  it("refuses a Code Project asked for through the Work listing", async () => {
+  it("refuses a checkout Project asked for through the Work listing", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });
     const list = vi.fn();
@@ -543,7 +543,7 @@ describe("Work cited-file routes", () => {
     }
   });
 
-  it("refuses cited files for a server Work Project cleanly", async () => {
+  it("refuses cited files for a server folder Project cleanly", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });
     const handler = createWorkFileListingRouteHandler({

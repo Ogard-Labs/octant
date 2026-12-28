@@ -289,7 +289,7 @@ export const decodeOwnerAdministrationSession = Schema.decodeUnknownSync(
 );
 
 /**
- * What a posture belongs to: a Code Project's remembered default, or one Code
+ * What a posture belongs to: a checkout Project's remembered default, or one Code
  * thread's own posture, or a folder thread's access level.
  */
 const CodeOwnerPostureSubject = Schema.Union([

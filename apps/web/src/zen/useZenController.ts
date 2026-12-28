@@ -1122,7 +1122,7 @@ export function useZenController(options: UseZenControllerOptions) {
   );
 
   /**
-   * Pin a terminal this window opened for a Code Project. The card names the
+   * Pin a terminal this window opened for a checkout Project. The card names the
    * Project and the shell; the server writes it once the owner confirms this
    * window holds that shell. Resolves whether the card was written, because a
    * Project shell has no thread to find it by: a caller whose card was not

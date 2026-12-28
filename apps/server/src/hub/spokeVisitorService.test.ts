@@ -787,7 +787,7 @@ describe("a secret a Chat or Code reply is still writing", () => {
     { executing: true, awaitingInput: false },
     { executing: false, awaitingInput: true },
   ])(
-    "shows a visitor none of it while a Code turn is live (%o), and redacts it whole once settled",
+    "shows a visitor none of it while a checkout turn is live (%o), and redacts it whole once settled",
     async (running) => {
       let activity = running;
       let turnState = "running";

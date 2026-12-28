@@ -44,7 +44,7 @@ export function guardrailDefaultsOf(input: {
   for (const project of input.projects) {
     if (project.type === THREAD_ROUTE.text) continue;
     if (project.accessLimit !== undefined) limits.push([String(project.id), project.accessLimit]);
-    // A Code Project that remembered Full access before Project modes existed
+    // A checkout Project that remembered Full access before Project modes existed
     // starts threads in Full access, as it always did.
     const own =
       project.defaultPermissionMode ??

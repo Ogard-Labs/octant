@@ -42,7 +42,7 @@ describe("useComposerThreadDraft", () => {
     expect(result.current.caretIndex).toBe(5);
   });
 
-  it("restores a Chat draft after the controller remounts, as a restart would", () => {
+  it("restores a folderless draft after the controller remounts, as a restart would", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
     const first = renderHook(() =>
       useComposerThreadDraft({ mode: "chat", store, threadId: folderlessThread }),
@@ -58,7 +58,7 @@ describe("useComposerThreadDraft", () => {
     second.unmount();
   });
 
-  it("clears a Chat draft so sending cannot bring it back", () => {
+  it("clears a folderless draft so sending cannot bring it back", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
     const { result } = renderHook(() =>
       useComposerThreadDraft({ mode: "chat", store, threadId: folderlessThread }),
@@ -69,7 +69,7 @@ describe("useComposerThreadDraft", () => {
     expect(store.read("chat", folderlessThread)).toBeUndefined();
   });
 
-  it("purges a Chat draft with its thread", () => {
+  it("purges a folderless draft with its thread", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
     const { result } = renderHook(() =>
       useComposerThreadDraft({ mode: "chat", store, threadId: folderlessThread }),
@@ -80,7 +80,7 @@ describe("useComposerThreadDraft", () => {
     expect(store.read("chat", folderlessThread)).toBeUndefined();
   });
 
-  it("restores a Work draft after leaving the thread and remounting", () => {
+  it("restores a folder draft after leaving the thread and remounting", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
     const { result, rerender, unmount } = renderHook(
       ({ threadId }) => useComposerThreadDraft({ mode: "work", store, threadId }),
@@ -101,7 +101,7 @@ describe("useComposerThreadDraft", () => {
     remounted.unmount();
   });
 
-  it("clears and purges a Work draft", () => {
+  it("clears and purges a folder draft", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
     const { result } = renderHook(() =>
       useComposerThreadDraft({ mode: "work", store, threadId: folderThread }),
@@ -114,7 +114,7 @@ describe("useComposerThreadDraft", () => {
     expect(store.read("work", folderThread)).toBeUndefined();
   });
 
-  it("restores a Code draft after leaving the thread and remounting", () => {
+  it("restores a checkout draft after leaving the thread and remounting", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
     const { result, rerender, unmount } = renderHook(
       ({ threadId }) => useComposerThreadDraft({ mode: "code", store, threadId }),
@@ -135,7 +135,7 @@ describe("useComposerThreadDraft", () => {
     remounted.unmount();
   });
 
-  it("clears and purges a Code draft", () => {
+  it("clears and purges a checkout draft", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
     const { result } = renderHook(() =>
       useComposerThreadDraft({ mode: "code", store, threadId: checkoutThread }),
@@ -179,7 +179,7 @@ describe("useComposerThreadDraft", () => {
 });
 
 describe("useComposerThreadDraft subscriptions", () => {
-  it("leaves the Code composer alone while the user types in Chat", () => {
+  it("leaves the checkout composer alone while the user types in Chat", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
     const chat = renderHook(() =>
       useComposerThreadDraft({ mode: "chat", store, threadId: folderlessThread }),

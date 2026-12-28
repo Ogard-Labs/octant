@@ -85,7 +85,7 @@ export interface SettingsContainerProps {
   readonly nativeBoundsAvailable: boolean;
   readonly pendingUsageFilter?: UsageQueryFilter;
   readonly projectNamesById: ReadonlyMap<string, string>;
-  /** The Code and Work Projects, which the hub grant's Act item can name. */
+  /** The checkout and folder Projects, which the hub grant's Act item can name. */
   readonly actProjectNamesById: ReadonlyMap<string, string>;
   readonly providerController: ProviderController;
   readonly settings: NonNullable<ReturnType<typeof useShellController>["settings"]>;

@@ -617,7 +617,7 @@ describe("Quiet routine completions", () => {
 });
 
 describe("AutomationDispatchService", () => {
-  it("releases the routine slot after the persisted first Work turn has completed", async () => {
+  it("releases the routine slot after the persisted first folder turn has completed", async () => {
     const { session, definition, run, folderTurns, startCount } = await persistedWorkRoutine();
     try {
       expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
@@ -1708,7 +1708,7 @@ describe("AutomationDispatchService", () => {
     },
   );
 
-  it("leaves a Chat run's provider capacity to the ordinary Chat turn path", async () => {
+  it("leaves a Chat run's provider capacity to the ordinary folderless turn path", async () => {
     const session = openSession();
     const definition = chatDefinition();
     const run = claimQueuedRun(session, definition);
@@ -2349,7 +2349,7 @@ describe("a routine run that waits for provider capacity", () => {
     expect(provider.wake).toHaveBeenCalledOnce();
   });
 
-  it("spends none of the provider's requests when the Work turn path answers that it is full", async () => {
+  it("spends none of the provider's requests when the folder turn path answers that it is full", async () => {
     const session = openSession();
     const definition = workDefinition();
     const run = claimQueuedRun(session, definition);

@@ -393,7 +393,7 @@ describe("ZenProjectTerminalCard", () => {
     );
   });
 
-  it("where no editor can be launched, a path in a Work Project terminal opens in Octant's file view", async () => {
+  it("where no editor can be launched, a path in a folder Project terminal opens in Octant's file view", async () => {
     const shell = client((command) => running(command.kind === "attach" ? "% " : ""));
     const fileView = vi.fn(async () => undefined);
     const editor = vi.fn(async () => undefined);

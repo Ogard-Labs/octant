@@ -8,7 +8,7 @@ const held = "00000000-0000-4000-8000-0000000000c1" as ProjectId;
 const other = "00000000-0000-4000-8000-0000000000c2" as ProjectId;
 
 describe("who may ask whether Sees images works for a Project", () => {
-  it("admits a window that holds the Chat Project as its Chat context and refuses one that does not", () => {
+  it("admits a window that holds the memory Project as its Chat context and refuses one that does not", () => {
     const base = defaultWindowWorkspace(windowId);
     const workspace = {
       ...base,

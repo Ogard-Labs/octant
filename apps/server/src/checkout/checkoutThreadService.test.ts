@@ -189,7 +189,7 @@ describe("owner-device Code posture", () => {
   });
 });
 
-describe("a Code Project's highest level", () => {
+describe("a checkout Project's highest level", () => {
   const limited = (accessLimit: "no-full-access" | "ask-first") =>
     ({ ...(approvalGatedProject as object), accessLimit }) as unknown as Project;
   const appended = (fixture: ReturnType<typeof serviceFixture>) =>
@@ -3500,7 +3500,7 @@ describe("CheckoutThreadService commands", () => {
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
   });
 
-  it("starts no Project thread without a default Code model, or in a Project that is not a Code Project", async () => {
+  it("starts no Project thread without a default Code model, or in a Project that is not a checkout Project", async () => {
     const fixture = serviceFixture({ project: approvalGatedProject as Project });
 
     await expect(
@@ -5974,7 +5974,7 @@ describe("CheckoutThreadService commands", () => {
     ).resolves.toEqual({ kind: "thread-created", thread: created });
   });
 
-  it("starts a thread approval-gated in a Code Project that never remembered Full access", async () => {
+  it("starts a thread approval-gated in a checkout Project that never remembered Full access", async () => {
     const created = thread({
       executionPolicy: "approval-gated",
       permissionPersistence: "current-session",
@@ -9075,7 +9075,7 @@ describe("moving a checkout thread to another Project", () => {
     }
   });
 
-  it("refuses a Chat or Work Project, a Project this window cannot reach, and a running thread", async () => {
+  it("refuses a memory or folder Project, a Project this window cannot reach, and a running thread", async () => {
     const chat = moveFixture("/repo", { destination: { type: "work" } });
     await expect(chat.service.execute(ids.window, move())).rejects.toMatchObject({
       failure: { message: /own kind/ },
@@ -12302,7 +12302,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     );
   });
 
-  it("the resume-at-reset command refuses a Code turn a workflow owns", async () => {
+  it("the resume-at-reset command refuses a checkout turn a workflow owns", async () => {
     const workflowOwnerOfOperation = vi.fn(() => "nightly-review");
     const fixture = serviceFixture({
       threads: [thread()],

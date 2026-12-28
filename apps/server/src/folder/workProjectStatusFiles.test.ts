@@ -18,7 +18,7 @@ async function folder(): Promise<string> {
   return root;
 }
 
-describe("a Work Project's status file", () => {
+describe("a folder Project's status file", () => {
   it("seeds STATUS.md once, never writes AGENTS.md, and never rewrites what is there", async () => {
     const root = await folder();
     const files = new WorkProjectStatusFiles();

@@ -380,13 +380,13 @@ export interface RemoteCheckoutThreadStartProps {
   readonly connected: boolean;
   readonly onCreated: (thread: ThreadWithCheckout) => void;
   /**
-   * That computer's folders, for a new Code Project there. Present only where
+   * That computer's folders, for a new checkout Project there. Present only where
    * the host takes it, from a device its own person paired.
    */
   readonly folderBrowse?: Pick<FolderBrowseClient, "browse" | "select">;
   /**
    * That computer's GitHub accounts and clone queue, for cloning repositories
-   * there as Code Projects. Present only where its own person paired.
+   * there as checkout Projects. Present only where its own person paired.
    */
   readonly github?: {
     readonly client: GithubClient;
@@ -401,7 +401,7 @@ export interface RemoteCheckoutThreadStartProps {
    * default starts at Ask first instead.
    */
   readonly actsAsHostPerson?: boolean;
-  /** Opens the modal to clone a local Code Project onto this paired computer. */
+  /** Opens the modal to clone a local checkout Project onto this paired computer. */
   readonly onCloneFromThisComputer?: () => void;
   /** A desktop choice refreshes Projects and selects the requested Project on this computer. */
   readonly selectProjectRequest?: PairedProjectRequest;
@@ -472,7 +472,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       levelWithinProjectLimit(option.id, destination?.accessLimit),
   );
   // The paired start has its own stash and checkout. Share only the words
-  // when the person explicitly moved this window's unsent Code draft.
+  // when the person explicitly moved this window's unsent checkout draft.
   const drafts = useContext(NewTaskDraftsContext);
   const draftScope = props.selectProjectRequest?.fromDraft
     ? newThreadDraftScope(THREAD_ROUTE.checkout)
@@ -597,7 +597,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
     );
   if (props.workspace !== undefined && !expanded) return opener;
 
-  // A folder on that computer becomes a Code Project there: the receipt is
+  // A folder on that computer becomes a checkout Project there: the receipt is
   // that host's own, so the Project is its local one.
   const newProject =
     folderBrowse === undefined && github === undefined && !canCloneHere ? null : (

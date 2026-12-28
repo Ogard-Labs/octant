@@ -401,7 +401,7 @@ export async function setAgentThreadModel(
 
 /**
  * Answers an open question: a harness question through the session route the
- * Agents tab uses, a Chat turn's question through the thread port. Anything
+ * Agents tab uses, a folderless turn's question through the thread port. Anything
  * else (an approval, a decision, a provider's own request) is the person's to
  * answer in Octant, so it is refused here.
  */
@@ -474,7 +474,7 @@ export interface AgentThreadRow {
 
 /**
  * Active threads, most recently updated first: one Project's when `project`
- * is given, otherwise every Work and Code Project's and the text threads.
+ * is given, otherwise every folder and checkout Project's and the text threads.
  */
 export async function listRecentAgentThreads(
   session: OpenedLocalControlSession,
@@ -579,7 +579,7 @@ export interface AgentWaitingRequest {
   readonly text?: string;
   readonly waitingSince: string;
   /**
-   * A harness question or a Chat turn's question, which `answer_question`
+   * A harness question or a folderless turn's question, which `answer_question`
    * may answer once `read_thread` gives its id; everything else is the
    * person's to answer in Octant.
    */
@@ -596,7 +596,7 @@ type WaitingRead =
 
 /**
  * One read of the Needs you list as this window may see it. The host lists a
- * Work or Code Project's requests (and the agents waiting in them) only to a
+ * folder or checkout Project's requests (and the agents waiting in them) only to a
  * window that has that Project open, so the caller opens it first.
  */
 async function readWaitingRows(session: OpenedLocalControlSession): Promise<WaitingRead> {
@@ -641,7 +641,7 @@ async function readWaitingRows(session: OpenedLocalControlSession): Promise<Wait
 /**
  * Everything waiting on the person across the host, oldest first. A fresh
  * window sees Chat and nothing scoped to a Project, so each active Work and
- * Code Project is opened in turn and its rows merged. `complete` is false
+ * checkout Project is opened in turn and its rows merged. `complete` is false
  * when any read failed or the host held more than it returned.
  */
 export async function listWaitingRequests(session: OpenedLocalControlSession): Promise<
@@ -691,7 +691,7 @@ export async function listWaitingRequests(session: OpenedLocalControlSession): P
 
 /**
  * What waits on the person for this thread, read in the window that has the
- * thread's Project open. A harness question and a Chat turn's question are
+ * thread's Project open. A harness question and a folderless turn's question are
  * left out: they are listed as open questions instead. A failed or cut-off
  * read is reported as incomplete, never as nothing waiting.
  */

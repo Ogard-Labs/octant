@@ -31,7 +31,7 @@ import type { EgressProxyEndpoint } from "../process/threadEgressPolicy";
  * Canonical: docs/design/language-services.md § Repository tooling.
  *
  * The server serves a checkout, not a thread, so its connections are decided
- * on its Code Project's rules alone (D6): no thread rule applies, and the
+ * on its checkout Project's rules alone (D6): no thread rule applies, and the
  * Project's rules are suspended while any active thread that can write the
  * server's folder, in this Project or another bound to the same folder, has
  * taken in outside content, because that thread's agent may have written the

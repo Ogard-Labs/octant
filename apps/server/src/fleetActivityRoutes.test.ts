@@ -430,7 +430,7 @@ describe("fleet activity route", () => {
     expect(windowsBoundToAProject([{ workspace: defaultWindowWorkspace(unbound) }])).toEqual([]);
   });
 
-  it("asks for a Code request once per bound Code Project, not once per saved window", () => {
+  it("asks for a Code request once per bound checkout Project, not once per saved window", () => {
     const first = decodeWindowId("00000000-0000-4000-8000-000000000821");
     const sameProject = decodeWindowId("00000000-0000-4000-8000-000000000822");
     const otherProject = decodeWindowId("00000000-0000-4000-8000-000000000823");

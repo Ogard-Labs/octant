@@ -19,7 +19,7 @@ export interface CanvasGeneratorStartPort {
     FolderlessThreadController,
     "execute" | "lastExecuteError" | "reportError" | "upload" | "discard"
   >;
-  /** The Chat Project on screen, when it is an active Chat Project. */
+  /** The memory Project on screen, when it is an active memory Project. */
   readonly memoryProjectId: ProjectId | undefined;
   readonly openThread: (threadId: ThreadId, title: string, prompt: string) => Promise<boolean>;
   /** The thread's version as the host holds it now, or undefined when it cannot be read. */
@@ -27,7 +27,7 @@ export interface CanvasGeneratorStartPort {
   /** Puts the message back in the open thread's composer; it notes pictures that were not kept. */
   readonly seedDraft: (threadId: string, prompt: string, picturesDropped: boolean) => void;
   readonly closeDialog: () => void;
-  /** Opens a Work or Code Project's New thread draft; see `fillProjectDraft`. */
+  /** Opens a folder or checkout Project's New thread draft; see `fillProjectDraft`. */
   readonly projectDraft: CanvasGeneratorDraftPort;
 }
 
@@ -50,9 +50,9 @@ export interface CanvasGeneratorDraftPort {
 
 /**
  * Start the generator's thread. In Chat it is an ordinary text thread, in the
- * Chat Project on screen if there is one, with the chosen model and a first
+ * memory Project on screen if there is one, with the chosen model and a first
  * message, with the chosen pictures, that sends the agent to the Canvas
- * tool's guide. In a Work or Code Project it is that Project's New thread
+ * tool's guide. In a folder or checkout Project it is that Project's New thread
  * draft, holding the message, the pictures, and the model, which the person
  * sends: a checkout thread starts only on what they confirm in its composer.
  * Resolves to why it could not start, or undefined once it has. The window
@@ -177,7 +177,7 @@ async function uploadPictures(
 }
 
 /**
- * Open a Work or Code Project's New thread draft holding the generator's
+ * Open a folder or checkout Project's New thread draft holding the generator's
  * request: the message, the pictures as the composer's own, and the model
  * for that draft alone. A draft already open is kept among Drafts first, as
  * any other fill does; resolves to false when it could not be kept.

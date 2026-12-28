@@ -26,7 +26,7 @@ describe("packaged Chat smoke isolation", () => {
     expect(source).not.toContain("process.chdir");
   });
 
-  it("uses an isolated loopback provider to prove a real packaged Chat turn", async () => {
+  it("uses an isolated loopback provider to prove a real packaged folderless turn", async () => {
     const source = await readFile(new URL("./smoke-packaged-chat.ts", import.meta.url), "utf8");
 
     expect(source).toContain("createServer");

@@ -38,7 +38,7 @@ export interface ThreadStopSignal {
   readonly source: ThreadRoute;
   readonly projectId?: string;
   /**
-   * Which stop this is (the Chat attempt, or the Work or Code turn), when the
+   * Which stop this is (the folderless attempt, or the folder or checkout turn), when the
    * host names it. A newer stop on the same thread is a new event even when no
    * read saw the thread running in between, and this client announces each
    * one once, not on every window load.

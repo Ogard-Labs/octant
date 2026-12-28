@@ -68,7 +68,7 @@ export const FolderThreadCompletionEvidence = Schema.Struct({
 export type FolderThreadCompletionEvidence = typeof FolderThreadCompletionEvidence.Type;
 
 /**
- * The levels Work's defaults (Settings › Threads, and a Work Project's start
+ * The levels Work's defaults (Settings › Threads, and a folder Project's start
  * mode) offer: every Work level, Plan included (maintainer decision,
  * 2026-11-21), so a new thread may start read-only.
  */
@@ -331,7 +331,7 @@ export type ChangeFolderThreadWorkingDirectoryCommand =
   typeof ChangeFolderThreadWorkingDirectoryCommand.Type;
 
 /**
- * Files a folder thread into another Work Project whose folder is the thread's
+ * Files a folder thread into another folder Project whose folder is the thread's
  * folder or contains it. The thread keeps its kind, history and access; the
  * host refuses any other Project and a thread with a turn in flight.
  */
@@ -444,7 +444,7 @@ export type ChangeFolderThreadAccessCommand = typeof ChangeFolderThreadAccessCom
 export const ScheduleFolderUsageResumeCommand = Schema.Struct({
   kind: Schema.Literal(THREAD_COMMAND.folder.scheduleUsageResume),
   ...FolderThreadCommandFields,
-  // Work turns depend on the access schema here, so keep the turn brand inline.
+  // Folder turns depend on the access schema here, so keep the turn brand inline.
   turnId: brandedUuid("FolderTurnId"),
 });
 export type ScheduleFolderUsageResumeCommand = typeof ScheduleFolderUsageResumeCommand.Type;
@@ -478,7 +478,7 @@ export const FolderSettings = Schema.Struct({
   autoReviewer: Schema.optional(AutoReviewer),
   /**
    * Settings › Threads › Continue after restart: whether the host continues, by
-   * itself, a Work turn a restart cut off. Absent is on, which is also what a
+   * itself, a folder turn a restart cut off. Absent is on, which is also what a
    * store persisted before the switch existed reads as.
    */
   restartContinuation: Schema.optional(Schema.Boolean),
@@ -570,7 +570,7 @@ export const SetFolderThreadCoordinatorWakeCommand = Schema.Struct({
 export type SetFolderThreadCoordinatorWakeCommand =
   typeof SetFolderThreadCoordinatorWakeCommand.Type;
 
-/** Durable aggregate holding one active Work Project's lasting conversation binding. */
+/** Durable aggregate holding one active folder Project's lasting conversation binding. */
 export const FOLDER_PROJECT_CONVERSATION_AGGREGATE_TYPE = "work-project-conversation";
 export const FOLDER_PROJECT_CONVERSATION_BOUND_EVENT = "work.project-conversation-bound@1";
 
@@ -586,7 +586,7 @@ export const decodeWorkProjectConversationBound = Schema.decodeUnknownSync(
 );
 
 /**
- * Opens or lazily binds an active Work Project's lasting conversation.
+ * Opens or lazily binds an active folder Project's lasting conversation.
  * Binding happens at expected version 0 in the same journal transaction as
  * thread creation so concurrent opens resolve one conversation.
  */
@@ -799,7 +799,7 @@ export const FolderThreadBootstrap = Schema.Struct({
    * Optional so older hosts and clients decode unchanged.
    */
   coordinatorThreadIds: Schema.optional(Schema.Array(ThreadId)),
-  /** Lasting Work Project conversations visible in this bootstrap. */
+  /** Lasting folder Project conversations visible in this bootstrap. */
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
   /**
    * One entry per listed thread that has journaled turn activity, filtered by
@@ -819,7 +819,7 @@ export const FolderThreadNavigation = Schema.Struct({
   runtime: Schema.Array(FolderThreadNavigationRuntime),
   /** Active designated Work coordinator thread ids visible in this navigation. */
   coordinatorThreadIds: Schema.optional(Schema.Array(ThreadId)),
-  /** Lasting Work Project conversations visible in this navigation. */
+  /** Lasting folder Project conversations visible in this navigation. */
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
 });
 export type FolderThreadNavigation = typeof FolderThreadNavigation.Type;

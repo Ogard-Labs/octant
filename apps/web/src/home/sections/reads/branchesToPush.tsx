@@ -4,7 +4,7 @@ import { LOADING, readyReading, type HomeRow, type HomeWidgetReading } from "../
 import { useLoaded, type HomeReadSources, type HomeSharedReads } from "./sources";
 
 /**
- * Local branches across this computer's active Code Projects and active Code
+ * Local branches across this computer's active checkout Projects and active Code
  * threads whose tracking upstream is behind `HEAD`. Pushing always opens the
  * existing Commit/push pane or Project — Home never pushes on its own.
  */

@@ -80,7 +80,7 @@ export interface FolderComposerImages {
 }
 
 /**
- * Images the Work composer is holding until the thread exists.
+ * Images the folder composer is holding until the thread exists.
  *
  * The host stores attachments against a thread id, so a new-thread composer
  * cannot upload until create succeeds. Files stay local; takeForSend hands
@@ -102,7 +102,7 @@ function stagePersistedFiles(files: ReadonlyArray<File>): ReadonlyArray<StagedWo
 const NO_IMAGES: ReadonlyArray<File> = [];
 
 /**
- * Pictures any Work composer is still scaling down, with the wait for each.
+ * Pictures any folder composer is still scaling down, with the wait for each.
  * A draft's total counts a file once it is settled, and every composer that
  * shows it (a remount, another pane on the same draft) waits for it before
  * sending, not only the one that attached it.

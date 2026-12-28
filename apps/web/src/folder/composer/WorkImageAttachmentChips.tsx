@@ -3,7 +3,7 @@ import { attachmentMediaType } from "../../composer/attachmentMediaType";
 import type { FolderComposerImages } from "./useFolderComposerImages";
 
 /**
- * Staged attachments for a Work composer, and for a new checkout thread's, which
+ * Staged attachments for a folder composer, and for a new checkout thread's, which
  * stages through the same hook. One definition keeps the chips, removal, and
  * the refusal notice identical wherever Work accepts files.
  */

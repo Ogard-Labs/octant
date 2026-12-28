@@ -833,7 +833,7 @@ describe("the public-block visual language", () => {
     );
   });
 
-  it("does not flatten the Code composer into two hairline boxes", () => {
+  it("does not flatten the checkout composer into two hairline boxes", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const styles = readFileSync(join(webRoot, "styles.css"), "utf8");
 

@@ -39,7 +39,7 @@ export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
  * Pending Work requests and the runtime that answers them. Provider drivers in
  * every mode report requests here, so the pair is built before any driver is.
  *
- * It also holds the access each running Work turn holds. The Work turn service
+ * It also holds the access each running folder turn holds. The folder turn service
  * records it and the native harness checks edits against it, and the harness
  * is built before Work, so the record lives here and the harness only reads.
  */
@@ -138,7 +138,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
   workRequestService.reconcileUnavailableRequests();
   const runningFolderTurnAccess = (threadId: string): FolderThreadAccess | undefined =>
     runningFolderTurns.get(threadId)?.access;
-  /** The sandbox choice a running Work turn started with; undefined when none runs. */
+  /** The sandbox choice a running folder turn started with; undefined when none runs. */
   const runningFolderTurnSandbox = (threadId: string): boolean | undefined => {
     const running = runningFolderTurns.get(threadId);
     return running === undefined ? undefined : running.fullAccessSandbox === true;

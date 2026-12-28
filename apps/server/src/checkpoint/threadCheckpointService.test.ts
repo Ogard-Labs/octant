@@ -138,7 +138,7 @@ describe("marking a point in a thread", () => {
     });
   });
 
-  it("refuses, and journals nothing, when the Code turn recorded no revision", async () => {
+  it("refuses, and journals nothing, when the checkout turn recorded no revision", async () => {
     const { service, journal } = harness({ codeRevision: undefined });
 
     const result = await service.execute(windowId, markCode);
@@ -180,7 +180,7 @@ describe("marking a point in a thread", () => {
 });
 
 describe("taking a thread up again from a point", () => {
-  it("branches the Chat conversation and never touches the thread it came from", async () => {
+  it("branches the folderless conversation and never touches the thread it came from", async () => {
     const { service, journal, chat } = harness({ checkpoints: [storedChatCheckpoint] });
 
     const result = await service.execute(windowId, {

@@ -244,7 +244,7 @@ describe("servers a thread's next turn needs signed in", () => {
     ]);
   });
 
-  it("names the server a Work turn's new-task draft selected, which its resume sends again", async () => {
+  it("names the server a folder turn's new-task draft selected, which its resume sends again", async () => {
     const test = fixture({ mode: "work", pins: [linear] });
     // Rebinding the draft's selection keeps the pin from being counted twice.
     await expect(test.read([test.selection(docs, "docs", test.draftEpoch)])).resolves.toEqual([

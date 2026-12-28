@@ -110,7 +110,7 @@ function eventsInWindow(
   } as const;
 }
 
-/** Only a host-resolved Code Project can select the GitLab repository. */
+/** Only a host-resolved checkout Project can select the GitLab repository. */
 export function gitlabRoutineEventSources(host: GitlabRoutineHost): IntegrationEventSourceProvider {
   // A refused bind has no source through which the scheduler can learn the
   // retry delay. Respect it across routines using the same GitLab instance.

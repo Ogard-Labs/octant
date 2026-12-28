@@ -22,7 +22,7 @@ import type { BindingRevisionId, ProjectId, ProjectAction } from "@octant/contra
 import type { ComposerProjectEntry } from "./ComposerProjectSelector";
 
 /**
- * The Code and Work Projects bound to a folder on one of the person's registered
+ * The checkout and folder Projects bound to a folder on one of the person's registered
  * servers, as the host's server Project catalog lists them. Canonical:
  * docs/design/server-projects.md.
  *
@@ -39,7 +39,7 @@ export interface ServerCheckoutProject {
   readonly serverName?: string;
   readonly folder?: string;
   readonly actions?: ReadonlyArray<ProjectAction>;
-  /** A Code Project's own folder checkout, as the host derives it; a routine there binds it. */
+  /** A checkout Project's own folder checkout, as the host derives it; a routine there binds it. */
   readonly codeBinding?: ServerProjectCodeBinding;
   /** The cloud machine behind this server Project, as the provider last reported it. */
   readonly cloudMachine?: ServerProjectCloudMachine;
@@ -53,7 +53,7 @@ export type CloudMachineProjectWakeState =
       readonly message: string;
     };
 
-/** A Work Project on a server, with the binding its folder threads are created against. */
+/** A folder Project on a server, with the binding its folder threads are created against. */
 export interface ServerFolderProject extends ServerCheckoutProject {
   readonly bindingRevisionId: BindingRevisionId;
   readonly developerToolsEnabled?: boolean;
@@ -178,7 +178,7 @@ export function useServerCodeProjectsSource(
             ...(project.cloudMachine === undefined ? {} : { cloudMachine: project.cloudMachine }),
           };
         };
-        // A Work Project on a server holds folder threads, never Code ones.
+        // A folder Project on a server holds folder threads, never Code ones.
         const next = view.projects
           .filter((project) => project.mode !== THREAD_ROUTE.folder)
           .map((project): ServerCheckoutProject => ({

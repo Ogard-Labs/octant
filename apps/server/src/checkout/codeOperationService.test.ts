@@ -3260,7 +3260,7 @@ describe("CodeOperationService", () => {
     expect(run).toHaveBeenCalledOnce();
   });
 
-  it("resolves a Code turn's `#thread` mentions on the host and journals only what the user typed", async () => {
+  it("resolves a checkout turn's `#thread` mentions on the host and journals only what the user typed", async () => {
     const asked: Array<{
       threadMentionIds: ReadonlyArray<string>;
       readerThreadId: string;
@@ -3398,7 +3398,7 @@ describe("CodeOperationService", () => {
     );
   });
 
-  it("sends snapshotted profile instructions with the Code turn", async () => {
+  it("sends snapshotted profile instructions with the checkout turn", async () => {
     const fixture = providerTurnFixture({
       thread: decodeThreadWithCheckout({
         ...thread(),
@@ -3428,7 +3428,7 @@ describe("CodeOperationService", () => {
     ]);
   });
 
-  it("leaves a Code turn without a profile unchanged", async () => {
+  it("leaves a checkout turn without a profile unchanged", async () => {
     const resolveProfileSkills = vi.fn(async () => [
       {
         qualifiedId: "agents-skills-directory:project:code-reviewer:sha256:aa",
@@ -3496,7 +3496,7 @@ describe("CodeOperationService", () => {
     });
   });
 
-  it("hands a selected MCP server's tools to the Code turn and resolves them in the turn's window", async () => {
+  it("hands a selected MCP server's tools to the checkout turn and resolves them in the turn's window", async () => {
     const tools = {
       definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
       execute: async () => ({ result: "framed notes" }),
@@ -4677,7 +4677,7 @@ describe("CodeOperationService", () => {
     ]);
   });
 
-  it("does not carry a Code turn's mention context into the next turn", async () => {
+  it("does not carry a checkout turn's mention context into the next turn", async () => {
     const fixture = providerTurnFixture({
       resolveThreadMentionContext: async (input) =>
         input.threadMentionIds.map((threadId) => ({
@@ -4899,7 +4899,7 @@ describe("CodeOperationService", () => {
     );
   });
 
-  it("refuses a Code turn that claims to deliver a subagent result the journal does not back", async () => {
+  it("refuses a checkout turn that claims to deliver a subagent result the journal does not back", async () => {
     const fixture = providerTurnFixture();
     await expect(
       fixture.service.execute(ids.window, {
@@ -5054,7 +5054,7 @@ describe("CodeOperationService", () => {
     );
   });
 
-  it("leaves a Code turn without mentions untouched by the mention resolver", async () => {
+  it("leaves a checkout turn without mentions untouched by the mention resolver", async () => {
     const resolveThreadMentionContext = vi.fn(async () => []);
     const fixture = providerTurnFixture({ resolveThreadMentionContext });
 
@@ -7941,7 +7941,7 @@ describe("CodeOperationService live terminal output", () => {
   });
 });
 
-it("revalidates a returned Side Chat reference at the Code turn boundary and refuses missing or purged provenance", async () => {
+it("revalidates a returned Side Chat reference at the checkout turn boundary and refuses missing or purged provenance", async () => {
   const sideChatReturns = [
     {
       sidecarThreadId: ids.checkout,

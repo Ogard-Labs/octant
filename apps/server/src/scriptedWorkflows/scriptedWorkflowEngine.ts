@@ -530,7 +530,7 @@ export function createScriptedWorkflowEngine(
     driver: running,
     definitions,
     facts: sources,
-    // Definitions live in Work and Code Projects, so the window is asked in the Project's own mode.
+    // Definitions live in folder and checkout Projects, so the window is asked in the Project's own mode.
     windowHoldsProject: (windowId, projectId) =>
       deps.windowHoldsProject(
         decodeWindowId(windowId),

@@ -20,7 +20,7 @@ function activeCheckoutProjects(...projectIds: ReadonlyArray<ProjectId>) {
 }
 
 describe("windowCanAccessCheckoutProject", () => {
-  it("refuses a window bound to one Code Project from accessing a different active Code Project", () => {
+  it("refuses a window bound to one checkout Project from accessing a different active checkout Project", () => {
     const workspace = defaultWindowWorkspace(ids.window);
     const bound = {
       ...workspace,
@@ -39,7 +39,7 @@ describe("windowCanAccessCheckoutProject", () => {
     ).toBe(false);
   });
 
-  it("allows a bound window to access its own active Code Project", () => {
+  it("allows a bound window to access its own active checkout Project", () => {
     const workspace = defaultWindowWorkspace(ids.window);
     const bound = {
       ...workspace,
@@ -58,7 +58,7 @@ describe("windowCanAccessCheckoutProject", () => {
     ).toBe(true);
   });
 
-  it("refuses an unbound window access to an active Code Project until that window binds one", () => {
+  it("refuses an unbound window access to an active checkout Project until that window binds one", () => {
     expect(
       windowCanAccessCheckoutProject({
         workspace: defaultWindowWorkspace(ids.window),
@@ -75,7 +75,7 @@ describe("windowCanAccessCheckoutProject", () => {
     ).toBe(false);
   });
 
-  it("never grants a bound window an inactive Code Project even when the ids match", () => {
+  it("never grants a bound window an inactive checkout Project even when the ids match", () => {
     const workspace = defaultWindowWorkspace(ids.window);
     const bound = {
       ...workspace,
@@ -154,7 +154,7 @@ describe("a window showing panes of several Projects", () => {
     ).toBe(false);
   });
 
-  it("reaches a server Work Project shown beside a local one only while its pane shows it", () => {
+  it("reaches a server folder Project shown beside a local one only while its pane shows it", () => {
     const shown = withPane("work", ids.other);
     const pane = shown.layouts.work;
     if (pane.kind !== "pane") throw new Error("expected pane");
@@ -186,7 +186,7 @@ describe("a window showing panes of several Projects", () => {
     ).toBe(false);
   });
 
-  it("reaches a Work Project shown in one of its Work panes only while the pane shows it", () => {
+  it("reaches a folder Project shown in one of its Work panes only while the pane shows it", () => {
     expect(
       windowCanAccessFolderProject({
         workspace: withPane("work", ids.other),

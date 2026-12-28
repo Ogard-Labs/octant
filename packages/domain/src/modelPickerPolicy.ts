@@ -510,7 +510,7 @@ function sectionModels(
   providerCarriesTools: boolean,
 ): ReadonlyArray<PickerSection> {
   if (mode === THREAD_ROUTE.text) {
-    // A Chat turn on a provider that already carries Octant tools needs no
+    // A folderless turn on a provider that already carries Octant tools needs no
     // per-model proof, so only the others are offered one.
     const allModels = models.map((model) =>
       toPickerModel(model, driverKind, verifiedToolModelIds, providerCarriesTools),

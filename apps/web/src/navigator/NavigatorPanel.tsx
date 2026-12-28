@@ -155,7 +155,7 @@ export interface NavigatorPanelProps {
  * as markdown, shows its tool activity and can be stopped.
  *
  * The panel has no mutation authority. It opens the host's conversation, and
- * every turn is an ordinary Chat turn on that thread.
+ * every turn is an ordinary folderless turn on that thread.
  */
 export function NavigatorPanel(props: NavigatorPanelProps) {
   const navigator = props.controller;

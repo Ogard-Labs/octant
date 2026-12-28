@@ -618,7 +618,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
               ]),
         ],
   ]);
-  // The folder's row opens to the move whenever another active Code Project
+  // The folder's row opens to the move whenever another active checkout Project
   // exists: the shared dialog shows the destinations it would refuse greyed
   // with their reason, so the person can always read why; a row that hid the
   // dialog would hide the reasons too.

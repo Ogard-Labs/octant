@@ -4,7 +4,7 @@ import type { CodeToolHostPort, CodeToolSet } from "./ports/codeTools";
 const refused = { result: { status: "refused" }, isError: true } as const;
 const invalid = { result: { status: "invalid" }, isError: true } as const;
 const DEFAULT_HELP =
-  "list shows only the declared operations and saved commands this Code turn may use. request opens a private credential card; run-saved asks the person to review a saved command. Neither action returns credentials or approves itself. Plan refuses.";
+  "list shows only the declared operations and saved commands this turn may use. request opens a private credential card; run-saved asks the person to review a saved command. Neither action returns credentials or approves itself. Plan refuses.";
 
 /** Compose the credential family using only a host-issued capability port. */
 export function createCredentialCodeTool(input: {

@@ -114,7 +114,7 @@ const boundProject = {
   binding: { canonicalRoot: "/repos/octant" },
   bindingRevisionId,
 };
-// What the fake host says of the Code Project's Git remotes; a test may replace it.
+// What the fake host says of the checkout Project's Git remotes; a test may replace it.
 let remoteFacts: { remotes: string[]; upstreamRemote?: string; defaultRemote?: string } = {
   remotes: ["upstream", "fork"],
   defaultRemote: "upstream",

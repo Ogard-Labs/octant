@@ -976,7 +976,7 @@ describe("a workflow Code step restarted at every commit of its life, and booted
 });
 
 describe("named restart cases through the real Code runtime", () => {
-  /** The step's one Code turn, held open at the provider. */
+  /** The step's one checkout turn, held open at the provider. */
   async function heldCodeStep(host: RealWorkflowHost) {
     const held = heldReply();
     host.provider.respond = (request) =>
@@ -1157,7 +1157,7 @@ describe("named restart cases through the real Code runtime", () => {
 // ---------------------------------------------------------------------------
 // Code's own restart paths around a workflow's turn, and the person's
 
-describe("restarts around a workflow's Code turn, restart continuation and the person's Resume", () => {
+describe("restarts around a workflow's checkout turn, restart continuation and the person's Resume", () => {
   const WAIT = { timeout: 20_000, interval: 50 } as const;
   const PERSON_MARKER = "[fx:person]";
 
@@ -1432,7 +1432,7 @@ describe("restarts around a workflow's Code turn, restart continuation and the p
     }
   }, 180_000);
 
-  it("a workflow's cut-off Code turn settles alone after ordinary restart continuation continued another turn on the thread first", async () => {
+  it("a workflow's cut-off checkout turn settles alone after ordinary restart continuation continued another turn on the thread first", async () => {
     const host = await codeHost();
     const held = heldReply();
     host.provider.respond = (request) =>

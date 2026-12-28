@@ -900,7 +900,7 @@ describe("extended routine proposals and management", () => {
     });
   });
 
-  it("wires bound routine management into Work turns through RoutineProposalService", async () => {
+  it("wires bound routine management into folder turns through RoutineProposalService", async () => {
     const workRoutine = {
       id: routineId,
       hostId,

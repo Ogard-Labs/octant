@@ -407,7 +407,7 @@ describe("WorkspaceRailLayers", () => {
     expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
   });
 
-  it("reads both sources on one Board and opens the original Work Project and thread", async () => {
+  it("reads both sources on one Board and opens the original folder Project and thread", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",

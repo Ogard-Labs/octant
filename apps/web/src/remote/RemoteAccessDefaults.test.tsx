@@ -197,7 +197,7 @@ describe("default modes on a browser the host's own person paired", () => {
     ).toBeDisabled();
   });
 
-  it("offers a Code Project the standing-permission switches a window offers, and sends each as a Project command", async () => {
+  it("offers a checkout Project the standing-permission switches a window offers, and sends each as a Project command", async () => {
     const { checkoutThreadClient, projectClient, folderThreadClient, executeProject } = clients();
     const user = userEvent.setup();
     render(
@@ -414,7 +414,7 @@ describe("default modes on a browser the host's own person paired", () => {
     expect(button).toBeDisabled();
   });
 
-  it("shows Ask again for a Chat Project holding a retained image generation choice and hides when none is kept", async () => {
+  it("shows Ask again for a memory Project holding a retained image generation choice and hides when none is kept", async () => {
     const memoryProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000099",
       type: "chat",

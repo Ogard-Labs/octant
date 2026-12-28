@@ -428,7 +428,7 @@ export interface CheckoutThreadRouteService {
     windowId: WindowId,
     device?: PullRequestPairedSession,
   ) => CheckWaitSession | undefined;
-  /** Starts a thread in a Code Project on what New thread gives there; see `CheckoutThreadService`. */
+  /** Starts a thread in a checkout Project on what New thread gives there; see `CheckoutThreadService`. */
   readonly startProjectThread?: CheckoutThreadService["startProjectThread"];
   readonly settings: CheckoutThreadService["settings"];
   /** Running checkout threads for lightweight fleet/status polling; see `CheckoutThreadService`. */
@@ -836,7 +836,7 @@ export interface CheckoutThreadRouteDependencies {
   readonly pairedMergeUnlock?: () => PairedMergeUnlockPort | undefined;
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may start a thread. */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** Terminals a Code Project owns without a thread; absent on a host without them. */
+  /** Terminals a checkout Project owns without a thread; absent on a host without them. */
   readonly projectTerminals?: Pick<ProjectTerminalService, "execute">;
   /**
    * Language reads answered by confined language servers; absent on a host
@@ -4339,7 +4339,7 @@ function decodeTurnStepsQuery(url: URL): CheckoutConversationTurnStepsRequest {
     !/^(0|[1-9][0-9]{0,3})$/.test(after[0] ?? "0") ||
     !/^[1-9][0-9]{0,2}$/.test(limit[0] ?? "256")
   ) {
-    throw new CheckoutThreadRouteRejected("Code turn steps query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Turn steps query is invalid.", 400);
   }
   try {
     return decodeCheckoutConversationTurnStepsRequest({
@@ -4347,7 +4347,7 @@ function decodeTurnStepsQuery(url: URL): CheckoutConversationTurnStepsRequest {
       limit: Number(limit[0] ?? "256"),
     });
   } catch {
-    throw new CheckoutThreadRouteRejected("Code turn steps query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Turn steps query is invalid.", 400);
   }
 }
 

@@ -1830,7 +1830,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     expect(host.provider.requests).toHaveLength(0);
   }, 60_000);
 
-  it("a Stop of an accepted Code turn ends it stopped, and a stop marker after running never makes the claim unsent", async () => {
+  it("a Stop of an accepted checkout turn ends it stopped, and a stop marker after running never makes the claim unsent", async () => {
     const host = await codeHost();
     const held = heldReply();
     host.provider.respond = () => held.reply;

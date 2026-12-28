@@ -612,7 +612,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       sideTaskReports: sideTaskReportAdmission,
       helperQuestions,
       // A routine's or a follow-up's turn runs as the host with no window, so
-      // it takes the Canvas, bound to the thread's own Chat Project, the
+      // it takes the Canvas, bound to the thread's own memory Project, the
       // scope a window showing that Project would give, and the video tool a
       // kept Project choice can answer for; without one it is not offered,
       // since nobody could answer its card. Chat has no Browser at all, and
@@ -1068,7 +1068,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       }),
       clock: () => new Date().toISOString(),
       uuid: randomUUID,
-      // A Chat or Code transcript reaches a composer only from the Project a
+      // A folderless or checkout transcript reaches a composer only from the Project a
       // window showing that composer alone would reach: the composer's own
       // Project of that mode, any other composer's lead. Another pane's
       // Project never becomes mentionable by sitting beside it (maintainer

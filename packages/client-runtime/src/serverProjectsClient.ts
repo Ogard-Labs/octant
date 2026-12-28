@@ -24,7 +24,7 @@ const SERVER_PROJECT_LISTENERS_PATH = "/api/server-project-listeners";
 const SERVER_PROJECT_RESOURCES_PATH = "/api/server-projects/resources";
 
 /**
- * The Code Projects bound to a folder on one of the person's registered
+ * The checkout Projects bound to a folder on one of the person's registered
  * servers. A refused change is a value the caller shows; only a transport
  * failure throws.
  */

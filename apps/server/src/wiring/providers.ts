@@ -1329,7 +1329,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         localFolderRegistry: localPluginFolderRegistry,
         userAddedRegistry: userAddedPluginRegistry,
       });
-    // A pin offers a plugin on every Work or Code turn in one Project. The
+    // A pin offers a plugin on every folder or checkout turn in one Project. The
     // turn's extension resolver turns each pinned id into a selection against
     // the Project's current catalog, so a pin to a package that is not
     // installed, trusted and switched on is skipped rather than failing the turn.
@@ -3002,8 +3002,8 @@ export function wireProviders(deps: ProvidersDependencies) {
     const providerUsageLimitsService = new ProviderUsageLimitsService({
       restoredEntries: restoredUsageReadings,
       persistEntries: (entries) => providerUsageReadingStore.save(entries),
-      // The same reading a Chat turn takes, so routines, managed children and
-      // compactions are never held on facts only a Chat turn would refresh.
+      // The same reading a folderless turn takes, so routines, managed children and
+      // compactions are never held on facts only a folderless turn would refresh.
       observedProviderFacts: (limits) => {
         capacityScheduler.observeProviderFacts({ limits });
       },

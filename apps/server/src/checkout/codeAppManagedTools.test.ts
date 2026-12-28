@@ -2129,7 +2129,7 @@ describe("Code app-managed tools", () => {
       );
     });
 
-    it("keeps the Code turn cancellation signal through download preparation and approval", async () => {
+    it("keeps the checkout turn cancellation signal through download preparation and approval", async () => {
       const { tools, saveDownload, request } = downloadTools({ executionPolicy: "approval-gated" });
       const abort = new AbortController();
       await tools.execute({

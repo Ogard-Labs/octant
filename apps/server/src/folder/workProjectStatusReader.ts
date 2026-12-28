@@ -21,7 +21,7 @@ export interface WorkProjectStatusReaderOptions {
 }
 
 /**
- * A Work Project's status as the page and the board see it: read from the
+ * A folder Project's status as the page and the board see it: read from the
  * folder on demand, parsed once, never journaled. One small file is read per
  * Project, which is cheap enough to do on every read; a projection of it
  * would only be a second copy of a file the person may edit at any time.

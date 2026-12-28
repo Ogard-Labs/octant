@@ -3260,7 +3260,7 @@ describe("OpenCode driver", () => {
     expect(fixture.calls.some((call) => call.startsWith("mcp.add:"))).toBe(true);
   });
 
-  it("starts a 2.x Chat turn twice without poisoning the connection", async () => {
+  it("starts a 2.x folderless turn twice without poisoning the connection", async () => {
     const fixture = launchDriver();
     const outcome = await Effect.runPromise(
       Effect.scoped(
@@ -4007,7 +4007,7 @@ describe("OpenCode driver", () => {
     expect(Array.from(output).some((event) => event.kind === "approval-request")).toBe(false);
   });
 
-  it("offers a 2.x Code turn under Plan, whose jail serves Git through the stand-in", async () => {
+  it("offers a 2.x checkout turn under Plan, whose jail serves Git through the stand-in", async () => {
     const fixture = launchDriver();
     await Effect.runPromise(
       Effect.scoped(

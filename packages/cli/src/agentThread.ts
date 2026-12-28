@@ -728,7 +728,7 @@ export async function createAgentThread(
     ) => Promise<AgentModelChoice | undefined>;
     /**
      * The access a new folder or checkout thread starts at, as the composer's mode
-     * picker names it. `full-access` is remembered for the Code Project first,
+     * picker names it. `full-access` is remembered for the checkout Project first,
      * the same command `octant project access <name> full-access` sends, so a
      * terminal thread starts without a per-thread confirmation on any host.
      */
@@ -758,7 +758,7 @@ export async function createAgentThread(
       readonly threadId: string;
       readonly mode: ThreadRoute;
       readonly projectName?: string;
-      /** `--access full-access` saved Full access on the Code Project, for every new thread there. */
+      /** `--access full-access` saved Full access on the checkout Project, for every new thread there. */
       readonly projectRemembersFullAccess?: true;
     }
 > {
@@ -779,7 +779,7 @@ export async function createAgentThread(
     return { kind: "refused", message: `No Project named "${input.projectName}" on this host.` };
   }
   // The folder you are in decides, the way a coding CLI does: a registered
-  // Code or Work Project that holds the working directory is where the
+  // Checkout or folder Project that holds the working directory is where the
   // thread goes; anywhere else is a text thread.
   const folder = input.cwd ?? process.cwd();
   if (project === undefined && input.mode !== THREAD_ROUTE.text)
@@ -1103,7 +1103,7 @@ export async function createAgentThread(
  * Finds an existing folder or checkout thread — the one named, or the latest — and
  * opens it in this terminal's window. A thread's Project decides what the
  * window may reach, so the folder you are in (or `--project`) is searched
- * first, then every other Work and Code Project. A named thread found in none
+ * first, then every other folder and checkout Project. A named thread found in none
  * of them is left to the Chat port.
  */
 export async function attachAgentThread(
@@ -1287,7 +1287,7 @@ export function pickAgentModel<T extends { readonly endpoint: string; readonly m
   return byId.length === 1 ? byId[0] : undefined;
 }
 
-/** The Work or Code Project whose bound folder holds the directory, deepest match first. */
+/** The folder or checkout Project whose bound folder holds the directory, deepest match first. */
 export function projectHolding<
   T extends {
     readonly type: ThreadRoute;
@@ -1319,7 +1319,7 @@ export function projectHolding<
   return holding[0]?.entry;
 }
 
-/** The reason a Code turn was refused before it started, or undefined when it started. */
+/** The reason a checkout turn was refused before it started, or undefined when it started. */
 function checkoutTurnRefusal(body: unknown): string | undefined {
   if (typeof body !== "object" || body === null) return undefined;
   const result = body as {

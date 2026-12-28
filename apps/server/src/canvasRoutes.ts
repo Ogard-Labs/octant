@@ -3548,7 +3548,7 @@ async function resolveAuthorizedContext(
  * names is checked before anything is read: the caller is this computer's own
  * person (a paired device or an agent reaches a Canvas through its thread,
  * never a Project's folder), the window may read the Canvas, and the Canvas
- * belongs to a Work or Code Project with a folder. The search reads names
+ * belongs to a folder or checkout Project with a folder. The search reads names
  * alone, never a file's bytes, and offers no protected file.
  */
 export async function searchProjectFilesForWindow(

@@ -156,7 +156,7 @@ export const GithubCloneOperation = Schema.Struct({
   destination: GithubCloneDestination,
   failure: Schema.optional(GithubCloneFailure),
   bindingIssued: Schema.optional(Schema.Boolean),
-  /** The Code Project the host made from this clone itself, after a batch confirmation. */
+  /** The checkout Project the host made from this clone itself, after a batch confirmation. */
   projectId: Schema.optional(ProjectId),
   version: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   requestedAt: isoTimestamp,
@@ -229,7 +229,7 @@ export const GithubCloneBatchConfirmationItem = Schema.Struct({
   nodeId: GithubRepositoryNodeId,
   destinationDigest,
   mode: GithubCloneMode,
-  /** The Code Project's name; absent uses the repository name. */
+  /** The checkout Project's name; absent uses the repository name. */
   projectName: Schema.optional(safeText(255)),
 });
 export type GithubCloneBatchConfirmationItem = typeof GithubCloneBatchConfirmationItem.Type;
@@ -271,7 +271,7 @@ export const GithubCloneCommand = Schema.Union([
   }),
   /**
    * Hand a whole confirmed batch to the host. The host queues every item,
-   * runs a few at a time, and makes each verified checkout a Code Project
+   * runs a few at a time, and makes each verified checkout a checkout Project
    * itself, so closing the window that confirmed stops nothing.
    */
   Schema.Struct({
@@ -299,7 +299,7 @@ export const GithubCloneCommand = Schema.Union([
 ]);
 export type GithubCloneCommand = typeof GithubCloneCommand.Type;
 
-/** One ordinary Code Project binding receipt reference, live-response only. */
+/** One ordinary checkout Project binding receipt reference, live-response only. */
 export const GithubCloneBindingReceipt = Schema.Struct({
   receiptId: Schema.String.check(Schema.makeFilter((value) => /^[A-Za-z0-9_-]{43}$/.test(value))),
   projectType: Schema.Literal(THREAD_ROUTE.checkout),

@@ -650,7 +650,7 @@ export interface FolderEnvironmentProjection {
 }
 
 /**
- * Project a Work Project binding into a compact identity and capability-valid
+ * Project a folder Project binding into a compact identity and capability-valid
  * Environment sections. Artifact and approval bodies remain gated by their
  * owning contracts; this projection only exposes the confined root.
  */

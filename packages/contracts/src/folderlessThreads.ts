@@ -372,7 +372,7 @@ export const FolderlessBranchConversationHandoff = Schema.Struct({
 export type FolderlessBranchConversationHandoff = typeof FolderlessBranchConversationHandoff.Type;
 
 /**
- * What a Chat attempt started its provider session with that it did not write
+ * What a folderless attempt started its provider session with that it did not write
  * itself. Journaled with the attempt, before the provider is sent anything.
  */
 export const FolderlessAttemptHandoff = Schema.Union([

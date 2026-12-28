@@ -39,7 +39,7 @@ export interface ReviewFlowsBlockSources {
   readonly modelRoles: () => NativeHarnessRoutingConfiguration;
   /** Whether helper agents are on for this host. */
   readonly helperAgents: () => boolean;
-  /** Each Code Project's own Review flows choice. */
+  /** Each checkout Project's own Review flows choice. */
   readonly byProject: () => ReviewFlowsByProject | undefined;
   /**
    * The person's two choices, in Model roles, of what the agents of a thread

@@ -848,7 +848,7 @@ describe("workflows tool", () => {
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
 
-  it("offers octant_workflows in Work and Code turns only when the host gives a workflows port, and never in Chat", () => {
+  it("offers octant_workflows in folder and checkout turns only when the host gives a workflows port, and never in Chat", () => {
     const names = (port: PlatformToolHostPort) =>
       composeBuiltinPlatformToolSet({ port }).definitions.map((definition) => definition.name);
     expect(names(basePort())).not.toContain(WORKFLOWS_TOOL_NAME);

@@ -13,18 +13,18 @@ import {
 } from "./scriptedWorkflowRealHost.test-support";
 
 /*
- * Real Code turns on a booted workflow host: a Code Project on a git folder,
+ * Real checkout turns on a booted workflow host: a checkout Project on a git folder,
  * a checkout thread on the fixture provider, and turns started through the host's
  * own Code routes as a window and as a device paired at Full. The Code
  * builders, the provider path and the tool set are the host's; nothing here
- * calls them directly. It is kept apart from the Work turn support so each
- * can be folded into whatever else drives Code turns.
+ * calls them directly. It is kept apart from the folder turn support so each
+ * can be folded into whatever else drives checkout turns.
  */
 
 const run = promisify(execFile);
 const HOST_URL = "http://127.0.0.1:13773";
 
-/** A Code Project on a git folder the host holds, and the checkout a thread binds. */
+/** A checkout Project on a git folder the host holds, and the checkout a thread binds. */
 export interface CodeFixtureProject {
   readonly projectId: string;
   readonly folder: string;
@@ -42,7 +42,7 @@ function record(value: unknown): Readonly<Record<string, unknown>> {
   return value as Readonly<Record<string, unknown>>;
 }
 
-/** Creates a Code Project over a new git folder with one commit, and prepares its checkout. */
+/** Creates a checkout Project over a new git folder with one commit, and prepares its checkout. */
 export async function createCheckoutProject(host: RealWorkflowHost): Promise<CodeFixtureProject> {
   const folder = join(host.directory, "code-project");
   await mkdir(folder, { recursive: true });
@@ -73,7 +73,7 @@ export async function createCheckoutProject(host: RealWorkflowHost): Promise<Cod
     }),
   );
   if (created["kind"] !== "code-project-created") {
-    throw new Error(`The Code Project was not created: ${JSON.stringify(created)}`);
+    throw new Error(`The checkout Project was not created: ${JSON.stringify(created)}`);
   }
   // The window shows the Project, as opening it in a pane does; its Code routes admit only that.
   const shell = record(await host.boot.json("/api/shell/bootstrap", "POST"));
@@ -181,7 +181,7 @@ async function send(
 }
 
 /**
- * Starts a Code turn on `threadId` under the scope given, through the host's
+ * Starts a checkout turn on `threadId` under the scope given, through the host's
  * Code routes: the prompt is staged as evidence, then the turn is started.
  * Returns the operation id the turn runs under.
  */
@@ -219,7 +219,7 @@ export async function startCheckoutTurnAs(
     }),
   );
   if (started["kind"] !== "provider-turn-state") {
-    throw new Error(`The Code turn did not start: ${JSON.stringify(started)}`);
+    throw new Error(`The checkout turn did not start: ${JSON.stringify(started)}`);
   }
   return operationId;
 }

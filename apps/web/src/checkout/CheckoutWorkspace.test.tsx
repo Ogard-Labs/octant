@@ -396,7 +396,7 @@ describe("Code plan proposals", () => {
 });
 
 describe("updated native session tools", () => {
-  it("offers an explicit fresh-session send in the composer's pill while retaining the refused Code draft", async () => {
+  it("offers an explicit fresh-session send in the composer's pill while retaining the refused checkout draft", async () => {
     const code = controller({
       turnStatus: "waiting",
       turnErrorCategory: "tools-changed",
@@ -425,7 +425,7 @@ describe("updated native session tools", () => {
 });
 
 describe("Code host queue", () => {
-  it("reviews a reboot handoff without steering or queueing a local Code turn", async () => {
+  it("reviews a reboot handoff without steering or queueing a local checkout turn", async () => {
     const host = queueTestHost();
     const move = movePromptFixture(threadId);
     const code = controller({ turnStatus: "running" });
@@ -931,7 +931,7 @@ describe("CheckoutWorkspace", () => {
     expect(level).not.toBeVisible();
   });
 
-  it("counts a running Code turn's time from its own start and names no clock when it has none", async () => {
+  it("counts a running checkout turn's time from its own start and names no clock when it has none", async () => {
     const startedAt = new Date(Date.now() - 65_000).toISOString();
     render(
       <CheckoutWorkspace
@@ -955,7 +955,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.getByText(/^1m \d+s$/)).toBeVisible();
   });
 
-  it("shows how long a completed Code turn worked and leaves unsettled turns without a duration", async () => {
+  it("shows how long a completed checkout turn worked and leaves unsettled turns without a duration", async () => {
     render(
       <CheckoutWorkspace
         controller={controller({
@@ -3534,7 +3534,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByRole("menuitem", { name: "Restore from here" })).not.toBeInTheDocument();
   });
 
-  it("opens the `#` picker in the Code composer and sends the chip as an id", async () => {
+  it("opens the `#` picker in the checkout composer and sends the chip as an id", async () => {
     const user = userEvent.setup();
     const sendFollowUp = vi.fn(async (_prompt: string) => true);
     const search = vi.fn(async () => [
@@ -5671,7 +5671,7 @@ describe("CheckoutWorkspace", () => {
     expect(sendFollowUp).not.toHaveBeenCalled();
   });
 
-  it("restores the caret once the Code composer mounts", () => {
+  it("restores the caret once the checkout composer mounts", () => {
     const { rerender } = render(
       <CheckoutWorkspace
         controller={controller({
@@ -6306,7 +6306,7 @@ describe("CheckoutWorkspace", () => {
     );
   });
 
-  it("offers no Create image in the Code composer until an image profile is ready", async () => {
+  it("offers no Create image in the checkout composer until an image profile is ready", async () => {
     const user = userEvent.setup();
     const onOpenImageSettings = vi.fn();
     render(
@@ -6767,7 +6767,7 @@ it("refuses a native folder as an attachment when the desktop extraction bridge 
   expect(await screen.findByText(/Folder drops need the desktop app/)).toBeVisible();
 });
 
-it("sends the selected disposable desktop lease as computerUseDestination from the Code composer", async () => {
+it("sends the selected disposable desktop lease as computerUseDestination from the checkout composer", async () => {
   const user = userEvent.setup();
   const leaseA = "90000000-0000-4000-8000-0000000000a1";
   const leaseB = "90000000-0000-4000-8000-0000000000b2";

@@ -66,7 +66,7 @@ export interface ProjectClient {
   githubLogins?(projectId: ProjectId, signal?: AbortSignal): Promise<ProjectGithubLogins>;
   search(query: string): Promise<ReadonlyArray<ProjectSummary>>;
   executeProject(command: ProjectCommand): Promise<ProjectCommandResult>;
-  /** Makes a new scratch folder on this host and binds a Work or Code Project to it. */
+  /** Makes a new scratch folder on this host and binds a folder or checkout Project to it. */
   createScratchProject?(input: CreateScratchProjectInput): Promise<CreatedScratchProject>;
   /** Turns a scratch Project into an ordinary Project of the same type in place. */
   promoteScratchProject?(input: PromoteScratchProjectInput): Promise<BoundProject>;
@@ -88,7 +88,7 @@ export interface ProjectClient {
   decideMemoryProposal(
     decision: ProjectMemoryProposalDecision,
   ): Promise<ProjectMemoryProposalDecisionResult>;
-  /** The `DESIGN.md` files in a Work or Code Project's folders. */
+  /** The `DESIGN.md` files in a folder or checkout Project's folders. */
   listDesignSystems(projectId: ProjectId, signal?: AbortSignal): Promise<DesignSystemList>;
   readDesignSystem(
     projectId: ProjectId,
@@ -97,11 +97,11 @@ export interface ProjectClient {
   ): Promise<DesignSystemDocument>;
   /** Create (no base revision) or replace exactly the revision it was edited from. */
   saveDesignSystem(request: DesignSystemWriteRequest): Promise<DesignSystemWriteResult>;
-  /** Discovered Git repositories and `.code-workspace` folders for a Code Project. */
+  /** Discovered Git repositories and `.code-workspace` folders for a checkout Project. */
   listRepositories?(projectId: ProjectId, signal?: AbortSignal): Promise<ProjectRepositoriesList>;
   /** Host-side read-only scan of folders used by local providers during first run. */
   scanProviderFolders?(signal?: AbortSignal): Promise<ProviderFolderScanResult>;
-  /** Import ticked opaque provider folder IDs as Code Projects through host folder receipts. */
+  /** Import ticked opaque provider folder IDs as checkout Projects through host folder receipts. */
   importProviderFolders?(
     request: ImportProviderFoldersRequest,
   ): Promise<ImportProviderFoldersResult>;

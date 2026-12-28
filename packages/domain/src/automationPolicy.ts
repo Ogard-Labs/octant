@@ -817,7 +817,7 @@ export interface RoutineAgentTurn {
    * usage-limit resume, a child result delivered back.
    */
   readonly hostStarted: boolean;
-  /** A Code turn in Plan, which is read-only. */
+  /** A checkout turn in Plan, which is read-only. */
   readonly plan: boolean;
 }
 

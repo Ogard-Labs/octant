@@ -105,7 +105,7 @@ export interface ZenCodeTerminalPort {
 }
 
 /**
- * Whether a terminal is one this window opened for a Code Project, and what
+ * Whether a terminal is one this window opened for a checkout Project, and what
  * to call its card. Zen pins a shell it can name; whether the caller may reach
  * it stays the Project terminal owner's decision.
  */
@@ -121,7 +121,7 @@ export interface ZenProjectTerminalPort {
 
 /**
  * Which mode a Project's own browser would open in for this window, or
- * undefined when the window does not hold that Work or Code Project. Zen docks
+ * undefined when the window does not hold that folder or checkout Project. Zen docks
  * a Project browser only where the Project browser owner would open one.
  */
 export interface ZenProjectBrowserPort {
@@ -168,7 +168,7 @@ export interface ZenServiceDependencies {
    * it can name; whether the caller may reach it stays Code's decision.
    */
   readonly codeTerminals?: ZenCodeTerminalPort;
-  /** Whether a terminal is one this window opened for a Code Project. */
+  /** Whether a terminal is one this window opened for a checkout Project. */
   readonly projectTerminals?: ZenProjectTerminalPort;
   /** Whether this window may show a Project's own browser. */
   readonly projectBrowsers?: ZenProjectBrowserPort;
@@ -522,7 +522,7 @@ export class ZenService {
   }
 
   /**
-   * Pin a terminal this window opened for a Code Project.
+   * Pin a terminal this window opened for a checkout Project.
    *
    * The card is written from the owner's answer, never from the request: the
    * caller names a Project and a shell, the Project terminal owner says whether

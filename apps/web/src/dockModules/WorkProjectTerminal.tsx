@@ -21,7 +21,7 @@ type Shell =
 
 /**
  * A Work window's Terminal tool: the person's own shell for the active local
- * Work Project, through the same Project terminal Zen's card shows. Opening
+ * folder Project, through the same Project terminal Zen's card shows. Opening
  * the tool is the person's act, so it starts the shell, with the Project's
  * Developer tools switch on or off. A tab that only came back with the layout
  * reattaches the shell it had and starts none until the person brings it

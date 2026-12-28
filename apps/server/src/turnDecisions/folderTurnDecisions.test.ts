@@ -21,7 +21,7 @@ const threadId = "00000000-0000-4000-8000-000000000b03";
 const ask =
   '```octant-decision\n{"ask":"Which chart leads the summary?","options":[{"label":"Revenue","recommended":true},{"label":"Headcount"}]}\n```';
 
-describe("Work turn decisions", () => {
+describe("Folder turn decisions", () => {
   it("raises the ask a finished turn closes with, answered as the thread's next turn", () => {
     const decision = folderTurnDecision(folderThread(), [
       turn(1, "completed", `Drafted.\n\n${ask}`),
@@ -216,7 +216,7 @@ describe("Work turn decisions", () => {
     expect(hidden.suggestions).toEqual([]);
   });
 
-  it("lists a decision only on a thread in one of the window's Work Projects", async () => {
+  it("lists a decision only on a thread in one of the window's folder Projects", async () => {
     const sources = (type: string) => ({
       projects: async () => ({ active: [{ id: projectId as never, type }] }),
       threads: async () => ({ threads: [folderThread()] }),

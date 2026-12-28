@@ -562,7 +562,7 @@ export class CheckoutTurnRunner {
         !isAbsolute(input.checkoutRoot) ||
         input.checkoutRoot.includes("\0")
       ) {
-        return yield* fail("failed", "Code turn authority is invalid.");
+        return yield* fail("failed", "Turn authority is invalid.");
       }
       // A thread that asked for the sandbox at Full access never runs open on a
       // runtime that cannot keep it.

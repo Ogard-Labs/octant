@@ -449,7 +449,7 @@ export const CODE_LANGUAGE_TOOL_DEFINITION: ProviderToolDefinition = {
 
 /**
  * How far a person's approval of a `repo-tooling` server reaches: the one
- * checkout the editor's file is in, or every checkout of the Code Project.
+ * checkout the editor's file is in, or every checkout of the checkout Project.
  */
 export const CodeLanguageApprovalScope = Schema.Literals(["checkout", "project"]);
 export type CodeLanguageApprovalScope = typeof CodeLanguageApprovalScope.Type;

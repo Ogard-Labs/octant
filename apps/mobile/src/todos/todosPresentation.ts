@@ -114,7 +114,7 @@ export interface MobileTodoStartDraft {
 /**
  * The title, and the notes under it, as the prompt. The mode follows the
  * to-do's first Project that lives on the computer new threads go to (a Code
- * Project starts Code, a Work Project starts Work); without one it is a Chat,
+ * Project starts Code, a folder Project starts Work); without one it is a Chat,
  * which the person can still change on the page.
  */
 export function mobileTodoStartDraft(

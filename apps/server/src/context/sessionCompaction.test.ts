@@ -1916,7 +1916,7 @@ describe("compacting a session a runtime keeps", () => {
         },
       });
       expect(world.opened).toEqual([windowId]);
-      // A Code turn takes no provider slot and keeps no ledger row; the
+      // A checkout turn takes no provider slot and keeps no ledger row; the
       // compaction keeps to the same accounting and carries its figures on
       // the receipt.
       expect(world.capacity.snapshot(providerInstanceId)).toEqual({

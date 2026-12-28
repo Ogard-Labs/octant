@@ -14,8 +14,8 @@ const DRIVER_KIND = /^[a-z0-9][a-z0-9-]{0,63}$/u;
  *
  * Every session an Octant thread starts, takes up or forks is journaled with
  * its resume cursor (`driverKind`, the runtime's session id as its value): a
- * Code operation's `provider-session-ready`, a Work turn's or folder thread's
- * record, a Chat attempt. Any event naming such a cursor counts, so a session
+ * Code operation's `provider-session-ready`, a folder turn's or folder thread's
+ * record, a folderless attempt. Any event naming such a cursor counts, so a session
  * is held from the moment the host records it, a thread's adoption included,
  * and the record is the journal itself rather than a copy that could drift
  * from it. A session is held for every instance of its kind: instances of one

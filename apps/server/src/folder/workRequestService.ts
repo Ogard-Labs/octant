@@ -35,7 +35,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 export interface WorkRequestProjectPort {
   projectType(projectId: ProjectId): ThreadRoute | "unknown";
-  /** Returns true only while a Work Project can receive new requests. */
+  /** Returns true only while a folder Project can receive new requests. */
   isActiveFolderProject(projectId: ProjectId): boolean;
   workCanonicalRoot(projectId: ProjectId): string | undefined;
   threadProjectId(threadId: ThreadId): ProjectId | undefined;
@@ -226,7 +226,7 @@ function ok(request: WorkRequest): WorkRequestServiceResult {
  * server-internal (driven by the trusted provider turn runtime, never a
  * window-issued wire command); `resolve` and `cancel` require a `local-user`
  * actor because they are the user's own decision. Every operation re-checks
- * that the request's Project is a confined Work Project and that its
+ * that the request's Project is a confined folder Project and that its
  * providerInstanceId still matches the thread's current provider before
  * mutating or exposing a request.
  */
@@ -848,7 +848,7 @@ export class WorkRequestService {
 
   /**
    * Settles pending requests for a Project after it is archived. Archiving
-   * removes a Work Project's user authority, so retaining a pending request
+   * removes a folder Project's user authority, so retaining a pending request
    * would leave an invisible request that can never be answered.
    */
   interruptProject(projectId: ProjectId): ReadonlyArray<WorkRequestServiceResult> {

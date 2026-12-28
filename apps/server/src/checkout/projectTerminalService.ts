@@ -220,7 +220,7 @@ export interface ProjectTerminalServiceOptions {
     readonly sandboxPolicySelected: boolean;
   }) => ProviderTerminalLaunch;
   /**
-   * A Work or Code Project on a registered server, which the local catalog never
+   * A folder or checkout Project on a registered server, which the local catalog never
    * holds. Absent for every local Project.
    */
   readonly serverProject?: (projectId: ProjectId) => ServerProjectTerminalTarget | undefined;
@@ -262,10 +262,10 @@ const DEVICE_TERMINAL_COMMANDS: ReadonlySet<ProjectTerminalCommand["kind"]> = ne
 /** Where a server Project's terminal logs in. Canonical: docs/design/server-projects.md § Threads. */
 export interface ServerProjectTerminalTarget {
   readonly mode: FolderBoundRoute;
-  /** The Work Project's Developer tools switch. */
+  /** The folder Project's Developer tools switch. */
   readonly developerTools?: boolean;
   /**
-   * Strict for the Work Project now; absent counts as on. A person's Work
+   * Strict for the folder Project now; absent counts as on. A person's Work
    * shell needs Developer tools only under Strict: outside it the shell is
    * theirs, as a terminal app's is (maintainer decision, 2026-12-08).
    */
@@ -338,7 +338,7 @@ type Authority =
     };
 
 /**
- * Terminals a person opens for a Work or Code Project without a thread.
+ * Terminals a person opens for a folder or checkout Project without a thread.
  *
  * The shell is the same confined terminal a checkout thread gets, started at the
  * Project's bound root. What differs is who may reach it: nothing but the
@@ -1198,8 +1198,8 @@ export class ProjectTerminalService {
     // Outside Strict the person's own terminal runs unconfined, a Work
     // Project's included, as their shell does outside Octant (Architecture:
     // "Octant adds no restrictions of its own unless Strict is on"). Under
-    // Strict a Work Project's terminal is confined as a Code Project's is when
-    // the Project remembers no Full access; Work Projects remember none.
+    // Strict a folder Project's terminal is confined as a checkout Project's is when
+    // the Project remembers no Full access; folder Projects remember none.
     const strict =
       this.#options.strict?.({
         projectId: command.projectId,
@@ -1852,7 +1852,7 @@ export class ProjectTerminalService {
         };
       }
     }
-    // Work shares Code's shell at the thread's level, so a Work Project has a
+    // Work shares Code's shell at the thread's level, so a folder Project has a
     // terminal too; whether a Work window shows it is the Project's Developer
     // tools switch, which is presentation and is not read here.
     if (
@@ -1872,7 +1872,7 @@ export class ProjectTerminalService {
         message: "This Project is archived, so its terminal ended.",
       };
     }
-    // The window's own Code Project binding is checked, never a scope the
+    // The window's own checkout Project binding is checked, never a scope the
     // caller names, so a window cannot drive another Project's shell.
     if (!this.#options.canAccessProject(windowId, projectId)) {
       return {

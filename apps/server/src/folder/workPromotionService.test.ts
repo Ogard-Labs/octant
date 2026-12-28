@@ -291,7 +291,7 @@ describe("WorkPromotionService", () => {
     expect(result.failure.code).toBe("stale");
   });
 
-  it("rejects a proposal whose origin is not a Work Project", async () => {
+  it("rejects a proposal whose origin is not a folder Project", async () => {
     const { service } = createService({
       projectType: (id) => (id === ids.origin ? "chat" : id === ids.target ? "code" : "unknown"),
       workCanonicalRoot: () => undefined,
@@ -305,7 +305,7 @@ describe("WorkPromotionService", () => {
     expect(result.failure.code).toBe("unauthorized");
   });
 
-  it("rejects a proposal whose target is not a Code Project", async () => {
+  it("rejects a proposal whose target is not a checkout Project", async () => {
     const { service } = createService({
       projectType: (id) => (id === ids.origin ? "work" : id === ids.target ? "work" : "unknown"),
       workCanonicalRoot: () => "/work",

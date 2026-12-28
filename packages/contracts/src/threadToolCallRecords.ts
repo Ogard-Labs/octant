@@ -70,7 +70,7 @@ export const ThreadToolCallRecord = Schema.Struct({
 });
 export type ThreadToolCallRecord = typeof ThreadToolCallRecord.Type;
 
-/** A Chat attempt id or a Work turn's request id. */
+/** A folderless attempt id or a folder turn's request id. */
 export const ThreadToolCallRecordTurnId = boundedNonEmptyText(255);
 
 export const ThreadToolCallRecordsRequest = Schema.Struct({

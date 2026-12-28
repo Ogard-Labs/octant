@@ -3,13 +3,13 @@ import type { ProjectId } from "@octant/contracts";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 
 /**
- * Decide whether an authenticated window may reach a Code Project.
+ * Decide whether an authenticated window may reach a checkout Project.
  *
  * Binding is taken from the window's own persisted workspace, never from a
  * caller-supplied scope: the window's lead Project, the Projects of the panes
  * it shows, and those of the threads on the Zen desk in front of it. A window showing only Project A must not drive Project B's
- * terminals or turns even when B is an active Code Project on this host. An unbound window — the default workspace, and any window that has not
- * persisted a Code Project — cannot list or drive those terminals and turns
+ * terminals or turns even when B is an active checkout Project on this host. An unbound window — the default workspace, and any window that has not
+ * persisted a checkout Project — cannot list or drive those terminals and turns
  * either. First-run still binds a Project through the Project catalog and
  * shell context switch; that bind is the authority transition, not Code
  * bootstrap listing every active Project.
@@ -28,8 +28,8 @@ export function windowCanAccessCheckoutProject(input: {
 }
 
 /**
- * Decide whether an authenticated window may reach a Work Project's terminal:
- * the Work Project its own persisted workspace binds, never one a caller
+ * Decide whether an authenticated window may reach a folder Project's terminal:
+ * the folder Project its own persisted workspace binds, never one a caller
  * names, exactly as {@link windowCanAccessCheckoutProject} decides for Code.
  */
 export function windowCanAccessFolderProject(input: {

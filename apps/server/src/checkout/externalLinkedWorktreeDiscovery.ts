@@ -102,7 +102,7 @@ function worktreeHeadAndLabel(
 }
 
 /**
- * Discovers user-created linked Git worktrees of a Code Project's repository
+ * Discovers user-created linked Git worktrees of a checkout Project's repository
  * strictly via `git worktree list --porcelain -z` (through `repository.observe`),
  * excluding the Project's own main folder, prunable/missing/locked entries,
  * and every Octant-owned managed worktree (single-repo, worktree sets, child

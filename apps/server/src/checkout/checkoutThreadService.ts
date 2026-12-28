@@ -645,7 +645,7 @@ export interface CheckoutThreadPersistencePort {
     query: string,
     visibleThreadIds: ReadonlySet<string>,
   ) => CheckoutTranscriptSearchRows;
-  /** The thread a Code Project designated as its planner; absent where the host keeps none. */
+  /** The thread a checkout Project designated as its planner; absent where the host keeps none. */
   readonly readCodePlannerThreadId?: (projectId: ProjectId) => ThreadId | undefined;
   readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
   readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
@@ -1163,7 +1163,7 @@ export interface CheckoutThreadServiceOptions {
     readonly read: LineAttribution["read"];
   };
   readonly persistence: CheckoutThreadPersistencePort;
-  /** How many coordinators a Code Project may hold, read from Settings at each change; absent is 4. */
+  /** How many coordinators a checkout Project may hold, read from Settings at each change; absent is 4. */
   readonly coordinatorsPerProject?: () => number;
   /**
    * The host's model roles as Settings has them, read at each change to a
@@ -1265,7 +1265,7 @@ export interface CheckoutThreadServiceOptions {
   readonly externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync" | "record">;
   /**
    * Discovers present, unlocked, non-prunable, non-managed linked Git worktrees
-   * for a Code Project's repository via `git worktree list --porcelain -z`.
+   * for a checkout Project's repository via `git worktree list --porcelain -z`.
    */
   readonly discoverExternalLinkedWorktrees?: (
     input: { readonly projectRoot: string; readonly expectedRepositoryId?: string },
@@ -3307,7 +3307,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * The command that creates a thread on a Code Project's current checkout as
+   * The command that creates a thread on a checkout Project's current checkout as
    * New thread does there: at the Project's own access level, falling back to
    * Settings, never a level a caller names.
    */
@@ -3368,7 +3368,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Starts a thread in a Code Project for a caller that names only the
+   * Starts a thread in a checkout Project for a caller that names only the
    * Project and a title: it gets the default Code model and the level a new
    * thread there gets, on the Project's current checkout or a new worktree of
    * it. Refused for a window that cannot open the Project and when no default
@@ -3451,7 +3451,7 @@ export class CheckoutThreadService {
 
   /**
    * Narrow host-only creation path for importing an outside CLI session that
-   * ran in a user-created linked Git worktree of the Code Project's repository.
+   * ran in a user-created linked Git worktree of the checkout Project's repository.
    * Never exposed as a general thread-creation command: non-imported Code
    * threads still cannot start in an existing linked worktree.
    *
@@ -7839,7 +7839,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Files a checkout thread into another Code Project. The thread keeps its kind,
+   * Files a checkout thread into another checkout Project. The thread keeps its kind,
    * history and guardrail level and is moved only when its checkout stays valid
    * under the new Project: the same repository, at the same folder. A Project
    * whose folder merely contains the thread's is refused, because the thread's
@@ -9216,7 +9216,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * The most authority a Code Project hands out on its own. Full access above
+   * The most authority a checkout Project hands out on its own. Full access above
    * this line is granted per thread by a native confirmation that a profile
    * cannot supply, so a profile asserting it is refused rather than quietly
    * reduced — the person picked a working mode they cannot actually have here,

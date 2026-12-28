@@ -285,7 +285,7 @@ describe("a report's turn that fails", () => {
     expect(wakes).toEqual([]);
   });
 
-  it("leaves the snooze alone after a Code turn the person stopped", async () => {
+  it("leaves the snooze alone after a checkout turn the person stopped", async () => {
     const wakes: string[] = [];
     const service = new SideTaskReportFailureWake({
       folderlessTurnMark: () => report,

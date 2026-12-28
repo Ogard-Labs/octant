@@ -251,7 +251,7 @@ describe("readUsageDashboard", () => {
     ).toBe("recorded");
   });
 
-  it("shows a suggested branch name under its Code Project, and not as unfiled", () => {
+  it("shows a suggested branch name under its checkout Project, and not as unfiled", () => {
     const connection = connect();
     seedUsageRow(connection, { subjectType: "code-project", subjectId: ids.project });
 

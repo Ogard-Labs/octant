@@ -3939,7 +3939,7 @@ describe("FolderlessTurnRunner", () => {
     });
   });
 
-  it("records a completed Chat turn with no provider usage as unreported", async () => {
+  it("records a completed folderless turn with no provider usage as unreported", async () => {
     const harness = makeHarness();
     const updates: FolderlessAttempt[] = [];
     const queue = Effect.runSync(Queue.unbounded<never>());

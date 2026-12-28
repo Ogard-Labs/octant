@@ -2991,8 +2991,8 @@ describe("the act route through the receiving computer's real thread-actions hos
   const strictThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000031");
 
   /**
-   * B's Projects: the granted Code Project with the person's own thread, a
-   * Chat Project, an archived Project and a provider-ruled one; B's Code
+   * B's Projects: the granted checkout Project with the person's own thread, a
+   * memory Project, an archived Project and a provider-ruled one; B's Code
    * thread actions record each call and, under Strict, ask whoever the host
    * gave them to ask.
    */
@@ -3273,7 +3273,7 @@ describe("the act route through the receiving computer's real thread-actions hos
     const before = ran();
     const refusedAlike = { status: 403, body: { status: "refused", kind: "unauthorized" } };
 
-    // A provider-ruled Project, a Chat Project and an archived Project.
+    // A provider-ruled Project, a memory Project and an archived Project.
     for (const projectId of [restrictedProjectId, memoryProjectId, archivedProjectId]) {
       expect(
         await post(

@@ -790,7 +790,7 @@ class SearchIndexWriter {
     }
   }
 
-  /** The thread a Work turn was filed under when the index saw it accepted. */
+  /** The thread a folder turn was filed under when the index saw it accepted. */
   threadOfTurn(mode: ThreadSearchMode, turnKey: string): string | undefined {
     const row = this.#connection
       .prepare(

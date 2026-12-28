@@ -34,7 +34,7 @@ describe("unrecorded session sweep", () => {
       kind: "turn-accepted",
       providerSessionId: work.sessionId,
     });
-    // A Code turn names its session as it starts, before the runtime reports
+    // A checkout turn names its session as it starts, before the runtime reports
     // it ready; a host stopped in between leaves only this record.
     const code = sessionData(connection);
     insertEvent(connection, "code-operation", randomUUID(), {

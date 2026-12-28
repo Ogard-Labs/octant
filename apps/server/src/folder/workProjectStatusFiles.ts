@@ -87,7 +87,7 @@ export const liveWorkProjectStatusFilesystem: WorkProjectStatusFilesystem = {
 };
 
 /**
- * The `STATUS.md` at the top of a Work Project folder that opted into one.
+ * The `STATUS.md` at the top of a folder Project folder that opted into one.
  *
  * Only this one fixed name directly under the canonical root is ever touched,
  * and a name that is a symlink is treated as absent rather than followed: the

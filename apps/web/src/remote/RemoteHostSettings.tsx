@@ -129,7 +129,7 @@ export interface RemoteHostSettingsProps {
     Partial<Pick<ProjectClient, "executeProject">>;
   /** Code settings for Automatic models on a host-person paired browser. */
   readonly checkoutThreadClient?: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
-  /** Disposable desktop provider catalog for Code Project desktop recipes. */
+  /** Disposable desktop provider catalog for checkout Project desktop recipes. */
   readonly desktopClient?: Pick<DesktopPaneClient, "request">;
   /** This device was paired Read only, so it may revoke a grant but not stop running turns. */
   readonly readOnly?: boolean;
@@ -547,7 +547,7 @@ function RemoteAgentRevoke(props: {
   );
 }
 
-/** The host's Code and Work Project names by id, which a grant's scope names. */
+/** The host's checkout and folder Project names by id, which a grant's scope names. */
 function useProjectNames(
   projectClient: Pick<ProjectClient, "bootstrap">,
 ): ReadonlyMap<string, string> {

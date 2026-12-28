@@ -35,7 +35,7 @@ function workTerminal(execute: ReturnType<typeof vi.fn>) {
 describe("the dock's Terminal in a Work window", () => {
   afterEach(() => sessionStorage.clear());
 
-  it("starts the Work Project's own shell with its Developer tools off", async () => {
+  it("starts the folder Project's own shell with its Developer tools off", async () => {
     const execute = vi.fn(async (command: { readonly kind: string }) =>
       command.kind === "start"
         ? { kind: "project-terminal-refused", message: "This computer is busy." }

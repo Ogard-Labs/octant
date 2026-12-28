@@ -202,7 +202,7 @@ describe("AgentRun route authority", () => {
   });
 });
 
-describe("a Chat or Work turn asking its person through the host's card", () => {
+describe("a folderless or folder turn asking its person through the host's card", () => {
   it("files an agent's answer to a helper's question as an answer card and a helper start as a delegation card, each for one use", async () => {
     const filed: Array<{ readonly approvalClass: string; readonly singleUse?: boolean }> = [];
     const asks = agentsHostAsks(

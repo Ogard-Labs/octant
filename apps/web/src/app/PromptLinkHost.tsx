@@ -51,7 +51,7 @@ export interface PromptLinkHostProps {
   }>;
   readonly code: Pick<CheckoutThreadController, "bootstrap" | "navigation">;
   readonly groups: Readonly<Record<ThreadRoute, ReadonlyArray<PickerGroup>>>;
-  /** A Code Project's provider policy, applied to the Code groups. */
+  /** A checkout Project's provider policy, applied to the Code groups. */
   readonly forProject: typeof providerGroupsForProject;
   /** Clone is offered only where GitHub is on. */
   readonly githubOn: boolean;
@@ -167,7 +167,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       actions.setDraftPendingMessage(undefined);
       actions.aimDraftAtThisComputer();
       // Written to the mode's own draft, not handed to whichever draft is
-      // open: a Chat draft still on screen took a Work link's prompt.
+      // open: a folderless draft still on screen took a Work link's prompt.
       if (fill.prompt !== undefined) {
         if (drafts === undefined) actions.setPendingDraftPrompt(fill.prompt);
         else drafts.write(newThreadDraftScope(fill.mode), fill.prompt);
@@ -340,7 +340,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     write();
   };
 
-  /** Active Code Projects using the repository, most recently used first. */
+  /** Active checkout Projects using the repository, most recently used first. */
   const projectsFor = (repo: LinkedRepository): ReadonlyArray<ProjectSummary> => {
     const key = repositoryKey(repo.host, repo.owner, repo.name);
     const matches = projects.filter(

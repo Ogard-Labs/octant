@@ -56,7 +56,7 @@ describe("useServerCodeProjectsSource", () => {
     expect(result.current.projects[0]?.serverName).toBeUndefined();
   });
 
-  it("lists a Work Project on a server apart from the Code ones, with its threads' binding", async () => {
+  it("lists a folder Project on a server apart from the Code ones, with its threads' binding", async () => {
     const work = {
       projects: [
         ...(view() as { projects: ReadonlyArray<unknown> }).projects,

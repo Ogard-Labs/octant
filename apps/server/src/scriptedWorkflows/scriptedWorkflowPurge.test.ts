@@ -730,9 +730,9 @@ describe("a surviving step thread", () => {
 });
 
 // ---------------------------------------------------------------------------
-// A Code Project erased while a step's thread creation is under way.
+// A checkout Project erased while a step's thread creation is under way.
 
-describe("erasing a Code Project during a Code creation", () => {
+describe("erasing a checkout Project during a Code creation", () => {
   it("erasing a Project during a Code creation asks Code for no recovery under the barrier, and the next host start removes the folder", async () => {
     const host = await RealWorkflowHost.create();
     hosts.push(host);

@@ -5,7 +5,7 @@ import { CODE_PROJECT, codeProjectClient } from "./fixtures";
 import { PROJECT_PAGE_AVAILABILITY, PROJECT_PAGE_CONTROLLER } from "./projectPageFixtures";
 
 /**
- * A Code Project's own page as the window draws it: the Project named in the
+ * A checkout Project's own page as the window draws it: the Project named in the
  * pane's header with the switch between its views, then the page under it.
  */
 

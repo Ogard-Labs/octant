@@ -90,11 +90,11 @@ export type AgentCliCommand =
       /** Line mode even on a terminal that could draw the full screen. */
       readonly plain: boolean;
       readonly theme?: TuiThemeId;
-      /** Attach to the latest thread instead of creating one: this folder's Code or Work Project first, else Chat. */
+      /** Attach to the latest thread instead of creating one: this folder's checkout or folder Project first, else Chat. */
       readonly last: boolean;
       /** No desktop notification when a turn ends. */
       readonly quiet: boolean;
-      /** `auto` follows the folder: a Code or Work Project holding it, else Chat. */
+      /** `auto` follows the folder: a checkout or folder Project holding it, else Chat. */
       readonly mode: ThreadRoute | "auto";
       /** A model for a new thread: `model` or `account/model`. */
       readonly model?: string;
@@ -1172,7 +1172,7 @@ async function answerPendingQuestion(
 }
 
 /**
- * The question a Chat turn is parked on lives on the turn, not in the harness
+ * The question a folderless turn is parked on lives on the turn, not in the harness
  * session, so the thread port reads and answers it. The prompt closes with a
  * note when the app answers first; a refused answer is printed, not dropped.
  */
@@ -1389,7 +1389,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
 
 /**
  * Started inside a Git checkout that is not a Project yet, a person at the
- * terminal is asked whether to add it as a Code Project, so `octant` in a
+ * terminal is asked whether to add it as a checkout Project, so `octant` in a
  * repository opens a checkout thread there instead of a text thread that cannot
  * touch the files. Adding is the same bind-and-create `octant project add`
  * sends and the host checks the folder before it binds. Nothing is asked

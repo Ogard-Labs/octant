@@ -79,7 +79,7 @@ function failure(message: string, status: number, origin: string | null): Respon
 }
 
 /**
- * The Code Projects bound to a folder on a registered server. The principal
+ * The checkout Projects bound to a folder on a registered server. The principal
  * comes from the authenticated request; only a person at a local window
  * changes the catalog.
  */
@@ -242,7 +242,7 @@ export function createServerProjectRouteHandler(dependencies: ServerProjectRoute
 }
 
 /**
- * The catalog as a window reads it: each Work Project with the binding its
+ * The catalog as a window reads it: each folder Project with the binding its
  * threads are made against, and each Project on a cloud machine with that
  * machine's last reported state.
  */

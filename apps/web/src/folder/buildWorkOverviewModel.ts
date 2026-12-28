@@ -9,7 +9,7 @@ import type {
 } from "./WorkOverview";
 
 /**
- * Projection-facing inputs for the Work Project Overview. Callers compose
+ * Projection-facing inputs for the folder Project Overview. Callers compose
  * existing normalized artifact, thread, approval, version, validation, and
  * export projections — never invent metrics or Code surfaces.
  */

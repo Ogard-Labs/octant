@@ -1474,7 +1474,7 @@ describe("OpenCodeProcessPort", () => {
 
   // The agent is a loopback HTTP server, so the confinement has to let it
   // listen on the port this launch reserved. Without the bind it exits before
-  // readiness when OS egress is none. Chat and Work turns now allow the
+  // readiness when OS egress is none. Folderless and folder turns now allow the
   // provider endpoints; Plan still needs the bind.
   it("lets the confined server listen on the port it reserved", async () => {
     const fixture = profileRecordingWrapper("isolation-supported");

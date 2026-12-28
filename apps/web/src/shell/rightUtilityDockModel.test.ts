@@ -372,7 +372,7 @@ describe("resolving what the right utility dock shows", () => {
   });
 
   it("a Work window offers the Project terminal with Developer tools off", () => {
-    // Nothing about a Work Project's Developer tools switch reaches the dock:
+    // Nothing about a folder Project's Developer tools switch reaches the dock:
     // the Terminal is offered to every folder thread, and opens its Project's.
     expect(
       resolveRightUtilityDockSurface({
@@ -436,7 +436,7 @@ describe("resolving what the right utility dock shows", () => {
   });
 
   it("closes a restored pull-request list on a folder thread instead of promising a list", () => {
-    // A Work Project has no authorized pull-request source, so the tool would
+    // A folder Project has no authorized pull-request source, so the tool would
     // only ever render the dock's "no pull-request source" state there.
     expect(
       resolveRightUtilityDockSurface({

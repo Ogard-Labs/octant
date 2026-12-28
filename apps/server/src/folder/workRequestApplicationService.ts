@@ -66,7 +66,7 @@ export interface WorkRequestApplicationServiceOptions {
  * Window-scoped Work request application service. Enforces window, Project,
  * and (for thread-scoped reads) thread access before delegating to the
  * authoritative request service. Never exposes a request outside the exact
- * Work Project (and, when scoped, exact thread) the authenticated window is
+ * folder Project (and, when scoped, exact thread) the authenticated window is
  * authorized for.
  */
 export class WorkRequestApplicationService {
@@ -113,7 +113,7 @@ export class WorkRequestApplicationService {
 
   /**
    * Every pending request this window could answer through `execute`, across
-   * its Work Projects: the same Project access `execute` checks, narrowed to
+   * its folder Projects: the same Project access `execute` checks, narrowed to
    * threads the window's thread list holds, so a request on a thread it
    * cannot open is never offered. The caller orders and bounds the result.
    */

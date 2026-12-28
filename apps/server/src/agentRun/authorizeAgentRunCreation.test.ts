@@ -659,7 +659,7 @@ describe("authorizeAgentRunCreation", () => {
     ).toBeUndefined();
   });
 
-  it("authorizes a Work parent bound to the window's Work Project", () => {
+  it("authorizes a Work parent bound to the window's folder Project", () => {
     const thread = folderThread();
     const workspace = withSurface(
       {
@@ -983,7 +983,7 @@ describe("authorizeAgentRunCreation", () => {
     }
   });
 
-  it("refuses a Code parent for a window bound to a different Code Project", () => {
+  it("refuses a Code parent for a window bound to a different checkout Project", () => {
     const thread = checkoutThread();
     const workspace = withSurface(
       {

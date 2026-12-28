@@ -159,7 +159,7 @@ export const AdoptCodeNativeSessionResult = Schema.Union([
 export type AdoptCodeNativeSessionResult = typeof AdoptCodeNativeSessionResult.Type;
 
 /**
- * The person imports one of a Code Project's outside sessions as a thread of
+ * The person imports one of a checkout Project's outside sessions as a thread of
  * its own, asked from an empty thread on the Project's folder. The host
  * finds the session by listing again; no folder comes from the client.
  * `before` is the session listed just before it, where the host looks first

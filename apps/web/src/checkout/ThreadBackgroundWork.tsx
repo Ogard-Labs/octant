@@ -156,7 +156,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   const followUps = useThreadActivityRevision("threadFollowUps");
   // A turn ending and the thread being settled change the answers too, and
   // raise no follow-up notice of their own. Not the Code navigation notice:
-  // it arrives for every live step of any Code turn.
+  // it arrives for every live step of any checkout turn.
   const revision = (followUps ?? 0) * 4 + (turnRunning ? 2 : 0) + (resting ? 1 : 0);
   useVisibleRefresh(
     refresh,

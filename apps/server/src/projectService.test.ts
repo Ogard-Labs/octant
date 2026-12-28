@@ -780,7 +780,7 @@ describe("ProjectService", () => {
     expect(observeCodeProjectRepository).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the Code Project usable when remote identity is ambiguous", async () => {
+  it("keeps the checkout Project usable when remote identity is ambiguous", async () => {
     const project = codeProject();
     const fixture = fixtureService({
       projects: [project],
@@ -936,7 +936,7 @@ describe("ProjectService", () => {
     });
   });
 
-  it("notifies server-internal listeners after an active Work Project is archived", async () => {
+  it("notifies server-internal listeners after an active folder Project is archived", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const archived = vi.fn();
     fixture.service.onWorkProjectArchived(archived);
@@ -1099,7 +1099,7 @@ describe("ProjectService", () => {
     expect(fixture.append).not.toHaveBeenCalled();
   });
 
-  it("initializes Git before journaling a Code Project when create asks for it", async () => {
+  it("initializes Git before journaling a checkout Project when create asks for it", async () => {
     const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 9));
     const codeReceipt = codeReceipts.issue({
       windowId,
@@ -1135,7 +1135,7 @@ describe("ProjectService", () => {
     expect(codeFixture.append).toHaveBeenCalled();
   });
 
-  it("names the Code Project already on a folder instead of adding it twice when asked to skip", async () => {
+  it("names the checkout Project already on a folder instead of adding it twice when asked to skip", async () => {
     const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 11));
     const issue = () =>
       codeReceipts.issue({
@@ -1221,7 +1221,7 @@ describe("ProjectService", () => {
     });
   });
 
-  it("refuses Code Project creation when requested Git initialization fails", async () => {
+  it("refuses checkout Project creation when requested Git initialization fails", async () => {
     const codeReceipts = new BindingReceiptStore(() => Buffer.alloc(32, 10));
     const codeReceipt = codeReceipts.issue({
       windowId,
@@ -1806,7 +1806,7 @@ describe("ProjectService", () => {
     }
   });
 
-  it("refuses background pull-request refresh on a Chat Project and a stale expected version", async () => {
+  it("refuses background pull-request refresh on a memory Project and a stale expected version", async () => {
     const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -1846,7 +1846,7 @@ describe("ProjectService", () => {
     );
   });
 
-  it("journals one event when a Code Project turns agents' merging off, and refuses a Chat Project", async () => {
+  it("journals one event when a checkout Project turns agents' merging off, and refuses a memory Project", async () => {
     const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -1873,7 +1873,7 @@ describe("ProjectService", () => {
     );
   });
 
-  it("journals one event when a Code Project turns on its own toolchain and refuses a Chat Project", async () => {
+  it("journals one event when a checkout Project turns on its own toolchain and refuses a memory Project", async () => {
     const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -1951,7 +1951,7 @@ describe("ProjectService", () => {
     expect(fixture.append).toHaveBeenCalledTimes(2);
   });
 
-  it("journals one event when a Work or Code Project lets agents in other Projects read threads here, and refuses Chat", async () => {
+  it("journals one event when a folder or checkout Project lets agents in other Projects read threads here, and refuses Chat", async () => {
     const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -2016,7 +2016,7 @@ describe("ProjectService", () => {
     expect(observed).toEqual([["ask-first", 1, "remote-device"]]);
   });
 
-  it("journals one event when a Code Project stops agents commenting on pull requests or lets them push to the default branch", async () => {
+  it("journals one event when a checkout Project stops agents commenting on pull requests or lets them push to the default branch", async () => {
     const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -2105,7 +2105,7 @@ describe("ProjectService", () => {
     });
   });
 
-  it("saves a Code Project's terminal actions as one journaled event and refuses a Work Project", async () => {
+  it("saves a checkout Project's terminal actions as one journaled event and refuses a folder Project", async () => {
     const fixture = fixtureService({ projects: [codeProject()] });
     const actions = [
       {
@@ -2441,7 +2441,7 @@ describe("ProjectService", () => {
     }
   });
 
-  it("journals a person turning a Work Project's Developer tools on, with who and when, and refuses a Code Project", async () => {
+  it("journals a person turning a folder Project's Developer tools on, with who and when, and refuses a checkout Project", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-work-project-developer-tools",
@@ -2510,7 +2510,7 @@ describe("ProjectService", () => {
     expect(await actorsBy()).toEqual([local, local, local, local]);
   });
 
-  it("saves a Work Project's actions as one journaled event, since Work has the shell", async () => {
+  it("saves a folder Project's actions as one journaled event, since Work has the shell", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const actions = [
       {
@@ -2535,7 +2535,7 @@ describe("ProjectService", () => {
     );
   });
 
-  it("lets a Work Project override the mode new threads start in and journals a lowering with its scope", async () => {
+  it("lets a folder Project override the mode new threads start in and journals a lowering with its scope", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-work-project-permission-mode",
@@ -2557,7 +2557,7 @@ describe("ProjectService", () => {
     });
   });
 
-  it("does not journal a lowering when a Work Project returns to Ask first or to the Settings default", async () => {
+  it("does not journal a lowering when a folder Project returns to Ask first or to the Settings default", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     await fixture.service.executeProject(windowId, {
       kind: "change-work-project-permission-mode",
@@ -2568,7 +2568,7 @@ describe("ProjectService", () => {
     expect(fixture.append).toHaveBeenCalledTimes(1);
   });
 
-  it("starts a Work Project in Plan without journaling a lowering", async () => {
+  it("starts a folder Project in Plan without journaling a lowering", async () => {
     const fixture = fixtureService({ projects: [workProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-work-project-permission-mode",
@@ -2583,7 +2583,7 @@ describe("ProjectService", () => {
     expect(fixture.append).toHaveBeenCalledTimes(1);
   });
 
-  it("writes STATUS.md and never AGENTS.md into the folder when a Work Project opts into a status file", async () => {
+  it("writes STATUS.md and never AGENTS.md into the folder when a folder Project opts into a status file", async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "octant-status-opt-in-")));
     try {
       const files = new WorkProjectStatusFiles();
@@ -2680,7 +2680,7 @@ describe("ProjectService", () => {
     );
   });
 
-  it("saves a Chat Project's brand kit through one journaled event and refuses an unsafe value", async () => {
+  it("saves a memory Project's brand kit through one journaled event and refuses an unsafe value", async () => {
     const fixture = fixtureService({ projects: [memoryProject()] });
     const result = await fixture.service.executeProject(windowId, {
       kind: "change-project-brand-kit",
@@ -3023,7 +3023,7 @@ describe("ProjectService", () => {
     }
   });
 
-  it("replays a Code Project access policy across persistence restart", async () => {
+  it("replays a checkout Project access policy across persistence restart", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-project-access-service-"));
     const codeId = decodeProjectId("00000000-0000-4000-8000-000000000699");
     const receiptId = `${"A".repeat(42)}A` as never;
@@ -3077,7 +3077,7 @@ describe("ProjectService", () => {
     }
   });
 
-  it("replays a Code Project's delegated Code target and its removal across persistence restart", async () => {
+  it("replays a checkout Project's delegated Code target and its removal across persistence restart", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-project-delegated-code-service-"));
     const codeId = decodeProjectId("00000000-0000-4000-8000-00000000069a");
     const receiptId = `${"A".repeat(42)}A` as never;

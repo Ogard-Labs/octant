@@ -701,9 +701,9 @@ const SESSION_RECORDING_AGGREGATE_TYPES = [
 
 /**
  * A native-harness transcript is journaled under the provider session id a
- * Chat attempt, Work turn, or Code operation ran, not under the
+ * folderless attempt, folder turn, or Code operation ran, not under the
  * native-harness session record's own id, and its events never name a
- * thread. The thread's own records are the only link: a Chat attempt or Work
+ * thread. The thread's own records are the only link: a folderless attempt or Work
  * turn names `providerSessionId`, and a Code operation names it when its turn
  * starts and again at `provider-session-ready`. The start alone counts:
  * Claude records a resume identity as its session opens, and a turn that fails

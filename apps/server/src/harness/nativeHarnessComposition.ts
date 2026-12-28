@@ -773,7 +773,7 @@ export function createNativeHarnessComposition(
     readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly lead: NativeHarnessSlotCandidate;
-    /** The window a Code turn runs in, whose grant its commands' network follows. */
+    /** The window a checkout turn runs in, whose grant its commands' network follows. */
     readonly windowId?: string;
     /**
      * A folder thread's Project folder or a checkout thread's checkout, the root
@@ -1197,8 +1197,8 @@ export function createNativeHarnessComposition(
     );
   /**
    * `journal-lookup` for a lead, reading the session `latestSession` names
-   * when a call runs. Chat and Work turns resolve no credential values, so
-   * nothing of theirs needs redacting; a Code turn passes the values it
+   * when a call runs. Folderless and folder turns resolve no credential values, so
+   * nothing of theirs needs redacting; a checkout turn passes the values it
    * resolved, and without them its lead is not offered the tool.
    */
   const journalLookupFor = (input: {

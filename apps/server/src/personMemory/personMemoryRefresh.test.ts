@@ -592,7 +592,7 @@ describe("when a thread was last active", () => {
     expect(newestTurnUpdate([])).toBeUndefined();
   });
 
-  it("proves a Chat attempt always names its provider session, so the newest attempt event cannot hide it", () => {
+  it("proves a folderless attempt always names its provider session, so the newest attempt event cannot hide it", () => {
     expect(() =>
       Schema.decodeUnknownSync(FolderlessAttempt.mapFields(Struct.pick(["providerSessionId"])))({}),
     ).toThrow();

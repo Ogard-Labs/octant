@@ -3,7 +3,7 @@ import { attachedFileText } from "../attachments/attachedFiles";
 import { extractedDocumentText } from "../harness/nativeHarnessFileSystem";
 
 /**
- * How a Chat turn gives the model the files a person attached. Chat takes a
+ * How a folderless turn gives the model the files a person attached. Chat takes a
  * file of any type (maintainer decision, 2026-11-16) and has no folder, so no
  * file can be named by a path for the model to open:
  *
@@ -21,7 +21,7 @@ import { extractedDocumentText } from "../harness/nativeHarnessFileSystem";
  * unseen; a turn over the bound is refused rather than cut short silently.
  */
 
-/** The most attached text one Chat turn carries, in UTF-16 code units. */
+/** The most attached text one folderless turn carries, in UTF-16 code units. */
 export const MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS = 400_000;
 
 export type FolderlessAttachedFiles =
@@ -92,7 +92,7 @@ export function folderlessAttachedFiles(
 
 /**
  * Text blocks for earlier turns' text and document attachments when the host
- * rebuilds a Chat conversation's history.
+ * rebuilds a folderless conversation's history.
  *
  * Allocates the character budget from the newest turn backwards so recent
  * turns' attachments stay intact before older ones are truncated or omitted.

@@ -3206,7 +3206,7 @@ describe("useFolderlessThreadController", () => {
     expect(result.current.pendingDraftCaret).toBe(4);
   });
 
-  it("restores a Chat draft after the controller remounts", async () => {
+  it("restores a folderless draft after the controller remounts", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
@@ -3242,7 +3242,7 @@ describe("useFolderlessThreadController", () => {
     second.unmount();
   });
 
-  it("does not restore a Chat draft after a successful send", async () => {
+  it("does not restore a folderless draft after a successful send", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
@@ -3297,7 +3297,7 @@ describe("useFolderlessThreadController", () => {
     remounted.unmount();
   });
 
-  it("removes a Chat draft and first-send recovery when the thread is deleted", async () => {
+  it("removes a folderless draft and first-send recovery when the thread is deleted", async () => {
     const purge = vi.spyOn(stashStorage, "removePurgedComposerDrafts").mockResolvedValue(undefined);
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const client = createMockClient({
@@ -3335,7 +3335,7 @@ describe("useFolderlessThreadController", () => {
     purge.mockRestore();
   });
 
-  it("purges a Chat draft when bootstrap no longer lists the thread", async () => {
+  it("purges a folderless draft when bootstrap no longer lists the thread", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     store.write("chat", String(threadId), {
       text: "do not keep",

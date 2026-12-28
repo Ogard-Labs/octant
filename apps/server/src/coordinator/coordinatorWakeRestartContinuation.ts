@@ -31,7 +31,7 @@ export interface CoordinatorWakeRestartContinuationPorts {
   readonly open: ReadonlyArray<OpenCoordinatorWake>;
   /** Settings › Threads › Continue after restart. */
   readonly enabled: () => boolean;
-  /** Whether Code is on at all; the Code turn path a wake starts through does not read the mode switch. */
+  /** Whether Code is on at all; the checkout turn path a wake starts through does not read the mode switch. */
   readonly modeEnabled: () => boolean;
   readonly optedOut: (threadId: string) => boolean;
   /** Threads Code restart recovery held this start; their wakes wait with them. */

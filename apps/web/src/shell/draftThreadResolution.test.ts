@@ -172,7 +172,7 @@ describe("resolveFolderDraftChoice", () => {
     ).toEqual(preferred);
   });
 
-  it("lets a pick made in the Work composer win over the default", () => {
+  it("lets a pick made in the folder composer win over the default", () => {
     expect(
       resolveFolderDraftChoice({
         choices: [first, preferred],
@@ -198,7 +198,7 @@ describe("resolveFolderDraftProject", () => {
   const local = { id: projectId };
   const server = { projectId: otherProjectId, name: "Notes" };
 
-  it("finds a Work Project on a server that the Project catalog does not hold", () => {
+  it("finds a folder Project on a server that the Project catalog does not hold", () => {
     expect(
       resolveFolderDraftProject({
         draftProjectId: otherProjectId,

@@ -11,7 +11,7 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 /** The host's limit on a Project's name. */
 export const MOBILE_PROJECT_NAME_MAX = 120;
 
-/** What a Project is made from: a Chat Project from a name, the others from a folder's receipt. */
+/** What a Project is made from: a memory Project from a name, the others from a folder's receipt. */
 export type MobileProjectDraft =
   | { readonly kind: typeof THREAD_ROUTE.text; readonly name: string }
   | { readonly kind: typeof THREAD_ROUTE.folder; readonly name: string; readonly receiptId: string }
@@ -25,7 +25,7 @@ export type MobileProjectDraft =
 
 export type MobileProjectAdded =
   | { readonly status: "created"; readonly projectId: string; readonly name: string }
-  /** An active Code Project already holds the folder; nothing was made. */
+  /** An active checkout Project already holds the folder; nothing was made. */
   | { readonly status: "already-added"; readonly projectId: string; readonly name: string }
   /** The computer runs an Octant from before a folder could be recognised. */
   | { readonly status: "outdated" }

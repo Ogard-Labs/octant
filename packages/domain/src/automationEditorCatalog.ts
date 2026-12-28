@@ -30,7 +30,7 @@ import type {
   AutomationThreadOption,
 } from "./automationCenterModel";
 
-/** A Code Project on one of the person's servers, as much of it as an automation binds. */
+/** A checkout Project on one of the person's servers, as much of it as an automation binds. */
 export interface AutomationServerCodeProject {
   readonly projectId: ProjectId;
   readonly name: string;
@@ -40,7 +40,7 @@ export interface AutomationServerCodeProject {
   readonly codeBinding?: ServerProjectCodeBinding;
 }
 
-/** A Work Project on one of the person's servers, with the binding its runs take. */
+/** A folder Project on one of the person's servers, with the binding its runs take. */
 export interface AutomationServerWorkProject extends AutomationServerCodeProject {
   readonly bindingRevisionId: BindingRevisionId;
 }
@@ -53,7 +53,7 @@ export interface AutomationProviderChoice {
 /**
  * Prepared Code checkout facts already observed for a Project (for example via
  * `prepare-code-project-checkout`). When complete and available, these let the
- * editor catalog include a Code Project without requiring an ordinary thread.
+ * editor catalog include a checkout Project without requiring an ordinary thread.
  */
 export interface PreparedCodeCheckoutFact {
   readonly projectId: ProjectId;
@@ -73,7 +73,7 @@ export interface BuildAutomationEditorCatalogInput {
     readonly [THREAD_ROUTE.checkout]: ReadonlyArray<AutomationProviderChoice>;
   };
   /**
-   * Optional Code bootstrap facts. Code Projects are included when a managed
+   * Optional Code bootstrap facts. Checkout Projects are included when a managed
    * checkout with an ownership receipt can be linked to the Project through an
    * ordinary thread, or when {@link preparedCodeCheckouts} supplies complete
    * durable checkout facts. Incomplete facts stay omitted rather than invented.
@@ -85,7 +85,7 @@ export interface BuildAutomationEditorCatalogInput {
    */
   readonly preparedCodeCheckouts?: ReadonlyArray<PreparedCodeCheckoutFact>;
   /**
-   * The Code and Work Projects on the person's registered servers, as the
+   * The checkout and folder Projects on the person's registered servers, as the
    * host's server catalog lists them. Only the host's own person reads that
    * catalog, so a restricted device passes none and sees none here.
    */
@@ -290,7 +290,7 @@ function projectOptionFromSummary(
   checkoutThreadBootstrap: CheckoutThreadBootstrap | null | undefined,
   preparedCodeCheckouts: ReadonlyArray<PreparedCodeCheckoutFact> | undefined,
 ): AutomationProjectOption | undefined {
-  // A Chat Project holds no folder, so there is no binding revision to name.
+  // A memory Project holds no folder, so there is no binding revision to name.
   if (project.type === THREAD_ROUTE.text) {
     return {
       projectId: project.id,
@@ -551,7 +551,7 @@ function authorityOptionFromProfile(
 }
 
 function authorityFromProfile(profile: AgentProfile, mode: AutomationMode): AgentRunAuthority {
-  // Work and Code turns share filesystem, shell, and Git authority. Chat
+  // Folder and checkout turns share filesystem, shell, and Git authority. Chat
   // grants none of those capabilities; every routine profile asks first.
   return {
     filesystem: mode !== THREAD_ROUTE.text,

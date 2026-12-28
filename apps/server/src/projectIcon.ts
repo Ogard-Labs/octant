@@ -341,7 +341,7 @@ export interface ProjectCustomIconLookup {
 /**
  * Reads the icon for a Project this window can reach: the one the person chose
  * first, then the favicon found in the Project's folder. A Project that is not
- * active or is unknown to this window has no icon. A Chat Project has no
+ * active or is unknown to this window has no icon. A memory Project has no
  * folder, so only a chosen icon can show there. An asker that cannot draw the
  * chosen icon gets none: the folder's icon is the one the person put aside,
  * so it does not come back on the devices that cannot draw its replacement.

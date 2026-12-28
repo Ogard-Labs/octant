@@ -92,7 +92,7 @@ function fixture(
 }
 
 describe("WorkRequestApplicationService.list", () => {
-  it("lists pending requests for an authorized Work Project", async () => {
+  it("lists pending requests for an authorized folder Project", async () => {
     const { service, requests } = fixture();
     const list = await service.list(windowId, projectId);
     expect(list.requests).toHaveLength(1);
@@ -106,7 +106,7 @@ describe("WorkRequestApplicationService.list", () => {
     );
   });
 
-  it("rejects a Project that is not a Work Project", async () => {
+  it("rejects a Project that is not a folder Project", async () => {
     const { service } = fixture({ activeProjects: [{ id: projectId, type: "chat" }] });
     await expect(service.list(windowId, projectId)).rejects.toBeInstanceOf(
       WorkRequestApplicationError,
@@ -166,7 +166,7 @@ describe("WorkRequestApplicationService.list", () => {
 });
 
 describe("WorkRequestApplicationService.execute", () => {
-  it("resolves a request for an authorized Work Project", async () => {
+  it("resolves a request for an authorized folder Project", async () => {
     const { service, requests } = fixture();
     const result = await service.execute(windowId, {
       kind: "resolve-work-request",
@@ -247,7 +247,7 @@ describe("WorkRequestApplicationService.execute", () => {
     expect(requests.cancel).toHaveBeenCalledOnce();
   });
 
-  it("cancels a request for an authorized Work Project", async () => {
+  it("cancels a request for an authorized folder Project", async () => {
     const { service, requests } = fixture();
     const result = await service.execute(windowId, {
       kind: "cancel-work-request",
@@ -300,7 +300,7 @@ describe("WorkRequestApplicationService.execute", () => {
 });
 
 describe("WorkRequestApplicationService.listPendingForWindow", () => {
-  it("lists the pending requests of every Work Project and thread the window can open", async () => {
+  it("lists the pending requests of every folder Project and thread the window can open", async () => {
     const { service } = fixture({ threads: [{ id: threadId, projectId, title: "Report" }] });
     expect(await service.listPendingForWindow(windowId)).toEqual([
       {
@@ -393,7 +393,7 @@ describe("WorkRequestApplicationService.listPendingForWindow", () => {
     ]);
   });
 
-  it("omits a Project the window cannot access and one that is not a Work Project", async () => {
+  it("omits a Project the window cannot access and one that is not a folder Project", async () => {
     const { service, requests } = fixture({
       activeProjects: [{ id: otherProjectId, type: "chat" }],
       threads: [{ id: threadId, projectId, title: "Report" }],

@@ -38,7 +38,7 @@ export type LinearAgentReadDecision =
 
 /**
  * Authorize one project-pinned `octant_linear` agent read. The Linear team and
- * optional Linear project always come from the current Code Project's binding;
+ * optional Linear project always come from the current checkout Project's binding;
  * agents can never widen scope, switch teams, or act on stale capability facts.
  */
 export function decideLinearAgentRead(input: LinearAgentReadInput): LinearAgentReadDecision {

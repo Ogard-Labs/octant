@@ -621,7 +621,7 @@ export interface CodeOperationRuntimeOptions {
   readonly toolStepLimit?: (fullAccess: boolean) => number | undefined;
   /**
    * Keeps the app a connector call's tool named, beside the call, when the
-   * person keeps tool-call records. A Code turn's id is its operation id.
+   * person keeps tool-call records. A checkout turn's id is its operation id.
    */
   readonly keepConnectorApp?: ConnectorAppKeeper;
   /** The notes connector apps left for the model in a thread, sent with each turn. */
@@ -822,7 +822,7 @@ export interface CodeOperationRuntimeOptions {
    * Never fires for a Strict thread, or one whose Strict cannot be resolved.
    */
   readonly onPlanApproved?: (threadId: ThreadId) => Promise<void>;
-  /** Refuses every new Code turn whose current Project policy no longer accepts its provider/model. */
+  /** Refuses every new checkout turn whose current Project policy no longer accepts its provider/model. */
   readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
   readonly projectAccessLimit?: CodeOperationServiceOptions["projectAccessLimit"];
   /**
@@ -1264,7 +1264,7 @@ export interface CodeOperationRuntimeOptions {
   readonly restartCutOffNotes?: RestartCutOffNotes;
   /**
    * The active Project memory entries this thread's turn carries, as a Chat
-   * or Work turn in the Project does. Absent gives none.
+   * or folder turn in the Project does. Absent gives none.
    */
   readonly projectMemoryEntries?: (thread: ThreadWithCheckout) => ReadonlyArray<string>;
   /**
@@ -1322,7 +1322,7 @@ export interface CodeOperationRuntimeOptions {
   };
   readonly recordExternalContentIngestion?: CodeAppManagedToolsOptions["recordExternalContentIngestion"];
   /**
-   * Starts a thread on a Code Project's current checkout at the Project's own
+   * Starts a thread on a checkout Project's current checkout at the Project's own
    * level, as New thread does there, with the model named. An import of an
    * outside session makes its thread through it; absent, nothing imports.
    */
@@ -1362,7 +1362,7 @@ export interface CodeOperationRuntimeOptions {
     | { readonly status: "refused"; readonly message: string }
   >;
   /**
-   * Discovers user-created linked Git worktrees of a Code Project's repository
+   * Discovers user-created linked Git worktrees of a checkout Project's repository
    * strictly via `git worktree list --porcelain -z`, excluding Octant-managed
    * worktrees and missing/prunable entries.
    */
@@ -1620,7 +1620,7 @@ export interface CodeOperationRuntime {
     limit: number,
   ): Promise<CheckoutConversationPage>;
   /**
-   * Host-wide Code conversation page for local-owner host export only.
+   * Host-wide checkout conversation page for local-owner host export only.
    * Ordinary routes must keep calling `conversation`.
    */
   conversationForHostExport?(
@@ -4523,7 +4523,7 @@ type PendingHandoffRecord = HandoffAttached extends infer Record
     : Record
   : never;
 
-/** The running Code turns, by thread id. */
+/** The running checkout turns, by thread id. */
 /** A provider turn that just stopped: its operation and the model it launched on. */
 export interface CodeStoppedTurn {
   readonly operationId: string;
@@ -7562,7 +7562,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       new TextEncoder().encode(continuationPrompt).byteLength > MAX_CODE_OPERATION_TEXT_BYTES
     ) {
       // With no card, only the bound a window's own prompt meets when it starts
-      // a Code turn (`stage-evidence`) applies, so the move never schedules a
+      // a checkout turn (`stage-evidence`) applies, so the move never schedules a
       // follow-up turn the host would refuse.
       return "too-large";
     }
@@ -10069,7 +10069,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   );
                   this.#options.sessionCompactions?.record({
                     threadId: active.thread.id,
-                    // A Code turn is one operation; its id is the turn's.
+                    // A checkout turn is one operation; its id is the turn's.
                     turnKey: String(active.operationId),
                     sighting,
                     executor: {
@@ -11743,7 +11743,7 @@ export function codeSessionKey(threadId: ThreadId): string {
  * folders) is part of the terms too: a relink, an archive or a removed extra
  * folder touches no thread, and a session left running would keep reaching a
  * folder the Project no longer grants. A thread whose Project is not a local
- * active Code Project can run no turn here.
+ * active checkout Project can run no turn here.
  */
 export function codeSessionTerms(
   thread: ThreadWithCheckout,

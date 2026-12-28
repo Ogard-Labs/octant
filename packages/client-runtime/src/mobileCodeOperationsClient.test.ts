@@ -810,7 +810,7 @@ describe("mobile Code follow-through", () => {
     expect(conversation.turns[0]?.routines).toEqual([routine]);
   });
 
-  it("reads a Code conversation whose answer carries fields this build does not know", async () => {
+  it("reads a checkout conversation whose answer carries fields this build does not know", async () => {
     const port = transport([]);
     const conversation = await loadMobileCheckoutConversation(
       {
@@ -1089,7 +1089,7 @@ describe("mobile Code follow-through", () => {
     );
   });
 
-  it("refuses a Code conversation whose threadId does not match the request", async () => {
+  it("refuses a checkout conversation whose threadId does not match the request", async () => {
     const otherThreadId = "84000000-0000-4000-8000-000000000099";
     const fetch = vi.fn(async ({ path }: { path: string }) => {
       if (path === `/api/code/threads/${threadId}/conversation/window`) {
@@ -1706,7 +1706,7 @@ describe("revokeMobileTerminalBrowserGrant", () => {
   });
 });
 
-describe("following a running Code turn", () => {
+describe("following a running checkout turn", () => {
   const followedOperation = "86000000-0000-4000-8000-000000000009";
   const frameLine = (cursor: number, text: string, operation = followedOperation) =>
     JSON.stringify({

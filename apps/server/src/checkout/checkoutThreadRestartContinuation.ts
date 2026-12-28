@@ -1,5 +1,5 @@
 /**
- * The host's own continuation of the Code turns a restart cut off. A crash, a
+ * The host's own continuation of the checkout turns a restart cut off. A crash, a
  * force quit or a reboot ends the provider process mid-turn; restart
  * reconciliation leaves that turn `waiting`, and without this nothing would
  * ever pick it up again until a person typed "continue" into each thread.
@@ -220,7 +220,7 @@ export interface CheckoutThreadRestartContinuationPorts {
 type Held = { readonly reason: HostRestartRecoveryHold; readonly detail: string };
 
 /**
- * Continues or holds every Code turn this start found cut off, and says which.
+ * Continues or holds every checkout turn this start found cut off, and says which.
  * Undefined when the restart cut nothing off.
  */
 export async function continueCheckoutTurnsCutOffByRestart(

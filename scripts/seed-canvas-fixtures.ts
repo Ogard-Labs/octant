@@ -54,7 +54,7 @@ import { ProjectService } from "../apps/server/src/projectService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../apps/server/src/shellService";
 
 /**
- * Seeds one scratch data directory with a Chat Project and, for each requested
+ * Seeds one scratch data directory with a memory Project and, for each requested
  * fixture, a text thread that holds one settled turn and the Canvas that turn
  * left behind. Everything goes through the host's own services and journal, so a
  * rendered check that needs a finished turn can run without a provider.

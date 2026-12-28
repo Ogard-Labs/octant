@@ -52,7 +52,7 @@ export interface WorkProjectCoordinatorProps {
 }
 
 /**
- * Calm coordinator inspector for a Work Project overview. Folded while idle;
+ * Calm coordinator inspector for a folder Project overview. Folded while idle;
  * opens automatically while a proposed worker awaits your decision.
  */
 export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {

@@ -43,7 +43,7 @@ export interface FolderlessEnvironmentProps {
   /** Whether the Usage group shows its spend ceiling row when no ceiling is set. */
   readonly spendCeilingShown?: boolean;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
-  /** Offers Follow up later in a Chat Project's thread; absent, none is offered. */
+  /** Offers Follow up later in a memory Project's thread; absent, none is offered. */
   readonly automationClient?: AutomationClient;
   readonly onOpenRoutine?: (automationId: string) => void;
 }

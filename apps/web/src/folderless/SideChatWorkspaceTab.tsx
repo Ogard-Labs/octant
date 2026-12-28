@@ -121,7 +121,7 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
  * listing, which is what keeps the host's hidden-sidecar rule intact: the
  * sidecar stays out of Recents, Unfiled, and Project nesting while still being
  * openable here. Deliberately no extension client, canvas client, or Side Chat
- * callback: a Side Chat turn is an ordinary Chat turn and must not be able to
+ * callback: a Side Chat turn is an ordinary folderless turn and must not be able to
  * approve a tool, act on the source thread, or spawn a second sidecar.
  */
 function SideChatSidecarSurface(props: {

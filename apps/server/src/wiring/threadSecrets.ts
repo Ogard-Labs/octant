@@ -277,7 +277,7 @@ function commandsConfined(
 }
 
 /**
- * The operations for one Code turn, or undefined where nobody could answer its
+ * The operations for one checkout turn, or undefined where nobody could answer its
  * card. Plan is refused at each call instead, so moving a thread into Plan and
  * back leaves the tool as the provider's session first saw it.
  */
@@ -434,7 +434,7 @@ export function checkoutThreadSecrets(
   );
 }
 
-/** The operations for one Work turn, on the same terms. */
+/** The operations for one folder turn, on the same terms. */
 export function folderThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {

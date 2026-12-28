@@ -21,7 +21,7 @@ export interface WorkCoordinatorState {
 }
 
 /**
- * Loads one Work Project's coordinator designation and pending/recent worker
+ * Loads one folder Project's coordinator designation and pending/recent worker
  * proposals, keeping versioned mutations serialized and settling local
  * session-storage attempts once this computer records an outcome.
  */

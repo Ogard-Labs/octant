@@ -1372,7 +1372,7 @@ describe("createFolderThreadMentionDirectory", () => {
     expect(threads[0]!.placement).toEqual({ kind: "project", label: "Launch" });
   });
 
-  it("returns undefined when the Work transcript read refuses the thread", async () => {
+  it("returns undefined when the folder transcript read refuses the thread", async () => {
     const work = createFolderThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       transcript: async () => {
@@ -1385,7 +1385,7 @@ describe("createFolderThreadMentionDirectory", () => {
     ).toBeUndefined();
   });
 
-  it("quotes what the person sent into a running Work turn after that turn's prompt, unfinished turns included", async () => {
+  it("quotes what the person sent into a running folder turn after that turn's prompt, unfinished turns included", async () => {
     const steered = (text: string, messageId: string, steeredAt: string) => ({
       messageId,
       body: text,
@@ -1523,7 +1523,7 @@ describe("createCheckoutThreadMentionDirectory", () => {
     expect(threads[0]!.placement).toEqual({ kind: "project", label: "Octant" });
   });
 
-  it("returns undefined when the Code conversation read refuses the thread", async () => {
+  it("returns undefined when the checkout conversation read refuses the thread", async () => {
     const code = createCheckoutThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       conversation: async () => {
@@ -1537,7 +1537,7 @@ describe("createCheckoutThreadMentionDirectory", () => {
     ).toBeUndefined();
   });
 
-  it("quotes what the person sent into a running Code turn after that turn's prompt, unfinished turns included", async () => {
+  it("quotes what the person sent into a running checkout turn after that turn's prompt, unfinished turns included", async () => {
     const turn = (prompt: string, status: string, assistant: ReadonlyArray<string>) => ({
       operationId,
       prompt: { contentId: prompt },
@@ -1651,7 +1651,7 @@ describe("createCheckoutThreadMentionDirectory", () => {
   });
 });
 
-it("captures actual Work turn versions and authorized Code evidence hashes at the transcript read boundary", async () => {
+it("captures actual folder turn versions and authorized Code evidence hashes at the transcript read boundary", async () => {
   const observed: import("@octant/contracts").SideChatSourceVersionFact[] = [];
   const turnId = "00000000-0000-4000-8000-000000000601";
   const work = createFolderThreadMentionDirectory({
@@ -1747,7 +1747,7 @@ describe("a Code mention's reach in a window showing several Projects", () => {
     },
   };
 
-  it("reaches a Code composer's own Project and no other pane's", () => {
+  it("reaches a checkout composer's own Project and no other pane's", () => {
     expect(
       codeMentionWithinReach({
         workspace,
@@ -1794,7 +1794,7 @@ describe("a Chat mention's reach in a window showing several Projects", () => {
     },
   };
 
-  it("reaches a Chat composer's own Project and no other pane's", () => {
+  it("reaches a folderless composer's own Project and no other pane's", () => {
     expect(
       folderlessMentionWithinReach({
         workspace,

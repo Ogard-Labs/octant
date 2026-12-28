@@ -30,7 +30,7 @@ function setup(overrides: { readonly paired?: () => boolean } = {}) {
 }
 
 describe("who a queued message may wait for", () => {
-  it("holds a hub-introduced device's queued Code turn to the Projects the member's Act item names", () => {
+  it("holds a hub-introduced device's queued checkout turn to the Projects the member's Act item names", () => {
     const named = decodeProjectId("93000000-0000-4000-8000-000000000013");
     const authority = createThreadMessageQueueAuthority({
       isLocalWindowLive: () => false,

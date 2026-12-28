@@ -193,7 +193,7 @@ describe("starting a goal loop", () => {
     expect(h.service.read(threadId).loop).toBeNull();
   });
 
-  it("starts a Work loop under the ceiling the client sends, which keeps the shell and Git a Work turn holds", async () => {
+  it("starts a Work loop under the ceiling the client sends, which keeps the shell and Git a folder turn holds", async () => {
     const h = harness({ modePosture: WORK_GOAL_LOOP_CEILING });
     const start = (loopCeiling: AgentRunAuthority) =>
       h.service.execute({
@@ -215,7 +215,7 @@ describe("starting a goal loop", () => {
   });
 
   it("refuses a ceiling the mode cannot impose rather than pretending it holds", async () => {
-    // Work turns always reach the filesystem, so a loop asking to run without
+    // Folder turns always reach the filesystem, so a loop asking to run without
     // it cannot be enforced by running the turn.
     const h = harness({ modePosture: { ...ceiling, filesystem: true } });
 
@@ -261,7 +261,7 @@ describe("taking a round", () => {
     ]);
   });
 
-  it("a goal loop completes a round in a Work Project, whose folder has no checkpoint", async () => {
+  it("a goal loop completes a round in a folder Project, whose folder has no checkpoint", async () => {
     // A Work folder has no checkpoint to mark; an ask-first round still runs,
     // because a person approves every write it makes.
     const h = harness({ checkpoint: undefined });

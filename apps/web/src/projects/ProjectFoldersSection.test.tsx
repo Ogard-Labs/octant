@@ -99,7 +99,7 @@ describe("Project folders", () => {
     expect(await screen.findByText("Folder added.")).toBeVisible();
   });
 
-  it("names the main folder a repository for a Code Project", () => {
+  it("names the main folder a repository for a checkout Project", () => {
     render(
       <ProjectFoldersSection onAdd={vi.fn()} onRemove={vi.fn()} project={project([], "code")} />,
     );
@@ -136,7 +136,7 @@ describe("Project folders", () => {
     expect(await screen.findByText("Folder added.")).toBeVisible();
   });
 
-  it("asks the native picker for a directory in a Code Project too", async () => {
+  it("asks the native picker for a directory in a checkout Project too", async () => {
     const picker = hostBridge({ kind: "cancelled" });
     render(
       <ProjectFoldersSection
@@ -288,7 +288,7 @@ describe("Project folders", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("lists discovered repositories, submodules, and workspace file folders for a Code Project", async () => {
+  it("lists discovered repositories, submodules, and workspace file folders for a checkout Project", async () => {
     const user = userEvent.setup();
     const bridge = {
       selectProjectRoot: vi.fn(async () => ({

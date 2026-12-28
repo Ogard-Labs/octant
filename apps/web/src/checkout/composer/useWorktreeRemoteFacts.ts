@@ -11,7 +11,7 @@ export interface ComposerWorktreeRemoteFacts extends WorktreeRemoteFacts {
 }
 
 /**
- * D3: Fetches server-authoritative remote facts for a Code Project so the
+ * D3: Fetches server-authoritative remote facts for a checkout Project so the
  * composer can decide whether "Start from origin" is available and which
  * remote to default to. The server observes the Git repository and returns
  * authoritative remotes/upstream/default. When no project is selected or the

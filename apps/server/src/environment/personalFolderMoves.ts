@@ -52,7 +52,7 @@ async function exists(path: string) {
   }
 }
 
-// A Work Project may be nested in a checkout. Even a linked worktree's .git file counts.
+// A folder Project may be nested in a checkout. Even a linked worktree's .git file counts.
 async function plainFolder(root: string) {
   if ((await realpath(root)) !== root || !(await lstat(root)).isDirectory()) return false;
   for (let path = root; ; path = dirname(path)) {

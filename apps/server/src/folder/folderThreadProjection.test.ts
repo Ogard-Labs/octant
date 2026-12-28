@@ -317,7 +317,7 @@ describe("Folder thread list refreshes", () => {
     expect(projection.list()[0]?.usageResume).toBeUndefined();
   });
 
-  it("hydrates lasting Work Project conversation bindings from the journal", () => {
+  it("hydrates lasting folder Project conversation bindings from the journal", () => {
     const projection = new FolderThreadProjection();
     const status = hydrateFolderProjectConversationsFromJournal({
       replay: ({ afterSequence }) =>

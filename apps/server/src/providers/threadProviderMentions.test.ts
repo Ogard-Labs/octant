@@ -370,7 +370,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     expect(f.listMentions).not.toHaveBeenCalled();
   });
 
-  it("lists Project skills for a local Code draft and omits them for a Chat Project or off setup", async () => {
+  it("lists Project skills for a local checkout draft and omits them for a memory Project or off setup", async () => {
     const localDraft = fixture({ accountNativeSetup: false });
     expect(
       await readThreadProviderMentions(localDraft.sources, windowId, {

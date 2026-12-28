@@ -245,7 +245,7 @@ export function canvasCommentsAgentPrompt(input: {
  * comment sent to the agent and an answer to a choice block both go this way. The
  * host dispatches it as the thread's next turn under the thread's own authority.
  * The Canvas rides along as context where that mode's turn can carry one; a
- * Work or Code turn names it in the prompt and the agent reads it with the
+ * folder or checkout turn names it in the prompt and the agent reads it with the
  * Canvas tool.
  */
 export async function enqueueCanvasCommentTurn(

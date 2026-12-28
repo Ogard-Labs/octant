@@ -219,7 +219,7 @@ describe("Project browsers", () => {
     expect(runtime.created).toEqual([]);
   });
 
-  it("gives a Chat Project no browser and refuses a window that does not hold the Project", async () => {
+  it("gives a memory Project no browser and refuses a window that does not hold the Project", async () => {
     const projects = new Map([
       [ids.project, project()],
       [ids.chat, project({ id: ids.chat, type: "chat" })],

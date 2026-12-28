@@ -73,7 +73,7 @@ function todoClient() {
   return { todos, change };
 }
 
-/** A Chat Project still opens a Chat draft from its own row. */
+/** A memory Project still opens a folderless draft from its own row. */
 function memoryProjects() {
   writeThreadArrangement("projects", undefined, globalThis, "all");
   return projects({
@@ -313,7 +313,7 @@ describe("starting a thread from a to-do", () => {
     expect(change).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "link-todo-thread" }));
   });
 
-  it("links the thread when Start reuses a Chat draft that was already open", async () => {
+  it("links the thread when Start reuses a folderless draft that was already open", async () => {
     const user = userEvent.setup();
     const { todos, change } = todoClient();
     render(

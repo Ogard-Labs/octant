@@ -235,7 +235,7 @@ const NavigatorProposalThread = {
 
 /** One thread a start-thread card would start. */
 const NavigatorProposalNewThread = Schema.Struct({
-  /** The Work or Code Project the thread would start in, as the host resolved it. */
+  /** The folder or checkout Project the thread would start in, as the host resolved it. */
   projectId: GuidString,
   projectTitle: NonEmptyTrimmedString,
   mode: FolderBoundRoute,

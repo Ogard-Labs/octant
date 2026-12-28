@@ -129,7 +129,7 @@ describe("ShellDialogHost", () => {
     const { rerender } = render(host({ visible: true, pending: true }));
     expect(await screen.findByTestId("first-run")).toBeInTheDocument();
 
-    // "Create a Chat Project" on the readiness step opens Project create over it.
+    // "Create a memory Project" on the readiness step opens Project create over it.
     rerender(host({ visible: false, pending: true }));
     expect(screen.queryByTestId("first-run")).not.toBeInTheDocument();
     rerender(host({ visible: true, pending: true }));

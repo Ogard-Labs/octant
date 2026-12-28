@@ -1194,7 +1194,7 @@ describe("a turn parked on a usage limit", () => {
     updatedAt: now,
   });
 
-  it("dispatches once after a same-account continuation supersedes the queued Work turn", async () => {
+  it("dispatches once after a same-account continuation supersedes the queued folder turn", async () => {
     const dataDirectory = mkdtempSync(join(tmpdir(), "octant-queue-limit-"));
     const runtime = ManagedRuntime.make(makePersistenceLive({ dataDirectory }));
     const { deps } = setup();
@@ -1428,7 +1428,7 @@ describe("a turn parked on a usage limit", () => {
   });
 });
 
-describe("a Code turn parked because its saved session could not be resumed", () => {
+describe("a checkout turn parked because its saved session could not be resumed", () => {
   const now = thread.createdAt;
   const projectId = "92000000-0000-4000-8000-000000000030";
   const bindingRevisionId = "92000000-0000-4000-8000-000000000031";
@@ -1591,7 +1591,7 @@ describe("a Code turn parked because its saved session could not be resumed", ()
   });
 });
 
-describe("a Chat attempt parked on a usage limit after the thread moved to another account", () => {
+describe("a folderless attempt parked on a usage limit after the thread moved to another account", () => {
   it("lets the next Chat message dispatch once the hand-off released the parked attempt", async () => {
     const { deps } = setup();
     const now = thread.createdAt;

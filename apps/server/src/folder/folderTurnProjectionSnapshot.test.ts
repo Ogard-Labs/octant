@@ -307,7 +307,7 @@ function startFrom(connection: SqliteConnection, journalFingerprint: string) {
   return { projection, seen };
 }
 
-describe("Work turns from a full compatibility scan", () => {
+describe("Folder turns from a full compatibility scan", () => {
   it.each([5, head])(
     "reuses turns through %i and still replays later turns and all steering",
     (through) => {
@@ -369,7 +369,7 @@ describe("Work turns from a full compatibility scan", () => {
   });
 });
 
-describe("the Work turn snapshot", () => {
+describe("the folder turn snapshot", () => {
   it("a second start replays only Work events recorded after the watermark", () => {
     const through = journalRows[8]?.globalSequence ?? 0;
     const { projection, seen } = startFrom(storeWithSnapshotAt(through), fingerprint);
@@ -520,7 +520,7 @@ describe("the Work turn snapshot", () => {
   });
 });
 
-describe("keeping the Work turn snapshot", () => {
+describe("keeping the folder turn snapshot", () => {
   function keeper(
     input: {
       readonly eventInterval?: number;

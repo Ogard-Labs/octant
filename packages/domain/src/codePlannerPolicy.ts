@@ -15,9 +15,9 @@ import {
 } from "@octant/contracts";
 
 /**
- * Pure planner policy for Code Projects.
+ * Pure planner policy for checkout Projects.
  *
- * A Code Project may designate exactly one of its own checkout threads as the
+ * A checkout Project may designate exactly one of its own checkout threads as the
  * planner thread. Only that thread's agent may read the Project's board or
  * propose work, a proposal is advisory until the user confirms it, and every
  * refusal here is a value the server returns, never an exception. The server
@@ -90,7 +90,7 @@ export function decideCodePlannerDesignation(input: {
     /** Already a coordinator by its own record, so already counted. */
     readonly threadIsCoordinator: boolean;
     readonly otherCoordinators: number;
-    /** How many coordinators a Code Project may hold, from Settings; absent is the default. */
+    /** How many coordinators a checkout Project may hold, from Settings; absent is the default. */
     readonly coordinatorLimit?: number;
   };
 }): CodePlannerDesignationDecision {

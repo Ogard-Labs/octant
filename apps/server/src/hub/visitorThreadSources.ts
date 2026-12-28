@@ -85,7 +85,7 @@ export function codeVisitorState(
   return activity.executing === true ? "working" : "idle";
 }
 
-/** A Chat turn's latest attempt, as the visitor's state reads it. */
+/** A folderless turn's latest attempt, as the visitor's state reads it. */
 export type FolderlessLatestAttempt = {
   readonly outcome: FolderlessAttemptOutcome;
   /** The attempt is parked on its account's usage limit, not on a question. */

@@ -127,7 +127,7 @@ export interface ThreadRowActions {
    */
   readonly canMoveToProject?: (threadId: string) => boolean;
   /**
-   * Turns a scratch-folder folder thread's Project into an ordinary Work Project
+   * Turns a scratch-folder folder thread's Project into an ordinary folder Project
    * in place. Only offered on rows belonging to a scratch Project.
    */
   readonly onTurnIntoProject?: (

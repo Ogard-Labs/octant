@@ -51,7 +51,7 @@ describe("Claude instruction files", () => {
     expect(text).toContain("Dot folder: run the tests.");
   });
 
-  it("gives a Work turn the same instruction files", async () => {
+  it("gives a folder turn the same instruction files", async () => {
     const text = await instructionsFor({ mode: "work" });
     expect(text).toContain("Global: answer briefly.");
     expect(text).toContain("Project: use tabs.");

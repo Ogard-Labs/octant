@@ -59,9 +59,9 @@ export interface RunningServiceScopeOptions {
 /**
  * Resolve what one window may see in the start screen's Running services.
  *
- * The origins are the active Code Projects the Project bootstrap lists, plus
+ * The origins are the active checkout Projects the Project bootstrap lists, plus
  * the own worktree of each of their live threads. That bootstrap does not vary
- * by window today, so this is every active Code Project on the host, the same
+ * by window today, so this is every active checkout Project on the host, the same
  * set the per-thread Local servers route resolves against; a remote window is
  * not narrowed to fewer Projects here. Nothing here discovers a folder outside
  * those Projects, so a listener outside every origin is never attributed and

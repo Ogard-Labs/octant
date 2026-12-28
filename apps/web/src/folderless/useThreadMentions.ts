@@ -391,7 +391,7 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
       onRemoveChip,
       // The chip's Side Chat control mints or reopens a sidecar. Offer it
       // only when a shell callback can actually open that tab; otherwise a
-      // Side Chat or Code composer would create a hidden conversation the
+      // Side Chat or checkout composer would create a hidden conversation the
       // user never sees.
       ...(canOpenSideChat ? { onOpenSideChat } : {}),
       busy,

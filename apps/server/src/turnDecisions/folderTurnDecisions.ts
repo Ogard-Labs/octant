@@ -130,7 +130,7 @@ export interface FolderTurnDecisionSources {
 }
 
 /**
- * Every open Work decision this window could answer: the same Work Project
+ * Every open Work decision this window could answer: the same folder Project
  * access and thread list the Work send command checks. The caller orders and
  * bounds the result.
  */

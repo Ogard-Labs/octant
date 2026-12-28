@@ -38,7 +38,7 @@ const pendingProposal = decodeCodePlannerWorkProposal({
 });
 
 describe("designating a planner thread", () => {
-  it("designates an active thread of the same Code Project when none is designated", () => {
+  it("designates an active thread of the same checkout Project when none is designated", () => {
     expect(
       decideCodePlannerDesignation({
         project: codeProject,
@@ -94,7 +94,7 @@ describe("designating a planner thread", () => {
     });
   });
 
-  it("refuses to designate a planner for anything but an active Code Project", () => {
+  it("refuses to designate a planner for anything but an active checkout Project", () => {
     expect(
       decideCodePlannerDesignation({
         project: { ...codeProject, type: "work" },

@@ -1415,7 +1415,7 @@ describe("durable ordinary thread queue", () => {
     );
     expect(steer).toHaveBeenCalledOnce();
   });
-  it("tells no reader anything when each pass's offer is ruled out at once, as on a running Chat turn", async () => {
+  it("tells no reader anything when each pass's offer is ruled out at once, as on a running folderless turn", async () => {
     // The port rules a Chat follow-up out before asking any runtime.
     const steer = vi.fn<NonNullable<ThreadMessageQueueModePort["steer"]>>(
       async () => "unavailable",

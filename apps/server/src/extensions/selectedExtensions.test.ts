@@ -518,7 +518,7 @@ describe("selected MCP servers in Work and Code", () => {
     },
   );
 
-  it("tells the tool call when a Code turn runs under Plan or at Full access, so it asks always or never", async () => {
+  it("tells the tool call when a checkout turn runs under Plan or at Full access, so it asks always or never", async () => {
     const test = mcpFixture("code");
     for (const [executionPolicy, planTurn, fullAccessTurn] of [
       ["plan", true, false],
@@ -527,7 +527,7 @@ describe("selected MCP servers in Work and Code", () => {
     ] as const) {
       const result = await test.resolve({
         mode: "code",
-        // The thread a Code turn resolves with carries that turn's posture.
+        // The thread a checkout turn resolves with carries that turn's posture.
         thread: { ...thread, executionPolicy } as never,
         selections: [test.selection],
         windowId,

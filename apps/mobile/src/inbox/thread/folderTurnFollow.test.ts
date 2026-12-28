@@ -148,7 +148,7 @@ afterEach(() => {
   expect(left).toEqual({ listeners: 0, timers: 0 });
 });
 
-describe("following a running Work turn", () => {
+describe("following a running folder turn", () => {
   it("opens one stream from where the read stands and draws the words as they come", async () => {
     host.answers.push(async (asked: Follow) => {
       asked.onHeard();

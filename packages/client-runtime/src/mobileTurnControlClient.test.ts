@@ -49,7 +49,7 @@ function host(answer: (sent: Sent) => Response) {
 }
 
 describe("stopping a turn from the phone", () => {
-  it("names the Work turn the person saw running", async () => {
+  it("names the folder turn the person saw running", async () => {
     const { sent, transport } = host(() =>
       Response.json({ kind: "turn-cancelled", requestId, threadId, turnId, status: "cancelled" }),
     );
@@ -64,7 +64,7 @@ describe("stopping a turn from the phone", () => {
     ]);
   });
 
-  it("names the Code turn, so a late Stop cannot end the turn after it", async () => {
+  it("names the checkout turn, so a late Stop cannot end the turn after it", async () => {
     const { sent, transport } = host((entry) =>
       Response.json({
         kind: "operation-accepted",

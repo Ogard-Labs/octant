@@ -229,7 +229,7 @@ describe("OpenCode provider conformance", () => {
     expect(chatEvidence).toMatchObject({ appManagedToolRoundTrip: true, released: true });
   });
 
-  it("completes a Code turn from recorded 2.x session fixtures", async () => {
+  it("completes a checkout turn from recorded 2.x session fixtures", async () => {
     const codeSource = new EventSourceFixture();
     const codeDriver = makeHarnessDriver(codeSource, {
       onPrompt: (sessionId) => {
@@ -544,7 +544,7 @@ describe("OpenCode provider conformance", () => {
     });
   });
 
-  it("offers a 2.x Chat turn once the jail serves a Git work tree", async () => {
+  it("offers a 2.x folderless turn once the jail serves a Git work tree", async () => {
     const chatSource = new EventSourceFixture();
     const chatDriver = makeHarnessDriver(chatSource, {
       onPrompt: () => undefined,

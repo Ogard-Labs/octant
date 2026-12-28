@@ -12,7 +12,7 @@ import type {
 export interface ViewerLogins {
   /** Absent while GitHub's pull requests cannot be read here. */
   readonly github: string | undefined;
-  /** The login a Code Project was given of its own, which wins over `github` there. */
+  /** The login a checkout Project was given of its own, which wins over `github` there. */
   readonly githubByProject?: ReadonlyMap<string, string>;
   /**
    * Login by GitLab address, from the GitLab connection's reading on
@@ -23,7 +23,7 @@ export interface ViewerLogins {
   readonly gitlabHostByProject?: ReadonlyMap<string, string>;
 }
 
-/** The GitHub login each Code Project was given of its own. */
+/** The GitHub login each checkout Project was given of its own. */
 export function githubLoginsByProject(
   projects: ReadonlyArray<ProjectSummary>,
 ): ReadonlyMap<string, string> {

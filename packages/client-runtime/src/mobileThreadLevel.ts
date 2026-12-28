@@ -163,7 +163,7 @@ async function sendLevelCommand(
   }
 }
 
-/** A Work or Code Project as the host lists it; a Chat Project has no level. */
+/** A folder or checkout Project as the host lists it; a memory Project has no level. */
 export type MobileLevelProject = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 /** The Project's own level for new threads; absent while it follows the default. */

@@ -63,7 +63,7 @@ function resolver(source: Partial<RunningServiceSource>) {
 }
 
 describe("running services scope", () => {
-  it("attributes to active Code Projects only, never to a Work Project's folder", async () => {
+  it("attributes to active checkout Projects only, never to a folder Project's folder", async () => {
     const binding = await resolver({}).resolve(windowId);
     expect(binding?.origins).toEqual([
       {

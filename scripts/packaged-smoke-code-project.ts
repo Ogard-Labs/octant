@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 /**
  * A packaged smoke's stand-in for a desktop window: it registers a window
  * authority with the bridge secret the smoke gave the packaged server, then
- * binds and opens a Code Project the way the desktop shell does, so the
+ * binds and opens a checkout Project the way the desktop shell does, so the
  * smoke's requests carry the same authority a person's window would.
  */
 export interface SmokeWindowAuthority {

@@ -452,7 +452,7 @@ describe("search across modes", () => {
     }
   });
 
-  it("finds what the person sent into a running Work or Code turn, until a rewind removes the turn, and rebuilds to the same index", () => {
+  it("finds what the person sent into a running folder or checkout turn, until a rewind removes the turn, and rebuilds to the same index", () => {
     const store = openStore();
     try {
       store.thread(ids.thread, "Migration", now);

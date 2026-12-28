@@ -30,7 +30,7 @@ export interface ProjectFoldersSectionProps {
   /** `confirmHomeFolder` resends a home folder the person confirmed after its warning. */
   readonly onAdd?: (receiptId: string, confirmHomeFolder?: boolean) => Promise<ExtraFolderChange>;
   readonly onRemove?: (canonicalRoot: string) => Promise<ProjectChange>;
-  /** Discovered Git repositories and `.code-workspace` entries for a Code Project. */
+  /** Discovered Git repositories and `.code-workspace` entries for a checkout Project. */
   readonly listRepositories?: (signal?: AbortSignal) => Promise<ProjectRepositoriesList>;
   /** True for an archived Project or a stale snapshot: the folders are listed, never changed. */
   readonly disabled?: boolean;
@@ -54,8 +54,8 @@ const SELECTION_UNAVAILABLE: Notice = {
 };
 
 /**
- * The folders a Work or Code Project reaches: its main folder, then the extra
- * folders the person added. For Code Projects, also lists repositories
+ * The folders a folder or checkout Project reaches: its main folder, then the extra
+ * folders the person added. For checkout Projects, also lists repositories
  * discovered inside those granted folders and any outside folders named by a
  * `.code-workspace` file (offered through the existing extra-folder picker).
  */

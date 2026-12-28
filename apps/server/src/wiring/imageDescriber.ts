@@ -192,7 +192,7 @@ export function modelLabelOf(
 /**
  * Whether a window may see a Project, of any kind, by its own persisted
  * workspace: the Project is the window's context for that Project's mode, or
- * a pane it shows. A Chat Project held as the window's Chat context counts.
+ * a pane it shows. A memory Project held as the window's Chat context counts.
  */
 export function windowSeesProject(
   sources: {

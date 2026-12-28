@@ -127,7 +127,7 @@ export interface ProjectOverviewProps {
   readonly hostId?: string;
   readonly memoryProjects?: ReadonlyArray<ProjectSummary>;
   readonly onArchive: (projectId: ProjectId) => void;
-  /** Opens the modal to clone this local Code Project onto another paired computer. */
+  /** Opens the modal to clone this local checkout Project onto another paired computer. */
   readonly onAddToAnotherComputer?: (projectId: ProjectId) => void;
   readonly onMemoryChanged?: () => void;
   readonly onNewThread?: () => void;
@@ -160,13 +160,13 @@ export interface ProjectOverviewProps {
     projectId: ProjectId,
     enabled: boolean,
   ) => Promise<boolean>;
-  /** Sets which key providers run as themselves in this Work or Code Project. */
+  /** Sets which key providers run as themselves in this folder or checkout Project. */
   readonly onNativeProvidersChange?: (
     projectId: ProjectId,
     providers: KeyProviderDriverKinds,
   ) => Promise<boolean>;
   readonly onOpenSandboxRestrictions?: () => void;
-  /** Sets the mode this Code Project's new threads start in; absent follows Settings. */
+  /** Sets the mode this checkout Project's new threads start in; absent follows Settings. */
   readonly onPermissionModeChange?: (
     projectId: ProjectId,
     permissionMode: PermissionMode | undefined,
@@ -178,7 +178,7 @@ export interface ProjectOverviewProps {
     projectId: ProjectId,
     accessLimit: ProjectAccessLimit | undefined,
   ) => Promise<boolean>;
-  /** Sets who answers this Code Project's prompts at Auto; absent follows Settings. */
+  /** Sets who answers this checkout Project's prompts at Auto; absent follows Settings. */
   readonly onAutoReviewerChange?: (
     projectId: ProjectId,
     autoReviewer: AutoReviewer | undefined,
@@ -211,13 +211,13 @@ export interface ProjectOverviewProps {
     projectId: ProjectId,
     target: import("@octant/contracts").ProjectLinearTarget | null,
   ) => Promise<boolean>;
-  /** Absent when the host cannot accept the change; a Code Project's recipe is then not shown. */
+  /** Absent when the host cannot accept the change; a checkout Project's recipe is then not shown. */
   readonly onDesktopRecipeChange?: (
     projectId: ProjectId,
     recipe: DesktopRecipe | null,
     key?: DesktopRecipeKeyChange,
   ) => Promise<boolean>;
-  /** Absent when the host cannot accept the change; a Code Project's actions are then not shown. */
+  /** Absent when the host cannot accept the change; a checkout Project's actions are then not shown. */
   readonly onHooksChange?: (projectId: ProjectId, hooks: ProjectHooks) => Promise<boolean>;
   readonly onActionsChange?: (
     projectId: ProjectId,
@@ -229,12 +229,12 @@ export interface ProjectOverviewProps {
   /** Absent when the host cannot accept the change; the setting is then not shown. */
   readonly onWorkStatusFileChange?: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   /**
-   * Runs this Code Project's language services from its own toolchain. The
+   * Runs this checkout Project's language services from its own toolchain. The
    * host accepts it only from a window on its own machine.
    */
   readonly onOwnToolchainChange?: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   /**
-   * A Code Project's two linked-issue switches. They are here as well as in
+   * A checkout Project's two linked-issue switches. They are here as well as in
    * the Pull requests menu, which lists only Projects with a GitHub
    * repository, so a Project working on Linear issues alone reaches them.
    */
@@ -262,7 +262,7 @@ export interface ProjectOverviewProps {
   /** Absent when the window cannot reach the host's model roles; the Models section is then not shown. */
   readonly modelRoles?: Omit<ProjectModelRolesSectionProps, "projectId" | "disabled">;
   /**
-   * The Code settings a Code Project's own Review flows choice is read from
+   * The Code settings a checkout Project's own Review flows choice is read from
    * and saved through. The choice is shown under Models once the window has
    * read those settings. Absent where the page has none to read.
    */
@@ -301,7 +301,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
     <ProjectMark name={props.project.name} projectId={String(props.project.id)} size={20} />
   );
   const connectionStale = props.connectionStale === true;
-  // Review flows reach only a Code Project's coordinators and workers.
+  // Review flows reach only a checkout Project's coordinators and workers.
   const reviewFlows =
     props.project.type === THREAD_ROUTE.checkout && props.reviewFlowsSettings !== undefined
       ? codeProjectReviewFlows(props.reviewFlowsSettings, props.project.id)
@@ -1422,7 +1422,7 @@ function AgentMemoryWritesSetting(props: {
 }
 
 /**
- * A Code Project's choice to run language services from its own copy of a
+ * A checkout Project's choice to run language services from its own copy of a
  * toolchain. The concise subtitle names the per-checkout prompt while the full
  * rule stays attached via title and aria-describedby.
  */

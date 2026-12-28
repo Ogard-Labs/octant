@@ -104,7 +104,7 @@ const WORK_WEEK_ID = "50000000-0000-4000-8000-000000000002";
  * opens an earlier page with Jump to latest.
  */
 const CODE_EARLIER_TURNS = 24;
-/** The old Code turn the preview's search finds ("keychain"). */
+/** The old checkout turn the preview's search finds ("keychain"). */
 const CODE_SEARCHABLE_TURN = 3;
 const CHECKOUT_ID = "70000000-0000-4000-8000-000000000001";
 const REPOSITORY_ID = `repo_${"a".repeat(64)}`;
@@ -1089,7 +1089,7 @@ function createMockTransport(input: {
   const folderThreads = [...input.folderThreads];
   const checkoutThreads = [...input.checkoutThreads];
   let mockFolderlessMutationSequence = 0;
-  // Work turns the phone started in this session, keyed by thread. The mock
+  // Folder turns the phone started in this session, keyed by thread. The mock
   // answers the first read as running and every later read as completed, so a
   // reopened thread shows a finished reply the way the host would.
   const folderTurns = new Map<string, Array<Record<string, unknown>>>();

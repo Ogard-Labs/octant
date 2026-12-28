@@ -25,7 +25,7 @@ function controller(settings: Record<string, unknown>, status = "ready") {
   };
 }
 
-describe("a Code Project's Review flows choice in Code settings", () => {
+describe("a checkout Project's Review flows choice in Code settings", () => {
   it("reads Use Settings for a Project with no entry and Off for one that has it", () => {
     const { controller: code } = controller({ reviewFlowsByProject: { [otherProjectId]: "off" } });
     expect(codeProjectReviewFlows(code, projectId)).toMatchObject({ off: false, disabled: false });

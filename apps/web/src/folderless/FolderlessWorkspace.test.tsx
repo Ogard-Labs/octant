@@ -929,7 +929,7 @@ describe("Chat host queue", () => {
     }
   });
 
-  it("edits the last queued message with Alt+ArrowUp and sends the first now with Mod+Shift+Enter in the Chat composer", async () => {
+  it("edits the last queued message with Alt+ArrowUp and sends the first now with Mod+Shift+Enter in the folderless composer", async () => {
     const host = queueTestHost();
     for (const [index, prompt] of ["First", "Second"].entries())
       host.apply(

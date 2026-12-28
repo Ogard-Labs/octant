@@ -198,7 +198,7 @@ function startHost(
   const commit = (event: { readonly eventName: string; readonly payload: unknown }) => {
     if (!deaf) service.onCommittedEvents([event as EventEnvelope]);
   };
-  // The host's own queue: a Code turn it starts has an id of its own.
+  // The host's own queue: a checkout turn it starts has an id of its own.
   const queue = new ThreadMessageQueueService({
     connection,
     journal,

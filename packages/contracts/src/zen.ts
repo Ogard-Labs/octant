@@ -199,7 +199,7 @@ export const ZenTerminalElementPayload = Schema.Struct({
 export type ZenTerminalElementPayload = typeof ZenTerminalElementPayload.Type;
 
 /**
- * A terminal a Code Project owns without a thread, pinned where the person can
+ * A terminal a checkout Project owns without a thread, pinned where the person can
  * watch it.
  *
  * Addressed like a thread's terminal and granting as little: the card names
@@ -888,7 +888,7 @@ export type ZenResearchDock = typeof ZenResearchDock.Type;
 /**
  * A Project's own browser docked to the edge of a space.
  *
- * It names a Work or Code Project and no thread: the page is the person's,
+ * It names a folder or checkout Project and no thread: the page is the person's,
  * in an isolated context the host keeps for this window and Project, and no
  * agent can reach it. Docking grants nothing either; whether the window may
  * still show that Project's page is decided by the host each time it is asked.
@@ -1103,7 +1103,7 @@ export const ZenTerminalPinResult = Schema.Struct({
 export type ZenTerminalPinResult = typeof ZenTerminalPinResult.Type;
 
 /**
- * Pin a terminal this window opened for a Code Project.
+ * Pin a terminal this window opened for a checkout Project.
  *
  * Named, never described: the server asks the Project terminal owner whether
  * this window owns the shell and writes the card itself.

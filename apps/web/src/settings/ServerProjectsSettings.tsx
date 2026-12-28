@@ -82,7 +82,7 @@ export interface ServerProjectsSettingsProps {
   readonly checkoutProjectId?: ProjectId | undefined;
   readonly folderProjectId?: ProjectId | undefined;
   /**
-   * Work's Strict default, which a server Work Project follows. Under Strict
+   * Work's Strict default, which a server folder Project follows. Under Strict
    * its shell waits for Developer tools; outside it the shell is offered
    * whatever the switch says, as the host decides.
    */
@@ -96,7 +96,7 @@ export const SERVER_PROJECTS_INTRO =
   "A Project whose files and commands are on one of your servers. Octant connects with your own SSH agent and never falls back to this computer.";
 
 /**
- * Settings › Computers & devices: the Code and Work Projects bound to a folder on one of
+ * Settings › Computers & devices: the checkout and folder Projects bound to a folder on one of
  * the registered servers. The host checks the folder over SSH before it binds
  * anything, and its refusal is shown beside the form as it arrived.
  */

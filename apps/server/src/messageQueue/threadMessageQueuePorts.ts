@@ -239,7 +239,7 @@ function codeOperationFrames(
 }
 
 /**
- * Whether a Code turn was parked because the provider refused to resume the
+ * Whether a checkout turn was parked because the provider refused to resume the
  * thread's saved session. Its runtime work stays `waiting` for the person to
  * choose how to go on, but the operation has ended and the thread takes a new
  * turn, as the composer already reads it. Read as a running turn, it kept the
@@ -256,7 +256,7 @@ function resumeRefused(frames: ReadonlyArray<CodeOperationEventFrame>): boolean 
 }
 
 /**
- * Whether a Code turn stopped halfway and still keeps its thread's queue
+ * Whether a checkout turn stopped halfway and still keeps its thread's queue
  * waiting behind it, as `readFacts` reads the same turn.
  */
 export function checkoutTurnParked(
@@ -460,7 +460,7 @@ export function createThreadMessageQueuePort(
       const turns = deps[THREAD_ROUTE.folder].listTurns(id);
       const turn = turns.find((candidate) => String(candidate.requestId) === String(messageId));
       if (turn === undefined) return { status: "not-admitted" };
-      // Resuming after a usage reset starts a new Work turn. The original
+      // Resuming after a usage reset starts a new folder turn. The original
       // refusal stays waiting in history. Release that head and let inspect
       // decide whether the current turn permits dispatch of the next message.
       const supersededLimit =

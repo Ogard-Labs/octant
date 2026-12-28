@@ -872,7 +872,7 @@ describe("workflow agent steps through the real Work runtime", () => {
     expect((await spendReading(host)).projectRemaining).toBeUndefined();
   }, 60_000);
 
-  it("a real Work turn the host runs as itself calls octant_submit_output and gets its answer while a claim holds its expectation, and does not list it otherwise", async () => {
+  it("a real folder turn the host runs as itself calls octant_submit_output and gets its answer while a claim holds its expectation, and does not list it otherwise", async () => {
     const host = await realHost();
     reply(host, {
       "[fx:person]": [text("Side reply.")],
@@ -922,7 +922,7 @@ describe("workflow agent steps through the real Work runtime", () => {
 });
 
 describe("workflow agent steps through the real Code runtime", () => {
-  it("a real Code turn the host runs as itself submits output with no window open", async () => {
+  it("a real checkout turn the host runs as itself submits output with no window open", async () => {
     const host = await RealWorkflowHost.create();
     hosts.push(host);
     host.codeProject = true;
@@ -947,7 +947,7 @@ describe("workflow agent steps through the real Code runtime", () => {
     expect(marked.map((request) => request.toolResults.length)).toEqual([0, 1]);
     expect(marked[0]?.tools).toContain("octant_submit_output");
     expect(JSON.parse(marked[1]?.toolResults[0] ?? "null")).toMatchObject({ status: "accepted" });
-    // The thread is a checkout thread of the Code Project, and the turn ran on it.
+    // The thread is a checkout thread of the checkout Project, and the turn ran on it.
     const threadId = threadOf(host, runId);
     expect(String(host.engine.host.code?.readThread(threadId)?.projectId)).toBe(
       host.checkoutProjectId,

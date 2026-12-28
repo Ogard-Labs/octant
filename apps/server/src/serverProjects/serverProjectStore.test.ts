@@ -280,7 +280,7 @@ describe("server Project catalog", () => {
     ]);
   });
 
-  it("keeps a Work Project apart from Code ones, and a Code Project's record as it was", async () => {
+  it("keeps a folder Project apart from Code ones, and a checkout Project's record as it was", async () => {
     const directory = scratch();
     const server = answering(() => resolvedTo("/srv/notes"));
     const journal = openJournal(directory);
@@ -303,7 +303,7 @@ describe("server Project catalog", () => {
     const bound = journal
       .replayAggregateType({ aggregateType: "server-projects", afterSequence: 0, limit: 10 })
       .map((envelope) => envelope.payload as { project: Record<string, unknown> });
-    // An older build reads a Code Project's record exactly as before.
+    // An older build reads a checkout Project's record exactly as before.
     expect(Object.keys(bound[0]?.project ?? {})).not.toContain("mode");
     expect(bound[1]?.project).toMatchObject({ mode: "work" });
 

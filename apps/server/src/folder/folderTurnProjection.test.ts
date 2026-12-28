@@ -131,7 +131,7 @@ const rows = [
   },
 ];
 
-describe("a Work turn's steered child results and messages", () => {
+describe("a folder turn's steered child results and messages", () => {
   it("includes a thread in the next child wait read as soon as a provider reports a child", () => {
     const projection = new FolderTurnProjection();
     const accepted = decodeFolderTurnAccepted(rows[0]?.payload);
@@ -224,7 +224,7 @@ describe("a Work turn's steered child results and messages", () => {
     expect(turn?.steeredMessages?.[0]?.sender).toEqual(read);
   });
 
-  it("replays loop and stall notice events onto a Work turn and keeps them across settlement", () => {
+  it("replays loop and stall notice events onto a folder turn and keeps them across settlement", () => {
     const firstRow = rows[0];
     if (firstRow === undefined) throw new Error("Expected accepted row");
     const noticeRows = [

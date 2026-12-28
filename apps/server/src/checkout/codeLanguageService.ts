@@ -371,7 +371,7 @@ export interface CodeLanguageServiceOptions {
    */
   readonly turnedOffComponents?: () => ReadonlyArray<CodeLanguageServerComponent>;
   /**
-   * Whether a Code Project's "Use the Project's own toolchain" setting is on.
+   * Whether a checkout Project's "Use the Project's own toolchain" setting is on.
    * Absent, or a read that throws, counts as off: the bundled copy serves.
    */
   readonly usesProjectToolchain?: (projectId: ProjectId) => boolean;
@@ -1292,7 +1292,7 @@ export class CodeLanguageService {
 
   /**
    * Whether an agent's language read could be answered for any file of these
-   * folders, judged when a Code turn's tools are composed. Either some server
+   * folders, judged when a checkout turn's tools are composed. Either some server
    * effective now that an agent may start (`static`, or `repo-tooling` at Full
    * access) covers a file a bounded scan finds there, or an approved
    * `repo-tooling` server the person started is running on one of the folders
@@ -2075,7 +2075,7 @@ export class CodeLanguageService {
   }
 
   /**
-   * The components effective for one Code Project. A Project whose toolchain
+   * The components effective for one checkout Project. A Project whose toolchain
    * setting is on gets, for each component that can run from the Project's
    * own copy, that copy as a `repo-tooling` server in place of the bundled
    * one, under a key of its own so the two never share a process, a cache, or

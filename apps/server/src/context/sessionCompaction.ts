@@ -104,7 +104,7 @@ const refused = (reason: ContextCompactionRefusalReason): ContextCompactionRefus
 /**
  * A runtime compaction is a model call over the whole session that streams
  * nothing until it ends, so the host summary's 30-second bound would end most
- * real ones. It gets the inactivity bound a Code turn has instead.
+ * real ones. It gets the inactivity bound a checkout turn has instead.
  */
 const DEFAULT_RUNTIME_COMPACTION_TIMEOUT_MS = 5 * 60_000;
 /** Bound on stopping the session once the compaction is over or abandoned. */
@@ -125,7 +125,7 @@ export interface SessionCompactionThread {
   readonly modelId: ProviderModelId;
   /**
    * The provider policy of the Project the thread's turns are admitted under.
-   * A Work or Code Project carries one; a Chat Project is a virtual container
+   * A folder or checkout Project carries one; a memory Project is a virtual container
    * with none, so a text thread supplies none and its provider is never
    * policy-refused. Absent on a Project that never set one, and read as
    * allow-all there, as a turn reads it.
@@ -231,7 +231,7 @@ export interface SessionCompactionOptions {
   /** Code is always available; only Chat and Work can be turned off. */
   readonly modeEnabled: (mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder) => boolean;
   /**
-   * Who keeps the instance's Chat and Work conversation, read from its driver
+   * Who keeps the instance's folderless and folder conversation, read from its driver
    * kind; undefined for an instance that no longer exists. It must not depend
    * on readiness: a signed-out runtime still owns its session. A checkout thread's
    * session is always kept by a runtime, Octant Harness on a direct endpoint.
@@ -266,7 +266,7 @@ export interface SessionCompactionOptions {
   ) => { readonly provider: ProviderInstance; readonly model?: ProviderModel } | undefined;
   /**
    * Whether the thread's harness session admits a turn: the same admission
-   * every Chat, Work and Code turn asks before it starts. Absent means every
+   * every folderless, folder and checkout turn asks before it starts. Absent means every
    * turn is admitted.
    */
   readonly harnessAdmission?: (scope: {
@@ -1560,7 +1560,7 @@ function started(record: ContextCompactionRecord): ContextCommandResult {
 
 /**
  * The most a compaction's own request may spend: the plan's safe input budget
- * where the host plans the thread, or the bound a Code turn is admitted under.
+ * where the host plans the thread, or the bound a checkout turn is admitted under.
  */
 function upperBoundTokens(planned: ContextInspectorSnapshot | undefined): number {
   return planned?.next.plan.safeInputBudget ?? FOLDER_TURN_SAFE_INPUT_TOKENS;

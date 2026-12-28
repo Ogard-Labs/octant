@@ -41,14 +41,14 @@ export interface ProviderNativeSetupInput {
   /** The account's own switch, on unless the person turned it off (`accountRunsAsItself`). */
   readonly accountAllows: boolean;
   /**
-   * The Work or Code Project lists this provider in `nativeProviders`
+   * The folder or checkout Project lists this provider in `nativeProviders`
    * (Trusted providers). Always false in Chat. It grants the Project's own
    * code under Strict, and turns the rest of the setup on for an account the
    * person turned off.
    */
   readonly projectTrusts: boolean;
   /**
-   * Outside Strict, the person added this Work or Code Project, which is
+   * Outside Strict, the person added this folder or checkout Project, which is
    * their trust decision for every agent on its threads (maintainer
    * decision, 2026-11-18): the Project's own code loads with the rest of the
    * setup. It never turns the setup on by itself, so an account turned off

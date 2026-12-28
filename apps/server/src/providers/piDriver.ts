@@ -515,7 +515,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
   const makeCorrelation = options.correlationId ?? (() => crypto.randomUUID());
   const makeRequestId = options.requestId ?? (() => crypto.randomUUID());
   const resumeIdentities = new Map<string, ResumeIdentity>();
-  // Kept across connections: a Code or Work turn holds its connection only
+  // Kept across connections: a checkout or folder turn holds its connection only
   // for the turn, and the summary is prepared after the turn settles.
   const preparedCompactions = new Map<string, SummaryPreparation>();
   let appManagedToolsVerified = false;
@@ -631,7 +631,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           failure("invalid-configuration", "Pi requires an explicit product mode."),
         );
       }
-      // Pi's prompt carries images alone, so a Work or Code turn names any
+      // Pi's prompt carries images alone, so a folder or checkout turn names any
       // other attached file by its path in this folder, which Pi reads and
       // never writes. Chat has no folder, so it is granted none.
       const readOnlyFolders =

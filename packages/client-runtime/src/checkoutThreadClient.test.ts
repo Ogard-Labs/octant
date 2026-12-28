@@ -1726,7 +1726,7 @@ describe("code client", () => {
     );
   });
 
-  it("reads a strict paginated Code conversation projection", async () => {
+  it("reads a strict paginated checkout conversation projection", async () => {
     const page = {
       version: 3,
       threadId: ids.thread,

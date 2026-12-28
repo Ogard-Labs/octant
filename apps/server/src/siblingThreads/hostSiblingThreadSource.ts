@@ -143,7 +143,7 @@ export interface HostSiblingThreadSourceInput {
 }
 
 /**
- * Builds the `SiblingThreadSource` for one Code or Work turn.
+ * Builds the `SiblingThreadSource` for one checkout or folder turn.
  *
  * When `widerView` is true, `list` reads every open folder and checkout thread the
  * turn's window can reach on this host (through `activeWorkRow` for rich row

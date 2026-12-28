@@ -18,7 +18,7 @@ import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
  *
  * It is a store rather than a projection, and never the journal: the text is
  * thread content a purge has to destroy, no event carries it, and a rebuild
- * must not clear what no replay can restore. A Chat attempt is journaled
+ * must not clear what no replay can restore. A folderless attempt is journaled
  * whole whenever anything but a tool step or a streamed delta changes, so
  * anything kept on the step itself would be written again by each of those
  * events; here each call is written once. The table
@@ -28,7 +28,7 @@ import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 export interface ThreadToolCallPartInput {
   readonly mode: ThreadToolCallRecordMode;
   readonly threadId: string;
-  /** A Chat attempt id or a Work turn's request id. */
+  /** A folderless attempt id or a folder turn's request id. */
   readonly turnId: string;
   /**
    * The turn's tool-step limit: a call past it has no row to open, so it

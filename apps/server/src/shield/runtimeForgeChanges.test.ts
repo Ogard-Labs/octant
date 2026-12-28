@@ -26,7 +26,7 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
     expect(record.mock.calls[1]?.[0]).not.toHaveProperty("hardLine");
   });
 
-  it("attributes plain force-pushes to the Code Project's forge even below Full access", async () => {
+  it("attributes plain force-pushes to the checkout Project's forge even below Full access", async () => {
     const record = vi.fn();
     const projectForge = vi.fn(async () => "gitlab" as const);
     const observer = createRuntimeForgeChangeObserver({ branches, record, projectForge });

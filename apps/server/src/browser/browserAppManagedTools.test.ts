@@ -619,7 +619,7 @@ describe("browser diagnostics reach the provider-facing result", () => {
     });
   }
 
-  it("keeps the Work turn cancellation signal through the download port", async () => {
+  it("keeps the folder turn cancellation signal through the download port", async () => {
     const workAuthority = decodeToolActionAuthority({
       ...authority,
       mode: "work",
@@ -1511,7 +1511,7 @@ describe("octant_browser profile argument", () => {
     }
   });
 
-  it("refuses a click, an upload and a saved download once a Work turn enters Plan in place, even with Strict off", async () => {
+  it("refuses a click, an upload and a saved download once a folder turn enters Plan in place, even with Strict off", async () => {
     const { folder, workspace } = await projectFolder();
     try {
       let inPlan = false;

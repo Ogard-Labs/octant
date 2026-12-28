@@ -1036,7 +1036,7 @@ describe("CodeOperationRuntime", () => {
       fixture.close();
     }
   });
-  it("releases the spend reservation when a Code turn is cancelled", async () => {
+  it("releases the spend reservation when a checkout turn is cancelled", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const settle = vi.fn();
@@ -2120,7 +2120,7 @@ describe("CodeOperationRuntime", () => {
     });
   });
 
-  it("releases the spend reservation when a Code turn fails to start", async () => {
+  it("releases the spend reservation when a checkout turn fails to start", async () => {
     const settle = vi.fn();
     const admit = vi.fn().mockReturnValue({
       status: "admitted",
@@ -4849,7 +4849,7 @@ describe("CodeOperationRuntime", () => {
     },
   );
 
-  it("tells the agent about Browser in one host line on a Code turn with no selection", async () => {
+  it("tells the agent about Browser in one host line on a checkout turn with no selection", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const provider = providerConnection(queue);
     const authority = decodeToolActionAuthority({
@@ -6811,7 +6811,7 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
-  it("runs a Windows Code turn below Full access outside Strict with the provider's own approvals", async () => {
+  it("runs a Windows checkout turn below Full access outside Strict with the provider's own approvals", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const fixture = runtimeFixture({
@@ -7811,7 +7811,7 @@ describe("CodeOperationRuntime", () => {
       answer: { threadId, checkoutId, requestId: "harness-question-listed" },
     });
 
-    // A window without this Code Project's access is offered nothing.
+    // A window without this checkout Project's access is offered nothing.
     fixture.access.mockResolvedValue(false);
     expect(await fixture.runtime.pendingRequests?.(windowId)).toEqual([]);
     fixture.access.mockResolvedValue(true);
@@ -12381,7 +12381,7 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
-  it("journals the ledger's price for a Code turn with its usage report", async () => {
+  it("journals the ledger's price for a checkout turn with its usage report", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const fixture = runtimeFixture({ provider: providerDriver(connection) });
@@ -20946,7 +20946,7 @@ it("a spend refusal before the service is recorded before the refusal is thrown 
   }
 });
 
-describe("an accepted Code turn that never reaches its provider", () => {
+describe("an accepted checkout turn that never reaches its provider", () => {
   const start = (prompt: CodeEvidenceReference) =>
     ({
       kind: "start-provider-turn",
@@ -21511,7 +21511,7 @@ it("does not include ACP client tools when only bridge support is enabled", asyn
   fixture.close();
 });
 
-it("offers the Computer tool and its host line on a Code turn whose send has no chip", async () => {
+it("offers the Computer tool and its host line on a checkout turn whose send has no chip", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const starts: Array<ProviderSessionStart> = [];
   const connection = providerConnection(queue, starts);
@@ -21546,7 +21546,7 @@ it("offers the Computer tool and its host line on a Code turn whose send has no 
   fixture.close();
 });
 
-it("offers messaging in the threads tool to a Code turn and withholds it from one in Plan", async () => {
+it("offers messaging in the threads tool to a checkout turn and withholds it from one in Plan", async () => {
   const offered = async (
     executionPolicy: ThreadWithCheckout["executionPolicy"],
     operation: number,
@@ -21590,7 +21590,7 @@ it("offers messaging in the threads tool to a Code turn and withholds it from on
   expect(plan).not.toContain("send");
 });
 
-describe("language reads on Code turns", () => {
+describe("language reads on checkout turns", () => {
   const authority = decodeToolActionAuthority({
     hostId: "90000000-0000-4000-8000-000000000001",
     mode: "code",
@@ -21693,7 +21693,7 @@ describe("language reads on Code turns", () => {
   });
 });
 
-describe("the threads tool on Code turns", () => {
+describe("the threads tool on checkout turns", () => {
   const siblingId = decodeThreadId("90000000-0000-4000-8000-0000000000a1");
   const siblingReference = `${String(siblingId)}@${String(thread().projectId)}`;
   const quietSource: SiblingThreadSource = {
@@ -21710,7 +21710,7 @@ describe("the threads tool on Code turns", () => {
     return { answer, providerResult: answer };
   };
 
-  it("offers the tool to every Code turn, Plan included, and omits it where the profile leaves it out", async () => {
+  it("offers the tool to every checkout turn, Plan included, and omits it where the profile leaves it out", async () => {
     const offered = async (overrides: Partial<ThreadWithCheckout>, operation: number) => {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const starts: Array<ProviderSessionStart> = [];
@@ -23411,7 +23411,7 @@ it("records an agent message delivered once the provider accepted the turn that 
   lost.fixture.close();
 });
 
-it("carries the Project's active memory in a Code turn's context, as a Chat turn does", async () => {
+it("carries the Project's active memory in a checkout turn's context, as a folderless turn does", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const connection = providerConnection(queue);
   const projectMemoryEntries = vi.fn(() => ["Releases ship from main only."]);
@@ -23508,7 +23508,7 @@ it("gives a Code session your and its Project's instructions after Octant's own,
   }
 });
 
-it("lists the tasks a restart cut off in the next Code turn's instructions, once", async () => {
+it("lists the tasks a restart cut off in the next checkout turn's instructions, once", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const connection = providerConnection(queue);
   const note =
@@ -23658,7 +23658,7 @@ it("gives a coordinator the orchestration text after your and its Project's inst
   }
 });
 
-describe("review flows in a Code turn's context", () => {
+describe("review flows in a checkout turn's context", () => {
   const flowsDocument = (names: ReadonlyArray<string>, when = "Rights, money or data.") =>
     decodeReviewFlowsDocument({
       flows: names.map((name, at) => ({
@@ -23884,7 +23884,7 @@ describe("review flows in a Code turn's context", () => {
   });
 });
 
-it("tells a Code turn to follow the design system read from the folder it works in", async () => {
+it("tells a checkout turn to follow the design system read from the folder it works in", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const connection = providerConnection(queue);
   const designSystemContext = vi.fn(async () => ({
@@ -24330,7 +24330,7 @@ function responsesStream(events: ReadonlyArray<Record<string, unknown>>): Respon
   });
 }
 
-describe("Project access inside a Code turn's tool calls", () => {
+describe("Project access inside a checkout turn's tool calls", () => {
   const localWindow: PrincipalRouteContext = {
     principal: { kind: "local-window", windowId: String(windowId), capabilityGeneration: 0 },
     scopeId: windowId,
@@ -24628,7 +24628,7 @@ describe("Project access inside a Code turn's tool calls", () => {
   });
 
   it("gives a paired device's turn no Project reach in its tool calls, even while its request is open", async () => {
-    // The device's request reaches any active Code Project; its own scope has
+    // The device's request reaches any active checkout Project; its own scope has
     // no standing binding, so a tool call made for its turn reaches nothing.
     const access = windowBoundTo({ current: undefined });
     const boardDecisions: Array<boolean> = [];
@@ -27479,7 +27479,7 @@ const noSiblings: SiblingThreadSource = {
   readTranscript: async () => undefined,
 };
 
-describe("streamed reply text in a Code turn", () => {
+describe("streamed reply text in a checkout turn", () => {
   async function streamingTurn(
     id: number,
     options: Omit<Parameters<typeof runtimeFixture>[0], "provider"> = {},
@@ -27948,7 +27948,7 @@ describe("streamed reply text in a Code turn", () => {
   });
 });
 
-describe("continuing a Code turn a restart cut off", () => {
+describe("continuing a checkout turn a restart cut off", () => {
   type Host = ReturnType<typeof runtimeFixture>;
   const start = (id: number) =>
     ({
@@ -28133,7 +28133,7 @@ describe("continuing a Code turn a restart cut off", () => {
     { initiator: "host", scope: ROUTINE_HOST_SCOPE_ID },
     { initiator: "person", scope: windowId },
   ])(
-    "allows a $initiator to start a Code turn on Google Antigravity personal sign-in",
+    "allows a $initiator to start a checkout turn on Google Antigravity personal sign-in",
     async ({ scope }) => {
       const antigravity = provider();
       const host = runtimeFixture({
@@ -29139,7 +29139,7 @@ describe("pull request line notes runtime admission", () => {
     }
   });
 
-  it("refuses a Code turn when a host drain begins during preparation and counts accepted turns until they finish", async () => {
+  it("refuses a checkout turn when a host drain begins during preparation and counts accepted turns until they finish", async () => {
     const drain = new HostDrain({ now: Date.now });
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

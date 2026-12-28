@@ -1611,7 +1611,7 @@ function asksForAnswerAtAcceptance(request: Request, command: FolderlessThreadCo
 
 /**
  * Whether the request still stands while Sees images describes its images:
- * the same check a Work turn's admission makes, read only by the describe.
+ * the same check a folder turn's admission makes, read only by the describe.
  */
 export function imagesCurrentFor(
   request: Request,
@@ -1619,7 +1619,7 @@ export function imagesCurrentFor(
   now: () => number,
 ): { readonly imagesCurrent?: () => boolean } {
   // A local window's request carries no bound context, so it is resolved
-  // again here, exactly as a Work turn's route keeps the one it resolved.
+  // again here, exactly as a folder turn's route keeps the one it resolved.
   let context: PrincipalRouteContext;
   try {
     context =

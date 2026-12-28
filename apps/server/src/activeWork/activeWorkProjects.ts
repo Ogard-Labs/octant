@@ -3,7 +3,7 @@ import type { ProjectSummary } from "@octant/contracts/projects";
 
 /**
  * How long a Project's GitHub repository is trusted. Reading it observes every
- * Code Project's Git remotes, which a list that refreshes on every change must
+ * checkout Project's Git remotes, which a list that refreshes on every change must
  * not do each time; a repository a remote change moves shows a minute late.
  */
 const REPOSITORY_MAX_AGE_MS = 60_000;

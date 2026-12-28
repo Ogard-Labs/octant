@@ -166,7 +166,7 @@ describe("task access reads its owning live sources", () => {
     f.setRunning(undefined);
     expect(f.read("work")?.effective?.executionPolicy).toBe("full-access");
   });
-  it("re-reads a moved or inactive Work Project instead of reusing its prior binding", () => {
+  it("re-reads a moved or inactive folder Project instead of reusing its prior binding", () => {
     const f = fixture();
     expect(f.read("work")).toBeDefined();
     f.retireProject();

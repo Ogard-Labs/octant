@@ -76,7 +76,7 @@ function actionsOf(rows: ReadonlyArray<Row>): ReadonlyArray<ProjectAction> | und
 }
 
 /**
- * A Code Project's named terminal actions: a command and the folder it runs in,
+ * A checkout Project's named terminal actions: a command and the folder it runs in,
  * shown as buttons in the Project header and the command palette. The person
  * writes each one or confirms a suggestion from the Project's own files; the
  * host decides whether the list may be saved and what running one may do.

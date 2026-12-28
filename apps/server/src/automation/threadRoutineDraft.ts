@@ -131,7 +131,7 @@ export function buildThreadRoutineDraft(
     return refused("The thread is no longer active in this Project.");
   }
   const project = deps.readProject(String(proposal.projectId));
-  // A Chat Project holds no folder, so it has no binding revision to name.
+  // A memory Project holds no folder, so it has no binding revision to name.
   const bindingRevisionId = project?.bindingRevisionId;
   if (
     project === undefined ||

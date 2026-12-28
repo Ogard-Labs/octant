@@ -8,7 +8,7 @@ import {
 import type { Journal } from "../persistence/journal";
 
 /**
- * Resolves the single lasting conversation bound to a Work Project, if one has
+ * Resolves the single lasting conversation bound to a folder Project, if one has
  * been opened. Mirrors `checkout/projectConversationBinding.ts`.
  */
 export function folderProjectConversationId(

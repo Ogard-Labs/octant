@@ -40,7 +40,7 @@ interface SessionData {
  * Doubt keeps the data. A session is erased only when its id, and for Claude
  * the runtime's own session id a resume is looked up by, appears in no other
  * journal event and in no child run's session record. That is wider than what
- * a purge follows (a Chat attempt's or Work turn's `providerSessionId`, a Code
+ * a purge follows (a folderless attempt's or folder turn's `providerSessionId`, a Code
  * operation's session events, a child run's session record): any mention at
  * all, a fork's source included, keeps the session, as does an id that is not
  * a UUID, which the text match below cannot be sure of. It runs at startup

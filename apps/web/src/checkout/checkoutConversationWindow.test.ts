@@ -22,7 +22,7 @@ const inherited = (index: number): CheckoutConversationMessage => ({
   sourceThreadId: source,
 });
 
-describe("Code conversation window", () => {
+describe("Checkout conversation window", () => {
   it("keeps the inherited turns when a newest window that reaches the thread's start replaces its own", () => {
     const joined = joinNewestWindow([inherited(1), own(1)], [own(2)], false);
     expect(joined.kind).toBe("replaced");

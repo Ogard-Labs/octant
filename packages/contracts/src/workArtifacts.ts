@@ -78,7 +78,7 @@ const WorkArtifactDisplayName = Schema.Trimmed.check(
 
 /**
  * Normalized Work artifact identity. Carries the stable artifact id, the
- * owning Work Project, the format, the opaque renderer-facing ref, and a
+ * owning folder Project, the format, the opaque renderer-facing ref, and a
  * basename display name. No host path, no content, no authority token.
  */
 export const WorkArtifactIdentity = Schema.Struct({

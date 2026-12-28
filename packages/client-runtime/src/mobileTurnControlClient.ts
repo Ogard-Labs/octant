@@ -50,7 +50,7 @@ async function refusalMessage(response: Response, fallback: string): Promise<str
   return fallback;
 }
 
-/** Stops the Work turn the person saw running; a turn that already ended is stopped. */
+/** Stops the folder turn the person saw running; a turn that already ended is stopped. */
 export async function stopMobileFolderTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
@@ -81,7 +81,7 @@ export async function stopMobileFolderTurn(input: {
   }
 }
 
-/** Stops the Code turn the person saw running, and no turn that replaced it. */
+/** Stops the checkout turn the person saw running, and no turn that replaced it. */
 export async function stopMobileCheckoutTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;

@@ -64,7 +64,7 @@ export type LanguageServerLaunchShape =
       readonly execution: "confined-as-terminal";
       readonly forkFilter: "none";
       /**
-       * The Code Project's egress rules, not a thread's: the server serves
+       * The checkout Project's egress rules, not a thread's: the server serves
        * the checkout, not the thread that happened to start it.
        */
       readonly network: "proxied-under-project-rules";

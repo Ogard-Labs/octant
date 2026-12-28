@@ -12,8 +12,8 @@ const boundedNonEmptyText = (maximumBytes: number) =>
   );
 
 /**
- * How many tool calls one Chat or Work turn keeps below Full access until a
- * person changes it, as many as a Code turn does.
+ * How many tool calls one folderless or folder turn keeps below Full access until a
+ * person changes it, as many as a checkout turn does.
  */
 export const DEFAULT_THREAD_TOOL_STEPS_PER_TURN = 64;
 /** The most a person may set either tool-step limit to. */

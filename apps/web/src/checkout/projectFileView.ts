@@ -51,7 +51,7 @@ export function useProjectFileView(): ProjectFileView | undefined {
       try {
         answer = await resolve(projectId, file.path, terminalId);
       } catch {
-        // A Project the host lists no files for (a Code Project) has no view.
+        // A Project the host lists no files for (a checkout Project) has no view.
         return NO_FILE_VIEW_NOTICE;
       }
       if (answer.status === "resolved") {

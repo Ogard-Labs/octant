@@ -449,7 +449,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     const threadProfile = this.#inThreadProfile(run, run.dispatchIntent.threadId);
     // Check capacity before writing a launch claim so a run waiting on capacity
     // does not hold a 5-minute lease while doing no launch work.
-    // The ordinary Chat turn path admits its own provider capacity, so a Chat
+    // The ordinary folderless turn path admits its own provider capacity, so a Chat
     // run reserving here too would take a second slot for one turn.
     const capacity =
       run.definitionSnapshot.mode === THREAD_ROUTE.text

@@ -23,7 +23,7 @@ export interface CodeProjectPullRequestCadenceProject {
 }
 
 export interface CodeProjectPullRequestCadenceOptions {
-  /** Active Code Projects and whether each opted into background refresh. */
+  /** Active checkout Projects and whether each opted into background refresh. */
   readonly projects: () =>
     | ReadonlyArray<CodeProjectPullRequestCadenceProject>
     | Promise<ReadonlyArray<CodeProjectPullRequestCadenceProject>>;
@@ -108,7 +108,7 @@ export class CodeProjectPullRequestCadence {
     }
   }
 
-  /** One reconciliation over every active Code Project. Passes never overlap: the timer chain schedules the next only after this one settles. */
+  /** One reconciliation over every active checkout Project. Passes never overlap: the timer chain schedules the next only after this one settles. */
   async pass(): Promise<void> {
     if (this.#stopped) return;
     let projects: ReadonlyArray<CodeProjectPullRequestCadenceProject>;

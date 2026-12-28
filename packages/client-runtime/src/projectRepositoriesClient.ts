@@ -33,7 +33,7 @@ export interface ProjectRepositoriesClient {
 
 /**
  * Client for discovering Git repositories, `.code-workspace` entries, and
- * checkout submodule status/init inside a Code Project's already-granted
+ * checkout submodule status/init inside a checkout Project's already-granted
  * folders. Kept outside `projectClient` so its schemas load lazily rather than
  * in the initial renderer bundle.
  */

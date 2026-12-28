@@ -77,7 +77,7 @@ describe("agent prompt size", () => {
     },
   );
 
-  it("measures Claude's artifact delivery rule where a Work or Code turn can carry it", () => {
+  it("measures Claude's artifact delivery rule where a folder or checkout turn can carry it", () => {
     const artifactRule = nativeArtifactDeliveryInstructions({
       toolName: "Artifact",
       canvasOffered: true,
@@ -117,7 +117,7 @@ describe("agent prompt size", () => {
     });
   });
 
-  it("measures the longest Windows shell paragraph a Harness Work or Code turn can carry", () => {
+  it("measures the longest Windows shell paragraph a Harness folder or checkout turn can carry", () => {
     const paragraphs = WindowsTerminalShell.literals.map(windowsShellInstruction);
     const longest = paragraphs.reduce((a, b) => (b.length > a.length ? b : a));
     for (const context of ["work", "code"] as const)

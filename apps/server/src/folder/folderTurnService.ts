@@ -269,7 +269,7 @@ const isProviderNativeSessionId = Schema.is(ProviderNativeSessionId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 /**
- * The standing rule for every turn in a Work Project that keeps a status
+ * The standing rule for every turn in a folder Project that keeps a status
  * file. Says what to do with `STATUS.md`, never what the status is; the file
  * itself is in the context beside it. Its text never changes, so a session
  * holds it once and a provider's cached prompt prefix is never invalidated by
@@ -302,7 +302,7 @@ function takeStockInstruction(reasons: ReadonlyArray<WorkResumeBriefReason>): st
 
 /**
  * How many bytes of encoded turns one transcript window may carry before it
- * stops adding turns. A Work turn can hold a 200 000-character prompt, its
+ * stops adding turns. A folder turn can hold a 200 000-character prompt, its
  * reply twice (as `response` and in `transcript`), a task list, and child
  * observations, so a page of the maximum 64 turns could otherwise pass the
  * 8 MiB a paired device's response is cut at and fail to decode there.
@@ -323,7 +323,7 @@ export class FolderTurnServiceError extends Error {
 }
 
 /**
- * A Work turn's admission as the host sees it: the person's own start reads
+ * A folder turn's admission as the host sees it: the person's own start reads
  * a drain as an unavailable failure, while a host caller that retries (a due
  * wake-up) waits for the drain to lift instead of ending its schedule.
  */
@@ -332,7 +332,7 @@ export type FolderTurnAdmission =
   | { readonly kind: "draining"; readonly failure: FolderTurnFailure };
 
 /**
- * A host-started Work turn (a due wake-up) as the wake-up schedule reads it.
+ * A host-started folder turn (a due wake-up) as the wake-up schedule reads it.
  * A drain that began while the turn was prepared refuses it late; that reads
  * as busy, so the wake-up is offered again once the drain lifts rather than
  * ending its schedule.
@@ -474,12 +474,12 @@ export interface FolderTurnStartOptions {
 
 /**
  * folder threads in a Project on a registered server. Canonical:
- * docs/design/server-projects.md § Work Projects. The Project is in its own
+ * docs/design/server-projects.md § folder Projects. The Project is in its own
  * catalog, so `readProject` never names it; its turn runs on the Octant
  * Harness with every tool on the server, or not at all.
  */
 export interface ServerFolderTurns {
-  /** Whether the thread runs in a server Work Project, on the binding that Project derives. */
+  /** Whether the thread runs in a server folder Project, on the binding that Project derives. */
   readonly holds: (thread: ThreadWithFolderGrant) => boolean;
   /** The turn's folder on the server and its tools there, or why it cannot run. */
   readonly bind: (
@@ -717,7 +717,7 @@ export interface FolderTurnServiceDependencies {
     release: (settled?: { readonly person: boolean; readonly settledAt?: UtcTimestamp }) => void,
   ) => () => void;
   /**
-   * The app-managed tools a Work turn may offer its provider. Absent on a host
+   * The app-managed tools a folder turn may offer its provider. Absent on a host
    * that composes none, which sends the turn with no tools rather than
    * pretending a provider can reach the folder.
    */
@@ -819,7 +819,7 @@ export interface FolderTurnServiceDependencies {
    * coordinator's turn; absent for ordinary folder threads.
    */
   readonly coordinatorContext?: (threadId: string) => string | undefined;
-  /** Whether the thread is currently its Work Project's designated coordinator. */
+  /** Whether the thread is currently its folder Project's designated coordinator. */
   readonly isCoordinatorThread?: (threadId: string) => boolean;
   readonly nativeHarness?: {
     readonly contextFor: (scope: NativeHarnessTurnScope) => ReadonlyArray<ProviderContextBlock>;
@@ -887,7 +887,7 @@ export interface FolderTurnServiceDependencies {
   /** Days before a status counts as stale and a new task opens by taking stock. */
   readonly statusStaleAfterDays?: number;
   /**
-   * Resolves the `#thread` mentions a Work turn names. Absent on a host that
+   * Resolves the `#thread` mentions a folder turn names. Absent on a host that
    * cannot re-derive Open authority, which reports every mention unread rather
    * than inventing transcript.
    */
@@ -899,7 +899,7 @@ export interface FolderTurnServiceDependencies {
     readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }) => Promise<ReadonlyArray<ProviderContextBlock>>;
   /**
-   * Resolves the `@file` mentions a Work turn names against the bound Project
+   * Resolves the `@file` mentions a folder turn names against the bound Project
    * root. Out-of-root paths are refused before any read.
    */
   readonly resolveFileMentionContext?: (input: {
@@ -924,7 +924,7 @@ export interface FolderTurnServiceDependencies {
   readonly clock: () => string;
   readonly expectedHostId?: string;
   /**
-   * Token budget the Work turn planner uses. Tests inject a tight budget to
+   * Token budget the folder turn planner uses. Tests inject a tight budget to
    * prove oversized file mentions refuse; production uses the conservative
    * default until this thread's model reports a window.
    */
@@ -981,7 +981,7 @@ export interface FolderTurnServiceDependencies {
   readonly runningAccess?: RunningFolderTurnAccess;
 }
 
-/** The access each running Work turn holds, by thread, as the turn service records it. */
+/** The access each running folder turn holds, by thread, as the turn service records it. */
 export type RunningFolderTurnAccess = Map<
   string,
   {
@@ -1668,7 +1668,7 @@ export class FolderTurnService {
 
   /**
    * Why a turn on this thread would be refused for its own standing, judged by
-   * the decision every Work turn passes. The authority is the one a window
+   * the decision every folder turn passes. The authority is the one a window
    * showing the thread now would send: the thread's last turn, on the Project's
    * current binding, with the thread's own folder, provider and model. A thread
    * with no turn has nothing to judge here.
@@ -1997,7 +1997,7 @@ export class FolderTurnService {
 
   /**
    * What adopting a session for this thread would act on, or why it cannot:
-   * an active, empty thread not marked Done, in a Work Project on this
+   * an active, empty thread not marked Done, in a folder Project on this
    * computer the window holds, on its current binding, whose provider takes
    * up its own sessions. The folder is the one the thread's turns run in.
    */
@@ -2081,7 +2081,7 @@ export class FolderTurnService {
     };
   }
 
-  // A Work turn has its own aggregate. Even an unchanged thread version
+  // A folder turn has its own aggregate. Even an unchanged thread version
   // can have an intervening turn, including a turn since rewound.
   #requireFirstTurn(
     command: StartFolderThreadTurnCommand,
@@ -2184,7 +2184,7 @@ export class FolderTurnService {
       : undefined;
     if (unattended !== undefined) throw this.#failure("unauthorized", unattended);
     const projectBootstrap = await this.#projects.bootstrap(authenticatedWindowId);
-    // A thread in a server Work Project binds its turn here, before anything
+    // A thread in a server folder Project binds its turn here, before anything
     // starts: the harness's tools on the server, or why it cannot run there.
     const server =
       thread === undefined || this.#serverProjects?.holds(thread) !== true
@@ -4089,7 +4089,7 @@ export class FolderTurnService {
     });
     // Only a thread whose person chose the runtime's artifact tool is offered
     // it; every other thread of the account keeps Canvas and its launch keeps
-    // every guard. A Work turn never runs in Plan: it runs at its thread's
+    // every guard. A folder turn never runs in Plan: it runs at its thread's
     // level.
     const artifactToolName =
       input.thread?.documentDelivery === "native-artifacts"
@@ -4823,7 +4823,7 @@ export class FolderTurnService {
         maxAdjustmentTokens: Math.ceil(snapshot.modelLimits.contextWindow * 0.1),
       });
     } catch {
-      // Usage reconciliation is best-effort for a Work turn. A stale or
+      // Usage reconciliation is best-effort for a folder turn. A stale or
       // rejected variance must not convert the provider run into a failed
       // outcome.
     }
@@ -5630,7 +5630,7 @@ export class FolderTurnService {
 
   /**
    * Computes whether the provider's own reviewer may answer approval prompts
-   * for this Work turn. Mirrors Code's `#resolveHarnessAutoReview`: clamps to
+   * for this folder turn. Mirrors Code's `#resolveHarnessAutoReview`: clamps to
    * `false` when Octant Shield is chosen, when the provider does not advertise
    * the capability, when the posture produces no prompts, or under Strict when
    * the thread has ingested untrusted content.
@@ -5695,7 +5695,7 @@ function sameAttachmentIds(
   return left.every((id, index) => id === right[index]);
 }
 
-/** The Project as the Work turn decision reads it. */
+/** The Project as the folder turn decision reads it. */
 function folderTurnProjectFacts(
   project: Project | undefined,
 ): Parameters<typeof decideFolderTurnAuthority>[0]["project"] {
@@ -5712,7 +5712,7 @@ function folderTurnProjectFacts(
       };
 }
 
-/** The thread as the Work turn decision reads it. */
+/** The thread as the folder turn decision reads it. */
 function folderTurnThreadFacts(
   thread: ThreadWithFolderGrant | undefined,
 ): Parameters<typeof decideFolderTurnAuthority>[0]["thread"] {
@@ -5775,7 +5775,7 @@ function withoutPublishedSnapshots(toolSteps: ThreadToolSteps): ThreadToolSteps 
 }
 
 /**
- * The Project's active memory, one entry each, as a Chat turn in the Project
+ * The Project's active memory, one entry each, as a folderless turn in the Project
  * carries it: after person memory and before the Project's own files.
  */
 function projectMemoryContributions(
@@ -5845,7 +5845,7 @@ function wakeupsOption(wakeups: ProviderWakeupSchedule | undefined): {
 }
 
 /**
- * What a Work Project grants a thread's folder: its current binding and
+ * What a folder Project grants a thread's folder: its current binding and
  * root and the thread's approved working folder. Undefined when the Project
  * grants it nothing (gone, archived, or the folder withdrawn).
  */
@@ -5879,7 +5879,7 @@ function sessionTermsOption(
 
 /**
  * Projects imported session messages ahead of native turns for host-managed
- * Work turns (bounded and tagged with honest imported provenance, matching the
+ * folder turns (bounded and tagged with honest imported provenance, matching the
  * provider-switch and fork handoff limits).
  */
 function importedFolderTranscriptContributions(

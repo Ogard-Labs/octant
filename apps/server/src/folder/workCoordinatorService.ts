@@ -195,11 +195,11 @@ export class WorkCoordinatorServiceError extends Error {
 }
 
 /**
- * Owns Work Project coordinator designation, approval-gated worker proposals,
+ * Owns folder Project coordinator designation, approval-gated worker proposals,
  * direct worker starts at Full access, host-written coordinator rosters, and
  * worker state notices.
  *
- * Strictly scoped to Work Projects and Work sibling threads: never converts
+ * Strictly scoped to folder Projects and Work sibling threads: never converts
  * thread kinds, never creates Code worktrees, and routes every created worker
  * through the same folder grant checks as manual thread creation.
  */
@@ -550,7 +550,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
 
   /**
    * The caller's stored Work access level mapped to `ProviderExecutionPolicy`
-   * while it is its Work Project's designated coordinator, else `undefined`.
+   * while it is its folder Project's designated coordinator, else `undefined`.
    */
   levelOf(threadId: string): ProviderExecutionPolicy | undefined {
     const thread = this.#readThreadByString(threadId);

@@ -743,7 +743,7 @@ describe("thread rest from the sidebar", () => {
   });
 
   it.each(["sidebar row", "Board card"])(
-    "puts a Work thread's pin back when a Settle from its %s is undone, each command at the version the one before it left",
+    "puts a folder thread's pin back when a Settle from its %s is undone, each command at the version the one before it left",
     async (place) => {
       const onBoard = place === "Board card";
       let held = decodeThreadWithFolderGrant({

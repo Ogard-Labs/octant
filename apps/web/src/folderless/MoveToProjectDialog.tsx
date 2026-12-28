@@ -12,17 +12,17 @@ export interface MoveToProjectChoice {
 }
 
 export interface MoveToProjectDialogProps {
-  /** The Chat Projects this thread may join. */
+  /** The memory Projects this thread may join. */
   readonly projects: ReadonlyArray<MoveToProjectChoice>;
   /** Moves the thread; resolves true when the host accepted the move. */
   readonly onMove: (projectId: ProjectId) => Promise<boolean>;
-  /** Creates a Chat Project, resolving to its id; absent when this window cannot create one. */
+  /** Creates a memory Project, resolving to its id; absent when this window cannot create one. */
   readonly onCreateProject?: (name: string) => Promise<ProjectId | undefined>;
   readonly onClose: () => void;
 }
 
 /**
- * Files a No-project Chat into a Chat Project, picked or created here. The
+ * Files a No-project Chat into a memory Project, picked or created here. The
  * move changes which Project memory the thread's next messages read; it adds
  * no folder access, so the copy says so instead of leaving it to be assumed.
  */

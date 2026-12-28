@@ -270,7 +270,7 @@ export type AutomationDependencies = {
   >;
   readonly rememberedThreadSecrets?: RememberedThreadSecrets | undefined;
   readonly hostSiblingThreadsSlot?: Pick<HostSiblingThreadsSlot, "currentRemote" | "onRemoteBound">;
-  /** Lets a Code turn's routine tool spend a secret-card handle on a webhook endpoint's secret. */
+  /** Lets a checkout turn's routine tool spend a secret-card handle on a webhook endpoint's secret. */
   readonly threadSecretFacts?: Pick<ThreadSecretTurnFacts, "service" | "windowCurrent">;
 } & Pick<ServerStart, "persistence" | "options"> &
   Pick<
@@ -943,7 +943,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   // launches the first turn behind a durable intent/claim. Work uses the
   // provider-backed first-turn runtime through the ordinary thread
   // and turn services.
-  /** The mode a Code Project's new threads start in now. */
+  /** The mode a checkout Project's new threads start in now. */
   const codeProjectNewThreadMode = (projectId: ProjectId) => {
     const project = persistence.readProject(projectId);
     const settings = persistence.readCheckoutSettings()?.settings;
@@ -1391,7 +1391,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       return undefined;
     }
   };
-  /** The level a Code or Work Project's new threads start at now. */
+  /** The level a checkout or folder Project's new threads start at now. */
   const readRoutineProjectLevel = ({
     mode,
     projectId,
@@ -2235,8 +2235,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     uuid: randomUUID,
   });
   routineProposalService.bindManagement(routineManagement);
-  // A Code turn's routine tools ride the seam later areas use to add tools to
-  // a Code turn; the Work turn adds the same tools where it composes its own.
+  // A checkout turn's routine tools ride the seam later areas use to add tools to
+  // a checkout turn; the folder turn adds the same tools where it composes its own.
   // Each run's own turn, which acts as the host, is refused proposals and
   // change requests, and is the only turn handed its run to report on. Plan
   // may propose a routine; a change request still reads the turn's posture.
@@ -2365,7 +2365,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   // routine records alone, so a server thread is offered the same proposal
   // and routine tools, with the same asks and refusals, as a local one.
   contributeServerCodeTools(routineToolsForCheckoutTurn);
-  // A text thread in a Chat Project may set up a routine that runs in
+  // A text thread in a memory Project may set up a routine that runs in
   // itself, and nothing else; one outside a Project has nowhere for a routine
   // to live. Chat has no level, so Strict and the person's setting decide the
   // card. Its answer is the host's own receipt, so it does not mark the thread.

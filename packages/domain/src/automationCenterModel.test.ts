@@ -315,7 +315,7 @@ describe("buildAutomationDraft", () => {
     expect(result.draft.deliveryTarget.summary).toBe("Each run continues in the selected thread.");
   });
 
-  it("refuses a Work routine under a profile without the shell and Git every Work turn holds", () => {
+  it("refuses a Work routine under a profile without the shell and Git every folder turn holds", () => {
     const input = validFormInput();
     const authority = input.authorityProfile;
     if (authority === undefined) throw new Error("fixture has an authority profile");

@@ -49,7 +49,7 @@ export interface ScaleFixtureSummary {
   readonly archived: number;
   readonly liveRuns: number;
   readonly firstThreadIds: { readonly work: string; readonly code: string; readonly chat: string };
-  /** A live Code turn: its thread and open operation. */
+  /** A live checkout turn: its thread and open operation. */
   readonly liveCode: { readonly threadId: string; readonly operationId: string };
   readonly liveCheckoutTurns: ReadonlyArray<{
     readonly threadId: ThreadId;

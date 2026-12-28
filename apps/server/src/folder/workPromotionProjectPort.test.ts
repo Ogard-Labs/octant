@@ -150,7 +150,7 @@ describe("createWorkPromotionProjectPort", () => {
     expect(JSON.stringify(resolved)).not.toContain("/secret");
   });
 
-  it("derives a fresh Code Project target from its Git checkout", async () => {
+  it("derives a fresh checkout Project target from its Git checkout", async () => {
     const port = createPort(new WorkArtifactProjection(), {
       codeProject: true,
       gitObservation: {

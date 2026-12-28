@@ -241,7 +241,7 @@ describe("Ollama harness tool round trip", () => {
     return { registry, driver, chatBodies };
   }
 
-  /** Runs one Code turn, answering each tool request as the server's tool set would. */
+  /** Runs one checkout turn, answering each tool request as the server's tool set would. */
   function checkoutTurn(
     fixture: ReturnType<typeof toolService>,
     answer: (request: Extract<ProviderRuntimeEvent, { kind: "tool-request" }>) => {

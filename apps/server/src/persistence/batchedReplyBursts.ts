@@ -3,7 +3,7 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import type { SqliteConnection } from "./sqlitePort";
 
 /**
- * A flush writes the streamed reply bursts of Code turns together: the two
+ * A flush writes the streamed reply bursts of checkout turns together: the two
  * search views write one statement per table for a run of bursts, not one per
  * burst. Their rows must be exactly the rows `apply` writes one burst at a
  * time, since a rebuild still goes through `apply`.

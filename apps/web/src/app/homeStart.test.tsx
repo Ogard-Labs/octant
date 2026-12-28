@@ -296,7 +296,7 @@ describe("Home's sources", () => {
     expect(screen.getByRole("button", { name: "GitHub settings" })).toBeVisible();
   });
 
-  it("wires Clone and See all on Your repositories through openProjectCreate and excludes active Code Projects", () => {
+  it("wires Clone and See all on Your repositories through openProjectCreate and excludes active checkout Projects", () => {
     const openProjectCreate = vi.fn();
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000011");
     const archivedProjectId = decodeProjectId("10000000-0000-4000-8000-000000000012");

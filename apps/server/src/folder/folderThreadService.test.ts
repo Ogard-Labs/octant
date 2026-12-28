@@ -178,7 +178,7 @@ const ids = {
 } as const;
 
 describe("FolderThreadService", () => {
-  it("bootstraps only threads from accessible active Work Projects", async () => {
+  it("bootstraps only threads from accessible active folder Projects", async () => {
     const allowed = thread();
     const hidden = thread({
       id: "72000000-0000-4000-8000-000000000006" as never,
@@ -709,7 +709,7 @@ describe("FolderThreadService", () => {
     expect(fixture.workingDirectories.resolve).not.toHaveBeenCalled();
   });
 
-  it("creates a thread for the active Work Project with a local-user event", async () => {
+  it("creates a thread for the active folder Project with a local-user event", async () => {
     const fixture = serviceFixture({ threads: [] });
 
     await expect(
@@ -1021,7 +1021,7 @@ describe("FolderThreadService", () => {
     expect("thread" in created ? created.thread.fullAccessSandbox : "missing").toBeUndefined();
   });
 
-  it("starts a new thread at its Work Project's own mode, over Work's default in Settings", async () => {
+  it("starts a new thread at its folder Project's own mode, over Work's default in Settings", async () => {
     const fixture = serviceFixture({
       threads: [],
       project: { ...workProject(), defaultPermissionMode: "auto" } as Project,
@@ -1039,7 +1039,7 @@ describe("FolderThreadService", () => {
     expect(created).toMatchObject({ kind: "thread-created", thread: { access: "auto" } });
   });
 
-  it("starts a new thread in Plan when its Work Project starts threads in Plan", async () => {
+  it("starts a new thread in Plan when its folder Project starts threads in Plan", async () => {
     const fixture = serviceFixture({
       threads: [],
       project: { ...workProject(), defaultPermissionMode: "plan" } as Project,
@@ -1485,7 +1485,7 @@ describe("FolderThreadService", () => {
     expect(fixture.persistence.journal.append).toHaveBeenCalled();
   });
 
-  it("requires an enabled provider instance and active Work Project", async () => {
+  it("requires an enabled provider instance and active folder Project", async () => {
     const fixture = serviceFixture({
       threads: [],
       providerEnabled: false,
@@ -2643,7 +2643,7 @@ describe("FolderThreadService", () => {
     expect(marked.thread.completedAt).toBeDefined();
   });
 
-  it("keeps a person's snooze when a side task's report starts a Work turn, and brings a settled thread back", () => {
+  it("keeps a person's snooze when a side task's report starts a folder turn, and brings a settled thread back", () => {
     const at = decodeUtcTimestamp(now);
     const snooze = { until: decodeUtcTimestamp("2099-01-01T00:00:00.000Z"), at };
     const fixture = serviceFixture({ threads: [thread({ completedAt: at, snooze })] });
@@ -3544,7 +3544,7 @@ describe("a folder thread in a Project on a server", () => {
   });
 });
 
-describe("a Work Project's highest level", () => {
+describe("a folder Project's highest level", () => {
   const limited = (accessLimit: "no-full-access" | "ask-first") =>
     ({ ...workProject(), accessLimit }) as Project;
   const create = {
@@ -3812,7 +3812,7 @@ describe("moving a folder thread to another Project", () => {
     }
   });
 
-  it("refuses a Chat Project, a Project the window cannot see, and a thread that is running", async () => {
+  it("refuses a memory Project, a Project the window cannot see, and a thread that is running", async () => {
     const chat = moveFixture("/private/tmp/knowledge", {}, { type: "chat" } as never);
     await expect(chat.service.execute(ids.window, move())).rejects.toMatchObject({
       failure: { message: /own kind/ },
@@ -4832,7 +4832,7 @@ describe("scheduling a folder thread's usage-limit resume", () => {
     ]);
   });
 
-  it("only settles the latest completed Work turn for a quiet routine", () => {
+  it("only settles the latest completed folder turn for a quiet routine", () => {
     const turn = stoppedTurn("e4", "completed");
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
     expect(fixture.service.settleQuietRoutineThread(ids.thread, "earlier", now)).toBe(false);
@@ -5247,7 +5247,7 @@ describe("searching Work message text", () => {
     ).toEqual(["Skip the appendix"]);
   });
 
-  it("searches no thread whose Project is not an active Work Project", async () => {
+  it("searches no thread whose Project is not an active folder Project", async () => {
     const fixture = serviceFixture({
       project: { ...workProject(), lifecycle: "archived" } as Project,
       turns: [searchTurn({ threadId: ids.thread, index: 1, prompt: "release" })],
@@ -5832,7 +5832,7 @@ describe("the model a folder thread's agents run on", () => {
 });
 
 describe(THREAD_COMMAND.folder.openProjectConversation, () => {
-  it("binds one lasting conversation per Work Project, reuses it, and refuses lifecycle changes", async () => {
+  it("binds one lasting conversation per folder Project, reuses it, and refuses lifecycle changes", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-work-project-conv-"));
     const connection = openSqlite(join(directory, "events.sqlite3"));
     try {

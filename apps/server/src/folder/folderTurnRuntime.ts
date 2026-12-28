@@ -265,7 +265,7 @@ export interface FolderTurnRuntimePort {
 
 type FolderTurnRunInput = Parameters<FolderTurnRuntimePort["run"]>[0];
 
-/** One Octant Shield decision for a running Work turn's tool steps. */
+/** One Octant Shield decision for a running folder turn's tool steps. */
 type WorkShieldReview = Parameters<typeof recordThreadShieldReview>[1];
 
 /** What a turn tells its meter as the provider's events arrive. */
@@ -349,7 +349,7 @@ export function workSessionTerms(
 }
 
 /**
- * Provider-backed Work turn runner. Acquires the driver in Work mode with
+ * Provider-backed folder turn runner. Acquires the driver in Work mode with
  * project-backed workspace and optional request-projection context, then
  * streams text deltas into a bounded durable response. The session runs at the
  * thread's level with the shell and Git a Code session at that level has;

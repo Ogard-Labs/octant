@@ -652,7 +652,7 @@ class AgentScreen {
 
   /**
    * The question set answered here one question at a time: a Work request's,
-   * or the one a Chat turn is parked on, whose host takes only the whole
+   * or the one a folderless turn is parked on, whose host takes only the whole
    * structured response.
    */
   #openQuestionnaire():

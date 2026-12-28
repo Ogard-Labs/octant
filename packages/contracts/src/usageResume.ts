@@ -23,7 +23,7 @@ export const UsageResumeRecord = Schema.Struct({
    * this is the provider-turn operation id.
    */
   turnId: Schema.String,
-  /** The stopped attempt within the turn; only Chat turns carry attempts. */
+  /** The stopped attempt within the turn; only folderless turns carry attempts. */
   attemptId: Schema.optional(Schema.String),
   /** The provider account the stop came from; a provider change invalidates. */
   providerInstanceId: ProviderInstanceId,

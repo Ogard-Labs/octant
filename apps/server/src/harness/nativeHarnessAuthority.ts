@@ -41,7 +41,7 @@ export interface NativeHarnessAuthorityOptions {
    * Project catalog the resolver reads.
    */
   readonly holdsServerCheckoutThread?: (thread: ThreadWithCheckout) => boolean;
-  /** Whether a folder thread runs in a server Work Project, on the binding that Project derives. */
+  /** Whether a folder thread runs in a server folder Project, on the binding that Project derives. */
   readonly holdsServerFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
   readonly clock?: () => string;
 }
@@ -121,7 +121,7 @@ export function createNativeHarnessAuthority(
         mode === THREAD_ROUTE.checkout
           ? options.persistence.readThreadWithCheckout(threadId as never)
           : undefined;
-      // A Work turn's access is the running turn's: the thread's own, clamped
+      // A folder turn's access is the running turn's: the thread's own, clamped
       // to a goal-loop round's or routine's ceiling. It means what the same
       // Code posture means, Full access included; no turn at all asks.
       const folderThreadAccess =

@@ -51,7 +51,7 @@ const claudeOrCodex = { providerReview: true, providerSandbox: true } as const;
 const wrappedRuntime = { providerReview: false, providerSandbox: false } as const;
 
 describe("guardrail levels", () => {
-  it("starts a Work Project's new threads at its own mode, else the saved Work default, else Ask first", () => {
+  it("starts a folder Project's new threads at its own mode, else the saved Work default, else Ask first", () => {
     expect(folderProjectNewThreadAccess({ defaultPermissionMode: "full-access" }, "auto")).toBe(
       "full-access",
     );
@@ -529,7 +529,7 @@ describe("Work levels", () => {
     }
   });
 
-  it("records shell and Git at the level a Work turn ran with", () => {
+  it("records shell and Git at the level a folder turn ran with", () => {
     expect(folderTurnCapabilityFacts("ask-first")).toMatchObject({
       shell: "guarded",
       git: "guarded",
@@ -548,7 +548,7 @@ describe("Work levels", () => {
     });
   });
 
-  it("never lets a caller's ceiling widen a Work turn", () => {
+  it("never lets a caller's ceiling widen a folder turn", () => {
     expect(clampFolderThreadAccess("full-access", "ask-first")).toBe("ask-first");
     expect(clampFolderThreadAccess("full-access", "auto-accept-edits")).toBe("auto-accept-edits");
     expect(clampFolderThreadAccess("auto-accept-edits", "full-access")).toBe("auto-accept-edits");

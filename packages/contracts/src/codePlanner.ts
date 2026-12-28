@@ -42,7 +42,7 @@ export const MAX_CODE_PLANNER_PROPOSAL_RATIONALE_LENGTH = 1_024;
 export const MAX_PENDING_CODE_PLANNER_PROPOSALS = 10;
 
 /**
- * Which checkout thread, if any, a Code Project has designated as its planner.
+ * Which checkout thread, if any, a checkout Project has designated as its planner.
  * At most one thread per Project holds the designation, and it is the only
  * thread whose agent may read the Project's board or propose work. The
  * designation lives on its own Project-scoped aggregate so replay rebuilds it

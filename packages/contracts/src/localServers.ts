@@ -286,7 +286,7 @@ export const RunningServiceOwnership = Schema.Literals(["octant-owned", "left-ov
 export type RunningServiceOwnership = typeof RunningServiceOwnership.Type;
 
 /**
- * One server running in a Code Project, as the start screen sees it.
+ * One server running in a checkout Project, as the start screen sees it.
  *
  * It is a classified listener plus the Project (and, when the host could tell,
  * the thread and branch) it belongs to. A listener that cannot be attributed to

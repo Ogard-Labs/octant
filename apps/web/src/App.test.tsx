@@ -1071,7 +1071,7 @@ describe("App", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
   });
 
-  it("tells the user why a Code draft bound to a vanished Project cannot start, and creates nothing", async () => {
+  it("tells the user why a checkout draft bound to a vanished Project cannot start, and creates nothing", async () => {
     const user = userEvent.setup();
     const codeApi = codesRecordingCreates();
     render(
@@ -1110,7 +1110,7 @@ describe("App", () => {
    * first picker entry — which the picker itself marks unusable — and failing
    * only after the work exists.
    */
-  it("starts the Code draft on the shared default rather than the first catalogued model", async () => {
+  it("starts the checkout draft on the shared default rather than the first catalogued model", async () => {
     const user = userEvent.setup();
     const providerApi = providersWithToolModel();
     const catalog = await providerApi.bootstrap();
@@ -1407,7 +1407,7 @@ describe("App", () => {
     expect(setup.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });
 
-  it("keeps Chat's model choice when switching from a Code draft with its own default", async () => {
+  it("keeps Chat's model choice when switching from a checkout draft with its own default", async () => {
     const user = userEvent.setup();
     chooseProjectTree();
     const providerApi = providersWithToolModel();
@@ -1607,7 +1607,7 @@ describe("App", () => {
     }
   });
 
-  it("renders the authoritative Code conversation and thread navigation", async () => {
+  it("renders the authoritative checkout conversation and thread navigation", async () => {
     const codeApi = codes();
     render(
       <App
@@ -2433,7 +2433,7 @@ describe("App", () => {
         }}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        // A Code Project of this window holds the mentioned repository.
+        // A checkout Project of this window holds the mentioned repository.
         projectClient={projects({
           ...listed,
           active: listed.active.map((project) => ({
@@ -2933,7 +2933,7 @@ describe("App", () => {
     },
   );
 
-  it("opens one command palette and starts a Code draft from Chat through New thread", async () => {
+  it("opens one command palette and starts a checkout draft from Chat through New thread", async () => {
     const user = userEvent.setup();
     const shellApi = client(folderlessShellBootstrap());
 
@@ -3016,7 +3016,7 @@ describe("App", () => {
   });
 
   it.each(["Archive", "Automations"])(
-    "finds %s in the command palette beside a Chat thread, by the name it has elsewhere",
+    "finds %s in the command palette beside a folderless thread, by the name it has elsewhere",
     async (place) => {
       const user = userEvent.setup();
       render(
@@ -5011,7 +5011,7 @@ describe("App", () => {
     ]);
   });
 
-  it("preserves the Work draft tab when create fails before a first turn", async () => {
+  it("preserves the folder draft tab when create fails before a first turn", async () => {
     const user = userEvent.setup();
     const shellApi = client(folderDraftShellBootstrap());
     const folderThreadClient = {
@@ -5628,7 +5628,7 @@ describe("App", () => {
     await waitFor(() => expect(opened.count).toBe(1));
   });
 
-  it("opens memory for the invoking Chat Project instead of the globally active split", async () => {
+  it("opens memory for the invoking memory Project instead of the globally active split", async () => {
     const user = userEvent.setup();
     const betaMemory = deferred<Awaited<ReturnType<ProjectClient["memory"]>>>();
     const firstMemoryProject = {
@@ -5943,7 +5943,7 @@ describe("App", () => {
     ).not.toHaveTextContent("Alpha remembers the roadmap.");
   });
 
-  it("shows a Chat Project one threads list in its Overview and opens a thread from it", async () => {
+  it("shows a memory Project one threads list in its Overview and opens a thread from it", async () => {
     const user = userEvent.setup();
     const memoryProject = {
       id: projectId,
@@ -5998,7 +5998,7 @@ describe("App", () => {
       />,
     );
 
-    // Chat Projects already carry their own threads list, which can create a
+    // Memory Projects already carry their own threads list, which can create a
     // thread and expand the full list, so the shared section stands down and
     // the overview shows exactly one list rather than the same threads twice.
     // The Active threads region is in the document while Chat bootstrap is
@@ -6015,7 +6015,7 @@ describe("App", () => {
     expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
   });
 
-  it("keeps the owning Code Project active while a checkout thread tab is selected", async () => {
+  it("keeps the owning checkout Project active while a checkout thread tab is selected", async () => {
     const user = userEvent.setup();
     const projectApi = projects({
       ...projectBootstrap(),
@@ -7340,7 +7340,7 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
   });
 
-  it("keeps Home over a Chat draft until Back returns to the same Project", async () => {
+  it("keeps Home over a folderless draft until Back returns to the same Project", async () => {
     chooseProjectTree();
     const user = userEvent.setup();
     render(
@@ -7368,7 +7368,7 @@ describe("App", () => {
     expect(home).not.toHaveAttribute("aria-current");
   });
 
-  it("opens a Work draft over Home and resumes it from a checkout thread with Mod+N", async () => {
+  it("opens a folder draft over Home and resumes it from a checkout thread with Mod+N", async () => {
     const user = userEvent.setup();
     const shell = client(checkoutShellBootstrap());
     render(
@@ -7453,7 +7453,7 @@ describe("App", () => {
     // The window's paired-computer registry always lists this computer and
     // wins over the host's own list, so the second computer comes from that
     // list with the registry off; it is the one the picker last held. Its
-    // session is ready, so a Code draft opened while the picker holds it is
+    // session is ready, so a checkout draft opened while the picker holds it is
     // that computer's start screen.
     federationGate.off = true;
     const ready = { hostId: studio, displayName: "Studio" };

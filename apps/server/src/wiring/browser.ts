@@ -736,7 +736,7 @@ export function wireBrowser(deps: BrowserDependencies) {
         },
       ),
     );
-    // A person's own browser for a Work or Code Project, with no thread. It
+    // A person's own browser for a folder or checkout Project, with no thread. It
     // shares the runtime, so shutdown closes its pages too, but it lives apart
     // from the thread-owned automation service so no agent tool can reach it.
     const windowHoldsProject = (

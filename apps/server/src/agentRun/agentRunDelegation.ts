@@ -1212,9 +1212,9 @@ export type AgentRunFollowUpResult =
 /**
  * The delegate targets a parent in this Project may name.
  *
- * A Work or Code Project's provider policy binds delegate targets too: the
+ * A folder or checkout Project's provider policy binds delegate targets too: the
  * same list the tool advertises is the one explicit targets and resumes are
- * revalidated against, so filtering here guards all three. Chat Projects carry
+ * revalidated against, so filtering here guards all three. Memory Projects carry
  * no provider policy.
  */
 export function agentRunEligibleTargets(

@@ -428,8 +428,8 @@ export function wireContinuation(deps: ContinuationDependencies) {
               : persistence.readThreadWithCheckout(decodeThreadId(threadId))?.providerInstanceId;
         return providerInstanceId === undefined ? undefined : String(providerInstanceId);
       },
-      // The stop id is the one the handoff records: the Chat attempt, the
-      // Work turn, the Code provider-turn operation.
+      // The stop id is the one the handoff records: the folderless attempt, the
+      // Folder turn, the Code provider-turn operation.
       leftToAccountHandoff: (stop) => {
         const stopId = stop.attemptId ?? stop.turnId;
         const current =
@@ -476,7 +476,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       usageLimitDefaults.onCommittedAppend(append),
     );
     yield* Effect.addFinalizer(() => Effect.sync(() => unsubscribeUsageLimitDefaults()));
-    // The parent's newest turn, as its steered records name it: a Chat turn
+    // The parent's newest turn, as its steered records name it: a folderless turn
     // id, a Work request id, or a Code operation id.
     const newestTurnKey = (mode: string, threadId: string): string | undefined => {
       const key =
@@ -586,7 +586,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     agentResultDeliveryService.start();
-    // The turn as `wait` records it: a Work turn by its turn id, which its
+    // The turn as `wait` records it: a folder turn by its turn id, which its
     // steered records name by request id instead.
     const helperQuestionTurn = (run: AgentRun): string | undefined => {
       const threadId = String(run.parentThreadId);
@@ -1040,7 +1040,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
 }
 
 /** What continuing Chat answers after a restart reads and does. */
-/** A turn a restart cut off, as its mode names it: a Code operation, a Chat attempt, a Work turn request. */
+/** A turn a restart cut off, as its mode names it: a Code operation, a folderless attempt, a folder turn request. */
 interface CutOffTurn {
   readonly threadId: string;
   readonly turnId: string;
@@ -1147,7 +1147,7 @@ export function continueFolderlessTurns(deps: FolderlessThreadRestartContinuatio
   });
 }
 
-/** What continuing Work turns after a restart reads and does. */
+/** What continuing folder turns after a restart reads and does. */
 export interface FolderThreadRestartContinuationDependencies {
   readonly cutOff: ReadonlyArray<FolderTurnCutOffByRestart>;
   /** The previous host stopped because a person quit it (personQuit.ts). */
@@ -1166,7 +1166,7 @@ export interface FolderThreadRestartContinuationDependencies {
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /** Settings › Threads › Continue after restart. */
   readonly enabled: () => boolean;
-  /** Whether Work is on at all; the Work turn path does not read the mode switch. */
+  /** Whether Work is on at all; the folder turn path does not read the mode switch. */
   readonly modeEnabled: () => boolean;
   /** The store the crash-loop guard counts in. */
   readonly connection: SqliteConnection;
@@ -1184,7 +1184,7 @@ export interface FolderThreadRestartContinuationDependencies {
 }
 
 /**
- * Continues the Work turns this start settled as cut off, and the goal loops
+ * Continues the folder turns this start settled as cut off, and the goal loops
  * it found running (docs/design/journal-and-replay.md, Work restart recovery).
  *
  * A loop follows its thread's decision. On a thread whose round turn the
@@ -1439,7 +1439,7 @@ export type CheckoutThreadRestartContinuationDependencies = {
   readonly liftRestartRecovery: ContinuationDependencies["liftRestartRecovery"];
 } & Parameters<typeof cutOffToolCallHold>[0];
 
-/** Continues the Code turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
+/** Continues the checkout turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
 export function continueCheckoutTurns(
   deps: CheckoutThreadRestartContinuationDependencies,
   quitByPerson: boolean,

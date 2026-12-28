@@ -11,7 +11,7 @@ const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
 /**
  * Branded identity for a bounded Work research brief. One brief owns one
- * Work Project, a bounded source set, captured evidence, generated claims,
+ * folder Project, a bounded source set, captured evidence, generated claims,
  * and a target deliverable. Stable across revisions; the brief `version`
  * distinguishes content generations and backs optimistic concurrency.
  */
@@ -207,7 +207,7 @@ export type WorkResearchBriefStatus = typeof WorkResearchBriefStatus.Type;
 
 /**
  * Normalized bounded research brief. Carries the stable brief id, the owning
- * Work Project, the research questions, the source policy, notes, target
+ * folder Project, the research questions, the source policy, notes, target
  * deliverables, the current status, and the monotonic `version` backing
  * optimistic concurrency. No host path, no credential, no authority token.
  */

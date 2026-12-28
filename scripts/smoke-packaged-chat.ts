@@ -504,7 +504,7 @@ async function smokeFolderlessTurn(
     attachmentIds: [attachmentId],
   });
   if (!isRecord(result) || result.kind !== "turn-created") {
-    throw new Error("Packaged Chat turn creation evidence is invalid.");
+    throw new Error("Packaged folderless turn creation evidence is invalid.");
   }
 
   const completedView = await waitForCompletedFolderlessThread(capability, threadId, 20_000);
@@ -559,11 +559,11 @@ async function waitForCompletedFolderlessThread(
     });
     if (outcomes.includes("completed")) return view;
     if (outcomes.some((outcome) => ["failed", "cancelled", "interrupted"].includes(outcome))) {
-      throw new Error(`Packaged Chat turn ended as ${outcomes.at(-1)}.`);
+      throw new Error(`Packaged folderless turn ended as ${outcomes.at(-1)}.`);
     }
     await delay(50);
   }
-  throw new Error(`Packaged Chat turn did not complete within ${timeoutMs}ms.`);
+  throw new Error(`Packaged folderless turn did not complete within ${timeoutMs}ms.`);
 }
 
 async function readThreadWithoutFolder(

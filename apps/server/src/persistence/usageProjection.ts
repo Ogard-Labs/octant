@@ -55,7 +55,7 @@ export function deriveModeFromSubjectType(subjectType: string): string | undefin
     case "thread.folder":
       return THREAD_ROUTE.folder;
     case "thread.checkout":
-    // Spend of a Code Project that no thread made, such as a suggested branch name.
+    // Spend of a checkout Project that no thread made, such as a suggested branch name.
     case "code-project":
       return THREAD_ROUTE.checkout;
     default:

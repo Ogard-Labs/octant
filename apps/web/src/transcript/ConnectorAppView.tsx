@@ -54,7 +54,7 @@ export interface ConnectorAppTurn {
     | undefined;
   readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** A Chat attempt id, a Work turn's request id, or a Code operation id. */
+  /** A folderless attempt id, a folder turn's request id, or a Code operation id. */
   readonly turnId: string;
 }
 import "./connector-app.css";

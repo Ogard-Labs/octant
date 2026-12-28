@@ -798,7 +798,7 @@ describe("Code operation contracts", () => {
     ).toThrow();
   });
 
-  it("carries a Code turn's `#thread` mentions as ids the host resolves itself", () => {
+  it("carries a checkout turn's `#thread` mentions as ids the host resolves itself", () => {
     const turn = {
       kind: "start-provider-turn",
       ...scope,
@@ -823,7 +823,7 @@ describe("Code operation contracts", () => {
     ).toThrow();
   });
 
-  it("carries a Code turn's `@file` mentions as paths the host re-checks itself", () => {
+  it("carries a checkout turn's `@file` mentions as paths the host re-checks itself", () => {
     const turn = {
       kind: "start-provider-turn",
       ...scope,

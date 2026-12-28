@@ -7,7 +7,7 @@ import { decodeWindowId, type WindowId } from "@octant/contracts";
  * used to borrow whichever local window happened to be registered: a run
  * failed when none was open, and otherwise took that window's identity and,
  * for Code, its Project binding. The usage-limit resume timer is host-owned
- * the same way and continues a stopped Work or Code turn under this scope. A
+ * the same way and continues a stopped folder or checkout turn under this scope. A
  * goal loop runs each of its Work rounds under it, and a finished child run's
  * result is delivered into its parent thread under it. At start, the host
  * looks under it at the remote of each checkout thread whose push or pull request
@@ -23,7 +23,7 @@ import { decodeWindowId, type WindowId } from "@octant/contracts";
  * Project's switch, no level above the run's without the person's card,
  * Plan refuses, Strict asks), and Code lets the host's launch start a thread under this scope
  * (`CheckoutThreadService.startProjectThread`), which it refuses to anything else here.
- * Of a Code or Chat turn's platform tools it is offered only structured output
+ * Of a checkout or folderless turn's platform tools it is offered only structured output
  * and inline HTML (`turnScope.ts`): the rest reach the host's Projects,
  * settings and theme, past what this scope may touch.
  * A thread action another member's agent sends here runs under this scope as

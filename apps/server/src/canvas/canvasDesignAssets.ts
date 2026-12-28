@@ -139,7 +139,7 @@ async function readCanvasDesignAssetSource(
         });
   }
   if (provenance.mode === THREAD_ROUTE.text || provenance.projectId === null) {
-    // A Chat Project is virtual: it has no folder for a path to name, and so
+    // A memory Project is virtual: it has no folder for a path to name, and so
     // nothing was ever kept from one.
     return { status: "unavailable", reason: "refused" };
   }

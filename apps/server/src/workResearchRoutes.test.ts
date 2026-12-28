@@ -186,7 +186,7 @@ describe("Work research routes", () => {
     expect(response?.status).toBe(404);
   });
 
-  it("rejects a Code Project", async () => {
+  it("rejects a checkout Project", async () => {
     const response = await createRoute({ projectType: "code" })(
       new Request(commandsUrl, {
         method: "POST",

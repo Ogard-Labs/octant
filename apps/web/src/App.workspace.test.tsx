@@ -4935,7 +4935,7 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
   });
 
-  it("opens a document a Code turn wrote beside the transcript once, and not again after it is closed", async () => {
+  it("opens a document a checkout turn wrote beside the transcript once, and not again after it is closed", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
     const now = "2026-07-21T12:00:00.000Z";
@@ -5486,7 +5486,7 @@ describe("prompt links", () => {
 
   const firstMessage = () => screen.findByRole("textbox", { name: "First message" });
 
-  it("opens a Code draft in the link's Project with the prompt in the composer and sends nothing", async () => {
+  it("opens a checkout draft in the link's Project with the prompt in the composer and sends nothing", async () => {
     const { hostBridge, send } = linkBridge();
     const codeApi = renderCode(hostBridge);
     await screen.findByRole("region", { name: "Thread conversation" }, { timeout: 5000 });
@@ -5507,7 +5507,7 @@ describe("prompt links", () => {
     ).toBe(false);
   });
 
-  /** Octant and a second Code Project, both using one repository, both available. */
+  /** Octant and a second checkout Project, both using one repository, both available. */
   function repositoryProjects(options: { readonly second?: boolean } = {}) {
     const base = projectBootstrap();
     const octant = base.active[0];
@@ -5562,7 +5562,7 @@ describe("prompt links", () => {
   const checkoutThreadReady = () =>
     screen.findByRole("region", { name: "Thread conversation" }, { timeout: 5000 });
 
-  it("opens Work and Chat drafts from their links and sends nothing", async () => {
+  it("opens folder and folderless drafts from their links and sends nothing", async () => {
     const { hostBridge, send } = linkBridge();
     const codeApi = renderWith(hostBridge);
     await checkoutThreadReady();
@@ -6138,7 +6138,7 @@ describe("prompt links", () => {
     });
   });
 
-  it("keeps a Work Project's conversation out of the sidebar and the palette", async () => {
+  it("keeps a folder Project's conversation out of the sidebar and the palette", async () => {
     const user = userEvent.setup();
     const thread = {
       id: folderThreadId,
@@ -6306,7 +6306,7 @@ describe("prompt links", () => {
     );
   });
 
-  it("opens a Code draft holding the prompt and the pull request's URL when no thread links it", async () => {
+  it("opens a checkout draft holding the prompt and the pull request's URL when no thread links it", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { projectClient: repositoryProjects() });
     await checkoutThreadReady();

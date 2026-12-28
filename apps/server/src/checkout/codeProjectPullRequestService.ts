@@ -2420,7 +2420,7 @@ export class CodeProjectPullRequestService {
   }
 
   /**
-   * The connected GitHub repositories this window's admitted Code Projects
+   * The connected GitHub repositories this window's admitted checkout Projects
    * name, for reads that must stay inside what the window may see — never a
    * wider catalogue.
    */

@@ -133,7 +133,7 @@ export interface FolderTurnRouteDependencies {
   readonly maxJsonBodySize?: number;
   readonly maxFileBodySize?: number;
   readonly now?: () => number;
-  /** The member's Act item for its hub, which bounds where a device only the hub introduced may send, rewind, attach to, or Stop a Work turn. */
+  /** The member's Act item for its hub, which bounds where a device only the hub introduced may send, rewind, attach to, or Stop a folder turn. */
   readonly hubActScope?: () => HubActScopePort | undefined;
   /** The Project a folder thread belongs to; undefined for a thread this host does not hold. */
   readonly threadProjectId?: (threadId: ThreadId) => string | undefined;
@@ -175,7 +175,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
     }
     if (request.method === "PUT") {
       if (url.search !== "") {
-        throw new FolderTurnRouteRejected("Work turn request is invalid.", 400);
+        throw new FolderTurnRouteRejected("Turn request is invalid.", 400);
       }
       const upload = readAttachmentUpload(request);
       const refused = hubActTurnRefusal(request, upload.threadId, "turn", origin);
@@ -200,7 +200,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
       await service.discardAttachment(authenticatedWindowId, target.threadId, target.attachmentId);
       return jsonResponse({ status: "discarded" }, 200, origin);
     }
-    throw new FolderTurnRouteRejected("Work turn request is invalid.", 400);
+    throw new FolderTurnRouteRejected("Turn request is invalid.", 400);
   }
 
   async function handleAttachmentPicture(
@@ -218,7 +218,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
       );
     }
     if (request.method !== "GET") {
-      throw new FolderTurnRouteRejected("Work turn request is invalid.", 400);
+      throw new FolderTurnRouteRejected("Turn request is invalid.", 400);
     }
     const identity = readAttachmentIdentity(url);
     // The thread's own check, then the stored bytes against the digest.
@@ -253,7 +253,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
       );
     }
     if (request.method !== "GET") {
-      throw new FolderTurnRouteRejected("Work turn request is invalid.", 400);
+      throw new FolderTurnRouteRejected("Turn request is invalid.", 400);
     }
     const reference = readAttachmentFileReference(url);
     // The same read the picture route makes: the thread's own check, then the
@@ -286,7 +286,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
       return failureResponse(
-        { category: "unsupported", message: "Work turn API requests must use loopback." },
+        { category: "unsupported", message: "Turn API requests must use loopback." },
         400,
         null,
       );
@@ -335,7 +335,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
     let admissionCurrent: () => boolean;
     try {
       if (url.searchParams.has("windowId")) {
-        throw new FolderTurnRouteRejected("Work turn requests cannot supply window identity.", 400);
+        throw new FolderTurnRouteRejected("Turn requests cannot supply window identity.", 400);
       }
       const principalContext = authenticateRoutePrincipal({
         request,
@@ -355,13 +355,13 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failureResponse(
-          { category: "unauthorized", message: "Work turn request is unauthorized." },
+          { category: "unauthorized", message: "Turn request is unauthorized." },
           401,
           origin,
         );
       }
       return failureResponse(
-        { category: "invalid", message: "Work turn request is invalid." },
+        { category: "invalid", message: "Turn request is invalid." },
         400,
         origin,
       );
@@ -379,7 +379,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
       }
       if (isLookup) {
         if (url.search !== "") {
-          throw new FolderTurnRouteRejected("Work turn request is invalid.", 400);
+          throw new FolderTurnRouteRejected("Turn request is invalid.", 400);
         }
         const requestId = decodeFolderTurnRequestId(decodeURIComponent(lookupMatch![1]!));
         return jsonResponse(
@@ -392,7 +392,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
       }
       if (isTranscript) {
         if (url.search !== "") {
-          throw new FolderTurnRouteRejected("Work turn request is invalid.", 400);
+          throw new FolderTurnRouteRejected("Turn request is invalid.", 400);
         }
         const threadId = decodeThreadId(decodeURIComponent(transcriptMatch![1]!));
         return jsonResponse(
@@ -427,7 +427,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
       if (isStream) {
         const encodedThreadId = streamMatch?.[1];
         if (encodedThreadId === undefined) {
-          throw new FolderTurnRouteRejected("Work turn stream path is invalid.", 400);
+          throw new FolderTurnRouteRejected("Turn stream path is invalid.", 400);
         }
         const threadId = decodeThreadId(decodeURIComponent(encodedThreadId));
         const afterSequence = Number(url.searchParams.get("afterSequence"));
@@ -450,13 +450,13 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
         });
       }
       if (url.search !== "") {
-        throw new FolderTurnRouteRejected("Work turn request is invalid.", 400);
+        throw new FolderTurnRouteRejected("Turn request is invalid.", 400);
       }
       requireJsonContentType(request);
       const body = await readBoundedBytes(request, jsonLimit);
       const value = parseJson(body);
       if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-        throw new FolderTurnRouteRejected("Work turn requests cannot supply window identity.", 400);
+        throw new FolderTurnRouteRejected("Turn requests cannot supply window identity.", 400);
       }
       if (isRewind) {
         if (boundPrincipalIsHubIntroduced(request)) {
@@ -745,14 +745,14 @@ function isAllowedOrigin(origin: string): boolean {
 function requireJsonContentType(request: Request): void {
   const contentType = request.headers.get("content-type");
   if (contentType === null || !contentType.toLowerCase().startsWith("application/json")) {
-    throw new FolderTurnRouteRejected("Work turn request must be application/json.", 400);
+    throw new FolderTurnRouteRejected("Turn request must be application/json.", 400);
   }
 }
 
 async function readBoundedBytes(request: Request, limit: number): Promise<Uint8Array> {
   const buffer = new Uint8Array(await request.arrayBuffer());
   if (buffer.byteLength > limit) {
-    throw new FolderTurnRouteRejected("Work turn request body is too large.", 400);
+    throw new FolderTurnRouteRejected("Turn request body is too large.", 400);
   }
   return buffer;
 }
@@ -761,7 +761,7 @@ function parseJson(body: Uint8Array): unknown {
   try {
     return JSON.parse(new TextDecoder().decode(body)) as unknown;
   } catch {
-    throw new FolderTurnRouteRejected("Work turn request body is invalid JSON.", 400);
+    throw new FolderTurnRouteRejected("Turn request body is invalid JSON.", 400);
   }
 }
 

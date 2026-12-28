@@ -424,7 +424,7 @@ const UsageEvent = Schema.Struct({
    * journaled: the provider's figure, or a standard-rate estimate for a model
    * the host's table prices. A ledger rebuild reads it rather than pricing
    * the turn again, so a later revision of the table never re-prices history.
-   * Absent means unpriced, including every report journaled before Code turns
+   * Absent means unpriced, including every report journaled before checkout turns
    * were priced; a money ceiling refuses on it rather than counting it free.
    */
   cost: Schema.optional(UsageCost),

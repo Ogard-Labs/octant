@@ -659,7 +659,7 @@ describe("managed clone confirmation and pipeline", () => {
     expect(response.operation.repository.empty).toBe(false);
     expect(response.binding?.projectType).toBe("code");
     expect(response.binding?.receiptId).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    // The receipt is an ordinary one-time Code Project binding receipt.
+    // The receipt is an ordinary one-time checkout Project binding receipt.
     const binding = harness.receipts.consume({
       receiptId: response.binding!.receiptId,
       authenticatedWindowId: windowId,
@@ -1137,7 +1137,7 @@ describe("batch cloning, profiles, and disk-only completion", () => {
     expect(replay).toMatchObject({ kind: "refused", reason: "invalid" });
   });
 
-  it("clones an enterprise profile repository and completes disk-only without issuing a Code Project receipt", async () => {
+  it("clones an enterprise profile repository and completes disk-only without issuing a checkout Project receipt", async () => {
     const harness = createHarness({
       git: {
         originUrl: "https://ghe.acme.internal/acme/platform.git",
@@ -1324,7 +1324,7 @@ describe("a confirmed batch the host runs", () => {
     } as GithubCloneCommand;
   }
 
-  it("returns at once, clones three at a time, and makes every checkout a Code Project itself", async () => {
+  it("returns at once, clones three at a time, and makes every checkout a checkout Project itself", async () => {
     const gates = new Map<string, () => void>();
     let running = 0;
     let mostAtOnce = 0;

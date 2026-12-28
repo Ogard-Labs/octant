@@ -722,7 +722,7 @@ try {
   const pickFolder = join(work, "picked-project");
   await mkdir(pickFolder, { recursive: true });
   // The folder the stubbed picker answers is a Git repository on `main` with
-  // one commit, so a Code Project can bind it and prepare a checkout.
+  // one commit, so a checkout Project can bind it and prepare a checkout.
   for (const args of [
     ["init", "-q", "-b", "main"],
     [
@@ -837,7 +837,7 @@ try {
         );
         if (!JSON.stringify(keys).includes("Smoke key"))
           throw new Error(`Keys: ${JSON.stringify(keys)}`);
-        // A real checkout thread: a Code Project on the picked Git repository,
+        // A real checkout thread: a checkout Project on the picked Git repository,
         // held by this window, with a prepared checkout.
         const shell = record((await hostRequest(current, "/api/shell/bootstrap")).body);
         const workspace = record(shell.workspace);

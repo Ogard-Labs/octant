@@ -36,7 +36,7 @@ const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
 
 /**
  * Pure policy for the threads tool: which operations a turn is offered, which
- * threads a Work or Code turn may list, read, and wait on, how a reference
+ * threads a folder or checkout turn may list, read, and wait on, how a reference
  * resolves, and the per-turn bounds. Nothing here reads storage or grants
  * authority; the host supplies the facts on every call and owns the taint,
  * the journal, the transcript read, and message delivery.
@@ -69,7 +69,7 @@ export interface SiblingThreadCaller {
   readonly projectId: ProjectId | undefined;
   readonly mode: ThreadRoute;
   /**
-   * True for every running Work and Code turn on this host: a person's, a
+   * True for every running folder and checkout turn on this host: a person's, a
    * routine's, a message wake's, a launched thread's. Absent or false holds
    * the caller to its own Project (outside agents).
    */
@@ -175,7 +175,7 @@ export function siblingThreadAccessible(
 }
 
 /**
- * Whether a running Work or Code turn may take a thread action on the target,
+ * Whether a running folder or checkout turn may take a thread action on the target,
  * or launch a thread in the target's Project. In its own
  * Project and mode the caller acts as built. Elsewhere on this host it acts
  * only where it reads, as {@link siblingThreadAccessible} decides: it has the
@@ -605,7 +605,7 @@ export function siblingThreadActionIngestsContent(action: SiblingThreadAction): 
 
 /**
  * The operations one turn is offered, in the order its enum lists them. The
- * read-only operations reach every Work and Code turn whose profile names the
+ * read-only operations reach every folder and checkout turn whose profile names the
  * tool, Plan included, and Navigator's conversation, which is offered nothing
  * else. Messaging is Code to Code or Work to Work, since a
  * Project has one mode: it is withheld in Plan, from a mode whose turns the

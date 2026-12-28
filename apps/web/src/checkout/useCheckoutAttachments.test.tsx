@@ -5,7 +5,7 @@ import { useCheckoutAttachments } from "./useCheckoutAttachments";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
 
-describe("Code composer attachment ownership", () => {
+describe("Checkout composer attachment ownership", () => {
   it("detaches accepted images and restores them when the waiting send is refused", async () => {
     const reference: CheckoutAttachmentReference = {
       attachmentId: "40000000-0000-4000-8000-000000000001" as never,

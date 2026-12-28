@@ -10,7 +10,7 @@ const admitsOnly =
     String(id) === String(shown);
 
 describe("folderlessImageScopeAllowedForWindow", () => {
-  it("allows a living text thread that belongs to the window's Chat Project", () => {
+  it("allows a living text thread that belongs to the window's memory Project", () => {
     expect(
       folderlessImageScopeAllowedForWindow({
         admitsFolderlessThread: admitsOnly(projectId),

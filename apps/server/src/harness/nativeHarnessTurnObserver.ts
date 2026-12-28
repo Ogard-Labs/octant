@@ -52,7 +52,7 @@ export interface NativeHarnessTurnScope {
   readonly modelId: ProviderModelId;
   readonly projectId?: ProjectId | undefined;
   /**
-   * The window that sent the turn, for a Code turn: what runs on the thread's
+   * The window that sent the turn, for a checkout turn: what runs on the thread's
    * checkout after the turn (a compaction rule) resolves it under that window.
    */
   readonly windowId?: WindowId | undefined;
@@ -400,7 +400,7 @@ export class NativeHarnessTurnObserver {
   }
 
   /**
-   * The server notes a provider runtime's own Work or Code turn carries, the
+   * The server notes a provider runtime's own folder or checkout turn carries, the
    * same block a harness turn gets from `contextFor`; nothing for a harness
    * turn, which has it already, or for Chat.
    */

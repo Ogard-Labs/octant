@@ -160,7 +160,7 @@ describe("createAutomationFolderlessDispatchPort", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("creates the thread in the routine's Chat Project with no folder or level", async () => {
+  it("creates the thread in the routine's memory Project with no folder or level", async () => {
     const { service, execute } = folderlessThreadService();
     const port = createAutomationFolderlessDispatchPort({ chat: service, clock: () => now });
 
@@ -380,7 +380,7 @@ describe("createAutomationFolderlessDispatchPort", () => {
     });
   });
 
-  it("refuses a run whose binding is not a Chat Project", async () => {
+  it("refuses a run whose binding is not a memory Project", async () => {
     const { service } = folderlessThreadService();
     const port = createAutomationFolderlessDispatchPort({ chat: service, clock: () => now });
     const workRun = automationRunForDefinition(automationDefinitionFixture());

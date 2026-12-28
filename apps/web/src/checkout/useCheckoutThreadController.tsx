@@ -3556,7 +3556,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         if (input.firstSend) return;
         firstTurnFailures.current.set(String(input.threadId), { prompt, message, refusedTurn });
         // Activation is what usually restores this prompt, but a first turn can
-        // fail on a thread that is already open — the New Code composer opens
+        // fail on a thread that is already open — the New checkout composer opens
         // the thread before starting — so put it back now or the composer stays
         // empty in front of the error.
         if (input.typedByPerson === true) {

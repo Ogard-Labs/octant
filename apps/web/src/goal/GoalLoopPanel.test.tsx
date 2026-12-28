@@ -140,7 +140,7 @@ describe("watching a loop work on its own", () => {
     expect(screen.getByText(/stops at the budget/i)).toBeVisible();
   });
 
-  it("starts a loop under a ceiling that keeps the shell and Git a Work turn holds", async () => {
+  it("starts a loop under a ceiling that keeps the shell and Git a folder turn holds", async () => {
     const execute = vi.fn(async () => ({ kind: "goal-loop", loop: runningLoop, rounds: [] }));
     render(
       <GoalLoopPanel

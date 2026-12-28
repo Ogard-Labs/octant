@@ -451,7 +451,7 @@ export function folderlessTurnsRemovedByRewind<T extends FolderlessTranscriptTur
  * it had started — its text stays journaled and visible to the reader, who is
  * told plainly that it was cut short, but it is not what the thread answered.
  *
- * Everything that hands a Chat conversation to a model reads it through here.
+ * Everything that hands a folderless conversation to a model reads it through here.
  * None of those surfaces can mark text as partial, so an unanswered attempt
  * contributes nothing rather than an unlabelled fragment beside a real answer;
  * the turn's prompt is admitted either way, because the user did ask it.

@@ -310,7 +310,7 @@ export class MachineChangeFeed {
    * Whether this event asks or settles a harness question, the lead's own or a
    * subagent's. Either one parks a folder or checkout thread on the person and
    * moves its sidebar mark, board status, and Inbox entry; a Chat lead's
-   * question is journaled on the Chat attempt, which the Chat topic covers.
+   * question is journaled on the folderless attempt, which the Chat topic covers.
    * A settle can come from a surface or a resume that never saw the ask, so
    * none is filtered.
    */
@@ -490,7 +490,7 @@ function topicsForEvent(event: {
   if (aggregateType === "thread-message-queue") return ["thread-message-queue"];
   // A new offer, a watch or Auto-fix changes what its thread waits on. The row above the
   // composer reads that on the follow-up notice: the navigation notice also
-  // arrives for every live step of any Code turn.
+  // arrives for every live step of any checkout turn.
   if (
     aggregateType === "checkout-follow-up" ||
     aggregateType === CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE ||

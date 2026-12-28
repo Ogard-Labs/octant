@@ -1496,7 +1496,7 @@ export function startOctantServer(
     } = {};
     const folderThreadReadsSlot: { current?: ThreadReadToolPort } = {};
     const folderThreadActionsSlot: FolderThreadActionsSlot = {};
-    // Set once the engine attaches, long after the Work turn builder is wired.
+    // Set once the engine attaches, long after the folder turn builder is wired.
     const scriptedWorkflowToolsSlot: { current?: ScriptedWorkflowToolSource } = {};
     const {
       androidToolchainRoutes,
@@ -1965,7 +1965,7 @@ export function startOctantServer(
       return {
         ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
         canReadImages,
-        // A Chat Project has no folder, and its designs name no kept copy.
+        // A memory Project has no folder, and its designs name no kept copy.
         ...(projectId === null || input.mode === THREAD_ROUTE.text
           ? {}
           : { keepImage: (bytes: Uint8Array) => canvasKeptImages.keep(projectId, bytes) }),
@@ -3168,9 +3168,9 @@ export function startOctantServer(
       ) => Promise<MidTurnMessageDeliveryResult> | MidTurnMessageDeliveryResult;
       readonly toolConstraints?: ReadonlyArray<string>;
       readonly profileDisplayName?: string;
-      /** The Chat turn or Code operation that owns a visual. Only Code uses it for a claim's output hold. */
+      /** The folderless turn or Code operation that owns a visual. Only Code uses it for a claim's output hold. */
       readonly turnId?: string;
-      /** A Code turn's workflows tool: the turn's live reads, and whether the host runs the turn as itself. */
+      /** A checkout turn's workflows tool: the turn's live reads, and whether the host runs the turn as itself. */
       readonly workflows?: {
         readonly hostRun: boolean;
         readonly liveLevel: () => ScriptedWorkflowLevel | undefined;
@@ -3273,7 +3273,7 @@ export function startOctantServer(
         }),
         environment: createEnvironmentHostPort({
           windowId: input.windowId,
-          // A Code turn links and forgets for its own thread; Chat has neither.
+          // A checkout turn links and forgets for its own thread; Chat has neither.
           ...(input.mode !== THREAD_ROUTE.checkout
             ? {}
             : {
@@ -3462,7 +3462,7 @@ export function startOctantServer(
         uuid: randomUUID,
         resultTaintsThread: platformToolResultTaintsThread,
       });
-      // A Code turn the host runs as itself is not offered the tool, and a
+      // A checkout turn the host runs as itself is not offered the tool, and a
       // call that names it anyway is refused by name through every set around this one.
       return input.mode === THREAD_ROUTE.checkout && input.workflows !== undefined
         ? refuseScriptedWorkflowToolInHostScope(tainted, workflowsHostRun)
@@ -3516,7 +3516,7 @@ export function startOctantServer(
             : { profileDisplayName: thread.profileDisplayName }),
         }),
     );
-    // Chat turns omit askConfirm, so octant_projects, octant_environment, and
+    // Folderless turns omit askConfirm, so octant_projects, octant_environment, and
     // octant_theme advertise read-only schemas here. buildPlatformTools already
     // wraps every tool with provenance-aware taintAppManagedToolResults (marking
     // content-bearing reads/previews while keeping static help and pure host
@@ -4749,7 +4749,7 @@ export function startOctantServer(
           } catch (error) {
             shutdownFailure ??= error;
           }
-          // A clean stop saves the Work turns, so the next start replays only
+          // A clean stop saves the folder turns, so the next start replays only
           // what the rest of the stop journals.
           folderTurnSnapshots.close();
           stopArtifactSync();

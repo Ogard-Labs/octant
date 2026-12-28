@@ -21,7 +21,7 @@ export interface ProjectActionsMenuProps {
   readonly onArchive: (projectId: ProjectId) => void;
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => void;
   readonly onMove: (projectId: ProjectId, pinned: boolean) => void;
-  /** Starts a coordinator in a Code Project (docs/design/coordinator-threads.md). */
+  /** Starts a coordinator in a checkout Project (docs/design/coordinator-threads.md). */
   readonly onNewCoordinator?: (projectId: ProjectId) => void;
   readonly onOpen: (project: ProjectSummary) => void;
   readonly onReorder: (
@@ -68,7 +68,7 @@ export function ProjectActionsMenuItems(
   const archived = project.lifecycle === "archived";
   // An archived Project is read-only, so its colour is as fixed as its name.
   const onColorChange = archived ? undefined : props.onColorChange;
-  // Coordinators are Code only: Work turns carry no messages for one to follow
+  // Coordinators are Code only: folder turns carry no messages for one to follow
   // up with, and an archived Project starts nothing.
   const onNewCoordinator =
     archived || project.type !== THREAD_ROUTE.checkout ? undefined : props.onNewCoordinator;

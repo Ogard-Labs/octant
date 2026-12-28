@@ -44,7 +44,7 @@ export function turnWorkedFor(
 }
 
 /**
- * The transcript's own words for a failed Chat turn, keyed by the bounded
+ * The transcript's own words for a failed folderless turn, keyed by the bounded
  * failure code the attempt carries. Provider categories and the runner's own
  * slugs share the one table; a code nobody wrote copy for still gets a
  * sentence rather than silence.
@@ -80,7 +80,7 @@ const FOLDERLESS_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Why a Chat attempt failed: the host's own refusal text, then what the
+ * Why a folderless attempt failed: the host's own refusal text, then what the
  * provider's process said, then the sentence for its code.
  */
 export function folderlessAttemptFailureSentence(failure: FolderlessAttemptFailure): string {
@@ -105,7 +105,7 @@ function personStopPrefix(text: string): string | undefined {
 export const STOPPED_BY_ANOTHER = "Octant, an agent or another computer stopped this turn.";
 
 /**
- * Whether an interrupted Code turn is one the person stopped: the host's record
+ * Whether an interrupted checkout turn is one the person stopped: the host's record
  * holds their request. `text` is the reason the host gave for the end, never
  * the reply, and its sentence says the same for a host that does not send the
  * record. A running turn's record comes without who asked, so the sentence for

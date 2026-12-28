@@ -2334,7 +2334,7 @@ export function wireRemote(deps: RemoteDependencies) {
       },
     },
     // Another member's agent starts and steers threads here through the same
-    // thread actions a Work turn uses on a thread in another Project.
+    // thread actions a folder turn uses on a thread in another Project.
     actions: createPeerThreadActionsHost({
       readThreadWithCheckout: (threadId) =>
         persistence.readThreadWithCheckout(decodeThreadId(threadId)),
@@ -2909,7 +2909,7 @@ export function wireRemote(deps: RemoteDependencies) {
       const thread = readAgentThread(persistence, threadId);
       if (!thread) return undefined;
       // The running turn's provider is read as well as the thread's own: a
-      // Chat turn a pool or fallback moved takes an answer on that provider.
+      // Folderless turn a pool or fallback moved takes an answer on that provider.
       const live = deps.liveTurns.connection(threadId)?.providerInstanceId;
       const refusalOf = (...providerInstanceIds: ReadonlyArray<string | undefined>) => {
         for (const providerInstanceId of providerInstanceIds) {

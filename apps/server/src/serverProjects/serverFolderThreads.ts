@@ -17,9 +17,9 @@ import { SERVER_WORK_RUNTIME_NOT_HARNESS } from "./serverProjectThreads";
 
 /**
  * folder threads in a server Project. Canonical: docs/design/server-projects.md
- * § Work Projects.
+ * § folder Projects.
  *
- * A server Work Project's thread is an ordinary folder thread on this host's
+ * A server folder Project's thread is an ordinary folder thread on this host's
  * journal whose binding revision is derived from the Project alone, under a
  * label of its own, so it never names a local Project's binding and no local
  * Work file, folder, or terminal path resolves it. A turn runs only on the
@@ -45,7 +45,7 @@ export function serverWorkBindingRevisionId(project: ServerProject): BindingRevi
 }
 
 /**
- * The server Work Project a thread runs in, when the thread's binding is
+ * The server folder Project a thread runs in, when the thread's binding is
  * exactly the one that Project derives.
  */
 export function serverWorkProjectOf(

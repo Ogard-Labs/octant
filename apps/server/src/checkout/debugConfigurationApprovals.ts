@@ -29,7 +29,7 @@ import type { Journal } from "../persistence/journal";
  *
  * A confirmation is the shell-command approval for one configuration digest
  * and one adapter package state, in one checkout or every checkout of one
- * Code Project. It is journal-first: one whose event is not appended is not
+ * checkout Project. It is journal-first: one whose event is not appended is not
  * in force, and a restarted host rebuilds them from the journal. It decides
  * nothing about who may confirm; the debug service settles that before it
  * records one. Nothing here revokes: a confirmation names the package's

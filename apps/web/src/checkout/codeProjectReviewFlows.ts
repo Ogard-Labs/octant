@@ -1,7 +1,7 @@
 import type { ProjectId } from "@octant/contracts";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
-/** A Code Project's own Review flows choice as its page shows and saves it. */
+/** A checkout Project's own Review flows choice as its page shows and saves it. */
 export interface CodeProjectReviewFlows {
   /** The Project's choice is Off. Otherwise it uses Settings. */
   readonly off: boolean;
@@ -21,7 +21,7 @@ export type CodeProjectReviewFlowsSettings = Pick<
 >;
 
 /**
- * A Code Project's own Review flows choice, read from and saved to Code
+ * A checkout Project's own Review flows choice, read from and saved to Code
  * settings (docs/design/review-flows.md#a-projects-choice). Use Settings
  * removes the Project's entry, so Settings applies again. The whole map is
  * sent because the host replaces the stored one with what it receives.

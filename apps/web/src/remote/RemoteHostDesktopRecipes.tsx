@@ -18,7 +18,7 @@ export interface RemoteHostDesktopRecipesProps {
 }
 
 /**
- * Code Project disposable desktop recipes and host-wide monthly spend cap on a
+ * checkout Project disposable desktop recipes and host-wide monthly spend cap on a
  * browser the host's own person paired at Full. The host accepts recipe and
  * spend-cap changes from a local window or a Full host-person paired device
  * and journals the device as the actor.

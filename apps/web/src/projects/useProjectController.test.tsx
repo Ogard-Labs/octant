@@ -632,7 +632,7 @@ describe("useProjectController", () => {
    * must send the versioned Project command and refuse to send one for a
    * non-Code Project.
    */
-  it("records a Code Project's new-thread workspace habit as a versioned command", async () => {
+  it("records a checkout Project's new-thread workspace habit as a versioned command", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
@@ -659,7 +659,7 @@ describe("useProjectController", () => {
     expect(server.api.executeProject).not.toHaveBeenCalled();
   });
 
-  it("opts a Code Project into background pull-request refresh as a versioned command", async () => {
+  it("opts a checkout Project into background pull-request refresh as a versioned command", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
@@ -698,7 +698,7 @@ describe("useProjectController", () => {
     expect(server.api.executeProject).not.toHaveBeenCalled();
   });
 
-  it("turns on a Code Project's own toolchain as a versioned command, and sends nothing for a no-op", async () => {
+  it("turns on a checkout Project's own toolchain as a versioned command, and sends nothing for a no-op", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
@@ -728,7 +728,7 @@ describe("useProjectController", () => {
     expect(server.api.executeProject).not.toHaveBeenCalled();
   });
 
-  it("lets a Code Project turn agents' comments off and their default-branch pushes on as versioned commands, and sends nothing for a no-op", async () => {
+  it("lets a checkout Project turn agents' comments off and their default-branch pushes on as versioned commands, and sends nothing for a no-op", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
@@ -769,7 +769,7 @@ describe("useProjectController", () => {
     expect(server.api.executeProject).not.toHaveBeenCalled();
   });
 
-  it("lets a Code Project turn agents' merging off as a versioned command, and sends nothing for a no-op", async () => {
+  it("lets a checkout Project turn agents' merging off as a versioned command, and sends nothing for a no-op", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
@@ -962,7 +962,7 @@ describe("useProjectController", () => {
     },
   );
 
-  it("adds each chosen folder as a Code Project, asks the host to skip ones already added, and reports every folder", async () => {
+  it("adds each chosen folder as a checkout Project, asks the host to skip ones already added, and reports every folder", async () => {
     const server = client();
     const existing = project(codeId, "code", { name: "Octant" });
     vi.mocked(server.api.executeProject).mockImplementation(async (command) => {
@@ -1093,7 +1093,7 @@ describe("useProjectController", () => {
     });
   });
 
-  it("refuses to add an extra folder to a Chat Project without sending a command", async () => {
+  it("refuses to add an extra folder to a memory Project without sending a command", async () => {
     const server = client();
     const { result } = renderHook(() =>
       useProjectController({

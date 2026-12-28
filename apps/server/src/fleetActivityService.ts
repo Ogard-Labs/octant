@@ -27,7 +27,7 @@ import type { ClientPrincipal } from "./clientPrincipal";
  * is open now, because the menu bar exists for the moment no window is. A
  * window bound to no Project could open no parent and adds nothing. The host
  * keeps a workspace row for every window it ever saved — one dogfooding host
- * held 90, of which 52 were bound to a few Code Projects — while what a window
+ * held 90, of which 52 were bound to a few checkout Projects — while what a window
  * can answer depends only on what it binds, and the menu bar asks every 2 s, so
  * the second window with the same binding only repeated the read.
  */
@@ -122,7 +122,7 @@ export interface FleetActivitySources {
    */
   readonly readWindowWorkspaces?: () => ReadonlyArray<{ readonly workspace: WindowWorkspace }>;
   /**
-   * Local windows whose persisted workspace binds a Code Project. Code reach is
+   * Local windows whose persisted workspace binds a checkout Project. Code reach is
    * per bound window, and the menu bar's own window binds none, so its Code
    * needs-you rows are what each of these windows could answer.
    */
@@ -132,7 +132,7 @@ export interface FleetActivitySources {
   /** Code approvals, questions, and decisions this window could answer. */
   readonly codePending: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
   /**
-   * Local windows whose persisted workspace binds a Work or Code Project. A
+   * Local windows whose persisted workspace binds a folder or checkout Project. A
    * subagent's wait is visible only to a window bound to the parent's project,
    * and the menu bar's own window binds none, so its rows are what each of
    * these windows already lists.

@@ -239,7 +239,7 @@ describe("WorkPromotionEventStore", () => {
     const connection = openConnection();
     const store = createStore(connection);
     store.append({ proposalId: ids.proposal, expectedVersion: 0, frame: proposedFrame(1) });
-    // A Code turn journals a row per streamed delta, so other types outgrow
+    // A checkout turn journals a row per streamed delta, so other types outgrow
     // promotions by orders of magnitude. The rows carry an event name nothing
     // registers: reading even one of them would fail the replay.
     connection

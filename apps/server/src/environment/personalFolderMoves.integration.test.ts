@@ -248,7 +248,7 @@ it("settles a report under a renewed grant without locking the original", () =>
   moveWork(false, "renewed"));
 it("keeps both copies writable when only the source plan changed after the checkpoint", () =>
   moveWork(false, "plan-changed"));
-it("keeps the later Work turn after a clock correction without a thread edit", () =>
+it("keeps the later folder turn after a clock correction without a thread edit", () =>
   moveWork(false, "clock"));
 it("keeps both copies writable after a Work rewind during the wake attachment read", () =>
   moveWork(false, "rewind"));
@@ -261,7 +261,7 @@ it("moves text-only Work once, refusing file edits and a Git destination before 
 it("offers one first Work message on activation and can summarize inherited turns on the return move", () =>
   moveWork(false));
 
-it("requires a fresh review of the chosen non-Git Work Project and never switches to a sibling", () =>
+it("requires a fresh review of the chosen non-Git folder Project and never switches to a sibling", () =>
   moveWork(true, "choose"));
 
 it("waits for the selected phone, refusing changed work, a denial, expiry or revocation before sending any content", () =>

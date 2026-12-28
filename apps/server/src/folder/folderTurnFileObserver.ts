@@ -27,7 +27,7 @@ export interface FolderTurnFileObserverOptions {
 }
 
 /**
- * What changed in a Work Project's bound folder while one turn ran.
+ * What changed in a folder Project's bound folder while one turn ran.
  *
  * Work runs the provider inside the bound folder under a project-root-confined
  * posture and the provider writes with its own tools. Those writes bypass the

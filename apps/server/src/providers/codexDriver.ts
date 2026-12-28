@@ -291,7 +291,7 @@ const CODEX_SHELL_OFF_CONFIG = {
 
 /**
  * Chat has no filesystem or shell authority, but Codex's read-only sandbox
- * still reads the whole disk: measured against codex-cli 0.159.2, a Chat turn
+ * still reads the whole disk: measured against codex-cli 0.159.2, a folderless turn
  * in its scratch directory ran `ls` and `cat` on another repository and read
  * the user's Codex memories without asking, because reads never escalate. A
  * text thread therefore gets no execution environment at all (`environments:

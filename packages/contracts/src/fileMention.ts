@@ -65,7 +65,7 @@ export const MAX_FILE_MENTION_CHARACTERS = 8_000;
 
 /**
  * The thread whose bound root a file mention resolves against. Chat is not a
- * variant: Chat Projects have no filesystem authority, so this surface cannot
+ * variant: memory Projects have no filesystem authority, so this surface cannot
  * even be expressed there.
  */
 export const FileMentionScope = Schema.Union([

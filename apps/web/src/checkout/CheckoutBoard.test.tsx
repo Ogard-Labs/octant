@@ -943,7 +943,7 @@ describe("CheckoutBoard", () => {
   });
 
   it.each(["card", "list"])(
-    "settles a finished Code or Work thread from its %s, and offers it on no other",
+    "settles a finished checkout or folder thread from its %s, and offers it on no other",
     async (layout) => {
       const user = userEvent.setup();
       const settled = new Set<string>();

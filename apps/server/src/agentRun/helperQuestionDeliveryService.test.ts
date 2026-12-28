@@ -877,7 +877,7 @@ describe("a helper's question reaching its parent agent", () => {
     expect(alreadyTold).toHaveBeenCalledTimes(1);
   });
 
-  it("never steers a Code turn under the provider's own reviewer", () => {
+  it("never steers a checkout turn under the provider's own reviewer", () => {
     const steer = () => undefined;
     expect(turnTakesHelperQuestion({ connection: { steer }, takesSteeredResults: false })).toBe(
       false,

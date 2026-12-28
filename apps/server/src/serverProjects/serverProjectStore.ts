@@ -49,7 +49,7 @@ import {
 } from "./serverConnection";
 
 /**
- * The Code and Work Projects bound to a folder on a registered server, journaled and
+ * The checkout and folder Projects bound to a folder on a registered server, journaled and
  * rebuilt from the journal at startup. Canonical:
  * docs/design/server-projects.md § Binding.
  *
@@ -226,7 +226,7 @@ export class ServerProjectStore {
   }
 
   /**
-   * Binds a Code or Work Project to a folder on a registered server. The folder is
+   * Binds a checkout or folder Project to a folder on a registered server. The folder is
    * resolved on the server first, and only its real path is journaled; a
    * folder that cannot be reached or is not a folder binds nothing.
    */
@@ -234,7 +234,7 @@ export class ServerProjectStore {
     readonly name: string;
     readonly serverId: string;
     readonly folder: string;
-    /** `work` for a Work Project; absent binds a Code Project. */
+    /** `work` for a folder Project; absent binds a checkout Project. */
     readonly mode?: typeof THREAD_ROUTE.folder | undefined;
     readonly principal: ServerProjectPrincipal;
     readonly signal?: AbortSignal;

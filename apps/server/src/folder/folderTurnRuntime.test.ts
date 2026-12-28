@@ -2228,7 +2228,7 @@ describe("FolderTurnRuntime", () => {
     expect(started.every((input) => input.levelChanges === true)).toBe(true);
   });
 
-  it("hands the provider the prior Work transcript as follow-up context", async () => {
+  it("hands the provider the prior folder transcript as follow-up context", async () => {
     const sent: unknown[] = [];
     const events: ProviderRuntimeEvent[] = [
       {
@@ -3100,7 +3100,7 @@ describe("FolderTurnRuntime", () => {
     });
   });
 
-  it("stops a Work turn on a 6-call loop under Strict and reports turn-loop-stopped", async () => {
+  it("stops a folder turn on a 6-call loop under Strict and reports turn-loop-stopped", async () => {
     const loopStopped: Array<{
       readonly kind: string;
       readonly toolName: string;
@@ -3175,7 +3175,7 @@ describe("FolderTurnRuntime", () => {
     ]);
   });
 
-  it("lets a Work turn run past the event budget outside Strict, and stops one at the budget under Strict", async () => {
+  it("lets a folder turn run past the event budget outside Strict, and stops one at the budget under Strict", async () => {
     // One tool step is 64 events, so 70 discrete events pass the budget.
     const runWith = async (strict: boolean) => {
       const interrupt = vi.fn(() => Effect.void);
@@ -3252,7 +3252,7 @@ describe("FolderTurnRuntime", () => {
     });
   });
 
-  it("notices provider silence past the stalled-turn limit outside Strict without stopping the Work turn", async () => {
+  it("notices provider silence past the stalled-turn limit outside Strict without stopping the folder turn", async () => {
     const stallNoticed: Array<{ readonly kind: string; readonly idleMs: number }> = [];
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const interrupt = vi.fn(() => Effect.void);
@@ -3662,7 +3662,7 @@ describe("FolderTurnRuntime", () => {
       expect(starts[1]?.autoApprove).toBe(true);
     });
 
-    it("stops an auto-reviewed Work turn under Strict when outside content arrives, and keeps running outside Strict", async () => {
+    it("stops an auto-reviewed folder turn under Strict when outside content arrives, and keeps running outside Strict", async () => {
       const runWithStrict = async (strict: boolean) => {
         const record = vi.fn<RecordExternalContentIngestion>(() => ({
           kind: "recorded",

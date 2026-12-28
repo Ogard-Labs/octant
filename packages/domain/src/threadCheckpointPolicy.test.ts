@@ -57,7 +57,7 @@ const codeCheckpoint = {
 } as const;
 
 describe("marking a checkpoint", () => {
-  it("records the revision the marked Code turn ran on", () => {
+  it("records the revision the marked checkout turn ran on", () => {
     const decision = planThreadCheckpointMark({
       anchor: { mode: "code", threadId: ids.checkoutThread, operationId: ids.operation },
       thread: codeFacts,
@@ -74,7 +74,7 @@ describe("marking a checkpoint", () => {
     });
   });
 
-  it("refuses a Code turn whose revision the host never caught", () => {
+  it("refuses a checkout turn whose revision the host never caught", () => {
     const { revision: _absent, ...withoutRevision } = codeFacts;
     const decision = planThreadCheckpointMark({
       anchor: { mode: "code", threadId: ids.checkoutThread, operationId: ids.operation },
@@ -129,7 +129,7 @@ describe("marking a checkpoint", () => {
 });
 
 describe("restoring from a checkpoint", () => {
-  it("branches the conversation through the marked Chat turn", () => {
+  it("branches the conversation through the marked folderless turn", () => {
     const decision = planThreadCheckpointRestore({
       checkpoint: chatCheckpoint,
       thread: chatFacts,

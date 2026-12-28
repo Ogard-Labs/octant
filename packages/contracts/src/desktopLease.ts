@@ -104,7 +104,7 @@ export const DesktopMachine = Schema.Struct({
 });
 export type DesktopMachine = typeof DesktopMachine.Type;
 
-/** Chat never leases: a Chat Project has no root to send an artifact from. */
+/** Chat never leases: a memory Project has no root to send an artifact from. */
 export const DesktopLeaseMode = FolderBoundRoute;
 export type DesktopLeaseMode = typeof DesktopLeaseMode.Type;
 

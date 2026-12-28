@@ -1694,7 +1694,7 @@ function LaunchedShell(
   const [promoteScratchRequest, setPromoteScratchRequest] = useState<
     PromoteScratchProjectRequest | undefined
   >(undefined);
-  // A Code draft whose thread becomes a coordinator before its first message
+  // A checkout draft whose thread becomes a coordinator before its first message
   // is sent, by the Project it starts in. New coordinator opens the draft with
   // it on; the draft's own option turns it on and off. It follows the draft
   // into another Project of this computer, and is dropped with the Project.
@@ -2637,7 +2637,7 @@ function LaunchedShell(
     if (threadBoardAvailable) return;
     setThreadBoardOpen(false);
   }, [threadBoardAvailable]);
-  // Code Projects on the person's servers live in their own catalog, not the
+  // Checkout Projects on the person's servers live in their own catalog, not the
   // Project catalog the sidebar and the composer otherwise read.
   const serverCheckoutProjects = useServerCodeProjectsSource(
     launchedClients.serverProjectsClient,
@@ -5120,7 +5120,7 @@ function LaunchedShell(
       writtenCanvasKind,
     ],
   );
-  // A Markdown or text file the active Code turn created or rewrote opens in
+  // A Markdown or text file the active checkout turn created or rewrote opens in
   // the dock's Document tool once, beside the transcript, the way a written
   // handoff sits next to the conversation. The offer never moves focus: the
   // composer keeps the caret, and a tab the person closed stays closed.
@@ -6453,7 +6453,7 @@ function LaunchedShell(
   /**
    * Whether the active thread's runtime reports usage, as the host's last
    * connection check described it. Every mode carries it: Octant plans Work
-   * and Chat turns itself, but an ACP agent still reports nothing, and the
+   * and folderless turns itself, but an ACP agent still reports nothing, and the
    * meter must say so there as it does for a checkout thread.
    */
   const activeThreadProviderInstanceId =
@@ -8208,7 +8208,7 @@ function LaunchedShell(
     () => projectNamesWithNoProject(projectController.allProjects),
     [projectController.allProjects],
   );
-  // Only Code and Work Projects: Act governs thread starts there, and a Chat
+  // Only checkout and folder Projects: Act governs thread starts there, and a Chat
   // Project offered under Act would be a setting nothing reads.
   const actProjectNamesById = useMemo(
     () =>
@@ -9455,7 +9455,7 @@ function LaunchedShell(
       pendingHistoryRestore.current?.resolve(false);
       pendingHistoryRestore.current = { place, resolve };
       // The bare mode switch: a person's mode switch also lands Code on its
-      // home and opens a Work draft, which ran after the restored page opened
+      // home and opens a folder draft, which ran after the restored page opened
       // and closed it again. The step opens its own page or tab instead.
       controller.setMode(place.mode);
       // A mode the window refused to switch to (turned off since) never
@@ -9511,7 +9511,7 @@ function LaunchedShell(
     focusedDockTool.get,
     focusedDockTool.get,
   );
-  // Only a Code Project's extra folders are listed by the Files tool; a Work
+  // Only a checkout Project's extra folders are listed by the Files tool; a Work
   // Project's own Files listing already walks them. Hooks live above the
   // status early returns, so this stays computed here and keeps a stable
   // reference while the Project list and selection are unchanged.
@@ -10129,7 +10129,7 @@ function LaunchedShell(
       readonly takeIn?: SavedComposerDraft | undefined;
     },
   ): Promise<boolean> {
-    // Only ordinary new Code drafts may move to a linked Project. Existing
+    // Only ordinary new checkout drafts may move to a linked Project. Existing
     // drafts, coordinator starts and branch choices keep their original target.
     const project =
       mode === THREAD_ROUTE.checkout &&
@@ -10614,7 +10614,7 @@ function LaunchedShell(
     }
   }
 
-  // Starts a text thread in the Chat Project on screen, when one is active,
+  // Starts a text thread in the memory Project on screen, when one is active,
   // and opens it; undefined when the host would not start one.
   async function openNewFolderlessThread(title: string) {
     const candidateMemoryProjectId =
@@ -10738,7 +10738,7 @@ function LaunchedShell(
     });
   }
 
-  /** The Work or Code Project on screen, which the generator may start in. */
+  /** The folder or checkout Project on screen, which the generator may start in. */
   function canvasGeneratorProject():
     | import("./canvas/CanvasGeneratorDialog").CanvasGeneratorProject
     | undefined {
@@ -10984,7 +10984,7 @@ function LaunchedShell(
       ...(project === undefined ? {} : { projectId: String(project.id) }),
     });
     // A Chat start files the thread in no Project, so the draft must not keep
-    // the Project the last Chat draft chose; any other start names its own.
+    // the Project the last folderless draft chose; any other start names its own.
     setDraftProjectSelection(({ [mode]: _previous, ...rest }) =>
       project === undefined ? rest : { ...rest, [mode]: project.id },
     );
@@ -11976,7 +11976,7 @@ function LaunchedShell(
           extensionSelections ?? (computerUseSelection === undefined ? [] : [computerUseSelection]);
         try {
           // Files staged on the welcome composer upload to the thread that now
-          // exists, then leave with the first message, as a Work draft's images do.
+          // exists, then leave with the first message, as a folder draft's images do.
           const attachmentIds: FolderlessAttachmentId[] = [];
           for (const file of images ?? []) {
             const attachmentId = decodeFolderlessAttachmentId(globalThis.crypto.randomUUID());
@@ -12049,7 +12049,7 @@ function LaunchedShell(
           return false;
         }
         const project = resolution.project;
-        // Two different problems wore one sentence. "No active Code Project"
+        // Two different problems wore one sentence. "No active checkout Project"
         // sent the user hunting for a Project they had already chosen when the
         // real answer was that Code had not finished loading on this host.
         if (project?.type !== THREAD_ROUTE.checkout) {
@@ -12253,7 +12253,7 @@ function LaunchedShell(
           };
           scratchWarning = createdScratch.warning;
         } else {
-          // A Work Project on a server is not in the Project catalog. Its thread
+          // A folder Project on a server is not in the Project catalog. Its thread
           // is made against the binding the host derives for it, in its folder,
           // with no issue, terminal session, or extension of this host.
           const resolution = resolveFolderDraftProject({
@@ -12473,7 +12473,7 @@ function LaunchedShell(
   }
 
   /**
-   * Opens the person's own shell at the root of the Code Project this window
+   * Opens the person's own shell at the root of the checkout Project this window
    * holds, with no thread, and pins it. The host decides the root and whether
    * this window may open it; a refusal leaves the space as it was.
    */
@@ -13707,7 +13707,7 @@ function LaunchedShell(
               return projectController.addCodeFolders(folders, destinationHostId, initializeGit);
             }}
             onCreatedProject={(projectId, mode, name, options) => {
-              // Bulk cloning adds multiple Code Projects without stealing focus
+              // Bulk cloning adds multiple checkout Projects without stealing focus
               // or clearing an active draft thread; first-run also stays in place.
               if (options?.bulk === true) return;
               if (controller.settings?.firstRunOnboarding === "pending") return;

@@ -459,7 +459,7 @@ export class LocalServerService {
         message: "Open an active Project in this window to run services.",
       });
     }
-    // A window with no Code Project has nothing a listener could be attributed
+    // A window with no checkout Project has nothing a listener could be attributed
     // to, so there is nothing to scan for and nothing to say about the host.
     if (binding.origins.length === 0) {
       if (command.kind === "list-running-services") {

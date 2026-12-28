@@ -100,7 +100,7 @@ function imageProfile(): ProviderInstance {
   };
 }
 
-/** The image tool as a routine's Work turn in the Project is given it. */
+/** The image tool as a routine's folder turn in the Project is given it. */
 function routineTools(kept: ReturnType<typeof host>["kept"]) {
   const offer = vi.fn(async () => ({ status: "cancelled" }) as const);
   const enqueue = vi.fn(async () => ({ id: "a4000000-0000-4000-8000-000000000040" }) as ImageJob);

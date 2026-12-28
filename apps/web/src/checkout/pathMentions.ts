@@ -1,5 +1,5 @@
 /**
- * `@file` mentions in the Code and Work composers.
+ * `@file` mentions in the checkout and folder composers.
  *
  * Completing a path writes it into the draft as `@path` text. The turn also
  * names the selected paths so the host can re-check the bound root and read

@@ -130,7 +130,7 @@ function setup(over: Partial<Omit<ThreadSecretTurnFacts, "service">> = {}) {
   return { state, offer, asked, request };
 }
 
-describe("thread secrets in a Code or Work turn", () => {
+describe("thread secrets in a checkout or folder turn", () => {
   it.each(["code", "work"] as const)(
     "keeps the tool in Plan and refuses its use there (%s)",
     async (mode) => {

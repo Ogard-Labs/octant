@@ -15,7 +15,7 @@ export type MobileTranscriptMode = ThreadRoute;
 
 /**
  * One match, enough to open its thread at the turn that holds it. `turnId` is
- * the id the mode's transcript keys a turn by: the Chat or Work turn id, or
+ * the id the mode's transcript keys a turn by: the folderless or folder turn id, or
  * the operation of a Code provider turn. A title match names no turn.
  */
 export interface MobileTranscriptHit {

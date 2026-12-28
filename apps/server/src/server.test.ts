@@ -3520,7 +3520,7 @@ describe("startOctantServer", () => {
     );
   });
 
-  it("inspects a Chat Project's context only from a window whose Chat context is that Project", async () => {
+  it("inspects a memory Project's context only from a window whose Chat context is that Project", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-server-"));
     directories.push(directory);
     let routeHandler: ((request: Request) => Response | Promise<Response>) | undefined;
@@ -4110,7 +4110,7 @@ describe("startOctantServer", () => {
             const body = (yield* Effect.promise(() => searched.json())) as {
               readonly candidates: ReadonlyArray<{ readonly mode: string }>;
             };
-            // §2/§8: a `#` search from a Chat composer resolves every mode the
+            // §2/§8: a `#` search from a folderless composer resolves every mode the
             // principal can already Open, not Chat alone.
             expect(body.candidates.map((candidate) => candidate.mode).sort()).toEqual([
               "code",

@@ -225,7 +225,7 @@ function automationForFailure(
 
 /**
  * Failing checks on the person's open pull requests and the current branches
- * of Code Projects. Start a fix opens a Code draft and never sends it; an
+ * of checkout Projects. Start a fix opens a checkout draft and never sends it; an
  * automation already at work on the branch is offered first, so a second fix
  * is not started beside it.
  */

@@ -35,7 +35,7 @@ export function projectListsProvider(
 }
 
 /**
- * Whether a Work or Code Project trusts a provider to load the Project's own
+ * Whether a folder or checkout Project trusts a provider to load the Project's own
  * code. Adding the Project in Octant is the person's trust decision for every
  * agent on its threads (maintainer decision, 2026-11-18), so outside Strict
  * every Project does. Strict restores Octant's limit: the Project's code
@@ -54,7 +54,7 @@ export function projectTrustsProvider(
 
 export interface SessionNativeSetupInput {
   readonly providerInstanceId: ProviderInstanceId;
-  /** The thread's Work or Code Project; absent for a text thread, whose Project has no folder. */
+  /** The thread's folder or checkout Project; absent for a text thread, whose Project has no folder. */
   readonly projectId?: ProjectId;
   /** The text, folder or checkout thread the session serves; its own choice outranks the account's. */
   readonly threadId?: string;

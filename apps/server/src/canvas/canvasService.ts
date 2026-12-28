@@ -222,7 +222,7 @@ export interface CanvasServiceDependencies {
   ) => boolean;
   /**
    * Whether a text thread may own a Canvas of its own: it exists, is active,
-   * and is in no Chat Project. A create that names no Project is refused
+   * and is in no memory Project. A create that names no Project is refused
    * without this, so a host that cannot read its threads opens no Canvas
    * bound to one.
    */
@@ -1853,7 +1853,7 @@ export class CanvasService {
     }
     // A Chat Canvas with no Project belongs to its thread: the request names
     // no Project, the window has none active, and the thread is an active
-    // Text thread outside any Chat Project. Anything else needs its Project.
+    // Text thread outside any memory Project. Anything else needs its Project.
     const threadOwned = request.mode === THREAD_ROUTE.text && request.workspace.projectId === null;
     if (threadOwned) {
       if (
@@ -2761,7 +2761,7 @@ export class CanvasService {
 
   /**
    * The Canvases a thread shows. A text thread also shows the Canvases it
-   * owned before it was moved into a Chat Project: they stay the thread's,
+   * owned before it was moved into a memory Project: they stay the thread's,
    * never the Project's, and a thread that moved would otherwise lose sight
    * of them.
    */

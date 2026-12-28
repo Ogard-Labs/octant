@@ -145,8 +145,8 @@ export function createFolderAgentResultDeliveryPort(
 
 /**
  * A Code parent takes the result as one provider turn. Staging and admission
- * both authorize the host scope through Code Project access, which reaches
- * only an active Code Project, so an inactive one refuses the delivery.
+ * both authorize the host scope through checkout Project access, which reaches
+ * only an active checkout Project, so an inactive one refuses the delivery.
  */
 export function createCheckoutAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {

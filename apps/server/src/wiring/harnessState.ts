@@ -171,14 +171,14 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
 
   // The lead's own question parks a folder thread on the person as a pending
   // Work question does. Code shows it through its inline question path, and a
-  // Chat lead's question is journaled on the Chat attempt, not here.
+  // Chat lead's question is journaled on the folderless attempt, not here.
   const threadAwaitsHarnessQuestion = (threadId: string): boolean =>
     awaitsLeadQuestion(
       { questions: nativeHarnessQuestions, sessions: nativeHarnessSessions },
       threadId,
     );
 
-  // Code Projects on a registered server. Windows, Code, and the harness all
+  // Checkout Projects on a registered server. Windows, Code, and the harness all
   // read them, so they are built here; the registry they name is Octant
   // Shield's, which the harness wiring hands over once it is built.
   const serverRegistry: {

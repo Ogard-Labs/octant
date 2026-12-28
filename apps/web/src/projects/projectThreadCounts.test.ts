@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { projectWork } from "./projectThreadCounts";
 
 describe("projectWork", () => {
-  it("counts the threads the Chat sidebar lists under a Chat Project", () => {
+  it("counts the threads the Chat sidebar lists under a memory Project", () => {
     const counts = projectWork({
       modeThreads: [],
       navigationRows: [],

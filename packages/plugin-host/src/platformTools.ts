@@ -1856,7 +1856,7 @@ function workflowsAnswer(outcome: PlatformWorkflowsOutcome): PlatformToolResult 
 }
 
 /**
- * Project workflows. The host offers this only to a Work or Code turn in a
+ * Project workflows. The host offers this only to a folder or checkout turn in a
  * window's scope or for a device paired at Full. It asks nothing itself: under
  * Strict below Full access the service asks inside its own check, ask,
  * check-again sequence, so the card binds the reviewed revision and the exact

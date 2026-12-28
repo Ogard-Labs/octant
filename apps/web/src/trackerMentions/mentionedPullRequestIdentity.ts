@@ -13,7 +13,7 @@ type ListedProject = {
 const PULL_REQUEST = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)$/;
 
 /**
- * The pull request a mentioned URL names, in a Code Project this window holds
+ * The pull request a mentioned URL names, in a checkout Project this window holds
  * for that repository; Octant's pane can show only those.
  */
 export function mentionedPullRequestIdentity(

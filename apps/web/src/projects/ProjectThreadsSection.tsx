@@ -20,7 +20,7 @@ export interface ProjectThreadsAccess {
   readonly onSelectThread: (navigationId: string) => void;
   /**
    * The sidebar row's own pin, so a row here is pinned the same way and its
-   * row offers Pin as a Code Project's row does. A Chat Project's own page
+   * row offers Pin as a checkout Project's row does. A memory Project's own page
    * reads it for its rows too (`useProjectThreadsAccess`).
    */
   readonly onPinThread?: (threadId: string, pinned: boolean) => void;

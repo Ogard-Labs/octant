@@ -773,7 +773,7 @@ describe("WorkCoordinatorService", () => {
     expect(h.service.contextFor(ids.coordinator)).not.toContain(worker.id);
   });
 
-  it("reports a failed Work turn and the cause of completion without carrying worker text", async () => {
+  it("reports a failed folder turn and the cause of completion without carrying worker text", async () => {
     const onWorkerNotice = vi.fn();
     const turn = { id: "failed", failed: true, error: "private error", summary: "private summary" };
     const h = harness({ latestTurn: () => turn, onWorkerNotice });
@@ -965,7 +965,7 @@ describe("WorkCoordinatorService", () => {
     expect(h.createdCommands[1]?.command.modelOptionValues).toBeUndefined();
   });
 
-  it("recognizes a bound Work Project conversation as an active coordinator without consuming designation", async () => {
+  it("recognizes a bound folder Project conversation as an active coordinator without consuming designation", async () => {
     const notices: Array<{ coordinatorThreadId: ThreadId; workerThreadId: ThreadId }> = [];
     const h = harness({ coordinatorAccess: "ask-first" });
     const service = new WorkCoordinatorService({

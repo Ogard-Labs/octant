@@ -112,7 +112,7 @@ export function projectThreadsAccessForMode(input: {
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (threadId: string) => void;
-    /** The sidebar row's own pin, for the Chat Project page's rows. */
+    /** The sidebar row's own pin, for the memory Project page's rows. */
     readonly onPinThread?: (threadId: string, pinned: boolean) => void;
     readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
@@ -128,7 +128,7 @@ export function projectThreadsAccessForMode(input: {
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (navigationId: string) => void;
-    /** The sidebar row's own pin; the Work Project page lists its threads with the shared section. */
+    /** The sidebar row's own pin; the folder Project page lists its threads with the shared section. */
     readonly onPinThread?: (threadId: string, pinned: boolean) => void;
     readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };

@@ -586,7 +586,7 @@ describe("pending request route", () => {
     expect((await (await workOff.route(request()))?.json()).asks).toEqual([chatSignIn]);
   });
 
-  it("lists a Chat turn's MCP prompt the host raised with no window to every local window, which answers it once", async () => {
+  it("lists a folderless turn's MCP prompt the host raised with no window to every local window, which answers it once", async () => {
     const folderlessThreadId = "00000000-0000-4000-8000-000000000921";
     const approvalId = "00000000-0000-4000-8000-000000000922";
     let folderlessThread: { lifecycle: string; projectId?: string } | undefined = {

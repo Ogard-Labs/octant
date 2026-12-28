@@ -184,7 +184,7 @@ describe("ProjectProjection", () => {
     connection.close();
   });
 
-  it("replays the canonical Code Project access policy event", () => {
+  it("replays the canonical checkout Project access policy event", () => {
     const connection = openConnection();
     const projection = new ProjectProjection();
     const code = decodeProject({
@@ -208,7 +208,7 @@ describe("ProjectProjection", () => {
     connection.close();
   });
 
-  it("replays a person trusting key providers in a Work Project", () => {
+  it("replays a person trusting key providers in a folder Project", () => {
     const connection = openConnection();
     const projection = new ProjectProjection();
     const trusted = decodeProject({ ...work, nativeProviders: ["claude", "codex"], version: 2 });

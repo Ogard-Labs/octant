@@ -54,7 +54,7 @@ export interface CodePathMentionsController {
 }
 
 /**
- * `@path` typeahead for the Code composer.
+ * `@path` typeahead for the checkout composer.
  *
  * The checkout is only listed once the user actually opens a mention: a file
  * tree is not a live observation, and walking one on every thread open would

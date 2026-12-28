@@ -12,7 +12,7 @@ const threadId = "00000000-0000-4000-8000-000000000001";
 const turnId = "00000000-0000-4000-8000-000000000002";
 const projectId = "00000000-0000-4000-8000-000000000003";
 
-describe("Work and Code transcript search", () => {
+describe("Folder and checkout transcript search", () => {
   it("decodes a Work hit that names its turn and a Code hit that names its operation", () => {
     const work = {
       query: "release",

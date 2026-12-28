@@ -130,7 +130,7 @@ describe("WorkPromotionApplicationService", () => {
     });
   });
 
-  it("rejects approve when the target Code Project is no longer accessible", async () => {
+  it("rejects approve when the target checkout Project is no longer accessible", async () => {
     const replayFrames: Array<WorkPromotionFrame> = [];
     let codeAccessible = true;
     const projects = {

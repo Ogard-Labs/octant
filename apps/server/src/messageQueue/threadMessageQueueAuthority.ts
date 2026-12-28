@@ -59,7 +59,7 @@ export function createThreadMessageQueueAuthority(
       if (mode === THREAD_ROUTE.text)
         return projectId === undefined || deps.projectType(projectId) === THREAD_ROUTE.text;
       if (projectId === undefined) return false;
-      // A queued Code turn is held to the Act item as a sent one is, at
+      // A queued checkout turn is held to the Act item as a sent one is, at
       // enqueue and at every dispatch; otherwise queueing would carry a
       // hub-introduced device's turn into a Project the item does not name.
       return mode === THREAD_ROUTE.checkout

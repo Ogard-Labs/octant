@@ -208,7 +208,7 @@ function setup(
   return { h, code, runId, port, refusals };
 }
 
-/** A Code Project's run whose first agent step the test receiver ran and ended as `end`. */
+/** A checkout Project's run whose first agent step the test receiver ran and ended as `end`. */
 async function codeRun(end: FakeTurnEnd = { kind: "completed" }): Promise<{
   readonly h: ScriptedTestHarness;
   readonly runId: string;
@@ -598,7 +598,7 @@ describe("a Code continuation", () => {
     expect(s.code.calls).toContain(`lift:${thread}:${operationOf(stopped)}`);
   });
 
-  it("the continuation's own accepted Code turn passes the predecessor rule", async () => {
+  it("the continuation's own accepted checkout turn passes the predecessor rule", async () => {
     const { h, runId, stopped, continuation } = await continued();
     const code = new StubCode();
     const thread = linkedThreadOf(h, runId);
@@ -619,7 +619,7 @@ describe("a Code continuation", () => {
     expect(holds(run, continuation, "after-acceptance")).toBe(false);
   });
 
-  it("before acceptance, only the continuation's own Code turn may already follow the stopped one", async () => {
+  it("before acceptance, only the continuation's own checkout turn may already follow the stopped one", async () => {
     const { h, runId, stopped, continuation } = await continued();
     const code = new StubCode();
     const thread = linkedThreadOf(h, runId);

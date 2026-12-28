@@ -63,8 +63,8 @@ export async function addFoldersInSlots(
 }
 
 /**
- * Makes each receipted folder its own Code Project on `hostId`, named after
- * the folder. The host skips a folder an active Code Project already holds and
+ * Makes each receipted folder its own checkout Project on `hostId`, named after
+ * the folder. The host skips a folder an active checkout Project already holds and
  * names that Project instead, so adding a folder twice changes nothing.
  */
 export function addFoldersAsCodeProjects(

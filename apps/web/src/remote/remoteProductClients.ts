@@ -362,7 +362,7 @@ export interface RemoteProductClients {
   /** Only a writable Full session may prepare a thread snapshot. */
   readonly shareSnapshot?: ThreadExportClient["shareSnapshot"];
   /**
-   * Bounded, redacted structured tool-call records for Chat and Work turns;
+   * Bounded, redacted structured tool-call records for folderless and folder turns;
    * offered only when this browser acts as the host's person at Full access.
    */
   readonly toolCallRecords?: Pick<ThreadExportClient, "readToolCallRecords">;

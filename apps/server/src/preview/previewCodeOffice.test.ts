@@ -335,7 +335,7 @@ async function fixture(
   });
   const target = await files.mint(windowId, choice);
   if (!target) throw new Error("Expected a Code file");
-  // A second local window can list the same physical file in a Work Project.
+  // A second local window can list the same physical file in a folder Project.
   const workFiles = new WorkFilePreviewRefs({ hostId, uuid: randomUUID });
   const service = new PreviewService({
     hostId,

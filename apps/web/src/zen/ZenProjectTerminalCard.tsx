@@ -84,7 +84,7 @@ export interface ZenProjectTerminalCardProps {
 }
 
 /**
- * A pinned window onto a terminal a Code Project owns without a thread.
+ * A pinned window onto a terminal a checkout Project owns without a thread.
  *
  * It attaches to a shell this window already opened and never starts one.
  * Everything it sends names the Project and the shell, and the host decides

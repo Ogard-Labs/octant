@@ -403,7 +403,7 @@ it("keeps words its stream brought when an older window lands after them", async
   await act(async () => root.unmount());
 });
 
-it("draws the last Chat turns immediately and waits for a fresh answer before following", async () => {
+it("draws the last folderless turns immediately and waits for a fresh answer before following", async () => {
   const recent = recentThreadTestSession();
   const first = render(undefined, [], recent);
   runtimeMocks.loadMobileFolderlessTail.mockResolvedValue({ view: view("a"), hasEarlier: true });

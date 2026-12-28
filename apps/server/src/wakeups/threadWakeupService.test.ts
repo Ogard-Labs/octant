@@ -197,7 +197,7 @@ describe("thread wake-ups", () => {
   });
 
   it.each([true, false])(
-    "finishes launching an admitted Work turn only while its binding stays current (current: %s)",
+    "finishes launching an admitted folder turn only while its binding stays current (current: %s)",
     async (stillBound) => {
       const time = fakeTime();
       const { journal } = openJournal(time.now);

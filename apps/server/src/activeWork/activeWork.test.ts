@@ -391,7 +391,7 @@ describe("a host's active work", () => {
     expect(onDevice.rows).toEqual([]);
   });
 
-  it("leaves out Code Projects outside the Act item for a device only the hub introduced", async () => {
+  it("leaves out checkout Projects outside the Act item for a device only the hub introduced", async () => {
     const sources: Partial<ActiveWorkSources> = {
       code: async () => [
         facts({ threadId: id("21") }),

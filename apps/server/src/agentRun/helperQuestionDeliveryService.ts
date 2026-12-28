@@ -709,7 +709,7 @@ export function createWorkHelperQuestionDeliveryPort(input: {
   readonly isEnabled: () => boolean;
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<FolderTurnLookupResult>;
-  /** The delivery marks the thread's Work turns journaled. */
+  /** The delivery marks the thread's folder turns journaled. */
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark>;
 }): HelperQuestionDeliveryModePort {
   const told = (parentThreadId: string, requestIds: ReadonlyArray<string>) =>

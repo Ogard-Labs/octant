@@ -431,7 +431,7 @@ describe("starting a checkout thread from a browser the host's own person paired
     expect(String(thread?.providerInstanceId)).toBe(allowedProvider);
   });
 
-  it("makes a Code Project from a folder on that computer when it has none yet", async () => {
+  it("makes a checkout Project from a folder on that computer when it has none yet", async () => {
     const commands: Array<ProjectCommand> = [];
     const browse = vi.fn<FolderBrowseClient["browse"]>(async () =>
       decodeFolderBrowseResult({
@@ -502,7 +502,7 @@ describe("starting a checkout thread from a browser the host's own person paired
     expect(browse).toHaveBeenCalledWith(expect.objectContaining({ hostId: "local", mode: "code" }));
   });
 
-  it("adds several folders on that computer as its own Code Projects in one pick", async () => {
+  it("adds several folders on that computer as its own checkout Projects in one pick", async () => {
     const commands: Array<ProjectCommand> = [];
     const browse = vi.fn<FolderBrowseClient["browse"]>(async () =>
       decodeFolderBrowseResult({

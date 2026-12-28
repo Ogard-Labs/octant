@@ -135,7 +135,7 @@ interface ScanBudget {
  * provider-neutral `ProviderProjectFolderDiscoveryPort` SDK seam. This service
  * owns scan budgets, Strict gating, cancellation, path canonicalization,
  * symlink/worktree/Downloads exclusions, Git remote parsing, opaque IDs, and
- * receipt-backed Code Project creation.
+ * receipt-backed checkout Project creation.
  */
 export class ProviderFolderScanService implements ProviderFolderScanApi {
   readonly #homeDirectory: string;

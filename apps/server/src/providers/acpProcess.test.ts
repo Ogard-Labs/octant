@@ -2642,7 +2642,7 @@ describe("ACP probe confinement", () => {
         ),
       }),
     );
-    // Chat turns need the provider's own endpoints. Process exec and
+    // Folderless turns need the provider's own endpoints. Process exec and
     // bound-root writes stay denied; only the runtime's network changes.
     const profileText = seatbeltProfile(launch);
     expect(profileText).toContain("(allow network*)");
@@ -2912,7 +2912,7 @@ describe("Kimi Code provider-owned profile", () => {
     expect(work.args[1]).toContain("(allow process-exec)");
   });
 
-  it("allows the owned ACP tool bridge port and provider endpoints on a Work turn", async () => {
+  it("allows the owned ACP tool bridge port and provider endpoints on a folder turn", async () => {
     const target = fixture(kimi);
     const root = target.canonicalRoot;
     const launch = await Effect.runPromise(

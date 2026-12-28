@@ -84,7 +84,7 @@ export interface FolderlessWelcomeProps {
     extensionSelections?: ReadonlyArray<ExtensionSelection>,
     /**
      * Files staged before the chat exists. They upload to the new thread once it
-     * is created and leave with the first message, as a Work draft's images do.
+     * is created and leave with the first message, as a folder draft's images do.
      */
     attachments?: ReadonlyArray<File>,
     stay?: DraftStartStay,

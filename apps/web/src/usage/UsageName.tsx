@@ -51,7 +51,7 @@ export function UsageName(props: { readonly kind: string; readonly id: string | 
   if (props.id === null || (props.kind === "thread" && props.id === USAGE_ERASED_THREADS_KEY)) {
     return <span title={ERASED_THREADS_TITLE}>Erased threads</span>;
   }
-  // Spend a Code Project made without a thread is named by the Project.
+  // Spend a checkout Project made without a thread is named by the Project.
   const key = props.kind === "thread" ? props.id : `${props.kind}/${props.id}`;
   const known = names.get(key.replace(/^code-project\//, "project/"));
   const id = display.label(props.id);

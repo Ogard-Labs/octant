@@ -25,7 +25,7 @@ const codeBase = {
 };
 
 describe("collecting thread attention", () => {
-  it("reads a finished Chat turn as unread and a durable question as a follow-up", () => {
+  it("reads a finished folderless turn as unread and a durable question as a follow-up", () => {
     expect(
       collectThreadAttentionSignals({
         folderlessThreads: [
@@ -86,7 +86,7 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("surfaces a due line in a Work Project's status as its own signal", () => {
+  it("surfaces a due line in a folder Project's status as its own signal", () => {
     expect(
       collectThreadAttentionSignals({
         folderlessThreads: [],

@@ -284,7 +284,7 @@ async function runTurn(
 }
 
 describe("Amazon Bedrock with cloud single sign-on, end to end", () => {
-  it("signs in from the host-local command and runs a Chat, a Work, and a Code turn the broker signs, with no key in the server", async () => {
+  it("signs in from the host-local command and runs a Chat, a Work, and a checkout turn the broker signs, with no key in the server", async () => {
     const scene = await host();
     const settled = await signIn(scene);
     expect(settled).toMatchObject({

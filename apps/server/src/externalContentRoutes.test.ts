@@ -470,7 +470,7 @@ describe("the thread's own mode, read through its message queue", () => {
     }
   });
 
-  it("is unconfirmed when a Code turn ended without the host learning how", async () => {
+  it("is unconfirmed when a checkout turn ended without the host learning how", async () => {
     const turn = (state: string) => ({ work: { kind: "provider-turn", id: correlationId, state } });
     codeWorks.splice(0, codeWorks.length, turn("ambiguous"));
     expect(await inspect(code)).toBe("unconfirmed");

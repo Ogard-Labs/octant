@@ -1320,7 +1320,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(page?.modelLabel).toBe("GPT-5");
     expect(modelPickerControls.values).toEqual({});
 
-    // Open a linked Chat draft choosing Sonnet and raise its reasoning effort to high.
+    // Open a linked folderless draft choosing Sonnet and raise its reasoning effort to high.
     await act(async () => {
       triggerLink?.({
         mode: "chat",

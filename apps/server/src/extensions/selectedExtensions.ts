@@ -85,7 +85,7 @@ export type SelectedExtensionResolver = (input: {
 >;
 
 /**
- * Selected skills and MCP servers for a Work or Code turn, through the same
+ * Selected skills and MCP servers for a folder or checkout turn, through the same
  * catalog and activation checks as Chat. An MCP server's tools run in Octant's
  * supervised session for this thread's scope, and every call waits for a
  * person's approval in the turn's window unless a remembered approval of that

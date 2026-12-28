@@ -431,7 +431,7 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
   {
     id: "pull-requests",
     label: "Pull requests",
-    // The resolved list is a Code Project read: a Work Project has no
+    // The resolved list is a checkout Project read: a folder Project has no
     // pull-request source, so offering the tool there promises a list the
     // host can never fill.
     modes: [THREAD_ROUTE.checkout],
@@ -448,7 +448,7 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
   {
     id: "terminal",
     label: "Terminal",
-    // In Work the Terminal is the active Work Project's own shell: a Work
+    // In Work the Terminal is the active folder Project's own shell: a Work
     // thread has no shell of its own.
     modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     scope: "thread",

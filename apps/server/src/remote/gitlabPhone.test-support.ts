@@ -21,7 +21,7 @@ import { createForgeRouter, type ForgeRouterWrites } from "../forges/forgeRouter
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import type { Journal } from "../persistence/journal";
 
-/** A local Code Project with a linked merge request, no gh, and in-memory forge replies. */
+/** A local checkout Project with a linked merge request, no gh, and in-memory forge replies. */
 export function gitlabPhoneProject(
   journal: Journal,
   clock: () => string,

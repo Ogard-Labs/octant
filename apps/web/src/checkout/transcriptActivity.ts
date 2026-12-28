@@ -7,7 +7,7 @@ import type { TurnActivity, TurnActivityRow } from "../transcript/turnActivity";
 export type TaskActivityRow = Extract<TurnActivityRow, { kind: "task" }>;
 
 /**
- * A Code turn's activity split in two: the provider's task list, which the
+ * A checkout turn's activity split in two: the provider's task list, which the
  * turn shows as its own group, and the rest, which folds behind the turn's
  * summary line. Kept apart so a task row is never drawn or counted as a step.
  */
@@ -24,7 +24,7 @@ export function splitTurnTasks(activity: TurnActivity): {
 }
 
 /**
- * The newest Code turn's task list, for the Tasks dock panel: providers restate
+ * The newest checkout turn's task list, for the Tasks dock panel: providers restate
  * their whole plan as a turn proceeds, so the latest list is the agent's
  * current work, and merging older turns would mix finished history into it.
  */

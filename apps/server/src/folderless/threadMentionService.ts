@@ -741,7 +741,7 @@ const THREAD_MENTION_SOURCE_LABEL = "thread-mention";
 
 /**
  * Whether a window reaches a mentioned checkout thread's Project for a composer,
- * as a window showing that composer alone would: a Code composer reaches its
+ * as a window showing that composer alone would: a checkout composer reaches its
  * own Project, any other composer the window's Code lead. Another pane's
  * Project never joins that reach by sitting beside the composer.
  */
@@ -757,7 +757,7 @@ export function codeMentionWithinReach(input: {
 
 /**
  * Whether a window reaches a mentioned text thread's Project for a composer,
- * as a window showing that composer alone would: a Chat composer reaches its
+ * as a window showing that composer alone would: a folderless composer reaches its
  * own Project (`null` for an unscoped Chat), any other composer the window's
  * Chat lead. A text thread opens only in a window whose Chat layout shows its
  * Project, so without this a Chat pane of another Project would make its
@@ -765,7 +765,7 @@ export function codeMentionWithinReach(input: {
  */
 export function folderlessMentionWithinReach(input: {
   readonly workspace: WindowWorkspace;
-  /** The composer's Chat Project; `undefined` when the composer is not a text thread. */
+  /** The composer's memory Project; `undefined` when the composer is not a text thread. */
   readonly readerMemoryProjectId: ProjectId | null | undefined;
   readonly mentionedProjectId: ProjectId | null;
 }): boolean {
@@ -983,7 +983,7 @@ export function createFolderlessThreadMentionDirectory(input: {
         // as partial, so an unanswered attempt contributes nothing rather
         // than an unlabelled fragment, and a regeneration's replaced answer
         // contributes nothing the same way — the prompt still rides along,
-        // as it does for an unfinished Work or Code turn.
+        // as it does for an unfinished folder or checkout turn.
         const attempt = folderlessTurnAnsweredAttempt(turn);
         if (attempt === undefined) continue;
         for (const reference of attempt.responseRefs) {
@@ -1090,7 +1090,7 @@ function folderlessThreadFacts(value: unknown):
  * Work-mode directory over the existing folder thread and turn services.
  *
  * Openability is exactly what Work's own bootstrap allows: it re-derives the
- * accessible Work Projects for this window and returns only threads filed
+ * accessible folder Projects for this window and returns only threads filed
  * under them, so the mention surface can never widen a window past the
  * Projects it may already open. Reading the raw thread projection here would
  * skip that Project check and leak another Project's thread titles.

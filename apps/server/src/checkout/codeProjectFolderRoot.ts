@@ -121,7 +121,7 @@ export function createCheckoutThreadExtraFolderResolver(input: {
 }
 
 /**
- * Where a file named in a Code Project lives. A file in an extra folder is
+ * Where a file named in a checkout Project lives. A file in an extra folder is
  * named by absolute path; the resolution then carries the folder as its root
  * and the path inside it, so every service that joins a root and a path keeps
  * working on a plain folder with no checkout.

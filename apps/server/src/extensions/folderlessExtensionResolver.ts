@@ -80,7 +80,7 @@ export interface ExtensionToolThread {
 export interface ExtensionToolExecutionPort {
   /** Keep stable aliases bound to the exact session that provided this turn's listing. */
   captureSession?(name: string): (() => boolean) | undefined;
-  /** Local reference pages bound to the selected Work or Code turn's tool set. */
+  /** Local reference pages bound to the selected folder or checkout turn's tool set. */
   references?(input: {
     readonly mode: FolderBoundRoute;
     readonly thread: ExtensionToolThread;
@@ -125,7 +125,7 @@ export function createStoredExtensionMaterialLoader(
     }) => ReadonlyArray<ProviderToolDefinition>;
     /**
      * Host-internal skill package directory lookup. Appended to skill
-     * instructions in Work and Code turns so agents can read sibling
+     * instructions in folder and checkout turns so agents can read sibling
      * `references/`, `scripts/`, and `assets/` files; never included in Chat.
      */
     readonly skillDirectoryContext?: (skillId: string) => SkillDirectoryContext | undefined;
@@ -349,7 +349,7 @@ function extensionToolSet(
     });
   }
   const selectedNames = new Set(definitions.map((definition) => definition.name));
-  // A Chat turn with no window is one the host sent itself (a usage-limit
+  // A folderless turn with no window is one the host sent itself (a usage-limit
   // retry replaying the turn's selections). Its calls run under the host's own
   // scope, as Work and Code host turns do, so a prompt waits in Needs you for
   // the windows and the person's devices that may drive the thread; with no

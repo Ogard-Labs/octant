@@ -100,7 +100,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
   const zenLiveThreadClients = props.zenLiveThreadClients;
 
   // The Project a browser opens for: the one the active mode holds when that
-  // is Work or Code, otherwise the window's Code Project, then its Work one.
+  // is Work or Code, otherwise the window's checkout Project, then its Work one.
   const zenProjectBrowserTarget = useMemo(() => {
     const modes: ReadonlyArray<FolderBoundRoute> =
       workspace.activeMode === THREAD_ROUTE.folder

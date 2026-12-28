@@ -434,7 +434,7 @@ export class RepositoryBootstrapService {
     this.#uuid = options.uuid ?? randomUUID;
   }
 
-  /** Inspects a local Code Project's `origin` remote and copyable plain gitignored files. */
+  /** Inspects a local checkout Project's `origin` remote and copyable plain gitignored files. */
   async inspect(
     request: RepositoryBootstrapInspectRequest,
     signal: AbortSignal,
@@ -584,7 +584,7 @@ export class RepositoryBootstrapService {
   }
 
   /**
-   * Reads one explicitly chosen gitignored plain file from a local Code Project.
+   * Reads one explicitly chosen gitignored plain file from a local checkout Project.
    * Refuses symlinks, traversal, `.git/**`, non-ignored files, and files above the cap.
    */
   async readIgnoredFile(

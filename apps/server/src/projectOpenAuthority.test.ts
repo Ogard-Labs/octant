@@ -12,7 +12,7 @@ const admitsOnly =
     String(id) === String(shown);
 
 describe("windowCanOpenProject", () => {
-  it("opens a Chat Project only for a window whose Chat context is that Project", () => {
+  it("opens a memory Project only for a window whose Chat context is that Project", () => {
     const project = { id: projectId, type: "chat", lifecycle: "active" } as const;
 
     expect(
@@ -46,7 +46,7 @@ describe("windowCanOpenProject", () => {
     ).toBe(false);
   });
 
-  it("opens an active Work Project for any window, as its threads are, and no archived one", () => {
+  it("opens an active folder Project for any window, as its threads are, and no archived one", () => {
     expect(
       windowCanOpenProject({
         project: { id: projectId, type: "work", lifecycle: "active" },
@@ -63,7 +63,7 @@ describe("windowCanOpenProject", () => {
     ).toBe(false);
   });
 
-  it("opens a Code Project only when the Code Project access rule admits it", () => {
+  it("opens a checkout Project only when the checkout Project access rule admits it", () => {
     const project = { id: projectId, type: "code", lifecycle: "active" } as const;
     const asked: Array<string> = [];
 

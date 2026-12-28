@@ -28,7 +28,7 @@ export interface CreateWorkPromotionProjectPortOptions {
  * Production Work promotion Project port. Resolves project types and Work
  * canonical roots from authoritative persistence only on the server; none of
  * this data crosses into promotion list or command responses. Artifact refs
- * must resolve to a non-deleted artifact in the origin Work Project.
+ * must resolve to a non-deleted artifact in the origin folder Project.
  */
 export function createWorkPromotionProjectPort(
   options: CreateWorkPromotionProjectPortOptions,

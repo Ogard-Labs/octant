@@ -2021,7 +2021,7 @@ describe("which turns the person typed", () => {
     expect(messages.map((message) => message.text)).toEqual(["I typed this", "Said before marks"]);
   });
 
-  it("reads a message steered into a Chat turn as the person's, on its own typed mark, and counts it as the newest thing they wrote", () => {
+  it("reads a message steered into a folderless turn as the person's, on its own typed mark, and counts it as the newest thing they wrote", () => {
     const h = harness([]);
     h.advance("2026-11-01T12:00:00.000Z");
     h.store.typedSince();
@@ -2069,7 +2069,7 @@ describe("which turns the person typed", () => {
     ).toBe("2026-11-01T12:30:00.000Z");
   });
 
-  it("reads a typed message steered into a Chat turn that began from pasted text", () => {
+  it("reads a typed message steered into a folderless turn that began from pasted text", () => {
     const h = harness([]);
     h.advance("2026-11-01T12:00:00.000Z");
     h.store.typedSince();
@@ -2105,7 +2105,7 @@ describe("which turns the person typed", () => {
     expect(messages.map((message) => message.text)).toEqual(["I always use pnpm"]);
   });
 
-  it("reads the messages steered into a running Work or Code turn with the prompts, in the order they were said", () => {
+  it("reads the messages steered into a running folder or checkout turn with the prompts, in the order they were said", () => {
     const h = harness([]);
     h.advance("2026-11-01T12:00:00.000Z");
     h.store.typedSince();

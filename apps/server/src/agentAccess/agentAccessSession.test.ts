@@ -923,7 +923,7 @@ describe("the sender of each turn", () => {
     ]);
   });
 
-  it("records a Work turn the host started, and nothing when it cannot tell whether the turn started", async () => {
+  it("records a folder turn the host started, and nothing when it cannot tell whether the turn started", async () => {
     const send = {
       path: "/api/work/turns",
       method: "POST" as const,
@@ -1000,7 +1000,7 @@ describe("the sender of each turn", () => {
   });
 });
 
-describe("the providers an outside agent's Chat turn could run on", () => {
+describe("the providers an outside agent's folderless turn could run on", () => {
   it("takes the thread's own, the running turn's, every local pool candidate and the Chat fallback", () => {
     expect(
       folderlessTurnProviders({

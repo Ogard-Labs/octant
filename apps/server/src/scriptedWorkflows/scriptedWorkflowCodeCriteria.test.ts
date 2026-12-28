@@ -33,7 +33,7 @@ import {
 } from "./scriptedWorkflowRealHost.test-support";
 
 /*
- * An agent step on a Code Project, through the real Code runtime and the
+ * An agent step on a checkout Project, through the real Code runtime and the
  * fixture provider: the thread it runs on, the level it runs at, when it
  * settles and what it returns, how it waits for a busy thread, and the spend
  * ceiling's refusal of its first, correction and continuation turns. Every claim is
@@ -95,7 +95,7 @@ function reply(
   };
 }
 
-/** Enables a workflow named `name` on the Code Project at `level` and starts a run of it. */
+/** Enables a workflow named `name` on the checkout Project at `level` and starts a run of it. */
 async function startCodeRun(
   host: RealWorkflowHost,
   name: string,
@@ -207,7 +207,7 @@ function lastCodeEnd(host: RealWorkflowHost, operationId: string) {
     .find((entry) => entry.kind === "result" || entry.kind === "state");
 }
 
-// The spend ceiling is the person's, set on the Code Project through the host's route as a window does.
+// The spend ceiling is the person's, set on the checkout Project through the host's route as a window does.
 async function spendReading(host: RealWorkflowHost): Promise<SpendCeilingSnapshot> {
   return decodeSpendCeilingSnapshot(
     await host.boot.json(`/api/spend-ceilings?projectId=${host.checkoutProjectId}`, "GET"),
@@ -313,7 +313,7 @@ describe("a Code agent step through the real Code runtime", () => {
         expect(await windowShows(host, threadId), level).toBe(false);
       }
 
-      // An ordinary checkout thread of the Code Project, whose stored policy is the run's level.
+      // An ordinary checkout thread of the checkout Project, whose stored policy is the run's level.
       const thread = code(host).readThread(threadId);
       if (thread === undefined) throw new Error("the step's checkout thread is gone");
       const access = threadAccessOf(permissionModeOfFolderThreadAccess(level));

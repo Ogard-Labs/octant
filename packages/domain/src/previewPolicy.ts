@@ -24,7 +24,7 @@ type PreviewTabAuthority = "bound" | "unavailable";
 
 /**
  * Authority posture of the active thread. Plan mode is always read-only,
- * including when Full access is remembered for a Code Project.
+ * including when Full access is remembered for a checkout Project.
  */
 export type PreviewPosture = "plan" | "approval-gated" | "full";
 

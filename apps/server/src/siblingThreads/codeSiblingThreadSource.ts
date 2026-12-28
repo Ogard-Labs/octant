@@ -14,7 +14,7 @@ import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThread
 import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
 
 /**
- * The host facts a Code turn's threads tool reads. Every one is the
+ * The host facts a checkout turn's threads tool reads. Every one is the
  * host's own record, never a renderer value: the persisted checkout threads, the
  * runtime work the board folds, the running turn's open approvals and
  * questions, the decision a finished turn closed with, and the `#thread`
@@ -37,7 +37,7 @@ export interface CodeSiblingThreadEvidence {
 }
 
 /**
- * The sibling-threads source for one Code turn, bound to the window the turn
+ * The sibling-threads source for one checkout turn, bound to the window the turn
  * runs for. A `read` shows exactly what a `#thread` mention of the same thread
  * from that window would, and nothing a mention from it would refuse.
  */

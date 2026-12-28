@@ -835,7 +835,7 @@ export function createScriptedWorkflowLaunchPort(input: {
     // A purged thread is gone from both, so each answers for its own records.
     threadPurged: (threadId) =>
       work.threadPurged?.(threadId) === true || code?.threadPurged?.(threadId) === true,
-    // A host with no Code adapter runs a Code Project's step as Work, which refuses it.
+    // A host with no Code adapter runs a checkout Project's step as Work, which refuses it.
     modeOf: (projectId) => {
       const mode = input.modeOf(projectId);
       return mode === THREAD_ROUTE.checkout && code === undefined ? THREAD_ROUTE.folder : mode;

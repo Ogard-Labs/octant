@@ -224,7 +224,7 @@ export function createScriptedWorkflowWorkReceiver(
 }
 
 /**
- * Wakes the run that owns a Work turn whenever Work commits a change to it,
+ * Wakes the run that owns a folder turn whenever Work commits a change to it,
  * as routines observe `work-turn:<requestId>`. The wake is only a wake-up:
  * the run reads its turn again by identity and settles on that alone.
  */

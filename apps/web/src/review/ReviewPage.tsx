@@ -88,7 +88,7 @@ export interface ReviewPageProps {
   readonly onSendBack: (entry: ReviewEntry, prompt: string) => Promise<ReviewActionOutcome>;
   readonly onMarkSeen: (entry: ReviewEntry) => void;
   /**
-   * The host lets a window read a checkout thread only in the one Code Project the
+   * The host lets a window read a checkout thread only in the one checkout Project the
    * window is bound to, and the list spans every Project. Without this the page
    * read threads elsewhere and showed the host's refusal ("checkout thread is
    * unauthorized") as their reply and changes.

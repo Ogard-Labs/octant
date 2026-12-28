@@ -232,7 +232,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     workingLocation === undefined || WHOLE_FOLDER.has(workingLocation)
       ? undefined
       : workingLocation;
-  // A Chat Project has no folder to say anything about.
+  // A memory Project has no folder to say anything about.
   const value =
     checkout ??
     (props.mode === THREAD_ROUTE.text || identity.detail === identity.label

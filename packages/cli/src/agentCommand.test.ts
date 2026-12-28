@@ -508,7 +508,7 @@ describe("octant agent command line", () => {
       }
     }
 
-    it("adds the checkout's root as a Code Project after a yes, then starts the thread there", async () => {
+    it("adds the checkout's root as a checkout Project after a yes, then starts the thread there", async () => {
       const { root, inside } = await checkout();
       try {
         const { requests, stdout, created } = await run({ cwd: inside, answer: "\n" });
@@ -730,7 +730,7 @@ describe("octant agent command line", () => {
     }
   }
 
-  it("keeps a listed Work turn's window until the start answers, without waiting for the reply", async () => {
+  it("keeps a listed folder turn's window until the start answers, without waiting for the reply", async () => {
     const result = await detachListedWork("sent");
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('{"kind":"started","turnId":"turn-1"}');
@@ -754,7 +754,7 @@ describe("octant agent command line", () => {
     expect(result.stderr).not.toMatch(/refused|try again/i);
   });
 
-  it("refuses to detach a Chat turn before creating anything", async () => {
+  it("refuses to detach a folderless turn before creating anything", async () => {
     const stderr = sink();
     const create = vi.spyOn(agentThreads, "createAgentThread");
     try {

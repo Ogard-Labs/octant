@@ -361,7 +361,7 @@ describe("messaging through the threads tool", () => {
     });
   });
 
-  it("lets a Work turn message a sibling of its own Project, and still refuses another Project's thread", async () => {
+  it("lets a folder turn message a sibling of its own Project, and still refuses another Project's thread", async () => {
     const { tools, operations, sendMessage } = fixture({ mode: "work" });
 
     expect(operations()).toEqual([

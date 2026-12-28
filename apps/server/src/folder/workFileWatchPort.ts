@@ -19,7 +19,7 @@ export interface WorkFileWatchSubscription {
 }
 
 /**
- * The filesystem observations the Work turn observer needs, behind a port so
+ * The filesystem observations the folder turn observer needs, behind a port so
  * the observer can be tested without a real tree and without waiting on the
  * kernel.
  *

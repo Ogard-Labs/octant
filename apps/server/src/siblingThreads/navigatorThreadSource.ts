@@ -62,7 +62,7 @@ export function navigatorThreadSource(input: {
 }
 
 /**
- * The threads tool for one Chat turn, or nothing unless that turn is
+ * The threads tool for one folderless turn, or nothing unless that turn is
  * Navigator's own and a person sent it: the tool reads in every Project, so
  * no other text thread, and no turn the host started by itself, is offered it.
  */

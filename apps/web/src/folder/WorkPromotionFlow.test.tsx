@@ -150,7 +150,7 @@ describe("WorkPromotionFlow", () => {
     },
   );
 
-  it("fails closed when the target Code Project has no Git binding", async () => {
+  it("fails closed when the target checkout Project has no Git binding", async () => {
     const user = userEvent.setup();
     const approve = vi.fn(async () => undefined);
     const controller: WorkPromotionController = {

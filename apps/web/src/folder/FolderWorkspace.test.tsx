@@ -99,7 +99,7 @@ function queuedFolderThreadClients(status: "running" | "completed" = "running") 
 }
 
 describe("Work host queue", () => {
-  it("completes the computer name without choosing a helper or sending a Work turn", async () => {
+  it("completes the computer name without choosing a helper or sending a folder turn", async () => {
     const move = movePromptFixture(threadId);
     const host = queueTestHost();
     const user = userEvent.setup();
@@ -384,7 +384,7 @@ describe("Work host queue", () => {
 });
 
 describe("FolderWorkspace", () => {
-  it("keeps the Work transcript available to a watching device without a composer", async () => {
+  it("keeps the folder transcript available to a watching device without a composer", async () => {
     const thread = folderThread();
     render(
       <FolderWorkspace
@@ -2404,7 +2404,7 @@ describe("FolderWorkspace", () => {
     expect(screen.getByText("1 of 2 tasks completed")).toBeVisible();
   });
 
-  it("folds a settled Work turn's tool calls behind one summary", async () => {
+  it("folds a settled folder turn's tool calls behind one summary", async () => {
     const threadClient = {
       bootstrap: vi.fn(async () => ({ threads: [folderThread()] })),
       execute: vi.fn(),
@@ -3433,7 +3433,7 @@ describe("FolderWorkspace", () => {
     expect(composer).toHaveValue("");
   });
 
-  it("windows long Work transcripts instead of mounting every message", async () => {
+  it("windows long folder transcripts instead of mounting every message", async () => {
     const turns = Array.from({ length: 200 }, (_, index) =>
       folderTurn({
         requestId: `request-${String(index)}`,
@@ -5015,7 +5015,7 @@ describe("FolderWorkspace", () => {
     await waitFor(() => expect(composer).toHaveValue(""));
   });
 
-  it("shows the host's reason when it refuses to start a Work turn", async () => {
+  it("shows the host's reason when it refuses to start a folder turn", async () => {
     const user = userEvent.setup();
     const reason =
       "This thread has used all 2 of its turns. Raise or clear its spend ceiling in Usage to continue.";
@@ -5454,7 +5454,7 @@ describe("FolderWorkspace", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("restores a Work draft after leaving the thread and remounting", async () => {
+  it("restores a folder draft after leaving the thread and remounting", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     store.write("work", String(threadId), {
       text: "quarterly notes",
@@ -5492,7 +5492,7 @@ describe("FolderWorkspace", () => {
     expect((prompt as HTMLTextAreaElement).selectionStart).toBe(9);
   });
 
-  it("tells the person to reattach files when a restored Work draft dropped them", async () => {
+  it("tells the person to reattach files when a restored folder draft dropped them", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     store.write("work", String(threadId), {
       text: "Draft brief",
@@ -5518,7 +5518,7 @@ describe("FolderWorkspace", () => {
     expect(screen.getByText(COMPOSER_STAGED_DROPPED_NOTE)).toBeVisible();
   });
 
-  it("clears a Work draft so it does not reappear", async () => {
+  it("clears a folder draft so it does not reappear", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     store.write("work", String(threadId), {
       text: "artifact body",
@@ -5554,7 +5554,7 @@ describe("FolderWorkspace", () => {
     expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("");
   });
 
-  it("purges a Work draft when the thread is no longer available", async () => {
+  it("purges a folder draft when the thread is no longer available", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     store.write("work", String(threadId), {
       text: "gone with thread",
@@ -5645,7 +5645,7 @@ describe("FolderWorkspace", () => {
     );
   });
 
-  it("offers no Create image in the Work composer until an image profile is ready", async () => {
+  it("offers no Create image in the folder composer until an image profile is ready", async () => {
     const user = userEvent.setup();
     const onOpenImageSettings = vi.fn();
     const threadClient = {

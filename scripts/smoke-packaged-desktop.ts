@@ -106,7 +106,7 @@ async function main(): Promise<void> {
     await probePackagedWorkflowWorker(dataDirectory);
     await smokePackagedNodeServer(env);
     // The app smoke below then starts on this same data folder, so the desktop
-    // host also has to come up with an existing Code Project and thread.
+    // host also has to come up with an existing checkout Project and thread.
     await smokePackagedExistingCodeDataRestart(env);
     await smokePackagedApplication(env, dataDirectory);
     console.log(formatUnsignedDeveloperPackageSmokeEvidence(commit));
@@ -234,12 +234,12 @@ async function smokePackagedNodeServer(env: NodeJS.ProcessEnv): Promise<void> {
 }
 
 /**
- * Seed two Code Projects and a thread, stop the host, and start it again on
+ * Seed two checkout Projects and a thread, stop the host, and start it again on
  * the same data folder.
  *
  * A fresh data folder hides a host that cannot survive its own data: on
  * Electron 43.5.0 the host aborted in a better-sqlite3 statement finalizer
- * within a second of every start on a folder holding two Code Projects, while
+ * within a second of every start on a folder holding two checkout Projects, while
  * fresh folders and a folder with a single Project passed. No provider turn
  * runs; the thread names a local compatible endpoint that is never called.
  */
@@ -275,7 +275,7 @@ async function smokePackagedExistingCodeDataRestart(env: NodeJS.ProcessEnv): Pro
   }
 }
 
-/** Long enough to cover the startup work existing Code Projects trigger. */
+/** Long enough to cover the startup work existing checkout Projects trigger. */
 const EXISTING_DATA_HOLD_MS = 10_000;
 
 async function initializeRepository(repository: string): Promise<void> {

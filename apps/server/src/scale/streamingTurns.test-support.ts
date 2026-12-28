@@ -61,7 +61,7 @@ export async function startStreamingTurns({
         kind: "provider-turn",
         remoteStep: undefined,
       });
-      if (result.status !== "recorded") throw new Error("Could not start a Code turn");
+      if (result.status !== "recorded") throw new Error("Could not start a checkout turn");
     }
     const workResponses = new FolderTurnLiveStore();
     const code = summary.liveCheckoutTurns.map(({ threadId, operationId, cursor }) => ({
@@ -75,11 +75,11 @@ export async function startStreamingTurns({
         }).cursor;
       },
     }));
-    // Startup interrupts the fixture's unfinished Work turns. Accept fresh
+    // Startup interrupts the fixture's unfinished folder turns. Accept fresh
     // ones for those same threads, journaling before advancing the projection.
     const work = summary.liveFolderThreadIds.map((threadId) => {
       const previous = projection.latestForThread(threadId);
-      if (!previous) throw new Error("Missing seeded Work turn");
+      if (!previous) throw new Error("Missing seeded folder turn");
       const turn = decodeFolderTurnAccepted({
         kind: "turn-accepted",
         requestId: randomUUID(),

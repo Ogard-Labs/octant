@@ -585,7 +585,7 @@ describe("starting a folder thread from the terminal with an asked-for access", 
     );
   });
 
-  it("passes prepared file mentions into a Work turn command", async () => {
+  it("passes prepared file mentions into a folder turn command", async () => {
     const fake = workHost();
     const mentionId = "71000000-0000-4000-8000-000000000001";
     const turns: LocalControlRequest[] = [];
@@ -880,7 +880,7 @@ describe("a text thread in the terminal's window", () => {
     ["loopback-model", false],
     ["Subscription/loopback-model", true],
   ])(
-    "refuses an unknown or ambiguous selection %s before creating a Chat thread",
+    "refuses an unknown or ambiguous selection %s before creating a folderless thread",
     async (model, duplicateNames) => {
       const fake = chatHost({ duplicateNames });
       expect(
@@ -936,7 +936,7 @@ describe("a text thread in the terminal's window", () => {
     expect(fake.shell).toEqual([{ mode: "chat", kind: "thread" }]);
   });
 
-  it("is opened for a bare thread id that no Work or Code Project holds", async () => {
+  it("is opened for a bare thread id that no folder or checkout Project holds", async () => {
     const fake = chatHost();
     expect(await openAgentThreadById(fake.session, folderlessThread.id)).toEqual({
       kind: "opened",
@@ -1107,7 +1107,7 @@ describe("a Chat lead's question in the terminal", () => {
     expect(host.sent.some((request) => request.path === "/api/chat/commands")).toBe(false);
   });
 
-  /** A Chat turn parked on a provider's question set, which carries no plain options. */
+  /** A folderless turn parked on a provider's question set, which carries no plain options. */
   function parkedOnQuestionnaire(questions: ReadonlyArray<Record<string, unknown>>) {
     const parked = folderlessViewParkedOnQuestion(9);
     const attempt = parked.turns[0]!.attempts[0] as unknown as {
@@ -1564,7 +1564,7 @@ describe("Checkout threads in the terminal", () => {
   });
 });
 
-describe("stopping a Work turn from the terminal", () => {
+describe("stopping a folder turn from the terminal", () => {
   const folderThread = "c0000000-0000-4000-8000-000000000001";
   const request = "a0000000-0000-4000-8000-000000000001";
   const turn = "b0000000-0000-4000-8000-000000000001";

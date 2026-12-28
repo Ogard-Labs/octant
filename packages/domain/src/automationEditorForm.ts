@@ -39,7 +39,7 @@ export function automationAuthorityProfileEligible(
   mode: AutomationMode,
 ): boolean {
   const { effective } = option.receipt;
-  // Every Work turn holds the shell and Git, so a Work routine runs only under
+  // Every folder turn holds the shell and Git, so a Work routine runs only under
   // a profile that grants them; one without them would never run. A Chat
   // routine keeps Chat's authority, so a profile that grants a folder, a
   // shell, or Git is not one it can take, and a Code routine needs the folder.

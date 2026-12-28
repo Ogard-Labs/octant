@@ -63,7 +63,7 @@ export function repositoryCatalogueCardCapability(
 
 /**
  * Case-insensitive `host/owner/name` identity used to match repositories
- * across GitHub's catalogue, Code Projects, and completed clone operations.
+ * across GitHub's catalogue, checkout Projects, and completed clone operations.
  */
 export function normalizeRepositoryKey(input: {
   readonly host?: string | undefined;
@@ -140,7 +140,7 @@ export function mergeRepositoriesNewestFirst(
 }
 
 /**
- * Exclude repositories already on this computer: active Code Projects whose
+ * Exclude repositories already on this computer: active checkout Projects whose
  * `connectedRepository` matches host/owner/name (case-insensitive), plus
  * completed managed clone operations when available.
  */

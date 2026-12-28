@@ -93,7 +93,7 @@ function safeParse<T>(parse: () => T | undefined): T | "parse-failed" {
 /**
  * Authority posture of the active thread, resolved by the route from the
  * authenticated window and the target's Project. Plan mode is always
- * read-only, including when Full access is remembered for a Code Project.
+ * read-only, including when Full access is remembered for a checkout Project.
  */
 export interface PreviewAuthorityContext {
   readonly mode: ThreadRoute;
@@ -167,7 +167,7 @@ export interface PreviewTargetResolver {
 
 /**
  * Server-side resolution of a Project id to its canonical confined root. A
- * Work or Code Project's root is the binding's canonical absolute path; the
+ * folder or checkout Project's root is the binding's canonical absolute path; the
  * preview service re-resolves it on every request so a moved or revoked root
  * surfaces as `unavailable` rather than reading from a stale location.
  */

@@ -90,7 +90,7 @@ export function decideCoordinatorRole(input: {
   readonly make: boolean;
   /** Coordinators of the thread's Project now, this thread included if it is one. */
   readonly coordinatorsInProject: number;
-  /** How many a Code Project may hold, from Settings; absent is the default. */
+  /** How many a checkout Project may hold, from Settings; absent is the default. */
   readonly coordinatorLimit?: number;
 }): CoordinatorRoleDecision {
   if (input.make === input.thread.coordinator) return { status: "unchanged" };

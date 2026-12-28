@@ -130,7 +130,7 @@ export interface ThreadTranscriptProps {
   /**
    * A turn to bring into view, from a message search hit: its row is marked
    * so the screen can scroll to it. The id is the
-   * one each mode keys its turns by: a Chat or Work turn id, or the operation
+   * one each mode keys its turns by: a folderless or folder turn id, or the operation
    * of a Code provider turn.
    */
   readonly focus?: {
@@ -277,7 +277,7 @@ const folderlessAttachment = (attachment: FolderlessAttachment): SentAttachment 
   digest: attachment.digest,
 });
 
-/** What a Work or Code turn's message was sent with, under that message. */
+/** What a folder or checkout turn's message was sent with, under that message. */
 function SentWithTurn(props: {
   readonly shared: TranscriptShared;
   readonly turn: Pick<
@@ -733,7 +733,7 @@ function FolderlessSources(props: {
   ));
 }
 
-/** What a Chat attempt says for itself once whatever it wrote is over. */
+/** What a folderless attempt says for itself once whatever it wrote is over. */
 function FolderlessAttemptEnd(props: {
   readonly shared: TranscriptShared;
   readonly attempt: FolderlessAttempt;
@@ -764,7 +764,7 @@ function FolderlessAttemptEnd(props: {
 const folderlessWorkedFor = (attempt: FolderlessAttempt) =>
   tShared(turnWorkedFor(attempt.outcome, attempt.createdAt, attempt.updatedAt));
 
-/** Whether a Chat attempt has thinking, calls or a plan to show, or is at work with none yet. */
+/** Whether a folderless attempt has thinking, calls or a plan to show, or is at work with none yet. */
 function drawsActivity(attempt: FolderlessAttempt): boolean {
   return (
     attempt.outcome === "queued" ||
@@ -789,7 +789,7 @@ const drawsEnd = (
   citations !== undefined;
 
 /**
- * What one Chat attempt did, in a row of its own between the question and the
+ * What one folderless attempt did, in a row of its own between the question and the
  * answer. It stands there from the attempt's first moment, so the first words
  * of the answer arrive in the row below and the calls stay as they were.
  */
@@ -963,7 +963,7 @@ const FolderlessMessageRow = memo(function FolderlessMessageRow(props: {
   );
 }, sameRow);
 
-/** Where each Chat attempt stands among the messages the transcript shows. */
+/** Where each folderless attempt stands among the messages the transcript shows. */
 function placeAttempts(turns: ReadonlyArray<FolderlessTurnView>, shown: ReadonlySet<string>) {
   const starts = new Map<string, FolderlessAttempt>();
   const ends = new Map<string, FolderlessAttempt>();
@@ -1501,7 +1501,7 @@ export function useThreadTranscriptRows(
         const role = content.role.toLowerCase();
         return role !== "user" && role !== "human";
       });
-      // A Chat turn may have many message rows, but its outcome belongs to
+      // A folderless turn may have many message rows, but its outcome belongs to
       // the last reply alone, or to the prompt if it never got a reply.
       const outcomeByContentId = new Map<string, FolderlessAttempt["outcome"]>();
       const turnByContentId = new Map<string, FolderlessTurnView>();

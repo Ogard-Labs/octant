@@ -652,7 +652,7 @@ describe("CanvasService", () => {
     });
 
     // The thread lists it with no Project, and keeps listing it after a move
-    // into a Chat Project; the Project's own inventory never gains it.
+    // into a memory Project; the Project's own inventory never gains it.
     const cardIds = (projectId: string | null) =>
       service
         .threadReferenceCards({ mode: "chat", threadId: ids.thread, projectId })
@@ -714,7 +714,7 @@ describe("CanvasService", () => {
         undefined,
       ),
     ).toMatchObject({ kind: "denied", denialCode: "chat-implicit-authority" });
-    // A window with a Chat Project open writes into that Project, never into
+    // A window with a memory Project open writes into that Project, never into
     // a Canvas that belongs to no Project.
     expect(
       owning.service.create(

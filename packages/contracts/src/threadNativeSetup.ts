@@ -74,7 +74,7 @@ export const ThreadNativeSetupRequest = Schema.Union([
   }),
   Schema.Struct({
     /**
-     * Same as `mentions`, for a Work or Code draft before its thread exists,
+     * Same as `mentions`, for a folder or checkout draft before its thread exists,
      * using the Project's root folder and the selected provider.
      */
     kind: Schema.Literal("draft-mentions"),

@@ -66,7 +66,7 @@ function readyRemoteSignature(
   return parts.sort().join("|");
 }
 
-/** Canonical matching keys for comparing whether a Code Project is already bound on a destination computer. */
+/** Canonical matching keys for comparing whether a checkout Project is already bound on a destination computer. */
 export function codeProjectRepositoryKeys(
   project: Pick<CheckoutProjectSummary, "name" | "connectedRepository">,
 ): ReadonlyArray<string> {
@@ -81,7 +81,7 @@ export function codeProjectRepositoryKeys(
   return keys;
 }
 
-/** True when the destination computer does not already have this local Code Project bound. */
+/** True when the destination computer does not already have this local checkout Project bound. */
 export function destinationNeedsProject(
   destination: BootstrapDestinationTarget,
   project: Pick<CheckoutProjectSummary, "name" | "connectedRepository">,

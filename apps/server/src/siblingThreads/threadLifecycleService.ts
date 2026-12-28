@@ -76,7 +76,7 @@ const execFileAsync = promisify(execFile);
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export interface CheckoutThreadLifecycleDeps {
   /**
-   * The calling turn's thread when it is not a checkout thread: a Work turn acting
+   * The calling turn's thread when it is not a checkout thread: a folder turn acting
    * on a checkout thread in another Project. Absent, the caller is a checkout thread.
    */
   readonly outsideCaller?: OutsideCaller;
@@ -269,7 +269,7 @@ function resolveCheckoutThread(
 
 /**
  * Search and paged reads of checkout threads, the part of the Code port a Work
- * turn uses: a Work turn that may read a checkout thread whole pages it the same
+ * turn uses: a folder turn that may read a checkout thread whole pages it the same
  * way. Admission is the tool's; this only reads.
  */
 export function createCheckoutThreadReadPort(

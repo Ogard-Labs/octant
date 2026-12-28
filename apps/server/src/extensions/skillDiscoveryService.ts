@@ -116,7 +116,7 @@ export class SkillDiscoveryService {
 
   /**
    * Returns the canonical package folder and companion directories for a
-   * discovered skill, for Work and Code turn context only.
+   * discovered skill, for folder and checkout turn context only.
    */
   directoryContext(qualifiedId: string): SkillDirectoryContext | undefined {
     return this.#skillDirectories.get(qualifiedId);

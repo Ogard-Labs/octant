@@ -73,7 +73,7 @@ export interface ThreadLaunchSpec {
   readonly reasoning?: string;
   readonly options?: Readonly<Record<string, string | boolean>>;
   readonly modelOptionValues?: ProviderModelOptionValues;
-  /** A Code level in a Code Project, a Work level in a Work Project; never Plan. */
+  /** A Code level in a checkout Project, a Work level in a folder Project; never Plan. */
   readonly level?: ThreadLaunchLevel;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
 }
@@ -84,7 +84,7 @@ export interface ThreadLifecycleToolOutcome {
 }
 
 /**
- * Starts threads in another Work or Code Project of this host for an agent's
+ * Starts threads in another folder or checkout Project of this host for an agent's
  * `launch`, after the tool admitted that Project with
  * `siblingThreadActionable`. The caller's level and its ask are bound where
  * the turn is wired. A thread with no level named starts at the lower of the

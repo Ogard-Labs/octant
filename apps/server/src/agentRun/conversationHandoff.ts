@@ -17,7 +17,7 @@ import type {
 type Available = Extract<AgentRunParentContextSelection, { readonly status: "available" }>;
 
 /**
- * The record a Chat or Work turn journals for a conversation handed to its new
+ * The record a folderless or folder turn journals for a conversation handed to its new
  * provider session. Messages count the conversation carried, not the summary
  * block, and the two fixed `false` values state that Octant never moves a
  * provider's session or hidden reasoning to another provider.
@@ -102,7 +102,7 @@ export function branchHandoffRecord(selection: Available): FolderlessBranchConve
 }
 
 /**
- * The record a Work turn journals when it starts a new session for a reason
+ * The record a folder turn journals when it starts a new session for a reason
  * other than a provider change: the thread was rewound and its provider cannot
  * cut its own session back, or a fork runs its first own turn.
  */

@@ -37,7 +37,7 @@ const code = (fields: Partial<MobileCheckoutConversationTurn>): MobileCheckoutCo
 });
 
 describe("what a turn did", () => {
-  it("lists a Work turn's calls, plan and changed files as the host reports them", () => {
+  it("lists a folder turn's calls, plan and changed files as the host reports them", () => {
     const activity = folderTurnActivity(
       work({
         toolSteps: [tool("Read", "completed", "12 files"), tool("Bash", "running")],
@@ -62,7 +62,7 @@ describe("what a turn did", () => {
     expect(activity.files).toEqual({ files: [{ path: "notes.md" }], total: 1, truncated: true });
   });
 
-  it("lists a Code turn's calls with what the reviewer decided, and its changed lines", () => {
+  it("lists a checkout turn's calls with what the reviewer decided, and its changed lines", () => {
     const activity = checkoutTurnActivity(
       code({
         steps: [
@@ -317,7 +317,7 @@ describe("what a turn did", () => {
     });
   });
 
-  it("reads a Chat attempt's tool calls, connector apps, reasoning time, and task progress", () => {
+  it("reads a folderless attempt's tool calls, connector apps, reasoning time, and task progress", () => {
     const activity = folderlessAttemptActivity({
       outcome: "streaming",
       toolSteps: [

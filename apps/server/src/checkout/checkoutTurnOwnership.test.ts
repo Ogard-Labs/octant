@@ -25,7 +25,7 @@ const command = {
   }),
 } as const;
 
-describe("Code turn ownership", () => {
+describe("Checkout turn ownership", () => {
   it("recognizes overlapping writable roots through extra and selected folders in either direction", () => {
     const first = { checkoutRoot: "/project/app", extraFolders: ["/assets"] };
     for (const second of [

@@ -224,7 +224,7 @@ describe("design system routes", () => {
     ).toBe(400);
   });
 
-  it("offers nothing for a Chat Project, which has no folder", async () => {
+  it("offers nothing for a memory Project, which has no folder", async () => {
     expect((await get(`/api/design-systems?projectId=${memoryProjectId}`))?.status).toBe(404);
   });
 

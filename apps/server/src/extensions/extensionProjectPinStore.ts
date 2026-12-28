@@ -42,7 +42,7 @@ export interface ExtensionProjectPinStoreOptions {
 
 /**
  * Plugins pinned to Projects. A pin is the person's standing choice to offer
- * a plugin on every Work or Code turn in one Project without naming it each
+ * a plugin on every folder or checkout turn in one Project without naming it each
  * time; it grants nothing, since every tool call still asks or uses a
  * remembered approval. The journal is the record; the projection answers.
  */

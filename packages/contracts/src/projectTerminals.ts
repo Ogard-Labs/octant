@@ -74,7 +74,7 @@ export const ProjectTerminalPosture = Schema.Literals(["approval-gated", "full-a
 export type ProjectTerminalPosture = typeof ProjectTerminalPosture.Type;
 
 /**
- * A person's command to a terminal that belongs to a Code Project rather than
+ * A person's command to a terminal that belongs to a checkout Project rather than
  * to a thread.
  *
  * The command names the Project and the terminal and nothing else: the host

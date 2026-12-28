@@ -19,11 +19,11 @@ import { coordinatorBoundsFor } from "./coordinatorPolicy";
 import { folderThreadAccessWithin } from "./guardrailPolicy";
 
 /**
- * Pure coordinator policy for Work Projects (docs/design/coordinator-threads.md).
+ * Pure coordinator policy for folder Projects (docs/design/coordinator-threads.md).
  *
- * A Work Project may designate at most one active non-worker folder thread as its
+ * A folder Project may designate at most one active non-worker folder thread as its
  * coordinator. Only that thread may propose or start sibling Work worker
- * threads in the same Work Project; below Full access starts always become
+ * threads in the same folder Project; below Full access starts always become
  * proposals awaiting a person's confirmation, and at Full access they follow
  * the Project/Settings starting choice under the same open-worker, hourly,
  * ceiling, and outside-content bounds as Code coordinators.
@@ -159,7 +159,7 @@ export function decideWorkCoordinatorUndesignation(input: {
 }
 
 /**
- * Whether a folder thread currently reads as its Work Project's active
+ * Whether a folder thread currently reads as its folder Project's active
  * coordinator. Workers and non-active threads never coordinate, and a thread
  * moved into another Project loses any designation tied to its former Project.
  */
@@ -281,7 +281,7 @@ export type WorkCoordinatorProposalResolutionDecision =
 
 /**
  * Whether a person's confirm or decline may resolve a Work coordinator
- * proposal. A confirm must create inside the proposal's own Work Project and
+ * proposal. A confirm must create inside the proposal's own folder Project and
  * never above the proposed guardrail level; omitting `creationAccess` defaults
  * to the proposed level so server-side creation cannot escalate to a higher
  * Project or host default.

@@ -227,14 +227,14 @@ describe("createCanvasAgentTools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("offers the Canvas tool to a text thread outside a Chat Project and binds its Canvas to the thread alone", async () => {
+  it("offers the Canvas tool to a text thread outside a memory Project and binds its Canvas to the thread alone", async () => {
     const { projectId: _projectId, ...projectless } = thread as unknown as Record<string, unknown>;
     const create = vi.fn((..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
       card: { canvasId: "canvas-1", versionId: "version-1" },
     }));
     const threadReferenceCards = vi.fn(() => []);
-    // The window's Chat Project, if it has one, is not where this Canvas goes.
+    // The window's memory Project, if it has one, is not where this Canvas goes.
     const activeContext = vi.fn(() => {
       throw new Error("A thread outside a Project never reads the window's Project.");
     });
@@ -289,7 +289,7 @@ describe("createCanvasAgentTools", () => {
     expect(activeContext).not.toHaveBeenCalled();
   });
 
-  it("binds a host-run Chat turn's Canvas to the thread's own Chat Project, never a window's, and refuses one no longer active", async () => {
+  it("binds a host-run folderless turn's Canvas to the thread's own memory Project, never a window's, and refuses one no longer active", async () => {
     const create = vi.fn((..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
       card: { canvasId: "canvas-1", versionId: "version-1" },
@@ -1925,7 +1925,7 @@ describe("createCanvasAgentTools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("refuses to author into a window with no Chat Project to hold the Canvas", async () => {
+  it("refuses to author into a window with no memory Project to hold the Canvas", async () => {
     const { create, set } = tools({
       activeContext: vi.fn(() => ({ mode: "chat", projectId: null })),
     });

@@ -1165,7 +1165,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
         ],
       });
 
-      // Seed windowWithCodeA with ONLY Code Project A open; windowWithNoCodeProject stays open on no Project.
+      // Seed windowWithCodeA with ONLY checkout Project A open; windowWithNoCodeProject stays open on no Project.
       const pane = (prefix: string, mode: ThreadRoute) => ({
         kind: "pane" as const,
         nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
@@ -1316,8 +1316,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
             registerWindow(ids.windowWithNoCodeProject),
           );
 
-          // (a) & (c): window holds only Code Project A, while Code Project B is active-but-unopened
-          // and Code Project C + Work Project D are archived.
+          // (a) & (c): window holds only checkout Project A, while checkout Project B is active-but-unopened
+          // and checkout Project C + folder Project D are archived.
           const exportFromWindowA = yield* Effect.promise(() => runHostExport(capWithCodeA));
           expect(exportFromWindowA.kind).toBe("exported");
           if (exportFromWindowA.kind === "exported") {
@@ -1342,7 +1342,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
             expect(serialized).not.toContain(secretInWork);
           }
 
-          // (b): window has NO Code Project open at all, yet host export still exports every thread.
+          // (b): window has NO checkout Project open at all, yet host export still exports every thread.
           const exportFromEmptyWindow = yield* Effect.promise(() => runHostExport(capWithNoCode));
           expect(exportFromEmptyWindow.kind).toBe("exported");
           if (exportFromEmptyWindow.kind === "exported") {
@@ -1350,9 +1350,9 @@ describe("live GET /api/host-control/export across multiple and archived Project
           }
 
           // Ordinary window-scoped Code and Work routes MUST NOT be widened:
-          // windowWithCodeA can read its own open Code Project A, but cannot read
-          // Code Project B or archived Code Project C, and windowWithNoCodeProject
-          // cannot read Code Project A.
+          // windowWithCodeA can read its own open checkout Project A, but cannot read
+          // Checkout Project B or archived checkout Project C, and windowWithNoCodeProject
+          // cannot read checkout Project A.
           const readCodeA = yield* Effect.promise(() =>
             call(`/api/code/threads/${ids.checkoutThreadA}`, {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },

@@ -585,7 +585,7 @@ export function projectLimitRefusal(
 }
 
 /**
- * The Work default (Settings › Threads, a Work Project's start mode) a Code mode
+ * The Work default (Settings › Threads, a folder Project's start mode) a Code mode
  * picker choice stands for, Plan included.
  */
 export function folderThreadAccessOfPermissionMode(mode: PermissionMode): FolderDefaultAccess {
@@ -609,7 +609,7 @@ export function folderAccessOfMode(mode: PermissionMode): FolderThreadAccess {
 }
 
 /**
- * The level a Work Project's new threads start at: the Project's own mode,
+ * The level a folder Project's new threads start at: the Project's own mode,
  * else Settings › Threads, which reads as Ask first until it is first
  * saved, as a new folder thread itself does.
  */
@@ -666,7 +666,7 @@ export function workPlanReturnOf(access: FolderThreadAccess): WorkPlanReturnAcce
 }
 
 /**
- * What a Work turn records about the level it ran at: shell and Git follow
+ * What a folder turn records about the level it ran at: shell and Git follow
  * the level as they do in Code (Plan grants neither; at most a sandbox holds
  * a shell to read-only programs), and a Full access turn runs with no OS
  * sandbox. Worktrees, pull requests and Code checkouts stay Code's.

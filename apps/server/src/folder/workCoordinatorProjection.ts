@@ -27,7 +27,7 @@ export interface ProjectedWorkCoordinatorProposal {
 }
 
 /**
- * Rebuildable in-memory projection for Work Project coordinator designations
+ * Rebuildable in-memory projection for folder Project coordinator designations
  * and worker proposals. Replays `work-coordinator` and
  * `work-coordinator-proposal` aggregates idempotently from the authoritative
  * journal.

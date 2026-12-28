@@ -92,7 +92,7 @@ export function wireRuntimeNetwork(input: {
 
 /**
  * The Project whose rules and places a runtime's folder gets: a managed
- * worktree's own thread's Project, else the active Work or Code Project whose
+ * worktree's own thread's Project, else the active folder or checkout Project whose
  * bound folder holds it. A folder no Project holds (a Chat scratch folder, a
  * probe's home) gets the account default and no Project rules.
  */

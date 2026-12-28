@@ -92,7 +92,7 @@ export const decisionIds = {
   provider: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
 } as const;
 
-/** A finished Code turn that closed by asking; its recommended option is listed second. */
+/** A finished checkout turn that closed by asking; its recommended option is listed second. */
 export function codeDecision(): ThreadPendingRequest {
   return decodeThreadPendingRequest({
     mode: "code",

@@ -235,7 +235,7 @@ export const CodeRelativePath = Schema.String.pipe(
 export type CodeRelativePath = typeof CodeRelativePath.Type;
 
 /**
- * A file named in a Code Project: relative to the checkout, or absolute inside
+ * A file named in a checkout Project: relative to the checkout, or absolute inside
  * one of the Project's extra folders. The schema cannot tell an extra folder
  * from any other absolute path, so the host places an absolute path in one of
  * the Project's extra folders before it opens or reads anything.
@@ -257,7 +257,7 @@ export type CodeProjectFilePath = typeof CodeProjectFilePath.Type;
 const GitObjectId = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/));
 /**
  * What a checkout's HEAD points at. `none` is the head of a plain folder: a
- * Code Project bound to a directory that is not a Git repository, allowed when
+ * checkout Project bound to a directory that is not a Git repository, allowed when
  * Code settings do not require one. It carries no object id, so every path
  * that needs a revision — branches, worktrees, diffs, pushes, pull requests —
  * has to say what it does without one rather than invent one.
@@ -433,7 +433,7 @@ export const ThreadCheckoutFields = {
   checkoutId: CodeCheckoutId,
   /**
    * Additional Git checkouts reachable from this thread in a multi-repository
-   * Code Project (at most 15 beside the primary checkout). Omitted on
+   * checkout Project (at most 15 beside the primary checkout). Omitted on
    * single-repository threads so their journal records and wire shape stay
    * unchanged.
    */
@@ -915,7 +915,7 @@ export const CheckoutSettings = Schema.Struct({
    */
   androidEmulatorSnapshotBoot: Schema.optional(Schema.Boolean),
   /**
-   * Who answers prompts at Auto, as an account default a Code Project may
+   * Who answers prompts at Auto, as an account default a checkout Project may
    * override. Absent means the provider's own reviewer where it has one and
    * Octant Shield everywhere else, which is also what "provider" means on a
    * provider without one.
@@ -952,7 +952,7 @@ export const CheckoutSettings = Schema.Struct({
   /** Per-Project overrides of {@link coordinatorWorkerListing}; a Project not listed uses Settings. */
   coordinatorWorkerListingByProject: Schema.optional(CoordinatorWorkerListingByProject),
   /**
-   * Each Code Project's own Review flows choice, keyed by Project id. Off is
+   * Each checkout Project's own Review flows choice, keyed by Project id. Off is
    * the only stored value; a Project not listed uses Settings.
    */
   reviewFlowsByProject: Schema.optional(ReviewFlowsByProject),
@@ -960,7 +960,7 @@ export const CheckoutSettings = Schema.Struct({
   coordinatorOpenWorkerLimit: Schema.optional(CoordinatorOpenWorkerLimit),
   /**
    * Settings › Threads › Continue after restart: whether the host continues, by
-   * itself, a Code turn a restart cut off. Absent is on, which is also what a
+   * itself, a checkout turn a restart cut off. Absent is on, which is also what a
    * store persisted before the switch existed reads as.
    */
   restartContinuation: Schema.optional(Schema.Boolean),
@@ -1688,7 +1688,7 @@ export const CheckoutThreadCommand = Schema.Union([
     ...CheckoutThreadCommandFields,
     documentDelivery: ThreadDocumentDelivery,
   }) /**
-   * Files a checkout thread into another Code Project bound to the same folder
+   * Files a checkout thread into another checkout Project bound to the same folder
    * (or one that contains it, when the thread's checkout stays valid there).
    * The thread keeps its history, guardrail level and checkout; the host
    * refuses any Project under which the checkout would not stay valid.
@@ -2100,7 +2100,7 @@ export const CodeCheckoutPrepared = Schema.Struct({
   bindingRevisionId: BindingRevisionId,
   checkout: CodeCheckoutIdentity,
   /**
-   * Additional repositories discovered inside this Code Project's granted
+   * Additional repositories discovered inside this checkout Project's granted
    * folders. Omitted for single-repository Projects so their wire shape stays
    * unchanged.
    */

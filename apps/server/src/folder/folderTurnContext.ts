@@ -29,7 +29,7 @@ import { appToolHostLines } from "../providers/appToolHostLines";
 export const FOLDER_TURN_SAFE_INPUT_TOKENS = 24_000;
 
 /**
- * Where a Work turn's files go. Whether a document becomes a file at all is
+ * Where a folder turn's files go. Whether a document becomes a file at all is
  * the delivery rule's call (Canvas, the person's artifact tool, or none), so
  * this names no delivery choice: an earlier text restated the Canvas rule here
  * and left the model to reconcile two blocks that said the same thing.
@@ -69,7 +69,7 @@ export interface FolderTurnContextContribution {
 }
 
 /**
- * Attribute this Work turn's prompt, prior transcript, and mentioned files
+ * Attribute this folder turn's prompt, prior transcript, and mentioned files
  * as a ContextManifest and run the budget planner. Explicitly selected file
  * contents are required; if they cannot fit, the turn is refused.
  */

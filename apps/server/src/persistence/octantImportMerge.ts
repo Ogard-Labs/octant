@@ -396,7 +396,7 @@ export function mergeOctantSnapshot(input: {
   // The next start verifies the merged journal whole, not from a watermark
   // that described Nightly's journal before the merge.
   connection.exec("DELETE FROM main.journal_verification_watermark");
-  // The merged journal holds Work turns the saved Work projection never saw.
+  // The merged journal holds folder turns the saved Work projection never saw.
   connection.exec("DELETE FROM main.work_turn_projection_snapshot");
   const kept = [...held.values()].filter(
     (entry) => !SELF_OBSERVED_AGGREGATE_TYPES.has(entry.aggregateType),

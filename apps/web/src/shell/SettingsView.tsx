@@ -415,7 +415,7 @@ export interface SettingsViewProps {
   readonly shieldServersClient?: ShieldServersClient;
   /** Settings › MCP & Connectors › Claude and Codex; absent off this computer. */
   readonly providerToolingClient?: ProviderToolingClient;
-  /** Code Projects on a registered server; absent off this computer. */
+  /** Checkout Projects on a registered server; absent off this computer. */
   readonly serverProjectsClient?: ServerProjectsClient;
   /** Agent grants for Settings › Computers & devices › Agent access, from any window. */
   readonly agentGrantClient?: AgentGrantClient;
@@ -452,7 +452,7 @@ export interface SettingsViewProps {
   readonly extensionClient?: ExtensionClient;
   /** Project names by Project id, to head the remembered tool approvals. */
   readonly projectNames?: ReadonlyMap<string, string>;
-  /** The Code and Work Projects by id, which the hub grant's Act item can name. */
+  /** The checkout and folder Projects by id, which the hub grant's Act item can name. */
   readonly actProjectNames?: ReadonlyMap<string, string>;
   readonly pickLocalPluginFolder?: () => Promise<
     Readonly<{ receiptId: string; displayName: string }> | undefined

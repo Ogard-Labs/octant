@@ -500,7 +500,7 @@ describe("a Project-root skill stays with its own Project", () => {
       "alpha-notes",
       "shared-notes",
     ]);
-    // A Chat Project has no filesystem; a Project root never reaches Chat.
+    // A memory Project has no filesystem; a Project root never reaches Chat.
     expect(offered("chat", memoryProject, folderlessThread)).toEqual(["shared-notes"]);
     expect(offered("chat", null, folderlessThread)).toEqual(["shared-notes"]);
 

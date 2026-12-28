@@ -22,7 +22,7 @@ function turn(id: string, extra: Record<string, unknown> = {}): FolderTurnState 
   } as unknown as FolderTurnState;
 }
 
-describe("the Work turns the phone shows", () => {
+describe("the folder turns the phone shows", () => {
   it("keeps the turn objects a re-read shows unchanged and sets nothing when all are", () => {
     const held = { turns: [turn("a"), turn("b")], hasEarlier: true };
     const joined = joinNewestFolderTurns(held, { turns: [turn("a"), turn("b")], hasEarlier: true });
@@ -82,7 +82,7 @@ const frame = (sequence: number, kind: string, extra: Record<string, unknown> = 
 const words = (sequence: number, text: string, id = "b") =>
   frame(sequence, "response-delta", { requestId: `req-${id}`, text });
 
-describe("live frames on the Work turns the phone shows", () => {
+describe("live frames on the folder turns the phone shows", () => {
   const held = {
     turns: [turn("a"), turn("b", { status: "running", response: "Hel" })],
     hasEarlier: true,
@@ -140,7 +140,7 @@ describe("live frames on the Work turns the phone shows", () => {
   });
 });
 
-describe("a read of the last few Work turns", () => {
+describe("a read of the last few folder turns", () => {
   const read = (hasEarlier: boolean, ...ids: ReadonlyArray<string>) => ({
     turns: ids.map((id) => turn(id)),
     hasEarlier,
@@ -175,7 +175,7 @@ describe("a read of the last few Work turns", () => {
   });
 });
 
-describe("a read of the Work turns beside their live frames", () => {
+describe("a read of the folder turns beside their live frames", () => {
   it.each([
     ["one that started before the words on the screen and lacks them", false, 7, 5, false],
     ["one that started before them and holds them", false, 7, 7, true],

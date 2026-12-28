@@ -81,12 +81,12 @@ export type CodePlannerProposeOutcome =
 
 export interface CodePlannerServiceOptions {
   readonly persistence: PersistenceService;
-  /** How many coordinators a Code Project may hold, read from Settings; absent is 4. */
+  /** How many coordinators a checkout Project may hold, read from Settings; absent is 4. */
   readonly coordinatorsPerProject?: () => number;
   readonly uuid: () => string;
   readonly clock: () => string;
   /**
-   * Whether an authenticated window may act on a Code Project — the same
+   * Whether an authenticated window may act on a checkout Project — the same
    * workspace-scoped check the Code command service applies, so the planner
    * cannot be read or redirected from a window the Project is not open in.
    */
@@ -136,7 +136,7 @@ export class CodePlannerServiceError extends Error {
 }
 
 /**
- * Owns a Code Project's planner designation and its work proposals.
+ * Owns a checkout Project's planner designation and its work proposals.
  *
  * The designation and every proposal are journaled aggregates rebuilt by the
  * Code projection; nothing here is independently mutable. Expected policy

@@ -67,7 +67,7 @@ export interface ProjectCreateDialogProps {
     options?: { readonly bulk?: boolean },
   ) => void;
   /**
-   * Makes each folder its own Code Project. Absent, the dialog offers one
+   * Makes each folder its own checkout Project. Absent, the dialog offers one
    * folder at a time only.
    */
   readonly onAddCodeFolders?: (
@@ -135,7 +135,7 @@ function ProjectNameField(props: {
   );
 }
 
-/** What a Work or Code Project does with its folder, said once above the form. */
+/** What a folder or checkout Project does with its folder, said once above the form. */
 const FOLDER_SENTENCE = "Agents in this Project read and change files in this folder.";
 
 /** Why Add Project waits, said once at the footer's leading edge. */
@@ -244,7 +244,7 @@ function MemoryProjectCreateDialog(props: ProjectCreateDialogProps) {
 }
 
 /**
- * Naming and binding a Work or Code Project in one dialog.
+ * Naming and binding a folder or checkout Project in one dialog.
  *
  * The native picker used to open the moment this dialog mounted, and what sat
  * behind it was a single sentence and a Retry button: a person who had not
@@ -255,7 +255,7 @@ function MemoryProjectCreateDialog(props: ProjectCreateDialogProps) {
  * One folder, not a list: a bound Project has exactly one canonical root, so a
  * second folder is a second Project rather than another row here.
  *
- * A Code Project can also start from a GitHub repository. When the host offers
+ * A checkout Project can also start from a GitHub repository. When the host offers
  * the managed-clone clients, the dialog grows a Folder | GitHub source switch;
  * the GitHub side requests a parent folder through the same receipt path the
  * Folder side uses, so a headless host where no native sheet can open is

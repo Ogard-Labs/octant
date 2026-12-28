@@ -1,7 +1,7 @@
 import type { FolderTurnRequestId } from "@octant/contracts";
 
 /**
- * Process-local token accounting for in-flight Work turns.
+ * Process-local token accounting for in-flight folder turns.
  *
  * The provider reports usage as a runtime event; the durable turn record is a
  * transcript contract and does not carry tokens. This store keeps the last

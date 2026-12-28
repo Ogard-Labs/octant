@@ -15,7 +15,7 @@ const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const threadId = "00000000-0000-4000-8000-000000000902";
 const attachmentId = "00000000-0000-4000-8000-000000000910";
 
-describe("Work turn attachment routes", () => {
+describe("Folder turn attachment routes", () => {
   it("stages a pasted image and discards it by thread and attachment identity", async () => {
     const stageAttachment = vi.fn(async () => ({
       attachmentId,
@@ -209,7 +209,7 @@ describe("Work turn attachment routes", () => {
   });
 });
 
-describe("Work turn live stream route", () => {
+describe("Folder turn live stream route", () => {
   it("streams cursor-ordered Work response frames from the authorized thread", async () => {
     const subscribe = vi.fn(async function* () {
       yield {
@@ -442,7 +442,7 @@ describe("Work turn live stream route", () => {
   });
 });
 
-describe("Work transcript route", () => {
+describe("Folder transcript route", () => {
   it("answers the whole thread for the authorized window and is never cached", async () => {
     const transcript = vi.fn(async () => ({ threadId, turns: [], liveCursor: 3 }));
     const route = routeFixture({ transcript });
@@ -458,7 +458,7 @@ describe("Work transcript route", () => {
   });
 });
 
-describe("Work transcript window route", () => {
+describe("Folder transcript window route", () => {
   const before = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const emptyWindow = {
     version: 1,
@@ -535,8 +535,8 @@ describe("Work transcript window route", () => {
   });
 });
 
-describe("Work turn Stop from a hub-introduced device", () => {
-  it("a hub-introduced device stops a Work turn only in a Project the member's Act item names", async () => {
+describe("Folder turn Stop from a hub-introduced device", () => {
+  it("a hub-introduced device stops a folder turn only in a Project the member's Act item names", async () => {
     const namedProject = "00000000-0000-4000-8000-0000000009d5";
     const otherThreadId = "00000000-0000-4000-8000-0000000009d2";
     const cancelFirstTurn = vi.fn(async (_windowId: unknown, command: { threadId: string }) => ({
@@ -610,7 +610,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
     expect(cancelFirstTurn).toHaveBeenCalledTimes(2);
   });
 
-  it("a hub-introduced device starts, rewinds, and attaches to a Work turn only in a Project the member's Act item names", async () => {
+  it("a hub-introduced device starts, rewinds, and attaches to a folder turn only in a Project the member's Act item names", async () => {
     const namedProject = "00000000-0000-4000-8000-0000000009d5";
     const otherThreadId = "00000000-0000-4000-8000-0000000009d2";
     const requestId = "00000000-0000-4000-8000-0000000009d3";

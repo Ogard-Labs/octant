@@ -22,7 +22,7 @@ import { ProjectPolicyRejected } from "./projectPolicy";
 type CodeWorkspaceHabitCarrier = Pick<CheckoutProject, "type" | "newThreadWorkspace">;
 
 /**
- * Resolve the habit a Code Project's create path should preselect.
+ * Resolve the habit a checkout Project's create path should preselect.
  *
  * Absence is not an error: Projects created before this habit existed, and
  * Projects whose
@@ -41,7 +41,7 @@ export function resolveNewThreadWorkspace(
 }
 
 /**
- * Record a new habit on a Code Project. Rejects a non-Code Project and a
+ * Record a new habit on a checkout Project. Rejects a non-Code Project and a
  * no-op change so the journal never carries an event that changed nothing —
  * the same discipline `changeCodeProjectAccess` applies to the neighbouring
  * Project setting.

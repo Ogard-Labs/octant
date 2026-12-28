@@ -11,7 +11,7 @@ import { CodeProjectPlannerSection } from "./CodeProjectPlanner";
 import { usePlannerState } from "./plannerProposalReview";
 
 /**
- * The Project page's one row for how a Code Project's work is coordinated: its
+ * The Project page's one row for how a checkout Project's work is coordinated: its
  * board survey, how workers start, how they are reviewed and where they are
  * listed. They are settings, set once and seldom read, so they wait behind a
  * row among the page's other settings. Until 2026-12-08 they were a card of

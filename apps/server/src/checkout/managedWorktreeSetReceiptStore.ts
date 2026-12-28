@@ -127,7 +127,7 @@ export interface ManagedWorktreeSetReceiptStoreOptions {
 
 /**
  * The directory under this host's managed-worktrees folder that holds shared
- * thread folders for multi-repository worktree sets of one Code Project.
+ * thread folders for multi-repository worktree sets of one checkout Project.
  */
 export function managedWorktreeSetRoot(
   projectMainRoot: string,
@@ -139,7 +139,7 @@ export function managedWorktreeSetRoot(
 }
 
 /**
- * Every directory a Code Project's worktree sets on this host may sit under
+ * Every directory a checkout Project's worktree sets on this host may sit under
  * (including any recognized predecessor host scope folder and recorded custom
  * worktree root).
  */

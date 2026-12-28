@@ -1539,7 +1539,7 @@ describe("design frames", () => {
         { assetId: "shot", source: { kind: "generated-image", imageId: ids.source } },
       ]),
     ).toMatch(/^design-asset-refused: .*declares the asset shot twice/);
-    // A generated image is the one source a Chat Project has.
+    // A generated image is the one source a memory Project has.
     expect(
       work([{ assetId: "shot", source: { kind: "generated-image", imageId: ids.source } }], "chat"),
     ).toBe("accepted");

@@ -480,7 +480,7 @@ describe("a launch whose thread is ready while the service prepares", () => {
   );
 });
 
-describe("a Work turn accepted before its provider request", () => {
+describe("a folder turn accepted before its provider request", () => {
   it("is interrupted by identity and its step settles cancelled when a cancel commits", async () => {
     const h = newHarness();
     const cell = await arrive(h, "accepted", "cancel");
@@ -571,7 +571,7 @@ describe("a Work turn accepted before its provider request", () => {
   });
 });
 
-describe("a Work turn already dispatched", () => {
+describe("a folder turn already dispatched", () => {
   it.each(["cancel", "erasure"] as const)("is interrupted by identity on a %s", async (column) => {
     const h = newHarness();
     const cell = await arrive(h, "dispatched", column);

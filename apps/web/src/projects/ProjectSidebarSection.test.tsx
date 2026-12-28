@@ -394,7 +394,7 @@ describe("ProjectSidebarSection thread nesting", () => {
     ).toBeVisible();
   });
 
-  it("reads and filters a separate Work Project View set", async () => {
+  it("reads and filters a separate folder Project View set", async () => {
     window.localStorage.setItem(
       "octant.work.project-views.v1",
       JSON.stringify({
@@ -580,7 +580,7 @@ describe("ProjectSidebarSection thread nesting", () => {
     expect(screen.getByRole("button", { name: "Collapse No Project" })).toBeVisible();
   });
 
-  it("nests a Code Project's threads under the checkout each one runs in", () => {
+  it("nests a checkout Project's threads under the checkout each one runs in", () => {
     const projectId = String(memoryProjectA.id);
     const primary = { checkoutKind: "existing-worktree", label: "main" } as const;
     const props = {
@@ -3672,7 +3672,7 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.queryByRole("heading", { name: "Archived" })).not.toBeInTheDocument();
   });
 
-  it("keeps Work Project View filters independent of Code", async () => {
+  it("keeps folder Project View filters independent of Code", async () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
@@ -5098,7 +5098,7 @@ describe("ProjectSidebarSection scratch Projects", () => {
       />,
     );
 
-    // Existing default-folder Work Project stays visible as its own row.
+    // Existing default-folder folder Project stays visible as its own row.
     expect(screen.getByRole("button", { name: /Collapse Work/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Existing default-folder thread/ })).toBeVisible();
     // Scratch Projects never appear as Project rows; their threads join the one No Project group.

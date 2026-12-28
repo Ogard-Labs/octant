@@ -210,7 +210,7 @@ describe("wireThreadNotifications live-status precedence", () => {
               { kind: "approval", action: "run-terminal-command", description: "Run tests" },
             );
 
-            // 1. Both Work and Code turns are live and paused on pending asks.
+            // 1. Both folder and checkout turns are live and paused on pending asks.
             committedListener?.({
               events: [
                 approval("requested"),

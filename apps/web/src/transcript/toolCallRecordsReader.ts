@@ -19,7 +19,7 @@ export const ToolCallRecordsClientContext = createContext<ToolCallRecordsClient 
 );
 
 /**
- * Reads one Chat attempt's or Work turn's kept tool-call records from the
+ * Reads one folderless attempt's or folder turn's kept tool-call records from the
  * host, for the tool rows of that turn. Undefined where the surface has
  * neither a session-backed reader nor a host address and window capability,
  * and the rows then show their summaries alone. The host answers a local
@@ -30,7 +30,7 @@ export function useToolCallRecordsReader(input: {
   readonly windowCapability: string | undefined;
   readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
   readonly threadId: string;
-  /** The Chat attempt id or the Work turn's request id. */
+  /** The folderless attempt id or the folder turn's request id. */
   readonly turnId: string;
 }): ToolCallRecordsReader | undefined {
   const contextClient = useContext(ToolCallRecordsClientContext);

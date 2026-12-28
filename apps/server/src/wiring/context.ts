@@ -380,7 +380,7 @@ export function wireContext(deps: ContextDependencies) {
         turnRunning: (threadId) =>
           folderlessThreadService.isTurnActive(decodeThreadId(threadId)) ||
           folderlessThreadService.isTurnStarting(decodeThreadId(threadId)),
-        // The check every Chat turn makes first: the thread must be active.
+        // The check every folderless turn makes first: the thread must be active.
         turnRefusal: (threadId) =>
           folderlessThreadService.turnStandingRefusal(decodeThreadId(threadId)),
         conversation: (threadId) =>
@@ -405,7 +405,7 @@ export function wireContext(deps: ContextDependencies) {
               resume: {
                 sessionId: session.sessionId,
                 resumeCursor: session.resumeCursor,
-                // The posture every Chat turn runs under; the compaction
+                // The posture every folderless turn runs under; the compaction
                 // offers no tool at all.
                 executionPolicy: "approval-gated",
                 modelId: thread.modelId,
@@ -429,7 +429,7 @@ export function wireContext(deps: ContextDependencies) {
           ) {
             return undefined;
           }
-          // The policy a Work turn on this thread is admitted under. A thread
+          // The policy a folder turn on this thread is admitted under. A thread
           // whose Project cannot be read has no policy to check, so it has no
           // session to compact: an unreadable Project never reads as "no
           // policy, allowed".
@@ -447,7 +447,7 @@ export function wireContext(deps: ContextDependencies) {
               : { modelOptionValues: thread.modelOptionValues }),
           };
         },
-        // The decision a Work turn passes for its Project and binding.
+        // The decision a folder turn passes for its Project and binding.
         turnRefusal: (threadId) => {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : folderTurnService.turnStandingRefusal(thread);
@@ -461,7 +461,7 @@ export function wireContext(deps: ContextDependencies) {
         // journaled outcome itself.
         settled: (threadId, compaction) =>
           folderTurnService.compactionSettled(decodeThreadId(threadId), compaction),
-        // A Work turn's provider session starts in the bound root; the
+        // A folder turn's provider session starts in the bound root; the
         // tool-free summary request starts there too and gains nothing.
         scratchRoot: async (threadId) => {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
@@ -516,7 +516,7 @@ export function wireContext(deps: ContextDependencies) {
               read: (threadId) => {
                 const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
                 if (thread === undefined || thread.lifecycle !== "active") return undefined;
-                // A Code turn passes its Project's provider policy, so the
+                // A checkout turn passes its Project's provider policy, so the
                 // compaction passes the same one.
                 const project = persistence.readProject(thread.projectId);
                 if (project?.type !== THREAD_ROUTE.checkout) return undefined;
@@ -533,7 +533,7 @@ export function wireContext(deps: ContextDependencies) {
                 };
               },
               turnRunning: (threadId) => codeOperationRuntime?.turnInProgress?.(threadId) === true,
-              // A Code turn's Project access holds only for an active Code
+              // A checkout turn's Project access holds only for an active Code
               // Project, the rule its window check applies.
               turnRefusal: (threadId) => {
                 const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
@@ -575,7 +575,7 @@ export function wireContext(deps: ContextDependencies) {
           }),
     },
     modeEnabled,
-    // The admission every Chat, Work and Code turn asks of the harness.
+    // The admission every folderless, folder and checkout turn asks of the harness.
     harnessAdmission: (scope) => {
       const admitted = nativeHarnessHooks.admitTurn({
         threadId: scope.threadId,

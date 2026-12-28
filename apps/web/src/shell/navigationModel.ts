@@ -201,8 +201,8 @@ export interface ThreadNavigationItem {
    */
   readonly latestTurnFailed?: true;
   /**
-   * Which stop the row's failure or usage-limit stop is: the Chat attempt or
-   * the Work turn. A retry or a later turn that stops again names a new one,
+   * Which stop the row's failure or usage-limit stop is: the folderless attempt or
+   * the folder turn. A retry or a later turn that stops again names a new one,
    * so it is announced even when no read saw the thread running between them,
    * and this client announces each one once across window loads. Absent from
    * an older host.
@@ -219,7 +219,7 @@ export interface ThreadNavigationItem {
   readonly checkoutChip?: ThreadCheckoutChip;
   readonly followUp?: boolean;
   /**
-   * A dated line in a Work Project's `STATUS.md` that has passed or is near,
+   * A dated line in a folder Project's `STATUS.md` that has passed or is near,
    * carried on the Project's newest open thread so the inbox can surface the
    * reminder. Absent on Chat and Code rows.
    */

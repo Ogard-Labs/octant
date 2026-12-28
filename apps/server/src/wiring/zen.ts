@@ -170,7 +170,7 @@ export function wireZen(deps: ZenDependencies) {
           },
         }),
     // Docking a Project's browser asks the same question its owner asks
-    // before opening a page: does this window hold that Work or Code Project.
+    // before opening a page: does this window hold that folder or checkout Project.
     projectBrowsers: {
       resolve: (windowId, projectId) => {
         const project = persistence.readProject(projectId);

@@ -448,7 +448,7 @@ export interface CrossProjectLaunchHostDeps {
 
 /**
  * Where an agent's launch into another Project starts its threads, for a Work
- * or a Code turn: New thread's level there, a start at the level the host
+ * or a checkout turn: New thread's level there, a start at the level the host
  * decided, and the framed first message once the thread is marked. The window
  * plays no part in the level, so a routine's run gets the level any turn gets;
  * the start tells Code the host decided it, which lets that run's window

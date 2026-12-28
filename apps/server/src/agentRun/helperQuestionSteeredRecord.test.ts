@@ -62,11 +62,11 @@ function hostJournal() {
 }
 
 describe("a helper's question steered into its parent's running turn", () => {
-  it("is journaled through the host's own event registry and read back on the Work and Code turn it entered", () => {
+  it("is journaled through the host's own event registry and read back on the folder and checkout turn it entered", () => {
     const { connection, journal } = hostJournal();
     let next = 0;
     const uuid = () => `55555555-5555-4555-8555-${String(next++).padStart(12, "0")}`;
-    // A Work turn for the record to attach to.
+    // A folder turn for the record to attach to.
     journal.append({
       aggregate: { aggregateType: "work-turn", aggregateId: ids.request },
       expectedVersion: 0 as never,
@@ -176,7 +176,7 @@ describe("the turn a steered question is filed under", () => {
     expect(steeredRecordTurnKey("chat", "chat-turn-1", turns)).toBe("chat-turn-1");
   });
 
-  it("files nothing for a Work turn it no longer finds", () => {
+  it("files nothing for a folder turn it no longer finds", () => {
     expect(steeredRecordTurnKey("work", "turn-9", turns)).toBeUndefined();
   });
 });

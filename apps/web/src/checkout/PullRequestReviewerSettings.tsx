@@ -219,7 +219,7 @@ export interface ProjectPullRequestReviewerSectionProps {
 }
 
 /**
- * Code Project settings for the bundled second-model pull request reviewer:
+ * checkout Project settings for the bundled second-model pull request reviewer:
  * off by default, requires an explicit model (no default model), suggests a
  * different provider from the worker, and keeps PR comment posting opt-in.
  */

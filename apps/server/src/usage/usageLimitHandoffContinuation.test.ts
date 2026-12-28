@@ -258,7 +258,7 @@ function stoppedCheckoutTurnJournal(): UsageResumePortDependencies["journal"] {
   return { replayAggregate: ({ afterVersion }) => (afterVersion < 1 ? [frame] : []) };
 }
 
-/** The journal frame that records the level a Work turn was accepted at. */
+/** The journal frame that records the level a folder turn was accepted at. */
 function heldFolderTurnJournal(access: string): UsageResumePortDependencies["journal"] {
   const frame = {
     eventId: ids.frame,

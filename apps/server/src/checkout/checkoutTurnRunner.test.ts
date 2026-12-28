@@ -3227,7 +3227,7 @@ describe("CheckoutTurnRunner", () => {
       });
     });
 
-    it("stops a Code turn under Strict on 6 consecutive identical provider tool calls with inputs", async () => {
+    it("stops a checkout turn under Strict on 6 consecutive identical provider tool calls with inputs", async () => {
       const loopNotices: Array<{
         readonly kind: string;
         readonly toolName: string;
@@ -3287,7 +3287,7 @@ describe("CheckoutTurnRunner", () => {
       ]);
     });
 
-    it("does not stop a Strict Code turn when a Claude task-list update runs between five Reads and a sixth Read", async () => {
+    it("does not stop a Strict checkout turn when a Claude task-list update runs between five Reads and a sixth Read", async () => {
       const loopNotices: Array<{
         readonly kind: string;
         readonly toolName: string;
@@ -3359,7 +3359,7 @@ describe("CheckoutTurnRunner", () => {
       expect(loopNotices).toEqual([]);
     });
 
-    it("still stops a Strict Code turn when a standalone background task-progress notification arrives between five Reads and a sixth Read", async () => {
+    it("still stops a Strict checkout turn when a standalone background task-progress notification arrives between five Reads and a sixth Read", async () => {
       const loopNotices: Array<{
         readonly kind: string;
         readonly toolName: string;
@@ -3430,7 +3430,7 @@ describe("CheckoutTurnRunner", () => {
       ]);
     });
 
-    it("notices provider silence past the stalled-turn limit outside Strict without stopping the Code turn", async () => {
+    it("notices provider silence past the stalled-turn limit outside Strict without stopping the checkout turn", async () => {
       const stallNotices: Array<{ readonly kind: string; readonly idleMs: number }> = [];
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const connection = fakeConnection({

@@ -55,7 +55,7 @@ export function standingMergeAllowanceFor(input: {
  * person's approval for the act: a comment or review reply below Full access,
  * and an ordinary push to the default branch. Like the merge choice, the host
  * reads them again at every post and push, so switching one off stops the
- * next act. A Project that is gone or is not a Code Project allows neither.
+ * next act. A Project that is gone or is not a checkout Project allows neither.
  */
 export interface ProjectForgeChoices {
   readonly comments: boolean;

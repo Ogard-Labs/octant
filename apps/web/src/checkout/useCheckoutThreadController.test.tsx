@@ -991,7 +991,7 @@ describe("useCheckoutThreadController", () => {
     unmount();
   });
 
-  it("restores a Code draft after the controller remounts", async () => {
+  it("restores a checkout draft after the controller remounts", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const client = fakeClient();
     const first = renderHook(() =>
@@ -1019,7 +1019,7 @@ describe("useCheckoutThreadController", () => {
     second.unmount();
   });
 
-  it("does not restore a Code draft after it is cleared", async () => {
+  it("does not restore a checkout draft after it is cleared", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const client = fakeClient();
     const { result, unmount } = renderHook(() =>
@@ -1048,7 +1048,7 @@ describe("useCheckoutThreadController", () => {
     remounted.unmount();
   });
 
-  it("purges a Code draft with its thread", async () => {
+  it("purges a checkout draft with its thread", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const client = fakeClient();
     const { result } = renderHook(() =>
@@ -1066,7 +1066,7 @@ describe("useCheckoutThreadController", () => {
     expect(store.read("code", String(ids.thread))).toBeUndefined();
   });
 
-  it("purges a Code draft when bootstrap no longer lists the thread", async () => {
+  it("purges a checkout draft when bootstrap no longer lists the thread", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     store.write("code", String(ids.thread), {
       text: "do not keep",
@@ -2510,7 +2510,7 @@ describe("useCheckoutThreadController", () => {
     expect(result.current.providerAnswerRefusal).toBe(reason);
   });
 
-  it("keeps the dropped-context warning when a running Code turn fails", async () => {
+  it("keeps the dropped-context warning when a running checkout turn fails", async () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     const operationId = "70000000-0000-4000-8000-000000000032";
     async function* waitingFrames() {
@@ -4110,7 +4110,7 @@ describe("useCheckoutThreadController", () => {
     unmount();
   });
 
-  it("paints the first Code conversation page while older history is still loading", async () => {
+  it("paints the first checkout conversation page while older history is still loading", async () => {
     const secondPage = deferred<CheckoutConversationPage>();
     const firstOperationId = "70000000-0000-4000-8000-000000000030";
     const secondOperationId = "70000000-0000-4000-8000-000000000031";

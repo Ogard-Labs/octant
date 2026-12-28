@@ -12,7 +12,7 @@ import {
 } from "@octant/domain/code-checkout-fetch-policy";
 import type { RemoteFetchResult, RemoteGit } from "./gitMutationPort";
 
-/** One remote of one active Code Project's repository that the host keeps fetched. */
+/** One remote of one active checkout Project's repository that the host keeps fetched. */
 export interface CheckoutFetchTarget {
   readonly projectId: ProjectId;
   /** The Project's own folder, where the fetch and any auto-pull run. */
@@ -71,7 +71,7 @@ export interface CodeCheckoutFetchCadenceOptions {
 const DEFAULT_WAKE_MS = 5_000;
 
 /**
- * Keeps each active Code Project's remote-tracking refs current, so
+ * Keeps each active checkout Project's remote-tracking refs current, so
  * Environment can say how far a checkout is behind without a network read of
  * its own. At most two fetches run at once across the host, each stopped
  * after five minutes; a failing repository backs off instead of retrying hot.

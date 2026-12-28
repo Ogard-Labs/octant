@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { folderTurnToolLevel } from "./folderTurnToolLevel";
 
-describe("a Work turn's own tools at its level", () => {
+describe("a folder turn's own tools at its level", () => {
   it("refuses every write family in Plan and keeps the reads", () => {
     const plan = folderTurnToolLevel("plan");
     // Browser and Computer are composed at Plan, which admits only reads of

@@ -688,7 +688,7 @@ export const CODE_TRACKER_PORTS: TrackerReferenceResolvePorts = {
   },
 };
 
-/** What the Code Project remembers: one decision the person wrote. */
+/** What the checkout Project remembers: one decision the person wrote. */
 const CODE_PROJECT_MEMORY = decodeProjectMemoryView({
   projectId: CODE_PROJECT_ID,
   active: [

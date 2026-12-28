@@ -23,7 +23,7 @@ import { recipesOf } from "./writingWorkflowsSkill.test-support";
 /*
  * The example a person reads in the workflow guide, end to end: the skill's
  * reviewed-fix recipe saved as a Project's file, described and run by the real
- * worker, its agent steps sent as real Code turns to the scripted provider,
+ * worker, its agent steps sent as real checkout turns to the scripted provider,
  * and its question answered as the person's window answers it. CI sets
  * `OCTANT_REQUIRE_WORKFLOW_WORKER=1`, so a missing Electron fails there.
  */
@@ -92,7 +92,7 @@ withWorker("the workflow skill's examples", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  /** A Code Project holding the example as its file, enabled by the person's window. */
+  /** A checkout Project holding the example as its file, enabled by the person's window. */
   async function exampleHost() {
     if (electron === undefined) throw new Error("expected the Electron binary");
     const host = await RealWorkflowHost.create();

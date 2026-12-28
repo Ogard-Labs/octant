@@ -52,7 +52,7 @@ function record(paths: ReadonlyArray<string>, extra: Partial<ChangedFiles> = {})
   return changedFiles;
 }
 
-describe("the files a Code turn changed", () => {
+describe("the files a checkout turn changed", () => {
   it("shows matching checks and file counts once, keeping paths, review and command output within reach", async () => {
     const files = record(["src/app.ts", "README.md"]);
     const receipt: ThreadFinishedReceipt = {

@@ -360,7 +360,7 @@ const leadTextKeepsModeBounds = (request: {
  * through the harness session's own route, which checks the window and the
  * principal first. Work only: a Code lead's question goes through Code's inline
  * question path and is listed as a Code question, and a Chat lead's question
- * parks the Chat attempt and is listed as a Chat question, each with its own
+ * parks the folderless attempt and is listed as a Chat question, each with its own
  * answer handle. A question a restart left behind reaches no turn and is never
  * listed, so there is no `lostInRestart`. The text is Work's sanitized request
  * text, with no path or URL.

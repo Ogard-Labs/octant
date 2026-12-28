@@ -119,7 +119,7 @@ export interface HomeStartInput {
   readonly checkoutThreadNavigation?: ReadonlyArray<CheckoutThreadNavigationItem> | undefined;
   /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
-  /** Active Code Projects on this computer: their repositories, and the GitHub login of each. */
+  /** Active checkout Projects on this computer: their repositories, and the GitHub login of each. */
   readonly checkoutProjects?:
     | ReadonlyArray<Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>>
     | undefined;

@@ -29,7 +29,7 @@ function project(type: "code" | "work", extra: object = {}): BoundSummary {
 afterEach(cleanup);
 
 describe("Project default mode", () => {
-  it("lets a Work Project start its new threads in Plan", async () => {
+  it("lets a folder Project start its new threads in Plan", async () => {
     const onChange = vi.fn(async () => true);
     render(<ProjectPermissionModeSection onChange={onChange} project={project("work")} />);
 
@@ -55,7 +55,7 @@ describe("Project default mode", () => {
     expect(offered.toSorted()).toEqual(["Ask first", "Plan", "Same as Settings"]);
   });
 
-  it("shows the mode a Work Project already overrides", () => {
+  it("shows the mode a folder Project already overrides", () => {
     render(
       <ProjectPermissionModeSection
         onChange={async () => true}
@@ -124,7 +124,7 @@ describe("Project default mode", () => {
     expect(onChange).toHaveBeenCalledWith("auto");
   });
 
-  it("offers Plan for a Code Project", async () => {
+  it("offers Plan for a checkout Project", async () => {
     render(<ProjectPermissionModeSection onChange={async () => true} project={project("code")} />);
     await userEvent.click(
       screen.getByRole("combobox", { name: "Default access for this Project" }),

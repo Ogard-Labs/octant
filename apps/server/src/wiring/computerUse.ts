@@ -346,7 +346,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     // since switched away from no longer speaks for it. A person is the
     // window or paired device the request came from: a local window must be
     // live and hold the thread's Project, and a paired device reaches any
-    // active Code or Work Project's thread, as it does for other mode reads.
+    // active checkout or folder Project's thread, as it does for other mode reads.
     callerMayOpen: (actor, owner, scopeId) => {
       if (actor.kind === "local-user" || actor.kind === "remote-device") {
         if (

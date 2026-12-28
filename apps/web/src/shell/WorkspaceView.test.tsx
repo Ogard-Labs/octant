@@ -213,7 +213,7 @@ describe("WorkspaceView welcome", () => {
     expect(onOpenCheckoutThread).toHaveBeenCalledWith(createdThreadId, "Thread", project.id);
   });
 
-  it("uses the shared Code composer when the only Code Project is archived", async () => {
+  it("uses the shared checkout composer when the only checkout Project is archived", async () => {
     render(<WorkspaceView {...propsFor(welcome)} projects={[codeProject("archived")]} />);
     // The composer loads lazily; on a cold run its import alone took longer
     // than the default one second to find the heading in.
@@ -286,7 +286,7 @@ describe("WorkspaceView welcome", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
   });
 
-  it("shows the paired computer's Code start screen in place of the local Code draft", () => {
+  it("shows the paired computer's Code start screen in place of the local checkout draft", () => {
     const first = codeProject("active");
     const tab = {
       kind: "draft-thread",
@@ -307,7 +307,7 @@ describe("WorkspaceView welcome", () => {
     expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
   });
 
-  it("keeps the local Code draft while the picker names this computer", async () => {
+  it("keeps the local checkout draft while the picker names this computer", async () => {
     const first = codeProject("active");
     const tab = {
       kind: "draft-thread",
@@ -410,7 +410,7 @@ describe("WorkspaceView welcome", () => {
     expect(drafts.readImages(newThreadDraftScope("code"))).toHaveLength(1);
   });
 
-  it("keeps a Code draft's attachments when another surface replaces its start screen", async () => {
+  it("keeps a checkout draft's attachments when another surface replaces its start screen", async () => {
     const drafts = createNewTaskDrafts();
     drafts.writeImages(newThreadDraftScope("code"), [
       new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
@@ -489,7 +489,7 @@ describe("WorkspaceView welcome", () => {
     expect(onCreateFolderlessThread).toHaveBeenCalledWith("From this pane", undefined, ids.pane);
   });
 
-  it("keeps the selected Code Project context in the shared composer", async () => {
+  it("keeps the selected checkout Project context in the shared composer", async () => {
     render(
       <WorkspaceView
         {...propsFor(welcome)}
@@ -2591,8 +2591,8 @@ describe("WorkspaceView cross-Project notice beside a pane with no composer", ()
   });
 });
 
-describe("WorkspaceView Code draft integrations", () => {
-  it("threads the GitHub onboarding clients into the Code draft composer", async () => {
+describe("WorkspaceView checkout draft integrations", () => {
+  it("threads the GitHub onboarding clients into the checkout draft composer", async () => {
     const tab = {
       id: ids.tab,
       kind: "draft-thread",
@@ -3645,7 +3645,7 @@ describe("WorkspaceView Chat surfaces", () => {
     );
   });
 
-  it("discards a Chat Project overview draft when that surface is replaced", async () => {
+  it("discards a memory Project overview draft when that surface is replaced", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000918";
     drafts.write(`chat-overview:${projectId}`, "Abandoned brief");
@@ -3728,7 +3728,7 @@ describe("WorkspaceView Chat surfaces", () => {
     expect(drafts.read(`chat-overview:${projectId}`)).toBe("");
   });
 
-  it("keeps a Chat Project overview draft when a replace rolls back", async () => {
+  it("keeps a memory Project overview draft when a replace rolls back", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000919";
     drafts.write(`chat-overview:${projectId}`, "Keep this brief");
@@ -3808,7 +3808,7 @@ describe("WorkspaceView Chat surfaces", () => {
     expect(drafts.read(`chat-overview:${projectId}`)).toBe("Keep this brief");
   });
 
-  it("keeps a Chat Project overview draft when another pane still shows that Project", async () => {
+  it("keeps a memory Project overview draft when another pane still shows that Project", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000920";
     drafts.write(`chat-overview:${projectId}`, "Shared brief");
@@ -3903,7 +3903,7 @@ describe("WorkspaceView Chat surfaces", () => {
     expect(drafts.read(`chat-overview:${projectId}`)).toBe("Shared brief");
   });
 
-  it("discards a Chat Project overview draft when its last pane closes", async () => {
+  it("discards a memory Project overview draft when its last pane closes", async () => {
     const drafts = createNewTaskDrafts();
     const projectId = "00000000-0000-4000-8000-000000000921";
     drafts.write(`chat-overview:${projectId}`, "Last overview");
@@ -3997,7 +3997,7 @@ describe("WorkspaceView Chat surfaces", () => {
     expect(drafts.read(`chat-overview:${projectId}`)).toBe("");
   });
 
-  it("disables Chat Project quick start for an archived Project", async () => {
+  it("disables memory Project quick start for an archived Project", async () => {
     const project = {
       id: "00000000-0000-4000-8000-000000000913",
       type: "chat",
@@ -4142,7 +4142,7 @@ describe("WorkspaceView Chat surfaces", () => {
     expect(onViewAllMemoryProjectThreads).toHaveBeenCalledWith(project.id);
   });
 
-  it("does not expose a Project-thread route for an archived Chat Project", async () => {
+  it("does not expose a Project-thread route for an archived memory Project", async () => {
     const project = {
       id: "00000000-0000-4000-8000-000000000917",
       type: "chat",

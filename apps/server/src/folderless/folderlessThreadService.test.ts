@@ -1796,7 +1796,7 @@ describe("FolderlessThreadService", () => {
     expect(order[0]).toBe("check");
   });
 
-  it("ignores a Browser selection from an older draft and sends the Chat turn without Browser", async () => {
+  it("ignores a Browser selection from an older draft and sends the folderless turn without Browser", async () => {
     const window = decodeWindowId("84000000-0000-4000-8000-000000000010");
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
@@ -1821,7 +1821,7 @@ describe("FolderlessThreadService", () => {
     );
     expect(JSON.stringify(fakeDriver.sentTurns[0]?.context)).not.toContain("octant_browser");
   });
-  it("lets the paired browser that started a Chat turn see and cancel the image its model asks for", async () => {
+  it("lets the paired browser that started a folderless turn see and cancel the image its model asks for", async () => {
     const profile = decodeProviderInstance({
       id: ids.provider,
       displayName: "Image fixture",
@@ -3772,7 +3772,7 @@ describe("FolderlessThreadService", () => {
     });
   });
 
-  it("rejects moving a thread into a missing Chat Project", async () => {
+  it("rejects moving a thread into a missing memory Project", async () => {
     const { service } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -3792,7 +3792,7 @@ describe("FolderlessThreadService", () => {
     expect(service.read(created.thread.id).thread.projectId).toBeUndefined();
   });
 
-  it("moves a No-project text thread into a Chat Project without changing its kind, history or settings", async () => {
+  it("moves a No-project text thread into a memory Project without changing its kind, history or settings", async () => {
     const { service } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -4409,7 +4409,7 @@ describe("FolderlessThreadService", () => {
     expect(priorUserBlock?.text).toBe("Check this config");
   });
 
-  describe("what the person steered into a running Chat turn", () => {
+  describe("what the person steered into a running folderless turn", () => {
     let steeredCount = 0;
     async function chatWithSteeredTurn(
       options: Parameters<typeof openFixture>[0],
@@ -4463,7 +4463,7 @@ describe("FolderlessThreadService", () => {
       });
     }
 
-    it("retrying a steered Chat attempt sends the turn's message followed by what the person steered into it", async () => {
+    it("retrying a steered folderless attempt sends the turn's message followed by what the person steered into it", async () => {
       const fixture = await chatWithSteeredTurn(undefined, "Build the report", [
         "Use staging.",
         "Skip the charts.",
@@ -5089,7 +5089,7 @@ describe("FolderlessThreadService", () => {
     expect(fakeDriver.acquireInputs[0]).toMatchObject({ mode: "chat" });
   });
 
-  it("releases a Chat turn and the host drain if setup fails after acceptance", async () => {
+  it("releases a folderless turn and the host drain if setup fails after acceptance", async () => {
     const drain = new HostDrain({ now: Date.now });
     const { service, fakeDriver } = openFixture({
       runtimeScratch: {
@@ -7295,7 +7295,7 @@ describe("FolderlessThreadService", () => {
   });
 
   it.each([true, false])(
-    "keeps a native Chat conversation after a switch to another model of the same provider only when it can: %s",
+    "keeps a native folderless conversation after a switch to another model of the same provider only when it can: %s",
     async (canSwitch) => {
       const base = probeFixture();
       const firstModel = base.models[0];
@@ -7356,7 +7356,7 @@ describe("FolderlessThreadService", () => {
     },
   );
 
-  it("retries a native Chat turn in its existing conversation", async () => {
+  it("retries a native folderless turn in its existing conversation", async () => {
     const { service, fakeDriver } = openFixture({ nativeConversation: true });
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -13329,7 +13329,7 @@ describe("FolderlessThreadService provider session recovery", () => {
     expect(service.read(thread.id).turns[0]?.attempts[0]?.outcome).toBe("interrupted");
   });
 
-  it("a restart cuts off only the Chat attempts that were running, reading no other thread", async () => {
+  it("a restart cuts off only the folderless attempts that were running, reading no other thread", async () => {
     const { service, persistence } = openFixture();
     const created = [];
     for (const title of ["Idle one", "Cut off", "Idle two"]) {
@@ -13706,7 +13706,7 @@ describe("pinning a text thread to the sidebar", () => {
     expect(navigationRow(persistence.connection, thread.id)).not.toHaveProperty("pinned");
   });
 
-  it("refuses a pin when the thread's Chat Project is no longer accessible", async () => {
+  it("refuses a pin when the thread's memory Project is no longer accessible", async () => {
     const { service, persistence } = openFixture();
     const thread = await createThread(service);
     await service.execute({
@@ -14548,7 +14548,7 @@ describe("compacting a Chat session", () => {
   });
 });
 
-describe("resuming a Chat attempt around a compaction", () => {
+describe("resuming a folderless attempt around a compaction", () => {
   async function interruptedAttempt() {
     const fixture = openFixture({ turnOutcome: "interrupted" });
     const { service } = fixture;
@@ -14624,7 +14624,7 @@ describe("resuming a Chat attempt around a compaction", () => {
   });
 });
 
-describe("a Chat turn being prepared", () => {
+describe("a folderless turn being prepared", () => {
   it("counts as starting until its attempt is journaled, so a compaction cannot slip in before its plan", async () => {
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
@@ -15701,7 +15701,7 @@ describe("a text thread made from a thread marked with outside content", () => {
   });
 });
 
-describe("handing a Chat conversation to a new provider session", () => {
+describe("handing a folderless conversation to a new provider session", () => {
   const native = ids.provider;
   const otherNative = "84000000-0000-4000-8000-0000000000a1";
   const hosted = "84000000-0000-4000-8000-0000000000a2";
@@ -18795,7 +18795,7 @@ describe("moving a personal conversation", () => {
     expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
   });
 
-  it("reviews sent text attachments locally and keeps them on the right Chat turn through concurrent activation and a move back", async () => {
+  it("reviews sent text attachments locally and keeps them on the right folderless turn through concurrent activation and a move back", async () => {
     const { laptop, box, access, threadId, send, preview, confirm, command, source, returning } =
       await pair();
     const bytes = Buffer.from("\uFEFFHøst\r\nDo not show this body in the preview.");

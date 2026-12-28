@@ -20,7 +20,7 @@ const boundedNonEmptyText = (maxLength: number) =>
 export const ConnectorAppRunRequest = Schema.Struct({
   mode: ThreadRoute,
   threadId: GuidString,
-  /** A Chat attempt id, a Work turn's request id, or a Code operation id. */
+  /** A folderless attempt id, a folder turn's request id, or a Code operation id. */
   turnId: boundedNonEmptyText(255),
   toolCallId: boundedNonEmptyText(255),
   run: Schema.Boolean,

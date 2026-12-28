@@ -387,7 +387,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
    */
   readHomeActivity?(query: ActivityQuery): Promise<ActivityView>;
   /**
-   * Bounded, local-only host Git read of active Code Projects' and active Code
+   * Bounded, local-only host Git read of active checkout Projects' and active Code
    * threads' tracked branches ahead of upstream. Optional so older hosts and
    * non-local client composites can report unavailability honestly.
    */
@@ -395,7 +395,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
   readFollowUp(threadId: ThreadId): Promise<CheckoutThreadFollowUpView>;
   executeFollowUp(command: CodeFollowUpCommand): Promise<CheckoutThreadFollowUpUpdated>;
   /**
-   * A Code Project's planner designation and its pending work proposals.
+   * A checkout Project's planner designation and its pending work proposals.
    *
    * Optional like `listTests`: the planner is a capability of the surface
    * rather than of every `CheckoutThreadClient` composite the app builds. A caller

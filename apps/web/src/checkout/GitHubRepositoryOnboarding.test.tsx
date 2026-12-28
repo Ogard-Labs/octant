@@ -602,7 +602,7 @@ describe("GitHubRepositoryOnboardingFlow with a chosen destination", () => {
 });
 
 describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
-  it("clones multiple repositories across connected gh profiles into chosen folders and optionally skips Code Project creation", async () => {
+  it("clones multiple repositories across connected gh profiles into chosen folders and optionally skips checkout Project creation", async () => {
     const commands: GithubCloneCommand[] = [];
     const multiClient: GithubClient = {
       authenticationSnapshot: async () => {

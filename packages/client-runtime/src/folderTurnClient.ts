@@ -117,7 +117,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
       try {
         validated = decodeStartFolderThreadTurnCommand(command);
       } catch {
-        throw new FolderTurnClientFailure("Work turn command is invalid.", 0);
+        throw new FolderTurnClientFailure("Turn command is invalid.", 0);
       }
       return sendWithTypedClaim(
         validated,
@@ -138,7 +138,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
       try {
         validated = decodeFolderTurnRequestId(requestId);
       } catch {
-        throw new FolderTurnClientFailure("Work turn request id is invalid.", 0);
+        throw new FolderTurnClientFailure("Turn request id is invalid.", 0);
       }
       return getJson(
         fetch,
@@ -153,7 +153,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
       try {
         validated = decodeCancelFolderTurnCommand(command);
       } catch {
-        throw new FolderTurnClientFailure("Work turn cancel command is invalid.", 0);
+        throw new FolderTurnClientFailure("Turn cancel command is invalid.", 0);
       }
       return postJson(
         fetch,
@@ -468,9 +468,9 @@ function validateLoopbackBaseUrl(baseUrl: string): void {
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new FolderTurnClientFailure("Work turn base URL is invalid.", 0);
+    throw new FolderTurnClientFailure("Turn base URL is invalid.", 0);
   }
   if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost" && url.hostname !== "::1") {
-    throw new FolderTurnClientFailure("Work turn base URL must be loopback.", 0);
+    throw new FolderTurnClientFailure("Turn base URL must be loopback.", 0);
   }
 }

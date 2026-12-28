@@ -32,7 +32,7 @@ const DEFAULT_MAX_SOURCE_BYTES = MAX_WORK_RESEARCH_SOURCE_BYTES;
 
 export interface WorkResearchSourcePortOptions {
   readonly filesystem: WorkFilesystemPort;
-  /** Canonical bound root for an authorized Work Project, or undefined. */
+  /** Canonical bound root for an authorized folder Project, or undefined. */
   readonly resolveProjectRoot: (projectId: ProjectId) => string | undefined;
   readonly maxSourceBytes?: number;
 }

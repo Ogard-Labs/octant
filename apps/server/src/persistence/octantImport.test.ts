@@ -1260,7 +1260,7 @@ describe("importing Octant's data into Nightly", () => {
     merged.close();
   });
 
-  it("brings Chat and Work turns that were running in Octant settled, so Nightly's start has nothing to continue", () => {
+  it("brings folderless and folder turns that were running in Octant settled, so Nightly's start has nothing to continue", () => {
     const paths = folders();
     const octant = openStore(paths.octant);
     createThread(octant, ids.shared, "Answering");

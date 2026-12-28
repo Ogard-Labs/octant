@@ -303,7 +303,7 @@ describe("DraftThreadWorkspace", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
-  it("offers no coordinator until a Code Project on this computer is chosen", () => {
+  it("offers no coordinator until a checkout Project on this computer is chosen", () => {
     const serverId = "77777777-7777-4777-8777-777777777777" as ProjectId;
     const props = {
       ...baseProps,
@@ -515,14 +515,14 @@ describe("DraftThreadWorkspace", () => {
     expect(line).toContainElement(screen.getByRole("button", { name: /^Project:/ }));
   });
 
-  it("uses the shared welcome question on a Chat draft", () => {
+  it("uses the shared welcome question on a folderless draft", () => {
     render(<DraftThreadWorkspace {...baseProps} />);
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
     expect(screen.queryByText("Octant Chat")).not.toBeInTheDocument();
     expect(screen.queryByText(/Start a calm, focused conversation/)).not.toBeInTheDocument();
   });
 
-  it("lets a Chat draft choose an unfiled thread instead of showing an inert Project chip", async () => {
+  it("lets a folderless draft choose an unfiled thread instead of showing an inert Project chip", async () => {
     const user = userEvent.setup();
     const onSelectUnfiled = vi.fn();
     render(
@@ -541,7 +541,7 @@ describe("DraftThreadWorkspace", () => {
     expect(onSelectUnfiled).toHaveBeenCalledOnce();
   });
 
-  it("seeds the Chat composer when a review hands it a prompt", async () => {
+  it("seeds the folderless composer when a review hands it a prompt", async () => {
     render(
       <DraftThreadWorkspace {...baseProps} pendingMessage="Help me understand pull request #12" />,
     );
@@ -553,7 +553,7 @@ describe("DraftThreadWorkspace", () => {
     );
   });
 
-  it("opens the host command list from a Chat draft's first-message composer", async () => {
+  it("opens the host command list from a folderless draft's first-message composer", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
     render(
@@ -628,7 +628,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.queryByText("Octant Work")).not.toBeInTheDocument();
   });
 
-  it("opens a Work draft with a handed-over task already written and creates nothing until it is sent", async () => {
+  it("opens a folder draft with a handed-over task already written and creates nothing until it is sent", async () => {
     const onCreateThread = vi.fn();
     const onPendingPromptConsumed = vi.fn();
     render(
@@ -1062,7 +1062,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.queryByText("That Project is unavailable. Pick another.")).toBeNull();
   });
 
-  it("offers a Work Project on a server in a Work draft, and only there", async () => {
+  it("offers a folder Project on a server in a folder draft, and only there", async () => {
     const user = userEvent.setup();
     const serverId = "77777777-7777-4777-8777-777777777778" as ProjectId;
     const onSelectProject = vi.fn();
@@ -1266,7 +1266,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toBeDisabled();
   });
 
-  it("keeps Set up a provider locked while a Chat draft is creating", () => {
+  it("keeps Set up a provider locked while a folderless draft is creating", () => {
     render(<DraftThreadWorkspace {...baseProps} creating onOpenSettings={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Set up a provider" })).toBeDisabled();
   });
@@ -1414,7 +1414,7 @@ describe("DraftThreadWorkspace", () => {
     }
   });
 
-  it("keeps the draft and creates a private folder only on Send after clearing a Code Project", async () => {
+  it("keeps the draft and creates a private folder only on Send after clearing a checkout Project", async () => {
     const user = userEvent.setup();
     const onCreateCheckoutThread = vi.fn();
     const onCreateThread = vi.fn();
@@ -1539,7 +1539,7 @@ describe("DraftThreadWorkspace", () => {
     expect(row.textContent ?? "").not.toContain("//Work");
   });
 
-  it("hides scratch Projects from the Work Project selector and submits No Project without calling ensure-default-project", async () => {
+  it("hides scratch Projects from the folder Project selector and submits No Project without calling ensure-default-project", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     const onEnsureDefaultProject = vi.fn();
@@ -1583,7 +1583,7 @@ describe("DraftThreadWorkspace", () => {
   });
 
   /**
-   * The Code Project habit is only worth storing if the surface a user
+   * The checkout Project habit is only worth storing if the surface a user
    * actually reaches consumes it. These pin the reachable draft composer to
    * the persisted value and keep a one-thread override from rewriting it.
    */
@@ -1748,7 +1748,7 @@ describe("DraftThreadWorkspace", () => {
     expect(onCreateCheckoutThread.mock.calls[0]?.[0]).not.toHaveProperty("scratch");
   });
 
-  it("keeps the Code draft without creating a task while its visible working subfolder is invalid", async () => {
+  it("keeps the checkout draft without creating a task while its visible working subfolder is invalid", async () => {
     const user = userEvent.setup();
     const onCreateCheckoutThread = vi.fn();
     const onCreateThread = vi.fn();
@@ -1883,7 +1883,7 @@ describe("DraftThreadWorkspace", () => {
     }
   });
 
-  it("shows the approved working choice and submits its identity with the unchanged Work draft", async () => {
+  it("shows the approved working choice and submits its identity with the unchanged folder draft", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     const main = decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`);
@@ -1941,7 +1941,7 @@ describe("DraftThreadWorkspace", () => {
     expect(onCreateThread).toHaveBeenCalledWith("Draft brief", folderProjectId, [], []);
   });
 
-  it("returns from authenticated-web Add folder to the unchanged Code draft and settings", async () => {
+  it("returns from authenticated-web Add folder to the unchanged checkout draft and settings", async () => {
     const user = userEvent.setup();
     const createdProjectId = "00000000-0000-4000-8000-000000000113" as ProjectId;
     const folderBrowseClient: FolderBrowseClient = {
@@ -2167,7 +2167,7 @@ describe("DraftThreadWorkspace", () => {
     ).toBeNull();
   });
 
-  it("onboards a GitHub repository into a new bound Code Project selected in the composer", async () => {
+  it("onboards a GitHub repository into a new bound checkout Project selected in the composer", async () => {
     const user = userEvent.setup();
     const createdProjectId = "00000000-0000-4000-8000-000000000115" as ProjectId;
     const onCreateProject = vi.fn(async () => createdProjectId);
@@ -2484,7 +2484,7 @@ describe("DraftThreadWorkspace", () => {
   });
 });
 
-describe("Chat draft reasoning", () => {
+describe("Folderless draft reasoning", () => {
   it("submits the reasoning level chosen before the first message", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
@@ -2580,7 +2580,7 @@ describe("Chat draft reasoning", () => {
     expect(onCreateThread).toHaveBeenCalledExactlyOnceWith("Hello");
   });
 
-  it("⌘↩ on a Chat draft starts the thread with its Project and leaves a fresh draft in that Project", async () => {
+  it("⌘↩ on a folderless draft starts the thread with its Project and leaves a fresh draft in that Project", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn<DraftThreadWorkspaceProps["onCreateThread"]>((...args) => {
       args[13]?.report({
@@ -2620,7 +2620,7 @@ describe("Chat draft reasoning", () => {
     expect(onCreateThread).toHaveBeenLastCalledWith("Open this chat");
   });
 
-  it("forwards startsInBackground on Work drafts and passes stay with the Create from source once", async () => {
+  it("forwards startsInBackground on folder drafts and passes stay with the Create from source once", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn<DraftThreadWorkspaceProps["onCreateThread"]>((...args) => {
       args[13]?.report({

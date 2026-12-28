@@ -918,7 +918,7 @@ describe("folderlessAttemptAnswered", () => {
 });
 
 describe("folderlessTurnMessageWithSteered", () => {
-  it("joins a Chat turn's message and its steered messages as paragraphs in the order they were said", () => {
+  it("joins a folderless turn's message and its steered messages as paragraphs in the order they were said", () => {
     const steered = ["second", "third"].map((body, index) => ({
       messageId: `00000000-0000-4000-8000-00000000000${index}`,
       body,

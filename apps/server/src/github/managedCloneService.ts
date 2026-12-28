@@ -68,7 +68,7 @@ export interface ManagedCloneProjectionPort {
   }): GithubCloneOperation | undefined;
 }
 
-/** Narrow port for validating host Code Project folder roots. */
+/** Narrow port for validating host checkout Project folder roots. */
 export interface ManagedCloneRootValidatorPort {
   validate(
     projectType: typeof THREAD_ROUTE.checkout,
@@ -176,14 +176,14 @@ export interface ManagedCloneServiceOptions {
   /** Whether the bundled GitHub plugin is switched on; absent means on. */
   readonly isEffective?: () => boolean;
   /**
-   * Makes a verified checkout a Code Project for a batch the host runs on its
+   * Makes a verified checkout a checkout Project for a batch the host runs on its
    * own. Absent, a batch that asks for Projects is refused.
    */
   readonly projects?: ManagedCloneProjectPort;
 }
 
 /**
- * Creates the Code Project for a checkout the host cloned from a confirmed
+ * Creates the checkout Project for a checkout the host cloned from a confirmed
  * batch, from a receipt the service has just issued to the confirming scope.
  * The window that confirmed may be closed by then, so the host binds it.
  */
@@ -258,7 +258,7 @@ interface AuthorizeResolvers {
 /**
  * Server-authoritative managed-clone workflow: one explicitly confirmed
  * GitHub repository becomes one verified host-owned checkout plus one
- * ordinary Code Project binding receipt. Every lifecycle step is journaled
+ * ordinary checkout Project binding receipt. Every lifecycle step is journaled
  * before its side effect is reported, every failure is terminal and
  * non-destructive, and stale catalogue data never authorizes an effect.
  */

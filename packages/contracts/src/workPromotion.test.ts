@@ -135,7 +135,7 @@ describe("WorkPromotionProposal", () => {
     expect(decodeWorkPromotionProposal(approvedProposal)).toEqual(approvedProposal);
   });
 
-  it("rejects a proposal whose origin and target Code Project are the same", () => {
+  it("rejects a proposal whose origin and target checkout Project are the same", () => {
     expect(() =>
       decodeWorkPromotionProposal({
         ...baseProposedProposal,

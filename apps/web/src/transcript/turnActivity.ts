@@ -113,7 +113,7 @@ export interface TurnActivity {
 export const EMPTY_TURN_ACTIVITY: TurnActivity = { rows: [], reasoning: "" };
 
 /**
- * The tool rows of a Chat or Work turn, from the steps the host recorded for
+ * The tool rows of a folderless or folder turn, from the steps the host recorded for
  * it. Absent when the turn called no tool, so the group draws nothing.
  */
 export function toolStepsActivity(

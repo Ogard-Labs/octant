@@ -76,7 +76,7 @@ const IMAGES = new Set<string>(CHECKOUT_ATTACHMENT_MEDIA_TYPES);
 export { attachmentMediaType, isImageAttachment };
 
 /**
- * The images a Code composer is holding for its next turn.
+ * The images a checkout composer is holding for its next turn.
  *
  * Each pasted or dropped picture is uploaded to the host immediately, so by
  * the time the user presses send the turn names ids the host already accepted

@@ -234,7 +234,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "GET", path: "/api/code/planner/:id" },
   { method: "POST", path: "/api/code/planner/proposals/commands" },
   { method: "GET", path: "/api/projects/bootstrap" },
-  // Choosing a folder on that computer and making a Code Project from it, as
+  // Choosing a folder on that computer and making a checkout Project from it, as
   // its own person; the host refuses any other device.
   { method: "POST", path: "/api/folders/browse" },
   { method: "POST", path: "/api/folders/select" },

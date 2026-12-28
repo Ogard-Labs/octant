@@ -1578,7 +1578,7 @@ type CodeOperationTurnResult = {
 };
 
 /**
- * What the host could resolve about one `#thread` mention a Code turn names.
+ * What the host could resolve about one `#thread` mention a checkout turn names.
  *
  * `unreadable` is reported rather than dropped: the user's own message still
  * shows the chip they typed, so a mention the host refused must be stated as
@@ -2037,7 +2037,7 @@ export interface CodeOperationServiceOptions {
   ) => Awaitable<boolean>;
   readonly events: CodeOperationEventPort;
   /**
-   * Resolves the `#thread` mentions a Code turn names.
+   * Resolves the `#thread` mentions a checkout turn names.
    *
    * The command carries ids only. The host re-derives this send's principal
    * Open authority over each named thread and reads its bounded transcript
@@ -2054,7 +2054,7 @@ export interface CodeOperationServiceOptions {
     readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }) => Promise<ReadonlyArray<CheckoutThreadMentionContext>>;
   /**
-   * Resolves the `@file` mentions a Code turn names.
+   * Resolves the `@file` mentions a checkout turn names.
    *
    * The command carries relative paths only. The host classifies each path
    * against this thread's bound checkout and reads the file itself, so a
@@ -4200,7 +4200,7 @@ export class CodeOperationService {
   /**
    * Whether this window could start the thread's next turn: the scope every
    * Code operation, `start-provider-turn` included, passes first (thread and
-   * checkout identity, the window's Code Project, an available checkout, an
+   * checkout identity, the window's checkout Project, an available checkout, an
    * active thread). A decision is offered only where its answer could land:
    * the answer starts a turn in the thread's own posture.
    */

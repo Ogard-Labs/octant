@@ -28,7 +28,7 @@ export type OpenRepositoryBootstrap = (
       },
 ) => void;
 
-/** Opens the modal to clone a local Code Project onto another paired computer. */
+/** Opens the modal to clone a local checkout Project onto another paired computer. */
 export const AddRepositoryToComputerContext = createContext<OpenRepositoryBootstrap | undefined>(
   undefined,
 );

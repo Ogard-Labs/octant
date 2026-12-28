@@ -219,7 +219,7 @@ export interface DockContainerProps {
   /** The Project catalogue a docked Code tool resolves its thread's Project from. */
   readonly projects?: ReadonlyArray<ProjectSummary>;
   readonly projectClient?: ProjectClient;
-  /** A Work window's Terminal tool opens its Work Project's own terminal. */
+  /** A Work window's Terminal tool opens its folder Project's own terminal. */
   readonly projectTerminalClient?: ProjectTerminalClient;
   /** Like `checkoutThreadController`: only while a tool is on screen. */
   readonly providerController?: ProviderController;

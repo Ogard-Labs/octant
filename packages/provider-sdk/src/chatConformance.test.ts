@@ -225,7 +225,7 @@ function makeChatFixture(options?: {
   readonly omitResearchCompleted?: boolean;
   readonly waitForToolAnswerBeforeTerminal?: boolean;
   readonly duplicateTerminalSequence?: boolean;
-  /** A Code turn in a given posture, offering these tools, instead of the Chat turn. */
+  /** A checkout turn in a given posture, offering these tools, instead of the folderless turn. */
   readonly checkoutTurn?: {
     readonly executionPolicy: ProviderSessionStart["executionPolicy"];
     readonly tools: ProviderTurnInput["tools"];

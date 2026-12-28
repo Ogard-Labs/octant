@@ -700,7 +700,7 @@ describe("createAutomationFolderDispatchPort", () => {
     });
   });
 
-  it("starts the first Work turn with the immutable task prompt and snapshot authority", async () => {
+  it("starts the first folder turn with the immutable task prompt and snapshot authority", async () => {
     const turns = createTurns();
     const port = createAutomationFolderDispatchPort({
       threads: createThreads(),
@@ -813,7 +813,7 @@ describe("createAutomationFolderDispatchPort", () => {
     });
 
     // No ceiling: the turn runs at the thread's level, which a routine thread
-    // takes from Settings › Threads, the level a Work Project's threads start at.
+    // takes from Settings › Threads, the level a folder Project's threads start at.
     expect(vi.mocked(turns.startFirstTurn).mock.calls[0]?.[2]).toEqual({
       routineRun: { automationId: optedIn.automationId, runId: optedIn.id },
       sender: { kind: "automation", name: "Weekly summary" },

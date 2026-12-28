@@ -60,7 +60,7 @@ export interface DesignSystemFolders {
   readonly choice?: DesignSystemChoice;
 }
 
-/** The folders a Work or Code Project lends; a Chat Project has none. */
+/** The folders a folder or checkout Project lends; a memory Project has none. */
 export function designSystemFolders(
   project:
     | { readonly type: typeof THREAD_ROUTE.text }

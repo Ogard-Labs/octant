@@ -586,7 +586,7 @@ export function createPersonMemorySweep(input: {
       projectAllows: ({ projectId, model }) => {
         if (projectId === undefined) return true;
         const project = persistence.readProject(decodeProjectId(projectId));
-        // A Chat Project keeps no provider rule; any other Project's rule judges
+        // A memory Project keeps no provider rule; any other Project's rule judges
         // the provider and model that would read its threads.
         if (project === undefined || project.type === THREAD_ROUTE.text) return true;
         const instance = persistence.readProviderInstance(model.providerInstanceId);

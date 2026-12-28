@@ -26,9 +26,9 @@ import {
 export type HandedOffStop = {
   readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** The stopped turn's own id: the Chat attempt, the Work turn, the Code operation. */
+  /** The stopped turn's own id: the folderless attempt, the folder turn, the Code operation. */
   readonly stopId: string;
-  /** The Chat turn the stopped attempt belongs to; the stop itself in Work and Code. */
+  /** The folderless turn the stopped attempt belongs to; the stop itself in Work and Code. */
   readonly turnId: string;
   readonly toProviderInstanceId: string;
 };

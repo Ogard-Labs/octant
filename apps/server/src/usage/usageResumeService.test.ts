@@ -466,7 +466,7 @@ describe("UsageResumeService", () => {
     );
   });
 
-  it("settles invalidated when a newer Work turn is accepted on the thread", async () => {
+  it("settles invalidated when a newer folder turn is accepted on the thread", async () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);

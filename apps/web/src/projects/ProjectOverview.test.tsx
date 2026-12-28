@@ -125,7 +125,7 @@ describe("ProjectOverview", () => {
     expect(await screen.findByText("Spend ceiling")).toBeVisible();
   });
 
-  it("offers a Work Project an off-by-default status file switch, but not the default folder", async () => {
+  it("offers a folder Project an off-by-default status file switch, but not the default folder", async () => {
     const user = userEvent.setup();
     const onWorkStatusFileChange = vi.fn(async () => true);
     const workProject = {
@@ -169,7 +169,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("switch", { name: "Keep a status file" })).not.toBeInTheDocument();
   });
 
-  it("offers a Code Project an off-by-default switch to use its own toolchain, and no other Project", async () => {
+  it("offers a checkout Project an off-by-default switch to use its own toolchain, and no other Project", async () => {
     const user = userEvent.setup();
     const onOwnToolchainChange = vi.fn(async () => true);
     const codeProject = {
@@ -227,7 +227,7 @@ describe("ProjectOverview", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers a Code Project with no GitHub repository both linked-issue switches", async () => {
+  it("offers a checkout Project with no GitHub repository both linked-issue switches", async () => {
     const user = userEvent.setup();
     const onCodeIssueUpdatesChange = vi.fn(async () => true);
     const codeProject = {
@@ -397,7 +397,7 @@ describe("ProjectOverview", () => {
     expect(onActionsChange).not.toHaveBeenCalled();
   });
 
-  it("keeps a Work Project's actions hidden until its Developer tools switch is turned on", async () => {
+  it("keeps a folder Project's actions hidden until its Developer tools switch is turned on", async () => {
     const user = userEvent.setup();
     const onWorkDeveloperToolsChange = vi.fn(async () => true);
     const workProject = {
@@ -592,7 +592,7 @@ describe("ProjectOverview", () => {
     });
   });
 
-  it("composes the Chat overview into a virtual Chat Project", () => {
+  it("composes the Chat overview into a virtual memory Project", () => {
     render(
       <ProjectOverview
         memoryProjectOverview={<section aria-label="Project overview">Chat-only overview</section>}
@@ -682,7 +682,7 @@ describe("ProjectOverview", () => {
     expect(projectClient.memory).toHaveBeenCalledWith(projectId);
   });
 
-  it("composes the authoritative Code overview into a Code Project", () => {
+  it("composes the authoritative Code overview into a checkout Project", () => {
     render(
       <ProjectOverview
         codeOverview={<section aria-label="Project threads">Authoritative sessions</section>}
@@ -782,7 +782,7 @@ describe("ProjectOverview", () => {
     expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("gives a Code Project its Review flows choice under Models, read-only where its neighbours are, and no other Project one", async () => {
+  it("gives a checkout Project its Review flows choice under Models, read-only where its neighbours are, and no other Project one", async () => {
     const user = userEvent.setup();
     // The page reads the choice from Code settings itself.
     const updateSettings = vi.fn(async () => true);
@@ -850,7 +850,7 @@ describe("ProjectOverview", () => {
     expect(updateSettings).not.toHaveBeenCalled();
   });
 
-  it("shows a Code Project's threads once: the sessions list owns the page", () => {
+  it("shows a checkout Project's threads once: the sessions list owns the page", () => {
     render(
       <ProjectThreadsProvider
         value={{
@@ -896,7 +896,7 @@ describe("ProjectOverview", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("composes the Work overview into a Work Project without Code affordances", () => {
+  it("composes the Work overview into a folder Project without Code affordances", () => {
     render(
       <ProjectOverview
         workOverview={<section aria-label="Project overview">Confined overview</section>}
@@ -1138,7 +1138,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("button", { name: /relink|new root/i })).not.toBeInTheDocument();
   });
 
-  it("sets the highest access of a Work or Code Project by its id, and offers a Chat Project none", async () => {
+  it("sets the highest access of a folder or checkout Project by its id, and offers a memory Project none", async () => {
     const user = userEvent.setup();
     const onAccessLimitChange = vi.fn(async () => true);
     const overview = (project: object) => (
@@ -1178,7 +1178,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("button", { name: "Manage Highest access" })).toBeNull();
   });
 
-  it("the switch shows on when never set and sends the off command, for Work and Code Projects only", async () => {
+  it("the switch shows on when never set and sends the off command, for folder and checkout Projects only", async () => {
     const user = userEvent.setup();
     const onCrossProjectThreadReadsChange = vi.fn(async () => true);
     const { rerender } = render(

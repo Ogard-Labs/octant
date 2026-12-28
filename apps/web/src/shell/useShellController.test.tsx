@@ -374,7 +374,7 @@ describe("useShellController", () => {
     );
   });
 
-  it("opens a Chat draft without a Project when the active Chat context has one", async () => {
+  it("opens a folderless draft without a Project when the active Chat context has one", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const initial = initialBootstrap();
     const server = statefulClient({

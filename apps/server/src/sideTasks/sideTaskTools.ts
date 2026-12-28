@@ -102,7 +102,7 @@ function refused(message: string) {
  * offer; the answer tells the model so, and never reports what the person
  * later decides.
  *
- * In a Code Project's designated planner thread it also takes target
+ * In a checkout Project's designated planner thread it also takes target
  * `board`, which records a pending planner proposal instead of a side-task
  * card. That proposal is still only an offer: only a person confirms it in the
  * Project planner, and the planner has no creation authority of its own. The
@@ -117,7 +117,7 @@ export function createSideTaskTools(input: {
   readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   /**
-   * The running turn in the mode's own identity (a Chat turn, a Work turn, or
+   * The running turn in the mode's own identity (a folderless turn, a folder turn, or
    * a Code operation), stamped on every offer so the card sits after that
    * turn's reply and a conversation excerpt waits for it. Absent only where
    * the caller has no turn to name.

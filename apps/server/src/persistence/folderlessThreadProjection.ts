@@ -250,10 +250,10 @@ export class FolderlessThreadProjection implements Projection {
   }
 
   /**
-   * A finished child's result the host steered into a running Chat turn. The
+   * A finished child's result the host steered into a running folderless turn. The
    * record is its own aggregate and names the turn, so the turn row takes it
    * without its version moving; a record for another mode's thread names no
-   * Chat turn and changes nothing, and replay finds the delivery already shown.
+   * folderless turn and changes nothing, and replay finds the delivery already shown.
    */
   #applyAgentResultSteered(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === AGENT_RESULT_STEERING_AGGREGATE_TYPE);
@@ -278,7 +278,7 @@ export class FolderlessThreadProjection implements Projection {
       );
   }
 
-  /** A helper's question steered into a running Chat turn, kept as a steered result is. */
+  /** A helper's question steered into a running folderless turn, kept as a steered result is. */
   #applyHelperQuestionSteered(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === HELPER_QUESTION_STEERING_AGGREGATE_TYPE);
     const record = helperQuestionSteeredFrom(event);
@@ -303,8 +303,8 @@ export class FolderlessThreadProjection implements Projection {
   }
 
   /**
-   * A message the person sent into a running Chat turn. Work and Code records
-   * share the event and name no Chat turn, so they change nothing here.
+   * A message the person sent into a running folderless turn. Work and Code records
+   * share the event and name no folderless turn, so they change nothing here.
    */
   #applyThreadMessageSteered(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE);
@@ -1056,7 +1056,7 @@ export function readArchivedThreadsWithoutFolder(
     readonly excludeToolsOff?: boolean;
     /** Only rows older than this one, in the listing's order. */
     readonly before?: ArchivedThreadsPosition;
-    /** Only one Project's threads, for a Chat Project's page. */
+    /** Only one Project's threads, for a memory Project's page. */
     readonly projectId?: string;
     readonly limit: number;
   },
@@ -1412,7 +1412,7 @@ export function readFolderlessThreadView(
 
 /**
  * How many bytes of encoded turns one Chat window may carry before it stops
- * adding turns. A Chat turn carries its message, every attempt's reply and
+ * adding turns. A folderless turn carries its message, every attempt's reply and
  * research (each body twice, as text and as parts), its attachments, sources,
  * and route receipt, so a page of the maximum turns could otherwise pass the
  * 8 MiB a paired device's response is cut at and fail to decode there.

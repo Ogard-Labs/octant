@@ -291,7 +291,7 @@ export interface ThreadPaneContainerProps {
   readonly pendingDraftBranch?: string;
   /** Set by "New task on another branch…": that Project's draft opens with its branch choice shown. */
   readonly draftStartFrom?: { readonly projectId: string } | undefined;
-  /** The Project the open Code draft's thread will coordinate in. */
+  /** The Project the open checkout draft's thread will coordinate in. */
   readonly pendingDraftCoordinator?: ProjectId;
   /** The workers' level and bounds the person chose in that draft. */
   readonly pendingDraftCoordinatorChoices: import("../shell/CoordinatorOption").CoordinatorDraftChoices;
@@ -1012,7 +1012,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         // No Project from the question works in every mode that
                         // offers it, as it does in New thread's own list: the
                         // draft keeps its words and names no Project. Only a
-                        // Chat draft leaves the window's Project as well.
+                        // Folderless draft leaves the window's Project as well.
                         const binding = openDraftThread(
                           mode,
                           undefined,

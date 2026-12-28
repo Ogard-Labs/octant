@@ -5,7 +5,7 @@ import type { CheckoutThreadController } from "../checkout/useCheckoutThreadCont
 import { CODE_PROJECT, RELEASE_NOTES, STOREFRONT, VISUAL_NOW } from "./fixtures";
 
 /**
- * Fixed answers for the Projects page and a Code Project's own page: the
+ * Fixed answers for the Projects page and a checkout Project's own page: the
  * Projects the list names, and the threads, board facts and planner the page
  * reads. Nothing is behind them.
  */
@@ -179,7 +179,7 @@ export const PROJECT_PAGE_AVAILABILITY = {
   status: "available",
 } as unknown as ProjectAvailability;
 
-/** The Projects page's rows: a Code Project open in the window, and two more. */
+/** The Projects page's rows: a checkout Project open in the window, and two more. */
 export const DIRECTORY_PROJECTS: ReadonlyArray<ProjectSummary> = [
   CODE_PROJECT,
   STOREFRONT,

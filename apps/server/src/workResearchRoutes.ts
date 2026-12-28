@@ -53,7 +53,7 @@ export interface WorkResearchRouteDependencies {
  *
  * The service, event store, and projection enforce provenance, source policy,
  * and citation authority; this route only proves window authority and that the
- * command's Project is an active Work Project reachable from that window,
+ * command's Project is an active folder Project reachable from that window,
  * then hands the decoded command to the service. Project access is re-checked
  * per request rather than trusted from the renderer.
  */

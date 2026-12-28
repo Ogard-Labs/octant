@@ -13,7 +13,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 
 /**
  * Branded identity for a Work-to-Code promotion proposal. One proposal
- * owns one origin Work Project, one target Code Project, and one linked
+ * owns one origin folder Project, one target checkout Project, and one linked
  * checkout thread (set when the user approves). The proposal never changes mode
  * silently and never carries Work filesystem authority into Code.
  */
@@ -39,7 +39,7 @@ const WorkPromotionSummaryText = Schema.Trimmed.check(
  * Selected context carried from the folder thread into the promotion
  * proposal. The summary is sanitized free text; `artifactRefs` are opaque
  * renderer-facing refs (already path-separator-free via `WorkArtifactRef`)
- * the host re-resolves inside the Code Project only after the user approves.
+ * the host re-resolves inside the checkout Project only after the user approves.
  * No host path, no canonical root, no credential, no authority token, and no
  * Work binding receipt ever crosses into this selection.
  */
@@ -61,7 +61,7 @@ export type WorkPromotionStatus = typeof WorkPromotionStatus.Type;
  * The Code execution policy a promotion may propose. Structurally restricted
  * to `approval-gated` so a proposal can never carry `full-access` or `plan`
  * into Code. This enforces the product invariant that a promoted checkout thread
- * starts approval-gated regardless of any remembered Code Project access.
+ * starts approval-gated regardless of any remembered checkout Project access.
  */
 export const WorkPromotionCodeExecutionPolicy = Schema.Literal("approval-gated");
 export type WorkPromotionCodeExecutionPolicy = typeof WorkPromotionCodeExecutionPolicy.Type;
@@ -69,7 +69,7 @@ export type WorkPromotionCodeExecutionPolicy = typeof WorkPromotionCodeExecution
 /**
  * Work-to-Code promotion proposal. The `originProjectId` is the Work
  * Project whose work became software engineering; the `targetCodeProjectId`
- * is the Code Project the user would promote into. The
+ * is the checkout Project the user would promote into. The
  * `proposedCodeExecutionPolicy` is structurally `approval-gated`, so the
  * proposal never silently starts Code with Full access. `linkedCheckoutThreadId`
  * is absent while the proposal is `proposed` and set when the user approves,

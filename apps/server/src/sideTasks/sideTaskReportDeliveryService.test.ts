@@ -348,7 +348,7 @@ describe("SideTaskReportDeliveryService", () => {
     await f.flush();
     expect(f.work.dispatched).toHaveLength(1);
 
-    // A Work turn journals on its own aggregate, so its thread's never moves.
+    // A folder turn journals on its own aggregate, so its thread's never moves.
     const turnUpdated = (status: "running" | "completed", threadId: string) =>
       f.service.onCommittedAppend({
         events: [

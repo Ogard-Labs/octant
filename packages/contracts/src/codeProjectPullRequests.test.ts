@@ -83,7 +83,7 @@ const connectedView = {
   generatedAt,
 };
 
-describe("Code Project pull-request contracts", () => {
+describe("Checkout Project pull-request contracts", () => {
   it("decodes linked threads with and without the checkout the person opened from", () => {
     const decode = Schema.decodeUnknownSync(CodeProjectPullRequestLinkedThread);
     const thread = { threadId, title: "Refresh" };
@@ -585,7 +585,7 @@ describe("GitLab repositories in the Pull requests views", () => {
   });
 });
 
-describe("Code Project pull-request detail contracts", () => {
+describe("Checkout Project pull-request detail contracts", () => {
   const detailQuery = {
     projectId,
     repositoryOwner: "octant",

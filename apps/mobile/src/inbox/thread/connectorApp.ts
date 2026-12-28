@@ -37,7 +37,7 @@ export interface ConnectorAppTurn {
   readonly origin?: string | undefined;
   readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** A Chat attempt id, Work turn's request id, or Code operation id. */
+  /** A folderless attempt id, folder turn's request id, or Code operation id. */
   readonly turnId: string;
 }
 

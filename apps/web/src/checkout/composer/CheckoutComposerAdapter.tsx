@@ -176,7 +176,7 @@ export interface CheckoutComposerAdapterProps {
     ProjectSummary,
     { readonly type: typeof THREAD_ROUTE.checkout }
   > | null;
-  /** False when the server says the selected Code Project is unavailable. */
+  /** False when the server says the selected checkout Project is unavailable. */
   readonly projectAvailable?: boolean;
   readonly projectName?: string;
   readonly projectRoot?: string;
@@ -287,7 +287,7 @@ export interface CheckoutComposerAdapterProps {
    */
   readonly startsInBackground?: boolean;
   /**
-   * The selected Code Project's remembered habit for how new threads start. It only
+   * The selected checkout Project's remembered habit for how new threads start. It only
    * preselects the Workspace control: choosing differently here overrides one thread
    * and never rewrites the Project setting.
    */

@@ -279,7 +279,7 @@ describe("packaged Browser owner native smoke", () => {
     expect(codeFolderDialogReady(`${fields}\n${git}`)).toBe(true);
   });
 
-  it("waits for exactly one Code Project with the owned name and root and omits raw values", () => {
+  it("waits for exactly one checkout Project with the owned name and root and omits raw values", () => {
     const root = "/fixture/home/owned-browser-project";
     const row = {
       project_type: "code",

@@ -125,7 +125,7 @@ export function useCloudMachineProjectWakeStatus(input: {
 
 /**
  * Composer-notice projection of {@link useCloudMachineProjectWakeStatus} for
- * the Code and Work composers.
+ * the checkout and folder composers.
  */
 export function useCloudMachineProjectWake(input: {
   readonly project: ServerCheckoutProject | undefined;

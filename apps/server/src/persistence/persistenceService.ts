@@ -253,7 +253,7 @@ export interface PersistenceService {
    * trust no state an earlier start saved.
    */
   readonly journalFingerprint?: string;
-  /** Single-use Work turn state from this start's full verification, before steering. */
+  /** Single-use folder turn state from this start's full verification, before steering. */
   readonly takeScannedFolderTurns?: () => ScannedFolderTurns | undefined;
   readonly projections: ProjectionRegistry;
   readonly agentRunProjection: AgentRunProjection;
@@ -357,7 +357,7 @@ export interface PersistenceService {
     limit: number,
     order?: "turn",
   ) => ThreadSearchRows;
-  /** The thread a Code Project designated as its planner, if any. */
+  /** The thread a checkout Project designated as its planner, if any. */
   readonly readCodePlannerThreadId: (projectId: ProjectId) => ThreadId | undefined;
   readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
   readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;

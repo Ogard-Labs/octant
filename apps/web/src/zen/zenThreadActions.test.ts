@@ -112,7 +112,7 @@ describe("resolveZenProjectTerminalTarget", () => {
     expect(resolveZenProjectTerminalTarget(workspace("code"), projects)?.projectId).toBe("code-1");
   });
 
-  it("Zen's This Project offers a local Work Project's terminal with Developer tools off", () => {
+  it("Zen's This Project offers a local folder Project's terminal with Developer tools off", () => {
     expect(
       resolveZenProjectTerminalTarget(workspace("work"), [
         project("work-1", "work"),

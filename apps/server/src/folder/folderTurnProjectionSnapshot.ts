@@ -4,7 +4,7 @@ import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { FolderTurnProjection } from "./folderTurnProjection";
 
 /**
- * The Work turn projection lives in memory and was rebuilt from every Work
+ * The folder turn projection lives in memory and was rebuilt from every Work
  * turn event at each start; with 6,000 threads that replay grows without
  * bound. The snapshot keeps the projection's state at a journal sequence, so
  * a start restores it and replays only the rows after it.
@@ -125,7 +125,7 @@ export interface FolderTurnSnapshotKeeper {
 }
 
 /**
- * Saves the Work turn projection after start, every few hundred Work rows,
+ * Saves the folder turn projection after start, every few hundred Work rows,
  * and at a clean stop. Writes run on a timer, never inside a request or an
  * append: every place that journals a Work row applies it to the projection
  * in the same synchronous step, so by the time a timer runs, memory holds
@@ -164,7 +164,9 @@ export function keepFolderTurnSnapshots(input: {
   const onWriteFailed =
     input.onWriteFailed ??
     (() =>
-      console.warn("[work turns] The Work turn snapshot was not saved; the next start rebuilds."));
+      console.warn(
+        "[folder turns] The folder turn snapshot was not saved; the next start rebuilds.",
+      ));
 
   let expectedRows: number;
   try {

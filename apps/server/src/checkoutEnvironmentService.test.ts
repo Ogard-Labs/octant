@@ -23,7 +23,7 @@ const codeCheckoutId = decodeCodeCheckoutId("00000000-0000-4000-8000-00000000080
 const observedAt = "2026-07-16T10:00:00.000Z";
 
 describe("CheckoutEnvironmentService", () => {
-  it("observes Git only for an active Code Project selected from authenticated bootstrap", async () => {
+  it("observes Git only for an active checkout Project selected from authenticated bootstrap", async () => {
     const controller = new AbortController();
     const git = {
       observe: vi.fn().mockResolvedValue({

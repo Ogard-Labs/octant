@@ -279,7 +279,7 @@ export interface FolderlessComposerProps {
 }
 
 /**
- * The `#thread` mention surface is shared with the Code composer, so its chip
+ * The `#thread` mention surface is shared with the checkout composer, so its chip
  * and wiring shapes live beside the picker itself. These aliases keep the
  * composer's published prop names stable for existing callers.
  */
@@ -924,7 +924,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
   );
 }
 
-/** The files a Chat composer holds, each a chip that opens what it names. */
+/** The files a folderless composer holds, each a chip that opens what it names. */
 function FolderlessPendingAttachments(props: {
   readonly attachments: NonNullable<FolderlessComposerProps["pendingAttachments"]>;
   readonly removeDisabled: boolean | undefined;

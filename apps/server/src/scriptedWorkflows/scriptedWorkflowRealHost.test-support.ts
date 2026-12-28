@@ -343,7 +343,7 @@ export interface RealWorkflowBoot {
 }
 
 /**
- * One Work Project, one fixture provider and one data directory, kept across
+ * One folder Project, one fixture provider and one data directory, kept across
  * boots. `boot()` starts the host; a test stops it and boots again to restart.
  */
 export class RealWorkflowHost {
@@ -369,7 +369,7 @@ export class RealWorkflowHost {
   /** Owner devices the host honors as its person, as the hub and a spoke's owner lists would. */
   readonly ownerDevices = new Set<string>();
   /**
-   * Opt in before the first `start()`: the host also has a Code Project over a
+   * Opt in before the first `start()`: the host also has a checkout Project over a
    * fresh Git repository with one commit, whose turns run on the same fixture
    * provider and model.
    */
@@ -873,7 +873,7 @@ export class RealWorkflowHost {
         receiptId: decodeBindingReceiptId(receipt.receiptId),
       }),
     );
-    if (created.kind !== "work-project-created") throw new Error("Work Project creation failed.");
+    if (created.kind !== "work-project-created") throw new Error("Folder Project creation failed.");
     if (this.codeProject) await this.#setUpCodeProject(json);
     await json("/api/providers/commands", "POST", {
       kind: "create-ollama-provider",
@@ -925,7 +925,7 @@ export class RealWorkflowHost {
     };
   }
 
-  /** Enables a workflow on the Code Project and starts a run whose one agent step is `marker`'s brief. */
+  /** Enables a workflow on the checkout Project and starts a run whose one agent step is `marker`'s brief. */
   async startCodeStep(
     marker: string,
     options: Readonly<Record<string, unknown>> = {},
@@ -992,7 +992,7 @@ export class RealWorkflowHost {
     return this.codeOperationEvents(operationId).map((event) => String(event["kind"]));
   }
 
-  /** The Code Project's repository: one commit on `main`, no remote. */
+  /** The checkout Project's repository: one commit on `main`, no remote. */
   get codeRoot(): string {
     return join(this.directory, "repository");
   }
@@ -1021,7 +1021,7 @@ export class RealWorkflowHost {
       path: this.codeRoot,
     });
     if (typeof receipt !== "object" || receipt === null || !("receiptId" in receipt)) {
-      throw new Error("The Code Project binding receipt is unavailable.");
+      throw new Error("The checkout Project binding receipt is unavailable.");
     }
     const created = decodeProjectCommandResult(
       await json("/api/projects/commands", "POST", {
@@ -1033,7 +1033,8 @@ export class RealWorkflowHost {
         receiptId: decodeBindingReceiptId(receipt.receiptId),
       }),
     );
-    if (created.kind !== "code-project-created") throw new Error("Code Project creation failed.");
+    if (created.kind !== "code-project-created")
+      throw new Error("Checkout Project creation failed.");
   }
 
   /** Enables a workflow at `level` on the fixture model; returns its definition id. */
@@ -1247,7 +1248,7 @@ export class RealWorkflowHost {
   }
 
   /**
-   * Starts a Work turn on `threadId` under the scope given and returns its
+   * Starts a folder turn on `threadId` under the scope given and returns its
    * request id. A window and a device go through the host's own routes, as a
    * person's composer and a paired phone do; the host's scope goes through the
    * Work service, which runs under the routine host scope.
@@ -1347,7 +1348,7 @@ export class RealWorkflowHost {
     await this.engine.driver.idle();
   }
 
-  /** The Work turn a claim's request id names, read from the host's Work projection. */
+  /** The folder turn a claim's request id names, read from the host's Work projection. */
   turn(requestId: string): FolderTurnState | undefined {
     const read = this.engine.host.work.observeTurn(requestId);
     return read.status === "found" ? read.turn : undefined;

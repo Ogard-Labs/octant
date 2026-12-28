@@ -90,7 +90,7 @@ export interface ThreadUtilityDockContentProps {
   readonly onReviewAgentChanges?: (request: AgentResultReviewRequest) => void;
   readonly nativeHarnessClient?: NativeHarnessClient;
   readonly appleProjectPath?: string;
-  /** The active Code Project's extra folders, by absolute path, for the Files tool. */
+  /** The active checkout Project's extra folders, by absolute path, for the Files tool. */
   readonly projectExtraFolders?: ReadonlyArray<string>;
   readonly appleToolchainClient?: AppleToolchainClient;
   readonly androidToolchainClient?: AndroidToolchainClient;
@@ -150,7 +150,7 @@ export interface ThreadUtilityDockContentProps {
   readonly onOpenSettings?: (target: SettingsDeepLink) => void;
   /** Opens the thread's Project page, where its own settings such as Disposable desktop live. */
   readonly onOpenProject?: (projectId: ProjectId) => void;
-  /** Opens a Work Project's own terminal, for a Work window's Terminal tool. */
+  /** Opens a folder Project's own terminal, for a Work window's Terminal tool. */
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly subject: ThreadUtilityDockSubject;
   readonly surface: RightUtilityDockSurfaceId;

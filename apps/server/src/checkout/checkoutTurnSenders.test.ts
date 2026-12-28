@@ -27,7 +27,7 @@ const fromThread = {
   textAt: { start: framed.length - words.length, end: framed.length },
 } as const;
 
-describe("a page of Code turns", () => {
+describe("a page of checkout turns", () => {
   it("carries each sender's own words, and leaves the person's turns as they are", () => {
     const own = turn(1);
     const page = turnsWithReadableSenders(

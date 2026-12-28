@@ -55,7 +55,7 @@ const storeOf = (project: ServerProject) => ({
     id === String(project.id) && project.mode !== "work" ? project : undefined,
 });
 
-describe("a server Work Project's threads", () => {
+describe("a server folder Project's threads", () => {
   it("hold the binding their Project derives, and nothing a checkout thread could name", () => {
     const project = workProjectAt(tmpdir());
     const thread = threadIn(project);
@@ -67,7 +67,7 @@ describe("a server Work Project's threads", () => {
         bindingRevisionId: "33333333-3333-4333-8333-333333333333" as never,
       }),
     ).toBeUndefined();
-    // A checkout thread derived from a Work Project's id is not a server checkout thread.
+    // A checkout thread derived from a folder Project's id is not a server checkout thread.
     const derived = serverCodeCheckout(project);
     expect(
       serverProjectOf(store, {

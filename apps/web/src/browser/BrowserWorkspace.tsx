@@ -1536,7 +1536,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   async function addMarkupToMessage(file: File): Promise<void> {
     if (props.tab.threadId === undefined) return;
     setMarkupNotice(undefined);
-    // The hand-off can outlast this drawing: the Code composer uploads the
+    // The hand-off can outlast this drawing: the checkout composer uploads the
     // picture before it answers. A drawing the person closed meanwhile, or a
     // new one they opened, is not closed or told about the old picture.
     const drawing = markupRequest.current;

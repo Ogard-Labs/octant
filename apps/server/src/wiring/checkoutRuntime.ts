@@ -999,7 +999,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             : persistence.automationProjection.getDefinition(run.automationId),
       });
     };
-    // A Work turn pages the checkout threads it may read whole through this.
+    // A folder turn pages the checkout threads it may read whole through this.
     const checkoutThreadReads = createCheckoutThreadReadPort({
       readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
       listThreads: () => persistence.readThreadsWithCheckout(),
@@ -1156,7 +1156,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     let pullRequestCiService: PullRequestCiPort | undefined;
     let pullRequestGuideService: PullRequestGuideService | undefined;
     let pullRequestExtendedPort: CodePullRequestExtendedPort | undefined;
-    // Areas built after this one add tools to a Code turn here, as they do to
+    // Areas built after this one add tools to a checkout turn here, as they do to
     // a text thread, so the runtime never holds the services behind them.
     const codeToolContributors: Array<
       NonNullable<CodeOperationRuntimeOptions["contributedTools"]>
@@ -1722,7 +1722,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         }),
       );
       /**
-       * Code's thread actions for one turn: a Code turn's own, or a Work
+       * Code's thread actions for one turn: a checkout turn's own, or a Work
        * turn's acting on a checkout thread in another Project (`outsideCaller`),
        * whose cards show on the caller's own thread.
        */
@@ -3859,7 +3859,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       codeOperationRuntime === undefined
         ? checkoutThreadService
         : withCodeOperationRuntime(checkoutThreadService, codeOperationRuntime);
-    // A finished Code turn that closed with an ask, read back from the journal
+    // A finished checkout turn that closed with an ask, read back from the journal
     // so the board and every attention surface agree after a restart.
     const checkoutTurnDecisions = new CheckoutTurnDecisions({
       threads: async (windowId) =>
@@ -4092,7 +4092,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       linkedIssuePullRequestsCreated.current = (threadId) =>
         void linkedIssueWriteBack.onPullRequestCreated(threadId).catch(() => undefined);
     }
-    // The Project planner: one designated checkout thread per Code Project that
+    // The Project planner: one designated checkout thread per checkout Project that
     // may read the Project's board and propose work. A confirmed proposal
     // creates its thread through the ordinary creation command path below;
     // the planner has no creation authority of its own. Only the host's own
@@ -4591,7 +4591,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       return personTurn || coordinatorOwnTurn;
     };
     /**
-     * `octant_threads` for one caller checkout thread: a Code turn's own, or the
+     * `octant_threads` for one caller checkout thread: a checkout turn's own, or the
      * parent thread of a helper, which reads with its parent turn's scope and
      * acts at its own level. Only the thread's own turn carries what belongs to
      * its operation: the planner, the worktree move and the coordinator start.
@@ -4665,7 +4665,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         ...(helper === true ? { helper: true } : {}),
         ...(ownTurn?.worktreeMove === undefined ? {} : { worktreeMove: ownTurn.worktreeMove }),
         ...(lifecycle === undefined ? {} : { lifecycle }),
-        // A Code turn that searches and pages checkout threads does the same for
+        // A checkout turn that searches and pages checkout threads does the same for
         // the folder threads its plain read admits.
         ...(lifecycle === undefined || deps.folderThreadReadsSlot?.current === undefined
           ? {}
@@ -5554,8 +5554,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         pullRequestSwitchService.setMergeWhenReady(windowId, command, caller, signal, actor),
       noteComposerActivity: (_windowId, activity) =>
         pullRequestSwitchService.noteComposerActivity(activity.threadId),
-      // A person's Stop that interrupts a Code turn is told to hosts composed
-      // after Code (delegation to another member), as a Work turn's Stop is.
+      // A person's Stop that interrupts a checkout turn is told to hosts composed
+      // after Code (delegation to another member), as a folder turn's Stop is.
       ...(boardExecuteOperation === undefined
         ? {}
         : {
@@ -5881,7 +5881,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       androidToolchainRoutes,
       appleToolchainRoutes,
       baseRouteCheckoutThreadService,
-      /** Code's thread actions for a Work turn acting on a checkout thread in another Project. */
+      /** Code's thread actions for a folder turn acting on a checkout thread in another Project. */
       checkoutThreadActionsFor: (input: Parameters<ThreadActionsForCaller>[0]) =>
         checkoutThreadActionsFor?.(input),
       checkoutThreadsToolsFor,
@@ -5956,7 +5956,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
 export type CheckoutRuntimeWiring = Effect.Success<ReturnType<typeof wireCheckoutRuntime>>;
 
 /**
- * Resolves the active working folder for a Code turn's host media tools from
+ * Resolves the active working folder for a checkout turn's host media tools from
  * the thread's checkout (existing worktree or managed linked worktree),
  * approved extra folder, and pinned physical directory identity.
  */

@@ -505,7 +505,7 @@ export const AgentResultsSteeredIntoTurn = Schema.Array(AgentResultSteeredIntoTu
 
 /**
  * The journaled record of one steered delivery: the parent thread, the turn it
- * entered (a Chat turn id, a Work request id, or a Code operation id), and
+ * entered (a folderless turn id, a Work request id, or a Code operation id), and
  * what it carried. Host-authored; each mode's transcript read attaches it to
  * the named turn.
  */
@@ -539,7 +539,7 @@ export const HelperQuestionsSteeredIntoTurn = Schema.Array(HelperQuestionSteered
 
 /**
  * The journaled record of a helper's question steered into its parent's
- * running turn (a Chat turn id, a Work request id, or a Code operation id).
+ * running turn (a folderless turn id, a Work request id, or a Code operation id).
  * Host-authored; each mode's transcript read attaches it to the named turn.
  */
 export const HelperQuestionSteered = Schema.Struct({

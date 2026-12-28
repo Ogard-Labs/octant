@@ -290,7 +290,7 @@ describe("authoritative extension Chat resolver", () => {
     ]);
   });
 
-  it("a Chat turn starts only the connector it uses, not every enabled one, and none when its offers are skipped", async () => {
+  it("a folderless turn starts only the connector it uses, not every enabled one, and none when its offers are skipped", async () => {
     const state = snapshots({ kind: "effective" }, "mcp-tool");
     const [base] = state.effective.packages;
     const [tool] = base?.components ?? [];
@@ -768,7 +768,7 @@ describe("standalone skill material", () => {
     ]);
   });
 
-  it("includes skill directory and companion folders in Work and Code turns, never in Chat turns", async () => {
+  it("includes skill directory and companion folders in folder and checkout turns, never in folderless turns", async () => {
     const qualifiedId = "agents:user-global:deploy-guide@sha256:0000" as never;
     const digest = `sha256:${"b".repeat(64)}` as never;
     const skillRecord = {

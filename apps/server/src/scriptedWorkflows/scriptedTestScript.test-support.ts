@@ -349,7 +349,7 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     const plan = this.#plans.shift() ?? {};
     this.sends.push(claim);
     if (plan.admission !== undefined) await plan.admission.arrive();
-    // A Code turn is keyed by its operation id, which is also its turn id.
+    // A checkout turn is keyed by its operation id, which is also its turn id.
     const requestId = turnKeyOf(claim.identity);
     const turnId = turnIdOf(claim.identity);
     if (plan.crash === "before-record")

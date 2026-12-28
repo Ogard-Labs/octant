@@ -61,7 +61,7 @@ const MAX_ENTRY_CHARACTERS = 4_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const DEFAULT_MAX_REQUESTS_PER_WINDOW = 60;
 
-/** One Work or Code Project as the asked host holds it. */
+/** One folder or checkout Project as the asked host holds it. */
 export interface PeerThreadsProjectFacts {
   readonly id: ProjectId;
   readonly type: ThreadRoute;
@@ -807,7 +807,7 @@ export class PeerThreadsService {
   }
 
   /**
-   * Only active Work and Code Projects with no provider rule (`mode === "all"`)
+   * Only active folder and checkout Projects with no provider rule (`mode === "all"`)
    * answer cross-computer reads, because this host cannot verify which model
    * the remote asking thread is running.
    */

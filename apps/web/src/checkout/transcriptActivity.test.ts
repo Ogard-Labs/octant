@@ -23,7 +23,7 @@ function tool(state: "started" | "running" | "completed" | "failed"): CodeOperat
   } as CodeOperationEvent;
 }
 
-describe("Octant Shield in a Code turn's activity", () => {
+describe("Octant Shield in a checkout turn's activity", () => {
   it("adds one row per decision, each its own, and counts none as open work", () => {
     const decision = {
       reviewer: "octant-shield" as const,
@@ -48,7 +48,7 @@ describe("Octant Shield in a Code turn's activity", () => {
   });
 });
 
-describe("A runtime's own turns in a Code turn's activity", () => {
+describe("A runtime's own turns in a checkout turn's activity", () => {
   it("says how often the runtime continued the turn after background work", () => {
     const continued = decodeCodeOperationEvent({
       kind: "runtime-turn-started",
@@ -66,7 +66,7 @@ describe("A runtime's own turns in a Code turn's activity", () => {
   });
 });
 
-describe("Octant Shield's Watcher in a Code turn's activity", () => {
+describe("Octant Shield's Watcher in a checkout turn's activity", () => {
   it("keeps a tool row's outside-content mark from the event that set it", () => {
     const outsideContent = { labels: ["hidden-text" as const] };
     const started = applyActivityEvent(EMPTY_TURN_ACTIVITY, tool("started"));

@@ -41,7 +41,7 @@ export interface WorkOverviewRouteDependencies {
   readonly requests: WorkOverviewRequestsPort;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
-   * What `STATUS.md` says for a Work Project that keeps one. Absent, or a
+   * What `STATUS.md` says for a folder Project that keeps one. Absent, or a
    * Project without the setting, means the page shows no status.
    */
   readonly status?: WorkProjectStatusReader;

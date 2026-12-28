@@ -365,7 +365,7 @@ async function handleZenThreadPin(
 }
 
 /**
- * Pin a terminal this window opened for a Code Project. The caller names the
+ * Pin a terminal this window opened for a checkout Project. The caller names the
  * Project and the shell; the server asks the owner and writes the card.
  */
 async function handleZenProjectTerminalPin(

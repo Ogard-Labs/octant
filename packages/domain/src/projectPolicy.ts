@@ -313,7 +313,7 @@ export function changeCodeProjectAccess(
 }
 
 /**
- * Set the mode a Work Project's new threads start in, or return it to Work's
+ * Set the mode a folder Project's new threads start in, or return it to Work's
  * default in Settings. Work shares Code's levels; no folder thread starts in Plan.
  */
 export function changeWorkProjectPermissionMode(
@@ -356,7 +356,7 @@ export function changeWorkProjectPermissionMode(
   };
 }
 
-/** Set who answers a Work Project's prompts at Auto, or return it to Settings. */
+/** Set who answers a folder Project's prompts at Auto, or return it to Settings. */
 export function changeWorkProjectAutoReviewer(
   project: Project,
   autoReviewer: AutoReviewer | undefined,
@@ -380,7 +380,7 @@ export function changeWorkProjectAutoReviewer(
   };
 }
 
-/** Set who answers a Code Project's prompts at Auto, or return it to Settings. */
+/** Set who answers a checkout Project's prompts at Auto, or return it to Settings. */
 export function changeCodeProjectAutoReviewer(
   project: Project,
   autoReviewer: AutoReviewer | undefined,
@@ -402,7 +402,7 @@ export function changeCodeProjectAutoReviewer(
 }
 
 /**
- * Set the mode a Code Project's new threads start in, or return it to the
+ * Set the mode a checkout Project's new threads start in, or return it to the
  * Settings default. Remembered Full access follows the mode, so every reader
  * of the older switch (the Project terminal, the CLI) agrees with it.
  */
@@ -451,8 +451,8 @@ export function changeCodeProjectPermissionMode(
 }
 
 /**
- * Replace a Code Project's named terminal actions with the list the person
- * saved. Only a Code Project has a terminal to run them in, and an archived
+ * Replace a checkout Project's named terminal actions with the list the person
+ * saved. Only a checkout Project has a terminal to run them in, and an archived
  * Project is read-only. A list equal to the saved one is refused so the journal
  * never carries an event that changed nothing; an absent list reads as empty.
  */
@@ -480,8 +480,8 @@ export function changeCodeProjectActions(
 }
 
 /**
- * Save a Work Project's named actions. Work and Code share the shell at the
- * thread's level, so a Work Project keeps actions as a Code Project does; they
+ * Save a folder Project's named actions. Work and Code share the shell at the
+ * thread's level, so a folder Project keeps actions as a checkout Project does; they
  * run in its Project terminal, under that terminal's confinement.
  */
 export function changeWorkProjectActions(
@@ -510,7 +510,7 @@ export function changeWorkProjectActions(
 }
 
 /**
- * Turn a Work Project's developer surfaces on or off, recording who did and
+ * Turn a folder Project's developer surfaces on or off, recording who did and
  * when. Presentation only: no thread's authority reads it.
  */
 export function changeWorkProjectDeveloperTools(
@@ -565,9 +565,9 @@ export function changeProjectProviderPolicy(
 }
 
 /**
- * Sets which key providers a Work or Code Project trusts to run as
+ * Sets which key providers a folder or checkout Project trusts to run as
  * themselves there, with the Project's own settings, hooks, MCP servers, and
- * plugins. A Chat Project has no folder, so it holds no such trust. The list
+ * plugins. A memory Project has no folder, so it holds no such trust. The list
  * is kept in the order the person gave it; an empty list removes the field.
  */
 export function changeProjectNativeProviders(
@@ -618,9 +618,9 @@ export function changeCodeProjectPullRequestBackgroundRefresh(
 
 /**
  * Whether a Code agent merges the pull request its thread owns with no card.
- * A Code Project that never set the switch lets it (maintainer decision,
+ * A checkout Project that never set the switch lets it (maintainer decision,
  * 2026-12-07): only a stored `"disabled"` turns it off. A Project that is gone
- * or is not a Code Project allows nothing. It reads the two fields alone, so a
+ * or is not a checkout Project allows nothing. It reads the two fields alone, so a
  * client's view of a Project answers as the host's record does.
  */
 export function codeProjectAgentsMayMerge(
@@ -656,7 +656,7 @@ export function changeCodeProjectAgentMerge(
 }
 
 /**
- * Mark a Code Project as taking delegated Code work from other hub members,
+ * Mark a checkout Project as taking delegated Code work from other hub members,
  * with the delivery target its person confirmed, or take the mark off.
  * Rejects a non-Code Project and a change that leaves the mark as it was.
  */
@@ -681,7 +681,7 @@ export function changeCodeProjectDelegatedCode(
 }
 
 /**
- * Run a Code Project's language services from the Project's own copy of a
+ * Run a checkout Project's language services from the Project's own copy of a
  * toolchain, or return to the copy Octant bundles. Absence reads as disabled.
  * Rejects a non-Code Project and a no-op change so the journal never carries
  * an event that changed nothing.
@@ -702,10 +702,10 @@ export function changeCodeProjectOwnToolchain(
 
 /**
  * Whether a Code agent below Full access comments on the pull request its
- * thread owns with no card. A Code Project that never set the switch lets it:
+ * thread owns with no card. A checkout Project that never set the switch lets it:
  * Octant's own tools show no card outside Strict (maintainer decision,
  * 2026-12-07), so only a stored `"disabled"` turns it off. A Project that is
- * gone or is not a Code Project allows nothing.
+ * gone or is not a checkout Project allows nothing.
  */
 export function codeProjectAgentsMayComment(
   project:
@@ -766,7 +766,7 @@ export function changeCodeProjectAgentPullRequestComments(
 }
 
 /**
- * Change either of a Code Project's two linked-issue choices: whether the host
+ * Change either of a checkout Project's two linked-issue choices: whether the host
  * keeps the issues linked to its threads current, and whether agents below
  * Full access update those issues without asking. Absence reads as off for
  * the first and on for the second (see {@link codeProjectAgentsMayUpdateIssues}).
@@ -820,7 +820,7 @@ export function changeCodeProjectAgentDefaultBranchPush(
 }
 
 /**
- * Opt a Work Project into, or out of, the `STATUS.md` Octant keeps in its
+ * Opt a folder Project into, or out of, the `STATUS.md` Octant keeps in its
  * folder. Absence reads as disabled, so every Project starts with Octant
  * writing nothing there. The default-folder Project collects what nobody gave
  * a home; a status for "everything else" means nothing, so it refuses.
@@ -861,7 +861,7 @@ export function changeProjectAgentMemoryWrites(
 
 /**
  * Let agents in other Projects on this host read transcripts of open Work or
- * checkout threads here, or stop that. Off by default; Chat Projects do not take
+ * checkout threads here, or stop that. Off by default; memory Projects do not take
  * part in cross-Project thread reads. Rejects a no-op change.
  */
 export function changeProjectCrossProjectThreadReads(
@@ -983,7 +983,7 @@ export function changeProjectImageGenerationChoice(
 /**
  * Set, replace, or (with an empty kit) clear the Project's brand kit. Every
  * value must pass the rule a design's own brand passes, so nothing a kit holds
- * can end a stylesheet declaration or name something to load. Chat Projects
+ * can end a stylesheet declaration or name something to load. Memory Projects
  * hold a kit too; it grants no folder or shell authority.
  */
 export function changeProjectBrandKit(
@@ -1010,12 +1010,12 @@ export function changeProjectBrandKit(
 }
 
 /**
- * Choose which `DESIGN.md` a Work or Code Project follows, turn design systems
+ * Choose which `DESIGN.md` a folder or checkout Project follows, turn design systems
  * off for it (`none`), or (with `null`) return it to the automatic rule. The
  * chosen file must live in a folder the Project lends; whether it exists is
  * read from the folder each time, so a choice that names a file someone later
  * deletes leaves the Project with no design system rather than another one.
- * A Chat Project has no folder, so it keeps its brand kit instead.
+ * A memory Project has no folder, so it keeps its brand kit instead.
  */
 export function changeProjectDesignSystem(
   project: Project,
@@ -1045,8 +1045,8 @@ export function changeProjectDesignSystem(
 }
 
 /**
- * Bind a Work or Code Project to a Linear team (and optional Linear project),
- * or pass `null` to unbind it. Chat Projects have no workspace binding and
+ * Bind a folder or checkout Project to a Linear team (and optional Linear project),
+ * or pass `null` to unbind it. Memory Projects have no workspace binding and
  * refuse Linear targets. A no-op is refused so the journal never records a
  * redundant event.
  */
@@ -1074,7 +1074,7 @@ export function changeProjectLinearTarget(
 }
 
 /**
- * Set, replace, or (with `null`) remove a Code Project's disposable desktop
+ * Set, replace, or (with `null`) remove a checkout Project's disposable desktop
  * recipe. A recipe names a provider this host offers for leasing now, so the
  * Project never stores a provider nothing could lease from; removing one is
  * always allowed. Network follows {@link desktopNetworkAllowed}. A placement
@@ -1102,7 +1102,7 @@ export function changeCodeProjectDesktopRecipe(
 }
 
 /**
- * Set, replace, or remove a Work Project's disposable desktop recipe using
+ * Set, replace, or remove a folder Project's disposable desktop recipe using
  * the same provider, placement, network, key, and hourly-cost rules as Code.
  */
 export function changeWorkProjectDesktopRecipe(

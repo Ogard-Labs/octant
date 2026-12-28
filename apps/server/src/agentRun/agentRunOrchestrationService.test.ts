@@ -1715,7 +1715,7 @@ describe("managed child waiting for a provider slot", () => {
   });
 
   /**
-   * A provider that takes two requests at once, both held by Chat turns of
+   * A provider that takes two requests at once, both held by folderless turns of
    * other threads (or by the leads of the helpers under test), as an
    * unanswered question in a turn can hold one for a long time. Everything the
    * wait depends on is real: the capacity scheduler, the session runtime and

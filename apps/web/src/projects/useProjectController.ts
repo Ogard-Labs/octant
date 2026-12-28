@@ -321,8 +321,8 @@ export function useProjectController(options: ProjectControllerOptions) {
    * coming through here.
    */
   /**
-   * Record the mode a Code or Work Project's new threads start in; absent
-   * follows Settings. No folder thread starts in Plan, so a Work Project takes
+   * Record the mode a checkout or folder Project's new threads start in; absent
+   * follows Settings. No folder thread starts in Plan, so a folder Project takes
    * the other four.
    */
   async function setCodePermissionMode(
@@ -377,7 +377,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
-  /** Sets the highest level a Work or Code Project's threads may run at; undefined lifts it. */
+  /** Sets the highest level a folder or checkout Project's threads may run at; undefined lifts it. */
   async function setAccessLimit(
     projectId: ProjectId,
     accessLimit: ProjectAccessLimit | undefined,
@@ -398,7 +398,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
-  /** Record who answers a Work or Code Project's prompts at Auto; absent follows Settings. */
+  /** Record who answers a folder or checkout Project's prompts at Auto; absent follows Settings. */
   async function setCodeAutoReviewer(
     projectId: ProjectId,
     autoReviewer: AutoReviewer | undefined,
@@ -464,7 +464,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Opt a Code Project into (or out of) background refresh of its pull-request
+   * Opt a checkout Project into (or out of) background refresh of its pull-request
    * snapshot. The server is the authority: this only issues the command.
    */
   async function setCodePullRequestBackgroundRefresh(
@@ -490,7 +490,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Stop a Code Project's agents merging the pull requests their threads own
+   * Stop a checkout Project's agents merging the pull requests their threads own
    * without asking each time, or let them again. A Project that never set it
    * lets them. The server is the authority and accepts it only from the
    * host's own person.
@@ -516,7 +516,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Run a Code Project's language services from the Project's own copy of a
+   * Run a checkout Project's language services from the Project's own copy of a
    * toolchain, or return to the copy Octant bundles. The server is the
    * authority and accepts it only from a window on the host.
    */
@@ -541,7 +541,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Let a Code Project's agents below Full access comment on the pull requests
+   * Let a checkout Project's agents below Full access comment on the pull requests
    * their threads own without asking for each post, or stop that. The server
    * is the authority and accepts it only from a window on the host.
    */
@@ -566,7 +566,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Let an ordinary push reach a Code Project's default branch without the
+   * Let an ordinary push reach a checkout Project's default branch without the
    * person's approval for that one push, or stop that. The server is the
    * authority and accepts it only from a window on the host.
    */
@@ -591,7 +591,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Change one of a Code Project's two linked-issue choices: whether Octant
+   * Change one of a checkout Project's two linked-issue choices: whether Octant
    * keeps the issues linked to its threads current, and whether agents below
    * Full access update them without asking. The server accepts either only
    * from the host's own person.
@@ -629,7 +629,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Opt a Work Project into (or out of) the STATUS.md Octant keeps in its
+   * Opt a folder Project into (or out of) the STATUS.md Octant keeps in its
    * folder. The server refuses it for the default-folder Project.
    */
   async function setWorkStatusFile(
@@ -717,7 +717,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Choose which design system a Work or Code Project follows, turn design
+   * Choose which design system a folder or checkout Project follows, turn design
    * systems off for it, or (with `null`) return it to the automatic rule.
    */
   async function setDesignSystem(
@@ -742,7 +742,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Bind a Work or Code Project to a Linear team (and optional Linear project),
+   * Bind a folder or checkout Project to a Linear team (and optional Linear project),
    * or pass `null` to clear the binding.
    */
   async function setLinearTarget(
@@ -767,7 +767,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Set, replace, or (with `null`) remove a Code or Work Project's disposable
+   * Set, replace, or (with `null`) remove a checkout or folder Project's disposable
    * desktop recipe, entering or removing its cloud provider's key with it. The
    * key goes to the host in this one request and is kept nowhere here.
    */
@@ -801,7 +801,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Save the whole list of a Work or Code Project's terminal actions. The
+   * Save the whole list of a folder or checkout Project's terminal actions. The
    * host refuses an archived Project and a list that changes nothing.
    */
   async function setHooks(projectId: ProjectId, hooks: ProjectHooks): Promise<boolean> {
@@ -836,7 +836,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Turn a Work Project's developer surfaces (its actions) on or
+   * Turn a folder Project's developer surfaces (its actions) on or
    * off. The host journals who and when; it changes what the Project shows,
    * not what its threads may do.
    */
@@ -855,7 +855,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
-  /** Restrict provider/model choices for Work and Code turns in this Project. */
+  /** Restrict provider/model choices for folder and checkout turns in this Project. */
   async function setProviderPolicy(
     projectId: ProjectId,
     providerPolicy: ProjectProviderPolicy,
@@ -905,7 +905,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
-  /** Sets which key providers run as themselves in this Work or Code Project. */
+  /** Sets which key providers run as themselves in this folder or checkout Project. */
   async function setNativeProviders(
     projectId: ProjectId,
     providers: KeyProviderDriverKinds,
@@ -959,8 +959,8 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Makes each receipted folder its own Code Project, named after the folder.
-   * The host skips a folder an active Code Project already holds and names
+   * Makes each receipted folder its own checkout Project, named after the folder.
+   * The host skips a folder an active checkout Project already holds and names
    * that Project instead, so adding a folder twice changes nothing.
    */
   async function addCodeFolders(
@@ -1253,7 +1253,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Add the folder a picker receipt names to a Work or Code Project beside its
+   * Add the folder a picker receipt names to a folder or checkout Project beside its
    * main folder. The host refuses the home folder, system and credential
    * folders, and any folder that overlaps one the Project already has.
    */

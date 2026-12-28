@@ -25,7 +25,7 @@ export interface DesktopAgentWorkRouteOptions {
   readonly desktopBridgeSecret: string | undefined;
   readonly keepAwakePolicy: () => KeepAwakePolicy;
   readonly activeTurns: () => ReadonlyArray<DesktopAgentWorkActiveTurn>;
-  /** Whether a running checkout thread is a coordinator worker rather than a standalone Code turn. */
+  /** Whether a running checkout thread is a coordinator worker rather than a standalone checkout turn. */
   readonly isCoordinatorWorker: (threadId: string) => boolean;
   readonly runningChildRuns: () => number;
   readonly routines: () => ReadonlyArray<DesktopAgentWorkRoutineSchedule>;

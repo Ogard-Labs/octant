@@ -919,7 +919,7 @@ export const CheckoutTurnChangedFile = Schema.Struct({
   /** Git counts no lines in a binary file; both counts are then zero. */
   binary: Schema.optional(Schema.Literal(true)),
   /**
-   * Repository label when a turn spanned a multi-repository Code Project.
+   * Repository label when a turn spanned a multi-repository checkout Project.
    * Omitted on single-repository threads so their records stay unchanged.
    */
   repository: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),

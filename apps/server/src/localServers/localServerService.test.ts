@@ -917,7 +917,7 @@ describe("LocalServerService running services", () => {
     ]);
   });
 
-  it("answers a window with no Code Project without scanning the computer", async () => {
+  it("answers a window with no checkout Project without scanning the computer", async () => {
     const observeSpy = vi.fn();
     const { service } = buildRunning({
       observed: [viteListener],

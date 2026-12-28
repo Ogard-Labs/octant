@@ -75,7 +75,7 @@ export type HomeReadAvailability =
 export interface PullRequestsReadSource {
   readonly availability: HomeReadAvailability;
   readonly viewerLogin: string;
-  /** The GitHub login each Code Project was given of its own, which wins there. */
+  /** The GitHub login each checkout Project was given of its own, which wins there. */
   readonly projectLogins?: ReadonlyMap<string, string>;
   /** The one cached read the Pull requests page already uses; Home calls it once per Refresh. */
   readonly load: CheckoutThreadClient["queryProjectPullRequests"];
@@ -150,7 +150,7 @@ export interface RepositoriesReadSource {
   readonly client: GithubClient | undefined;
   /** Best-effort check for completed local clones so already-cloned repos are not offered again. */
   readonly cloneClient?: GithubCloneClient | undefined;
-  /** Normalized `host/owner/name` keys of active Code Projects already on this computer. */
+  /** Normalized `host/owner/name` keys of active checkout Projects already on this computer. */
   readonly localRepositoryKeys: ReadonlySet<string>;
   /** Opens Octant's existing GitHub clone dialog with this repository pre-selected. */
   readonly onClone: (repository: GithubRepositoryRow) => void;

@@ -570,7 +570,7 @@ export async function loadMobileFolderTranscript(
   return transcript;
 }
 
-/** How many Work turns the phone reads per window; the host answers at most 64. */
+/** How many folder turns the phone reads per window; the host answers at most 64. */
 export const MOBILE_WORK_WINDOW_TURNS = 30;
 
 /** One run of a folder thread's turns and whether the thread holds earlier ones. */
@@ -1113,7 +1113,7 @@ export function mobileWorkCoordinatorProposalLevel(
   return entry.proposal.workerOptions?.access ?? "ask-first";
 }
 
-/** Reads a Work Project's coordinator designation and proposals over a remote session. */
+/** Reads a folder Project's coordinator designation and proposals over a remote session. */
 export async function loadMobileWorkCoordinator(
   transport: MobileRemoteTransport,
   projectId: string,

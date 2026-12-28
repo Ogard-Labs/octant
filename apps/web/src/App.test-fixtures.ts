@@ -835,7 +835,7 @@ export function folderDraftShellBootstrap(): ShellBootstrap {
 }
 
 /**
- * A Code draft tab still bound to `draftProjectId` while the Code mode context
+ * A checkout draft tab still bound to `draftProjectId` while the Code mode context
  * is bound to a different Project — the shape a rehydrated draft has after its
  * chosen Project was archived or deleted.
  */
@@ -873,7 +873,7 @@ export function checkoutDraftShellBootstrap(draftProjectId: ProjectId): ShellBoo
   };
 }
 
-/** The active "Octant" Code Project plus an archived Code Project. */
+/** The active "Octant" checkout Project plus an archived checkout Project. */
 export function projectsWithArchivedCodeProject(): ProjectClient {
   const base = projectBootstrap();
   const active = base.active[0]!;

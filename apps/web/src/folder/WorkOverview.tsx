@@ -80,7 +80,7 @@ export interface WorkOverviewModel {
 }
 
 export interface WorkOverviewProps {
-  /** Work Project coordinator designation, workers, and pending proposals. */
+  /** Folder Project coordinator designation, workers, and pending proposals. */
   readonly coordinator?: ReactNode;
   /** Authoritative research provenance surface, composed by the workspace. */
   readonly research?: ReactNode;

@@ -2731,7 +2731,7 @@ describe("what Octant Shield reads from a checkout thread", () => {
     });
   });
 
-  it("replays loop and stall notices onto Code conversation turns", () => {
+  it("replays loop and stall notices onto checkout conversation turns", () => {
     const { journal } = openJournal();
     const store = createStore(journal);
     store.append({

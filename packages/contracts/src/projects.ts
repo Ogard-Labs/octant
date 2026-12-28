@@ -74,7 +74,7 @@ export const CodeAccessPersistence = Schema.Literals(["current-session", "projec
 export type CodeAccessPersistence = typeof CodeAccessPersistence.Type;
 
 /**
- * A credential-free identity observed from a Code Project's Git remotes.
+ * A credential-free identity observed from a checkout Project's Git remotes.
  *
  * This is deliberately narrower than a remote URL: no scheme, username,
  * token, host alias, or path is ever sent to the renderer. Only an exact
@@ -123,7 +123,7 @@ export const ProjectLinearTarget = Schema.Struct({
 export type ProjectLinearTarget = typeof ProjectLinearTarget.Type;
 
 /**
- * How a Code Project prefers new threads to start: in a managed
+ * How a checkout Project prefers new threads to start: in a managed
  * worktree Octant creates and owns, or in the Project's current checkout.
  *
  * This is a Project habit, not a second workspace product: the create dialog
@@ -134,7 +134,7 @@ export const NewThreadWorkspace = Schema.Literals(["managed-worktree", "current-
 export type NewThreadWorkspace = typeof NewThreadWorkspace.Type;
 
 /**
- * The habit a Code Project falls back to before a user has ever chosen one.
+ * The habit a checkout Project falls back to before a user has ever chosen one.
  * Current checkout is the conservative default: it creates no worktree and no
  * host state the user did not ask for.
  */
@@ -264,7 +264,7 @@ const ProjectFields = {
  * from a folder they picked. `default-folder` marks the Project the host
  * provisioned itself under the default folder so a thread could start without
  * one being chosen; it is an ordinary Project in every other respect.
- * `scratch` marks a Work or Code Project the host made in a new folder of its own
+ * `scratch` marks a folder or checkout Project the host made in a new folder of its own
  * (a scratch folder) for one thread started with No project. Lists group
  * these under No Project; turning one into a Project drops the mark.
  */
@@ -433,7 +433,7 @@ export const MemoryProject = Schema.Struct({
 export type MemoryProject = typeof MemoryProject.Type;
 
 /**
- * Whether Octant keeps a `STATUS.md` at the top of this Work Project's folder:
+ * Whether Octant keeps a `STATUS.md` at the top of this folder Project's folder:
  * seeding it, asking every task to keep it current, and reading its dates for
  * reminders. Absent means disabled, so Octant writes nothing into the folder.
  * The default-folder Project can never enable it.
@@ -460,7 +460,7 @@ export type CodeProjectPullRequestBackgroundRefresh =
 export const CodeProjectAgentMerge = Schema.Literals(["enabled", "disabled"]);
 export type CodeProjectAgentMerge = typeof CodeProjectAgentMerge.Type;
 /**
- * A Code Project's mark that it takes delegated Code work from other members
+ * A checkout Project's mark that it takes delegated Code work from other members
  * of the hub, with the delivery target its person confirmed: the remote and
  * base branch a delegated thread's own branch starts from, and the outcome it
  * aims at. Absent, the Project takes none. Only the host's own person sets it
@@ -568,7 +568,7 @@ export const ProjectActions = Schema.Array(ProjectAction).check(
 export type ProjectActions = typeof ProjectActions.Type;
 
 /**
- * Whether a Work Project shows Octant's developer surfaces (its Project
+ * Whether a folder Project shows Octant's developer surfaces (its Project
  * terminal and Project actions today; Git and pull-request panels where they
  * exist), and who last turned them on or off and when. A person sets it from a
  * window on the host; an agent, a routine, or an import never does. It changes
@@ -584,7 +584,7 @@ export const WorkProjectDeveloperTools = Schema.Struct({
 export type WorkProjectDeveloperTools = typeof WorkProjectDeveloperTools.Type;
 
 /**
- * The modes a Work Project can start new threads in. Work shares Code's
+ * The modes a folder Project can start new threads in. Work shares Code's
  * levels, Plan included (maintainer decision, 2026-11-21).
  */
 export const WorkProjectPermissionMode = Schema.Literals([
@@ -934,7 +934,7 @@ export const ProjectCommand = Schema.Union([
      */
     initializeGit: Schema.optional(Schema.Boolean),
     /**
-     * When true and an active Code Project already holds the chosen folder,
+     * When true and an active checkout Project already holds the chosen folder,
      * nothing is created and the result names that Project. Adding several
      * folders at once sets it, so a folder added before is not added twice;
      * one folder chosen on its own still makes a new Project as before.
@@ -1214,7 +1214,7 @@ export const ProjectCommandResult = Schema.Union([
     project: FolderProject,
   }),
   Schema.Struct({ kind: Schema.Literal("code-project-created"), project: CheckoutProject }),
-  /** `skipIfAlreadyAProject` found this active Code Project on the folder; nothing changed. */
+  /** `skipIfAlreadyAProject` found this active checkout Project on the folder; nothing changed. */
   Schema.Struct({ kind: Schema.Literal("code-project-already-added"), project: CheckoutProject }),
   Schema.Struct({
     kind: Schema.Literal("default-project-ensured"),
@@ -1646,7 +1646,7 @@ export const WorkProjectPermissionModeChanged = Schema.Struct({
   project: FolderProject,
 });
 export type WorkProjectPermissionModeChanged = typeof WorkProjectPermissionModeChanged.Type;
-/** The Work Project's Auto reviewer changed; the payload is the whole Project. */
+/** The folder Project's Auto reviewer changed; the payload is the whole Project. */
 export const WorkProjectAutoReviewerChanged = Schema.Struct({
   project: FolderProject,
 });
@@ -1674,7 +1674,7 @@ export const CodeProjectDesktopRecipeChanged = Schema.Struct({
   project: CheckoutProject,
 });
 export type CodeProjectDesktopRecipeChanged = typeof CodeProjectDesktopRecipeChanged.Type;
-/** Journaled once per person's save or removal; the lease service reads the Work Project it leaves. */
+/** Journaled once per person's save or removal; the lease service reads the folder Project it leaves. */
 export const WorkProjectDesktopRecipeChanged = Schema.Struct({
   project: FolderProject,
 });

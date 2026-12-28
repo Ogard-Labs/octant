@@ -215,7 +215,7 @@ describe("MachineChangeFeed", () => {
 
     // A question, the lead's own or a subagent's, parks a folder or checkout thread
     // on the person, so its ask and its settle move those sidebars and boards.
-    // A Chat lead's question is journaled on the Chat attempt instead.
+    // A Chat lead's question is journaled on the folderless attempt instead.
     feed.publishCommitted({
       events: [
         {
@@ -782,7 +782,7 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
-  it("a message steered into a Chat turn refreshes the text thread list, not the Work one", async () => {
+  it("a message steered into a folderless turn refreshes the text thread list, not the Work one", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });

@@ -45,7 +45,7 @@ async function withPersistence<T>(
   );
 }
 
-describe("Code Project new-thread workspace default", () => {
+describe("Checkout Project new-thread workspace default", () => {
   it("journals the habit and replays it after a restart", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-project-workspace-"));
     try {

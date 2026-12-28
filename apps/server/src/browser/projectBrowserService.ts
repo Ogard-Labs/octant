@@ -67,7 +67,7 @@ export interface ProjectBrowserServiceOptions {
   /**
    * Whether the Project's mode is on in this host's settings. A window keeps
    * its Work context when Work is turned off, so the workspace alone would
-   * still say the window holds a Work Project.
+   * still say the window holds a folder Project.
    */
   readonly isModeEnabled: (mode: ProjectBrowserMode) => boolean;
   readonly uuid: () => string;
@@ -126,7 +126,7 @@ export function projectBrowserSubjectId(projectId: ProjectId): BrowserThreadId {
 }
 
 /**
- * Browsers a person opens for a Work or Code Project without a thread.
+ * Browsers a person opens for a folder or checkout Project without a thread.
  *
  * A page here is the person's and nobody else's. It lives in its own isolated
  * context, separate from every thread's browsing context, and this service is

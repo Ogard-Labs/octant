@@ -34,8 +34,8 @@ export interface CheckoutLocalServerScopeOptions {
  *
  * Returning `undefined` is the fail-closed answer for every reason a request
  * cannot be served: the thread is not in this Project, the Project is not an
- * active Code Project reachable from this window, or the checkout root cannot
- * be resolved. Local servers requires a bound Code Project, so a thread the
+ * active checkout Project reachable from this window, or the checkout root cannot
+ * be resolved. Local servers requires a bound checkout Project, so a thread the
  * window cannot resolve one for simply has no scope rather than a degraded one.
  *
  * The thread's own execution policy becomes the posture, which is what makes a
@@ -79,7 +79,7 @@ export function createCheckoutLocalServerScopeResolver(
       );
       if (currentCheckoutRoot === undefined) return undefined;
 
-      // Other Code Projects this window can already see are the only "user
+      // Other checkout Projects this window can already see are the only "user
       // project" roots the classifier trusts; nothing here discovers folders
       // the window has no binding for.
       const userProjectRoots = bootstrap.active

@@ -1091,7 +1091,7 @@ it("offers Continue with updated tools only between turns", async () => {
   );
 });
 
-it("says what a held Code turn waits for only once the thread list says whether that is the person", async () => {
+it("says what a held checkout turn waits for only once the thread list says whether that is the person", async () => {
   const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
   try {
     const asks: MobileInboxRow = {

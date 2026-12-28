@@ -51,9 +51,9 @@ export interface FolderThreadClient {
   queryBoard(query: WorkBoardQuery): Promise<WorkBoardView>;
   /** Message search over the folder threads the host lists for this window. */
   searchTranscript(query: string): Promise<FolderTranscriptSearch>;
-  /** Reads a Work Project's coordinator designation and pending/recent proposals. */
+  /** Reads a folder Project's coordinator designation and pending/recent proposals. */
   readCoordinator?(projectId: ProjectId): Promise<WorkCoordinatorView>;
-  /** Designates or clears a Work Project's coordinator thread. */
+  /** Designates or clears a folder Project's coordinator thread. */
   executeCoordinator?(command: WorkCoordinatorCommand): Promise<WorkCoordinatorCommandOutcome>;
   /** Confirms or declines a proposed Work worker thread. */
   executeCoordinatorProposal?(

@@ -5,7 +5,7 @@ import { join } from "node:path";
  * How much of a checkout the language tools' offer looks at before a turn
  * starts. Canonical: docs/design/language-services.md (Agent read rules).
  *
- * The scan runs synchronously while a Code turn's tools are composed, so it
+ * The scan runs synchronously while a checkout turn's tools are composed, so it
  * reads names only, breadth first, and stops at the first file a server
  * covers or when the bounds run out. Two thousand names six folders deep is a
  * few milliseconds of directory reads and gets past an ordinary project's

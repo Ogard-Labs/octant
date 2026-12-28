@@ -105,7 +105,7 @@ export interface NavigatorToolsInput {
   }) => void;
   /** What Navigator's conversation has read from outside, for the card to say. */
   readonly outsideContent: () => ApprovalOutsideContent | undefined;
-  /** The Work and Code Projects the window that sent this turn can reach now. */
+  /** The folder and checkout Projects the window that sent this turn can reach now. */
   readonly listProjects: () => ReadonlyArray<NavigatorProjectTarget>;
   /**
    * Starts a thread in a Project as the window that confirmed, on the model

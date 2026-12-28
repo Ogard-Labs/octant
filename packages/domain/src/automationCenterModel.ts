@@ -344,7 +344,7 @@ export interface AutomationEditorCatalog {
   readonly hosts: readonly AutomationHostOption[];
   readonly projects: readonly AutomationProjectOption[];
   /**
-   * The Work and Code Projects a workflow can run in: every active one with a
+   * The folder and checkout Projects a workflow can run in: every active one with a
    * folder. A routine needs complete binding facts for its Project, and a Code
    * Project no thread has prepared lacks them, so `projects` left it out and
    * the Workflows page said there were no Projects while one was open.
@@ -618,7 +618,7 @@ function dedupe(issues: readonly string[]): readonly string[] {
 /**
  * Client-side mirror of the server's definition policy: every selection must
  * name the same host, mode, and Project, and Work authority must carry the
- * shell and Git every Work turn holds, or the routine would never run. The
+ * shell and Git every folder turn holds, or the routine would never run. The
  * server re-validates authoritatively on save and again at every run.
  */
 function crossConsistencyIssues(input: AutomationDraftFormInput): readonly string[] {

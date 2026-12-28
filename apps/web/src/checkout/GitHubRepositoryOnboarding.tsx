@@ -38,9 +38,9 @@ import {
 /**
  * The managed-clone flow that turns one or many GitHub repositories across all
  * signed-in `gh` profiles into verified host-owned checkouts, optionally bound
- * as Code Projects. Every effect is server-confirmed: this control requests,
+ * as checkout Projects. Every effect is server-confirmed: this control requests,
  * confirms with server-issued digests, renders polled progress, and turns
- * returned one-time binding receipts into Code Projects when requested.
+ * returned one-time binding receipts into checkout Projects when requested.
  */
 
 export interface GithubCloneDestinationChoice {
@@ -54,7 +54,7 @@ export interface GitHubRepositoryOnboardingFlowProps {
   readonly cloneClient: GithubCloneClient;
   /** Display name of the authoritative execution host shown in confirmations. */
   readonly hostName: string;
-  /** Creates the ordinary Code Project from the one-time binding receipt. */
+  /** Creates the ordinary checkout Project from the one-time binding receipt. */
   readonly createProject: (name: string, receiptId: string) => Promise<string | undefined>;
   readonly onProjectCreated?: (
     projectId: string,
@@ -77,7 +77,7 @@ export interface GitHubRepositoryOnboardingFlowProps {
   readonly initialRepository?: GithubRepositoryRow;
   /** Allow switching into multi-repository bulk clone mode (default true). */
   readonly allowBulk?: boolean;
-  /** Allow cloning to disk without creating a Code Project (default true). */
+  /** Allow cloning to disk without creating a checkout Project (default true). */
   readonly allowDiskOnly?: boolean;
   /** Notifies the hosting dialog whenever the wider bulk layout is active. */
   readonly onBulkActiveChange?: (active: boolean) => void;
@@ -203,7 +203,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
   const [destination, setDestination] = useState<GithubCloneDestinationChoice>();
   const [folderName, setFolderName] = useState(props.initialRepository?.name ?? "");
 
-  // Shared setting: add cloned repos as Code Projects (checked by default).
+  // Shared setting: add cloned repos as checkout Projects (checked by default).
   const [addAsCodeProjects, setAddAsCodeProjects] = useState(true);
 
   // Multi-repo bulk clone queue + target destination folders.

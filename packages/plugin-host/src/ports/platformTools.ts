@@ -319,7 +319,7 @@ export const decodePlatformSelectedDocumentReplaceOutcome = Schema.decodeUnknown
 );
 
 /**
- * One explicit selection on a live local Work or Code turn. Decoding grants
+ * One explicit selection on a live local folder or checkout turn. Decoding grants
  * no authority. The host rechecks the tool, turn, agent grant, selection and
  * approval for each operation, after waits and before returning content.
  */
@@ -637,11 +637,11 @@ export interface PlatformToolHostPort {
   readonly selectedDocument?: PlatformSelectedDocumentHostPort;
   readonly structuredOutput?: PlatformStructuredOutputHostPort;
   readonly midTurnMessage?: PlatformMidTurnMessageHostPort;
-  /** Present only on a coordinator's Code turn. */
+  /** Present only on a coordinator's checkout turn. */
   readonly playbooks?: PlatformPlaybooksHostPort;
-  /** Present only on Work and Code turns in a window's scope or for a device paired at Full, while Workflows is on and the platform is supported. */
+  /** Present only on folder and checkout turns in a window's scope or for a device paired at Full, while Workflows is on and the platform is supported. */
   readonly workflows?: PlatformWorkflowsHostPort;
-  /** Present only on interactive Code and Work turns that may propose a ThreadPlan in Plan mode. */
+  /** Present only on interactive checkout and folder turns that may propose a ThreadPlan in Plan mode. */
   readonly planProposal?: PlatformPlanProposalHostPort;
   /** Present only when sidebar thread folders and agent proposals are both turned on. */
   readonly threadFolders?: PlatformThreadFolderHostPort;

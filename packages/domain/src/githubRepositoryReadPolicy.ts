@@ -73,7 +73,7 @@ export type GithubCatalogueReadDecision =
 
 /**
  * Authorize one app-managed agent read. The repository is always the current
- * Code Project binding; agents can never widen discovery, switch repositories,
+ * checkout Project binding; agents can never widen discovery, switch repositories,
  * or act on stale capability facts.
  */
 export function decideGithubAgentRead(input: GithubAgentReadInput): GithubAgentReadDecision {
@@ -134,7 +134,7 @@ export function decideGithubCatalogueRead(input: {
 }
 
 /**
- * Stale catalogue data stays viewable but never authorizes clone, Code Project
+ * Stale catalogue data stays viewable but never authorizes clone, checkout Project
  * binding, or agent access.
  */
 export function mayServeStaleCatalogue(

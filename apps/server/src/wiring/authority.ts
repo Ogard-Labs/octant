@@ -491,7 +491,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
       return authority !== undefined && String(authority.projectId) === String(project.id);
     },
     // A usage-limit resume replays its stopped turn's extension selections as
-    // the host, and a Chat turn the host sends with no window runs its tools
+    // the host, and a folderless turn the host sends with no window runs its tools
     // under this scope, so those prompts go to the windows that may drive the
     // thread, as a routine's browser prompts do.
     isHostScope: isRoutineHostScope,

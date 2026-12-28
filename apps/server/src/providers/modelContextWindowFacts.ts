@@ -16,7 +16,7 @@ import type { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
  * the endpoint's refusals taught, and the model it said it served. A probe
  * rebuilds each model from the provider's listing, so these are carried over
  * from the previous observation or the persisted catalogue by model id;
- * without that, every Chat turn's probe would forget them.
+ * without that, every folderless turn's probe would forget them.
  */
 export function carryModelContextWindowFacts<Model extends ProviderModel>(
   models: ReadonlyArray<Model>,

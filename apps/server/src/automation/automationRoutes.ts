@@ -142,7 +142,7 @@ export interface AutomationRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly projects: Pick<ProjectService, "bootstrap">;
   /**
-   * The Code and Work Projects on the person's registered servers. They are a
+   * The checkout and folder Projects on the person's registered servers. They are a
    * catalog of their own, so the local bootstrap never lists them, and a
    * routine there is reached only by the host's own person, who reads that catalog.
    */

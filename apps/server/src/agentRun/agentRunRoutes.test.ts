@@ -2866,7 +2866,7 @@ describe("agentRunRoutes", () => {
       expectedVersion: persistence.getById(run.id)?.version ?? run.version,
       recoveryReason: "provider-unavailable",
     });
-    // The person rebinds the Work Project, so the run's binding is no longer current.
+    // The person rebinds the folder Project, so the run's binding is no longer current.
     bindingCurrent = false;
     const failed = persistence.getById(run.id);
     if (failed === undefined) throw new Error("Missing run");

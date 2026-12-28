@@ -95,7 +95,7 @@ export function revalidateAutomationAuthority(input: {
       "The Project folder, checkout or worktree no longer matches the automation.",
     );
   }
-  // Every Work turn holds the shell and Git at its level, and no turn can
+  // Every folder turn holds the shell and Git at its level, and no turn can
   // withhold them. A Work routine captured without them, as every Work
   // routine was before Work shared Code's capability set, would run with
   // authority it was never given, so it does not run until a person saves it

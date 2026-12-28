@@ -42,7 +42,7 @@ export function plainFolderCheckoutIdentity(input: {
 }
 
 /**
- * Whether `checkoutId` is the deterministic checkout id for the Code Project's
+ * Whether `checkoutId` is the deterministic checkout id for the checkout Project's
  * own main folder (`canonicalRoot`) under the thread's binding revision and
  * repository. Any `existing-worktree` checkout whose id does not match is NOT
  * the Project's main folder and must never fall back to it.

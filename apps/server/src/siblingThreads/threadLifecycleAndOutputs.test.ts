@@ -2841,7 +2841,7 @@ describe("paged reads of folder threads", () => {
   const workProject = decodeProjectId("a2000000-0000-4000-8000-000000000001");
   const otherWorkProject = decodeProjectId("a2000000-0000-4000-8000-000000000002");
 
-  /** A completed Work turn: the person asked `index`, the agent answered it. */
+  /** A completed folder turn: the person asked `index`, the agent answered it. */
   function folderTurn(index: number, overrides: Record<string, unknown> = {}) {
     return {
       requestId: `turn-${String(index)}`,
@@ -3145,7 +3145,7 @@ describe("paged reads of folder threads", () => {
     }
   });
 
-  it("a Work turn pages a checkout thread it may read whole", async () => {
+  it("a folder turn pages a checkout thread it may read whole", async () => {
     const { run, close } = workFixture({ callerMode: "work", widerView: true, codeReads: true });
     try {
       const codeReference = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
@@ -3161,7 +3161,7 @@ describe("paged reads of folder threads", () => {
     }
   });
 
-  it("a Code turn pages a folder thread in a Project whose read switch is on, and is refused with it off", async () => {
+  it("a checkout turn pages a folder thread in a Project whose read switch is on, and is refused with it off", async () => {
     const on = workFixture({ callerMode: "code", crossProjectThreadReadsEnabled: true });
     const off = workFixture({ callerMode: "code", crossProjectThreadReadsEnabled: false });
     try {
@@ -3186,7 +3186,7 @@ describe("paged reads of checkout threads", () => {
   const otherFolderThread = decodeSiblingThreadId("a3000000-0000-4000-8000-000000000001");
   const otherWorkProject = decodeProjectId("a3000000-0000-4000-8000-000000000002");
 
-  /** A Code turn as the conversation reader returns it; evidence parts are their text. */
+  /** A checkout turn as the conversation reader returns it; evidence parts are their text. */
   function checkoutTurn(index: number, overrides: Record<string, unknown> = {}) {
     return {
       operationId: `op-${String(index)}`,
@@ -3431,7 +3431,7 @@ describe("paged reads of checkout threads", () => {
     }
   });
 
-  it("a Code turn's paged read no port can serve gives the turn's read back", async () => {
+  it("a checkout turn's paged read no port can serve gives the turn's read back", async () => {
     const { run, close } = codeFixture({ readsPerTurn: 1 });
     try {
       const workReference = `${String(otherFolderThread)}@${String(otherWorkProject)}`;
@@ -3525,7 +3525,7 @@ describe("thread actions for every running turn", () => {
     return { port, events, commands, contexts, created, turns, askApproval };
   }
 
-  it("a Work turn starts, messages and stops a sibling folder thread with no card at Auto", async () => {
+  it("a folder turn starts, messages and stops a sibling folder thread with no card at Auto", async () => {
     const { port, events, created, turns, askApproval } = workPort();
     const launched = await port.launch({
       windowId,
@@ -3733,7 +3733,7 @@ describe("thread actions for every running turn", () => {
     expect(commands).toHaveLength(0);
   });
 
-  it("a Work turn is refused an action Work has no command for, by name", async () => {
+  it("a folder turn is refused an action Work has no command for, by name", async () => {
     const { port, commands } = workPort();
     const reference = `${workSiblingId}@${String(projectId)}`;
     expect(
@@ -3763,7 +3763,7 @@ describe("thread actions for every running turn", () => {
     }
   });
 
-  it("a Work turn regenerates a sibling folder thread's title and attaches files to a turn it sends there", async () => {
+  it("a folder turn regenerates a sibling folder thread's title and attaches files to a turn it sends there", async () => {
     const folder = mkdtempSync(join(tmpdir(), "octant-work-attach-"));
     const outside = mkdtempSync(join(tmpdir(), "octant-work-outside-"));
     try {
@@ -3822,7 +3822,7 @@ describe("thread actions for every running turn", () => {
     }
   });
 
-  it("a Work turn's organize actions run Work's own commands, and status reads the thread", async () => {
+  it("a folder turn's organize actions run Work's own commands, and status reads the thread", async () => {
     const { port, commands, askApproval } = workPort();
     const reference = `${workSiblingId}@${String(projectId)}`;
     const base = { windowId, callerThreadId: workCallerId, strict: false, reference } as const;
@@ -4128,7 +4128,7 @@ describe("thread actions for every running turn", () => {
     expect(contexts).toEqual([{ settledBy: "agent" }]);
   });
 
-  it("a Code turn's settle and archive run with no card below Full access", async () => {
+  it("a checkout turn's settle and archive run with no card below Full access", async () => {
     const { port, commands, askApproval } = codePort(
       makeThread({ executionPolicy: "approval-gated" }),
     );
@@ -4396,7 +4396,7 @@ describe("thread actions for every running turn", () => {
     return { tools, run, lifecycle, readPorts };
   }
 
-  it("a Work turn given the thread actions is offered them, as a Code turn is", () => {
+  it("a folder turn given the thread actions is offered them, as a checkout turn is", () => {
     for (const mode of ["work", "code"] as const) {
       const description = JSON.stringify(
         toolWithActions(mode, "auto-accept-edits").tools.definitions,
@@ -4686,7 +4686,7 @@ describe("thread actions across Projects", () => {
       tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(fields) });
   };
 
-  it("a Code turn starts a thread in a Work Project with no card at Auto", async () => {
+  it("a checkout turn starts a thread in a folder Project with no card at Auto", async () => {
     const host = launchHost("auto");
     const run = toolFor({
       lifecycle: codeActions().port,
@@ -4783,7 +4783,7 @@ describe("thread actions across Projects", () => {
     expect(above.started).toEqual([]);
   });
 
-  it("a launch into another Code Project starts its thread on a new worktree and expects the structured result it asks for", async () => {
+  it("a launch into another checkout Project starts its thread on a new worktree and expects the structured result it asks for", async () => {
     const host = launchHost("auto", "code");
     const schema = { type: "object", properties: { verdict: { type: "string" } } };
     const outcome = await createCrossProjectLaunch(host.deps("auto"))(
@@ -4821,7 +4821,7 @@ describe("thread actions across Projects", () => {
     expect(host.sent[0]?.prompt).toContain(JSON.stringify(schema));
   });
 
-  it("a launch into another Work Project refuses a worktree strategy or an output schema before anything asks or starts", async () => {
+  it("a launch into another folder Project refuses a worktree strategy or an output schema before anything asks or starts", async () => {
     for (const spec of [
       { title: "On a worktree", workspaceStrategy: { type: "worktree" as const } },
       { title: "In the root", workspaceStrategy: { type: "root" as const } },
@@ -4849,7 +4849,7 @@ describe("thread actions across Projects", () => {
     }
   });
 
-  it("a launch into another Code Project with an output schema is refused where the host keeps no structured results, and its expectation is cleared when the first message does not go", async () => {
+  it("a launch into another checkout Project with an output schema is refused where the host keeps no structured results, and its expectation is cleared when the first message does not go", async () => {
     const storeless = launchHost("auto", "code");
     const { structuredOutputs: _store, ...withoutStore } = storeless.deps("auto");
     const refused = await createCrossProjectLaunch(withoutStore)({
@@ -4964,7 +4964,7 @@ describe("thread actions across Projects", () => {
     expect(own.commands).toEqual([]);
   });
 
-  it("a Work turn waiting for the structured result of a checkout thread in another Project reads it from Code's actions", async () => {
+  it("a folder turn waiting for the structured result of a checkout thread in another Project reads it from Code's actions", async () => {
     const targetRef = foreignRef;
     const own = codeActions();
     // Work keeps no structured results of its own.
@@ -5017,7 +5017,7 @@ describe("thread actions across Projects", () => {
     expect(codeWait).toHaveBeenCalledTimes(1);
   });
 
-  it("a routine's run starts a thread in another Code Project, and every other check still holds", async () => {
+  it("a routine's run starts a thread in another checkout Project, and every other check still holds", async () => {
     const launchFrom = async (
       options: {
         readonly switchOn?: boolean;
@@ -5282,7 +5282,7 @@ describe("thread actions across Projects", () => {
     expect(commands).toHaveLength(0);
   });
 
-  it("a Code turn settles, renames and archives a thread in another Project with no card at Auto", async () => {
+  it("a checkout turn settles, renames and archives a thread in another Project with no card at Auto", async () => {
     const { port, commands, askApproval } = codeActions();
     const run = toolFor({ lifecycle: port });
     for (const fields of [

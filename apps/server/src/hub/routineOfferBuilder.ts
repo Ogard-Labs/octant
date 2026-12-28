@@ -2,7 +2,7 @@
 // Automation command service a window's editor uses. The offer names no
 // Project, profile, or authority, so each is chosen here on this host and only
 // from what carries the least authority: an approval-gated profile, the Work
-// authority every Work turn holds (the shell and Git, asking first), and a
+// authority every folder turn holds (the shell and Git, asking first), and a
 // routine that is paused until the person resumes it.
 
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
@@ -20,7 +20,7 @@ import {
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type { ApplyOutcome } from "./spokeProvisionService";
 
-/** What this host knows of a Work Project the person bound a routine to. */
+/** What this host knows of a folder Project the person bound a routine to. */
 export interface RoutineWorkProject {
   readonly projectId: string;
   readonly name: string;
@@ -34,7 +34,7 @@ export interface RoutineOfferDependencies {
   readonly actorId: string;
   /** The scope the routine's author is recorded under; it carries no window authority. */
   readonly authorScopeId: string;
-  /** An active Work Project, or undefined for any other Project, an archived one, or one this host lacks. */
+  /** An active folder Project, or undefined for any other Project, an archived one, or one this host lacks. */
   readonly workProject: (projectId: string) => RoutineWorkProject | undefined;
   readonly profiles: () => Promise<ReadonlyArray<AgentProfile>>;
   /** The provider and model Work starts new threads with, when the person chose one. */
@@ -152,7 +152,7 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
 }
 
 /**
- * The opaque receipt a window's editor derives for a Work Project binding, so a
+ * The opaque receipt a window's editor derives for a folder Project binding, so a
  * routine made here names its binding exactly as one made there does.
  */
 function workBindingReceiptId(projectId: string, bindingRevisionId: string) {

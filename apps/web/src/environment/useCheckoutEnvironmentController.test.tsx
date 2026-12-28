@@ -98,7 +98,7 @@ function client(environment = vi.fn<ProjectClient["environment"]>()): ProjectCli
 }
 
 describe("useCheckoutEnvironmentController", () => {
-  it("stays idle without requesting for disabled, absent, Chat, or Work Projects", () => {
+  it("stays idle without requesting for disabled, absent, Chat, or folder Projects", () => {
     const api = client();
     const { result, rerender } = renderHook(
       ({

@@ -11,7 +11,7 @@ import type { GoalLoopRoundOutcome } from "./goalLoopService";
 import type { FolderTurnUsageStore } from "../folder/folderTurnUsageStore";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
-/** The Work turn surface the runner drives, narrowed to what a round needs. */
+/** The folder turn surface the runner drives, narrowed to what a round needs. */
 export interface GoalLoopFolderTurnPort {
   readonly startFirstTurn: (
     windowId: WindowId,
@@ -44,7 +44,7 @@ export interface GoalLoopWorkRoundInput {
 export interface CreateGoalLoopWorkRoundRunnerOptions {
   readonly turns: GoalLoopFolderTurnPort;
   readonly usage: FolderTurnUsageStore;
-  /** Builds the ordinary Work turn command for this thread and objective. */
+  /** Builds the ordinary folder turn command for this thread and objective. */
   readonly command: (input: GoalLoopWorkRoundInput) => {
     readonly kind: typeof THREAD_COMMAND.folder.startTurn;
     readonly requestId: string;
@@ -66,7 +66,7 @@ export interface CreateGoalLoopWorkRoundRunnerOptions {
 const TERMINAL_TURN_STATUSES = new Set(["completed", "cancelled", "failed", "waiting"]);
 
 /**
- * One goal-loop round is one ordinary Work turn, reported only once the turn
+ * One goal-loop round is one ordinary folder turn, reported only once the turn
  * itself has settled.
  *
  * The previous wiring resolved when startFirstTurn accepted the turn, so the
@@ -85,7 +85,7 @@ export function createGoalLoopWorkRoundRunner(
     // the host, as a routine's run does. It used to borrow whichever local
     // window was registered: with none open the round failed, and with one
     // open it took that window's identity. The ordinary turn path still
-    // rechecks the thread, its Work Project, and the round's authority.
+    // rechecks the thread, its folder Project, and the round's authority.
     const scopeId = ROUTINE_HOST_SCOPE_ID;
     const controller = new AbortController();
     const startedAt = now();

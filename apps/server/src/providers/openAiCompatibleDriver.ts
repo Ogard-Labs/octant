@@ -265,7 +265,7 @@ export function makeOpenAiCompatibleDriver(
               );
               // Do NOT run a generating tool-echo turn during routine probes:
               // FolderlessThreadService.#prepareTurnExecution calls driver.probe() before
-              // every Chat turn, so a probe-time tool echo would add an
+              // every folderless turn, so a probe-time tool echo would add an
               // unadvertised paid request per turn and would only test the
               // first listed model while setting the provider-level
               // appManagedTools flag, enabling tools for unverified models.
@@ -806,7 +806,7 @@ function recordProbe(
     ...(profile.authStrategy !== "none" ? { credentialStatus: "stored" } : {}),
     ...(directoryBinding === undefined ? {} : { directoryBinding }),
     // What requests taught about each model's window, and a
-    // person's override, outlive the probe a Chat turn runs first.
+    // person's override, outlive the probe a folderless turn runs first.
     models: carryModelContextWindowFacts(result.models, prior?.models),
     capabilities: {
       ...capabilitiesFor(options),

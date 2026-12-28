@@ -42,7 +42,7 @@ export interface RemoteProjectToolsProps {
  * its saved Project actions opened through the host-resolved review dialog, the
  * Project's running shells to pick up from wherever the person opened them, and
  * the device's own Private page, through the Project tools list. The host
- * decides everything that matters (the Project is active, a Work Project's
+ * decides everything that matters (the Project is active, a folder Project's
  * Developer tools are on, which shells this device may pick up, a shell it
  * opened ends when it is revoked and not when its panel closes, a profile page
  * stays at a window); the shell mounts this for no other session.

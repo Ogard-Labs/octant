@@ -47,7 +47,7 @@ export type ComposerProjectEntry =
   | { readonly kind: "unfiled"; readonly clearSelection?: boolean }
   | { readonly kind: "scratch-folder" }
   | { readonly kind: "add-folder" }
-  /** A Code Project bound to a folder on one of the person's servers, listed with where it is. */
+  /** A checkout Project bound to a folder on one of the person's servers, listed with where it is. */
   | {
       readonly kind: "server-project";
       readonly projectId: ProjectId;

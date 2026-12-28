@@ -221,7 +221,7 @@ describe("Project read contracts", () => {
     }
   });
 
-  it("separates virtual Chat Projects from bound Projects", () => {
+  it("separates virtual memory Projects from bound Projects", () => {
     expect(() => decodeProject({ ...memoryProject, binding, bindingHistory: [] })).toThrow();
     expect(() => decodeProject({ ...workProject, bindingHistory: [] })).toThrow();
     expect(
@@ -229,7 +229,7 @@ describe("Project read contracts", () => {
     ).toMatchObject({ codeAccessPersistence: "project-default" });
   });
 
-  it("reads a Code Project stored before agents could be let to comment or push to the default branch", () => {
+  it("reads a checkout Project stored before agents could be let to comment or push to the default branch", () => {
     const stored = decodeProject(codeProject);
     expect(stored).not.toHaveProperty("agentPullRequestComments");
     expect(stored).not.toHaveProperty("agentDefaultBranchPush");

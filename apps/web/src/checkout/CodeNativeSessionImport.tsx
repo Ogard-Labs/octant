@@ -44,7 +44,7 @@ const pageBound = (session: CodeNativeSession) => ({
 });
 
 /**
- * Imports a Code Project's outside sessions, each as a thread of its own:
+ * Imports a checkout Project's outside sessions, each as a thread of its own:
  * **Import all** walks every page the host offers, and **Choose sessions…**
  * lists them with every box ticked. One request at a time, in order; a
  * session a thread already holds is skipped, and **Stop** ends the run after

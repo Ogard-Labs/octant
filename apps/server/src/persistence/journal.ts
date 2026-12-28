@@ -441,7 +441,7 @@ export class Journal {
     `);
     // The last event of one kind of each aggregate that recorded an anchor
     // event of the thread before a sequence, in the order the anchors were
-    // journaled: a Code turn's own usage figure is its last report, the turns
+    // journaled: a checkout turn's own usage figure is its last report, the turns
     // are the operations that started one, and a fold over them must run in
     // turn order even when an older turn's report landed after a newer one's.
     // Membership is by the anchor, not by where the report landed. The anchor
@@ -556,7 +556,7 @@ export class Journal {
     `);
     // The same thread slice, narrowed in SQL to the aggregates that recorded
     // an event of one kind, plus rows whose event carries a result of one
-    // kind. A reader that folds per-operation history (the Code conversation)
+    // kind. A reader that folds per-operation history (the checkout conversation)
     // ignores every other row, and a thread whose journal was flooded with
     // one-event terminal attaches had 19,026 of those: decoding each one in
     // JavaScript held the event loop for over a second per read.

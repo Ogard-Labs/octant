@@ -215,7 +215,7 @@ export interface BrowserAutomationRouteDependencies {
     list(windowId: WindowId): ReadonlyArray<BrowserToolApproval>;
     decide(windowId: WindowId, decision: BrowserToolApprovalDecision, actor?: EventActor): boolean;
   };
-  /** Browsers a Work or Code Project owns without a thread; absent on a host without them. */
+  /** Browsers a folder or checkout Project owns without a thread; absent on a host without them. */
   readonly projectBrowsers?: Pick<ProjectBrowserService, "execute">;
   /** Browser extensions, installed and enabled by the person; absent on a host without them. */
   readonly extensions?: Pick<BrowserExtensionService, "execute">;

@@ -11,7 +11,7 @@ export type FolderlessTurnSender = (
 ) => MessageSender | undefined;
 
 /**
- * Who sent a Chat turn when it was not the person. A Chat turn keeps the
+ * Who sent a folderless turn when it was not the person. A folderless turn keeps the
  * submission id its sender chose, also once it is copied into a branch, which
  * is how a turn an outside agent sent is named for that agent.
  */

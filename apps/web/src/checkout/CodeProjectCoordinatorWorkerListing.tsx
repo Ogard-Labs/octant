@@ -9,7 +9,7 @@ const LISTING_RULE =
   "Where this Project's coordinators' workers are listed besides the coordinator itself. Requests from workers always reach Needs you.";
 
 /**
- * A Code Project's own Show workers choice, beside Starting workers
+ * A checkout Project's own Show workers choice, beside Starting workers
  * (docs/design/workspace.md#coordinators). **Use Settings** removes the
  * Project's entry, so the Settings choice applies again; any explicit choice
  * wins over Settings. It is a view preference: it changes where workers are

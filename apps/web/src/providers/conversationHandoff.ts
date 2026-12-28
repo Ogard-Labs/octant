@@ -29,7 +29,7 @@ function count(value: number, one: string, many: string): string {
 }
 
 /**
- * What a Chat attempt or Work turn handed to its new provider session and what
+ * What a folderless attempt or folder turn handed to its new provider session and what
  * stayed behind, in one sentence. A provider switch reads like Code's, so the
  * three modes disclose a handoff the same way; a branch says the source's later
  * replies did not come with it.

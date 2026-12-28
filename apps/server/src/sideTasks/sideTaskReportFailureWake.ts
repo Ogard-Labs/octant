@@ -90,11 +90,11 @@ function isCodeStopRequest(payload: unknown): boolean {
 
 export class SideTaskReportFailureWake {
   readonly #ports: SideTaskReportFailureWakePorts;
-  /** Code turns a person asked to stop, until their end is journaled. */
+  /** Checkout turns a person asked to stop, until their end is journaled. */
   readonly #codeStops = new Set<string>();
   /**
-   * Report turns that started in this host: Chat attempts and Code operations
-   * until they end, and a Chat turn until it completes or is stopped, since a
+   * Report turns that started in this host: folderless attempts and Code operations
+   * until they end, and a folderless turn until it completes or is stopped, since a
    * failed one may start a retry. Only report turns are kept.
    */
   readonly #startedHere = new Set<string>();

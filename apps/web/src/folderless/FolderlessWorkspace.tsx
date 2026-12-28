@@ -258,7 +258,7 @@ export interface FolderlessWorkspaceProps {
   readonly onOpenCitedFile?: (file: CitedFile) => void;
   /** Told which Canvas the host wrote when the thread is handed off. */
   readonly onThreadHandedOff?: (threadId: string, outcome: ThreadHandOffOutcome) => void;
-  /** The Chat Projects a No-project thread may be filed into, and how to make a new one. */
+  /** The memory Projects a No-project thread may be filed into, and how to make a new one. */
   readonly moveToProject?: {
     readonly projects: ReadonlyArray<MoveToProjectChoice>;
     readonly onCreateProject?: (name: string) => Promise<ProjectId | undefined>;

@@ -93,7 +93,7 @@ describe("GET /api/desktop/agent-work", () => {
     expect(await handle(new Request("http://127.0.0.1:4567/api/other"))).toBeUndefined();
   });
 
-  it("reports running Chat, Work, and Code turns, child runs, coordinator workers, and earliest routine due time, and drops counts when work ends", async () => {
+  it("reports running folderless, folder, and checkout turns, child runs, coordinator workers, and earliest routine due time, and drops counts when work ends", async () => {
     const liveTurns = new LiveTurnRegistry();
     const coordinatorWorkerIds = new Set<string>(["code-worker-1"]);
     let childRuns = 2;

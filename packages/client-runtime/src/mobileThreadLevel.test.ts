@@ -196,7 +196,7 @@ describe("the Project and default levels on the phone", () => {
     );
   });
 
-  it("sets a Code Project to Full access with the command a window sends, keeping its sandbox choice", async () => {
+  it("sets a checkout Project to Full access with the command a window sends, keeping its sandbox choice", async () => {
     const { transport, sent } = host(200, { kind: "code-project-access-changed" });
     const result = await changeMobileProjectLevel({
       transport,
@@ -219,7 +219,7 @@ describe("the Project and default levels on the phone", () => {
     ]);
   });
 
-  it("returns a Work Project to the default by naming no level, and sends a Plan start mode as a window does", async () => {
+  it("returns a folder Project to the default by naming no level, and sends a Plan start mode as a window does", async () => {
     const { transport, sent } = host(200, { kind: "work-project-permission-mode-changed" });
     await changeMobileProjectLevel({ transport, project: workProject as never, level: undefined });
     expect(

@@ -10,7 +10,7 @@ import { ProjectThreadList, type ProjectThreadListProps } from "./ProjectThreadL
 import type { ServerCheckoutProject } from "./serverProjectEntries";
 
 /**
- * The Code and Work Projects on the person's servers, under the local ones.
+ * The checkout and folder Projects on the person's servers, under the local ones.
  * Each says where it is (`alias:folder`) and folds its threads like a local
  * Project. New thread opens the composer in it, which is what binds the window
  * to it, and with no threads to fold the row itself does the same; the host

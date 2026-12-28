@@ -27,7 +27,7 @@ const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
 
 describe("Work overview routes", () => {
-  it("returns a composed overview projection for an accessible Work Project", async () => {
+  it("returns a composed overview projection for an accessible folder Project", async () => {
     const artifacts = new WorkArtifactProjection();
     artifacts.apply(createdFrame());
     const route = createRoute(artifacts, {
@@ -165,7 +165,7 @@ describe("Work overview routes", () => {
     ).toBe(400);
   });
 
-  it("returns 404 when the Work Project is not accessible to the window", async () => {
+  it("returns 404 when the folder Project is not accessible to the window", async () => {
     const route = createRoute(new WorkArtifactProjection(), { accessible: false });
     const response = await route(
       new Request(`http://127.0.0.1/api/work/overview?projectId=${projectId}`, {

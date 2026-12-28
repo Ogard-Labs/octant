@@ -216,7 +216,7 @@ describe("FolderlessWelcome", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Keep this draft");
   });
 
-  it("keeps provider and model selection visible in the new Chat composer", async () => {
+  it("keeps provider and model selection visible in the new folderless composer", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
     render(

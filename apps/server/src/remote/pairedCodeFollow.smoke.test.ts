@@ -47,7 +47,7 @@ function writtenReply() {
 }
 
 it(
-  "sends a paired phone each word of a running Code turn on the one stream it opened, until the phone may no longer read",
+  "sends a paired phone each word of a running checkout turn on the one stream it opened, until the phone may no longer read",
   { timeout: 90_000 },
   async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-paired-follow-")));

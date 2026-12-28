@@ -145,7 +145,7 @@ export interface SplitWorkspaceProps {
    */
   readonly threadHeader?: (surface: WorkspaceTab) => React.ReactNode;
   /**
-   * The switch between a Code Project's Conversation and Overview, for a
+   * The switch between a checkout Project's Conversation and Overview, for a
    * surface that is one of the two. It stands where a thread's title does, so
    * the header keeps one shape from a thread to its Project and back; with
    * content tabs open it follows them. Answers nothing for any other surface.

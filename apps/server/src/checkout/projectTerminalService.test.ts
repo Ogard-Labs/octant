@@ -768,7 +768,7 @@ describe("Project terminal actions", () => {
     expect(terminals.writes).toEqual([]);
   });
 
-  it("suggests actions only to the window that holds the Code Project", async () => {
+  it("suggests actions only to the window that holds the checkout Project", async () => {
     const { service } = harness();
     const command = { kind: "suggest-actions", projectId } as ProjectTerminalCommand;
 
@@ -1543,7 +1543,7 @@ describe("Project terminals", () => {
       expect(terminals.writes).toEqual(["ok\r", "also\r"]);
     });
   });
-  it("outside Strict opens the person's own terminal unconfined, in a Code or a Work Project", async () => {
+  it("outside Strict opens the person's own terminal unconfined, in a checkout or a folder Project", async () => {
     for (const type of ["code", "work"] as const) {
       const { service, terminals, events } = harness({
         projects: new Map([[ids.project, project({ type })]]),
@@ -1559,7 +1559,7 @@ describe("Project terminals", () => {
     }
   });
 
-  it("under Strict gives a Work Project the confined terminal a Code Project gets", async () => {
+  it("under Strict gives a folder Project the confined terminal a checkout Project gets", async () => {
     const { service, terminals } = harness({
       projects: new Map([[ids.project, project({ type: "work" })]]),
       access: () => true,
@@ -1573,7 +1573,7 @@ describe("Project terminals", () => {
     expect(terminals.launches[0]?.cwd).toBe(root);
   });
 
-  it("runs a Work Project's saved action in its terminal, as in Code", async () => {
+  it("runs a folder Project's saved action in its terminal, as in Code", async () => {
     const actionId = "92000000-0000-4000-8000-000000000002";
     const { service, terminals } = harness({
       projects: new Map([
@@ -2469,7 +2469,7 @@ describe("a server Project's terminal", () => {
   });
 });
 
-describe("a person's terminal in a server Work Project", () => {
+describe("a person's terminal in a server folder Project", () => {
   function workServer() {
     const state = { tools: true, strict: true, registered: true, bound: true };
     const login = { command: "ssh", args: ["-tt", "--", "work-host"], environment: {} };
@@ -2488,7 +2488,7 @@ describe("a person's terminal in a server Work Project", () => {
     return { ...setup, state, login };
   }
 
-  it("opens the person's SSH shell in the bound Work Project and accepts their input", async () => {
+  it("opens the person's SSH shell in the bound folder Project and accepts their input", async () => {
     const { service, terminals, login, events } = workServer();
     const opened = await service.execute(windowId, "local-window", start());
     expect(opened).toMatchObject({
@@ -2509,7 +2509,7 @@ describe("a person's terminal in a server Work Project", () => {
     expect(terminals.writes).toEqual(["pwd\n"]);
   });
 
-  it("starts a server Work Project's shell with Developer tools off, and refuses it under Strict until the switch is on", async () => {
+  it("starts a server folder Project's shell with Developer tools off, and refuses it under Strict until the switch is on", async () => {
     const { service, terminals, state } = workServer();
     state.tools = false;
     expect(await service.execute(windowId, "local-window", start())).toMatchObject({

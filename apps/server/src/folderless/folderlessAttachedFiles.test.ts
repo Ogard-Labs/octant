@@ -14,7 +14,7 @@ const file = (displayName: string, mediaType: string, bytes: Uint8Array) => ({
 });
 const nothingNative = () => false;
 
-describe("what a Chat turn gives the model for each attached file", () => {
+describe("what a folderless turn gives the model for each attached file", () => {
   it("sends a file the model takes natively, and an image, as they are", () => {
     const pdf = file("report.pdf", "application/pdf", new Uint8Array([0x25, 0x50, 0x00]));
     const image = file("screen.png", "image/png", new Uint8Array([137, 80, 78, 71]));

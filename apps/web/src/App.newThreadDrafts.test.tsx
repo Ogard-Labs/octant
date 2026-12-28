@@ -254,7 +254,7 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
-/** Code with nothing open: its start screen, where New thread lists the one Code Project. */
+/** Code with nothing open: its start screen, where New thread lists the one checkout Project. */
 function codeHomeShellBootstrap(): ShellBootstrap {
   const value = bootstrap();
   return {
@@ -263,7 +263,7 @@ function codeHomeShellBootstrap(): ShellBootstrap {
   };
 }
 
-/** An unfiled Chat draft restored from a previous window. */
+/** An unfiled folderless draft restored from a previous window. */
 function folderlessDraftShellBootstrap(): ShellBootstrap {
   const value = folderlessShellBootstrap();
   return {
@@ -285,7 +285,7 @@ function folderlessDraftShellBootstrap(): ShellBootstrap {
 const planningProjectId = decodeProjectId("00000000-0000-4000-8000-000000000808");
 const siteProjectId = decodeProjectId("00000000-0000-4000-8000-000000000809");
 
-/** Two Chat Projects, Planning and Site, each a row in the sidebar. */
+/** Two memory Projects, Planning and Site, each a row in the sidebar. */
 function twoMemoryProjects(): ProjectBootstrap {
   const memoryProject = (id: typeof siteProjectId, name: string, rank: string) =>
     ({
@@ -756,7 +756,7 @@ describe("New thread's drafts", () => {
     );
   });
 
-  it("restores a Code draft to Saved drafts after a managed branch collision without retrying", async () => {
+  it("restores a checkout draft to Saved drafts after a managed branch collision without retrying", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
     const { checkout, thread } = await codeApi.thread(checkoutThreadId);
@@ -1231,7 +1231,7 @@ describe("New thread's drafts", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
   });
 
-  it("keeps the level picked for a Code draft with it in Saved drafts, and starts the next at its Project's", async () => {
+  it("keeps the level picked for a checkout draft with it in Saved drafts, and starts the next at its Project's", async () => {
     const user = userEvent.setup();
     const checkoutThreadClient = codesRecordingCreates();
     const directory = projectBootstrap();
@@ -2242,7 +2242,7 @@ describe("Work scratch folders and Turn into Project", () => {
     return { folderThreadClient, folderTurnClient };
   }
 
-  it("restores a Work draft to Saved drafts after a stale binding refusal without retrying", async () => {
+  it("restores a folder draft to Saved drafts after a stale binding refusal without retrying", async () => {
     const user = userEvent.setup();
     const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
     folderThreadClient.execute.mockRejectedValueOnce(
@@ -2331,7 +2331,7 @@ describe("Work scratch folders and Turn into Project", () => {
     );
   });
 
-  it("keeps the level picked for a Work draft with it: in Saved drafts, after a refused start and back", async () => {
+  it("keeps the level picked for a folder draft with it: in Saved drafts, after a refused start and back", async () => {
     const user = userEvent.setup();
     const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
     folderThreadClient.execute.mockRejectedValueOnce(
@@ -2385,7 +2385,7 @@ describe("Work scratch folders and Turn into Project", () => {
       expect(command).toMatchObject({ kind: THREAD_COMMAND.folder.create, access: "plan" });
   });
 
-  it("sends the default the Work composer shows, and starts nothing before it is known", async () => {
+  it("sends the default the folder composer shows, and starts nothing before it is known", async () => {
     const user = userEvent.setup();
     const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
     const settings = Promise.withResolvers<typeof folderSettings>();
@@ -2516,7 +2516,7 @@ describe("Work scratch folders and Turn into Project", () => {
     );
     await act(() => vi.dynamicImportSettled());
 
-    // Leave the folder from a Work draft so this still exercises Work's scratch path.
+    // Leave the folder from a folder draft so this still exercises Work's scratch path.
     await user.click(await screen.findByRole("button", { name: "New thread in Strategy Docs" }));
     await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Project: Strategy Docs" }));
@@ -2725,7 +2725,7 @@ describe("Work scratch folders and Turn into Project", () => {
     );
     await act(() => vi.dynamicImportSettled());
 
-    // Existing default-folder Work Project stays intact; scratch thread groups under No Project.
+    // Existing default-folder folder Project stays intact; scratch thread groups under No Project.
     const sidebar = await screen.findByRole("complementary");
     expect(await within(sidebar).findByRole("button", { name: /Collapse Work/ })).toBeVisible();
     const defaultThreadButton = within(sidebar).getByRole("button", {
@@ -2738,7 +2738,7 @@ describe("Work scratch folders and Turn into Project", () => {
     });
     expect(scratchThreadButton).toBeVisible();
 
-    // Ordinary Work Project thread does not offer Turn into Project.
+    // Ordinary folder Project thread does not offer Turn into Project.
     const defaultRow = defaultThreadButton.closest(".sidebar-navigation__thread-row");
     if (!(defaultRow instanceof HTMLElement)) throw new Error("Expected default thread row");
     await user.click(within(defaultRow).getByRole("button", { name: "Thread actions" }));
@@ -2770,7 +2770,7 @@ describe("Work scratch folders and Turn into Project", () => {
     expect(within(sidebar).queryByRole("button", { name: /Collapse Q3 Launch/ })).toBeNull();
 
     // Retry succeeds: promotes the scratch Project, enables Developer tools at the promoted version,
-    // and moves the thread into the new named Work Project out of No Project.
+    // and moves the thread into the new named folder Project out of No Project.
     shouldRefusePromote = false;
     await user.click(within(dialog).getByRole("button", { name: "Turn into Project" }));
 

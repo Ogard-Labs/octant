@@ -65,7 +65,7 @@ export interface DesktopPaneRouteDependencies {
     | "setLeaseSettings"
   >;
   /**
-   * What a Code Project's recipe editor says about its key. Absent on a host
+   * What a checkout Project's recipe editor says about its key. Absent on a host
    * that wires no desktop keys, which then answers that none is named.
    */
   readonly recipeKey?: (projectId: ProjectId) => Promise<DesktopRecipeKeyView>;

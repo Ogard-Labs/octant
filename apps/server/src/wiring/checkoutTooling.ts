@@ -329,7 +329,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
       ? childCheckoutThreads.resolveRoot(thread, path)
       : resolveRootWithExtraFolders(scopeId, thread, checkout, path);
   return Effect.gen(function* () {
-    // A person's own shell at a Work or Code Project's root, with no thread.
+    // A person's own shell at a folder or checkout Project's root, with no thread.
     // It shares the Code runtime's terminals, so one receipt store, reconcile,
     // and shutdown cover it; the journal records its start and end.
     const sharedTerminals = codeOperationRuntime?.terminals;
@@ -479,7 +479,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
                 ...(access === undefined ? {} : { executionPolicy: access.executionPolicy }),
                 fullAccessSandbox: thread?.fullAccessSandbox,
                 sandboxPolicySelected,
-                // As a Work turn of the thread resolves it, so an ACP agent's
+                // As a folder turn of the thread resolves it, so an ACP agent's
                 // CLI opens on the home its turns run on.
                 ...(thread === undefined
                   ? {}
@@ -1111,7 +1111,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
     const unsubscribeDebugAuthority = debugService.endOnAuthorityChanges(persistence.journal);
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribeDebugAuthority));
     yield* Effect.addFinalizer(() => Effect.promise(() => debugService.close()));
-    // The same reads as one app-managed tool on each Code turn whose provider
+    // The same reads as one app-managed tool on each checkout turn whose provider
     // carries them, Plan included (decision D5), where a server an agent may
     // start covers a file of the checkout. Each call is checked at the
     // tool-call choke point, then by the service on the turn's window.
@@ -1145,7 +1145,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
         uuid: randomUUID,
       }),
     );
-    // The debugger as one app-managed tool on each Code turn outside Plan
+    // The debugger as one app-managed tool on each checkout turn outside Plan
     // whose provider carries them, on a host where a session could start
     // (decision DB8). It reaches the debug service through the same calls a
     // window's routes make, as the thread's agent, and asks the person in the
@@ -1223,7 +1223,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
           thread.lifecycle === "deleted"
         )
           return false;
-        // A projectless Chat turn is the person's own; the route already
+        // A projectless folderless turn is the person's own; the route already
         // admits only the host person and paired devices acting as them.
         if (thread.projectId === undefined) return projectId === null;
         const workspace = readWindowReach(windowId);

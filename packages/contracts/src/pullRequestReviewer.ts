@@ -240,7 +240,7 @@ export type PullRequestReviewProjectSettings = typeof PullRequestReviewProjectSe
 
 /**
  * Per-thread override for pull request review. `inherit` follows the
- * owning Code Project's setting; `enabled` or `disabled` overrides it for this
+ * owning checkout Project's setting; `enabled` or `disabled` overrides it for this
  * thread only.
  */
 export const PullRequestReviewThreadOverrideMode = Schema.Literals([

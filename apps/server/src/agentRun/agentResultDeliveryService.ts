@@ -174,7 +174,7 @@ export class AgentResultDeliveryService {
 
   /**
    * A deferred delivery re-fires when its parent thread's aggregate commits
-   * — the active turn settling is exactly such a commit. Code turns journal
+   * — the active turn settling is exactly such a commit. Checkout turns journal
    * on their own `code-operation` aggregates, so their frames name the
    * thread for the same wake, and a compaction that held the parent's turns
    * ends on the thread's context ledger, which names it as the subject.

@@ -519,7 +519,7 @@ export interface WorkspaceViewProps {
   /**
    * The Code start screen of the paired computer the picker names, when it can
    * be reached; undefined while the picker names this computer. Shown in place
-   * of the local Code draft, so no local create is ever aimed at that computer.
+   * of the local checkout draft, so no local create is ever aimed at that computer.
    */
   readonly renderPairedComputerCodeStart?: () => ReactNode | undefined;
   readonly hidden?: boolean;
@@ -742,7 +742,7 @@ export interface WorkspaceViewProps {
   readonly hostBridge?: OctantHostBridge;
   readonly folderBrowseClient?: import("@octant/client-runtime/folder-browse-client").FolderBrowseClient;
   readonly hostId?: string;
-  /** GitHub onboarding clients for the Code draft composer. */
+  /** GitHub onboarding clients for the checkout draft composer. */
   readonly githubClient?: import("@octant/client-runtime/github-client").GithubClient;
   readonly githubCloneClient?: import("@octant/client-runtime/github-clone-client").GithubCloneClient;
   readonly projects: ReadonlyArray<ProjectSummary>;
@@ -901,9 +901,9 @@ export interface WorkspaceViewProps {
   readonly draftProjectName?: string;
   readonly draftProjectRoot?: string;
   readonly draftBranchName?: string;
-  /** Present while the Code draft's thread is to become a coordinator. */
+  /** Present while the checkout draft's thread is to become a coordinator. */
   readonly draftCoordinator?: import("./CoordinatorOption").CoordinatorDraft;
-  /** Makes the Code draft's thread a coordinator, in this Project. */
+  /** Makes the checkout draft's thread a coordinator, in this Project. */
   readonly onDraftCoordinate?: (projectId: ProjectId) => void;
   /**
    * A draft opened with "New task on another branch…" starts with its
@@ -960,7 +960,7 @@ export interface WorkspaceViewProps {
     plannerReview?: import("../checkout/plannerProposalCreation").PlannerProposalReview,
   ) => boolean | void | Promise<boolean | void>;
   /**
-   * Records a Code Project's remembered new-thread workspace habit
+   * Records a checkout Project's remembered new-thread workspace habit
    * through the journaled Project command path.
    */
   readonly onChangeNewThreadWorkspace?: (

@@ -63,7 +63,7 @@ export interface ThreadMentions {
   /** Pull requests and issues the host found for the same token, listed after threads. */
   readonly trackers?: ReadonlyArray<TrackerMentionCandidate>;
   readonly chips: ReadonlyArray<ThreadMentionChip>;
-  /** The current Chat turn may explicitly ask a mentioned text thread to reply. */
+  /** The current folderless turn may explicitly ask a mentioned text thread to reply. */
   readonly dialogueEnabled?: boolean;
   /** Receives the text after `#`, or `undefined` when the typeahead closes. */
   readonly onQueryChange: (query: string | undefined) => void;

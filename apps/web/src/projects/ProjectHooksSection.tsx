@@ -36,8 +36,8 @@ export function ProjectHooksSection(props: {
   const savedHooks = props.saved;
   // A hook adopted earlier would otherwise be offered again on every visit and
   // save as an identical duplicate under a fresh id.
-  // A Work Project cannot save a before-commit hook, and one in the draft made the
-  // whole save fail, so the repository's are offered to a Code Project only.
+  // A folder Project cannot save a before-commit hook, and one in the draft made the
+  // whole save fail, so the repository's are offered to a checkout Project only.
   const offeredHooks = suggestedHooks.filter(
     (hook) =>
       (props.mode === THREAD_ROUTE.checkout || hook.event !== "before-commit") &&

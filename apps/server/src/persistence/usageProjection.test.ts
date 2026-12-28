@@ -248,7 +248,7 @@ describe("UsageProjection", () => {
     expect(records.map((record) => record.plannedInputTokens)).toEqual([undefined, undefined]);
   });
 
-  it("includes reported Code turn usage once after later reports and replay", () => {
+  it("includes reported checkout turn usage once after later reports and replay", () => {
     const { connection, journal } = openDatabase();
     const events = [
       {
@@ -308,7 +308,7 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("prices a Code turn at its latest report's own cost and keeps it through replay", () => {
+  it("prices a checkout turn at its latest report's own cost and keeps it through replay", () => {
     const { connection, journal } = openDatabase();
     const events = [
       {
@@ -372,7 +372,7 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("records a Code turn's cache and reasoning tokens from its latest report, as Chat and Work do, through replay", () => {
+  it("records a checkout turn's cache and reasoning tokens from its latest report, as Chat and Work do, through replay", () => {
     const { connection, journal } = openDatabase();
     const events = [
       {
@@ -449,7 +449,7 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("reproduces each Code turn's journaled cost on rebuild and never prices a report journaled without one", () => {
+  it("reproduces each checkout turn's journaled cost on rebuild and never prices a report journaled without one", () => {
     const { connection, journal } = openDatabase();
     const turn = (operationId: string, usage: object) =>
       journal.append({
@@ -476,7 +476,7 @@ describe("UsageProjection", () => {
           }),
         ),
       });
-    // Journaled before Code turns were priced: a provider figure and a priced
+    // Journaled before checkout turns were priced: a provider figure and a priced
     // model, but no ledger cost, so the turn stays as unpriced as it was.
     turn(ids.usage, { kind: "usage", inputTokens: 100_000, outputTokens: 10_000, costUsd: 0.6 });
     // Priced against an earlier table revision than the one in force now.
@@ -506,7 +506,7 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("records a Code turn that reached its provider and reported no usage as unreported and unpriced, and none that failed before", () => {
+  it("records a checkout turn that reached its provider and reported no usage as unreported and unpriced, and none that failed before", () => {
     const { connection, journal } = openDatabase();
     const turn = (operationId: string, events: ReadonlyArray<object>) =>
       journal.append({
@@ -712,7 +712,7 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("keeps a guarded Code turn still open at the upgrade out of a lifetime ceiling once restart recovery settles it", () => {
+  it("keeps a guarded checkout turn still open at the upgrade out of a lifetime ceiling once restart recovery settles it", () => {
     const { connection, journal } = openDatabase(BEFORE_FULL_ACCESS_COLUMN_DROPPED);
     const event = (operationId: string, cursor: number, body: Record<string, unknown>) =>
       pending("code.operation-event-recorded@1", {

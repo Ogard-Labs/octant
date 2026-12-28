@@ -259,7 +259,7 @@ async function firstLoadSettled() {
   }
 }
 
-describe("render fan-out of a streaming Code turn", () => {
+describe("render fan-out of a streaming checkout turn", () => {
   it("commits only the transcript for a streamed event: not the sidebar, chrome, readers, pane header, dock or its open tool", async () => {
     const { api, release } = streamingCodes();
     render(

@@ -844,7 +844,7 @@ function effectiveSnapshot(projectId: string | null = null): ExtensionEffectiveS
   } as never;
 }
 
-/** One Code turn that sends its prompt and completes, through `send`. */
+/** One checkout turn that sends its prompt and completes, through `send`. */
 function checkoutTurn(send: ProviderConnection["send"]) {
   const providerInstanceId = decodeProviderInstanceId("87000000-0000-4000-8000-000000000001");
   const sessionId = decodeProviderSessionId("87000000-0000-4000-8000-000000000002");

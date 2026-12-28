@@ -41,7 +41,7 @@ const key = Buffer.alloc(32, 3);
 const secret = "whsec_" + key.toString("base64");
 const decode = Schema.decodeUnknownSync(EventEnvelope);
 
-/** A Chat attempt as the turn runner starts one, on the test's thread. */
+/** A folderless attempt as the turn runner starts one, on the test's thread. */
 function folderlessAttempt(): FolderlessAttempt {
   const at = new Date(time).toISOString();
   return decodeFolderlessAttempt({
@@ -322,7 +322,7 @@ describe("Octant MCP Events", () => {
     ]);
   });
 
-  it("uses the Chat turn id from the transcript for settled milestones", async () => {
+  it("uses the folderless turn id from the transcript for settled milestones", async () => {
     const host = setup();
     const first = await (await host.call("events/poll")).json();
     const turnId = randomUUID();
@@ -600,7 +600,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     expect(events[5]?.inputSchema.properties).toHaveProperty("types");
   });
 
-  it("publishes a stopped turn for an interrupted Chat attempt, a cancelled Work turn and an interrupted Code turn", async () => {
+  it("publishes a stopped turn for an interrupted folderless attempt, a cancelled folder turn and an interrupted checkout turn", async () => {
     const host = setup();
     const folderlessTurn = randomUUID();
     const events = await pollAll(host, { name: "thread.turn_stopped" }, () => {
@@ -771,7 +771,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     const reader = response.body?.getReader();
     if (reader === undefined) throw new Error("Expected an event stream");
     expect(await frame(reader)).toMatchObject({ method: "notifications/events/active" });
-    // The rows a Chat turn really writes: it parks on a question, the person
+    // The rows a folderless turn really writes: it parks on a question, the person
     // answers, it parks on a second one, and it is cancelled while it waits.
     const updatedAt = new Date(time).toISOString() as FolderlessAttempt["updatedAt"];
     const park = (attempt: FolderlessAttempt, requestId: string): FolderlessAttempt =>

@@ -169,7 +169,7 @@ export interface ProjectServiceApi {
 export type AgentMemoryCommand = Exclude<MemoryCommand, { readonly kind: "transfer-memory-entry" }>;
 
 /**
- * What a Code Project's remotes say about its GitHub repository: the one
+ * What a checkout Project's remotes say about its GitHub repository: the one
  * repository they name, or, when they name several on one host (a fork's
  * `origin` and `upstream`), only that host.
  */
@@ -186,7 +186,7 @@ export interface ProjectServiceOptions {
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly now?: () => number;
-  /** Server-owned, credential-free GitHub identity observation for Code Projects. */
+  /** Server-owned, credential-free GitHub identity observation for checkout Projects. */
   readonly observeCodeProjectRepository?: (
     canonicalRoot: string,
   ) => Promise<CodeProjectRepositoryObservation | undefined>;
@@ -206,7 +206,7 @@ export interface ProjectServiceOptions {
   /** Creates a directory and its parents; a directory that exists is fine. */
   readonly ensureDirectory?: (path: string) => Promise<void>;
   /**
-   * Seeds `STATUS.md` when a Work Project opts into a status file. Runs after
+   * Seeds `STATUS.md` when a folder Project opts into a status file. Runs after
    * the setting is journaled; a folder that refuses the file still has the
    * setting, and the next task seeds again. Octant writes nothing else there.
    */
@@ -346,7 +346,7 @@ export class ProjectService implements ProjectServiceApi {
   }
 
   /**
-   * Registers a server-internal observer for a Work Project archive. The
+   * Registers a server-internal observer for a folder Project archive. The
    * Project transition has already committed when observers run, so they may
    * reconcile dependent, rebuildable projections without granting renderer
    * authority or mutating the Project transition itself.

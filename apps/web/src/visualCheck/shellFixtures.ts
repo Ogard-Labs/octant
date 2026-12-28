@@ -35,7 +35,7 @@ import {
 } from "./fixtures";
 
 /**
- * Fixed data for the scenes that draw the whole window: two Code Projects, a
+ * Fixed data for the scenes that draw the whole window: two checkout Projects, a
  * few threads with one of them open, and the desktop host's word about itself.
  */
 

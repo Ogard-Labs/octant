@@ -79,7 +79,7 @@ export interface OctantCommandSources {
   readonly onOpenProject: (project: CommandProject) => void;
   /** Opens bulk GitHub repository cloning; absent when GitHub onboarding is unavailable. */
   readonly onCloneRepositories?: () => void;
-  /** Opens adding several folders as Code Projects; absent while Code is off. */
+  /** Opens adding several folders as checkout Projects; absent while Code is off. */
   readonly onAddFolders?: () => void;
   readonly skills: ReadonlyArray<CommandSkill>;
   readonly pluginServers: ReadonlyArray<CommandPluginServer>;
@@ -96,7 +96,7 @@ export interface OctantCommandSources {
    */
   readonly onOpenCodeSearch?: (scope: "content" | "path") => void;
   /**
-   * The saved actions of the Code Project in view. A window with no such
+   * The saved actions of the checkout Project in view. A window with no such
    * Project contributes none, so the palette never offers a button the header
    * would not show.
    */

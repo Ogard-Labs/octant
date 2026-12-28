@@ -35,7 +35,7 @@ const MAX_STEERED_RECORDS_PER_THREAD = 1_000;
 
 /**
  * The key a steered note's record is filed under, from the turn it was steered
- * into: a Work turn is named by its turn id while it runs and recorded by its
+ * into: a folder turn is named by its turn id while it runs and recorded by its
  * request id. Read from the turn the steer named, never again after the
  * steer, when a newer turn may already have started.
  */

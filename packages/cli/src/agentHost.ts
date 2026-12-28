@@ -130,7 +130,7 @@ export async function sendAgentPrompt(
 }
 
 /**
- * Answers the question a Chat turn is parked on, through the same command the
+ * Answers the question a folderless turn is parked on, through the same command the
  * app's transcript card sends. The host refuses it when the thread moved on or
  * the question was answered first, and the refusal says so.
  */

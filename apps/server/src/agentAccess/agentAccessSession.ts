@@ -65,7 +65,7 @@ export interface AgentSessionDependencies {
 }
 
 /**
- * Every provider a Chat turn an outside agent sends or answers could run on:
+ * Every provider a folderless turn an outside agent sends or answers could run on:
  * the thread's own, the running turn's (which a model pool or the Chat
  * provider fallback may have chosen), each of this host's pool candidates,
  * and the fallback. The grant's check runs before the thread is marked as

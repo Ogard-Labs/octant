@@ -38,8 +38,8 @@ export const WorkCoordinatorWorkerLevel = Schema.Literals([
 export type WorkCoordinatorWorkerLevel = typeof WorkCoordinatorWorkerLevel.Type;
 
 /**
- * Which folder thread, if any, a Work Project has designated as its coordinator.
- * At most one active folder thread per Work Project holds the designation, and it
+ * Which folder thread, if any, a folder Project has designated as its coordinator.
+ * At most one active folder thread per folder Project holds the designation, and it
  * is the only thread in that Project whose agent may propose or start sibling
  * Work worker threads.
  */
@@ -105,7 +105,7 @@ const WorkCoordinatorProposalFields = {
 
 /**
  * A coordinator-authored, approval-gated proposal to start one new sibling
- * Work worker thread in the same Work Project. It executes nothing until a
+ * Work worker thread in the same folder Project. It executes nothing until a
  * person confirms it, and confirming routes creation through the ordinary Work
  * thread creation command.
  */

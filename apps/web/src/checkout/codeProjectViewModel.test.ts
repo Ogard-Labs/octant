@@ -63,7 +63,7 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
 }
 
 describe("codeProjectViewModel", () => {
-  it("defaults to every Code Project and persists a named subset", () => {
+  it("defaults to every checkout Project and persists a named subset", () => {
     const storage = memoryStorage();
     expect(readCodeProjectViewState(storage)).toEqual({
       activeViewId: ALL_CODE_PROJECTS_VIEW_ID,
@@ -211,7 +211,7 @@ describe("codeProjectViewModel", () => {
     });
   });
 
-  it("keeps Work and Code Project View sets separate", () => {
+  it("keeps folder and checkout Project View sets separate", () => {
     const storage = memoryStorage();
     const workView = createCodeProjectView(readProjectViewState("work", storage), {
       id: "view-work",

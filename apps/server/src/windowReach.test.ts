@@ -50,7 +50,7 @@ function desk(...elements: ReadonlyArray<ZenElementPayload>): ZenSpace {
   return { ...createZenSpace(windowId, LOCAL_HOST_ID), elements };
 }
 
-/** A window leading with one Code Project, and what stands on its desk. */
+/** A window leading with one checkout Project, and what stands on its desk. */
 function fixture(input: {
   readonly space?: ZenSpace;
   readonly slot?: ZenDeskSlot;

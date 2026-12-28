@@ -76,7 +76,7 @@ export function createThreadImageOffers(): ThreadImageOffers {
     waiting = [...waiting, { key, file, onLateRefusal }].slice(-MAX_WAITING_OFFERS_IN_ALL);
     return undefined;
   };
-  // A thread's pictures are handed over one at a time. The Code composer
+  // A thread's pictures are handed over one at a time. The checkout composer
   // uploads each picture and reads as busy only until one upload ends, so
   // pictures handed over together let a message go out with the first and
   // left the rest attached to the next.

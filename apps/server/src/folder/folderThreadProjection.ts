@@ -61,7 +61,7 @@ export class FolderThreadProjection {
   #settings: FolderSettings | undefined;
   readonly #projectConversations = new Map<ProjectId, ThreadId>();
 
-  /** Lasting Work Project conversation id bound to a Project, if any. */
+  /** Lasting folder Project conversation id bound to a Project, if any. */
   projectConversationId(projectId: ProjectId): ThreadId | undefined {
     return this.#projectConversations.get(projectId);
   }
@@ -323,7 +323,7 @@ export function hydrateFolderSettingsFromJournal(input: {
   }
 }
 
-/** Rebuilds Work Project lasting conversation bindings from their own journal aggregate. */
+/** Rebuilds folder Project lasting conversation bindings from their own journal aggregate. */
 export function hydrateFolderProjectConversationsFromJournal(input: {
   readonly replay: Parameters<typeof hydrateFolderThreadProjectionFromJournal>[0]["replay"];
   readonly projection: FolderThreadProjection;

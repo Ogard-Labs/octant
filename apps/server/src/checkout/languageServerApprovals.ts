@@ -25,7 +25,7 @@ import type { Journal } from "../persistence/journal";
  * Canonical: docs/design/language-services.md § Repository tooling.
  *
  * An approval covers one server, named by the reviewed package state it was
- * given for, in one checkout or in every checkout of one Code Project. It is
+ * given for, in one checkout or in every checkout of one checkout Project. It is
  * journal-first: an approval whose event is not appended is not in force. It
  * decides nothing about who may approve; the language service settles that
  * before it records one. Nothing here revokes: an approval names its

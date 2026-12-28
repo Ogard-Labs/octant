@@ -44,7 +44,7 @@ export const ThreadMessagesSteeredIntoTurn = Schema.Array(ThreadMessageSteeredIn
 
 /**
  * The journaled record of one steered message: the thread, the turn it
- * entered (a Chat turn id, a Work request id or a Code operation id), and what the person
+ * entered (a folderless turn id, a Work request id or a Code operation id), and what the person
  * wrote. Each mode's transcript read attaches it to the named turn.
  */
 export const ThreadMessageSteered = Schema.Struct({

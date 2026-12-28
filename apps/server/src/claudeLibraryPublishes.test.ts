@@ -37,7 +37,7 @@ describe("Claude pages read from each thread's journal", () => {
     expect(summary.some((frame) => frame.cursor === 2)).toBe(true);
   });
 
-  it("reads a Work turn's published step and a checkout thread's published frame, each call once", () => {
+  it("reads a folder turn's published step and a checkout thread's published frame, each call once", () => {
     const publishes = makeClaudeLibraryPublishes({
       folderThreads: () => [{ id: "thread.folder", projectId: project, title: "Landing page" }],
       folderTurns: () =>
@@ -74,7 +74,7 @@ describe("Claude pages read from each thread's journal", () => {
     ]);
   });
 
-  it("places a publish and its update in one Work turn by step order, so the update is the newest version", () => {
+  it("places a publish and its update in one folder turn by step order, so the update is the newest version", () => {
     const records = makeClaudeLibraryPublishes({
       folderThreads: () => [{ id: "thread.folder", projectId: project, title: "Landing page" }],
       folderTurns: () =>

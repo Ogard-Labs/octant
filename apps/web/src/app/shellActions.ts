@@ -230,9 +230,9 @@ export type ShellActions = {
     projectId: ProjectId,
     options?: { readonly startFrom?: boolean | undefined },
   ) => Promise<void>;
-  /** New coordinator in a Code Project's sidebar menu. */
+  /** New coordinator in a checkout Project's sidebar menu. */
   readonly openCoordinatorDraftInProject: (projectId: ProjectId) => Promise<void>;
-  /** Makes the open Code draft's thread a coordinator, in this Project of this computer. */
+  /** Makes the open checkout draft's thread a coordinator, in this Project of this computer. */
   readonly coordinateDraft: (projectId: ProjectId) => void;
   /** Turns a coordinator's draft back into an ordinary one. */
   readonly cancelCoordinatorDraft: () => void;

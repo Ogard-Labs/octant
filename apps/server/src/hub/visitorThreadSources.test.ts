@@ -44,7 +44,7 @@ describe("a visitor's thread state follows the run, not the messages", () => {
     expect(folderlessVisitorState([limitStop, ran("completed")], false)).toBe("idle");
   });
 
-  it("reads a Code turn still executing as working, and one stopped before it replied as idle", () => {
+  it("reads a checkout turn still executing as working, and one stopped before it replied as idle", () => {
     expect(codeVisitorState("active", { executing: true, awaitingInput: false })).toBe("working");
     expect(codeVisitorState("active", { executing: false, awaitingInput: false })).toBe("idle");
     expect(codeVisitorState("active", {})).toBe("idle");
@@ -58,7 +58,7 @@ describe("a visitor's thread state follows the run, not the messages", () => {
 describe("a folder thread as a visitor reads it", () => {
   const idle = { executing: false, awaitingInput: false };
 
-  it("reads a Work turn still executing as working, a question or approval as the owner deciding, and a stopped turn as idle", () => {
+  it("reads a folder turn still executing as working, a question or approval as the owner deciding, and a stopped turn as idle", () => {
     expect(workVisitorState({ executing: true, awaitingInput: false }, undefined, false)).toBe(
       "working",
     );
@@ -170,7 +170,7 @@ describe("a folder thread as a visitor reads it", () => {
       });
   });
 
-  it("shows the reply a running Work turn has streamed so far", () => {
+  it("shows the reply a running folder turn has streamed so far", () => {
     const source = visitorThreadSource(
       unusedConnection,
       () => ({}),

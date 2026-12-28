@@ -22,7 +22,7 @@ const asking = "00000000-0000-4000-8000-000000000a04";
 const decisionBlock =
   '```octant-decision\n{"ask":"Merge it now?","options":[{"label":"Merge it","recommended":true},{"label":"Hold"}]}\n```';
 
-describe("Code turn decisions", () => {
+describe("Checkout turn decisions", () => {
   it("lists the ask a finished turn's message content closes with", async () => {
     const { decisions } = fixture({ message: [`Checks are green.\n\n`, decisionBlock] });
     expect(await decisions.listForWindow(windowId)).toEqual([

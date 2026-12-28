@@ -80,7 +80,7 @@ export function reviewFlowBuildRole(flow: ReviewFlow): "quick" | "default" | "de
   return undefined;
 }
 
-/** Whether a Code Project's own Review flows choice is Off. A Project not listed uses Settings. */
+/** Whether a checkout Project's own Review flows choice is Off. A Project not listed uses Settings. */
 export function reviewFlowsOffForProject(
   byProject: Readonly<Record<string, "off">> | undefined,
   projectId: string,

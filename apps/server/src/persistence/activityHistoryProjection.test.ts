@@ -472,7 +472,7 @@ describe("ActivityHistoryProjection", () => {
     }
   });
 
-  it("skips carried Work turns and records cancelled and interrupted AgentRuns", () => {
+  it("skips carried folder turns and records cancelled and interrupted AgentRuns", () => {
     const { connection, journal } = openStore();
     try {
       append(
@@ -546,7 +546,7 @@ describe("ActivityHistoryProjection", () => {
     }
   });
 
-  it("records settled Work turns journaled on aggregateType work-turn during live dispatch and rebuild", () => {
+  it("records settled folder turns journaled on aggregateType work-turn during live dispatch and rebuild", () => {
     const { connection, journal, projection } = openStore();
     const folderThreadId = "83000000-0000-4000-8000-000000000051";
     const workRequestId = "83000000-0000-4000-8000-000000000052";

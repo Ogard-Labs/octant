@@ -13,7 +13,7 @@ import type { WorkBoardRuntimeActivity } from "../folder/folderBoardService";
 import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
 
 /**
- * The host facts a Work turn's threads tool reads, each the host's own record:
+ * The host facts a folder turn's threads tool reads, each the host's own record:
  * the projected folder threads, the runtime activity that files a thread on the
  * Work board, the thread's turns, and the Work `#thread` mention read.
  */
@@ -30,7 +30,7 @@ export interface WorkSiblingThreadEvidence {
 }
 
 /**
- * The threads source for one Work turn, bound to the window the turn runs for.
+ * The threads source for one folder turn, bound to the window the turn runs for.
  * A `read` shows exactly what a `#thread` mention of the same thread from that
  * window would, and nothing a mention from it would refuse.
  */

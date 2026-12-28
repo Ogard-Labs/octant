@@ -635,7 +635,7 @@ function outsideContentGatesHelpers(
  * Whether model roles route this thread's helper that names no model, read
  * at each helper start. Roles always apply where the person asked for
  * orchestration: a thread that reads as a coordinator (`isCodeCoordinator`,
- * or a Work Project's designated coordinator) and a worker, known by the
+ * or a folder Project's designated coordinator) and a worker, known by the
  * lineage the host recorded when a coordinator started it. A worker keeps
  * that lineage after its coordinator stops coordinating. Every other thread,
  * a text thread and one a routine started included, is a thread the person
@@ -877,7 +877,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
   };
 
 /**
- * How a Chat or Work turn asks its person through the host's card on the
+ * How a folderless or folder turn asks its person through the host's card on the
  * thread. Each kind of ask names its own class, since starting a marked
  * thread's helper and letting the agent answer a helper's question are
  * different things to allow, and each allows one thing, so no remembered
@@ -2133,13 +2133,13 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     readonly projectId?: ProjectId;
     /**
      * How the calling turn asks its person, in the thread, to allow one thing.
-     * A Code turn asks in its own tool approval; a Chat or Work turn passes
+     * A checkout turn asks in its own tool approval; a folderless or folder turn passes
      * `askThroughHost` instead. A thread with neither (a routine run, Plan)
      * still refuses a helper once it has read outside content.
      */
     readonly ask?: (summary: string) => Promise<"approved" | "denied" | "cancelled" | "expired">;
     /**
-     * The model a Chat or Work turn runs on, so it can ask its person through
+     * The model a folderless or folder turn runs on, so it can ask its person through
      * the host's approval card (the one every thread's composer shows). Absent
      * where nobody can answer: a routine run, a Side Chat, or Plan.
      */

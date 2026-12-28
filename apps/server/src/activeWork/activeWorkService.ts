@@ -134,7 +134,7 @@ export class ActiveWorkService {
   }
 
   /**
-   * A device only the hub introduced is not told of a Code Project the
+   * A device only the hub introduced is not told of a checkout Project the
    * member's Act item leaves out, exactly as its Projects read is not, and the
    * rows there would name one.
    */

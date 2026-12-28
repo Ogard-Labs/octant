@@ -2226,7 +2226,7 @@ export class CodeOperationEventStore {
         limit: input.limit,
       });
     } catch {
-      throw new CodeOperationEventStoreError("invalid", "Code turn steps request is invalid.");
+      throw new CodeOperationEventStoreError("invalid", "Turn steps request is invalid.");
     }
     const decode = this.#boundedDecode(threadId);
     const start = this.#journal.firstAggregateEvent({

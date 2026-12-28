@@ -73,7 +73,7 @@ export interface FolderEnvironmentProps {
 }
 
 /**
- * Resolves the Work Project through authoritative thread state, then mounts
+ * Resolves the folder Project through authoritative thread state, then mounts
  * the confined folder identity as a compact summary with a transient
  * disclosure. Failure to resolve the thread or its Project is represented as
  * unavailable instead of guessing a folder from renderer state.

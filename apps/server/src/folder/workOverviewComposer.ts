@@ -15,7 +15,7 @@ import type {
 } from "./workArtifactProjection";
 
 /**
- * Composes a Work Project Overview projection from the rebuildable artifact
+ * Composes a folder Project Overview projection from the rebuildable artifact
  * projection and honest capability catalog. No analytics store, no invented
  * metrics, no Code/Git surfaces, and no host paths leave this boundary.
  */

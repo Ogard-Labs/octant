@@ -917,7 +917,7 @@ export class AgentRunOrchestrationService {
     // parent lowered below its helper is the person's answer, so it comes
     // back as a refused command rather than an error.
     const current = this.#persistence.getById(runId);
-    // A workspace that no longer holds (a rebound Work Project, a Code
+    // A workspace that no longer holds (a rebound folder Project, a Code
     // worktree that no longer verifies) is refused the same way, before the
     // retry is journaled.
     const refusal =

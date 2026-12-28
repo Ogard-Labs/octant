@@ -548,7 +548,7 @@ it.each([
                     frames.push(frame);
                   return frames;
                 };
-                // This fixture opens on an active Code turn, which the paired
+                // This fixture opens on an active checkout turn, which the paired
                 // client follows by replaying that operation from its start.
                 const openingFrames = await readCodeReplay(0);
                 expect(openingFrames.map((frame) => frame.cursor)).toEqual([1, 2]);

@@ -65,7 +65,7 @@ export interface FolderlessThreadActionsMenuProps {
   /** Told what the host wrote so the shell can open it beside the transcript. */
   readonly onHandedOff?: (outcome: ThreadHandOffOutcome) => void;
   /**
-   * Present when this window can file a No-project thread into a Chat Project.
+   * Present when this window can file a No-project thread into a memory Project.
    * The menu offers the move only for a thread that has no Project yet.
    */
   readonly moveToProject?: Pick<MoveToProjectDialogProps, "projects" | "onCreateProject"> & {

@@ -193,7 +193,7 @@ export interface DesktopLeaseServiceOptions {
   ) => boolean;
   readonly computerUseEnabled: () => boolean;
   readonly confirm: (request: DesktopLeaseConfirmation) => Promise<"approved" | "declined">;
-  /** The thread's bound root now: its Code checkout, or its Work Project root. */
+  /** The thread's bound root now: its Code checkout, or its folder Project root. */
   readonly threadRoot: (owner: DesktopLeaseOwner) => Promise<string | undefined>;
   readonly confirmTransfer: (
     request: DesktopTransferConfirmation,

@@ -19,7 +19,7 @@ import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxCli
  * a device its own person paired: a shell in a local Project (one it opens,
  * or one the person opened elsewhere and picks up here), its Private page for
  * that Project, and an HTML page imported into a new Canvas. The host decides
- * everything that matters (the Project is local and active, a Work Project's
+ * everything that matters (the Project is local and active, a folder Project's
  * Developer tools are on, which shells this device may pick up, a shell it
  * opened ends when it is revoked, a profile page stays at a window); these
  * calls carry the command and return the host's typed answer.

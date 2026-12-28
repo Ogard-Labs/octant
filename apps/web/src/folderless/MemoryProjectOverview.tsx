@@ -669,7 +669,7 @@ function OverviewItemList(props: {
   );
 }
 
-/** Pin or Unpin on a thread row, as a Work Project's page offers it. */
+/** Pin or Unpin on a thread row, as a folder Project's page offers it. */
 function OverviewPinButton(props: { readonly pinned: boolean; readonly onPin: () => void }) {
   const label = props.pinned ? "Unpin thread" : "Pin thread";
   const Icon = props.pinned ? PinOff : Pin;

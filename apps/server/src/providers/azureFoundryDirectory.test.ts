@@ -156,7 +156,7 @@ describe("Azure AI Foundry organization sign-in", () => {
     ).resolves.toMatchObject({ cancelledRequestInterrupted: true, releasedSessionRefused: true });
   });
 
-  it("runs a Chat, Work, and Code turn with a bearer resolved for each request and no key", async () => {
+  it("runs a folderless, folder, and checkout turn with a bearer resolved for each request and no key", async () => {
     for (const mode of ["chat", "work", "code"] as const) {
       const broker = new FoundryGrantBroker();
       const fetch = foundryEndpoint(broker, { reply: `Answered in ${mode}.` });

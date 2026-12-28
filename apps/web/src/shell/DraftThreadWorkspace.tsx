@@ -146,7 +146,7 @@ export interface DraftThreadWorkspaceProps {
   readonly mode: ThreadRoute;
   /** Whether the draft's pane has the focus; only then does it show Environment. Absent counts as focused. */
   readonly focused?: boolean;
-  /** Records a Code Project's remembered new-thread workspace; absent where it cannot be recorded. */
+  /** Records a checkout Project's remembered new-thread workspace; absent where it cannot be recorded. */
   readonly onChangeNewThreadWorkspace?: (
     projectId: ProjectId,
     workspace: NewThreadWorkspace,
@@ -158,11 +158,11 @@ export interface DraftThreadWorkspaceProps {
   /** Opens the draft's branch choice on first draw — the branch-menu entry lands here. */
   readonly startFromOpen?: boolean;
   /**
-   * Present while this Code draft's thread is to become a coordinator. It
+   * Present while this checkout draft's thread is to become a coordinator. It
    * applies only while that Project stays selected.
    */
   readonly coordinator?: CoordinatorDraft;
-  /** Makes the draft a coordinator's, in this Code Project; absent where the window cannot. */
+  /** Makes the draft a coordinator's, in this checkout Project; absent where the window cannot. */
   readonly onCoordinate?: (projectId: ProjectId) => void;
   readonly hosts?: ReadonlyArray<HostIdentity>;
   readonly selectedHostId?: HostId;
@@ -177,7 +177,7 @@ export interface DraftThreadWorkspaceProps {
   readonly hostBridge?: OctantHostBridge;
   readonly hostId?: string;
   /** GitHub onboarding clients. Both are required for the GitHub
-   *  repository selection to appear in the Code composer. */
+   *  repository selection to appear in the checkout composer. */
   readonly githubClient?: GithubClient;
   readonly githubCloneClient?: GithubCloneClient;
   /** False when the GitHub first-party plugin is not effective. */
@@ -221,7 +221,7 @@ export interface DraftThreadWorkspaceProps {
   ) => boolean | void | Promise<boolean | void>;
   /**
    * `onCreateCheckoutThread` honours a start that stays on the draft and one that
-   * names its model, so the Code composer may offer ⌘↩ and several models.
+   * names its model, so the checkout composer may offer ⌘↩ and several models.
    */
   readonly codeStartsInBackground?: boolean;
   readonly codeExecute?: (
@@ -263,7 +263,7 @@ export interface DraftThreadWorkspaceProps {
   readonly defaultFolder?: string;
   /**
    * Whether Work starts a No Project thread in its own scratch folder on send
-   * rather than provisioning the shared default Work Project up front.
+   * rather than provisioning the shared default folder Project up front.
    */
   readonly workScratchFolders?: boolean;
   /** The host can create a private Code folder on send when Git is optional. */
@@ -429,7 +429,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     if (issuesCreateAvailable && !linearCreateAvailable) setCreateFromTab("github");
   }, [issuesCreateAvailable, linearCreateAvailable]);
   // Terminal sessions live in a Project's folder on this Mac, so they are
-  // offered for a Work or Code Project the local window can reach.
+  // offered for a folder or checkout Project the local window can reach.
   const terminalSessionClient = useMemo(() => {
     if (props.serverUrl === undefined || props.windowCapability === undefined) return undefined;
     try {
@@ -743,7 +743,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       ? `${selectedProject.connectedRepository.owner}/${selectedProject.connectedRepository.repository}`
       : undefined;
 
-  // The selected Code Project's remembered habit preselects the
+  // The selected checkout Project's remembered habit preselects the
   // composer's Workspace control. A Project with no stored habit resolves to
   // the current checkout, which creates no worktree the user did not ask for.
   const newThreadWorkspace = resolveNewThreadWorkspace(selectedProject);
@@ -814,7 +814,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
 
   // A GitHub repository becomes a Project through the Project menu's "New
   // Project from GitHub repository": a successful onboarding creates one
-  // ordinary Code Project from the server-issued binding receipt and selects
+  // ordinary checkout Project from the server-issued binding receipt and selects
   // it here, the same as a folder would.
   const githubHostName =
     props.hosts?.find((host) => host.hostId === (props.selectedHostId ?? LOCAL_HOST_ID))
@@ -973,7 +973,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       );
     }
     const { onCoordinate } = props;
-    // A coordinator is a Code Project's thread on this host, so the choice
+    // A coordinator is a checkout Project's thread on this host, so the choice
     // stands only where the window can start one there.
     const startOptions =
       selectedProject?.type !== THREAD_ROUTE.checkout ||
@@ -1310,7 +1310,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
   const textareaRef = useRef<ComposerInputElement>(null);
-  // A Chat draft is a first-message composer like Work's and Code's, so it
+  // A folderless draft is a first-message composer like Work's and Code's, so it
   // offers the same host command list.
   const slash = useComposerSlashCommands({
     draft: prompt,

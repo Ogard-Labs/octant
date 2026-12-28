@@ -827,7 +827,7 @@ describe("native harness composition", () => {
         "goal",
       ];
       const web = ["web-fetch", "web-search"];
-      // Skills a Chat Project's thread can have are effective there too, so every lead
+      // Skills a memory Project's thread can have are effective there too, so every lead
       // is offered skill; it lists and loads only what the activation ladder allows.
       const files = ["read", "grep", "glob", "bash", "edit", "write"];
       expect({ chat, work, code }).toEqual({
@@ -994,7 +994,7 @@ describe("native harness composition", () => {
         definitions: toolNames.map((name) => ({ name }) as never),
         execute: async () => ({ result: {} }),
       });
-      // The same sources a Chat turn is composed from, in the order it uses.
+      // The same sources a folderless turn is composed from, in the order it uses.
       const finalSet = (sideChat: boolean) =>
         combineAppManagedToolSets(
           composition.forFolderlessThread({
@@ -1305,7 +1305,7 @@ describe("native harness composition", () => {
     });
   });
 
-  describe("a Code turn narrowed to Plan on a thread stored with wider access", () => {
+  describe("a checkout turn narrowed to Plan on a thread stored with wider access", () => {
     const providerInstanceId = "00000000-0000-4000-8000-0000000000e3";
     const projectId = "00000000-0000-4000-8000-0000000000b4";
     const revisionId = "00000000-0000-4000-8000-0000000000c4";
@@ -1921,7 +1921,7 @@ describe("native harness composition", () => {
         expect.objectContaining({
           threadId: String(autoThread.id),
           decision: decision("allow"),
-          // The call and its tool key the review row on a Work turn.
+          // The call and its tool key the review row on a folder turn.
           requestId: expect.any(String),
           toolName: "bash",
         }),

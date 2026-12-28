@@ -22,7 +22,7 @@ const principal = {
   sessionId: Schema.decodeUnknownSync(RemoteSessionId)("00000000-0000-4000-8000-00000000c003"),
 };
 
-it("allows an authenticated device to reach an active Code Project without a desktop workspace", async () => {
+it("allows an authenticated device to reach an active checkout Project without a desktop workspace", async () => {
   const access = new CodeProjectAccess({
     readWorkspace: () => undefined,
     hasActiveCheckoutProject: (id) => id === projectId,
@@ -119,7 +119,7 @@ it("keeps concurrent local window checks isolated from a pending remote request"
   expect(access.canAccessProject(scopeId, otherProject)).toBe(false);
 });
 
-it("lets a routine reach its active Code Project with no window bound to it, and nothing inactive", async () => {
+it("lets a routine reach its active checkout Project with no window bound to it, and nothing inactive", async () => {
   const inactive = decodeProjectId("00000000-0000-4000-8000-00000000c012");
   const access = new CodeProjectAccess({
     readWorkspace: () => undefined,

@@ -128,7 +128,7 @@ it("does not offer a repository hook that is already saved and tolerates repeate
   consoleError.mockRestore();
 });
 
-it("does not offer a Work Project the repository's before-commit hook it could not save", async () => {
+it("does not offer a folder Project the repository's before-commit hook it could not save", async () => {
   const execute = vi.fn(async () => ({
     kind: "project-action-suggestions" as const,
     projectId: PROJECT_ID,

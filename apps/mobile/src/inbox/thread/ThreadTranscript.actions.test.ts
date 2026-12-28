@@ -360,7 +360,7 @@ describe("message actions in a long thread", () => {
     expect(host.textContent).not.toMatch(/suggestions|octant-follow-ups/);
     expect(host.querySelector('[aria-label="Copy code"]')).toBeNull();
   });
-  it("draws a call of the running Code turn as running, and one an older turn left as not", () => {
+  it("draws a call of the running checkout turn as running, and one an older turn left as not", () => {
     const steps = [{ kind: "tool", toolCallId: "c", toolName: "Bash", state: "running" }] as never;
     const host = render([
       { ...turn(1), status: "incomplete", steps },
@@ -459,7 +459,7 @@ describe("loading earlier turns", () => {
       )
       .map((row) => row.key);
 
-  it("keeps the reader on a Code turn, not on Load earlier, when earlier turns arrive", () => {
+  it("keeps the reader on a checkout turn, not on Load earlier, when earlier turns arrive", () => {
     const rows = rowsOf({
       checkoutConversation: {
         turns: Array.from({ length: 3 }, (_, index) => turn(index)),
@@ -654,7 +654,7 @@ function chat(turns: ReadonlyArray<ChatFixture>, more: Record<string, unknown> =
 }
 
 describe("how a turn that did not finish ended", () => {
-  it("says a Work turn failed under what it had written, once", () => {
+  it("says a folder turn failed under what it had written, once", () => {
     const failure = { category: "unavailable", message: "The provider is unavailable." };
     const { text, draw, host } = transcript(
       work([{ status: "failed", response: "Half an answer", failure }]),
@@ -678,7 +678,7 @@ describe("how a turn that did not finish ended", () => {
     );
   });
 
-  it("says why a Work turn cut off mid-way waits for the person, with its calls left unfinished", () => {
+  it("says why a folder turn cut off mid-way waits for the person, with its calls left unfinished", () => {
     const step = { toolCallId: "c1", toolName: "Bash", state: "running", summary: "bun test" };
     const failure = {
       category: "interrupted",
@@ -753,7 +753,7 @@ describe("how a turn that did not finish ended", () => {
     expect(text("mobile-code-limit-op2")).toBeUndefined();
   });
 
-  it("keeps a line for a Chat attempt that stopped at a usage limit before it wrote a word", () => {
+  it("keeps a line for a folderless attempt that stopped at a usage limit before it wrote a word", () => {
     const held = {
       outcome: "waiting",
       providerInstanceId: "p",
@@ -777,7 +777,7 @@ describe("how a turn that did not finish ended", () => {
     expect(host.textContent).not.toContain("Running");
   });
 
-  it("tells a Code turn the person stopped from one that failed", () => {
+  it("tells a checkout turn the person stopped from one that failed", () => {
     const { text } = transcript(
       code([
         { status: "failed", reply: "", failure: { message: "The worktree is gone." } },
@@ -838,7 +838,7 @@ describe("how a turn that did not finish ended", () => {
   });
 });
 
-describe("what a Chat attempt did", () => {
+describe("what a folderless attempt did", () => {
   const steps = [{ toolCallId: "c1", toolName: "search", state: "running", summary: "Bergen" }];
 
   it("shows an attempt at work before it has written a word, under the question", () => {
@@ -1188,7 +1188,7 @@ describe("messages the person did not write in the composer", () => {
 });
 
 describe("what a turn says beside its reply", () => {
-  it("names a loop, a stall, a cut reply and a Code turn that ended without one", () => {
+  it("names a loop, a stall, a cut reply and a checkout turn that ended without one", () => {
     const { text } = transcript(
       code([
         { reply: "Part", replyTruncated: true },
@@ -1220,7 +1220,7 @@ describe("what a turn says beside its reply", () => {
     expect(text("mobile-work-strict-w3")).toBeTruthy();
   });
 
-  it("puts a Work turn's plan after its reply and a Chat plan before it", () => {
+  it("puts a folder turn's plan after its reply and a Chat plan before it", () => {
     const tasks = [{ taskId: "1", state: "completed", summary: "Read" }];
     const order = (host: HTMLElement, plan: string, reply: string) => {
       const at = (testID: string) => host.innerHTML.indexOf(`data-testid="${testID}"`);

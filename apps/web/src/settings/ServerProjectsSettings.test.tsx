@@ -123,7 +123,7 @@ describe("ServerProjectsSettings", () => {
     { enabled: false, bound: false, strict: false, shown: false },
     { enabled: true, bound: false, strict: true, shown: false },
   ])(
-    "a server Work Project's terminal is offered with Developer tools off, and under Strict only with it on (%j)",
+    "a server folder Project's terminal is offered with Developer tools off, and under Strict only with it on (%j)",
     async ({ enabled, bound, strict, shown }) => {
       const work = Schema.decodeUnknownSync(ServerProjectSchema)({
         ...SITE,
@@ -278,7 +278,7 @@ describe("ServerProjectsSettings", () => {
     await user.click(await screen.findByRole("button", { name: "Remove Website" }));
     expect(await screen.findByText(notice)).toBeVisible();
   });
-  it("reveals a server Work Project's saved actions only after its presentation switch is chosen", async () => {
+  it("reveals a server folder Project's saved actions only after its presentation switch is chosen", async () => {
     const project = { ...SITE, mode: "work" as const };
     const { user, command } = setup({
       initial: { projects: [project] },
@@ -443,7 +443,7 @@ describe("ServerProjectsSettings", () => {
     ).toBeVisible();
   });
 
-  it("binds a Work Project on a server when Work is the kind chosen", async () => {
+  it("binds a folder Project on a server when Work is the kind chosen", async () => {
     const { command, user } = setup({ initial: { projects: [] } });
     const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
 

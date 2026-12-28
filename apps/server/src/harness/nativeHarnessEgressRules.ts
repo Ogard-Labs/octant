@@ -773,7 +773,7 @@ export class ToolEgressRules {
   }
 
   /**
-   * A Code Project's own rules, for a launch that serves the Project's
+   * A checkout Project's own rules, for a launch that serves the Project's
    * checkout rather than one thread: a `repo-tooling` language server. Read
    * afresh for every decision, like a thread launch's, and empty while the
    * Project's revocations cannot be read.

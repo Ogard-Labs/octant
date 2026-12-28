@@ -87,7 +87,7 @@ export interface HostWorktreeScan {
 export interface HostWorktreeDiscoveryDependencies {
   readonly homeDirectory: string;
   readonly platform: NodeJS.Platform;
-  /** Code Projects' bound folders; their repositories are listed whatever the walk finds. */
+  /** Checkout Projects' bound folders; their repositories are listed whatever the walk finds. */
   readonly projectFolders: () => ReadonlyArray<string>;
   /** Folders of worktrees Octant made and still owns; those are cleaned up through their threads. */
   readonly ownedWorktreePaths: () => Promise<ReadonlySet<string>>;

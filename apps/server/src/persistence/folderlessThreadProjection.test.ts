@@ -1106,7 +1106,7 @@ describe("FolderlessThreadProjection", () => {
       });
     const messageId = "83000000-0000-4000-8000-000000000001";
 
-    it("shows a message steered into a running Chat turn on that turn, once, across replay and rebuild", () => {
+    it("shows a message steered into a running folderless turn on that turn, once, across replay and rebuild", () => {
       const connection = openConnection();
       const store = journal(connection);
       const { projection } = folderlessThreadRuntime();
@@ -1127,7 +1127,7 @@ describe("FolderlessThreadProjection", () => {
       connection.close();
     });
 
-    it("leaves Chat turns alone for a Work or Code steered message", () => {
+    it("leaves folderless turns alone for a Work or Code steered message", () => {
       const connection = openConnection();
       const store = journal(connection);
       seedRunningTurn(store);
@@ -2023,7 +2023,7 @@ describe("FolderlessThreadProjection", () => {
     connection.close();
   });
 
-  it("replays turn loop and stall notices onto the Chat attempt idempotently", () => {
+  it("replays turn loop and stall notices onto the folderless attempt idempotently", () => {
     const connection = openConnection();
     const { projection } = folderlessThreadRuntime();
     const store = journal(connection);

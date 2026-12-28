@@ -256,7 +256,7 @@ export interface FolderThreadServiceDependencies {
       }) => void;
       /** One journal unit; a creation with an inherited mark needs it. */
       readonly transaction?: <A>(body: () => A) => A;
-      /** Aggregate replay; Work Project conversation bindings read it. */
+      /** Aggregate replay; folder Project conversation bindings read it. */
       readonly replayAggregate?: Journal["replayAggregate"];
     };
   };
@@ -330,7 +330,7 @@ export interface FolderThreadServiceDependencies {
     projectId?: ProjectId,
   ) => FolderThreadRuntimeActivity | Promise<FolderThreadRuntimeActivity>;
   /**
-   * Reads the most urgent dated line in a Work Project's `STATUS.md`, when
+   * Reads the most urgent dated line in a folder Project's `STATUS.md`, when
    * one has passed or is near. Optional so unit tests that
    * only exercise thread CRUD need not wire status files; an absent reader
    * leaves no follow-up marks on the navigation payload.
@@ -386,15 +386,15 @@ export interface FolderThreadServiceDependencies {
 }
 
 /**
- * The Work Projects bound to a folder on a registered server. They are a
+ * The folder Projects bound to a folder on a registered server. They are a
  * catalog of their own, so `readProject` never names one; a thread there is
  * created against the binding its Project derives, and nothing here resolves
  * its folder, which is a path on the server.
  */
 export interface ServerFolderProjectThreads {
-  /** The binding a new thread in this server Work Project is created against. */
+  /** The binding a new thread in this server folder Project is created against. */
   readonly bindingRevisionId: (projectId: ProjectId) => BindingRevisionId | undefined;
-  /** Whether the thread runs in a server Work Project, on the binding that Project derives. */
+  /** Whether the thread runs in a server folder Project, on the binding that Project derives. */
   readonly holdsThread: (thread: ThreadWithFolderGrant) => boolean;
 }
 
@@ -1244,7 +1244,7 @@ export class FolderThreadService {
   /**
    * The threads search may look in, newest first: exactly what the sidebar and
    * its Archived group list. A thread being deleted, or one in a Project that
-   * is gone or not a Work Project, is never searched.
+   * is gone or not a folder Project, is never searched.
    */
   listSearchableThreads(_authenticatedWindowId: WindowId): ReadonlyArray<ThreadWithFolderGrant> {
     this.#assertReady();
@@ -1835,7 +1835,7 @@ export class FolderThreadService {
         throw this.#failure("stale", "Thread changed. Reload and try again.");
       }
       if (command.kind === THREAD_COMMAND.folder.pin) {
-        // Server Projects do not pass through the local Work Project list.
+        // Server Projects do not pass through the local folder Project list.
         const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
         if (!settings.folderThreadsEnabled)
           throw this.#failure("unavailable", "Folder threads are turned off.");
@@ -2526,7 +2526,7 @@ export class FolderThreadService {
   }
 
   /**
-   * Files a folder thread into another Work Project. The thread keeps its kind,
+   * Files a folder thread into another folder Project. The thread keeps its kind,
    * history and access; the host moves it only into a Project whose folder is
    * the thread's folder or contains it, so it never reaches a folder the person
    * had not bound for it, and rewrites its working directory to name the same
@@ -2716,7 +2716,7 @@ export class FolderThreadService {
   }
 
   /**
-   * A folder thread in a server Work Project. It starts in the Project's own
+   * A folder thread in a server folder Project. It starts in the Project's own
    * folder on the server, at the account's default access (a server Project
    * has no override of its own), and takes no issue or terminal session,
    * which this host reads from its own folders and accounts.
@@ -3013,7 +3013,7 @@ export class FolderThreadService {
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     /**
-     * The local Work Project whose provider policy applies; absent for a
+     * The local folder Project whose provider policy applies; absent for a
      * server Project, which has none of its own: its turn admits only the
      * Octant Harness, which the turn checks before it binds.
      */

@@ -341,7 +341,7 @@ function harness(options: HarnessOptions = {}) {
 }
 
 /**
- * The Work records behind a Work turn's search: one folder thread per snapshot
+ * The Work records behind a folder turn's search: one folder thread per snapshot
  * the test names, each with one completed turn saying `said`.
  */
 function workReadsOver(
@@ -1032,9 +1032,9 @@ describe("the sibling threads tool", () => {
     ).toMatchObject({ reason: "policy" });
   });
 
-  it("lets a Work turn list, read, and wait on the other open folder threads of its own Project", async () => {
+  it("lets a folder turn list, read, and wait on the other open folder threads of its own Project", async () => {
     const { tools, call, threads } = harness({ mode: "work" });
-    // The same Project, now a Work Project: every thread in it is a folder thread.
+    // The same Project, now a folder Project: every thread in it is a folder thread.
     for (const [key, entry] of threads) threads.set(key, { ...entry, mode: "work" });
     const schema = tools.definitions[0]?.inputSchema as {
       readonly properties: Record<string, { readonly enum?: ReadonlyArray<string> }>;
@@ -1063,7 +1063,7 @@ describe("the sibling threads tool", () => {
     ).toMatchObject({ status: "refused", reason: "rate-limited" });
   });
 
-  it("a Work turn's search finds a sibling folder thread by title and by message text and marks the caller", async () => {
+  it("a folder turn's search finds a sibling folder thread by title and by message text and marks the caller", async () => {
     const said = new Map([[String(ids.idle), "The deploy checklist lives in docs/release.md."]]);
     const threadsForPort = new Map<string, SiblingThreadSnapshot>();
     const reads = workReadsOver(threadsForPort, said);
@@ -1103,7 +1103,7 @@ describe("the sibling threads tool", () => {
     expect(marks()).toHaveLength(2);
   });
 
-  it("a Work turn's search admits no thread its plain read refuses", async () => {
+  it("a folder turn's search admits no thread its plain read refuses", async () => {
     const said = new Map([
       [String(ids.idle), "secret plan"],
       [String(ids.completed), "secret plan"],
@@ -1215,7 +1215,7 @@ describe("the sibling threads tool", () => {
     });
   });
 
-  it("never lets a Work turn see a checkout thread, nor a Code turn a folder thread", async () => {
+  it("never lets a folder turn see a checkout thread, nor a checkout turn a folder thread", async () => {
     const work = harness({ mode: "work" });
     work.threads.set(String(ids.caller), snapshot(ids.caller, { mode: "work" }));
 

@@ -47,7 +47,7 @@ export interface CanvasGeneratorRequest {
   readonly pictures: ReadonlyArray<File>;
 }
 
-/** The Work or Code Project on screen, which the generator may start in. */
+/** The folder or checkout Project on screen, which the generator may start in. */
 export interface CanvasGeneratorProject {
   readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId;
@@ -69,7 +69,7 @@ export interface CanvasGeneratorDialogProps {
   readonly groups: ReadonlyArray<PickerGroup>;
   /** The person's Chat choice, offered first when it can call the tool. */
   readonly preferred?: ModelPickerSelection;
-  /** The current Work or Code Project; absent when Chat is on screen or there is none. */
+  /** The current folder or checkout Project; absent when Chat is on screen or there is none. */
   readonly project?: CanvasGeneratorProject;
   /** The person's generated pictures; absent where the window has no image library. */
   readonly pictures?: CanvasGeneratorPictures;
@@ -112,7 +112,7 @@ function pictureLabel(entry: ArtifactLibraryImageEntry): string {
  * Ask an agent to make a look or a template. The dialog starts an ordinary
  * thread with the chosen model and a first message that sends it to the
  * Canvas tool's guide: in Chat it starts at once, and in the current Work or
- * Code Project it opens that Project's new thread with the request ready to
+ * checkout Project it opens that Project's new thread with the request ready to
  * send, so the agent can read the Project's pictures. Pictures the person
  * generated go with the message. The agent makes the work in a Canvas and
  * checks it with preview, and the person saves it from that Canvas.

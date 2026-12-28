@@ -98,7 +98,7 @@ export async function waitForStartupControls(
   }
 }
 
-// With no saved Projects, New thread opens the Code composer directly. Chat's
+// With no saved Projects, New thread opens the checkout composer directly. Chat's
 // start can still be on screen with the same picker; only Code's has an access level.
 const noProjectPicker = "Project: No Project";
 export const noProjectPickerReady = (snapshot: string): boolean => {

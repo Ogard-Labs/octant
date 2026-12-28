@@ -172,10 +172,10 @@ export class SideTaskReportDeliveryService {
 
   /**
    * A deferred delivery re-fires when its parent thread's aggregate commits —
-   * the active turn settling is exactly such a commit. Code turns journal on
+   * the active turn settling is exactly such a commit. Checkout turns journal on
    * their own `code-operation` aggregates, so their frames name the thread
    * for the same wake, and a compaction that held the parent's turns ends on
-   * the thread's context ledger, which names it as the subject. A Work turn
+   * the thread's context ledger, which names it as the subject. A folder turn
    * journals on its own `work-turn` aggregate; only its end can free the
    * parent, so what it streams on the way is passed by.
    */
@@ -359,10 +359,10 @@ export class SideTaskReportDeliveryService {
 /**
  * The parent threads a committed event may have freed to take a delivery turn.
  * A deferred delivery re-fires when its parent thread's aggregate commits —
- * the active turn settling is exactly such a commit. Code turns journal on
+ * the active turn settling is exactly such a commit. Checkout turns journal on
  * their own `code-operation` aggregates, so their frames name the thread
  * for the same wake, and a compaction that held the parent's turns ends on
- * the thread's context ledger, which names it as the subject. A Work turn
+ * the thread's context ledger, which names it as the subject. A folder turn
  * journals on its own `work-turn` aggregate; only its end can free the
  * parent, so what it streams on the way is passed by.
  */
@@ -389,7 +389,7 @@ export function parentThreadsACommitMayFree(
       const turn = decodeFolderTurnUpdated(event.payload);
       return turn.status === "running" ? [] : [String(turn.threadId)];
     } catch (error) {
-      onError?.("Delivery could not decode a Work turn.", error);
+      onError?.("Delivery could not decode a folder turn.", error);
       return [];
     }
   }

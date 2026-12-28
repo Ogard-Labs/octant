@@ -7,7 +7,7 @@ import type {
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 
 const rendererKinds = ["ui-surface", "appearance-pack", "preview-viewer"] as const;
-// Chat never leases a desktop: a Chat Project has no root to send an artifact from.
+// Chat never leases a desktop: a memory Project has no root to send an artifact from.
 const desktopProviderKind = ["desktop-provider"] as const;
 
 const modeKinds: Readonly<Record<ThreadRoute, ReadonlySet<ExtensionComponent["kind"]>>> = {

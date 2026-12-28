@@ -602,7 +602,7 @@ function providerTurnFacts(
 }
 
 /**
- * Streaming is what a Chat turn is: an instance that does not report it cannot
+ * Streaming is what a folderless turn is: an instance that does not report it cannot
  * serve the conversation. Research capability is not listed here because the
  * research router already decides which backend a thread's routing resolves to
  * — including `automatic`, which may land on either — so the route decision is
@@ -1318,7 +1318,7 @@ export interface MovedFolderlessAttachment {
   readonly bytes: Uint8Array;
 }
 
-/** A Chat conversation carried by a move, as the destination opens it. */
+/** A folderless conversation carried by a move, as the destination opens it. */
 export interface MovedFolderlessThreadImport {
   readonly moveId: string;
   /** The id the move planned for the thread before it existed. */
@@ -2038,7 +2038,7 @@ export class FolderlessThreadService {
     readonly limit: number;
     readonly excludeToolsOff?: boolean;
     readonly before?: string;
-    /** Only this Project's archived threads, for a Chat Project's page. */
+    /** Only this Project's archived threads, for a memory Project's page. */
     readonly projectId?: ProjectId;
   }): FolderlessArchivedThreads {
     this.#assertReady();
@@ -2318,7 +2318,7 @@ export class FolderlessThreadService {
 
   /**
    * Whether this thread is one a Needs you row may name: an active, listed
-   * thread filed under no Project or an active Chat Project, the same test the
+   * thread filed under no Project or an active memory Project, the same test the
    * pending questions pass. Chat has no per-window authority.
    */
   listsActiveThread(threadId: string): boolean {
@@ -2468,7 +2468,7 @@ export class FolderlessThreadService {
    * Questions running or restart-restored attempts in this host are parked on,
    * each with what `answer-chat-turn-question` needs. Only threads the Chat
    * listing shows qualify — active, not a hidden sidecar, filed under no
-   * Project or an active Chat Project — and only attempts that can actually
+   * Project or an active memory Project — and only attempts that can actually
    * receive or continue with an answer. Whether Chat mode is enabled is the
    * caller's check.
    */
@@ -6906,7 +6906,7 @@ export class FolderlessThreadService {
         : combineAppManagedToolSets(searchTools, hostAppTools, computerTools);
     // A model that cannot carry Octant's tools skips the connectors the
     // thread was created with, as Work and Code do, so a mark never makes a
-    // Chat turn fail; a connector named with @ is still checked and refused.
+    // Folderless turn fail; a connector named with @ is still checked and refused.
     const offers =
       toolsSupported && (thread.offeredExtensionIds?.length ?? 0) > 0 ? "included" : "skipped";
     const resolvedExtensions =
@@ -8304,7 +8304,7 @@ export class FolderlessThreadService {
 
   /**
    * Text blocks for prior turns' finalized text and document attachments when
-   * the host rebuilds a Chat conversation's history.
+   * the host rebuilds a folderless conversation's history.
    *
    * Reads only finalized attachments owned by this thread through the confined,
    * digest-verified attachment store, bounded to the remaining character cap
@@ -8618,7 +8618,7 @@ export class FolderlessThreadService {
     handoffBlocks?: ReadonlyArray<ProviderContextBlock>,
     /**
      * Whether this turn offers `octant_canvas`. Only then does the turn carry
-     * the Canvas delivery instruction; a thread outside a Chat Project is
+     * the Canvas delivery instruction; a thread outside a memory Project is
      * offered neither.
      */
     canvasOffered = false,

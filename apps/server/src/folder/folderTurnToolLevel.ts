@@ -7,7 +7,7 @@ export const WORK_PLAN_MEMORY_REFUSAL =
   "Plan access cannot change Project memory. Choose another access level first.";
 
 /**
- * What a Work turn's own tool families may do at a level. Plan in Work is
+ * What a folder turn's own tool families may do at a level. Plan in Work is
  * Code's Plan: the families refuse what changes something (a Browser or
  * Computer effect, a sibling message, an image saved or generated, a Project
  * memory write) and keep what reads; each family carries the refusal itself,
@@ -31,7 +31,7 @@ export interface FolderTurnToolLevel {
 }
 
 /**
- * The level a Work turn's tools act at: the running turn's access, or with
+ * The level a folder turn's tools act at: the running turn's access, or with
  * no turn running, Ask first, which asks for every effect.
  */
 export function folderTurnToolLevel(access: FolderThreadAccess | undefined): FolderTurnToolLevel {

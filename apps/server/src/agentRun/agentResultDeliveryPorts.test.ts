@@ -451,7 +451,7 @@ describe("wording a result by who started its run", () => {
     }
   });
 
-  it("carries the wording into a Work turn, a Code turn and a steered result alike", async () => {
+  it("carries the wording into a folder turn, a checkout turn and a steered result alike", async () => {
     const startFirstTurn = vi.fn(
       async () => ({ kind: "accepted", turn: { delivery: mark } }) as never,
     );

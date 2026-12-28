@@ -74,7 +74,7 @@ const boundedNonEmptyText = (maximumBytes: number) =>
 
 /**
  * The most of a Work reply the turn keeps: the 32 MiB streamed-output budget
- * Chat and Code turns have (maintainer decision, 2026-11-14), so a long Work
+ * folderless and checkout turns have (maintainer decision, 2026-11-14), so a long Work
  * answer is no longer cut at 64 KiB. The reply is journaled once, when the
  * turn settles; a settled turn too heavy for one stream frame is read from
  * the transcript snapshot instead.
@@ -135,7 +135,7 @@ export const FolderAttachmentReference = Schema.Struct({
 export type FolderAttachmentReference = typeof FolderAttachmentReference.Type;
 
 /**
- * Exact server-validated authority for a Project-backed Work turn. The
+ * Exact server-validated authority for a Project-backed folder turn. The
  * renderer must name the host, Project, binding revision, working directory,
  * and confinement posture; Code, shell, Git, worktree, and PR authority are
  * never part of this snapshot and are rejected by excess-property decoding.
@@ -153,7 +153,7 @@ export const FolderTurnAuthority = Schema.Struct({
 export type FolderTurnAuthority = typeof FolderTurnAuthority.Type;
 
 /**
- * How a Work turn could run commands or Git: `denied` on a turn accepted
+ * How a folder turn could run commands or Git: `denied` on a turn accepted
  * before Work shared Code's capability set, otherwise the guardrail level the
  * turn ran at, which decides who approved each command.
  */
@@ -161,7 +161,7 @@ export const FolderTurnShellAuthority = Schema.Union([Schema.Literal("denied"), 
 export type FolderTurnShellAuthority = typeof FolderTurnShellAuthority.Type;
 
 /**
- * Honest capability facts retained with every accepted Work turn, so the
+ * Honest capability facts retained with every accepted folder turn, so the
  * level a turn ran at survives reconnect and restart. `unconfined` is a turn
  * at Full access, which runs with no OS sandbox; worktrees, pull requests and
  * Code checkouts stay Code's.
@@ -223,7 +223,7 @@ export const FolderTurnFailure = Schema.Struct({
 export type FolderTurnFailure = typeof FolderTurnFailure.Type;
 
 /**
- * One durable transcript entry for a Work turn. User text is the accepted
+ * One durable transcript entry for a folder turn. User text is the accepted
  * prompt; assistant text accumulates provider deltas. Status is set only on
  * assistant entries when the turn is non-completed.
  */
@@ -281,7 +281,7 @@ export const FolderForkConversationHandoff = Schema.Struct({
 });
 export type FolderForkConversationHandoff = typeof FolderForkConversationHandoff.Type;
 
-/** What a Work turn started its session with that it did not write itself, by cause. */
+/** What a folder turn started its session with that it did not write itself, by cause. */
 export const FolderTurnHandoff = Schema.Union([
   ProviderSwitchConversationHandoff,
   AccountMoveSessionHandoff,
@@ -828,7 +828,7 @@ export const FOLDER_TURN_EVENT_NAMES = [
 export type FolderTurnEventName = (typeof FOLDER_TURN_EVENT_NAMES)[number];
 
 /**
- * What a Work turn accepted before Work shared Code's capability set ran
+ * What a folder turn accepted before Work shared Code's capability set ran
  * with; a turn journaled without facts replays as these.
  */
 export const FOLDER_TURN_CAPABILITIES: FolderTurnCapabilityFacts = {

@@ -44,7 +44,7 @@ export function resolveZenTerminalPinTarget(
 /**
  * The Project whose terminal Zen's "This Project" opens: the window's Project
  * in the mode it is showing first, then its Project in the other mode. A local
- * Work Project's terminal is offered whatever its Developer tools switch says:
+ * folder Project's terminal is offered whatever its Developer tools switch says:
  * a terminal is the person's own surface, not authority the switch grants.
  */
 export function resolveZenProjectTerminalTarget(

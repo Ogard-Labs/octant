@@ -54,7 +54,7 @@ const strict = { parseOptions: { onExcessProperty: "error" as const } };
 // theme, version 17 a design's declared image assets, version 18 a design
 // that runs script, version 19 the tabs and columns layout groups, diagram
 // styles, and the plan's Gantt view, version 20 a Chat Canvas owned by
-// its thread rather than a Chat Project, and version 21 design frame notes,
+// its thread rather than a memory Project, and version 21 design frame notes,
 // brand tokens, captured-page assets, and diagram node icons, details, and
 // nested groups, which the
 // definition filters below admit only under those declared versions.
@@ -328,7 +328,7 @@ export const CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION = 19;
 export const CANVAS_DIAGRAM_STYLES_SCHEMA_VERSION = CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION;
 // A Chat Canvas whose provenance names its thread and no Project
 // (`projectId: null`): the Canvas belongs to the thread, as a text thread
-// outside a Chat Project has no Project to hold it.
+// outside a memory Project has no Project to hold it.
 export const CANVAS_THREAD_OWNED_SCHEMA_VERSION = 20;
 // The design fields wave 2 shares: a frame's notes, a design's brand tokens
 // (`theme: "brand"`), a captured page as a design asset, and a diagram node's
@@ -739,7 +739,7 @@ const CanvasProvenanceCommon = {
 } as const;
 
 export const CanvasProvenance = Schema.Union([
-  // A Chat Canvas belongs to its thread's Chat Project, or, when the thread
+  // A Chat Canvas belongs to its thread's memory Project, or, when the thread
   // is in none, to the thread alone (`projectId: null`, from
   // `CANVAS_THREAD_OWNED_SCHEMA_VERSION`). Work and Code always have a Project.
   Schema.Struct({

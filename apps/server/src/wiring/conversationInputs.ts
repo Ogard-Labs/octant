@@ -37,7 +37,7 @@ export function supportsConversationInput(
 }
 
 /**
- * Whether a Work or Code turn sends an attached file that is not an image as
+ * Whether a folder or checkout turn sends an attached file that is not an image as
  * it is, rather than naming its path in the thread's attachments folder.
  * OpenCode hands a file part to its model, so a PDF goes natively where the
  * thread's model reads documents. An ACP agent that advertised embedded

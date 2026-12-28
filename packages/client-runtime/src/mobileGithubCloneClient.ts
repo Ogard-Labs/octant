@@ -181,7 +181,7 @@ export async function selectMobileFolder(
   );
 }
 
-/** Turns a clone-issued one-time binding receipt into an ordinary Code Project on that computer. */
+/** Turns a clone-issued one-time binding receipt into an ordinary checkout Project on that computer. */
 export async function createMobileCodeProject(
   transport: MobileRemoteTransport,
   input: {

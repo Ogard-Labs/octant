@@ -101,7 +101,7 @@ export interface ShellServiceApi {
 }
 
 /**
- * The Code Projects bound to a folder on a registered server. They are a
+ * The checkout Projects bound to a folder on a registered server. They are a
  * catalog of their own, so `readProject` never names one. A window binds to
  * one with no folder of this host (`boundRoot: null`), so no Files, Browser,
  * or other root-backed surface resolves for it, and only a server thread's
@@ -113,7 +113,7 @@ export interface ServerCodeProjectBindings {
   readonly holdsThread: (thread: ThreadWithCheckout) => boolean;
   /** Whether a server Project holds folder threads; a window binds one as it binds a Code one. */
   readonly hasWork?: (projectId: ProjectId) => boolean;
-  /** Whether the folder thread runs in a server Work Project, on the binding that Project derives. */
+  /** Whether the folder thread runs in a server folder Project, on the binding that Project derives. */
   readonly holdsFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
 }
 

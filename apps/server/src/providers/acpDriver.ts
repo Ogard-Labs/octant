@@ -558,7 +558,7 @@ interface AcpPromptInputs {
  * What the agent's own `initialize` reply says it takes beyond text. A file
  * reaches an ACP agent natively only as a block it advertised: an image as an
  * `image` block, any other file as an embedded `resource`; otherwise the agent
- * stays text only (maintainer decision, 2026-11-14) and a Work or Code turn
+ * stays text only (maintainer decision, 2026-11-14) and a folder or checkout turn
  * names the file by its path in the thread's attachments folder.
  */
 function acceptedPromptInputs(initialized: AcpConnection["initialized"]): AcpPromptInputs {

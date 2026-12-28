@@ -59,7 +59,7 @@ export const PreviewTarget = Schema.Struct({
   displayName: PreviewDisplayName,
   // Optional: for Code targets, the thread whose worktree the opaque ref was
   // minted for. Lets the pure authority policy fail closed across worktrees
-  // within the same Code Project; the host still enforces worktree containment.
+  // within the same checkout Project; the host still enforces worktree containment.
   checkoutThreadId: Schema.optional(ThreadId),
 });
 export type PreviewTarget = typeof PreviewTarget.Type;

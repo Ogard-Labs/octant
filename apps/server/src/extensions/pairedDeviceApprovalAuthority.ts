@@ -17,7 +17,7 @@ export function isDeviceRegistrationCurrent(
 
 /**
  * Whether a text thread still stands where a prompt recorded it: active, and
- * in the same Chat Project, or in none when the prompt recorded none. A thread
+ * in the same memory Project, or in none when the prompt recorded none. A thread
  * archived or moved since the call was made no longer carries its authority.
  */
 export function folderlessThreadStandsInProject(

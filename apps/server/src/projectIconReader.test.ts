@@ -40,7 +40,7 @@ describe("Project icon reader", () => {
     expect(find).toHaveBeenCalledWith("/opaque/code", accepted);
   });
 
-  it("gives a Chat Project no icon because it has no folder", async () => {
+  it("gives a memory Project no icon because it has no folder", async () => {
     const { find, read } = reader();
     expect(await read(windowId, folderlessThreadId)).toEqual({ status: "none" });
     expect(find).not.toHaveBeenCalled();
@@ -126,7 +126,7 @@ describe("Project icon reader", () => {
     expect(await withNothing(windowId, codeId)).toEqual({ status: "none" });
   });
 
-  it("lets a Chat Project show a chosen icon even though it has no folder", async () => {
+  it("lets a memory Project show a chosen icon even though it has no folder", async () => {
     const chosen: ProjectIconLookup = {
       status: "found",
       bytes: new Uint8Array(new ArrayBuffer(2)),

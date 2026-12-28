@@ -222,7 +222,7 @@ export interface OwnerAdministrationClient {
   readonly endSession: () => void;
   /** Whether a session this device opened is still inside its five minutes. */
   readonly hasSession: () => boolean;
-  /** A Code Project's or thread's posture on this host. Covered by a session. */
+  /** A checkout Project's or thread's posture on this host. Covered by a session. */
   readonly listPostures: () => Promise<OwnerActionResult>;
   readonly readPosture: (subject: OwnerPostureSubject) => Promise<OwnerActionResult>;
   /** Changes a posture. Full access asks for its own unlock; any other posture is covered by a session. */

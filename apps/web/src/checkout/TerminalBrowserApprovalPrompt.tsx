@@ -32,7 +32,7 @@ export interface TerminalBrowserApprovalPromptProps {
  *
  * In Code, the host's Browser approval service is asked by a terminal's
  * Browser grant, and by the thread's own agent to hand the page over for a
- * sign-in and before an upload or a download save: a managed Code turn's site
+ * sign-in and before an upload or a download save: a managed checkout turn's site
  * asks go through its own operation approval. A Private site ask listed here
  * came from a terminal, and the card says so, because the person must not
  * mistake it for the thread's own agent. A site ask that names a signed-in

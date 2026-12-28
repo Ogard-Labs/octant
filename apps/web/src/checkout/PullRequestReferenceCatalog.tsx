@@ -35,7 +35,7 @@ export interface HeldPullRequestFact {
 }
 
 export interface PullRequestCatalog {
-  /** Lowercase `owner/name` -> active Code Project id. */
+  /** Lowercase `owner/name` -> active checkout Project id. */
   readonly connectedRepositories: ReadonlyMap<string, ProjectId>;
   /** Lowercase `owner/name#number` -> locally held pull request facts. */
   readonly entriesByKey: ReadonlyMap<string, HeldPullRequestFact>;
@@ -76,7 +76,7 @@ export function pullRequestProjectNumberKey(projectId: ProjectId, number: number
 }
 
 /**
- * Builds the zero-network pull request lookup table from active Code Projects,
+ * Builds the zero-network pull request lookup table from active checkout Projects,
  * the cached Pull requests list snapshot, and navigation summaries already in
  * memory. Never calls GitHub.
  */

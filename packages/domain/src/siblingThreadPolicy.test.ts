@@ -313,7 +313,7 @@ describe("sibling thread policy", () => {
       plannerThread: false,
     };
 
-    it("offers a Code turn reading and messaging, and its planner the board too", () => {
+    it("offers a checkout turn reading and messaging, and its planner the board too", () => {
       expect(threadsToolOperations(code)).toEqual([
         "help",
         "list",
@@ -365,7 +365,7 @@ describe("sibling thread policy", () => {
       ]);
     });
 
-    it("offers a Work coordinator start outside Plan, and never offers board or start to an ordinary Work turn", () => {
+    it("offers a Work coordinator start outside Plan, and never offers board or start to an ordinary folder turn", () => {
       const work = { ...code, mode: "work", posture: undefined, plannerThread: true } as const;
       expect(
         threadsToolOperations({
@@ -396,7 +396,7 @@ describe("sibling thread policy", () => {
       expect(threadsToolOperations({ ...work, profileAllowsSend: false })).not.toContain("send");
     });
 
-    it("offers the actions to a Work turn outside Plan, without the worktree reads", () => {
+    it("offers the actions to a folder turn outside Plan, without the worktree reads", () => {
       const work = {
         ...code,
         mode: "work",
@@ -434,7 +434,7 @@ describe("sibling thread policy", () => {
       expect(threadsToolOperations({ ...work, profileAllowsRead: false })).not.toContain("search");
     });
 
-    it("offers move-to-worktree only to an attended Code turn outside Plan on a shared checkout", () => {
+    it("offers move-to-worktree only to an attended checkout turn outside Plan on a shared checkout", () => {
       expect(threadsToolOperations(code)).not.toContain("move-to-worktree");
       expect(threadsToolOperations({ ...code, worktreeMoveOffered: true })).toContain(
         "move-to-worktree",
@@ -574,7 +574,7 @@ describe("sibling thread policy", () => {
       ).toEqual({ level: "ask-first", asks: false });
     });
 
-    it("admits status across reachable Work and Code Projects only when widerView is on and provider policy admits the caller", () => {
+    it("admits status across reachable folder and checkout Projects only when widerView is on and provider policy admits the caller", () => {
       const otherCode = sibling(2, {
         projectId: projectB,
         mode: "code",

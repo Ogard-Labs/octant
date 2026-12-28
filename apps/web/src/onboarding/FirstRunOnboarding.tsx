@@ -125,13 +125,13 @@ export interface FirstRunOnboardingProps {
   readonly onSetUpdateChecks?: ((allowed: boolean) => Promise<boolean>) | undefined;
 
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
-  /** Mirrors the local Code composer's ability to create a private folder on Send. */
+  /** Mirrors the local checkout composer's ability to create a private folder on Send. */
   readonly allowNoProject?: boolean;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
   /**
    * Optional, local window only, and absent under Strict: lists and imports
-   * the provider sessions the chosen Code Project already has. Absent hides
+   * the provider sessions the chosen checkout Project already has. Absent hides
    * the step.
    */
   readonly sessionImport?: FirstRunSessionImportClient | undefined;

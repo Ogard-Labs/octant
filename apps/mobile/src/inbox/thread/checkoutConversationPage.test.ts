@@ -106,7 +106,7 @@ describe("whether the phone keeps re-reading a checkout thread", () => {
   });
 });
 
-describe("whether a Code turn is under way", () => {
+describe("whether a checkout turn is under way", () => {
   const ended = (hasLater: boolean) => ({
     hasLater,
     turns: [

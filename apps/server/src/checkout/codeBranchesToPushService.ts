@@ -68,7 +68,7 @@ interface CheckoutCandidate {
 
 /**
  * Bounded, local-only host Git read for Home's "Branches with work to push"
- * widget. Inspects this computer's authorized active Code Projects' main
+ * widget. Inspects this computer's authorized active checkout Projects' main
  * checkouts and active checkout threads' available checkouts without making any
  * network call.
  */
@@ -165,7 +165,7 @@ export class CodeBranchesToPushService {
       });
     }
 
-    // Add each authorized active Code Project's main checkout when no active
+    // Add each authorized active checkout Project's main checkout when no active
     // thread already covers that canonical root.
     for (const project of authorizedProjects.values()) {
       if (readSignal.aborted) {

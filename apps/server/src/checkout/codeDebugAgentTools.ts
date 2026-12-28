@@ -45,7 +45,7 @@ import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { digestOf, type CodeDebugCaller, type CodeDebugService } from "./codeDebugService";
 
 /**
- * The debugger as one app-managed tool for a Code turn, `octant_debug`: list
+ * The debugger as one app-managed tool for a checkout turn, `octant_debug`: list
  * what can be started, start it, set breakpoints, step, read the stopped
  * program, and stop. Canonical: docs/design/language-services.md § Debugger
  * authority (decision DB8).
@@ -66,7 +66,7 @@ import { digestOf, type CodeDebugCaller, type CodeDebugService } from "./codeDeb
  */
 
 const MAX_TOOL_INPUT_BYTES = 16 * 1024;
-/** As the language tool's: a Code turn drops any result over 64 KiB whole. */
+/** As the language tool's: a checkout turn drops any result over 64 KiB whole. */
 const MAX_RESULT_LIST_BYTES = 48 * 1024;
 /** How long a start or a step waits for the program to stop before answering. */
 const SETTLE_AFTER_CONTROL_MS = 5_000;
@@ -141,7 +141,7 @@ type Startable = {
 };
 
 /**
- * The tool for one Code turn, or nothing when a profile leaves it out, the
+ * The tool for one checkout turn, or nothing when a profile leaves it out, the
  * turn runs in Plan, or no session could start on this host. A tool that
  * could only be refused is not shown.
  */

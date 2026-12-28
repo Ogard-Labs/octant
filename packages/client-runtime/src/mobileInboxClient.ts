@@ -1270,7 +1270,7 @@ export async function loadMobileFolderlessThread(
   return decodeJson(response, decodeHostAnswer(FolderlessThreadView), "Could not load the thread.");
 }
 
-/** How many Chat turns the phone asks for per window; the host answers at most 50. */
+/** How many folderless turns the phone asks for per window; the host answers at most 50. */
 export const MOBILE_FOLDERLESS_WINDOW_TURNS = 30;
 
 /** What the phone holds of a text thread: a run of turns and whether earlier ones exist. */
@@ -1624,7 +1624,7 @@ async function postFolderlessThreadCommand(input: {
   }
 }
 
-/** Interrupt an in-flight Chat attempt on the host (Stop). */
+/** Interrupt an in-flight folderless attempt on the host (Stop). */
 export async function interruptMobileFolderlessTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
@@ -1645,7 +1645,7 @@ export async function interruptMobileFolderlessTurn(input: {
   });
 }
 
-/** Retry a failed or interrupted Chat attempt on the host. */
+/** Retry a failed or interrupted folderless attempt on the host. */
 export async function retryMobileFolderlessTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;

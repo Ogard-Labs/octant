@@ -43,9 +43,9 @@ type Phase =
   | { readonly kind: "done"; readonly outcomes: ReadonlyArray<FolderAddOutcome> };
 
 /**
- * Adds several folders at once, each as its own Code Project named after it.
+ * Adds several folders at once, each as its own checkout Project named after it.
  * The host binds each folder by receipt, as it does one; a folder that is
- * already a Code Project is named and left alone.
+ * already a checkout Project is named and left alone.
  */
 export function AddFoldersDialog(props: AddFoldersDialogProps) {
   const alive = useRef(true);

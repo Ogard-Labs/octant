@@ -21,7 +21,7 @@ import { LOADING, readyReading, type HomeWidgetReading } from "../reading";
 import type { HomeReadSources, HomeSharedReads, LocalServersReadSource } from "./sources";
 
 /**
- * The servers listening in the host's Code Projects, each with Open and Stop
+ * The servers listening in the host's checkout Projects, each with Open and Stop
  * (confirmed where Octant does not own it), read on the Local servers
  * cadence while the page is visible.
  */

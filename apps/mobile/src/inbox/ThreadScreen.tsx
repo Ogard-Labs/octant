@@ -922,12 +922,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     return () => subscription.remove();
   }, [identity, refresh, supervisor]);
 
-  // A reply grows from the frames its computer sends while it is written: a
-  // Chat reply from the thread's events, a Work and a Code turn from their live
-  // frames (useFolderThread, useCheckoutThread). A Work or Code turn those do not
-  // cover (waiting, or a host without them) is re-read on a short cadence so
-  // the reply grows in place; the polling stops the moment the turn settles, and
-  // while another screen covers this one.
+  // Folderless replies stream from thread events. Folder and checkout replies
+  // use live frames from useFolderThread and useCheckoutThread. Poll while a
+  // turn is waiting or the host cannot send live frames. Stop when the turn
+  // settles or another screen covers this one.
   const folderTurnLive = folderState.live;
   const checkoutTurnLive = checkoutState.live;
   const turnRereads =
@@ -2506,7 +2504,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     !offlineDemo &&
     (checkedRow?.waitingAsk?.question === true ||
       textState.activeAttempt?.pendingQuestion !== undefined);
-  // A Chat or Work turn waits only on the person. A Code turn can also be held
+  // A folderless or folder turn waits only on the person. A checkout turn can also be held
   // by the computer, so there an ask must stand before it says so.
   const turnHeld =
     textState.activeAttempt?.outcome === "waiting" ||
@@ -2536,7 +2534,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   useKeepScreenOn(
     appearance?.preferences.keepScreenOn === true && onScreen && turnLive && !needsPerson,
   );
-  // Whether a held Code turn waits on the person is in the thread list, which
+  // Whether a held checkout turn waits on the person is in the thread list, which
   // is read again after a reconnect. Until then the pill's word is a guess.
   const pillGuesses =
     mode === THREAD_ROUTE.checkout &&

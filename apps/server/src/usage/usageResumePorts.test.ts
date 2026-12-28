@@ -244,7 +244,7 @@ function checkoutTurnStartedFrame(
   } as EventEnvelope;
 }
 
-/** A journal holding the stopped Code turn: its start (when given), then its stop. */
+/** A journal holding the stopped checkout turn: its start (when given), then its stop. */
 function checkoutTurnJournal(start?: EventEnvelope): UsageResumePortDependencies["journal"] {
   const stop = { ...waitingProviderTurnFrame(), aggregateVersion: 2 } as EventEnvelope;
   const frames = start === undefined ? [stop] : [start, stop];
@@ -411,7 +411,7 @@ describe("usage-resume ports", () => {
     expect(scopes).not.toContain(ids.window);
   });
 
-  it("refuses to resume a Work turn after Work was turned off", async () => {
+  it("refuses to resume a folder turn after Work was turned off", async () => {
     const startFirstTurn = vi.fn(async () => ({
       kind: "accepted" as const,
       turn: waitingFolderTurn(),
@@ -652,7 +652,7 @@ describe("usage-resume ports", () => {
     );
   });
 
-  it("resends another sender's Work or Code turn as that sender's, never as the person's", async () => {
+  it("resends another sender's folder or checkout turn as that sender's, never as the person's", async () => {
     const sender = {
       kind: "thread",
       threadId: "83000000-0000-4000-8000-000000000020",
@@ -693,7 +693,7 @@ describe("usage-resume ports", () => {
     );
   });
 
-  it("continues a held Code turn under its level and Auto, and one that followed its thread as the thread now stands", async () => {
+  it("continues a held checkout turn under its level and Auto, and one that followed its thread as the thread now stands", async () => {
     const cases = [
       // A message the person sent at Ask first in a Full access thread.
       {
@@ -767,7 +767,7 @@ describe("usage-resume ports", () => {
     expect(executeOperation).not.toHaveBeenCalled();
   });
 
-  it("continues a held Work turn under its level, a delegation's or goal loop's cap included, and one that followed its thread as the thread now stands", async () => {
+  it("continues a held folder turn under its level, a delegation's or goal loop's cap included, and one that followed its thread as the thread now stands", async () => {
     const cases = [
       // A round capped at Ask first in a Full access thread.
       {

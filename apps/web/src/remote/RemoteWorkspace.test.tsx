@@ -292,7 +292,7 @@ describe("RemoteWorkspace", () => {
   });
 
   it("offers a device only the hub introduced the Code start form for the Projects its host lists, and none without them", async () => {
-    // The host lists such a device only the Code Projects the member's Act item names.
+    // The host lists such a device only the checkout Projects the member's Act item names.
     const actProject = {
       id: "30000000-0000-4000-8000-000000000021",
       type: "code",
@@ -997,7 +997,7 @@ describe("RemoteWorkspace", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull());
   });
 
-  it("shows a watching device the Code conversation and pending workers without decision controls", async () => {
+  it("shows a watching device the checkout conversation and pending workers without decision controls", async () => {
     const { clients } = coordinatorFixture();
     render(<RemoteWorkspace clients={clients} connected mode="code" readOnly />);
 
@@ -3228,7 +3228,7 @@ describe("RemoteWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Playbooks" })).toBeNull();
   });
 
-  it("shows Chat Project Ask again only for a Full host-person paired browser", async () => {
+  it("shows memory Project Ask again only for a Full host-person paired browser", async () => {
     const memoryProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000077",
       type: "chat",

@@ -1,5 +1,5 @@
 /**
- * The host's own continuation of the Chat answers and Work turns a restart
+ * The host's own continuation of the Chat answers and folder turns a restart
  * cut off. It follows the Code continuation (code/checkoutThreadRestartContinuation.ts):
  * each cut-off turn is continued once, as the host, with the message a
  * person's Resume sends, through the mode's ordinary turn admission, which
@@ -26,7 +26,7 @@ import {
 } from "../checkout/checkoutThreadRestartContinuation";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "./restartContinuation";
 
-/** A Chat attempt or Work turn this start found the previous host still running. */
+/** A folderless attempt or folder turn this start found the previous host still running. */
 export interface ThreadTurnCutOffByRestart {
   readonly threadId: string;
   /** The cut-off attempt (Chat) or turn request (Work). */

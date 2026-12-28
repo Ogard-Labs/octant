@@ -2198,7 +2198,7 @@ describe("createAgentRunSessionRuntime", () => {
     );
 
     // The child is ordinary work: a wait this host already observed applies to
-    // it exactly as it applies to a Chat turn.
+    // it exactly as it applies to a folderless turn.
     expect(() => runtime.start(agentRun())).toThrowError(
       expect.objectContaining({ reason: "capacity-unavailable" }),
     );

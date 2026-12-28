@@ -776,7 +776,7 @@ describe("routine proposals from a thread", () => {
     ).toEqual([]);
   });
 
-  it("lets a Code turn in Plan propose, and the routine the person confirms asks first", async () => {
+  it("lets a checkout turn in Plan propose, and the routine the person confirms asks first", async () => {
     // The tool and the confirm read no posture, so a thread in Plan proposes
     // and confirms exactly as any other; Plan reaches none of the routine.
     const h = harness({ mode: "code" });

@@ -137,7 +137,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
       ...(scannedTurns === undefined ? {} : { scannedTurns }),
       ...(folderTurnSnapshot === undefined ? {} : { snapshot: folderTurnSnapshot }),
     }),
-    "Work turn",
+    "Folder turn",
   );
   const settledAt = new Date().toISOString();
   // Journal each restart settlement before advancing memory so a failed write

@@ -766,7 +766,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // message into the queue, which sends it when the compaction ends.
   const compactionSend = useComposerCompactionSend();
   const returnCompaction = useComposerReturnCompaction();
-  // A Code turn keeps the operation id its sender chose, which is how a turn
+  // A checkout turn keeps the operation id its sender chose, which is how a turn
   // an outside agent sent is named for that agent. A fork's inherited turns,
   // however many forks back, are named under the thread that ran them.
   const senderOf = useTurnSenders();

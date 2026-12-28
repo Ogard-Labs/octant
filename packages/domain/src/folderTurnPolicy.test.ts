@@ -98,7 +98,7 @@ describe("decideFolderTurnAuthority", () => {
     ).toMatchObject({ kind: "deny", category: "stale" });
   });
 
-  it("denies a Code Project or inactive thread without granting Code authority", () => {
+  it("denies a checkout Project or inactive thread without granting Code authority", () => {
     expect(
       decideFolderTurnAuthority({
         authority,

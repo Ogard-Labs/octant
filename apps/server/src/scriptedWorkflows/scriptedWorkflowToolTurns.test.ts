@@ -16,7 +16,7 @@ import {
 } from "./scriptedWorkflowRealHost.test-support";
 
 /*
- * `octant_workflows` through real Work and Code turns: the host, the Work and
+ * `octant_workflows` through real folder and checkout turns: the host, the Work and
  * Code tool builders and the provider path are the product's own; a fixture
  * model replies with the tool calls, and every answer is read back from the
  * next request the provider receives. The scenarios run in each scope that is
@@ -188,8 +188,8 @@ function eventCount(host: RealWorkflowHost): number {
     .reduce((total, runId) => total + projection.runEvents(runId).length, 0);
 }
 
-describe("octant_workflows through assembled Work and Code turns", () => {
-  it("a real Work turn and a real Code turn in a window's scope, and for a device paired at Full, list the tool only while Workflows is on", async () => {
+describe("octant_workflows through assembled folder and checkout turns", () => {
+  it("a real folder turn and a real checkout turn in a window's scope, and for a device paired at Full, list the tool only while Workflows is on", async () => {
     const fixture = await booted();
     for (const env of ENVS) {
       fixture.host.policy.on = true;
@@ -212,7 +212,7 @@ describe("octant_workflows through assembled Work and Code turns", () => {
     }
   }, 120_000);
 
-  it("a Work turn the host runs as itself never lists it, and a forced direct call there starts no run and journals no workflow event", async () => {
+  it("a folder turn the host runs as itself never lists it, and a forced direct call there starts no run and journals no workflow event", async () => {
     const fixture = await booted();
     await enable(fixture, "starter", "ask-first");
     const threadId = await fixture.host.createFolderThread();
@@ -264,7 +264,7 @@ describe("octant_workflows through assembled Work and Code turns", () => {
     expect(requests.length).toBeGreaterThanOrEqual(2);
     expect(requests.some((request) => request.tools.includes(TOOL))).toBe(false);
     // The Octant Harness refuses a name the turn never listed before any tool
-    // set is asked, as it does in a Work turn the host runs as itself.
+    // set is asked, as it does in a folder turn the host runs as itself.
     expect(JSON.parse(requests.at(-1)?.toolResults[0] ?? "{}")).toMatchObject({
       tool: TOOL,
       error: expect.stringContaining("was offered"),

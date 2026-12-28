@@ -2706,7 +2706,7 @@ function waitingReceipt() {
   };
 }
 
-describe("what a turn made, in the Chat transcript", () => {
+describe("what a turn made, in the folderless transcript", () => {
   it("draws the turn's Canvas above the reply text, inside the last reply only", () => {
     const beforeReply = vi.fn(() => (
       <section aria-label="Artifact: Summary">Summary tiles</section>

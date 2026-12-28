@@ -44,7 +44,7 @@ export interface WorkFileMentionsController {
 }
 
 /**
- * `@file` typeahead for the Work composer.
+ * `@file` typeahead for the folder composer.
  *
  * Candidates come from the host's confined listing of this thread's bound
  * Project root. Choosing a file names it for the turn; the host still refuses

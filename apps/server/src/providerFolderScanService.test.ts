@@ -432,7 +432,7 @@ describe("ProviderFolderScanService", () => {
     expect(statSync(claudeFile).mtimeMs).toBe(claudeBeforeMtime);
   });
 
-  it("imports only the ticked folders as Code Projects", async () => {
+  it("imports only the ticked folders as checkout Projects", async () => {
     const home = makeTempDir("octant-import-home-");
     const repoOne = join(home, "code", "one");
     const repoTwo = join(home, "code", "two");

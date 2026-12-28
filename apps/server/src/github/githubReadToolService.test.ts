@@ -505,7 +505,7 @@ describe("GithubReadToolService", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("serves a bounded issues read fixed to the current Code Project repository", async () => {
+  it("serves a bounded issues read fixed to the current checkout Project repository", async () => {
     const { toolSet, read } = setup();
     const outcome = await execute(toolSet, { operation: "issues" });
     expect(outcome.isError).toBeFalsy();

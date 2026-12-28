@@ -396,7 +396,7 @@ describe("WorkFilesPanel", () => {
     );
   });
 
-  it("opens a cited file inside the Work Project through its host-minted opaque preview reference", async () => {
+  it("opens a cited file inside the folder Project through its host-minted opaque preview reference", async () => {
     const onOpenFile = vi.fn();
     const openCitedFile = vi.fn(async () => ({
       status: "project-file" as const,
@@ -428,7 +428,7 @@ describe("WorkFilesPanel", () => {
     });
   });
 
-  it("shows a cited file outside the Work Project read-only with rendered preview and surfaces host refusals", async () => {
+  it("shows a cited file outside the folder Project read-only with rendered preview and surfaces host refusals", async () => {
     const user = userEvent.setup();
     const contentId = "00000000-0000-4000-8000-0000000004d1";
     const openCitedFile = vi.fn(async (_project, _thread, path: string) => {

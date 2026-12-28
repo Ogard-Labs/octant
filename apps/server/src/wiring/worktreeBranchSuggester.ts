@@ -27,7 +27,7 @@ import { makeConfiguredProviderDriver, type ConfiguredProviderDriverOptions } fr
 const SUGGESTION_TOKEN_BOUND = 4_000;
 
 /**
- * The host's one branch-name suggester. It runs on the model the Code composer
+ * The host's one branch-name suggester. It runs on the model the checkout composer
  * has selected, on the same Project rules and spend ceilings a turn there
  * would meet, and only when a person asks for it.
  */

@@ -52,9 +52,9 @@ export interface AddRepositoryToComputerCompleted {
 export interface AddRepositoryToComputerDialogProps {
   readonly open: boolean;
   readonly sourceHostName: string;
-  /** Fixed local Code Project, when opened from that Project's overview or row menu. */
+  /** Fixed local checkout Project, when opened from that Project's overview or row menu. */
   readonly project?: CheckoutProjectSummary;
-  /** Selectable local Code Projects, when opened from a paired computer's Code surface. */
+  /** Selectable local checkout Projects, when opened from a paired computer's Code surface. */
   readonly localProjects?: ReadonlyArray<CheckoutProjectSummary>;
   readonly destinations: ReadonlyArray<BootstrapDestinationTarget>;
   readonly loadingDestinations?: boolean;
@@ -424,7 +424,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         return;
       }
 
-      // Bind the newly cloned folder as a Code Project on the receiving computer.
+      // Bind the newly cloned folder as a checkout Project on the receiving computer.
       setPhase({
         kind: "running",
         stage: "binding",

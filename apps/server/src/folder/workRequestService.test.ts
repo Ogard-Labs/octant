@@ -496,7 +496,7 @@ describe("WorkRequestService.record", () => {
     expect(result.failure.code).toBe("not-found");
   });
 
-  it("rejects provider requests for an archived Work Project", () => {
+  it("rejects provider requests for an archived folder Project", () => {
     const { service } = createService({
       projects: {
         projectType: () => "work",

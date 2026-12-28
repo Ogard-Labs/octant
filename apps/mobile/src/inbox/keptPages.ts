@@ -251,7 +251,7 @@ export function readKeptPage(
       ? { mode: THREAD_ROUTE.folder, turns: turns.filter((turn) => turn !== undefined) }
       : undefined;
   }
-  // A Code conversation is a client shape with no contract schema of its own.
+  // A checkout conversation is a client shape with no contract schema of its own.
   const conversation = body.conversation;
   if (
     body.mode === THREAD_ROUTE.checkout &&

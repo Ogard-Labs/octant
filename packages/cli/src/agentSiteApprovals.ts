@@ -9,7 +9,7 @@ import type { OpenedLocalControlSession } from "./localControl";
  * A Browser call parked until someone allows the site it wants to open.
  *
  * These asks are not harness approvals, so the harness session never lists
- * them: a Work turn's ask lives with the host's Browser approvals and a Code
+ * them: a folder turn's ask lives with the host's Browser approvals and a Code
  * turn's ask is an approval on the turn's own operation. The terminal reads
  * and answers each one through the same route the app's thread view uses, so
  * the host's window and thread checks decide it exactly as they would there.
@@ -37,7 +37,7 @@ export type SiteApprovalOutcome =
  * The site asks this thread's running turn is waiting on. Chat has no Browser,
  * so it never has one.
  *
- * A Code turn's pending approvals also include a provider's own tool
+ * A checkout turn's pending approvals also include a provider's own tool
  * approvals, which can be far more powerful than opening a site. Only an
  * entry the host marks with the site it waits on is a site ask; the rest are
  * never offered as one.

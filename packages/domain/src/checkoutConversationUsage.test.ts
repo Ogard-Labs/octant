@@ -23,7 +23,7 @@ const turns: ReadonlyArray<CheckoutConversationTurnUsage> = [
   },
 ];
 
-describe("Code turn usage fold", () => {
+describe("Checkout turn usage fold", () => {
   it("folds nothing to nothing, so a thread with no report shows no zero", () => {
     expect(foldCheckoutTurnUsage(undefined, [])).toBeUndefined();
   });

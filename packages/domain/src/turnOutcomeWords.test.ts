@@ -33,7 +33,7 @@ describe("How long a turn ran", () => {
   });
 });
 
-describe("Why a Chat attempt failed", () => {
+describe("Why a folderless attempt failed", () => {
   it("prefers the host's own words, then the process's, then the code's sentence", () => {
     const diagnostic = {
       stage: "launch",

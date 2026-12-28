@@ -38,7 +38,7 @@ export interface PairedComputerCheckoutThreadClients {
   readonly project: ProjectClient;
   readonly provider: ProviderClient;
   readonly videoResults: ThreadVideoResults;
-  /** That computer's folders, for a new Code Project there; it admits only its own person. */
+  /** That computer's folders, for a new checkout Project there; it admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
   /**
    * That computer's GitHub accounts and clone queue, for cloning repositories
