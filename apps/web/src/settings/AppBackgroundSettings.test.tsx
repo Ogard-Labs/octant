@@ -1316,6 +1316,25 @@ describe("AppBackgroundSettings", () => {
       await waitFor(() => expect(source("Your photo").querySelector("svg")).toBeInTheDocument());
     });
 
+    it("takes the outline off a tile that no longer asks for the photo it could not read", async () => {
+      const view = openBackground(
+        { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID },
+        {
+          list: vi.fn(async () => []),
+          fetch: vi.fn(async () => Promise.reject(new Error("gone"))),
+        },
+      );
+      await view.bring("Flowing");
+      const outline = () => source("Pixels").querySelector("svg");
+      await waitFor(() => expect(outline()).toBeInTheDocument());
+
+      await view.bring("Pixels");
+
+      const drawing = source("Pixels").querySelector(".app-backdrop");
+      expect(drawing).toHaveAttribute("data-scene", "drift");
+      expect(outline()).not.toBeInTheDocument();
+    });
+
     it("starts another source from its own defaults, not from what None put aside", async () => {
       const view = openBackground({ kind: "builtin", presetId: "soft-glow" });
 

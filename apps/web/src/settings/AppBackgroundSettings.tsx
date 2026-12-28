@@ -1149,22 +1149,27 @@ function GroundTile(props: {
   readonly missingPhoto?: boolean;
   readonly fetcher: BackgroundImageFetcher;
 }) {
-  // A photo that has left the library draws nothing, so the outline stands in for it.
+  // A photo that has left the library draws nothing, so the outline stands in for
+  // it, only while the tile still asks for that photo.
   const { fetcher } = props;
-  const [unread, setUnread] = useState(false);
+  const [unread, setUnread] = useState<string>();
   const read = useCallback<BackgroundImageFetcher>(
     async (id) => {
       try {
         const photo = await fetcher(id);
-        setUnread(false);
+        setUnread((failed) => (failed === id ? undefined : failed));
         return photo;
       } catch (error) {
-        setUnread(true);
+        setUnread(id);
         throw error;
       }
     },
     [fetcher],
   );
+  const outlined =
+    props.ground === undefined
+      ? props.missingPhoto === true
+      : unread !== undefined && requiredPhotoId(props.ground) === unread;
   const resolved =
     props.ground === undefined
       ? undefined
@@ -1190,9 +1195,7 @@ function GroundTile(props: {
             }}
           />
         )}
-        {unread || (resolved === undefined && props.missingPhoto === true) ? (
-          <ImageIcon size={16} />
-        ) : null}
+        {outlined ? <ImageIcon size={16} /> : null}
         <span className="settings-ground-tile__composer" />
       </span>
       <span aria-hidden="true" className="settings-ground-tile__label">
