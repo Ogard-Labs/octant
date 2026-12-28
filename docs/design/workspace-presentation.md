@@ -2089,8 +2089,10 @@ and the phone says both. The desktop has no control for it yet.
 header names the branch and keeps **Pull** and **Refresh changes** as named
 icon buttons. Each changed file is a row marked as Files and Review mark it: a
 checkbox, the change's letter in its colour (A, M, D, R, and ! for a conflict),
-its name before its folder, and its green and red line counts at the trailing
-edge. The word (new, changed, deleted, renamed, conflict, and "partly included"
+its name, its folder right after the name (2026-12-28: at the row's end the
+folders stood against counts of any width and lined up on neither side), and its
+green and red line counts at the trailing edge. A narrow pane cuts the folder
+first, from its start. The word (new, changed, deleted, renamed, conflict, and "partly included"
 when only some of the file is staged) is in the letter's and the name's tooltip
 and in the row's accessible name, so colour and a letter are never the only
 sign. A file Git gives no lines for (an untracked or binary one) has no counts,

@@ -2817,6 +2817,16 @@ describe("shared recipes against the global stylesheets", () => {
     ]);
   });
 
+  it("puts a changed file's folder right after its name, and cuts the folder first", () => {
+    const css = readFileSync(join(webRoot, "code/code-git-pane.css"), "utf8");
+    const rule = (name: string) =>
+      new RegExp(`\\n\\.code-git-pane__${name} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    expect(rule("name")).toMatch(/flex:\s*none;/);
+    // Growing, it held to the row's end and lined up with nothing.
+    expect(rule("folder")).toMatch(/flex:\s*0 1 auto;/);
+    expect(rule("folder")).toMatch(/min-width:\s*0;/);
+  });
+
   it("draws a recording's length on the solid card surface", () => {
     // The chip lies on a picture of a page. The card token is a thin wash under
     // Glass, so a white page showed through and the length could not be read.
