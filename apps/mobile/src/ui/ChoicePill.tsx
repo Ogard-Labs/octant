@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import type { MobileIconName } from "./symbols";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
+import { choicePillLabels } from "./choicePillLabels";
 import { FILTER_WORD } from "./filterLine";
 import { MIN_TAP_TARGET } from "./touchTarget";
 import { ListRow, ListSection } from "./NativeChrome";
@@ -64,6 +65,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         pressed: { backgroundColor: colors.controlPressed },
         label: { maxWidth: 180, color: colors.textSecondary, fontSize: typography.body.fontSize },
         bare: {
+          minHeight: MIN_TAP_TARGET,
           backgroundColor: "transparent",
           borderWidth: 0,
           height: "auto",
@@ -97,17 +99,13 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
       }),
     [colors],
   );
-  const chosen = props.options.find((option) => option.id === props.selected);
+  const { label, spoken } = choicePillLabels(props);
   const { action } = props;
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   return (
     <>
       <Pressable
-        accessibilityLabel={
-          chosen === undefined || props.selectedLabel === props.title
-            ? props.title
-            : `${props.title}, ${chosen.label}`
-        }
+        accessibilityLabel={spoken}
         accessibilityRole="button"
         hitSlop={look === "pill" ? { top: PILL_SLOP, bottom: PILL_SLOP } : undefined}
         onPress={() => setOpen(true)}
@@ -137,7 +135,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             on ? (look === "filter" ? styles.filterOn : styles.labelOn) : null,
           ]}
         >
-          {props.selectedLabel ?? chosen?.label ?? props.title}
+          {label}
         </Text>
         <Icon
           color={look === "filter" && on ? colors.accent : colors.textTertiary}

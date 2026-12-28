@@ -73,7 +73,15 @@ vi.mock("@react-navigation/native", async () => {
 vi.mock("../appearance/AppearanceContext", () => ({
   useAppearance: () => ({ preferences: { threadDensity: "comfortable" } }),
 }));
-vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: () => null }));
+const keyboard = vi.hoisted(() => ({ height: 0 }));
+vi.mock("../ui/KeyboardRoom", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui/KeyboardRoom")>()),
+  useKeyboardHeight: () => keyboard.height,
+}));
+vi.mock("../navigation/ScreenHeader", () => ({
+  ScreenHeader: ({ subtitle }: { readonly subtitle?: string }) =>
+    subtitle ? createElement("span", { "data-testid": "destination" }, subtitle) : null,
+}));
 vi.mock("../ui/CountTile", () => ({ CountTile: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -99,6 +107,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
 
 // A draft survives a restart within the same test. Each test gets a fresh phone.
 afterEach(() => {
+  keyboard.height = 0;
   liveThreadDrafts.keepOnly(() => false);
   phone.files.clear();
   phone.secure.clear();
@@ -535,21 +544,30 @@ it.each([
     );
     await pressNew();
     expect(picker()?.getAttribute("aria-label")).toBe(spoken);
+    expect(picker()?.textContent).toContain(initial);
+    if (kind === "mock") {
+      expect(element("mobile-home-composer-context")?.textContent).toContain("Without a folder");
+    }
     await act(async () => picker()?.click());
     if (kind === "mock") expect(document.body.textContent).toContain("Without a folder");
     const atlas = document.querySelector<HTMLElement>(
       '[data-testid="mobile-home-composer-project-label-atlas"]',
     );
     expect(atlas).not.toBeNull();
+    expect(element("destination")).toBeNull();
+    keyboard.height = 310;
     await act(async () => atlas?.click());
     await type("Sort the scans");
+    expect(element("destination")?.textContent).toBe("Atlas · Studio");
     await pressNew();
     expect((element("mobile-composer-input") as HTMLTextAreaElement).value).toBe("Sort the scans");
     expect(picker()?.textContent).toContain("Atlas");
     expect(picker()?.getAttribute("aria-label")).toBe("Projects, Atlas");
 
+    keyboard.height = 0;
     await type("");
     await pressNew();
+    expect(element("destination")).toBeNull();
     expect(picker()?.textContent).toContain(initial);
     expect(picker()?.getAttribute("aria-label")).toBe(spoken);
   } finally {

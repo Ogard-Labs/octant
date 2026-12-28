@@ -444,7 +444,12 @@ export function ScreenHeader(props: {
             ? // The large title under the bar is the system's own text, which opens nothing.
               { headerTitle: () => name, headerLargeTitleEnabled: false }
             : subtitle === undefined && !handlers.current.onTitlePress
-              ? {}
+              ? {
+                  // The stack merges options. Closing the keyboard must clear
+                  // both a custom title and any destination beside Back.
+                  headerTitle: title,
+                  ...({ unstable_headerLeftItems: undefined } as object),
+                }
               : {
                   headerTitle: () => titles,
                 }),
