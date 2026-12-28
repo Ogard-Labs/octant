@@ -68,7 +68,8 @@ async function open(factory: IDBFactory): Promise<IDBDatabase> {
   const request = factory.open(DATABASE, 2);
   request.onupgradeneeded = ({ oldVersion }) => {
     if (oldVersion === 1) {
-      const transaction = request.transaction!;
+      const transaction = request.transaction;
+      if (!transaction) throw new Error("Draft storage upgrade requires a transaction.");
       upgradeStashedDrafts(transaction.objectStore(SAVED), transaction.objectStore(RECOVERED));
       return;
     }
