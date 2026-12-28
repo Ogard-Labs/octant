@@ -170,8 +170,8 @@ export interface CoordinatorServicePorts {
   readonly isMarked: (threadId: string) => boolean;
   /**
    * Strict as the host resolves it for a thread now. Under it a marked
-   * coordinator's workers never start at Full access; absent, every thread
-   * reads as Strict.
+   * coordinator's workers never start at Full access and a coordinator's own
+   * turn is read-only; absent, every thread reads as Strict.
    */
   readonly isStrict?: (threadId: string) => boolean;
   /** Both observations come from one read of the thread's projected work. */
@@ -2140,9 +2140,12 @@ export class CoordinatorService {
       coordinator.coordinator === true && coordinator.coordinatorDoneWhen !== undefined
         ? this.#doneWhenUnmet.get(threadId)
         : undefined;
+    const strict = this.#ports.isStrict?.(threadId) !== false;
     return [
       "Coordinator roster, written by Octant from its own records (no agent wrote this).",
-      "This turn is read-only: start workers with octant_threads start and message them with send.",
+      strict
+        ? "This turn is read-only under Strict: start workers with octant_threads start and message them with send."
+        : "You coordinate workers in this Project: start them with octant_threads start and message them with send.",
       ...(isProjectConv
         ? [
             "This is the lasting Project conversation. Answer questions inline. Start one worker for each distinct executable task. For revisions, read your existing workers and send the change to its worker. Give each confirmed worker’s title and reference. If approval is pending, say so.",
