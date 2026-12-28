@@ -1416,8 +1416,8 @@ describe("Home's stylesheet", () => {
       /border-bottom:\s*1px solid var\(--oct-border-faint\)/,
     );
     // The outline and the page take a row's height from one rule.
-    expect(rule(".home-section__row")).toMatch(/min-height:\s*46px/);
-    expect(rule('.home-section__row[data-lines="two"]')).toMatch(/min-height:\s*60px/);
+    expect(rule(".home-section__row")).toMatch(/min-height:\s*calc\(46px \+/);
+    expect(rule('.home-section__row[data-lines="two"]')).toMatch(/min-height:\s*calc\(60px \+/);
   });
 });
 
