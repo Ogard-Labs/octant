@@ -915,6 +915,22 @@ describe("naming a coordinator's workers", () => {
   });
 });
 
+describe("telling a coordinator what its own turn may do", () => {
+  it.each([
+    { thread: "a named coordinator", projectConversation: false },
+    { thread: "the Project conversation", projectConversation: true },
+  ])("calls the turn of $thread read-only only while it is Strict", ({ projectConversation }) => {
+    const h = harness(projectConversation);
+    h.outsideStrict.add(COORDINATOR);
+    const roster = h.service.contextFor(COORDINATOR);
+    expect(roster).not.toContain("This turn is read-only");
+    expect(roster).toContain("start them with octant_threads start and message them with send");
+
+    h.outsideStrict.delete(COORDINATOR);
+    expect(h.service.contextFor(COORDINATOR)).toContain("This turn is read-only under Strict");
+  });
+});
+
 describe("after a coordinator stops coordinating", () => {
   it("no longer wakes its former workers without their own switch", async () => {
     const h = harness();
