@@ -1,8 +1,8 @@
 import { Schema } from "effect";
-import { THREAD_PROTOCOL, PREVIOUS_THREAD_KEY } from "./threadProtocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, PREVIOUS_THREAD_KEY } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { ThreadStream, ThreadRoute } from "./threadRoute";
+import { THREAD_STREAM_BY_ROUTE, ThreadRoute } from "./threadRoute";
 import { MentionableThreadId } from "./threadMentionIdentity";
 
 const Digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
@@ -14,9 +14,13 @@ export const MAX_SIDE_CHAT_SOURCE_VERSION_FACTS = 128;
 export const SideChatSourceVersionFact = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("aggregate"),
-    aggregateType: Schema.Union([
-      ThreadStream,
-      Schema.Literals([THREAD_PROTOCOL.folderTurn, THREAD_PROTOCOL.checkoutOperation]),
+    // Preserve the published order in the generated command result schema.
+    aggregateType: Schema.Literals([
+      THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.text],
+      THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.folder],
+      THREAD_PROTOCOL.folderTurn,
+      THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.checkout],
+      THREAD_PROTOCOL.checkoutOperation,
     ]),
     id: GuidString,
     version: AggregateVersion,
