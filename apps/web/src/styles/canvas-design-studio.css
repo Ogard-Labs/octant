@@ -1145,7 +1145,6 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
   body:has(.design-studio-dialog) .design-studio-dialog {
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }
 

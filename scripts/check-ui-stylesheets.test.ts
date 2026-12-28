@@ -607,16 +607,30 @@ describe("UI stylesheet check", () => {
       blurs('[data-slot="popover-content"] { backdrop-filter: var(--octant-float-blur); }'),
     ).toEqual([]);
     expect(blurs('[data-slot="combobox-content"] { backdrop-filter: none; }')).toEqual([]);
-    expect(blurs('[data-slot="popover-content"] { -webkit-backdrop-filter: blur(12px); }')).toEqual(
-      ["float-blur"],
-    );
     // A dialog, the palette and a toast take the float fill, so the same rule holds.
     expect(blurs(".octant-dialog__popup { backdrop-filter: blur(28px); }")).toEqual(["float-blur"]);
     expect(blurs(".palette { backdrop-filter: blur(4px); }")).toEqual(["float-blur"]);
-    expect(blurs(".toast { -webkit-backdrop-filter: var(--octant-float-blur); }")).toEqual([]);
+    expect(blurs(".toast { backdrop-filter: var(--octant-float-blur); }")).toEqual([]);
     // A descendant of a float, and a surface that is not one, keep their own.
     expect(blurs('[data-slot="popover-content"] .row { backdrop-filter: blur(4px); }')).toEqual([]);
     expect(blurs(".composer { backdrop-filter: blur(4px); }")).toEqual([]);
+  });
+
+  it("refuses the prefixed backdrop filter, which made the build drop the standard one", () => {
+    const rules = (css: string) =>
+      findStylesheetFindings({ [CSS]: css }).map((finding) => finding.rule);
+    expect(rules(".a { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }")).toEqual(
+      ["backdrop-prefix"],
+    );
+    expect(rules(".a { -webkit-backdrop-filter: none; }")).toEqual(["backdrop-prefix"]);
+    expect(rules(".a { backdrop-filter: blur(4px); }")).toEqual([]);
+    // Asking whether a browser has it is not setting it.
+    expect(
+      rules("@supports (-webkit-backdrop-filter: blur(1px)) { .a { color: inherit; } }"),
+    ).toEqual([]);
+    // Never baselined: one hand-written prefix fails the check the day it lands.
+    const findings = findStylesheetFindings({ [CSS]: ".a { -webkit-backdrop-filter: none; }" });
+    expect(compareWithBaseline(findings, {})).toHaveLength(1);
   });
 
   it("holds a dialog to three widths, and names the few with one of their own", () => {

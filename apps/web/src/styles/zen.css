@@ -555,7 +555,6 @@ img.zen-appearance__thumb {
     background-color: var(--zen-glass-fill);
     background-image: none;
     backdrop-filter: blur(var(--oct-glass-blur-regular)) var(--zen-glass-frost);
-    -webkit-backdrop-filter: blur(var(--oct-glass-blur-regular)) var(--zen-glass-frost);
   }
 }
 
@@ -596,7 +595,6 @@ img.zen-appearance__thumb {
       auto,
       var(--zen-surface-width) var(--zen-surface-height);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }
 
@@ -614,7 +612,6 @@ img.zen-appearance__thumb {
     background-image: none;
     box-shadow: var(--zen-glass-lift);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }
 
@@ -632,7 +629,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   background-image: none;
   box-shadow: var(--zen-glass-lift);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* The app's own setting and increased contrast draw the pane's hairline in

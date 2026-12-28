@@ -2817,7 +2817,6 @@ html[data-octant-density="compact"]
     padding-top: var(--oct-space-2);
     border-radius: var(--oct-radius-lg);
     background: var(--octant-float-glass);
-    -webkit-backdrop-filter: var(--octant-float-blur);
     backdrop-filter: var(--octant-float-blur);
     box-shadow: var(--octant-shadow-pop);
     outline: 1px solid var(--oct-hairline);

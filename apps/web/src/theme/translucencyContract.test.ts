@@ -632,7 +632,6 @@ describe("window glass", () => {
       /background-color: color-mix\(in srgb, var\(--oct-composer-tint\) \d+%, transparent\);/,
     );
     expect(glassPrompt).toContain("backdrop-filter: blur(");
-    expect(glassPrompt).toContain("-webkit-backdrop-filter: blur(");
     expect(css).not.toMatch(
       /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*backdrop-filter: none/,
     );

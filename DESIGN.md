@@ -651,6 +651,9 @@ transparent desktop window can skip that blur.
   float; a card over the ground under Glass is its card colour at 94%. Increased
   contrast and Reduced transparency make every surface opaque. A browser keeps
   the frosted fills, where the blur is drawn over an opaque page.
+  A stylesheet writes `backdrop-filter` alone, as `ui:check` holds, and the build
+  adds the prefix: with both written by hand the build kept the prefixed name only,
+  so in Chrome and Firefox menus let the page's text through sharp (2026-12-28).
 - **Home** is flat (maintainer decision, 2026-12-23). Its sections are headings
   over rows that thin lines divide, with no card, frost or shadow of their own;
   only a request in Needs you is a card, on the theme's decision surface with an

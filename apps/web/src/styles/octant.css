@@ -5480,7 +5480,6 @@ html[data-octant-reduced-motion="true"]
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .thread-composer__surface {
       background-color: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
-      -webkit-backdrop-filter: blur(9px) saturate(140%);
       backdrop-filter: blur(9px) saturate(140%);
     }
 
@@ -5489,7 +5488,6 @@ html[data-octant-reduced-motion="true"]
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       .thread-composer__surface:has(~ .composer-row[data-start]) {
       background-color: color-mix(in srgb, var(--oct-composer-tint) 64%, transparent);
-      -webkit-backdrop-filter: blur(18px) saturate(110%);
       backdrop-filter: blur(18px) saturate(110%);
     }
 
@@ -7111,20 +7109,17 @@ html[data-octant-increased-contrast="true"] .thread-pill {
     background-color: var(--oct-glass-floor);
     background-image: linear-gradient(var(--oct-glass-thick), var(--oct-glass-thick));
     backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
-    -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
   }
   .zen-bar,
   .zen-pill {
     background-color: var(--oct-glass-floor);
     background-image: linear-gradient(var(--oct-glass-chrome), var(--oct-glass-chrome));
     backdrop-filter: blur(var(--oct-glass-blur-chrome)) saturate(150%);
-    -webkit-backdrop-filter: blur(var(--oct-glass-blur-chrome)) saturate(150%);
   }
   [data-slot="card"][data-variant="glass"] {
     background-color: var(--oct-glass-floor);
     background-image: linear-gradient(var(--oct-glass-thick), var(--oct-glass-thick));
     backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
-    -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
   }
 }
 
@@ -7137,7 +7132,6 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
   border-color: var(--oct-border);
   background: var(--oct-surface);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 html[data-octant-reduced-transparency="true"] .zen-el-head {
   border-bottom-color: var(--oct-border-soft);
@@ -7158,7 +7152,6 @@ html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="g
     border-color: var(--oct-border);
     background: var(--oct-surface);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
   .zen-el-head {
     border-bottom-color: var(--oct-border-soft);
@@ -7197,7 +7190,6 @@ html[data-octant-desktop-window="true"]
   ) {
   background: color-mix(in srgb, var(--octant-float) 96%, transparent);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* Research cards share the same plain-ground desktop fill so they skip a
@@ -7209,7 +7201,6 @@ html[data-octant-desktop-window="true"]
   ) {
   background: color-mix(in srgb, var(--octant-float) 96%, transparent);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* ─── composer autocomplete ───────────────────────────────────────────

@@ -127,7 +127,6 @@
   border-radius: var(--oct-radius-lg);
   box-shadow: none;
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* The edge is drawn only where the card floats: pinned on a wide window it is
@@ -206,7 +205,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
     background: var(--workspace-tool-surface);
     box-shadow: none;
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }
 
