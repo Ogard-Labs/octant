@@ -157,6 +157,8 @@ describe("a Canvas's design system", () => {
     // What the app derives from its own ink is restated from the look's.
     expect(properties.get("--oct-fill-2")).toContain("color-mix");
     expect(properties.get("--oct-chart-grid")).toContain("#101014");
+    // The stylesheets mix gridlines, card edges and bar tracks from this ink.
+    expect(properties.get("--oct-wash-ink")).toBe(properties.get("--oct-fg-strong"));
     // The app's shared controls read these at the root, so a look restates them.
     expect(properties.get("--foreground")).toBe("#f4f4f5");
     expect(properties.get("--background")).toBe("#101014");

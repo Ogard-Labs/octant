@@ -530,8 +530,9 @@ carries a bespoke look when the blocks cannot.
 ### A document's column
 
 A Canvas that sets text is read as a document: its title, its contents list, its
-prose and what is read with it (facts, metrics, lists, charts, code, a decision
-form) stand in one 46rem column centred in the tab. A sheet, a table or a
+prose and what is read with it (facts, metrics, badges, progress, timelines,
+lists, charts, code, references, a decision form) stand in one 46rem column
+centred in the tab, with one left and one right edge. A sheet, a table or a
 comparison matrix is at least as wide as that column and grows out from its
 middle to its own width. A board, a deck, a design or a map takes the whole
 width under it. A Canvas without text, such as a board under its title, starts
@@ -598,7 +599,10 @@ exactly as brands did before looks.
 - **Typed blocks.** A Canvas wearing a look writes its scheme, its ground, and
   every role on its document (`canvasLookProperties`): the `--oct-*` roles,
   the app and control roles a few blocks read, the status tones, the series,
-  the scales, and the faces. Text, callouts, metrics, progress, status, charts, tables,
+  the scales, and the faces. That includes the ink the stylesheets mix faint
+  lines and fills from (`--oct-wash-ink`): a chart's gridlines, a card's edge and
+  a bar's track kept the app's ink before, and vanished on a light look in a dark
+  window (2026-12-28). Text, callouts, metrics, progress, status, charts, tables,
   diagrams, maps, plans, and math therefore draw in the look whatever the
   window's theme, and a formula keeps its math face. The window loads the
   look's faces from the app's own files. A deck's slides in Present, in the
