@@ -591,9 +591,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
 
 function openThread(actions: ShellActions, thread: PromptLinkHostProps["threads"][number]): void {
   actions.closeWorkspaceReaders();
-  if (thread.mode === "chat") actions.selectChatThread(thread.threadId);
-  else if (thread.mode === "work") actions.selectWorkThread(thread.threadId);
-  else actions.selectCodeThread(thread.threadId);
+  actions.selectThread(thread.mode, thread.threadId);
 }
 
 /** The Code thread that links the pull request, as the side panel finds one. */

@@ -215,9 +215,8 @@ export type ShellActions = {
   readonly openBottomTool: (surface: RightUtilityDockSurfaceId) => void;
   readonly openCanvas: ShellController["openCanvas"];
   readonly openCanvasInSidebar: NonNullable<WorkspaceViewProps["onOpenCanvasInSidebar"]>;
-  readonly openChatThread: ShellController["openChatThread"];
+  readonly openThread: ShellController["openThread"];
   readonly openCodeSurface: ShellController["openCodeSurface"];
-  readonly openCodeThread: ShellController["openCodeThread"];
   readonly openCreatedFollowUp: NonNullable<
     NonNullable<WorkspaceViewProps["followUpSuggestions"]>["onCreated"]
   >;
@@ -305,16 +304,13 @@ export type ShellActions = {
   readonly openThreadBrowser: ShellController["openThreadBrowser"];
   /** Shows one page of a thread's Browser in the side panel, as its picture-in-picture card asks. */
   readonly openThreadBrowserPage: NonNullable<WorkspaceViewProps["onOpenThreadBrowserPage"]>;
-  readonly openWorkThread: ShellController["openWorkThread"];
   readonly openLocalDocument: (scope: string, document: LocalDocument) => void;
   /** Opens one of the dock thread's outputs in the tool that shows it. */
   readonly persistBottomPanelPresentation: ThreadUtilityPresentation["persistBottomPanelPresentation"];
-  readonly pinChatThreadInPane: (threadId: string) => void;
+  readonly pinThreadInPane: (mode: OctantMode, threadId: string) => void;
   readonly pinCodeThread: (threadId: string, pinned: boolean) => void;
   readonly setCodeThreadPin: CodeController["setThreadPin"];
   readonly setChatThreadPin: ChatController["setThreadPin"];
-  readonly pinCodeThreadInPane: (threadId: string) => void;
-  readonly pinWorkThreadInPane: (threadId: string) => void;
   readonly previewSplitResize: ShellController["previewSplitResize"];
   readonly recoverZen: ZenController["recoverZen"];
   readonly refuseUnlessCreatableDestination: (input: {
@@ -353,8 +349,7 @@ export type ShellActions = {
   readonly searchThreads: (
     request: Parameters<typeof searchThreadsInScope>[1],
   ) => Promise<TranscriptSearchAnswer>;
-  readonly selectChatThread: (threadId: string) => void;
-  readonly selectCodeThread: (threadId: string) => void;
+  readonly selectThread: (mode: OctantMode, threadId: string) => void;
   readonly selectDockTab: (tabId: string) => void;
   /** Takes a side panel tab to another place among the panel's tabs. */
   readonly moveDockTab: (tabId: string, neighbourId: string, after: boolean) => void;
@@ -373,7 +368,6 @@ export type ShellActions = {
     title?: string,
   ) => void;
   readonly unlinkThreadPullRequest: CodeController["unlinkPullRequest"];
-  readonly selectWorkThread: (threadId: string) => void;
   readonly sendBackChatTurn: ChatController["sendBackTurn"];
   readonly sendBackCodeTurn: CodeController["sendBackTurn"];
   readonly sendPullRequestLineNotes: CodeController["sendPullRequestLineNotes"];

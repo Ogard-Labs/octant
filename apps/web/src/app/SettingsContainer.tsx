@@ -55,12 +55,7 @@ export interface SettingsContainerProps {
   >[0]["onOpenRelayedServerProjectPreview"];
   readonly actions: Pick<
     ShellActions,
-    | "openChatThread"
-    | "setUsageOpen"
-    | "selectChatThread"
-    | "selectWorkThread"
-    | "selectCodeThread"
-    | "setProjectLinearTarget"
+    "openThread" | "setUsageOpen" | "selectThread" | "setProjectLinearTarget"
   >;
   readonly allProjects: ReturnType<typeof useProjectController>["allProjects"];
   readonly backgroundImageLibrary: ReturnType<typeof useBackgroundImageLibrary>;
@@ -262,21 +257,13 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       if (props.surface === "settings") controller.closeSettings();
     };
     openUsageSubjectThread(subjectType, subjectId, {
-      selectChatThread: (id) => {
+      selectThread: (mode, id) => {
         leaveUsage();
-        actions.selectChatThread(id);
+        actions.selectThread(mode, id);
       },
-      selectWorkThread: (id) => {
+      openArchivedThread: (thread) => {
         leaveUsage();
-        actions.selectWorkThread(id);
-      },
-      selectCodeThread: (id) => {
-        leaveUsage();
-        actions.selectCodeThread(id);
-      },
-      openChatThread: (id, title, projectId) => {
-        leaveUsage();
-        return actions.openChatThread(id, title, projectId);
+        return actions.openThread("chat", thread);
       },
       listedChatThreadIds: new Set(chatController.navigation.map((row) => String(row.threadId))),
       chatThreadRow: (id) => {

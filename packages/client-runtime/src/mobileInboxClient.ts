@@ -14,6 +14,7 @@ import {
   type ThreadBoardPullRequestSummaries,
   type ProviderModelOptionValues,
   type SideChatDraftReturnReference,
+  type Thread,
   type ThreadSettledBy,
   type ThreadTurnProgress,
   type ThreadBoardPullRequestSummary,
@@ -253,7 +254,7 @@ function restFields(thread: {
 
 /** The live state a runtime report gives, if any. */
 export function mobileThreadLiveState(
-  report: MobileThreadRuntimeReport | undefined,
+  report: MobileThreadRuntimeReport | ThreadListRow | undefined,
 ): MobileThreadLiveState | undefined {
   if (report === undefined) return undefined;
   if (report.awaitingInput === true) return "needs-input";
@@ -369,97 +370,48 @@ function hostReadFields(readState: MobileHostReadState | undefined): {
   };
 }
 
-function chatRow(
-  hostId: string,
-  thread: ChatThread,
-  live?: MobileThreadLiveState,
-  lastSequence?: number,
-  readState?: MobileHostReadState,
-): MobileInboxRow {
-  return {
-    hostId,
-    mode: "chat",
-    threadId: thread.id,
-    title: thread.title,
-    status: thread.lifecycle,
-    freshness: threadActivityTime(thread),
-    providerInstanceId: String(thread.providerInstanceId),
-    ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
-    ...restFields(thread),
-    ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-    ...(live === undefined ? {} : { live }),
-    ...(lastSequence === undefined ? {} : { lastSequence }),
-    ...hostReadFields(readState),
-  };
+/** Older hosts send each thread and its activity in separate reads. */
+interface BootstrapThread {
+  readonly mode: MobileInboxMode;
+  readonly thread: Thread;
+  readonly runtime?: MobileThreadRuntimeReport | undefined;
+  readonly readState?: MobileHostReadState | undefined;
+  readonly lastSequence?: number | undefined;
+  readonly lastTurnAt?: string | undefined;
+  readonly coordinator?: boolean | undefined;
+  readonly reviewState?: MobileCodeReviewState | undefined;
 }
 
-function workRow(
-  hostId: string,
-  thread: WorkThread,
-  live?: MobileThreadLiveState,
-  coordinator?: boolean,
-  lastSequence?: number,
-  readState?: MobileHostReadState,
-  lastTurnAt?: string,
-): MobileInboxRow {
+function threadRow(hostId: string, source: ThreadListRow | BootstrapThread): MobileInboxRow {
+  const thread = "thread" in source ? source.thread : source;
+  const runtime = "thread" in source ? source.runtime : source;
+  const live = mobileThreadLiveState(runtime);
   return {
     hostId,
-    mode: "work",
-    threadId: thread.id,
+    mode: source.mode,
+    threadId: "thread" in source ? source.thread.id : source.threadId,
     title: thread.title,
     status: thread.lifecycle,
-    // A turn leaves the thread's record where it was, so its last turn is listed apart.
     freshness: threadActivityTime<string>({
       updatedAt: thread.updatedAt,
       quietUpdate: thread.quietUpdate,
-      lastTurnAt,
+      lastTurnAt: source.lastTurnAt,
     }),
-    providerInstanceId: String(thread.providerInstanceId),
-    projectId: String(thread.projectId),
     ...restFields(thread),
+    ...(thread.providerInstanceId === undefined
+      ? {}
+      : { providerInstanceId: thread.providerInstanceId }),
+    ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+    ...(source.mode === "chat" && thread.toolsOff === true ? { toolsOff: true } : {}),
     ...(live === undefined ? {} : { live }),
-    ...(lastSequence === undefined ? {} : { lastSequence }),
-    ...hostReadFields(readState),
-    ...(coordinator === true ? { coordinator: true as const } : {}),
+    ...(source.lastSequence === undefined ? {} : { lastSequence: source.lastSequence }),
+    ...hostReadFields("thread" in source ? source.readState : source),
+    ...(thread.coordinator === true || source.coordinator === true ? { coordinator: true } : {}),
     ...(thread.coordinatorThreadId === undefined
       ? {}
-      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
-  };
-}
-
-function codeRow(
-  hostId: string,
-  thread: CodeThread,
-  reviewState?: MobileCodeReviewState,
-  live?: MobileThreadLiveState,
-  lastSequence?: number,
-  planner?: boolean,
-  readState?: MobileHostReadState,
-  lastTurnAt?: string,
-): MobileInboxRow {
-  return {
-    hostId,
-    mode: "code",
-    threadId: thread.id,
-    title: thread.title,
-    status: thread.lifecycle,
-    // A turn is journaled beside the thread, so its last turn is listed apart.
-    freshness: threadActivityTime<string>({
-      updatedAt: thread.updatedAt,
-      quietUpdate: thread.quietUpdate,
-      lastTurnAt,
-    }),
-    providerInstanceId: String(thread.providerInstanceId),
-    projectId: String(thread.projectId),
-    ...restFields(thread),
-    ...(reviewState === undefined ? {} : { reviewState }),
-    ...(live === undefined ? {} : { live }),
-    ...(lastSequence === undefined ? {} : { lastSequence }),
-    ...hostReadFields(readState),
-    ...(thread.coordinator === true || planner === true ? { coordinator: true as const } : {}),
-    ...(thread.coordinatorThreadId === undefined
-      ? {}
-      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
+      : { coordinatorThreadId: thread.coordinatorThreadId }),
+    ...(source.reviewState === undefined ? {} : { reviewState: source.reviewState }),
+    ...runtimeFacts(runtime),
   };
 }
 
@@ -498,91 +450,54 @@ export function sortMobileInboxRows(
   });
 }
 
-export function normalizeMobileInbox(input: {
-  readonly hostId: string;
-  readonly chatThreads: ReadonlyArray<ChatThread>;
-  readonly workThreads: ReadonlyArray<WorkThread>;
-  readonly codeThreads: ReadonlyArray<CodeThread>;
-  readonly workCoordinatorThreadIds?: ReadonlySet<string>;
-  readonly codePlannerThreadIds?: ReadonlySet<string>;
-  readonly codeReviewStates?: ReadonlyMap<string, MobileCodeReviewState>;
-  readonly workRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  readonly codeRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  readonly chatRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  readonly chatActivity?: ReadonlyMap<string, number>;
-  readonly codeActivity?: ReadonlyMap<string, number>;
-  readonly workActivity?: ReadonlyMap<string, number>;
-  readonly codeLastTurns?: ReadonlyMap<string, string>;
-  readonly workLastTurns?: ReadonlyMap<string, string>;
-  readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
-  readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
-  readonly workReadState?: ReadonlyMap<string, MobileHostReadState>;
-}): ReadonlyArray<MobileInboxRow> {
-  // One map per report list: finding each thread's report with a scan made
-  // 6,000 Code threads cost about 18 million comparisons on every refresh.
-  const reportsBy = (reports: ReadonlyArray<MobileThreadRuntimeReport> | undefined) =>
-    new Map((reports ?? []).map((report) => [String(report.threadId), report] as const));
-  const chatReports = reportsBy(input.chatRuntime);
-  const workReports = reportsBy(input.workRuntime);
-  const codeReports = reportsBy(input.codeRuntime);
-  // An archived thread is put away for good, and at hundreds of new threads a
-  // day the archived ones would otherwise be thousands of dead rows drawn. A
-  // Code thread that is waiting or interrupted is still in play, so only the
-  // ended lifecycles are left out. A thread with a waiting ask is listed again
-  // from its ask, so no ask is ever hidden.
-  const listed = <T extends { readonly lifecycle: string }>(threads: ReadonlyArray<T>) =>
-    threads.filter(
-      (thread) =>
-        thread.lifecycle !== "archived" &&
-        thread.lifecycle !== "deleting" &&
-        thread.lifecycle !== "deleted",
+export function normalizeMobileInbox(
+  input: MobileInboxBootstrapRows & {
+    readonly codeReviewStates?: ReadonlyMap<string, MobileCodeReviewState>;
+  },
+): ReadonlyArray<MobileInboxRow> {
+  const rows: MobileInboxRow[] = [];
+  // Older hosts can reuse an id in another route. Keep every index local
+  // to its route, and look up activity once per thread, even on large lists.
+  for (const mode of ["chat", "work", "code"] as const) {
+    const threads: readonly Thread[] = input[`${mode}Threads`];
+    const reports = new Map(
+      (input[`${mode}Runtime`] ?? []).map((report) => [report.threadId, report]),
     );
-  return sortMobileInboxRows([
-    ...listed(input.chatThreads).map((thread) => {
-      const report = chatReports.get(String(thread.id));
-      return {
-        ...chatRow(
-          input.hostId,
+    const activity = input[`${mode}Activity`];
+    const readState = input[`${mode}ReadState`];
+    const lastTurns = mode === "chat" ? undefined : input[`${mode}LastTurns`];
+    const coordinators =
+      mode === "work"
+        ? input.workCoordinatorThreadIds
+        : mode === "code"
+          ? input.codePlannerThreadIds
+          : undefined;
+    const reviewStates = mode === "code" ? input.codeReviewStates : undefined;
+    for (const thread of threads) {
+      // Keep waiting and interrupted threads. An outstanding ask can still
+      // restore an ended thread to the list through its own row.
+      if (
+        thread.lifecycle === "archived" ||
+        thread.lifecycle === "deleting" ||
+        thread.lifecycle === "deleted"
+      )
+        continue;
+      const { id } = thread;
+      rows.push(
+        threadRow(input.hostId, {
+          mode,
           thread,
-          mobileThreadLiveState(report),
-          input.chatActivity?.get(String(thread.id)),
-          input.chatReadState?.get(String(thread.id)),
-        ),
-        ...runtimeFacts(report),
-      };
-    }),
-    ...listed(input.workThreads).map((thread) => {
-      const report = workReports.get(String(thread.id));
-      return {
-        ...workRow(
-          input.hostId,
-          thread,
-          mobileThreadLiveState(report),
-          input.workCoordinatorThreadIds?.has(String(thread.id)) === true,
-          input.workActivity?.get(String(thread.id)),
-          input.workReadState?.get(String(thread.id)),
-          input.workLastTurns?.get(String(thread.id)),
-        ),
-        ...runtimeFacts(report),
-      };
-    }),
-    ...listed(input.codeThreads).map((thread) => {
-      const report = codeReports.get(String(thread.id));
-      return {
-        ...codeRow(
-          input.hostId,
-          thread,
-          input.codeReviewStates?.get(String(thread.id)),
-          mobileThreadLiveState(report),
-          input.codeActivity?.get(String(thread.id)),
-          input.codePlannerThreadIds?.has(String(thread.id)) === true,
-          input.codeReadState?.get(String(thread.id)),
-          input.codeLastTurns?.get(String(thread.id)),
-        ),
-        ...runtimeFacts(report),
-      };
-    }),
-  ]);
+          runtime: reports.get(id),
+          lastSequence: activity?.get(id),
+          readState: readState?.get(id),
+          lastTurnAt: lastTurns?.get(id),
+          coordinator: coordinators?.has(id),
+          reviewState: reviewStates?.get(id),
+        }),
+      );
+    }
+  }
+  return sortMobileInboxRows(rows);
 }
 
 export async function fetchMobileCodeBoard(
@@ -886,35 +801,10 @@ export function mobileRowsFromThreadList(
           })
         : undefined;
     return {
-      hostId,
-      mode: row.mode,
-      threadId: row.threadId,
-      title: row.title,
-      status: row.lifecycle,
-      freshness: threadActivityTime(row),
-      ...restFields(row),
+      ...threadRow(hostId, row),
       ...(row.legacyDone === true ? { legacyDone: true } : {}),
-      ...(row.providerInstanceId === undefined
-        ? {}
-        : { providerInstanceId: row.providerInstanceId }),
-      ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
-      ...(row.mode === "chat" && row.toolsOff === true ? { toolsOff: true as const } : {}),
-      ...(row.pinned === true ? { pinned: true } : {}),
-      ...(row.awaitingInput === true
-        ? { live: "needs-input" as const }
-        : row.executing === true
-          ? { live: "working" as const }
-          : {}),
-      ...(row.lastSequence === undefined ? {} : { lastSequence: row.lastSequence }),
-      ...hostReadFields(row),
-      ...(row.coordinator === true ? { coordinator: true as const } : {}),
-      ...(row.coordinatorThreadId === undefined
-        ? {}
-        : { coordinatorThreadId: row.coordinatorThreadId }),
-      ...(row.reviewState === undefined ? {} : { reviewState: row.reviewState }),
       ...(row.branch === undefined ? {} : { branch: row.branch }),
       ...(pullRequests === undefined ? {} : { pullRequests }),
-      ...runtimeFacts(row),
     };
   });
 }
@@ -1584,7 +1474,7 @@ export async function createMobileChatWithFirstTurn(input: {
     transport: input.transport,
     title: titleFromPrompt(trimmed),
   });
-  input.onCreated?.(chatRow(input.transport.hostId, thread));
+  input.onCreated?.(threadRow(input.transport.hostId, { mode: "chat", thread }));
   if (
     input.providerInstanceId !== undefined &&
     input.modelId !== undefined &&
@@ -1620,7 +1510,7 @@ export async function createMobileChatWithFirstTurn(input: {
     ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
   });
   const view = await loadMobileChatThread(input.transport, thread.id);
-  return chatRow(input.transport.hostId, view.thread);
+  return threadRow(input.transport.hostId, { mode: "chat", thread: view.thread });
 }
 
 export async function sendMobileChatTurn(input: {

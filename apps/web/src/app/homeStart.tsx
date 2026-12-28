@@ -90,10 +90,8 @@ export interface HomeStartInput {
     | "openThreadBoard"
     | "openThreadRecord"
     | "resetNewTaskDraft"
-    | "selectChatThread"
-    | "selectCodeThread"
+    | "selectThread"
     | "selectProjectPullRequestIdentity"
-    | "selectWorkThread"
     | "setCodePullRequestsOpen"
     | "setDraftError"
     | "setDraftPendingMessage"
@@ -436,9 +434,7 @@ function buildHomeReadSources(
     readLoad(hostResourceClient, hostFederationTransports, computerLaunchHostId, hostId, signal);
   const openThread = (mode: OctantMode, threadId: string) => {
     actions.closeWorkspaceReaders();
-    if (mode === "chat") actions.selectChatThread(threadId);
-    else if (mode === "work") actions.selectWorkThread(threadId);
-    else actions.selectCodeThread(threadId);
+    actions.selectThread(mode, threadId);
   };
   const openListed = ({ mode, thread }: WorkingNowThread) => openThread(mode, thread.threadId);
   // The Board is one destination regardless of the underlying workspace.

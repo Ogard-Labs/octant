@@ -23,7 +23,7 @@ import type { WindowId } from "@octant/contracts/shell";
 import type { CanvasId } from "@octant/contracts/canvas";
 import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { WorkThreadId } from "@octant/contracts/work-threads";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NavigatorAssistantState } from "../navigator/useNavigatorAssistant";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
@@ -1228,7 +1228,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const dockResearch = useCallback(
     async (request: {
       readonly thread: {
-        readonly threadId: WorkThreadId | CodeThreadId;
+        readonly threadId: ThreadId;
         readonly mode: "work" | "code";
       } | null;
       /** A Project's own browser instead of a thread's; the thread is then null. */

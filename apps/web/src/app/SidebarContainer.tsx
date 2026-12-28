@@ -176,9 +176,7 @@ export interface SidebarContainerProps {
     | "restoreArchivedThread"
     | "openThreadBoard"
     | "openTodos"
-    | "pinChatThreadInPane"
-    | "pinCodeThreadInPane"
-    | "pinWorkThreadInPane"
+    | "pinThreadInPane"
     | "renameCodeThread"
     | "reopenChatThread"
     | "reopenCodeThread"
@@ -191,10 +189,8 @@ export interface SidebarContainerProps {
     | "runWorkRestCommand"
     | "searchEveryThread"
     | "searchThreads"
-    | "selectChatThread"
-    | "selectCodeThread"
+    | "selectThread"
     | "selectProjectPullRequestIdentity"
-    | "selectWorkThread"
     | "setChatThreadAutoSettle"
     | "setCodeThreadAutoSettle"
     | "setChatThreadRestartContinuation"
@@ -590,7 +586,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onMarkFollowUp: (threadId) => void actions.markCodeFollowUp(decodeCodeThreadId(threadId)),
       onMarkThreadRead: (threadId) => actions.markCodeThreadRead(decodeCodeThreadId(threadId)),
       onMarkThreadUnread: (threadId) => codeReadCursorStore.unmark(decodeCodeThreadId(threadId)),
-      onPinInPane: actions.pinCodeThreadInPane,
+      onPinInPane: (id) => actions.pinThreadInPane("code", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
@@ -626,7 +622,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           .then(noteChatThreadRest(RESTART_ACT)),
       onMarkThreadRead: (threadId) => actions.markChatThreadRead(decodeChatThreadId(threadId)),
       onMarkThreadUnread: (threadId) => chatReadCursorStore.unmark(decodeChatThreadId(threadId)),
-      onPinInPane: actions.pinChatThreadInPane,
+      onPinInPane: (id) => actions.pinThreadInPane("chat", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
@@ -670,7 +666,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         })),
       onMarkThreadRead: (threadId) => actions.markWorkThreadRead(threadId),
       onMarkThreadUnread: (threadId) => actions.markWorkThreadUnread(threadId),
-      onPinInPane: actions.pinWorkThreadInPane,
+      onPinInPane: (id) => actions.pinThreadInPane("work", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
@@ -732,9 +728,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const selectThread = useCallback(
     (threadId: string, mode?: OctantMode) => {
       if (mode === undefined || !readyModes.includes(mode)) return;
-      if (mode === "chat") actions.selectChatThread(threadId);
-      else if (mode === "code") actions.selectCodeThread(threadId);
-      else actions.selectWorkThread(threadId);
+      actions.selectThread(mode, threadId);
     },
     [actions, readyModes],
   );

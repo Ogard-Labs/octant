@@ -1,20 +1,10 @@
-import {
-  decodeChatThreadId,
-  decodeProjectId,
-  type ChatThreadId,
-  type ProjectId,
-} from "@octant/contracts";
+import { decodeProjectId, decodeThreadId } from "@octant/contracts";
+import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadPaneTarget } from "../shell/threadSurface";
 
 export interface UsageSubjectOpeners {
-  readonly selectChatThread: (threadId: string) => void;
-  readonly selectWorkThread: (threadId: string) => void;
-  readonly selectCodeThread: (threadId: string) => void;
-  /** Opens a Chat thread by id, as the archive does, whether or not the sidebar lists it. */
-  readonly openChatThread: (
-    threadId: ChatThreadId,
-    title: string,
-    projectId?: ProjectId,
-  ) => unknown;
+  readonly selectThread: (mode: OctantMode, threadId: string) => void;
+  readonly openArchivedThread: (thread: ThreadPaneTarget) => unknown;
   readonly listedChatThreadIds: ReadonlySet<string>;
   readonly chatThreadRow: (
     threadId: string,
@@ -23,7 +13,7 @@ export interface UsageSubjectOpeners {
 
 /**
  * Opens the thread a Usage row names and reports whether the subject was one.
- * Archived chats may be absent from the sidebar. Open those by id.
+ * Archived entries from the text endpoint may be absent from the sidebar.
  */
 export function openUsageSubject(
   subjectType: string,
@@ -31,21 +21,21 @@ export function openUsageSubject(
   openers: UsageSubjectOpeners,
 ): boolean {
   if (subjectType === "work-thread") {
-    openers.selectWorkThread(subjectId);
+    openers.selectThread("work", subjectId);
     return true;
   }
   if (subjectType === "code-thread") {
-    openers.selectCodeThread(subjectId);
+    openers.selectThread("code", subjectId);
     return true;
   }
   if (subjectType !== "chat-thread") return false;
   if (openers.listedChatThreadIds.has(subjectId)) {
-    openers.selectChatThread(subjectId);
+    openers.selectThread("chat", subjectId);
     return true;
   }
   const row = openers.chatThreadRow(subjectId);
   const projectId = row?.projectId === undefined ? undefined : decodeProjectId(row.projectId);
   const title = row?.title ?? "Thread";
-  void openers.openChatThread(decodeChatThreadId(subjectId), title, projectId);
+  void openers.openArchivedThread({ id: decodeThreadId(subjectId), title, projectId });
   return true;
 }

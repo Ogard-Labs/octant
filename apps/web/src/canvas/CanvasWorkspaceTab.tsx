@@ -23,7 +23,7 @@ import {
 import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { CodeThreadId, ProjectId, WorkThreadId } from "@octant/contracts";
+import type { ProjectId, ThreadId } from "@octant/contracts";
 import type { DesignSystemComponentEntry } from "@octant/contracts/design-systems";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -377,9 +377,7 @@ export interface CanvasWorkspaceTabProps {
    * through the file surface of the thread the Canvas belongs to, which checks
    * the reader before it reads. Absent, a file the document names is its name.
    */
-  readonly onOpenProjectFile?:
-    | ((threadId: WorkThreadId | CodeThreadId, path: string) => void)
-    | undefined;
+  readonly onOpenProjectFile?: ((threadId: ThreadId, path: string) => void) | undefined;
 }
 
 /** The typed block `/` in the text editor adds after the text: a starter, never made-up data. */

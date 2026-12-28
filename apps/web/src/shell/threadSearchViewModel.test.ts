@@ -1,8 +1,11 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { describe, expect, it } from "vitest";
 import {
   buildSidebarSearchResults,
   buildThreadSearchResults,
   flattenThreadSearchHits,
+  listedSearchThreads,
   type ThreadSearchContentHit,
   type ThreadSearchThread,
 } from "./threadSearchViewModel";
@@ -20,6 +23,41 @@ function thread(overrides: Partial<ThreadSearchThread> & { threadId: string }): 
     ...overrides,
   };
 }
+
+it("merges authorized search records by route and keeps the latest turn and archive state", () => {
+  const id = decodeThreadId("70000000-0000-4000-8000-000000000001");
+  const coordinatorThreadId = decodeThreadId("70000000-0000-4000-8000-000000000002");
+  const updatedAt = decodeUtcTimestamp("2026-08-01T10:00:00.000Z");
+  const latestTurn = "2026-08-01T11:00:00.000Z";
+  const current = { id, title: "Review", lifecycle: "active", updatedAt } as const;
+  const archived = [{ ...current, lifecycle: "archived", title: "Previous title" }] as const;
+  const rows = [
+    ...listedSearchThreads({ mode: "chat", current: [current], archived }),
+    ...listedSearchThreads({ mode: "work", current: [current], archived: [] }),
+    ...listedSearchThreads({
+      mode: "code",
+      current: [
+        { ...current, id: coordinatorThreadId, title: "Parent" },
+        { ...current, coordinatorThreadId, lifecycle: "interrupted" },
+      ],
+      archived: [],
+      projectConversationIds: new Set([coordinatorThreadId]),
+      lastTurns: new Map([[id, latestTurn]]),
+    }),
+  ];
+  expect(rows).toEqual([
+    { mode: "chat", threadId: id, title: "Previous title", lifecycle: "archived", updatedAt },
+    { mode: "work", threadId: id, title: "Review", lifecycle: "active", updatedAt },
+    {
+      mode: "code",
+      threadId: id,
+      title: "Review",
+      lifecycle: "active",
+      workerOf: "Parent",
+      updatedAt: latestTurn,
+    },
+  ]);
+});
 
 describe("buildThreadSearchResults", () => {
   it("shows the most recent authorized threads before the query has content", () => {

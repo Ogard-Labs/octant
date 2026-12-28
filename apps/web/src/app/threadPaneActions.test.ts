@@ -6,9 +6,7 @@ const projectId = "00000000-0000-4000-8000-000000000804";
 
 function windowActions() {
   const controller = {
-    openChatThread: vi.fn(async () => true),
-    openCodeThread: vi.fn(async () => undefined),
-    openWorkThread: vi.fn(async () => undefined),
+    openThread: vi.fn(async () => true),
     pinInPane: vi.fn(async () => undefined),
   };
   const closeWorkspaceReaders = vi.fn();
@@ -28,23 +26,25 @@ function windowActions() {
 
 it("routes equal thread ids by mode and only leaves the current page after finding the row", () => {
   const { actions, controller, wakeIfDue, closeWorkspaceReaders } = windowActions();
-  actions.selectWorkThread("removed");
+  actions.selectThread("work", "removed");
   expect(wakeIfDue.work).not.toHaveBeenCalled();
   expect(closeWorkspaceReaders).not.toHaveBeenCalled();
-  actions.selectWorkThread(threadId);
+  actions.selectThread("work", threadId);
   expect(wakeIfDue.work).toHaveBeenCalledWith(threadId);
-  expect(controller.openWorkThread).toHaveBeenCalledWith(threadId, "Work", undefined, projectId);
-  expect(controller.openChatThread).not.toHaveBeenCalled();
-  actions.selectChatThread(threadId);
-  expect(controller.openChatThread).toHaveBeenCalledWith(threadId, "Chat", undefined);
-  actions.selectCodeThread(threadId);
-  expect(controller.openCodeThread).toHaveBeenCalledWith(threadId, "Code", undefined, projectId);
+  expect(controller.openThread).toHaveBeenCalledTimes(1);
+  actions.selectThread("chat", threadId);
+  actions.selectThread("code", threadId);
+  expect(controller.openThread.mock.calls).toEqual([
+    ["work", { id: threadId, title: "Work", projectId }],
+    ["chat", { id: threadId, title: "Chat", projectId: undefined }],
+    ["code", { id: threadId, title: "Code", projectId }],
+  ]);
   expect(closeWorkspaceReaders).toHaveBeenCalledTimes(3);
 });
 
 it("pins the matching Project in a split without waking it or closing a reader", () => {
   const { actions, controller, wakeIfDue, closeWorkspaceReaders } = windowActions();
-  actions.pinCodeThreadInPane(threadId);
+  actions.pinThreadInPane("code", threadId);
   expect(controller.pinInPane).toHaveBeenCalledWith(
     expect.objectContaining({ kind: "code-overview", mode: "code", threadId, title: "Code" }),
     projectId,

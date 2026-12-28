@@ -1,3 +1,4 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
@@ -9,14 +10,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
-import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
-import {
-  decodeChatThreadId,
-  decodeChatTurnId,
-  decodeCodeOperationId,
-  decodeWorkThreadId,
-  decodeWorkTurnId,
-} from "@octant/contracts";
+import { decodeChatTurnId, decodeCodeOperationId, decodeWorkTurnId } from "@octant/contracts";
 import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
 import { ThreadFindContext, type ThreadFindHost } from "../transcript/threadFind";
 import type {
@@ -103,9 +97,7 @@ export interface ThreadPaneContainerProps {
     Pick<
       ShellActions,
       | "restoreArchivedThread"
-      | "selectChatThread"
-      | "selectWorkThread"
-      | "selectCodeThread"
+      | "selectThread"
       | "pinCodeThread"
       | "setCodeThreadCoordinator"
       | "editCodeThreadCoordinatorBounds"
@@ -139,9 +131,8 @@ export interface ThreadPaneContainerProps {
       | "onComputerUseSessionChange"
       | "openCanvasInSidebar"
       | "openCanvas"
-      | "openChatThread"
+      | "openThread"
       | "openCodeSurface"
-      | "openCodeThread"
       | "openCreatedFollowUp"
       | "openCrossContextInNewWindow"
       | "openDraftThread"
@@ -155,7 +146,6 @@ export interface ThreadPaneContainerProps {
       | "openSurface"
       | "openThreadBrowser"
       | "openThreadBrowserPage"
-      | "openWorkThread"
       | "previewSplitResize"
       | "addProjectExtraFolder"
       | "removeProjectExtraFolder"
@@ -448,9 +438,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     onComputerUseSessionChange,
     openCanvas,
     openCanvasInSidebar,
-    openChatThread,
+    openThread,
     openCodeSurface,
-    openCodeThread,
     openCreatedFollowUp,
     openCrossContextInNewWindow,
     openDraftInProject,
@@ -467,7 +456,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     openSurface,
     openThreadBrowser,
     openThreadBrowserPage,
-    openWorkThread,
     previewSplitResize,
     refuseUnlessCreatableDestination,
     addProjectExtraFolder,
@@ -554,7 +542,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     ...(keepsNone === undefined ? {} : { keepsNone }),
     onEditInSettings: openModelRouting,
     onSave: (choices) =>
-      codeController.setThreadCoordinatorChoices(decodeCodeThreadId(threadId), choices),
+      codeController.setThreadCoordinatorChoices(decodeThreadId(threadId), choices),
     projectId: projectId ?? "",
     projectReviewFlowsOff:
       projectId !== undefined &&
@@ -671,12 +659,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         <WorkerOfStrip
           coordinatorTitle={coordinator.title}
           onBack={() =>
-            void openWorkThread(
-              decodeWorkThreadId(coordinator.threadId),
-              coordinator.title,
-              undefined,
-              coordinator.projectId as ProjectId | undefined,
-            )
+            void openThread("work", {
+              id: decodeThreadId(coordinator.threadId),
+              title: coordinator.title,
+              projectId: coordinator.projectId as ProjectId | undefined,
+            })
           }
         />
       );
@@ -798,12 +785,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           : {})}
         coordinatorTitle={coordinator.title}
         onBack={() =>
-          void openCodeThread(
-            coordinator.threadId as CodeThreadId,
-            coordinator.title,
-            undefined,
-            coordinator.projectId as ProjectId | undefined,
-          )
+          void openThread("code", {
+            id: decodeThreadId(coordinator.threadId),
+            title: coordinator.title,
+            projectId: coordinator.projectId as ProjectId | undefined,
+          })
         }
       />
     );
@@ -1064,10 +1050,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                             }) =>
                               void zen.dockResearch({
                                 thread: {
-                                  threadId:
-                                    request.mode === "code"
-                                      ? decodeCodeThreadId(request.threadId)
-                                      : decodeWorkThreadId(request.threadId),
+                                  threadId: decodeThreadId(request.threadId),
                                   mode: request.mode,
                                 },
                               }),
@@ -1155,7 +1138,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         ) {
                           void chatController.refreshNavigation();
                         }
-                        void openChatThread(threadId, title, projectId);
+                        void openThread("chat", { id: threadId, title, projectId });
                       }}
                       onViewAllChatProjectThreads={viewAllChatProjectThreads}
                       onOpenSideChat={(sidecar) => void openSideChat(sidecar)}
@@ -1223,17 +1206,16 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         const thread = workNavigation.navigation.find(
                           (candidate) => candidate.threadId === String(threadId),
                         );
-                        void openWorkThread(
-                          threadId,
-                          title ?? thread?.title ?? "Thread",
-                          undefined,
+                        void openThread("work", {
+                          id: threadId,
+                          title: title ?? thread?.title ?? "Thread",
                           projectId,
-                        );
+                        });
                       }}
                       onArchiveProject={(projectId) => void setProjectArchived(projectId, true)}
                       onPinCodeThread={actions.pinCodeThread}
                       onOpenCodeThread={(threadId, title, projectId) =>
-                        void openCodeThread(threadId, title, undefined, projectId)
+                        void openThread("code", { id: threadId, title, projectId })
                       }
                       onOpenReview={(threadId, request) =>
                         openReviewForThread(String(threadId), request)
@@ -1554,27 +1536,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         return { turns: [...turns], visuals };
       },
       reveal: (mode, threadId, turnId, query) => {
+        const target = { threadId: decodeThreadId(threadId), findText: query };
         if (mode === "chat") {
-          onRevealThreadTurn({
-            mode,
-            threadId: decodeChatThreadId(threadId),
-            turnId: decodeChatTurnId(turnId),
-            findText: query,
-          });
+          onRevealThreadTurn({ ...target, mode, turnId: decodeChatTurnId(turnId) });
         } else if (mode === "work") {
-          onRevealThreadTurn({
-            mode,
-            threadId: decodeWorkThreadId(threadId),
-            turnId: decodeWorkTurnId(turnId),
-            findText: query,
-          });
+          onRevealThreadTurn({ ...target, mode, turnId: decodeWorkTurnId(turnId) });
         } else {
-          onRevealThreadTurn({
-            mode,
-            threadId: decodeCodeThreadId(threadId),
-            operationId: decodeCodeOperationId(turnId),
-            findText: query,
-          });
+          onRevealThreadTurn({ ...target, mode, operationId: decodeCodeOperationId(turnId) });
         }
       },
     };

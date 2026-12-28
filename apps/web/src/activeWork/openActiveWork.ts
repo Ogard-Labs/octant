@@ -3,9 +3,7 @@ import type { ActiveWorkRow } from "@octant/contracts/active-work";
 
 /** The choices this window's sidebar already makes for a thread, here and on a paired computer. */
 export interface ActiveWorkOpeners {
-  readonly selectChatThread: (threadId: string) => void;
-  readonly selectWorkThread: (threadId: string) => void;
-  readonly selectCodeThread: (threadId: string) => void;
+  readonly selectThread: (mode: ActiveWorkRow["mode"], threadId: string) => void;
   readonly openPairedComputerThread: (hostId: string, threadId: string) => void;
 }
 
@@ -31,12 +29,5 @@ export function openActiveWork(
     openers.openPairedComputerThread(host.hostId, row.threadId);
     return;
   }
-  switch (row.mode) {
-    case "chat":
-      return openers.selectChatThread(row.threadId);
-    case "work":
-      return openers.selectWorkThread(row.threadId);
-    case "code":
-      return openers.selectCodeThread(row.threadId);
-  }
+  openers.selectThread(row.mode, row.threadId);
 }

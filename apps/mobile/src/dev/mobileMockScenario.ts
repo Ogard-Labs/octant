@@ -36,6 +36,7 @@ import {
   type ChatThreadView,
   type CodeThread,
   type WorkThread,
+  type Thread,
   type ProviderInstanceId,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
@@ -1559,10 +1560,7 @@ function createMockTransport(input: {
   );
   const sideChats = createMockSideChats({
     source(threadId) {
-      const held = (
-        mode: "chat" | "work" | "code",
-        threads: ReadonlyArray<ChatThread | WorkThread | CodeThread>,
-      ) => {
+      const held = (mode: "chat" | "work" | "code", threads: ReadonlyArray<Thread>) => {
         const thread = threads.find((entry) => String(entry.id) === threadId);
         return thread === undefined
           ? undefined

@@ -10,14 +10,12 @@ import {
   type WorkspaceContentTabs,
 } from "./workspaceContentTabs";
 import {
-  type WorkThreadId,
   type BrowserContextId,
   type BrowserThreadId,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeLayoutNodeId,
-  type ChatThreadId,
-  type CodeThreadId,
+  type ThreadId,
   type EnvironmentPresentationState,
   type HostId,
   type ProjectId,
@@ -69,6 +67,7 @@ import { enabledModes } from "@octant/domain/mode-policy";
 import { sideChatTitle } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
+import { threadSurface, type ThreadPaneTarget } from "./threadSurface";
 import type { ProjectWindowTarget } from "./hostBridge";
 import { SHELL_SETTINGS_WRITTEN } from "./shellSettingsNotifications";
 import {
@@ -177,7 +176,7 @@ export interface PreviewTabInput {
   readonly targetKind: PreviewTargetKind;
   readonly opaqueRef: PreviewOpaqueRef;
   readonly displayName: string;
-  readonly boundCodeThreadId?: CodeThreadId;
+  readonly boundCodeThreadId?: ThreadId;
 }
 
 /** A subagent to open as a thread of its own, from the thread that started it. */
@@ -219,24 +218,10 @@ type WorkspaceIntent =
       readonly unfiled?: true;
     }
   | {
-      readonly kind: "open-chat-thread";
-      readonly threadId: ChatThreadId;
-      readonly title: string;
-      readonly projectId?: ProjectId;
-    }
-  | {
-      readonly kind: "open-code-thread";
-      readonly threadId: CodeThreadId;
-      readonly title: string;
-      readonly hostId?: HostId;
-      readonly projectId?: ProjectId;
-    }
-  | {
-      readonly kind: "open-work-thread";
-      readonly threadId: WorkThreadId;
-      readonly title: string;
-      readonly hostId?: HostId;
-      readonly projectId?: ProjectId;
+      readonly kind: "open-thread";
+      readonly mode: OctantMode;
+      readonly thread: ThreadPaneTarget;
+      readonly hostId?: HostId | undefined;
     }
   | {
       readonly kind: "open-code-surface";
@@ -682,65 +667,33 @@ export function useShellController(options: ShellControllerOptions) {
     });
   }
 
-  async function openChatThread(
-    threadId: ChatThreadId,
-    title: string,
-    projectId?: ProjectId,
+  async function openThread(
+    mode: OctantMode,
+    { id, title, projectId }: ThreadPaneTarget,
+    hostId?: HostId,
   ): Promise<boolean> {
-    if (authoritative?.workspace.activeMode !== "chat") {
-      await enqueueMutation({ kind: "workspace", intent: { kind: "set-mode", mode: "chat" } });
-      if (committedShell.current?.workspace.activeMode !== "chat") return false;
+    if (authoritative?.workspace.activeMode !== mode) {
+      await enqueueMutation({ kind: "workspace", intent: { kind: "set-mode", mode } });
+      if (committedShell.current?.workspace.activeMode !== mode) return false;
     }
-    await enqueueMutation({
+    const committed = await enqueueMutation({
       kind: "workspace",
-      intent: {
-        kind: "open-chat-thread",
-        threadId,
-        title,
-        ...(projectId === undefined ? {} : { projectId }),
-      },
+      intent: { kind: "open-thread", mode, thread: { id, title, projectId }, hostId },
     });
+    if (!committed) return false;
     const workspace = committedShell.current?.workspace;
     return (
-      workspace?.activeMode === "chat" &&
-      findChatThreadPane(workspace.layouts.chat, threadId) !== undefined
+      workspace?.activeMode === mode && findThreadPane(workspace.layouts[mode], id) !== undefined
     );
-  }
-
-  async function openCodeThread(
-    threadId: CodeThreadId,
-    title: string,
-    hostId?: HostId,
-    projectId?: ProjectId,
-  ): Promise<void> {
-    if (authoritative?.workspace.activeMode !== "code") {
-      await enqueueMutation({ kind: "workspace", intent: { kind: "set-mode", mode: "code" } });
-    }
-    await enqueueMutation({
-      kind: "workspace",
-      intent: {
-        kind: "open-code-thread",
-        threadId,
-        title,
-        ...(hostId === undefined ? {} : { hostId }),
-        ...(projectId === undefined ? {} : { projectId }),
-      },
-    });
   }
 
   async function openCodeWorkerBeside(
     paneId: PaneId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     title: string,
     projectId: ProjectId,
   ): Promise<void> {
-    const surface: WorkspaceTab = {
-      kind: "code-overview",
-      mode: "code",
-      id: newTabId(),
-      threadId,
-      title,
-    };
+    const surface = threadSurface("code", { id: threadId, title });
     const committed = await enqueueMutation({
       kind: "workspace",
       intent: {
@@ -765,27 +718,6 @@ export function useShellController(options: ShellControllerOptions) {
           pane?.querySelector<HTMLElement>('[contenteditable="true"][role="textbox"]') ?? pane
         )?.focus({ preventScroll: true });
       });
-  }
-
-  async function openWorkThread(
-    threadId: WorkThreadId,
-    title: string,
-    hostId?: HostId,
-    projectId?: ProjectId,
-  ): Promise<void> {
-    if (authoritative?.workspace.activeMode !== "work") {
-      await enqueueMutation({ kind: "workspace", intent: { kind: "set-mode", mode: "work" } });
-    }
-    await enqueueMutation({
-      kind: "workspace",
-      intent: {
-        kind: "open-work-thread",
-        threadId,
-        title,
-        ...(hostId === undefined ? {} : { hostId }),
-        ...(projectId === undefined ? {} : { projectId }),
-      },
-    });
   }
 
   async function activateContentTab(paneId: PaneId, tabId: WorkspaceTabId): Promise<boolean> {
@@ -1536,10 +1468,8 @@ export function useShellController(options: ShellControllerOptions) {
     focusPane,
     pinInPane,
     openDraftThread,
-    openChatThread,
-    openCodeThread,
+    openThread,
     openCodeWorkerBeside,
-    openWorkThread,
     panesChanging: paneChanges > 0,
     openCodeSurface,
     openPreview,
@@ -1666,152 +1596,46 @@ function createWorkspaceMutation(
         activatedSurfaceId: existing?.surface.id ?? surface.id,
       };
     }
-    case "open-chat-thread": {
-      if (mode !== "chat") {
+    case "open-thread": {
+      if (intent.mode !== mode) {
         throw { category: "invalid", message: "This thread belongs to another workspace." };
       }
-      const surface: WorkspaceTab = {
-        kind: "chat-thread",
-        id: newTabId(),
-        threadId: intent.threadId,
-        mode: "chat",
-        title: intent.title,
-      };
-      // A thread already shown in a pane, of whichever Project, is selected
-      // where it is; only a thread the window does not show moves the window.
+      const { title, projectId } = intent.thread;
+      const surface = threadSurface(mode, intent.thread, intent.hostId);
+      const newWindowTarget = mode === "chat" ? {} : windowTargetForSurface(surface, projectId);
+      // Select a visible thread under its own Project. A folderless thread
+      // can also leave a Project or bring back a stowed memory-only Project.
       const existing = shownUnderProject(
         latest.workspace,
-        "chat",
+        mode,
         findVisibleSurfacePane(layout, surface),
-        intent.projectId,
+        projectId,
       );
       if (
         existing === undefined &&
-        (isDifferentProject(latest.workspace, "chat", intent.projectId) ||
-          (intent.projectId !== undefined &&
-            latest.workspace.stowedLayouts.some(
-              (stowed) =>
-                stowed.context.mode === "chat" &&
-                stowed.context.projectId !== null &&
-                String(stowed.context.projectId) === String(intent.projectId),
-            )) ||
-          (intent.projectId === undefined &&
-            latest.workspace.contextByMode.chat.projectId !== null))
+        (isDifferentProject(latest.workspace, mode, projectId) ||
+          (mode === "chat" &&
+            (projectId === undefined
+              ? latest.workspace.contextByMode.chat.projectId !== null
+              : latest.workspace.stowedLayouts.some(
+                  (stowed) =>
+                    stowed.context.mode === "chat" && stowed.context.projectId === projectId,
+                ))))
       ) {
         return {
-          operation: { kind: "switch-project-surface", mode: "chat", surface },
-          message: `${intent.title} opened in this window.`,
-        };
-      }
-      return {
-        operation: {
-          kind: "open-surface",
-          mode: "chat",
-          paneId: threadTargetPane(latest.workspace, "chat", existing, intent.projectId),
-          surface,
-        },
-        message: existing === undefined ? `${intent.title} opened.` : `${intent.title} selected.`,
-        activatedSurfaceId: existing?.surface.id ?? surface.id,
-      };
-    }
-    case "open-code-thread": {
-      if (mode !== "code") {
-        throw { category: "invalid", message: "This thread belongs to another workspace." };
-      }
-      const surface: WorkspaceTab = {
-        kind: "code-overview",
-        id: newTabId(),
-        threadId: intent.threadId,
-        mode: "code",
-        title: intent.title,
-        ...(intent.hostId === undefined ? {} : { hostId: intent.hostId }),
-      };
-      const newWindowTarget =
-        intent.projectId === undefined
-          ? {}
-          : {
-              newWindowTarget: {
-                kind: "project-thread" as const,
-                projectId: intent.projectId,
-                mode: "code" as const,
-                threadId: intent.threadId,
-              },
-            };
-      const existing = shownUnderProject(
-        latest.workspace,
-        "code",
-        findVisibleSurfacePane(layout, surface),
-        intent.projectId,
-      );
-      if (
-        existing === undefined &&
-        isDifferentProject(latest.workspace, "code", intent.projectId)
-      ) {
-        return {
-          operation: { kind: "switch-project-surface", mode: "code", surface },
-          message: `${intent.title} opened in this window.`,
+          operation: { kind: "switch-project-surface", mode, surface },
+          message: `${title} opened in this window.`,
           ...newWindowTarget,
         };
       }
       return {
         operation: {
           kind: "open-surface",
-          mode: "code",
-          paneId: threadTargetPane(latest.workspace, "code", existing, intent.projectId),
+          mode,
+          paneId: threadTargetPane(latest.workspace, mode, existing, projectId),
           surface,
         },
-        message: existing === undefined ? `${intent.title} opened.` : `${intent.title} selected.`,
-        activatedSurfaceId: existing?.surface.id ?? surface.id,
-        ...newWindowTarget,
-      };
-    }
-    case "open-work-thread": {
-      if (mode !== "work") {
-        throw { category: "invalid", message: "This thread belongs to another workspace." };
-      }
-      const surface: WorkspaceTab = {
-        kind: "work-thread",
-        id: newTabId(),
-        threadId: intent.threadId,
-        mode: "work",
-        title: intent.title,
-        ...(intent.hostId === undefined ? {} : { hostId: intent.hostId }),
-      };
-      const newWindowTarget =
-        intent.projectId === undefined
-          ? {}
-          : {
-              newWindowTarget: {
-                kind: "project-thread" as const,
-                projectId: intent.projectId,
-                mode: "work" as const,
-                threadId: intent.threadId,
-              },
-            };
-      const existing = shownUnderProject(
-        latest.workspace,
-        "work",
-        findVisibleSurfacePane(layout, surface),
-        intent.projectId,
-      );
-      if (
-        existing === undefined &&
-        isDifferentProject(latest.workspace, "work", intent.projectId)
-      ) {
-        return {
-          operation: { kind: "switch-project-surface", mode: "work", surface },
-          message: `${intent.title} opened in this window.`,
-          ...newWindowTarget,
-        };
-      }
-      return {
-        operation: {
-          kind: "open-surface",
-          mode: "work",
-          paneId: threadTargetPane(latest.workspace, "work", existing, intent.projectId),
-          surface,
-        },
-        message: existing === undefined ? `${intent.title} opened.` : `${intent.title} selected.`,
+        message: existing === undefined ? `${title} opened.` : `${title} selected.`,
         activatedSurfaceId: existing?.surface.id ?? surface.id,
         ...newWindowTarget,
       };
@@ -2343,19 +2167,6 @@ function findVisibleSurfacePane(
   );
 }
 
-function findChatThreadPane(
-  layout: WorkspaceLayoutNode,
-  threadId: ChatThreadId,
-): WorkspacePane | undefined {
-  if (layout.kind === "pane") {
-    return layout.surface.kind === "chat-thread" &&
-      String(layout.surface.threadId) === String(threadId)
-      ? layout
-      : undefined;
-  }
-  return findChatThreadPane(layout.first, threadId) ?? findChatThreadPane(layout.second, threadId);
-}
-
 function findDraftPane(
   layout: WorkspaceLayoutNode,
   projectId: ProjectId | undefined,
@@ -2389,16 +2200,16 @@ function findAgentRunPane(
   );
 }
 
-/** A pane showing the thread itself, in Chat, Work or Code. */
+/** A pane showing the thread itself. */
 function findThreadPane(layout: WorkspaceLayoutNode, threadId: string): WorkspacePane | undefined {
   if (layout.kind === "pane") {
     const surface = layout.surface;
     const shown =
-      surface.kind === "chat-thread" || surface.kind === "work-thread"
+      surface.kind === "chat-thread" ||
+      surface.kind === "work-thread" ||
+      surface.kind === "code-overview"
         ? String(surface.threadId)
-        : surface.kind === "code-overview"
-          ? String(surface.threadId)
-          : undefined;
+        : undefined;
     return shown === threadId ? layout : undefined;
   }
   return findThreadPane(layout.first, threadId) ?? findThreadPane(layout.second, threadId);
@@ -2469,7 +2280,7 @@ function workspaceHasSurfaceId(workspace: WindowWorkspace, surfaceId: WorkspaceT
  * what a user reading the workspace expects — the numbers describe the
  * terminals that are open, not how many have ever existed.
  */
-function unusedCodeTerminalTitle(layout: WorkspaceLayoutNode, threadId: CodeThreadId): string {
+function unusedCodeTerminalTitle(layout: WorkspaceLayoutNode, threadId: ThreadId): string {
   const used = new Set(codeTerminalTitles(layout, threadId));
   for (let ordinal = 1; ordinal <= used.size + 1; ordinal += 1) {
     const title = ordinal === 1 ? "Terminal" : `Terminal ${ordinal}`;
@@ -2480,7 +2291,7 @@ function unusedCodeTerminalTitle(layout: WorkspaceLayoutNode, threadId: CodeThre
 
 function codeTerminalTitles(
   layout: WorkspaceLayoutNode,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<string> {
   if (layout.kind === "pane") {
     const surface = layout.surface;
@@ -2679,7 +2490,7 @@ function surfaceTab(
     };
   }
   if (mode !== "code" || threadId === undefined) return undefined;
-  const codeThreadId = decodeCodeThreadId(String(threadId));
+  const codeThreadId = decodeThreadId(String(threadId));
   if (surface === "terminal") {
     return {
       kind: "code-terminal",

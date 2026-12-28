@@ -1,12 +1,8 @@
-import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeProjectId,
-  decodeWorkThreadId,
-} from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeProjectId } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
-import { threadDragSurface } from "../shell/threadDragSurface";
+import { threadSurface } from "../shell/threadSurface";
 import type { useShellController } from "../shell/useShellController";
 
 interface ThreadRow {
@@ -16,10 +12,7 @@ interface ThreadRow {
 }
 
 interface ThreadPaneInput {
-  readonly controller: Pick<
-    ReturnType<typeof useShellController>,
-    "pinInPane" | "openChatThread" | "openCodeThread" | "openWorkThread"
-  >;
+  readonly controller: Pick<ReturnType<typeof useShellController>, "pinInPane" | "openThread">;
   readonly rows: Readonly<Record<OctantMode, readonly ThreadRow[]>>;
   readonly wakeIfDue: Readonly<Record<OctantMode, (threadId: string) => void>>;
   readonly closeWorkspaceReaders: () => void;
@@ -39,41 +32,19 @@ export function threadPaneActions({
     if (thread === undefined) return;
     const projectId =
       thread.projectId === undefined ? undefined : decodeProjectId(thread.projectId);
-    const { title } = thread;
+    const target = { id: decodeThreadId(threadId), title: thread.title, projectId };
     if (pin) {
-      void controller.pinInPane(
-        threadDragSurface(mode, {
-          rowId: threadId,
-          threadId,
-          title,
-          ...(projectId === undefined ? {} : { projectId }),
-        }),
-        projectId,
-      );
+      void controller.pinInPane(threadSurface(mode, target), projectId);
       return;
     }
     wakeIfDue[mode](threadId);
     closeWorkspaceReaders();
     markInteraction("renderer", "thread-open-requested");
     markInteractionAfterPaint("thread-open");
-    switch (mode) {
-      case "chat":
-        void controller.openChatThread(decodeChatThreadId(threadId), title, projectId);
-        break;
-      case "code":
-        void controller.openCodeThread(decodeCodeThreadId(threadId), title, undefined, projectId);
-        break;
-      case "work":
-        void controller.openWorkThread(decodeWorkThreadId(threadId), title, undefined, projectId);
-        break;
-    }
+    void controller.openThread(mode, target);
   }
   return {
-    pinChatThreadInPane: (id: string) => visit("chat", id, true),
-    pinCodeThreadInPane: (id: string) => visit("code", id, true),
-    pinWorkThreadInPane: (id: string) => visit("work", id, true),
-    selectChatThread: (id: string) => visit("chat", id, false),
-    selectCodeThread: (id: string) => visit("code", id, false),
-    selectWorkThread: (id: string) => visit("work", id, false),
+    pinThreadInPane: (mode: OctantMode, id: string) => visit(mode, id, true),
+    selectThread: (mode: OctantMode, id: string) => visit(mode, id, false),
   };
 }

@@ -126,7 +126,7 @@ export function HomePageContainer({
     ({ card }: BoardEntry) => {
       if ("binding" in card) {
         actions.closeWorkspaceReaders();
-        actions.selectWorkThread(String(card.threadId));
+        actions.selectThread("work", String(card.threadId));
         return;
       }
       onOpenThread?.({ threadId: card.threadId, projectId: card.projectId });

@@ -120,12 +120,11 @@ export interface DockContainerProps {
     | "openSettings"
     | "openSubagentInAgents"
     | "persistBottomPanelPresentation"
-    | "selectCodeThread"
+    | "selectThread"
     | "selectDockTab"
     | "selectProjectPullRequest"
     | "selectProjectPullRequestIdentity"
     | "unlinkThreadPullRequest"
-    | "selectWorkThread"
     | "sendPullRequestLineNotes"
     | "setDockSidecarsByThread"
     | "setDockStatesByThread"
@@ -448,8 +447,8 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               dockThread.threadId,
               reason === "no-tool-transport" ? "provider" : "access",
             );
-            if (dockThread.mode === "work") actions.selectWorkThread(dockThread.threadId);
-            else if (dockThread.mode === "code") actions.selectCodeThread(dockThread.threadId);
+            if (dockThread.mode === "work" || dockThread.mode === "code")
+              actions.selectThread(dockThread.mode, dockThread.threadId);
           }}
           {...(surface === "decisions" && props.decisionAccess
             ? { decisionAccess: props.decisionAccess }
@@ -464,7 +463,8 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                   // The shell opens a thread by its navigation id, which differs
                   // from the thread id for a thread on another computer.
                   const row = codeProjectThreads.find((thread) => thread.threadId === threadId);
-                  if (row !== undefined) actions.selectCodeThread(row.navigationId ?? row.threadId);
+                  if (row !== undefined)
+                    actions.selectThread("code", row.navigationId ?? row.threadId);
                 },
               })}
           onReviewAgentChanges={(request) => {

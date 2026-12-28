@@ -419,7 +419,7 @@ describe("Home's sources", () => {
 
   it("lists pinned active Code threads from every Project, whichever mode the window is in", () => {
     const closeWorkspaceReaders = vi.fn();
-    const selectCodeThread = vi.fn();
+    const selectThread = vi.fn();
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000031");
     const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000031");
     const built = renderHook(() =>
@@ -427,7 +427,7 @@ describe("Home's sources", () => {
         ...input(none),
         activeMode: "chat",
         allProjectNames: new Map([[String(projectId), "Octant"]]),
-        actions: { closeWorkspaceReaders, selectCodeThread } as never,
+        actions: { closeWorkspaceReaders, selectThread } as never,
         codeNavigation: [
           {
             threadId,
@@ -455,17 +455,16 @@ describe("Home's sources", () => {
 
     built?.pinnedThreads.onOpenThread(String(threadId), "code");
     expect(closeWorkspaceReaders).toHaveBeenCalledTimes(1);
-    expect(selectCodeThread).toHaveBeenCalledExactlyOnceWith(String(threadId));
+    expect(selectThread).toHaveBeenCalledExactlyOnceWith("code", String(threadId));
   });
 
   it("adds the pinned Chat and Work rows the window lists, and opens each in its own mode", () => {
-    const selectChatThread = vi.fn();
-    const selectWorkThread = vi.fn();
+    const selectThread = vi.fn();
     const built = renderHook(() =>
       useHomeReadSources({
         ...input(none),
         activeMode: "code",
-        actions: { closeWorkspaceReaders: vi.fn(), selectChatThread, selectWorkThread } as never,
+        actions: { closeWorkspaceReaders: vi.fn(), selectThread } as never,
         pinnableThreads: [
           {
             mode: "chat",
@@ -508,8 +507,10 @@ describe("Home's sources", () => {
 
     built?.pinnedThreads.onOpenThread("chat-1", "chat");
     built?.pinnedThreads.onOpenThread("work-1", "work");
-    expect(selectChatThread).toHaveBeenCalledExactlyOnceWith("chat-1");
-    expect(selectWorkThread).toHaveBeenCalledExactlyOnceWith("work-1");
+    expect(selectThread.mock.calls).toEqual([
+      ["chat", "chat-1"],
+      ["work", "work-1"],
+    ]);
   });
 });
 

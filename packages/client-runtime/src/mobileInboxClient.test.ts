@@ -259,6 +259,59 @@ describe("mobileInboxClient", () => {
     expect(rows.find((row) => row.mode === "code")).not.toHaveProperty("pinned");
   });
 
+  it("keeps activity, read state and coordinator facts scoped to the old host route", () => {
+    const id = chatThread.id;
+    const rows = normalizeMobileInbox({
+      hostId,
+      chatThreads: [chatThread],
+      workThreads: [{ ...workThread, id }],
+      codeThreads: [decodeCodeThread({ ...codeThread, id })],
+      chatRuntime: [{ threadId: id, executing: true, awaitingInput: true }],
+      chatActivity: new Map([[id, 11]]),
+      workActivity: new Map([[id, 22]]),
+      codeActivity: new Map([[id, 33]]),
+      workRuntime: [{ threadId: id, executing: true }],
+      workCoordinatorThreadIds: new Set([id]),
+      workReadState: new Map([[id, { readThrough: 17, markedUnread: true }]]),
+      codeReviewStates: new Map([[id, "approved"]]),
+    });
+    expect(
+      rows.map(
+        ({
+          mode,
+          threadId,
+          live,
+          lastSequence,
+          hostReadThrough,
+          hostMarkedUnread,
+          coordinator,
+          reviewState,
+        }) => ({
+          mode,
+          threadId,
+          live,
+          lastSequence,
+          hostReadThrough,
+          hostMarkedUnread,
+          coordinator,
+          reviewState,
+        }),
+      ),
+    ).toEqual([
+      {
+        mode: "work",
+        threadId: id,
+        live: "working",
+        lastSequence: 22,
+        hostReadThrough: 17,
+        hostMarkedUnread: true,
+        coordinator: true,
+      },
+      { mode: "code", threadId: id, lastSequence: 33, reviewState: "approved" },
+      { mode: "chat", threadId: id, live: "needs-input", lastSequence: 11 },
+    ]);
+  });
+
   it("normalizes host-qualified rows and sorts by freshness desc", () => {
     const rows = normalizeMobileInbox({
       hostId,

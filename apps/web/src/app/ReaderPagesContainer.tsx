@@ -1,3 +1,4 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { pullRequestDescriptionDraft } from "./projectPullRequestReviewWiring";
 import { projectPullRequestKey } from "../code/projectPullRequestKey";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -6,15 +7,9 @@ import { workflowClientOnDemand } from "../automation/workflows/workflowClientOn
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
-import { decodeChatThreadId } from "@octant/contracts/chat";
 import type { CodeCheckChoice } from "../code/codeThreadCommands";
-import { decodeCodeThreadId, type CodeThread } from "@octant/contracts/code";
-import {
-  decodeUtcTimestamp,
-  decodeWorkThreadId,
-  type WorkBoardQuery,
-  type WorkThread,
-} from "@octant/contracts";
+import type { CodeThread } from "@octant/contracts/code";
+import { decodeUtcTimestamp, type WorkBoardQuery, type WorkThread } from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostPlatform } from "@octant/contracts/host";
 import { memo, useMemo, useSyncExternalStore } from "react";
 import type { RefreshTicks } from "../host/usePairedComputerReads";
@@ -109,8 +104,7 @@ export interface ReaderPagesContainerProps {
     | "openArchivedThread"
     | "restoreArchivedThread"
     | "openCanvas"
-    | "openChatThread"
-    | "openCodeThread"
+    | "openThread"
     | "startArtifact"
     | "openDraftInActiveProject"
     | "openDraftThread"
@@ -124,14 +118,11 @@ export interface ReaderPagesContainerProps {
     | "openSettings"
     | "openSubagentRequest"
     | "openThreadBoard"
-    | "openWorkThread"
     | "resetNewTaskDraft"
-    | "selectChatThread"
+    | "selectThread"
     | "startNewThread"
-    | "selectCodeThread"
     | "selectProjectPullRequest"
     | "selectProjectPullRequestIdentity"
-    | "selectWorkThread"
     | "sendBackChatTurn"
     | "sendBackCodeTurn"
     | "sendPullRequestLineNotes"
@@ -613,9 +604,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         actions.setAgentsCenterOpen(false);
         openActiveWork(
           {
-            selectChatThread: actions.selectChatThread,
-            selectWorkThread: actions.selectWorkThread,
-            selectCodeThread: actions.selectCodeThread,
+            selectThread: actions.selectThread,
             openPairedComputerThread: onOpenPairedComputerThread,
           },
           host,
@@ -640,9 +629,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             askClients: props.needsYouAskClients,
             onOpenAsk: (ask) => {
               actions.setInboxOpen(false);
-              if (ask.mode === "work") actions.selectWorkThread(ask.threadId);
-              else if (ask.mode === "code") actions.selectCodeThread(ask.threadId);
-              else actions.selectChatThread(ask.threadId);
+              actions.selectThread(ask.mode, ask.threadId);
             },
             coordinatorTitles: workerCoordinatorTitles,
             feedRevision: navigationRevision,
@@ -652,9 +639,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               actions.setInboxOpen(false);
               if ("kind" in request && isChildPendingRequest(request))
                 actions.openSubagentRequest(request);
-              else if (request.mode === "work") actions.selectWorkThread(String(request.threadId));
-              else if (request.mode === "code") actions.selectCodeThread(String(request.threadId));
-              else actions.selectChatThread(String(request.threadId));
+              else actions.selectThread(request.mode, String(request.threadId));
             },
             pendingRequestClient,
             projectNames,
@@ -707,20 +692,18 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               },
             },
             onOpen: (entry: ReviewEntry) => {
-              if (entry.mode === "chat") actions.selectChatThread(entry.threadId);
-              else if (entry.mode === "work") actions.selectWorkThread(entry.threadId);
-              else actions.selectCodeThread(entry.threadId);
+              actions.selectThread(entry.mode, entry.threadId);
             },
             onComplete: (entry: ReviewEntry): Promise<ReviewActionOutcome> => {
               if (entry.mode === "code") {
-                return actions.completeCodeThread(decodeCodeThreadId(entry.threadId));
+                return actions.completeCodeThread(decodeThreadId(entry.threadId));
               }
               if (entry.mode === "chat") {
-                return actions.completeChatThread(decodeChatThreadId(entry.threadId));
+                return actions.completeChatThread(decodeThreadId(entry.threadId));
               }
               return actions.tryWorkRestCommand(entry.threadId, (expectedVersion) => ({
                 kind: "complete-work-thread",
-                threadId: decodeWorkThreadId(entry.threadId),
+                threadId: decodeThreadId(entry.threadId),
                 expectedVersion,
               }));
             },
@@ -730,7 +713,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               until: string | CodeCheckChoice,
             ): Promise<ReviewActionOutcome> => {
               if (entry.mode === "code") {
-                const id = decodeCodeThreadId(entry.threadId);
+                const id = decodeThreadId(entry.threadId);
                 return typeof until === "string"
                   ? entry.codeVersion === undefined
                     ? actions.snoozeCodeThread(id, until)
@@ -747,21 +730,21 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                   message: "Link a thread to wait for checks.",
                 });
               if (entry.mode === "chat") {
-                return actions.snoozeChatThread(decodeChatThreadId(entry.threadId), until);
+                return actions.snoozeChatThread(decodeThreadId(entry.threadId), until);
               }
               return actions.tryWorkRestCommand(entry.threadId, (expectedVersion) => ({
                 kind: "snooze-work-thread",
-                threadId: decodeWorkThreadId(entry.threadId),
+                threadId: decodeThreadId(entry.threadId),
                 expectedVersion,
                 until: decodeUtcTimestamp(until),
               }));
             },
             onSendBack: (entry: ReviewEntry, prompt: string): Promise<ReviewActionOutcome> => {
               if (entry.mode === "code") {
-                return actions.sendBackCodeTurn(decodeCodeThreadId(entry.threadId), prompt);
+                return actions.sendBackCodeTurn(decodeThreadId(entry.threadId), prompt);
               }
               if (entry.mode === "chat") {
-                return actions.sendBackChatTurn(decodeChatThreadId(entry.threadId), prompt);
+                return actions.sendBackChatTurn(decodeThreadId(entry.threadId), prompt);
               }
               return Promise.resolve({
                 status: "refused",
@@ -769,10 +752,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               });
             },
             onMarkSeen: (entry: ReviewEntry) => {
-              if (entry.mode === "code")
-                actions.markCodeThreadRead(decodeCodeThreadId(entry.threadId));
+              if (entry.mode === "code") actions.markCodeThreadRead(decodeThreadId(entry.threadId));
               else if (entry.mode === "chat") {
-                actions.markChatThreadRead(decodeChatThreadId(entry.threadId));
+                actions.markChatThreadRead(decodeThreadId(entry.threadId));
               } else actions.markWorkThreadRead(entry.threadId);
             },
           }
@@ -858,12 +840,11 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           // Home covers the workspace, and the thread opened under it
           // was never seen: the click seemed to do nothing.
           actions.closeWorkspaceReaders();
-          void actions.openCodeThread(
-            target.threadId,
-            thread?.title ?? "Thread",
-            undefined,
-            target.projectId,
-          );
+          void actions.openThread("code", {
+            id: target.threadId,
+            title: thread?.title ?? "Thread",
+            projectId: target.projectId,
+          });
         },
         // See all opens the list the rows came from: with GitHub off, Linear's
         // rows went to the GitHub Issues page, which cannot show them.
@@ -987,30 +968,11 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         {...(inboxDecisions === undefined ? {} : { inboxDecisions })}
         onOpenInboxThread={(signal) => {
           actions.setInboxOpen(false);
-          const signalProjectId = inboxThreadProjectId(signal);
-          if (signal.source === "chat") {
-            void actions.openChatThread(
-              decodeChatThreadId(signal.threadId),
-              signal.title,
-              signalProjectId,
-            );
-            return;
-          }
-          if (signal.source === "work") {
-            void actions.openWorkThread(
-              decodeWorkThreadId(signal.threadId),
-              signal.title,
-              undefined,
-              signalProjectId,
-            );
-            return;
-          }
-          void actions.openCodeThread(
-            decodeCodeThreadId(signal.threadId),
-            signal.title,
-            undefined,
-            signalProjectId,
-          );
+          void actions.openThread(signal.source, {
+            id: decodeThreadId(signal.threadId),
+            title: signal.title,
+            projectId: inboxThreadProjectId(signal),
+          });
         }}
         onStartThread={() => {
           actions.closeWorkspaceReaders();
@@ -1205,24 +1167,22 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           actions.setThreadBoardOpen(false);
           actions.setCodePullRequestsOpen(false);
           actions.setGithubIssuesOpen(false);
-          void actions.openCodeThread(
-            target.threadId,
-            thread?.title ?? "Thread",
-            undefined,
-            target.projectId,
-          );
+          void actions.openThread("code", {
+            id: target.threadId,
+            title: thread?.title ?? "Thread",
+            projectId: target.projectId,
+          });
         }}
         onOpenWorkBoardThread={(target) => {
           const thread = workThreads?.find(
             (candidate) => String(candidate.id) === String(target.threadId),
           );
           actions.setThreadBoardOpen(false);
-          void actions.openWorkThread(
-            target.threadId,
-            thread?.title ?? "Thread",
-            undefined,
-            target.projectId,
-          );
+          void actions.openThread("work", {
+            id: target.threadId,
+            title: thread?.title ?? "Thread",
+            projectId: target.projectId,
+          });
         }}
         archiveOpen={archiveOpen}
         {...(archiveChatReader === undefined ? {} : { archiveChatClient: archiveChatReader })}
@@ -1282,13 +1242,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         notificationClient={automationNotificationClient}
         onOpenAutomationThread={(target) => {
           actions.setAutomationCenterOpen(false);
-          if (target.mode === "chat") {
-            void actions.openChatThread(decodeChatThreadId(target.threadId), target.title);
-          } else if (target.mode === "code") {
-            void actions.openCodeThread(decodeCodeThreadId(target.threadId), target.title);
-          } else {
-            void actions.openWorkThread(decodeWorkThreadId(target.threadId), target.title);
-          }
+          void actions.openThread(target.mode, {
+            id: decodeThreadId(target.threadId),
+            title: target.title,
+          });
         }}
         agentsCenterVisible={agentsCenterVisible}
         agentRunClient={agentRunClient}
@@ -1297,18 +1254,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         activeWork={activeWork}
         onOpenAgentsThread={(target) => {
           actions.setAgentsCenterOpen(false);
-          if (target.mode === "chat") {
-            void actions.openChatThread(decodeChatThreadId(target.threadId), target.title);
-            return;
-          }
-          if (target.mode === "code") {
-            void actions.openCodeThread(
-              decodeCodeThreadId(target.childThreadId ?? target.threadId),
-              target.title,
-            );
-            return;
-          }
-          void actions.openWorkThread(decodeWorkThreadId(target.threadId), target.title);
+          const id =
+            target.mode === "code" ? (target.childThreadId ?? target.threadId) : target.threadId;
+          void actions.openThread(target.mode, { id: decodeThreadId(id), title: target.title });
         }}
         onOpenAgentsCanvas={(tab) => {
           actions.setAgentsCenterOpen(false);
