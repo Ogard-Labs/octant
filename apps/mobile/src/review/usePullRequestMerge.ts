@@ -34,6 +34,7 @@ export type PullRequestMergeStep =
   | { readonly kind: "reading" }
   | {
       readonly kind: "confirm";
+      readonly branches: string;
       readonly mode: "merge" | "when-ready";
       readonly skipNotice: string | undefined;
       readonly reviewed: CodeProjectPullRequestDetailObserved | undefined;
@@ -134,6 +135,7 @@ export function usePullRequestMerge(input: {
         }
         setStep({
           kind: "confirm",
+          branches: `${detail.headBranch} → ${detail.baseBranch}`,
           mode,
           skipNotice: testSkipNotice(mobilePullRequestTestSkips(view)),
           reviewed: reviewedDetail,
@@ -155,6 +157,7 @@ export function usePullRequestMerge(input: {
       }
       setStep({
         kind: "confirm",
+        branches: `${state.headBranch} → ${state.baseBranch}`,
         mode,
         reviewed: reviewedDetail,
         state: { headSha: state.headSha },

@@ -82,7 +82,10 @@ export class VoiceDictation {
   }
 
   /** Drops a recording or in-flight transcription without appending to the draft. */
-  async cancel(): Promise<void> {
+  async cancel(interrupted = false): Promise<void> {
+    if (interrupted && this.#phase !== "idle") {
+      this.#notice = t("Dictation interrupted. Your draft is unchanged.");
+    }
     if (this.#phase === "starting") {
       const canceledAttempt = this.#attempt;
       this.#attempt += 1;

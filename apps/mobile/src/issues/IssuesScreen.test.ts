@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "../../design-system/theme";
 import { createMobileMockScenario } from "../dev/mobileMockScenario";
+import * as forge from "../pulls/pullRequestPresentation";
 import { RootNavigator } from "../navigation/RootNavigator";
 import { issueDrafts } from "./issueDrafts";
 import { issuesPlace } from "./issuesPlace";
@@ -96,7 +97,7 @@ const CONTEXT = "/api/issues/action-context";
 let root: Root;
 let commands: Array<Record<string, unknown>>;
 /** Answers in the sample computer's place; undefined leaves the request to it. */
-let instead: (request: Send) => Promise<Response> | Response | undefined;
+let instead: (request: Send) => Promise<Response | undefined> | Response | undefined;
 
 async function settle(): Promise<void> {
   for (let turn = 0; turn < 5; turn += 1)
@@ -234,12 +235,19 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
   });
 
   it("reads an issue, comments, closes it with a reason and opens it again", async () => {
+    expect(seen("mobile-place-list")?.getAttribute("aria-label")).toContain(
+      "Switch between pull requests and issues",
+    );
     await press("mobile-place-list", "mobile-place-list-show-issues", "mobile-issue-row-412");
     const page = text("mobile-issue-detail");
     expect(page).toContain("Sync stops after the laptop wakes from sleep");
     expect(page).toContain("Same here. Closing the window");
     expect(text("mobile-issue-labels")).toContain("bug, sync");
     expect(page).toContain("Posts as alex");
+    expect(seen("mobile-issue-links-link-copy")).toBeUndefined();
+    await press("mobile-issue-links");
+    expect(text("mobile-issue-links-link-open")).toContain("Open on GitHub");
+    await press("mobile-issue-links-link-copy");
     await write("mobile-issue-comment-input", "  I can look at this.  ");
     await press("mobile-issue-comment-post");
     expect(commands.at(-1)).toMatchObject({
@@ -415,6 +423,76 @@ describe("the phone's issues", { timeout: 30_000 }, () => {
     expect(text("new-thread")).toBe(
       "Work on acme/octant#412: Sync stops after the laptop wakes from sleep",
     );
+  });
+
+  it.each(["downgrade", "unpair"])(
+    "drops issue content and actions on %s while pull requests are in front",
+    async (change) => {
+      const width = document.documentElement.clientWidth;
+      await resize(1024);
+      const access = vi.spyOn(forge, "hasFullForgeAccess");
+      try {
+        await press(
+          "mobile-tab-prs",
+          "mobile-place-list",
+          "mobile-place-list-show-issues",
+          "mobile-issue-row-412",
+        );
+        expect(text("mobile-issue-detail")).toContain("Sync stops after");
+        expect(seen("mobile-issue-comment-input")).toBeDefined();
+        await press("mobile-place-list", "mobile-place-list-show-pulls");
+        if (change === "downgrade") access.mockReturnValue(false);
+        else
+          context.session = {
+            ...(context.session as object),
+            hosts: [],
+            transports: [],
+            transportForHost: () => undefined,
+          };
+        await press("mobile-place-list", "mobile-place-list-show-issues");
+        expect(rows()).toEqual([]);
+        expect(text("mobile-issue-detail")).not.toContain("Sync stops after");
+        expect(seen("mobile-issue-comment-input")).toBeUndefined();
+        expect(seen("mobile-issue-close")).toBeUndefined();
+        if (change === "downgrade") expect(seen("mobile-issue-needs-access")).toBeDefined();
+      } finally {
+        access.mockRestore();
+        await resize(width);
+      }
+    },
+  );
+
+  it("finishes a pending comment when the person switches to pull requests", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    let release: (() => void) | undefined;
+    const posted = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      await press(
+        "mobile-tab-prs",
+        "mobile-place-list",
+        "mobile-place-list-show-issues",
+        "mobile-issue-row-412",
+      );
+      await write("mobile-issue-comment-input", "Check the wake event");
+      instead = (request) => (request.path === ACTIONS ? posted.then(() => undefined) : undefined);
+      await press("mobile-issue-comment-post", "mobile-place-list", "mobile-place-list-show-pulls");
+      expect(seen("mobile-issue-detail")).toBeUndefined();
+      await act(async () => release?.());
+      await settle();
+      await press("mobile-place-list", "mobile-place-list-show-issues");
+      expect(text("mobile-issue-answer-notice")).toBe("Comment posted.");
+      const input = seen("mobile-issue-comment-input") as HTMLTextAreaElement;
+      expect(input.disabled).toBe(false);
+      expect(input.readOnly).toBe(false);
+      expect(input.value).toBe("");
+      expect(commands).toHaveLength(1);
+    } finally {
+      release?.();
+      await resize(width);
+    }
   });
 
   it("stands beside its list on a wide window, and folds back to the same page", async () => {

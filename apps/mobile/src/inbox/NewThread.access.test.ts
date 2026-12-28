@@ -205,6 +205,7 @@ it("keeps existing threads openable while the placement host refuses new threads
             onOpenThread: opened,
             onOpenThreads: noop,
             onOpenTodos: noop,
+            onOpenArtifacts: noop,
             onOpenAutomations: noop,
             onOpenWorkspace: noop,
             onOpenConnect: noop,
@@ -372,7 +373,9 @@ it("starts in the chosen repository through the shared picker with no mode switc
     );
     expect(element("mobile-new-thread-workspace")?.textContent).toContain("New worktree");
     expect(element("mobile-new-thread-outcome")).toBeNull();
-    expect(element("mobile-new-thread-check")).not.toBeNull();
+    expect(element("mobile-new-thread-options")?.textContent).toContain("Options");
+    await act(async () => element("mobile-new-thread-options")?.click());
+    expect(document.querySelector('[data-testid="mobile-new-thread-check"]')).not.toBeNull();
 
     const input = element("mobile-composer-input") as HTMLTextAreaElement;
     await act(async () => {
@@ -495,7 +498,7 @@ it("brings back an unsent New thread message for the same computer after a resta
 
 it.each([
   { kind: "live", initial: "No Project", spoken: "Projects, No Project" },
-  { kind: "mock", initial: "No working folder", spoken: "No working folder" },
+  { kind: "mock", initial: "Choose project", spoken: "Choose project" },
 ])("keeps the Project until the draft is empty ($kind)", async ({ kind, initial, spoken }) => {
   listInbox.mockResolvedValue({ rows: [], failures: [] });
   const container = document.createElement("div");
@@ -533,6 +536,7 @@ it.each([
     await pressNew();
     expect(picker()?.getAttribute("aria-label")).toBe(spoken);
     await act(async () => picker()?.click());
+    if (kind === "mock") expect(document.body.textContent).toContain("Without a folder");
     const atlas = document.querySelector<HTMLElement>(
       '[data-testid="mobile-home-composer-project-label-atlas"]',
     );

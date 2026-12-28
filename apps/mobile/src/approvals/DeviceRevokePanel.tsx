@@ -12,6 +12,8 @@ import {
   type RemoteSessionBridge,
 } from "@octant/client-runtime";
 import type { RemoteOwnDeviceMetadataV1 } from "@octant/contracts";
+import { DEVICE_ACCESS_LEVEL_LABELS } from "@octant/contracts/remote-access";
+import { messageTime } from "../ui/turnTime";
 import {
   assertBiometricConfirmed,
   requireBiometricConfirmation,
@@ -22,6 +24,7 @@ import { useTheme } from "../../design-system";
 import { t, tShared } from "../language/translate";
 
 export interface DeviceRevokePanelProps {
+  readonly computer?: string;
   readonly bridge: RemoteSessionBridge;
   readonly authenticator: BiometricAuthenticator;
   /** When present, best-effort clear of this host’s push token before revoke. */
@@ -39,6 +42,7 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
 
   useEffect(() => {
     let active = true;
+    setOwnDevice(undefined);
     void fetchRemoteOwnDeviceMetadata({ bridge: props.bridge })
       .then((metadata) => {
         if (active) setOwnDevice(metadata);
@@ -133,6 +137,15 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
     }
   };
 
+  const state = ownDevice?.state;
+  const access =
+    state === "expired"
+      ? t("Pairing expired")
+      : state === "revoked"
+        ? t("Access revoked")
+        : ownDevice?.accessLevel === undefined
+          ? t("Access level unavailable")
+          : tShared(DEVICE_ACCESS_LEVEL_LABELS[ownDevice.accessLevel]);
   return (
     <View testID="mobile-device-revoke">
       <ListSection
@@ -142,7 +155,17 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
       >
         {ownDevice === undefined ? null : (
           <ListRow
-            detail={t`key gen ${String(ownDevice.credentialGeneration)} · ${String(ownDevice.deviceId).slice(0, 12)}`}
+            detail={[
+              props.computer,
+              access,
+              state === "active"
+                ? t`Pairing expires ${messageTime(ownDevice.expiresAt, new Date())}`
+                : undefined,
+              t`key gen ${String(ownDevice.credentialGeneration)} · ${String(ownDevice.deviceId).slice(0, 12)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            detailLines={4}
             label={ownDevice.deviceLabel}
             testID="mobile-device-self-metadata"
           />

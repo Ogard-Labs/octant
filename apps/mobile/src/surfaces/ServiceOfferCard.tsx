@@ -414,7 +414,7 @@ function OfferCard(props: {
       ) : null}
     </AskCard>
   );
-  return <AskSlot>{card}</AskSlot>;
+  return <AskSlot requestId={String(offer.offerId)}>{card}</AskSlot>;
 }
 
 type VideoOptionField = keyof VideoClipOptions;

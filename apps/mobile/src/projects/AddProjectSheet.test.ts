@@ -115,10 +115,12 @@ describe("adding a Project from the phone", () => {
     sent.filter((request) => request.path === "/api/projects/commands").map(({ body }) => body);
 
   it("adds a Code Project from a folder further in, and opens it", async () => {
+    expect(find("mobile-add-project-target")?.textContent).toContain("Studio Mac");
     await press("mobile-add-project-folder");
     expect(container.textContent).toContain("Choose folder on Studio Mac");
     await pressNamed("Open Projects");
     await pressNamed("Select field-notes");
+    expect(find("mobile-add-project-folder")?.textContent).toContain("Projects / field-notes");
     expect((find("mobile-add-project-name") as HTMLInputElement).value).toBe("field-notes");
     await type("mobile-add-project-name", "Field notes");
     await press("mobile-add-project-save");
@@ -132,6 +134,33 @@ describe("adding a Project from the phone", () => {
       mode: "code",
     });
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("does not carry a selected folder to another computer when the original becomes unavailable", async () => {
+    await press("mobile-add-project-folder");
+    await pressNamed("Select Documents");
+    const authenticatedFetch = vi.fn(async () => new Response(null, { status: 403 }));
+    const transport = { hostId: "laptop", authenticatedFetch };
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(AddProjectSheet, {
+            visible: true,
+            computers: [{ hostId: "laptop", label: "Travel MacBook", transport }],
+            onClose,
+            onOpen,
+          }),
+        }),
+      ),
+    );
+    expect(find("mobile-add-project-no-computer")).not.toBeNull();
+    expect(find("mobile-add-project-save")).toBeNull();
+    await press("mobile-add-project-switch-laptop");
+    expect(find("mobile-add-project-target")?.textContent).toContain("Travel MacBook");
+    expect(find("mobile-add-project-folder")?.textContent).toContain("Choose a folder");
+    expect(authenticatedFetch).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("says a folder already is a Project and opens that one", async () => {

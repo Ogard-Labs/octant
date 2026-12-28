@@ -7,7 +7,7 @@ type Tracker = "github" | "linear";
 /** Every word of the Issues list, an open issue and its answers, on one page. */
 export const ISSUES_COPY = {
   // The list
-  switchLabel: t("Pull requests or issues"),
+  switchLabel: t("Switch between pull requests and issues"),
   pullRequests: t("Pull requests"),
   issues: t("Issues"),
   search: t("Search issues"),

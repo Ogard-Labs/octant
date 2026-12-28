@@ -57,6 +57,31 @@ describe("kept drafts", () => {
     expect(keptDraftsText([draft("a")], [], NOW)).toBeUndefined();
   });
 
+  it("keeps only safe attachment labels for eligible drafts, never paths or secrets", () => {
+    const names = [
+      "report.pdf",
+      "/private/tmp/photo.png",
+      "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCD",
+    ];
+    const untraced = new Map([[studio.hostId, new Set(["work:hidden"])]]);
+    const saved = keptDraftsText(
+      [
+        draft("one", { attachmentNames: names }),
+        draft("hidden", { attachmentNames: ["private.pdf"] }),
+        draft("secret", { text: names[2] ?? "", attachmentNames: ["secret.pdf"] }),
+      ],
+      [studio],
+      NOW,
+      untraced,
+    );
+    expect(saved).not.toContain("private");
+    expect(saved).not.toContain("secret");
+    expect(saved).not.toContain("sk-ant");
+    const back = restoreKeptDrafts(saved ?? null, [studio], NOW);
+    expect(back).toEqual([draft("one", { attachmentNames: ["report.pdf", "", ""] })]);
+    expect(restoreKeptDrafts(saved ?? null, [{ ...studio, keyId: "new-key" }], NOW)).toEqual([]);
+  });
+
   it("keeps the hundred most recently written drafts and never one over 32 KB", () => {
     const many = Array.from({ length: KEPT_DRAFTS + 20 }, (_, index) =>
       draft(`t${index}`, { at: NOW - 100_000 + index }),

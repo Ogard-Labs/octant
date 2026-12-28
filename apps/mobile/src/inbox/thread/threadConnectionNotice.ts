@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { MOBILE_COPY } from "../../copy";
+import { t } from "../../language/translate";
 import type { MobileHostHealthKind } from "../../session/MobileHostSessionHub";
 
 export interface ThreadConnectionNotice {
@@ -40,6 +41,7 @@ export function threadConnectionNotice(input: {
   const detail = (readOnly: string): string | undefined => {
     const parts = [
       input.saved === undefined ? undefined : MOBILE_COPY.connectionSaved(input.saved),
+      input.saved === undefined ? undefined : t("Last loaded page only."),
       input.sendsWait
         ? MOBILE_COPY.connectionSendsWait
         : input.readOnly || answers

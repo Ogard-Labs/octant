@@ -54,6 +54,7 @@ describe("mobile own-device self-service controls", () => {
       expiresAt: "2027-12-01T10:00:00.000Z",
       lastSeenAt: "2026-12-10T10:00:00.000Z",
       state: "active",
+      accessLevel: "read-only",
     });
     const hasDeviceCredential = vi.fn(async () => true);
     const authenticate = vi.fn(async () => "confirmed" as const);
@@ -79,6 +80,7 @@ describe("mobile own-device self-service controls", () => {
         createElement(ThemeProvider, {
           preference: "light",
           children: createElement(DeviceRevokePanel, {
+            computer: "Studio Mac",
             authenticator: { hasDeviceCredential, authenticate },
             bridge: {} as never,
             onRevoked: vi.fn(),
@@ -93,6 +95,8 @@ describe("mobile own-device self-service controls", () => {
     });
 
     expect(container.textContent).toContain("Henrik's iPhone");
+    expect(container.textContent).toContain("Studio Mac · Read only · Pairing expires");
+    expect(container.textContent).not.toContain("studio.local");
     expect(container.textContent).toContain("key gen 2");
 
     const rotateBtn = container.querySelector('[data-testid="mobile-device-rotate-key"]');

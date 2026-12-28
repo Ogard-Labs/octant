@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_DESTINATIONS,
   MOBILE_PLACES,
+  replacePhoneTab,
   phoneTabs,
   placeFor,
   screenHidesTabs,
@@ -20,12 +22,27 @@ describe("the phone's places", () => {
       "settings",
       "activity",
       "todos",
+      "artifacts",
       "automations",
     ]);
   });
 
   it("leaves Settings out of the workbench's places, which has it among its own controls", () => {
     expect(workbenchPlaces().map((place) => place.id)).toEqual(["threads", "inbox", "prs"]);
+  });
+
+  it("previews a replacement in the selected slot and puts the displaced place under More", () => {
+    const next = replacePhoneTab(DEFAULT_DESTINATIONS, "inbox", "artifacts");
+    expect(phoneTabs(next).map(({ id }) => id)).toEqual([
+      "threads",
+      "artifacts",
+      "prs",
+      "settings",
+      "more",
+    ]);
+    expect(replacePhoneTab(next, "inbox", "activity")).toBe(next);
+    expect(replacePhoneTab(next, "threads", "artifacts")).toBe(next);
+    expect(replacePhoneTab(next, "artifacts", "inbox")).toEqual(DEFAULT_DESTINATIONS);
   });
 
   it("gives every icon a spoken label", () => {
@@ -43,6 +60,7 @@ describe("the phone's places", () => {
       "counted",
       "settings",
       "todos",
+      "artifacts",
       "automations",
     ])
       expect(screenHidesTabs(screen)).toBe(false);

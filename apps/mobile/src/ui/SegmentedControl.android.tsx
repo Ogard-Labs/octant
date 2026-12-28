@@ -4,6 +4,7 @@ import {
   SingleChoiceSegmentedButtonRow,
   Text,
 } from "@expo/ui/jetpack-compose";
+import { semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { View } from "react-native";
 import { useTheme } from "../../design-system";
 import type { SegmentedControlProps } from "./SegmentedControl";
@@ -29,6 +30,9 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
                   inactiveContentColor: colors.textPrimary,
                 }}
                 key={option.id}
+                {...(option.spoken === undefined
+                  ? {}
+                  : { modifiers: [semantics({ contentDescription: option.spoken })] })}
                 onClick={() => props.onSelect(option.id)}
                 selected={selected}
               >

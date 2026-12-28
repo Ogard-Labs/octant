@@ -98,7 +98,8 @@ export function IssuesScreen(props: {
       issuesPlace.choose({ hostId: chosenHost });
   }, [choice.hostId, chosenHost, settled]);
   const transport = chosenHost === undefined ? undefined : transportForHost(chosenHost);
-  const allowed = hasFullForgeAccess(standing);
+  const pairing = hosts.find((host) => host.hostId === chosenHost);
+  const allowed = pairing !== undefined && hasFullForgeAccess(standing);
   // Not yet answered is not a refusal.
   const refused = standing !== undefined && !allowed;
   const offline =
@@ -107,6 +108,7 @@ export function IssuesScreen(props: {
     transport,
     allowed,
     choice: shown,
+    pairing: pairing && JSON.stringify([pairing.keyId, pairing.hostKeyFingerprint]),
     query,
     freshness: visits + changes,
   });
@@ -371,8 +373,8 @@ export function IssuesScreen(props: {
         onClose={() => setChoosing(false)}
         recents={list.recents}
         selected={shown.repository}
-        transport={offline ? undefined : transport}
-        visible={choosing}
+        transport={offline || !allowed ? undefined : transport}
+        visible={choosing && allowed}
       />
       <CreateIssueSheet
         onClose={() => setCreating(false)}
@@ -382,8 +384,8 @@ export function IssuesScreen(props: {
         teamId={shown.teamId}
         teams={list.teams}
         tracker={shown.tracker}
-        transport={transport}
-        visible={creating}
+        transport={allowed && !offline ? transport : undefined}
+        visible={creating && allowed}
         workspace={list.workspace}
       />
     </ScreenBody>

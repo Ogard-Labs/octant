@@ -18,7 +18,13 @@ import { MOBILE_COPY } from "../copy";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useMobileSession } from "../session/MobileSessionContext";
-import { waitingFileBytes, waitingFor, type Pairing, type WaitingMessage } from "./outbox";
+import {
+  waitingFileBytes,
+  waitingFor,
+  type Pairing,
+  type WaitingMessage,
+  type WaitingFile,
+} from "./outbox";
 import { sealedFile } from "./sealedFile";
 import { phoneFiles } from "./phoneFiles";
 import { SealedFiles } from "./sealedFiles";
@@ -30,6 +36,7 @@ import {
   type OutboxFilePorts,
   type OutboxPorts,
   type OutboxProgress,
+  type ReplacementFile,
   type TakenBack,
 } from "./outboxStore";
 import { createSealedText } from "./sealedText";
@@ -54,6 +61,11 @@ export interface OutboxApi {
   ) => Promise<string | undefined>;
   /** Takes a message off the list to be changed; undefined once it may have left. */
   readonly takeBack: (message: WaitingMessage) => Promise<TakenBack | undefined>;
+  readonly repairFile: (
+    message: WaitingMessage,
+    file: WaitingFile,
+    replacement: ReplacementFile | undefined,
+  ) => Promise<string | undefined>;
   /** Opens a new thread that waits where it was written, to be changed. */
   readonly editStart: (message: WaitingMessage) => void;
   /** The New thread page, which takes such a thread back. */
@@ -209,6 +221,8 @@ export function OutboxProvider(props: {
       ),
     [hosts],
   );
+  const currentPairings = useRef(pairings);
+  currentPairings.current = pairings;
   useEffect(() => {
     store.setTargets(
       !live
@@ -264,6 +278,15 @@ export function OutboxProvider(props: {
         return result.status === "added" ? undefined : result.why;
       },
       takeBack: (message) => store.takeBack(message.id),
+      repairFile: (message, file, replacement) =>
+        store.repairFile(message, file, replacement, () => {
+          const pairing = currentPairings.current.get(message.hostId);
+          return (
+            pairing?.hostKeyFingerprint === message.pairing.hostKeyFingerprint &&
+            pairing.keyId === message.pairing.keyId &&
+            !toolsOff(message)
+          );
+        }),
       editStart: (message) => startEditor.current?.(message),
       onEditStart: (edit) => {
         startEditor.current = edit;

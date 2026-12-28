@@ -58,6 +58,7 @@ export interface PadWorkbenchProps {
   readonly onOpenSettings: () => void;
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArtifacts: () => void;
   readonly onOpenAutomations: () => void;
   /** Opens the computers' archived threads on the stage, from the foot of the threads list. */
   readonly onOpenArchived: () => void;
@@ -92,9 +93,12 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const { environment, hosts, hostsLoaded, health } = useMobileSession();
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
-  const [prQuery, setPrQuery] = useState("");
+  const [pullQuery, setPullQuery] = useState("");
+  const [issueQuery, setIssueQuery] = useState("");
   const issueStage = useIssueStage();
   const issuesListed = useIssuesPlace().list === "issues";
+  const prQuery = issuesListed ? issueQuery : pullQuery;
+  const setPrQuery = issuesListed ? setIssueQuery : setPullQuery;
   // The field takes focus each time it is asked for, open already or not.
   const [search, setSearch] = useState({ open: false, asked: 0 });
   const searchInputRef = useRef<TextInputRef>(null);
@@ -105,7 +109,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   );
   // Another list starts with its search closed, unless it kept words. First,
   // so the shortcut that changes the list still opens its search.
-  useEffect(closeSearch, [closeSearch, props.activePlace]);
+  useEffect(closeSearch, [closeSearch, props.activePlace, issuesListed]);
   useEffect(() => {
     if (props.searchFocusNonce !== 0) openSearch();
   }, [openSearch, props.searchFocusNonce]);
@@ -234,6 +238,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     if (id === "settings") props.onOpenSettings();
     else if (id === "activity") props.onOpenActivity();
     else if (id === "todos") props.onOpenTodos();
+    else if (id === "artifacts") props.onOpenArtifacts();
     else if (id === "automations") props.onOpenAutomations();
     else {
       props.onSelectPlace(id);
@@ -245,6 +250,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     props.page === "settings" ||
     props.page === "activity" ||
     props.page === "todos" ||
+    props.page === "artifacts" ||
     props.page === "automations"
       ? props.page
       : props.activePlace;
@@ -390,6 +396,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                   onExternalQueryChange={setPrQuery}
                   onOpen={props.onOpenPullRequest}
                   onOpenIssue={issueStage.open}
+                  onSwitchList={() => props.onSelectPlace("prs")}
                   onOpenThread={openThread}
                   selectedIssueKey={issueStage.openKey}
                   selectedKey={props.selectedPullRequestKey}
@@ -398,6 +405,10 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                 <ThreadsScreen
                   arrangement={props.arrangement}
                   embeddedInSidebar
+                  onOpenOverview={() => {
+                    leaveSearch();
+                    props.onSelectPlace("home");
+                  }}
                   onOpenActivity={(viewId) => {
                     leaveSearch();
                     props.onOpenActivity(viewId);

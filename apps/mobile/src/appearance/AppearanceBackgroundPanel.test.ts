@@ -306,6 +306,15 @@ describe("the theme editor", () => {
       "mobile-theme-builder-effect-halftone",
     );
     expect(find("preview-ground")?.getAttribute("data-drawn")).toBe("pattern-topo halftone dark");
+    const phone = find("mobile-theme-preview-phone");
+    expect(phone?.textContent).toContain("Release notes");
+    expect(phone?.textContent).toContain("Working");
+    expect(phone?.textContent).toContain("I found three changes");
+    await press("mobile-theme-builder-preview-size");
+    expect(find("mobile-theme-preview-wide")).not.toBeNull();
+    expect(find("mobile-theme-preview-phone")).toBeNull();
+    await press("mobile-theme-builder-preview-size");
+    expect(find("mobile-theme-preview-phone")).not.toBeNull();
     await press("mobile-theme-builder-save");
     expect(state.saveCustomTheme).toHaveBeenCalledWith(
       expect.objectContaining({

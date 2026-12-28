@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -27,7 +35,7 @@ import {
 import {
   CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS,
   CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS,
-  canvasTableRowCells,
+  type CanvasDesignBlock,
   decodeCanvasExportPrepareRequest,
   decodeCanvasId,
   decodeUtcTimestamp,
@@ -65,11 +73,24 @@ import {
 import { CanvasBoardEditor } from "./CanvasBoardEditor";
 import { CanvasDeckView } from "./CanvasDeckView";
 import { CanvasWhiteboardView } from "./CanvasWhiteboardView";
+import { CanvasImage, CanvasVideo } from "./CanvasMedia";
+import { CanvasVisual } from "./CanvasVisual";
+import { dashboardPanels, DashboardTile } from "./CanvasDashboard";
+import { formatCanvasNumberWithUnit } from "@octant/domain/canvas-number-format";
+import { CanvasSheet, CanvasTable } from "./CanvasDataTable";
+import {
+  CanvasReading,
+  readingAnchor,
+  useCanvasReading,
+  useCanvasSelection,
+} from "./canvasReadingPlace";
+import { CanvasVersionHistory } from "./CanvasVersionHistory";
+import { CanvasPublicReview, isCurrentPublication } from "./CanvasPublicReview";
 import { copyCanvasSnapshot } from "./canvasSnapshot";
 import { reconcileChoiceAnswersState, type ChoiceAnswersSnapshot } from "./canvasChoiceState";
 import { InlineCanvasBlock } from "./InlineCanvasBlock";
 import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
-import { t, tShared } from "../language/translate";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 export interface CanvasDetailViewProps {
   readonly transport: MobileRemoteTransport;
@@ -80,6 +101,8 @@ export interface CanvasDetailViewProps {
   readonly initialTags?: ReadonlyArray<string> | undefined;
   readonly actsAsHostPerson: boolean;
   readonly watchingOnly: boolean;
+  /** Offline sample documents have no publishing service. */
+  readonly offlineDemo?: boolean | undefined;
   readonly stale: boolean;
   readonly onBack?: (() => void) | undefined;
   readonly onTagsChanged?: ((canvasId: string, tags: ReadonlyArray<string>) => void) | undefined;
@@ -119,6 +142,29 @@ function expiryLabel(days: number): string {
  * and every mutation route is independently enforced on the server.
  */
 export function CanvasDetailView(props: CanvasDetailViewProps) {
+  // A replacement paired session on the same computer is a new reader.
+  // Unmount the previous one before it can render a snapshot, answer or
+  // export approval under the new connection.
+  const [source, setSource] = useState(props.transport);
+  useLayoutEffect(() => setSource(props.transport), [props.transport]);
+  if (source !== props.transport) return null;
+  return (
+    <ArtifactDetail
+      key={JSON.stringify([
+        props.transport.hostId,
+        props.canvasId,
+        props.focusBlockId,
+        props.actsAsHostPerson,
+        props.watchingOnly,
+        props.stale,
+        props.offlineDemo,
+      ])}
+      {...props}
+    />
+  );
+}
+
+function ArtifactDetail(props: CanvasDetailViewProps) {
   const {
     transport,
     canvasId,
@@ -130,11 +176,14 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
     copyText,
   } = props;
   const { colors } = useTheme();
-  const canMutate = canMutateCanvasOnPhone({ actsAsHostPerson, watchingOnly, stale });
+  const canMutate =
+    !props.offlineDemo && canMutateCanvasOnPhone({ actsAsHostPerson, watchingOnly, stale });
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [version, setVersion] = useState<CanvasVersion>();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const place = useCanvasReading(transport, canvasId);
   // Figure numbers and footnotes are the document's, counted as every other
   // surface counts them, so the phone reads "Figure 2" where the desktop does.
   const prose = useMemo(
@@ -165,7 +214,9 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
     answers: [],
     sequence: 0,
   });
-  const loadedCanvasIdRef = useRef(canvasId);
+  const [attempt, retry] = useState(0);
+  const [choiceStatus, setChoiceStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const lookupTags = props.initialTags === undefined && !props.offlineDemo;
 
   const writeClipboard = useCallback(
     async (text: string) => {
@@ -178,117 +229,148 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
     [copyText],
   );
 
-  const loadShares = useCallback(async () => {
-    try {
-      const shares = await listMobileCanvasPublicShares(transport, canvasId);
-      setPublicShares(shares);
-      setPublicSharesError(undefined);
-    } catch {
-      setPublicSharesError(t("Public links could not be read from this computer."));
-    }
-  }, [canvasId, transport]);
+  const loadShares = useCallback(
+    async (signal?: AbortSignal) => {
+      if (props.offlineDemo) return;
+      try {
+        const shares = await listMobileCanvasPublicShares(transport, canvasId, signal);
+        if (signal?.aborted) return;
+        setPublicShares(shares);
+        setPublicSharesError(undefined);
+      } catch {
+        if (signal?.aborted) return;
+        setPublicShares(undefined);
+        setPublicSharesError(t("Public links could not be read from this computer."));
+      }
+    },
+    [canvasId, transport, props.offlineDemo],
+  );
 
   // Read through a ref, so a parent's new callback never reloads the Canvas.
   const onTitleRef = useRef(props.onTitle);
   onTitleRef.current = props.onTitle;
-  const reloadCanvas = useCallback(async () => {
-    const outcome = await loadMobileCanvas(transport, canvasId);
-    if (outcome.kind === "ready") {
-      setVersion(outcome.version);
-      setLoadError(undefined);
-      onTitleRef.current?.(canvasId, outcome.version.definition.title);
-      return outcome.version;
-    }
-    setLoadError(
-      outcome.kind === "unavailable" ? outcome.reason : t("This artifact is not available here."),
-    );
-    return undefined;
-  }, [canvasId, transport]);
+  const reloadCanvas = useCallback(
+    async (signal?: AbortSignal) => {
+      const outcome = await loadMobileCanvas(transport, canvasId, undefined, signal);
+      if (signal?.aborted) return undefined;
+      if (outcome.kind === "ready") {
+        setVersion(outcome.version);
+        setLoadError(undefined);
+        onTitleRef.current?.(canvasId, outcome.version.definition.title);
+        return outcome.version;
+      }
+      setLoadError(
+        outcome.kind === "unavailable" ? outcome.reason : t("This artifact is not available here."),
+      );
+      return undefined;
+    },
+    [canvasId, transport],
+  );
 
-  // Opened at a block, the view scrolls to it once the block and the blocks
-  // around it are laid out, and only once.
+  // An explicit block link takes priority over the reader's last position.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const focusBlockId = props.focusBlockId;
-  const focusAt = useRef<{ blocks?: number; block?: number; done: boolean }>({ done: false });
-  useEffect(() => {
-    focusAt.current = { done: false };
-  }, [canvasId, focusBlockId]);
+  const [resume] = useState(() =>
+    props.focusBlockId !== undefined
+      ? { blockId: props.focusBlockId, offset: -space.md }
+      : place.anchor,
+  );
+  const focusAt = useRef<{ blocks?: number; offsets: Map<string, number>; done: boolean }>({
+    offsets: new Map(),
+    done: false,
+  });
   const scrollToFocus = () => {
     const at = focusAt.current;
-    if (at.done || at.blocks === undefined || at.block === undefined) return;
+    if (at.done || at.blocks === undefined || resume === undefined) return;
+    const top = at.offsets.get(resume.blockId);
+    if (top === undefined) return;
     at.done = true;
     scrollRef.current?.scrollTo({
-      y: Math.max(0, at.blocks + at.block - space.md),
+      y: Math.max(0, at.blocks + top + resume.offset),
       animated: false,
     });
   };
+  const rememberPosition = (y: number) => {
+    const at = focusAt.current;
+    if (at.blocks === undefined || at.offsets.size === 0 || loading || loadError !== undefined)
+      return;
+    if (
+      !at.done &&
+      resume !== undefined &&
+      version?.definition.blocks.some((block) => block.blockId === resume.blockId)
+    )
+      return;
+    const anchor = readingAnchor(y - at.blocks, at.offsets);
+    if (anchor === undefined) delete place.anchor;
+    else place.anchor = anchor;
+  };
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setLoadError(undefined);
     setNotice(undefined);
     setApprovalCard(undefined);
     setConfirmingRevokeId(undefined);
-    if (loadedCanvasIdRef.current !== canvasId) {
-      loadedCanvasIdRef.current = canvasId;
-      setChoiceState({ answers: [], sequence: 0 });
-    }
+    setChoiceStatus("loading");
     void (async () => {
       try {
-        const loaded = await reloadCanvas();
-        if (!active) return;
-        if (
-          loaded !== undefined &&
-          loaded.definition.blocks.some((block) => block.kind === "choice")
-        ) {
-          const ans = await loadMobileCanvasChoiceAnswers(transport, canvasId).catch(
-            () => undefined,
-          );
-          if (active && ans?.kind === "ready") {
-            setChoiceState((current) =>
-              reconcileChoiceAnswersState(current, {
-                answers: ans.answers,
-                sequence: ans.sequence,
-              }),
-            );
-          }
+        const loaded = await reloadCanvas(signal);
+        if (signal.aborted || loaded === undefined) return;
+        // Links, labels and optional controls shouldn't delay the document.
+        // Decisions stay read-only until their current answers are available.
+        setLoading(false);
+        if (loaded.definition.blocks.some((block) => block.kind === "choice")) {
+          void loadMobileCanvasChoiceAnswers(transport, canvasId, signal)
+            .then((ans) => {
+              if (signal.aborted) return;
+              if (ans.kind !== "ready") {
+                setChoiceStatus("unavailable");
+                return;
+              }
+              setChoiceState((current) =>
+                reconcileChoiceAnswersState(current, {
+                  answers: ans.answers,
+                  sequence: ans.sequence,
+                }),
+              );
+              setChoiceStatus("ready");
+            })
+            .catch(() => {
+              if (!signal.aborted) setChoiceStatus("unavailable");
+            });
         }
-        await loadShares();
-        if (!active) return;
-        if (props.initialTags === undefined) {
-          const library = await listMobileArtifactLibrary(transport, { tab: "all" }).catch(
-            () => undefined,
-          );
-          if (active && library !== undefined) {
-            const match = library.entries.find((entry) => String(entry.canvasId) === canvasId);
-            if (match?.tags !== undefined) setTags(match.tags);
-          }
+        void loadShares(signal);
+        if (lookupTags) {
+          void listMobileArtifactLibrary(transport, { tab: "all" }, signal)
+            .then((library) => {
+              if (signal.aborted) return;
+              const match = library.entries.find((entry) => String(entry.canvasId) === canvasId);
+              if (match?.tags !== undefined) setTags(match.tags);
+            })
+            .catch(() => undefined);
         }
-        if (canMutate && loaded !== undefined && canvasHasRunningDesign(loaded)) {
-          const network = await loadMobileCanvasNetworkAccess(transport, canvasId).catch(
+        if (canMutate && canvasHasRunningDesign(loaded)) {
+          const network = await loadMobileCanvasNetworkAccess(transport, canvasId, signal).catch(
             () => undefined,
           );
-          if (!active) return;
+          if (signal.aborted) return;
           if (network?.kind === "canvas-network-access") {
             setNetworkAllowed(network.allowed);
             setNetworkMessage(undefined);
-          } else if (network?.kind === "canvas-network-access-refused") {
-            setNetworkMessage(network.message);
-          }
-        } else if (active) {
-          setNetworkAllowed(undefined);
+          } else
+            setNetworkMessage(
+              network?.message ?? t("Artifact network access is unavailable on this host."),
+            );
         }
       } catch {
-        if (active) setLoadError(t("Could not load this artifact from the host."));
+        if (!signal.aborted) setLoadError(t("Could not load this artifact from the host."));
       } finally {
-        if (active) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     })();
-    return () => {
-      active = false;
-    };
-  }, [canMutate, canvasId, loadShares, props.initialTags, reloadCanvas, transport]);
+    return () => controller.abort();
+  }, [attempt, canMutate, canvasId, loadShares, lookupTags, reloadCanvas, transport]);
 
   const handleCopySnapshot = async () => {
     if (version === undefined) return;
@@ -391,6 +473,12 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         }),
       );
       if (result.kind === "approval") {
+        if (!isCurrentPublication(result.card, version)) {
+          setPublicLinkNotice(
+            t("The artifact changed. Review the latest version before publishing."),
+          );
+          return;
+        }
         setApprovalCard(result.card);
         setLinkExpiry(String(result.card.destinationLinkTerms?.defaultExpiryDays ?? 7));
         setLinkPassword("");
@@ -406,6 +494,10 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
 
   const handleDecidePublicLink = async (decision: "approved" | "denied") => {
     if (!canMutate || version === undefined || approvalCard === undefined || publicLinkBusy) return;
+    if (decision === "approved" && !isCurrentPublication(approvalCard, version)) {
+      setPublicLinkNotice(t("The artifact changed. Review the latest version before publishing."));
+      return;
+    }
     const terms = approvalCard.destinationLinkTerms;
     const password = terms?.allowsPassword === true ? linkPassword : "";
     if (
@@ -496,7 +588,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
   };
 
   const handleToggleNetwork = async (allowed: boolean) => {
-    if (!canMutate || version === undefined || networkBusy) return;
+    if (!canMutate || version === undefined || networkAllowed === undefined || networkBusy) return;
     setNetworkBusy(true);
     setNetworkMessage(undefined);
     try {
@@ -531,6 +623,8 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       ref={scrollRef}
+      scrollEventThrottle={100}
+      onScroll={(event) => rememberPosition(event.nativeEvent.contentOffset.y)}
       testID="mobile-canvas-detail"
     >
       {onBack === undefined ? null : (
@@ -556,6 +650,14 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
             text={tShared(loadError) ?? t("This artifact is unavailable.")}
             tone={colors.danger}
           />
+          <ListRow
+            last
+            icon="refresh-outline"
+            label={t("Try again")}
+            accessory="none"
+            onPress={() => retry((value) => value + 1)}
+            testID="mobile-canvas-retry"
+          />
         </ListSection>
       ) : (
         <>
@@ -564,15 +666,37 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
               {title}
             </Text>
             <Text style={[styles.meta, { color: colors.textTertiary }]}>
-              {t`Version ${version.sequence}`}
+              {t`Version ${version.sequence}`} ·{" "}
+              {canMutate &&
+              version.definition.blocks.some(
+                (item) =>
+                  item.kind === "plan" || (item.kind === "choice" && choiceStatus === "ready"),
+              )
+                ? t("Can edit")
+                : t("Read only")}
             </Text>
             <View style={styles.headerActions}>
               <ToolButton
-                label={MOBILE_COPY.canvasCopySnapshot}
+                label={t("Copy to clipboard")}
+                accessibilityLabel={t("Copy snapshot to clipboard without publishing")}
                 onPress={() => void handleCopySnapshot()}
                 testID="mobile-canvas-copy-snapshot"
               />
+              <ToolButton
+                label={t("Version history")}
+                onPress={() => setHistoryOpen(true)}
+                testID="mobile-canvas-open-history"
+              />
             </View>
+            {choiceStatus === "unavailable" ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.notice, { color: colors.textSecondary }]}
+                testID="mobile-canvas-answers-unavailable"
+              >
+                {t("Could not load the artifact's choice answers from the host.")}
+              </Text>
+            ) : null}
             {notice === undefined ? null : (
               <Text
                 style={[styles.notice, { color: colors.textSecondary }]}
@@ -583,59 +707,80 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
             )}
           </View>
 
-          <CanvasLookPalette
-            brand={version.definition.designSystem?.brand}
-            lookStyle={styles.lookBlocks}
-            onLayout={(event) => {
-              focusAt.current.blocks = event.nativeEvent.layout.y;
-              scrollToFocus();
-            }}
-            style={styles.blocks}
-            testID="mobile-canvas-blocks"
-          >
-            {version.definition.blocks.map((block) => {
-              const summary = (
-                <CanvasBlockSummary
-                  block={block}
-                  {...(prose === undefined ? {} : { prose })}
-                  blocks={version.definition.blocks}
-                  boardBusy={boardBusy}
-                  canvasId={canvasId}
-                  choiceAnswers={choiceState.answers}
-                  choiceSequence={choiceState.sequence}
-                  editable={canMutate}
-                  key={`${String(block.blockId)}:${String(version.versionId)}`}
-                  onChoiceAnswersSaved={(saved, nextSequence) => {
-                    setChoiceState((current) =>
-                      reconcileChoiceAnswersState(current, {
-                        answers: saved,
-                        sequence: nextSequence,
-                      }),
-                    );
-                  }}
-                  onCommitBoard={handleCommitBoard}
-                  origin={props.origin}
-                  transport={transport}
-                  versionId={String(version.versionId)}
-                />
-              );
-              return String(block.blockId) === focusBlockId ? (
-                <View
-                  key={`${String(block.blockId)}:${String(version.versionId)}`}
-                  onLayout={(event) => {
-                    focusAt.current.block = event.nativeEvent.layout.y;
-                    scrollToFocus();
-                  }}
-                  testID="mobile-canvas-focused-block"
-                >
-                  {summary}
-                </View>
-              ) : (
-                summary
-              );
-            })}
-            <CanvasDocumentNotes prose={prose} />
-          </CanvasLookPalette>
+          {historyOpen ? (
+            <CanvasVersionHistory
+              key={version.versionId}
+              current={version}
+              transport={transport}
+              onClose={() => setHistoryOpen(false)}
+              render={(snapshot) => (
+                <ReadOnlyVersion version={snapshot} transport={transport} origin={props.origin} />
+              )}
+            />
+          ) : null}
+          <CanvasReading.Provider value={place}>
+            <CanvasLookPalette
+              brand={version.definition.designSystem?.brand}
+              lookStyle={styles.lookBlocks}
+              onLayout={(event) => {
+                focusAt.current.blocks = event.nativeEvent.layout.y;
+                scrollToFocus();
+              }}
+              style={styles.blocks}
+              testID="mobile-canvas-blocks"
+            >
+              {dashboardPanels(version.definition.blocks).map(({ block, compact }) => {
+                const summary =
+                  compact && (block.kind === "metric" || block.kind === "status") ? (
+                    <DashboardTile block={block} />
+                  ) : (
+                    <CanvasBlockSummary
+                      block={block}
+                      artifactTitle={version.definition.title}
+                      brand={version.definition.designSystem?.brand}
+                      {...(prose === undefined ? {} : { prose })}
+                      blocks={version.definition.blocks}
+                      boardBusy={boardBusy}
+                      canvasId={canvasId}
+                      choiceAnswers={choiceState.answers}
+                      choiceSequence={choiceState.sequence}
+                      editable={canMutate && (block.kind !== "choice" || choiceStatus === "ready")}
+                      key={`${String(block.blockId)}:${String(version.versionId)}`}
+                      onChoiceAnswersSaved={(saved, nextSequence) => {
+                        setChoiceState((current) =>
+                          reconcileChoiceAnswersState(current, {
+                            answers: saved,
+                            sequence: nextSequence,
+                          }),
+                        );
+                      }}
+                      onCommitBoard={handleCommitBoard}
+                      origin={props.origin}
+                      transport={transport}
+                      versionId={String(version.versionId)}
+                    />
+                  );
+                return (
+                  <View
+                    key={JSON.stringify([version.versionId, block.blockId])}
+                    style={compact ? styles.tile : styles.full}
+                    onLayout={(event) => {
+                      focusAt.current.offsets.set(block.blockId, event.nativeEvent.layout.y);
+                      scrollToFocus();
+                    }}
+                    testID={
+                      block.blockId === props.focusBlockId
+                        ? "mobile-canvas-focused-block"
+                        : undefined
+                    }
+                  >
+                    {summary}
+                  </View>
+                );
+              })}
+              <CanvasDocumentNotes prose={prose} />
+            </CanvasLookPalette>
+          </CanvasReading.Provider>
 
           {canMutate && hasRunningDesign ? (
             <ListSection
@@ -649,7 +794,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                   </Text>
                   <ThemeSwitch
                     accessibilityLabel={MOBILE_COPY.canvasNetworkTitle}
-                    disabled={networkBusy}
+                    disabled={networkBusy || networkAllowed === undefined}
                     onValueChange={(next) => void handleToggleNetwork(next)}
                     testID="mobile-canvas-network-switch"
                     value={networkAllowed === true}
@@ -675,297 +820,327 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
             </ListSection>
           ) : null}
 
-          <ListSection testID="mobile-canvas-tags-section" title={MOBILE_COPY.canvasTagsTitle}>
-            <View style={styles.paddedSection}>
-              {tags.length === 0 ? (
-                <Text style={[styles.helperText, { color: colors.textTertiary }]}>
-                  {MOBILE_COPY.canvasTagsEmpty}
-                </Text>
-              ) : (
-                <View style={styles.tagRow}>
-                  {tags.map((tag) => (
-                    <View
-                      key={tag}
-                      style={[
-                        styles.tagPill,
-                        { backgroundColor: colors.control, borderColor: colors.hairlineStrong },
-                      ]}
-                      testID={`mobile-canvas-tag-${tag}`}
-                    >
-                      <Text style={[styles.tagText, { color: colors.textPrimary }]}>{tag}</Text>
-                      {canMutate ? (
-                        <Pressable
-                          accessibilityLabel={t`Remove tag ${tag}`}
-                          accessibilityRole="button"
-                          disabled={tagBusy}
-                          hitSlop={6}
-                          onPress={() => void handleTagChange("canvas-tag-remove", tag)}
-                          testID={`mobile-canvas-tag-remove-${tag}`}
-                        >
-                          <Icon
-                            color={colors.textSecondary}
-                            name="close-circle-outline"
-                            size={16}
-                          />
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  ))}
-                </View>
-              )}
-              {canMutate ? (
-                <View style={styles.inlineRow}>
-                  <TextInput
-                    autoCapitalize="none"
-                    onChangeText={setTagDraft}
-                    placeholder={MOBILE_COPY.canvasTagPlaceholder}
-                    placeholderTextColor={colors.textTertiary}
-                    style={[
-                      styles.input,
-                      styles.flexInput,
-                      { color: colors.textPrimary, borderColor: colors.hairlineStrong },
-                    ]}
-                    testID="mobile-canvas-tag-input"
-                    value={tagDraft}
-                  />
-                  <ToolButton
-                    disabled={tagBusy || tagDraft.trim().length === 0}
-                    label={MOBILE_COPY.canvasTagAdd}
-                    onPress={() => void handleTagChange("canvas-tag-add", tagDraft)}
-                    testID="mobile-canvas-tag-add"
-                  />
-                </View>
-              ) : null}
-              {tagError === undefined ? null : (
-                <Text
-                  style={[styles.helperText, { color: colors.danger }]}
-                  testID="mobile-canvas-tag-error"
-                >
-                  {tShared(tagError)}
-                </Text>
-              )}
-            </View>
-          </ListSection>
-
-          <ListSection
-            testID="mobile-canvas-public-links-section"
-            title={MOBILE_COPY.canvasPublicLinksTitle}
-          >
-            {publicSharesError !== undefined ? (
-              <ListNote last text={tShared(publicSharesError)} tone={colors.textSecondary} />
-            ) : publicShares === undefined ? (
-              <ListNote last text={t("Reading public links…")} tone={colors.textSecondary} />
-            ) : (
+          {canMutate || tags.length > 0 ? (
+            <ListSection testID="mobile-canvas-tags-section" title={MOBILE_COPY.canvasTagsTitle}>
               <View style={styles.paddedSection}>
-                {publicShares.shares.length === 0 ? (
+                {tags.length === 0 ? (
                   <Text style={[styles.helperText, { color: colors.textTertiary }]}>
-                    {publicLinksConfigured
-                      ? MOBILE_COPY.canvasPublicLinksEmpty
-                      : MOBILE_COPY.canvasPublicLinksOff}
+                    {MOBILE_COPY.canvasTagsEmpty}
                   </Text>
                 ) : (
-                  publicShares.shares.map((share) => {
-                    const shareKey = String(share.publicShareId);
-                    const confirming = confirmingRevokeId === shareKey;
-                    return (
+                  <View style={styles.tagRow}>
+                    {tags.map((tag) => (
                       <View
-                        key={shareKey}
-                        style={[styles.shareCard, { borderColor: colors.hairline }]}
-                        testID={`mobile-canvas-public-link-${shareKey}`}
+                        key={tag}
+                        style={[
+                          styles.tagPill,
+                          { backgroundColor: colors.control, borderColor: colors.hairlineStrong },
+                        ]}
+                        testID={`mobile-canvas-tag-${tag}`}
                       >
-                        <Text selectable style={[styles.shareUrl, { color: colors.textPrimary }]}>
-                          {share.url}
-                        </Text>
-                        <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                          {[
-                            SHARE_STATUS_LABEL[share.status],
-                            share.expiresAt === null
-                              ? t("Never expires")
-                              : t`Expires ${share.expiresAt.slice(0, 10)}`,
-                            share.passwordProtected ? t("Password") : undefined,
-                          ]
-                            .filter((part) => part !== undefined)
-                            .join(" · ")}
-                        </Text>
-                        {share.status === "revoked" ? null : (
-                          <View style={styles.inlineRow}>
-                            <ToolButton
-                              label={MOBILE_COPY.canvasPublicLinkCopy}
-                              onPress={() => void handleCopyShareUrl(share.url)}
-                              testID={`mobile-canvas-public-link-copy-${shareKey}`}
-                            />
-                            {canMutate && share.status !== "revoking" ? (
-                              confirming ? (
-                                <>
-                                  <ToolButton
-                                    disabled={publicLinkBusy}
-                                    label={MOBILE_COPY.canvasPublicLinkRevokeConfirm}
-                                    onPress={() => void handleRevokePublicShare(share)}
-                                    primary
-                                    testID={`mobile-canvas-public-link-revoke-confirm-${shareKey}`}
-                                  />
-                                  <ToolButton
-                                    disabled={publicLinkBusy}
-                                    label={MOBILE_COPY.canvasPublicLinkCancel}
-                                    onPress={() => setConfirmingRevokeId(undefined)}
-                                    testID={`mobile-canvas-public-link-revoke-cancel-${shareKey}`}
-                                  />
-                                </>
-                              ) : (
-                                <ToolButton
-                                  disabled={publicLinkBusy}
-                                  label={MOBILE_COPY.canvasPublicLinkRevoke}
-                                  onPress={() => setConfirmingRevokeId(shareKey)}
-                                  testID={`mobile-canvas-public-link-revoke-${shareKey}`}
-                                />
-                              )
-                            ) : null}
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })
-                )}
-
-                {canMutate && publicLinksConfigured && approvalCard === undefined ? (
-                  <ToolButton
-                    disabled={publicLinkBusy}
-                    label={
-                      hasActiveShare
-                        ? MOBILE_COPY.canvasPublicLinkUpdate
-                        : MOBILE_COPY.canvasPublicLinkCreate
-                    }
-                    onPress={() => void handlePreparePublicLink()}
-                    primary
-                    testID="mobile-canvas-public-link-create"
-                  />
-                ) : null}
-
-                {canMutate && approvalCard !== undefined ? (
-                  <View
-                    style={[
-                      styles.approvalBox,
-                      { backgroundColor: colors.control, borderColor: colors.hairlineStrong },
-                    ]}
-                    testID="mobile-canvas-public-link-approval"
-                  >
-                    <Text style={[styles.rowHeading, { color: colors.textStrong }]}>
-                      {approvalCard.destinationLabel}
-                    </Text>
-                    <Text
-                      style={[styles.helperText, { color: colors.textSecondary }]}
-                    >{t`Review before publishing to ${publicShares.serviceUrl}.`}</Text>
-                    {approvalCard.destinationLinkTerms === undefined ? null : (
-                      <>
-                        <View style={styles.tagRow}>
-                          {expiryChoices(approvalCard.destinationLinkTerms.defaultExpiryDays).map(
-                            (days) => {
-                              const value = String(days);
-                              const selected = linkExpiry === value;
-                              return (
-                                <Pressable
-                                  accessibilityRole="button"
-                                  accessibilityState={{ selected }}
-                                  key={value}
-                                  onPress={() => setLinkExpiry(value)}
-                                  style={[
-                                    styles.tagPill,
-                                    {
-                                      borderColor: selected ? colors.accent : colors.hairlineStrong,
-                                      backgroundColor: selected ? colors.selection : "transparent",
-                                    },
-                                  ]}
-                                  testID={`mobile-canvas-public-link-expiry-${value}`}
-                                >
-                                  <Text
-                                    style={[
-                                      styles.tagText,
-                                      { color: selected ? colors.accent : colors.textPrimary },
-                                    ]}
-                                  >
-                                    {expiryLabel(days)}
-                                  </Text>
-                                </Pressable>
-                              );
-                            },
-                          )}
+                        <Text style={[styles.tagText, { color: colors.textPrimary }]}>{tag}</Text>
+                        {canMutate ? (
                           <Pressable
+                            accessibilityLabel={t`Remove tag ${tag}`}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: linkExpiry === NEVER_EXPIRES }}
-                            onPress={() => setLinkExpiry(NEVER_EXPIRES)}
-                            style={[
-                              styles.tagPill,
-                              {
-                                borderColor:
-                                  linkExpiry === NEVER_EXPIRES
-                                    ? colors.accent
-                                    : colors.hairlineStrong,
-                                backgroundColor:
-                                  linkExpiry === NEVER_EXPIRES ? colors.selection : "transparent",
-                              },
-                            ]}
-                            testID="mobile-canvas-public-link-expiry-never"
+                            disabled={tagBusy}
+                            hitSlop={6}
+                            onPress={() => void handleTagChange("canvas-tag-remove", tag)}
+                            testID={`mobile-canvas-tag-remove-${tag}`}
                           >
-                            <Text
-                              style={[
-                                styles.tagText,
-                                {
-                                  color:
-                                    linkExpiry === NEVER_EXPIRES
-                                      ? colors.accent
-                                      : colors.textPrimary,
-                                },
-                              ]}
-                            >
-                              {t("Never")}
-                            </Text>
+                            <Icon
+                              color={colors.textSecondary}
+                              name="close-circle-outline"
+                              size={16}
+                            />
                           </Pressable>
-                        </View>
-                        {approvalCard.destinationLinkTerms.allowsPassword ? (
-                          <TextInput
-                            onChangeText={setLinkPassword}
-                            placeholder={MOBILE_COPY.canvasPublicLinkPasswordPlaceholder}
-                            placeholderTextColor={colors.textTertiary}
-                            secureTextEntry
-                            style={[
-                              styles.input,
-                              { color: colors.textPrimary, borderColor: colors.hairlineStrong },
-                            ]}
-                            testID="mobile-canvas-public-link-password"
-                            value={linkPassword}
-                          />
                         ) : null}
-                      </>
-                    )}
-                    <View style={styles.inlineRow}>
-                      <ToolButton
-                        disabled={publicLinkBusy}
-                        label={MOBILE_COPY.canvasPublicLinkPublish}
-                        onPress={() => void handleDecidePublicLink("approved")}
-                        primary
-                        testID="mobile-canvas-public-link-approve"
-                      />
-                      <ToolButton
-                        disabled={publicLinkBusy}
-                        label={MOBILE_COPY.canvasPublicLinkCancel}
-                        onPress={() => void handleDecidePublicLink("denied")}
-                        testID="mobile-canvas-public-link-deny"
-                      />
-                    </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {canMutate ? (
+                  <View style={styles.inlineRow}>
+                    <TextInput
+                      autoCapitalize="none"
+                      onChangeText={setTagDraft}
+                      placeholder={MOBILE_COPY.canvasTagPlaceholder}
+                      placeholderTextColor={colors.textTertiary}
+                      style={[
+                        styles.input,
+                        styles.flexInput,
+                        { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                      ]}
+                      testID="mobile-canvas-tag-input"
+                      value={tagDraft}
+                    />
+                    <ToolButton
+                      disabled={tagBusy || tagDraft.trim().length === 0}
+                      label={MOBILE_COPY.canvasTagAdd}
+                      onPress={() => void handleTagChange("canvas-tag-add", tagDraft)}
+                      testID="mobile-canvas-tag-add"
+                    />
                   </View>
                 ) : null}
-
-                {publicLinkNotice === undefined ? null : (
+                {tagError === undefined ? null : (
                   <Text
-                    style={[styles.helperText, { color: colors.textSecondary }]}
-                    testID="mobile-canvas-public-link-notice"
+                    style={[styles.helperText, { color: colors.danger }]}
+                    testID="mobile-canvas-tag-error"
                   >
-                    {tShared(publicLinkNotice)}
+                    {tShared(tagError)}
                   </Text>
                 )}
               </View>
-            )}
-          </ListSection>
+            </ListSection>
+          ) : null}
+
+          {props.offlineDemo ? null : (
+            <ListSection
+              testID="mobile-canvas-public-links-section"
+              title={MOBILE_COPY.canvasPublicLinksTitle}
+            >
+              {canMutate && publicLinksConfigured ? (
+                <ListNote
+                  text={t(
+                    "Publishing shares a version outside this workspace. Copying a snapshot creates no link.",
+                  )}
+                  tone={colors.textSecondary}
+                />
+              ) : null}
+              {publicSharesError !== undefined ? (
+                <ListNote last text={tShared(publicSharesError)} tone={colors.textSecondary} />
+              ) : publicShares === undefined ? (
+                <ListNote last text={t("Reading public links…")} tone={colors.textSecondary} />
+              ) : (
+                <View style={styles.paddedSection}>
+                  {publicShares.shares.length === 0 ? (
+                    <Text style={[styles.helperText, { color: colors.textTertiary }]}>
+                      {publicLinksConfigured
+                        ? MOBILE_COPY.canvasPublicLinksEmpty
+                        : MOBILE_COPY.canvasPublicLinksOff}
+                    </Text>
+                  ) : (
+                    publicShares.shares.map((share) => {
+                      const shareKey = String(share.publicShareId);
+                      const confirming = confirmingRevokeId === shareKey;
+                      return (
+                        <View
+                          key={shareKey}
+                          style={[styles.shareCard, { borderColor: colors.hairline }]}
+                          testID={`mobile-canvas-public-link-${shareKey}`}
+                        >
+                          <Text selectable style={[styles.shareUrl, { color: colors.textPrimary }]}>
+                            {share.url}
+                          </Text>
+                          <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                            {[
+                              SHARE_STATUS_LABEL[share.status],
+                              share.expiresAt === null
+                                ? t("Never expires")
+                                : t`Expires ${share.expiresAt.slice(0, 10)}`,
+                              share.passwordProtected ? t("Password") : undefined,
+                            ]
+                              .filter((part) => part !== undefined)
+                              .join(" · ")}
+                          </Text>
+                          {share.status === "revoked" ? null : (
+                            <View style={styles.inlineRow}>
+                              <ToolButton
+                                label={MOBILE_COPY.canvasPublicLinkCopy}
+                                onPress={() => void handleCopyShareUrl(share.url)}
+                                testID={`mobile-canvas-public-link-copy-${shareKey}`}
+                              />
+                              {canMutate && share.status !== "revoking" ? (
+                                confirming ? (
+                                  <>
+                                    <ToolButton
+                                      disabled={publicLinkBusy}
+                                      label={MOBILE_COPY.canvasPublicLinkRevokeConfirm}
+                                      onPress={() => void handleRevokePublicShare(share)}
+                                      primary
+                                      testID={`mobile-canvas-public-link-revoke-confirm-${shareKey}`}
+                                    />
+                                    <ToolButton
+                                      disabled={publicLinkBusy}
+                                      label={MOBILE_COPY.canvasPublicLinkCancel}
+                                      onPress={() => setConfirmingRevokeId(undefined)}
+                                      testID={`mobile-canvas-public-link-revoke-cancel-${shareKey}`}
+                                    />
+                                  </>
+                                ) : (
+                                  <ToolButton
+                                    disabled={publicLinkBusy}
+                                    label={MOBILE_COPY.canvasPublicLinkRevoke}
+                                    onPress={() => setConfirmingRevokeId(shareKey)}
+                                    testID={`mobile-canvas-public-link-revoke-${shareKey}`}
+                                  />
+                                )
+                              ) : null}
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })
+                  )}
+
+                  {canMutate && publicLinksConfigured && approvalCard === undefined ? (
+                    <ToolButton
+                      disabled={publicLinkBusy}
+                      label={
+                        hasActiveShare
+                          ? MOBILE_COPY.canvasPublicLinkUpdate
+                          : MOBILE_COPY.canvasPublicLinkCreate
+                      }
+                      onPress={() => void handlePreparePublicLink()}
+                      primary
+                      testID="mobile-canvas-public-link-create"
+                    />
+                  ) : null}
+
+                  {canMutate && approvalCard !== undefined ? (
+                    <View
+                      style={[
+                        styles.approvalBox,
+                        { backgroundColor: colors.control, borderColor: colors.hairlineStrong },
+                      ]}
+                      testID="mobile-canvas-public-link-approval"
+                    >
+                      <Text style={[styles.rowHeading, { color: colors.textStrong }]}>
+                        {approvalCard.destinationLabel}
+                      </Text>
+                      <CanvasPublicReview
+                        card={approvalCard}
+                        transport={transport}
+                        serviceUrl={publicShares.serviceUrl}
+                        hasPassword={
+                          approvalCard.destinationLinkTerms?.allowsPassword === true &&
+                          linkPassword.length > 0
+                        }
+                      />
+                      {isCurrentPublication(approvalCard, version) ? null : (
+                        <Text style={[styles.helperText, { color: colors.warning }]}>
+                          {t(
+                            "The artifact changed. Cancel and review the latest version before publishing.",
+                          )}
+                        </Text>
+                      )}
+                      {approvalCard.destinationLinkTerms === undefined ? null : (
+                        <>
+                          <View style={styles.tagRow}>
+                            {expiryChoices(approvalCard.destinationLinkTerms.defaultExpiryDays).map(
+                              (days) => {
+                                const value = String(days);
+                                const selected = linkExpiry === value;
+                                return (
+                                  <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityState={{ selected }}
+                                    key={value}
+                                    onPress={() => setLinkExpiry(value)}
+                                    style={[
+                                      styles.tagPill,
+                                      {
+                                        borderColor: selected
+                                          ? colors.accent
+                                          : colors.hairlineStrong,
+                                        backgroundColor: selected
+                                          ? colors.selection
+                                          : "transparent",
+                                      },
+                                    ]}
+                                    testID={`mobile-canvas-public-link-expiry-${value}`}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.tagText,
+                                        { color: selected ? colors.accent : colors.textPrimary },
+                                      ]}
+                                    >
+                                      {expiryLabel(days)}
+                                    </Text>
+                                  </Pressable>
+                                );
+                              },
+                            )}
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: linkExpiry === NEVER_EXPIRES }}
+                              onPress={() => setLinkExpiry(NEVER_EXPIRES)}
+                              style={[
+                                styles.tagPill,
+                                {
+                                  borderColor:
+                                    linkExpiry === NEVER_EXPIRES
+                                      ? colors.accent
+                                      : colors.hairlineStrong,
+                                  backgroundColor:
+                                    linkExpiry === NEVER_EXPIRES ? colors.selection : "transparent",
+                                },
+                              ]}
+                              testID="mobile-canvas-public-link-expiry-never"
+                            >
+                              <Text
+                                style={[
+                                  styles.tagText,
+                                  {
+                                    color:
+                                      linkExpiry === NEVER_EXPIRES
+                                        ? colors.accent
+                                        : colors.textPrimary,
+                                  },
+                                ]}
+                              >
+                                {t("Never")}
+                              </Text>
+                            </Pressable>
+                          </View>
+                          {approvalCard.destinationLinkTerms.allowsPassword ? (
+                            <TextInput
+                              editable={!publicLinkBusy}
+                              onChangeText={setLinkPassword}
+                              placeholder={MOBILE_COPY.canvasPublicLinkPasswordPlaceholder}
+                              placeholderTextColor={colors.textTertiary}
+                              secureTextEntry
+                              style={[
+                                styles.input,
+                                { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                              ]}
+                              testID="mobile-canvas-public-link-password"
+                              value={linkPassword}
+                            />
+                          ) : null}
+                        </>
+                      )}
+                      <View style={styles.inlineRow}>
+                        <ToolButton
+                          disabled={publicLinkBusy || !isCurrentPublication(approvalCard, version)}
+                          label={MOBILE_COPY.canvasPublicLinkPublish}
+                          onPress={() => void handleDecidePublicLink("approved")}
+                          primary
+                          testID="mobile-canvas-public-link-approve"
+                        />
+                        <ToolButton
+                          disabled={publicLinkBusy}
+                          label={MOBILE_COPY.canvasPublicLinkCancel}
+                          onPress={() => void handleDecidePublicLink("denied")}
+                          testID="mobile-canvas-public-link-deny"
+                        />
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {publicLinkNotice === undefined ? null : (
+                    <Text
+                      style={[styles.helperText, { color: colors.textSecondary }]}
+                      testID="mobile-canvas-public-link-notice"
+                    >
+                      {tShared(publicLinkNotice)}
+                    </Text>
+                  )}
+                </View>
+              )}
+            </ListSection>
+          )}
         </>
       )}
     </ScrollView>
@@ -1042,7 +1217,56 @@ function CanvasDocumentNotes(props: { readonly prose: CanvasDocumentProse | unde
   );
 }
 
+function ReadOnlyVersion({
+  version,
+  transport,
+  origin,
+}: {
+  readonly version: CanvasVersion;
+  readonly transport: MobileRemoteTransport;
+  readonly origin: string | undefined;
+}) {
+  const blocks = version.definition.blocks;
+  const prose = canvasDocumentProse(blocks);
+  return (
+    <CanvasLookPalette
+      brand={version.definition.designSystem?.brand}
+      lookStyle={styles.lookBlocks}
+      style={styles.blocks}
+    >
+      {dashboardPanels(blocks).map(({ block, compact }) => (
+        <View key={block.blockId} style={compact ? styles.tile : styles.full}>
+          {compact && (block.kind === "metric" || block.kind === "status") ? (
+            <DashboardTile block={block} />
+          ) : (
+            <CanvasBlockSummary
+              block={block}
+              blocks={blocks}
+              artifactTitle={version.definition.title}
+              brand={version.definition.designSystem?.brand}
+              prose={prose}
+              canvasId={version.canvasId}
+              versionId={version.versionId}
+              origin={origin}
+              transport={transport}
+              editable={false}
+              boardBusy={false}
+              choiceAnswers={[]}
+              choiceSequence={0}
+              onChoiceAnswersSaved={() => undefined}
+              onCommitBoard={async () => false}
+            />
+          )}
+        </View>
+      ))}
+      <CanvasDocumentNotes prose={prose} />
+    </CanvasLookPalette>
+  );
+}
+
 interface CanvasBlockSummaryProps {
+  readonly artifactTitle: string;
+  readonly brand?: Readonly<Record<string, string>> | undefined;
   readonly block: CanvasBlock;
   /** The document's blocks, which a whiteboard's pictures name. */
   readonly blocks?: ReadonlyArray<CanvasBlock>;
@@ -1278,51 +1502,16 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
       />
     );
   }
-  if (block.kind === "map") {
-    const headerTitle = block.title ?? t("Map");
-    const coords =
-      block.center === undefined
-        ? undefined
-        : `${block.center.lat.toFixed(4)}, ${block.center.lng.toFixed(4)}${
-            block.zoom === undefined ? "" : t` · zoom ${String(block.zoom)}`
-          }`;
+  if (block.kind === "dashboard") {
     return (
-      <ListSection title={headerTitle}>
-        {block.subtitle === undefined ? null : (
-          <ListNote
-            last={block.markers.length === 0 && coords === undefined}
-            text={block.subtitle}
-            tone={colors.textSecondary}
-          />
-        )}
-        {coords === undefined ? null : (
-          <ListRow
-            icon="globe-outline"
-            label={t("Center")}
-            last={block.markers.length === 0 && (block.routes?.length ?? 0) === 0}
-            value={coords}
-          />
-        )}
-        {block.markers.map((marker, index) => (
-          <ListRow
-            detail={marker.note ?? `${marker.lat.toFixed(4)}, ${marker.lng.toFixed(4)}`}
-            icon="pin-outline"
-            key={String(marker.markerId)}
-            label={marker.label}
-            last={index === block.markers.length - 1 && (block.routes?.length ?? 0) === 0}
-          />
-        ))}
-        {(block.routes ?? []).map((route, index, arr) => (
-          <ListRow
-            detail={[route.distanceLabel, route.durationLabel].filter(Boolean).join(" · ")}
-            icon="arrow-forward"
-            key={String(route.routeId)}
-            label={route.label ?? t`Route ${String(index + 1)}`}
-            last={index === arr.length - 1}
-          />
-        ))}
-      </ListSection>
+      <Text accessibilityRole="header" style={[styles.dashboard, { color: colors.textSecondary }]}>
+        {block.title === props.artifactTitle ? t("Dashboard") : block.title} ·{" "}
+        {block.cells.length === 1 ? t("1 panel") : t`${block.cells.length} panels`}
+      </Text>
     );
+  }
+  if (block.kind === "map" || block.kind === "diagram" || block.kind === "chart") {
+    return <CanvasVisual block={block} artifactTitle={props.artifactTitle} brand={props.brand} />;
   }
   if (block.kind === "whiteboard") {
     return (
@@ -1336,37 +1525,9 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
       />
     );
   }
-  if (block.kind === "image") {
-    return (
-      <ListSection title={block.title ?? t("Image")}>
-        <ListRow detail={block.caption ?? block.alt} icon="image-outline" label={block.alt} last />
-      </ListSection>
-    );
-  }
-  if (block.kind === "design") {
-    return (
-      <View style={styles.designWrap}>
-        <ListSection title={block.title}>
-          {block.frames.map((frame, index) => (
-            <ListRow
-              detail={block.runsScript === true ? t("Interactive prototype") : t("Design frame")}
-              icon="layers-outline"
-              key={String(frame.frameId)}
-              label={frame.title}
-              last={index === block.frames.length - 1}
-            />
-          ))}
-        </ListSection>
-        <InlineCanvasBlock
-          block={block}
-          canvasId={props.canvasId}
-          origin={props.origin}
-          transport={props.transport}
-          versionId={props.versionId}
-        />
-      </View>
-    );
-  }
+  if (block.kind === "image") return <CanvasImage {...props} block={block} />;
+  if (block.kind === "video") return <CanvasVideo {...props} block={block} />;
+  if (block.kind === "design") return <CanvasFrames {...props} block={block} />;
   if (block.kind === "metric") {
     return (
       <ListSection>
@@ -1374,65 +1535,18 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
           label={block.label}
           last
           value={
-            block.unit === undefined
-              ? formatScalar(block.value)
-              : `${formatScalar(block.value)} ${block.unit}`
+            typeof block.value === "number"
+              ? formatCanvasNumberWithUnit(block.value, block.unit, block.format, spokenLocale())
+              : block.unit === undefined
+                ? formatScalar(block.value)
+                : `${formatScalar(block.value)} ${block.unit}`
           }
         />
       </ListSection>
     );
   }
-  if (block.kind === "table") {
-    const previewRows = block.rows.slice(0, 25);
-    return (
-      <ListSection title={t`Table (${String(block.rows.length)} rows)`}>
-        <ListNote
-          last={previewRows.length === 0}
-          text={block.columns.map((col) => col.label).join(" · ")}
-          tone={colors.textSecondary}
-        />
-        {previewRows.map((row, index) => {
-          const cells = canvasTableRowCells(row);
-          const firstCell =
-            cells[0] === undefined ? t`Row ${String(index + 1)}` : formatScalar(cells[0]);
-          const rest = cells.slice(1).map(formatScalar).join(" · ");
-          return (
-            <ListRow
-              {...(rest.length > 0 ? { detail: rest } : {})}
-              key={String(index)}
-              label={firstCell}
-              last={index === previewRows.length - 1 && block.rows.length <= previewRows.length}
-            />
-          );
-        })}
-        {block.rows.length > previewRows.length ? (
-          <ListNote
-            last
-            text={t`+${String(block.rows.length - previewRows.length)} more rows`}
-            tone={colors.textSecondary}
-          />
-        ) : null}
-      </ListSection>
-    );
-  }
-  if (block.kind === "diagram") {
-    return (
-      <ListSection title={t("Diagram")}>
-        <ListNote
-          last
-          text={t`${block.nodes.length} nodes · ${block.edges.length} edges`}
-          tone={colors.textSecondary}
-        />
-      </ListSection>
-    );
-  }
-  if (block.kind === "chart") {
-    return (
-      <ListSection title={block.title ?? t("Chart")}>
-        <ListNote last text={t`Chart (${block.chartType})`} tone={colors.textSecondary} />
-      </ListSection>
-    );
-  }
+  if (block.kind === "table") return <CanvasTable block={block} />;
+  if (block.kind === "spreadsheet") return <CanvasSheet block={block} />;
   if (block.kind === "deck") {
     return (
       <CanvasDeckView
@@ -1451,10 +1565,53 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
     <ListSection title={block.kind.replace(/-/g, " ")}>
       <ListNote
         last
-        text={t("Open this artifact on desktop to inspect this block in full.")}
+        text={t`This block has no mobile preview. On your computer, open Artifacts → ${props.artifactTitle} → ${block.kind.replace(/-/g, " ")}.`}
         tone={colors.textSecondary}
       />
     </ListSection>
+  );
+}
+
+function CanvasFrames(
+  props: Pick<CanvasBlockSummaryProps, "canvasId" | "versionId" | "origin" | "transport"> & {
+    readonly block: CanvasDesignBlock;
+  },
+) {
+  const { block } = props;
+  const [selection, select] = useCanvasSelection(
+    `frame:${block.blockId}`,
+    block.frames[0]?.frameId ?? "",
+  );
+  const selected = block.frames.find((frame) => frame.frameId === selection) ?? block.frames[0];
+  return (
+    <View style={styles.designWrap}>
+      <ListSection title={block.title}>
+        {block.frames.map((frame, index) => (
+          <ListRow
+            detail={block.runsScript === true ? t("Interactive prototype") : t("Design frame")}
+            icon="layers-outline"
+            key={frame.frameId}
+            label={frame.title}
+            {...(frame === selected
+              ? { value: t("Selected") }
+              : { onPress: () => select(frame.frameId) })}
+            last={index === block.frames.length - 1}
+            testID={`mobile-canvas-design-select-${frame.frameId}`}
+          />
+        ))}
+      </ListSection>
+      {selected === undefined ? null : (
+        <InlineCanvasBlock
+          key={selected.frameId}
+          block={block}
+          canvasId={props.canvasId}
+          origin={props.origin}
+          transport={props.transport}
+          versionId={props.versionId}
+          fullScreenFrame={selected}
+        />
+      )}
+    </View>
   );
 }
 
@@ -1477,7 +1634,10 @@ const styles = StyleSheet.create({
   meta: { fontSize: typography.caption.fontSize },
   headerActions: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, paddingTop: space.xs },
   notice: { fontSize: typography.caption.fontSize },
-  blocks: { gap: space.sm },
+  blocks: { gap: space.sm, flexDirection: "row", flexWrap: "wrap" },
+  tile: { flexBasis: 148, flexGrow: 1, paddingHorizontal: space.xs },
+  full: { width: "100%" },
+  dashboard: { paddingHorizontal: space.md, ...typography.detail, fontWeight: "600" },
   // A look paints its ground behind the blocks, a container's corners round.
   lookBlocks: { padding: space.sm, borderRadius: radii.md },
   blockCard: { paddingHorizontal: space.md },

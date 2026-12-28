@@ -13,21 +13,25 @@ import { ChoicePill } from "../ui/ChoicePill";
 import { ComposerSurface } from "../ui/ComposerSurface";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { Icon } from "../ui/Icon";
-import { KeyboardPage } from "../ui/KeyboardRoom";
+import { BottomSheet } from "../ui/BottomSheet";
+import { ListRow, ListSection } from "../ui/NativeChrome";
+import { ToolButton } from "../ui/ToolButton";
+import type { MobileIssueRouteParams } from "../issues/issuePresentation";
+import { KeyboardPage, useKeyboardHeight } from "../ui/KeyboardRoom";
 import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
 import { AddProjectSheet } from "../projects/AddProjectSheet";
 import { useProjectComputers } from "../projects/useProjectComputers";
-import { NO_PROJECT_OPTION_ID, useNewThreadPage } from "./NewThreadContext";
+import {
+  NO_PROJECT_OPTION_ID,
+  WITHOUT_FOLDER_OPTION_ID,
+  useNewThreadPage,
+} from "./NewThreadContext";
+import { MissingDraftFiles } from "./MissingDraftFiles";
 import { t, tShared } from "../language/translate";
 
 const WORKSPACES: ReadonlyArray<{ readonly id: CodeNewThreadWorkspace; readonly label: string }> = [
   { id: "managed-worktree", label: MOBILE_COPY.newCodeWorktree },
   { id: "current-checkout", label: MOBILE_COPY.newCodeCheckout },
-];
-
-const CHECKS: ReadonlyArray<{ readonly id: "start" | "check"; readonly label: string }> = [
-  { id: "start", label: MOBILE_COPY.newCodeStartNow },
-  { id: "check", label: MOBILE_COPY.newCodeCheckFirst },
 ];
 
 const THREAD_ROLES: ReadonlyArray<{
@@ -50,7 +54,10 @@ const QUESTION_TEXT_SCALE = 1.3;
  * and stood over the list it had nothing to do with (maintainer request,
  * 2026-11-30). On the workbench it takes the stage with the stage's own bar.
  */
-export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | undefined }) {
+export function NewThreadScreen(props: {
+  readonly stageBar?: StageBarControls | undefined;
+  readonly onOpenIssue?: (issue: MobileIssueRouteParams) => void;
+}) {
   const page = useNewThreadPage();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -102,9 +109,13 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
         },
         passingContent: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         above: { paddingHorizontal: space.md, paddingBottom: space.xs, gap: space.sm },
-        // A pill's glass casts past the strip, which would cut it off.
-        checkoutRow: { flexGrow: 0, overflow: "visible" },
-        checkout: { gap: space.sm },
+        checkoutRow: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: space.sm,
+        },
+        sourceLink: { flexShrink: 1, minHeight: 48, justifyContent: "center" },
         files: { gap: space.sm },
         file: {
           maxWidth: 230,
@@ -189,18 +200,50 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
     [colors],
   );
 
-  const projectLabel =
-    page.projectLabel ?? (page.mode === "chat" ? t("No working folder") : t("Choose project"));
+  const keyboard = useKeyboardHeight() > 0;
+  const [optionsOpen, showOptions] = useState(false);
+  const projectLabel = page.projectLabel ?? t("Choose project");
+  const folderless = page.mode === "chat" && page.projectLabel === undefined;
+  const destination = [
+    folderless ? t("Without a folder") : projectLabel,
+    page.projects.find((item) => item.id === page.selectedProjectId)?.detail,
+    page.placementLabel ?? page.hosts.find((item) => item.id === page.selectedHostId)?.label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const issue = page.sourceIssue;
+  const role = page.coordinator?.enabled === true ? t("Coordinator") : t("Thread");
+  const before = page.checkout?.checked
+    ? MOBILE_COPY.newCodeCheckFirst
+    : MOBILE_COPY.newCodeStartNow;
+  const optionCount = page.coordinator === undefined ? 1 : 2;
+  const checkoutLabel = WORKSPACES.find((option) => option.id === page.checkout?.workspace)?.label;
   const [addingProject, setAddingProject] = useState(false);
   const projectComputers = useProjectComputers();
   const canAddProject = projectComputers.length > 0 && !page.creating;
+  const fileStatus = (id: string) => {
+    switch (page.attachments.progress.get(id)) {
+      case "uploaded":
+        return t("Uploaded");
+      case "uploading":
+        return t("Uploading…");
+      case "failed":
+        return t("Upload failed");
+      default:
+        return t("On device");
+    }
+  };
   const hostChosen = page.hosts.length > 1 && page.selectedHostId !== undefined;
   return (
     <ScreenBody style={styles.page} testID="mobile-new-thread-screen">
       {props.stageBar === undefined ? (
-        <ScreenHeader title={MOBILE_COPY.newThread} />
+        <ScreenHeader title={MOBILE_COPY.newThread} subtitle={keyboard ? destination : undefined} />
       ) : (
-        <StageHeaderBar controls={props.stageBar} title={MOBILE_COPY.newThread} />
+        <StageHeaderBar
+          controls={props.stageBar}
+          title={MOBILE_COPY.newThread}
+          subtitle={keyboard ? destination : undefined}
+        />
       )}
       <KeyboardPage leaves={insets.bottom} style={styles.fill}>
         <ScrollView
@@ -226,7 +269,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             ) : null}
             {page.projects.length === 0 && !canAddProject ? (
               <Text style={styles.contextText} testID="mobile-home-composer-project-label">
-                {projectLabel}
+                {folderless ? t("Without a folder") : projectLabel}
               </Text>
             ) : (
               <ChoicePill
@@ -241,12 +284,25 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 }
                 look="title"
                 onSelect={page.onSelectProject}
-                options={page.projects}
-                selected={page.selectedProjectId ?? ""}
+                options={
+                  page.canStartWithoutFolder
+                    ? [
+                        { id: WITHOUT_FOLDER_OPTION_ID, label: t("Without a folder") },
+                        ...page.projects,
+                      ]
+                    : page.projects
+                }
+                selectedLabel={folderless ? projectLabel : undefined}
+                selected={page.selectedProjectId ?? (folderless ? WITHOUT_FOLDER_OPTION_ID : "")}
                 testID="mobile-home-composer-project-label"
                 title={page.selectedProjectId === undefined ? projectLabel : MOBILE_COPY.projects}
               />
             )}
+            {folderless &&
+            page.canStartWithoutFolder &&
+            (page.projects.length > 0 || canAddProject) ? (
+              <Text style={styles.contextText}>{t("Without a folder")}</Text>
+            ) : null}
             {page.selectedProjectId === NO_PROJECT_OPTION_ID ? (
               <Text style={styles.contextText}>
                 {t("A private folder is created when you send.")}
@@ -298,14 +354,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           )}
           <View style={styles.above}>
             {page.checkout === undefined ? null : (
-              <ScrollView
-                contentContainerStyle={styles.checkout}
-                horizontal
-                keyboardShouldPersistTaps="handled"
-                showsHorizontalScrollIndicator={false}
-                style={styles.checkoutRow}
-                testID="mobile-new-thread-checkout"
-              >
+              <View style={styles.checkoutRow} testID="mobile-new-thread-checkout">
                 {page.checkout.allowsWorkspaceChoice ? (
                   <ChoicePill
                     onSelect={page.checkout.onSelectWorkspace}
@@ -315,25 +364,16 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     title={MOBILE_COPY.newCodeWhere}
                   />
                 ) : null}
-                <ChoicePill
-                  neutral="start"
-                  onSelect={(id) => page.checkout?.onSelectChecked(id === "check")}
-                  options={CHECKS}
-                  selected={page.checkout.checked ? "check" : "start"}
-                  testID="mobile-new-thread-check"
-                  title={MOBILE_COPY.newCodeCheck}
+                <ToolButton
+                  label={t`Options · ${optionCount}`}
+                  accessibilityLabel={[t("Options"), before, page.coordinator ? role : undefined]
+                    .filter(Boolean)
+                    .join(", ")}
+                  onPress={() => showOptions(true)}
+                  testID="mobile-new-thread-options"
+                  tonal={page.checkout.checked || page.coordinator?.enabled === true}
                 />
-                {page.coordinator === undefined ? null : (
-                  <ChoicePill
-                    neutral="thread"
-                    onSelect={(id) => page.coordinator?.onToggle(id === "coordinator")}
-                    options={THREAD_ROLES}
-                    selected={page.coordinator.enabled ? "coordinator" : "thread"}
-                    testID="mobile-new-thread-coordinator"
-                    title={t("Role")}
-                  />
-                )}
-              </ScrollView>
+              </View>
             )}
             {page.checkout === undefined && page.coordinator !== undefined ? (
               <View style={styles.source}>
@@ -347,7 +387,8 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 />
               </View>
             ) : null}
-            {page.attachments.held.length === 0 ? null : (
+            {page.attachments.held.length === 0 &&
+            page.attachments.missing.names.length === 0 ? null : (
               <ScrollView
                 horizontal
                 keyboardShouldPersistTaps="handled"
@@ -355,13 +396,27 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 contentContainerStyle={styles.files}
                 testID="mobile-new-thread-attachments"
               >
+                <MissingDraftFiles {...page.attachments.missing} />
                 {page.attachments.held.map((file) => (
                   <View key={file.id} style={styles.file}>
                     <Icon color={colors.textTertiary} name="document-attach-outline" size={15} />
                     <Text numberOfLines={1} style={styles.contextText}>
                       {file.displayName}
                     </Text>
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      style={{
+                        ...typography.meta,
+                        color:
+                          page.attachments.progress.get(file.id) === "failed"
+                            ? colors.danger
+                            : colors.textSecondary,
+                      }}
+                    >
+                      {fileStatus(file.id)}
+                    </Text>
                     <Pressable
+                      disabled={page.creating}
                       accessibilityLabel={MOBILE_COPY.attachRemove(file.displayName)}
                       accessibilityRole="button"
                       hitSlop={12}
@@ -426,9 +481,23 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             {page.sourceLabel === undefined ? null : (
               <View style={styles.source} testID="mobile-home-composer-source">
                 <Icon color={colors.textTertiary} name="checkmark-circle-outline" size={16} />
-                <Text numberOfLines={1} style={styles.contextText}>
-                  {page.sourceLabel}
-                </Text>
+                {issue && props.onOpenIssue ? (
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel={t`Open ${page.sourceLabel}`}
+                    style={styles.sourceLink}
+                    onPress={() => props.onOpenIssue?.(issue)}
+                    testID="mobile-new-thread-source-issue"
+                  >
+                    <Text numberOfLines={1} style={[styles.contextText, { color: colors.accent }]}>
+                      {page.sourceLabel}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Text numberOfLines={1} style={styles.contextText}>
+                    {page.sourceLabel}
+                  </Text>
+                )}
                 <Pressable
                   accessibilityLabel={t`Remove ${page.sourceLabel}`}
                   accessibilityRole="button"
@@ -553,8 +622,10 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             busy={page.creating}
             busyLabel={page.waits ? WAITING_FILES_COPY.keeping : MOBILE_COPY.newThreadCreating}
             sendLabel={page.waits ? WAITING_FILES_COPY.newThreadSend : undefined}
+            sendHeld={page.attachments.missing.names.length > 0}
             editable={page.editable}
             inserts={page.inserts}
+            openInsertRef={page.openInsertRef}
             agentMentionScope={page.agentMentionScope}
             providerDirectory={page.providerDirectory}
             modelDriverKind={page.modelDriverKind}
@@ -575,6 +646,39 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           />
         </View>
       </KeyboardPage>
+      {page.checkout && optionsOpen ? (
+        <BottomSheet
+          title={t("Options")}
+          onClose={() => showOptions(false)}
+          size="fitted"
+          visible
+          testID="mobile-new-thread-options-sheet"
+        >
+          <ListSection
+            title={destination}
+            footer={page.checkout.allowsWorkspaceChoice ? checkoutLabel : undefined}
+          >
+            <ListRow
+              label={MOBILE_COPY.newCodeCheckFirst}
+              detail={before}
+              accessory={page.checkout.checked ? "check" : "none"}
+              onPress={() => page.checkout?.onSelectChecked(!page.checkout.checked)}
+              last={!page.coordinator}
+              testID="mobile-new-thread-check"
+            />
+            {page.coordinator ? (
+              <ListRow
+                label={t("Start as coordinator")}
+                detail={role}
+                accessory={page.coordinator.enabled ? "check" : "none"}
+                onPress={() => page.coordinator?.onToggle(!page.coordinator.enabled)}
+                testID="mobile-new-thread-coordinator"
+                last
+              />
+            ) : null}
+          </ListSection>
+        </BottomSheet>
+      ) : null}
       <AddProjectSheet
         computers={projectComputers}
         onClose={() => setAddingProject(false)}

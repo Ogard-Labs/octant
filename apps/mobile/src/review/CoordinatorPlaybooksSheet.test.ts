@@ -252,5 +252,46 @@ describe("coordinator playbooks and worker asks on mobile", () => {
       }),
     );
     expect(sheet.querySelector(`[data-testid="mobile-playbook-retry-${RUN_ID}-3"]`)).toBeNull();
+    expect(sheet.textContent).toContain("Reconnect to check playbook runs");
+    act(() =>
+      sheet.querySelector<HTMLElement>('[data-testid="mobile-playbooks-refresh"]')?.click(),
+    );
+    expect(playbooks.refresh).toHaveBeenCalledOnce();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("explains unavailable playbooks without claiming the coordinator has no runs", () => {
+    const playbooks = makePlaybookState(vi.fn(async () => true));
+    const sheet = renderNode(
+      createElement(CoordinatorPlaybooksSheet, {
+        visible: true,
+        onClose: vi.fn(),
+        coordinatorThreadId: THREAD_ID,
+        playbooks: {
+          ...playbooks,
+          view: undefined,
+          liveRuns: [],
+          waitingAsks: [],
+          readProblem: "refused",
+        },
+        actsAsHostPerson: false,
+        watchingOnly: true,
+        scope: {
+          computer: "Office",
+          project: "Website",
+          thread: "Release",
+          coordinator: true,
+          watchingOnly: true,
+          actsAsHostPerson: false,
+          connected: true,
+          onRefresh: vi.fn(),
+          onDetails: vi.fn(),
+        },
+      }),
+    );
+    expect(sheet.textContent).toContain("Website · Office · Release");
+    expect(sheet.textContent).toContain("has not granted access");
+    expect(sheet.textContent).not.toContain("No playbook is running");
+    expect(sheet.textContent).not.toContain("Loading playbooks");
   });
 });

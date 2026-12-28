@@ -7,6 +7,8 @@ export interface PlaceTabsProps {
   readonly active: MobilePlaceId;
   /** True on a page that ends in a reply field, which takes the bar's room. */
   readonly tabsHidden: boolean;
+  readonly atRoot?: boolean;
+  readonly rootScrolled?: boolean;
   /** True while a list's action bar has the corner a drawn New would cover. */
   readonly newHidden: boolean;
   /** How many threads wait for the person, worn by Inbox. */

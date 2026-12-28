@@ -20,13 +20,12 @@ import { SidebarHeader } from "../navigation/SidebarHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { BottomSheet } from "../ui/BottomSheet";
-import { ChipStrip } from "../ui/ChipStrip";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { FilterWord } from "../ui/FilterWord";
-import { FILTER_WORD, filterLine } from "../ui/filterLine";
+import { FILTER_WORD } from "../ui/filterLine";
 import { PullRequestGroup } from "./PullRequestGroup";
 import {
   filterAndSortMobilePullRequests,
@@ -135,6 +134,7 @@ export function PullRequestsScreen(props: {
     loadSavedPullRequestViews(),
   );
   const [activeViewId, setActiveViewId] = useState<string | undefined>();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const [outOfReachOpen, setOutOfReachOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
@@ -440,7 +440,30 @@ export function PullRequestsScreen(props: {
           paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
-        filterRow: { flexGrow: 0 },
+        filterRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: embedded ? SIDEBAR_ROW.edge - space.sm : space.sm,
+        },
+        filterIcon: {
+          width: FILTER_WORD.height,
+          minHeight: FILTER_WORD.height,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        filters: {
+          flex: 1,
+          flexDirection: "row",
+          minHeight: FILTER_WORD.height,
+          alignItems: "center",
+          gap: FILTER_WORD.gap,
+        },
+        summary: { flex: 1, ...FILTER_WORD.text, color: colors.textPrimary },
+        filterName: { flexShrink: 1, ...FILTER_WORD.text },
+        filterChoices: {
+          paddingHorizontal: embedded ? SIDEBAR_ROW.edge - space.sm : space.sm,
+          paddingBottom: space.sm,
+        },
         // A computer out of reach is a failure, not a wait on the person: it
         // takes the negative ink, as its row does on Home, never amber.
         warning: {
@@ -449,7 +472,7 @@ export function PullRequestsScreen(props: {
           alignItems: "center",
           gap: 4,
           paddingLeft: space.sm,
-          paddingRight: embedded ? SIDEBAR_ROW.edge : space.md,
+          paddingRight: space.sm,
         },
         warningPressed: { opacity: 0.6 },
         warningCount: { ...FILTER_WORD.text, color: colors.danger },
@@ -493,6 +516,37 @@ export function PullRequestsScreen(props: {
   // With nothing listed the notices are the answer, so they stand open.
   const nothingListed = !firstRead && groups.length === 0;
   const unreached = outOfReachOpen || nothingListed ? outOfReach : [];
+  const activeValues = [
+    filter.query.trim() ? `“${filter.query.trim()}”` : undefined,
+    filter.stateFilter !== "any"
+      ? STATE_OPTIONS.find((o) => o.id === filter.stateFilter)?.label
+      : undefined,
+    filter.reviewFilter !== "any"
+      ? reviewOptions.find((o) => o.id === filter.reviewFilter)?.label
+      : undefined,
+    filter.hostId !== "all" ? label(filter.hostId) : undefined,
+    filter.project !== "all"
+      ? formatScreenshotSafeLabel(
+          projectOptions.find((o) => `${o.hostId}:${o.projectId}` === selectedProjectId)?.name ??
+            t("Unavailable project"),
+        )
+      : undefined,
+    filter.groupBy !== "status"
+      ? GROUP_OPTIONS.find((o) => o.id === filter.groupBy)?.label
+      : undefined,
+    filter.sort !== "updated" ? SORT_OPTIONS.find((o) => o.id === filter.sort)?.label : undefined,
+  ].filter((value) => value !== undefined);
+  const filterLabel =
+    activeValues.length === 0 ? t("Filters") : t`Filters · ${activeValues.length}`;
+  const summary =
+    activeValues.length > 0
+      ? activeValues.join(" · ")
+      : (activeView?.name ?? MOBILE_COPY.pullRequestsStateAny);
+  const resetFilters = () => {
+    updateFilter(DEFAULT_PULL_REQUEST_VIEW_FILTER);
+    setActiveViewId(undefined);
+    setFiltersOpen(false);
+  };
   const viewsButtonLabel = activeView?.name ?? MOBILE_COPY.pullRequestsViews;
 
   return (
@@ -527,122 +581,160 @@ export function PullRequestsScreen(props: {
           />
         }
       >
-        <ChipStrip
-          contentContainerStyle={filterLine(embedded)}
-          embedded={embedded}
-          end={
-            outOfReach.length === 0 || nothingListed ? undefined : (
-              <Pressable
-                accessibilityLabel={MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: outOfReachOpen }}
-                onPress={() => setOutOfReachOpen((open) => !open)}
-                style={({ pressed }) => [styles.warning, pressed ? styles.warningPressed : null]}
-                testID="mobile-pr-out-of-reach"
-              >
-                <Icon color={colors.danger} name="warning-outline" size={16} />
-                <Text style={styles.warningCount}>{outOfReach.length}</Text>
-              </Pressable>
-            )
-          }
-          style={styles.filterRow}
-        >
-          <FilterWord
-            chevron
-            icon="bookmark-outline"
-            label={viewsButtonLabel}
-            on={activeView !== undefined}
+        <View style={styles.filterRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
             onPress={() => setViewsOpen(true)}
-            spoken={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
+            style={styles.filterIcon}
             testID="mobile-prs-views"
-          />
-          <ChoicePill
-            look="filter"
-            onSelect={(groupBy) => updateFilter({ groupBy })}
-            options={GROUP_OPTIONS}
-            selected={filter.groupBy}
-            testID="mobile-prs-group-by"
-            title={MOBILE_COPY.pullRequestsGroupBy}
-          />
-          <ChoicePill
-            look="filter"
-            neutral="any"
-            onSelect={(stateFilter) => updateFilter({ stateFilter })}
-            options={STATE_OPTIONS}
-            selected={filter.stateFilter}
-            testID="mobile-prs-filter-state"
-            title={MOBILE_COPY.pullRequestsStateFilter}
-          />
-          <ChoicePill
-            look="filter"
-            neutral="any"
-            onSelect={(reviewFilter) => updateFilter({ reviewFilter })}
-            options={reviewOptions}
-            selected={filter.reviewFilter}
-            testID="mobile-prs-filter-review"
-            title={MOBILE_COPY.pullRequestsReviewFilter}
-          />
-          <ChoicePill
-            look="filter"
-            neutral="updated"
-            onSelect={(sort) => updateFilter({ sort })}
-            options={SORT_OPTIONS}
-            selected={filter.sort}
-            testID="mobile-prs-sort"
-            title={MOBILE_COPY.pullRequestsSort}
-          />
-          {severalHosts ? (
-            <ChoicePill
-              look="filter"
-              neutral="all"
-              onSelect={(hostId) => updateFilter({ hostId })}
-              options={[
-                { id: "all", label: MOBILE_COPY.allHosts },
-                ...hosts.map((host) => ({ id: String(host.hostId), label: host.label })),
+          >
+            <Icon
+              color={activeView === undefined ? colors.textSecondary : colors.accent}
+              name="bookmark-outline"
+              size={19}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${filterLabel}, ${summary}`}
+            accessibilityState={{ expanded: filtersOpen }}
+            onPress={() => setFiltersOpen((open) => !open)}
+            style={styles.filters}
+            testID="mobile-prs-filters"
+          >
+            <Text style={styles.summary} numberOfLines={1} testID="mobile-prs-filter-value">
+              {summary}
+            </Text>
+            <Text
+              style={[
+                styles.filterName,
+                { color: filtered ? colors.accent : colors.textSecondary },
               ]}
-              selected={filter.hostId}
-              testID="mobile-prs-filter-host"
-              title={MOBILE_COPY.workspaces}
+            >
+              {filterLabel}
+            </Text>
+            <Icon
+              name={filtersOpen ? "chevron-up" : "chevron-down"}
+              color={colors.textSecondary}
+              size={FILTER_WORD.chevron}
             />
+          </Pressable>
+          {filtered ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("Reset filters and search")}
+              onPress={resetFilters}
+              style={styles.filterIcon}
+              testID="mobile-prs-filter-reset"
+            >
+              <Icon color={colors.textSecondary} name="close-circle-outline" size={19} />
+            </Pressable>
           ) : null}
-          {projectOptions.length > 0 ? (
+          {outOfReach.length === 0 || nothingListed ? undefined : (
+            <Pressable
+              accessibilityLabel={MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: outOfReachOpen }}
+              onPress={() => setOutOfReachOpen((open) => !open)}
+              style={({ pressed }) => [styles.warning, pressed ? styles.warningPressed : null]}
+              testID="mobile-pr-out-of-reach"
+            >
+              <Icon color={colors.danger} name="warning-outline" size={16} />
+              <Text style={styles.warningCount}>{outOfReach.length}</Text>
+            </Pressable>
+          )}
+        </View>
+        {filtersOpen ? (
+          <View style={styles.filterChoices} testID="mobile-prs-filter-choices">
             <ChoicePill
-              look="filter"
-              neutral="all"
-              onSelect={(id) => {
-                const chosen = projectOptions.find(
-                  (entry) => `${entry.hostId}:${entry.projectId}` === id,
-                );
-                updateFilter({
-                  project:
-                    chosen === undefined
-                      ? "all"
-                      : { hostId: chosen.hostId, projectId: chosen.projectId },
-                });
-              }}
-              options={[
-                { id: "all", label: MOBILE_COPY.allProjects },
-                ...projectOptions.map((entry) => ({
-                  id: `${entry.hostId}:${entry.projectId}`,
-                  label: formatScreenshotSafeLabel(entry.name),
-                })),
-              ]}
-              selected={selectedProjectId}
-              testID="mobile-prs-filter-project"
-              title={MOBILE_COPY.projects}
+              look="setting"
+              onSelect={(groupBy) => updateFilter({ groupBy })}
+              options={GROUP_OPTIONS}
+              selected={filter.groupBy}
+              testID="mobile-prs-group-by"
+              title={MOBILE_COPY.pullRequestsGroupBy}
             />
-          ) : null}
-          {/* The sidebar's own search field already shows its words. */}
-          {!embedded && filter.query.trim().length > 0 ? (
-            <FilterWord
-              label={`“${filter.query.trim()}” ×`}
-              on
-              onPress={() => updateFilter({ query: "" })}
-              spoken={t`Clear search ${filter.query.trim()}`}
-              testID="mobile-prs-active-query"
+            <ChoicePill
+              look="setting"
+              neutral="any"
+              onSelect={(stateFilter) => updateFilter({ stateFilter })}
+              options={STATE_OPTIONS}
+              selected={filter.stateFilter}
+              testID="mobile-prs-filter-state"
+              title={MOBILE_COPY.pullRequestsStateFilter}
             />
-          ) : null}
-        </ChipStrip>
+            <ChoicePill
+              look="setting"
+              neutral="any"
+              onSelect={(reviewFilter) => updateFilter({ reviewFilter })}
+              options={reviewOptions}
+              selected={filter.reviewFilter}
+              testID="mobile-prs-filter-review"
+              title={MOBILE_COPY.pullRequestsReviewFilter}
+            />
+            <ChoicePill
+              look="setting"
+              neutral="updated"
+              onSelect={(sort) => updateFilter({ sort })}
+              options={SORT_OPTIONS}
+              selected={filter.sort}
+              testID="mobile-prs-sort"
+              title={MOBILE_COPY.pullRequestsSort}
+            />
+            {severalHosts || filter.hostId !== "all" ? (
+              <ChoicePill
+                look="setting"
+                neutral="all"
+                onSelect={(hostId) => updateFilter({ hostId })}
+                options={[
+                  { id: "all", label: MOBILE_COPY.allHosts },
+                  ...hosts.map((host) => ({ id: String(host.hostId), label: host.label })),
+                ]}
+                selected={filter.hostId}
+                testID="mobile-prs-filter-host"
+                title={MOBILE_COPY.workspaces}
+              />
+            ) : null}
+            {projectOptions.length > 0 || filter.project !== "all" ? (
+              <ChoicePill
+                look="setting"
+                neutral="all"
+                onSelect={(id) => {
+                  const chosen = projectOptions.find(
+                    (entry) => `${entry.hostId}:${entry.projectId}` === id,
+                  );
+                  updateFilter({
+                    project:
+                      chosen === undefined
+                        ? "all"
+                        : { hostId: chosen.hostId, projectId: chosen.projectId },
+                  });
+                }}
+                options={[
+                  { id: "all", label: MOBILE_COPY.allProjects },
+                  ...projectOptions.map((entry) => ({
+                    id: `${entry.hostId}:${entry.projectId}`,
+                    label: formatScreenshotSafeLabel(entry.name),
+                  })),
+                ]}
+                selected={selectedProjectId}
+                testID="mobile-prs-filter-project"
+                title={MOBILE_COPY.projects}
+              />
+            ) : null}
+            {/* The sidebar's own search field already shows its words. */}
+            {!embedded && filter.query.trim().length > 0 ? (
+              <FilterWord
+                label={`“${filter.query.trim()}” ×`}
+                on
+                onPress={() => updateFilter({ query: "" })}
+                spoken={t`Clear search ${filter.query.trim()}`}
+                testID="mobile-prs-active-query"
+              />
+            ) : null}
+          </View>
+        ) : null}
 
         {notices.length === 0 && unreached.length === 0 ? null : (
           <View style={styles.notices}>
@@ -731,9 +823,7 @@ export function PullRequestsScreen(props: {
             label={MOBILE_COPY.pullRequestsViewsDefault}
             last={savedViews.length === 0}
             onPress={() => {
-              props.onExternalQueryChange?.(DEFAULT_PULL_REQUEST_VIEW_FILTER.query);
-              setFilter(DEFAULT_PULL_REQUEST_VIEW_FILTER);
-              setActiveViewId(undefined);
+              resetFilters();
               setViewsOpen(false);
             }}
             testID="mobile-prs-view-reset"
@@ -747,6 +837,7 @@ export function PullRequestsScreen(props: {
               onPress={() => {
                 const nextFilter = extractPullRequestViewFilter(view);
                 props.onExternalQueryChange?.(nextFilter.query);
+                setFiltersOpen(false);
                 setFilter(nextFilter);
                 setActiveViewId(view.id);
                 setViewsOpen(false);

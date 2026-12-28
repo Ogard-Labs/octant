@@ -147,8 +147,11 @@ export function ThreadList(props: {
           action={
             settles && !item.folded
               ? {
-                  label: t`Settle all ${settleRows.length}`,
-                  onPress: () => settleAll(settleRows),
+                  label:
+                    settleRows.length === item.count
+                      ? t`Settle all ${settleRows.length}`
+                      : t`Settle ${settleRows.length} eligible`,
+                  onPress: () => settleAll(settleRows, item.settleRows),
                 }
               : undefined
           }

@@ -63,6 +63,7 @@ export type MobileStackParams = {
   readonly prsRoot: undefined;
   readonly activityRoot: { readonly viewId: string | undefined } | undefined;
   readonly todosRoot: undefined;
+  readonly artifactsRoot: undefined;
   readonly automationsRoot: AutomationsRouteParams | undefined;
   readonly activity: { readonly viewId: string | undefined } | undefined;
   readonly archived: undefined;
@@ -90,6 +91,8 @@ export type MobileStackParams = {
   /** The New thread page; its draft lives above the pages, so the route carries nothing. */
   readonly newThread: undefined;
   readonly todos: undefined;
+  readonly overview: undefined;
+  readonly artifacts: undefined;
   readonly automations: AutomationsRouteParams | undefined;
   readonly automation: AutomationTarget;
   /** Without an automation, the form for a new one. */

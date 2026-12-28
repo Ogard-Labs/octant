@@ -139,7 +139,7 @@ function ExtensionToolApprovalItem(props: {
   if ("kind" in pending) {
     if (props.actsAsHostPerson !== true) return null;
     return (
-      <AskSlot>
+      <AskSlot requestId={String(pending.approvalId)}>
         <AskCard>
           <AskCardHead kind="permission" />
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
@@ -185,7 +185,7 @@ function ExtensionToolApprovalItem(props: {
           ? t`Server: ${pending.serverName}. Allowing saves these files once.`
           : t`Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`;
     return (
-      <AskSlot>
+      <AskSlot requestId={String(pending.approvalId)}>
         <AskCard testID="mobile-extension-tool-approval">
           <AskCardHead kind="permission" />
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{appTitle}</Text>
@@ -226,7 +226,7 @@ function ExtensionToolApprovalItem(props: {
     googleApproval?.message ?? (pending.inputJson === "" ? t("(empty input)") : pending.inputJson);
 
   return (
-    <AskSlot>
+    <AskSlot requestId={String(pending.approvalId)}>
       <AskCard testID="mobile-extension-tool-approval">
         <AskCardHead kind="permission" />
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>

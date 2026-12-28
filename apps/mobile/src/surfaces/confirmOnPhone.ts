@@ -29,6 +29,7 @@ async function confirmEffectOnPhone(
   alert: PhoneAlert,
   effect: CodeOperationApprovalRequest["effect"],
   authenticator?: BiometricAuthenticator,
+  scope?: string,
 ): Promise<string | undefined> {
   const asked = await client.ask({ effect });
   if (asked.status === "refused") {
@@ -39,7 +40,7 @@ async function confirmEffectOnPhone(
   const approved = await new Promise<boolean>((resolve) => {
     alert(
       challenge.message,
-      challenge.detail,
+      scope ? [challenge.detail, scope].filter(Boolean).join("\n\n") : challenge.detail,
       [
         { text: t("Cancel"), style: "cancel", onPress: () => resolve(false) },
         { text: t("Approve once"), onPress: () => resolve(true) },
@@ -95,7 +96,7 @@ export function confirmCodeOperationOnPhone(
   client: CodeOperationApprovalClient,
   alert: PhoneAlert,
   authenticator?: BiometricAuthenticator,
-): (command: CodeOperationCommand) => Promise<string | undefined> {
-  return (command) =>
-    confirmEffectOnPhone(client, alert, { kind: "operation", command }, authenticator);
+): (command: CodeOperationCommand, scope?: string) => Promise<string | undefined> {
+  return (command, scope) =>
+    confirmEffectOnPhone(client, alert, { kind: "operation", command }, authenticator, scope);
 }

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { markedText, type TextMark } from "../ui/markedText";
 import { useFrameSize } from "@react-navigation/elements";
@@ -138,6 +138,7 @@ export function ScreenHeader(props: {
   readonly place?: boolean;
   readonly subtitle?: string | undefined;
   readonly titleTone?: string | undefined;
+  readonly onTitlePress?: (() => void) | undefined;
   readonly subtitleMarks?: ReadonlyArray<TextMark> | undefined;
   /** What a place's name opens, where the place has more than one list. */
   readonly titleMenu?: PlaceTitleMenu | undefined;
@@ -229,8 +230,20 @@ export function ScreenHeader(props: {
   // The header keeps its options until what it shows changes. Handing the
   // native search field new ones on each keystroke is needless work, so the
   // handlers are read when they run.
-  const handlers = useRef({ actions, search, selection, titleMenu });
-  handlers.current = { actions: [...select, ...(actions ?? [])], search, selection, titleMenu };
+  const handlers = useRef({
+    actions,
+    search,
+    selection,
+    titleMenu,
+    onTitlePress: props.onTitlePress,
+  });
+  handlers.current = {
+    actions: [...select, ...(actions ?? [])],
+    search,
+    selection,
+    titleMenu,
+    onTitlePress: props.onTitlePress,
+  };
   // The native field keeps its own text. Clearing a search from its pill left
   // the old words in the field, and the next keystroke brought them back, so
   // a text the screen sets is handed to the field through its commands.
@@ -254,6 +267,7 @@ export function ScreenHeader(props: {
   const shown = JSON.stringify({
     title,
     titleTone: props.titleTone,
+    titleOpens: Boolean(props.onTitlePress),
     subtitleMarks: props.subtitleMarks,
     subtitle,
     placeholder: search?.placeholder,
@@ -269,7 +283,7 @@ export function ScreenHeader(props: {
     })),
   });
   useLayoutEffect(() => {
-    const titles = (
+    const titleText = (
       <View style={styles.titles}>
         <Text
           accessibilityRole="header"
@@ -285,6 +299,20 @@ export function ScreenHeader(props: {
           </Text>
         )}
       </View>
+    );
+    const titles = handlers.current.onTitlePress ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[title, subtitle].filter(Boolean).join(", ")}
+        accessibilityHint={t("Show full title and destination")}
+        style={{ minHeight: Platform.OS === "android" ? 48 : 44, justifyContent: "center" }}
+        onPress={() => handlers.current.onTitlePress?.()}
+        testID="mobile-title-details"
+      >
+        {titleText}
+      </Pressable>
+    ) : (
+      titleText
     );
     const { titleMenu: opens } = handlers.current;
     const name =
@@ -415,7 +443,7 @@ export function ScreenHeader(props: {
           : name !== undefined
             ? // The large title under the bar is the system's own text, which opens nothing.
               { headerTitle: () => name, headerLargeTitleEnabled: false }
-            : subtitle === undefined
+            : subtitle === undefined && !handlers.current.onTitlePress
               ? {}
               : {
                   headerTitle: () => titles,

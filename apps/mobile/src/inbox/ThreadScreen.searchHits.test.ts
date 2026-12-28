@@ -1106,7 +1106,7 @@ it("says what a held Code turn waits for only once the thread list says whether 
     harness.listRead = true;
     harness.rows = [asks];
     await renderThread({ mode: "code" });
-    expect(said.mock.calls).toEqual([["Needs you"]]);
+    expect(said.mock.calls).toEqual([["Needs you · Run bun test"]]);
     // Read again after a reconnect, the same wait is not said twice.
     harness.listRead = false;
     await renderThread({ mode: "code" });

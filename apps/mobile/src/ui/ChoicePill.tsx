@@ -16,8 +16,13 @@ export interface ChoicePillAction {
 
 export interface ChoicePillProps<Id extends string> {
   readonly title: string;
-  readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
+  readonly options: ReadonlyArray<{
+    readonly id: Id;
+    readonly label: string;
+    readonly detail?: string | undefined;
+  }>;
   readonly selected: Id;
+  readonly selectedLabel?: string | undefined;
   /** The choice that narrows nothing; any other puts the words in the accent. */
   readonly neutral?: Id | undefined;
   readonly onSelect: (id: Id) => void;
@@ -94,7 +99,11 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   return (
     <>
       <Pressable
-        accessibilityLabel={chosen === undefined ? props.title : `${props.title}, ${chosen.label}`}
+        accessibilityLabel={
+          chosen === undefined || props.selectedLabel === props.title
+            ? props.title
+            : `${props.title}, ${chosen.label}`
+        }
         accessibilityRole="button"
         onPress={() => setOpen(true)}
         style={({ pressed }) => [
@@ -123,7 +132,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             on ? (look === "filter" ? styles.filterOn : styles.labelOn) : null,
           ]}
         >
-          {chosen?.label ?? props.title}
+          {props.selectedLabel ?? chosen?.label ?? props.title}
         </Text>
         <Icon
           color={look === "filter" && on ? colors.accent : colors.textTertiary}
@@ -145,6 +154,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
               accessory={option.id === props.selected ? "check" : "none"}
               key={option.id}
               label={option.label}
+              detail={option.detail}
               last={action === undefined && index === props.options.length - 1}
               onPress={() => {
                 setOpen(false);
