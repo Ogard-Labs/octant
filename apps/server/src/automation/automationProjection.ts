@@ -48,7 +48,6 @@ import {
   isAutomationRunLifecycleActive,
   resolveNextAutomationOccurrence,
 } from "@octant/domain";
-import { routineFileSourceAwaitsReview } from "@octant/domain/routine-file-source-presentation";
 import { Schema } from "effect";
 import { validateAutomationFileCheckpoint } from "./automationFileSourceState";
 import {
@@ -697,16 +696,7 @@ export class AutomationProjection implements Projection {
         ? {}
         : {
             fileSource: {
-              // Paused, an input the host still takes a review of says so: the
-              // review is the only way on, and both apps offer it by this.
-              phase:
-                definition.lifecycle === "enabled"
-                  ? (source?.phase ?? "arming")
-                  : definition.lifecycle === "paused" &&
-                      source !== undefined &&
-                      routineFileSourceAwaitsReview(source)
-                    ? source.phase
-                    : "paused",
+              phase: definition.lifecycle === "enabled" ? (source?.phase ?? "arming") : "paused",
               ...(source?.reason === undefined ? {} : { reason: source.reason }),
               observationRevision: source?.observationRevision ?? 0,
               remainingStarts: Math.max(

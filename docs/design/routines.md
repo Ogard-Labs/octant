@@ -168,10 +168,14 @@ host that could miss the handoff evidence.
   Resume never drops held input or resets the budget. An intentional pause of
   a watching source requires a new settled baseline on ordinary Resume rather
   than applying offline catch-up to paused-period changes; existing held or
-  unknown activity remains held. A paused routine whose input waits for review
-  still says so and offers the review, and a refused Resume names the choice
-  that lets it go on: that review, **Clear history** when the folder has to be
-  checked again, or an edit when the folder changed (2026-12-28). A review that loses its
+  unknown activity remains held. A paused routine says that it is paused and
+  offers Resume, whatever waits. Resume turns it on and keeps all of it: the
+  folder is looked at again, a change made in the pause joins the held batch,
+  and the page offers the review as for a routine that was never paused. Only
+  one whose journal records no input folder is refused, and it is sent to an
+  edit, which records the folder. The first look after a review goes on from
+  what the review read, so a file that arrives right after it still counts
+  (2026-12-28). A review that loses its
   response remains unconfirmed: refresh details and run history before another
   explicit decision; the client never resends it automatically. Input paths are
   delivered as bounded framed external data through the ordinary Work context
@@ -455,8 +459,9 @@ host that could miss the handoff evidence.
   re-arm; when the history is full, finish and review tasks and children,
   then clear it. A clear is refused while any run it holds, or the routine's
   current run, is active, and returns the input to arming, so it needs one
-  quiet check before an arrival counts again; a held batch stays held, and a
-  routine out of automatic starts stays stopped for its review (2026-12-28). Code completion is observed from the
+  quiet check before an arrival counts again; a held batch stays held, a
+  routine out of automatic starts stops for its review at that check, and the
+  review an edit asks for stays due (2026-12-28). Code completion is observed from the
   exact recorded operation, session, prompt, checkout and provider, never from
   the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
   Re-arm is this document's word. The computer, the phone and the host's own answers say

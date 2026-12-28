@@ -65,6 +65,11 @@ export class AutomationFileSources {
   readonly #options: AutomationFileSourcesOptions;
   readonly #sources = new Map<AutomationId, SourceObservation>();
   readonly #reviews = new Set<AutomationId>();
+  /**
+   * The arming each review was granted, until the automation is looked at again.
+   * The review read the whole folder, so nothing before it was missed.
+   */
+  readonly #reviewed = new Map<AutomationId, number>();
   #scanning = 0;
   #closed = false;
   #nextSource = 0;
@@ -227,6 +232,7 @@ export class AutomationFileSources {
         throw new AutomationFileSourceReviewError(
           "The input folder changed. Edit and save this automation, then turn it on again.",
         );
+      this.#reviewed.set(command.automationId, next.armGeneration);
       return {
         kind: "rearm",
         automationId: command.automationId,
@@ -301,6 +307,10 @@ export class AutomationFileSources {
           coverageGap: checkpoint.baselineReady,
         };
         this.#sources.set(definition.id, source);
+      }
+      if (this.#reviewed.get(definition.id) === checkpoint.armGeneration) {
+        this.#reviewed.delete(definition.id);
+        source.coverageGap = false;
       }
       if (source.scanning || this.#scanning >= 2) continue;
       source.scanning = true;
@@ -390,6 +400,7 @@ export class AutomationFileSources {
             const wasWatching = source.watch !== undefined;
             const firstGap = !source.coverageGap;
             source.coverageGap = true;
+            this.#reviewed.delete(definition.id);
             if (wasWatching) {
               source.hints += 1;
               source.candidateDigest = undefined;

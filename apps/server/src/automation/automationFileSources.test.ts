@@ -283,8 +283,9 @@ function personChange(
         readonly kind: "change-file-automation-activity-window";
         readonly change: { readonly kind: "clear" };
       },
+  id = host.definition.id,
 ) {
-  const definition = host.projection.getDefinition(host.definition.id);
+  const definition = host.projection.getDefinition(id);
   if (definition === undefined) throw new Error("Missing definition");
   return host.commands.execute(
     decodeAutomationCommand({
@@ -294,6 +295,85 @@ function personChange(
       principal: automationLocalWindowPrincipal(),
       origin: { kind: "interactive" },
     }),
+  );
+}
+
+/** Two looks far enough apart that what stands in the folder counts as settled. */
+async function settle(host: Awaited<ReturnType<typeof fixture>>) {
+  await host.sources.reconcile();
+  host.advance();
+  await host.sources.reconcile();
+}
+
+/** An automation whose first file has just started a run. */
+async function startedFixture(automaticStartLimit = 8) {
+  const host = await fixture(liveWorkFilesystem, "skip", undefined, automaticStartLimit);
+  await settle(host);
+  await writeFile(join(host.directory, "Inbox/first.txt"), "first arrival");
+  await settle(host);
+  expect(host.offers).toHaveLength(1);
+  return host;
+}
+
+function endLatestRun(host: Awaited<ReturnType<typeof fixture>>) {
+  const run = host.projection.latestRun(host.definition.id);
+  if (run === undefined) throw new Error("Expected a run to end");
+  host.store.appendRunStatusChanged({
+    automationId: run.automationId,
+    runId: run.id,
+    previousLifecycle: run.lifecycle,
+    lifecycle: "failed",
+    failure: { reason: "runtime-failed", message: "Controlled fixture terminal result" },
+    version: run.version + 1,
+    expectedVersion: run.version,
+    updatedAt: run.updatedAt,
+  });
+}
+
+/** The person's choice about what the automation's page shows now. */
+async function review(host: Awaited<ReturnType<typeof fixture>>, disposition: "skip" | "run-once") {
+  const command = reviewCommand(host, disposition);
+  const proof = await host.sources.prepareRearm({
+    command,
+    current: () => true,
+    signal: new AbortController().signal,
+  });
+  return host.commands.execute(command, undefined, proof);
+}
+
+/** The person renames the automation in its editor, which checks its folder as every save does. */
+async function saveEdit(host: Awaited<ReturnType<typeof fixture>>, id = host.definition.id) {
+  const definition = host.projection.getDefinition(id);
+  if (definition === undefined) throw new Error("Missing definition");
+  const draft = automationDefinitionDraftFixture({
+    trigger: definition.trigger,
+    displayName: "Edited input routine",
+  });
+  const prepared = await prepareAutomationFileDefinition({
+    automationId: id,
+    expectedVersion: definition.version,
+    filesystem: liveWorkFilesystem,
+    authority: {
+      canonicalRoot: host.directory,
+      bindingIdentity: "actual-host-project-binding",
+      current: () => true,
+    },
+    definition: draft,
+    current: () => true,
+    signal: new AbortController().signal,
+    now: () => host.definition.createdAt,
+  });
+  return host.commands.execute(
+    decodeAutomationCommand({
+      kind: "update-automation",
+      automationId: id,
+      expectedVersion: definition.version,
+      principal: automationLocalWindowPrincipal(),
+      origin: { kind: "interactive" },
+      definition: draft,
+    }),
+    undefined,
+    prepared,
   );
 }
 
@@ -905,125 +985,221 @@ describe("file input reconciliation on the host routine owner", () => {
   );
 
   it.each(["before coordinator", "after coordinator"])(
-    "keeps paused held input reachable for an explicit current review %s without ordinary Resume dropping it",
+    "keeps paused held input reachable for an explicit current review %s, and ordinary Resume drops none of it",
     async (timing) => {
       const host = await heldFixture();
-      const definition = host.projection.getDefinition(host.definition.id);
-      if (definition === undefined) throw new Error("Missing definition");
-      host.store.appendDefinitionLifecycleChanged({
-        automation: {
-          ...definition,
-          lifecycle: "paused",
-          version: Schema.decodeUnknownSync(AggregateVersion)(definition.version + 1),
-        },
-        previousLifecycle: definition.lifecycle,
-        expectedVersion: definition.version,
-      });
+      expect(personChange(host, { kind: "pause-automation" }).kind).toBe("automation-paused");
       if (timing === "after coordinator") await host.sources.reconcile();
       const command = reviewCommand(host, "skip");
-      expect(
-        host.commands.execute(
-          decodeAutomationCommand({
-            kind: "resume-automation",
-            automationId: command.automationId,
-            expectedVersion: command.expectedVersion,
-            principal: command.principal,
-            origin: command.origin,
-          }),
-        ),
-      ).toMatchObject({ kind: "automation-command-failed", reason: "blocked" });
       const proof = await host.sources.prepareRearm({
         command,
         current: () => true,
         signal: new AbortController().signal,
       });
-      expect(host.commands.execute(command, undefined, proof).kind).toBe("automation-resumed");
+      expect(personChange(host, { kind: "resume-automation" }).kind).toBe("automation-resumed");
       expect(host.projection.getDefinition(host.definition.id)?.lifecycle).toBe("enabled");
       expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        phase: "held",
+        automaticStarts: 1,
+        armGeneration: 1,
+        held: { files: ["held.txt"] },
+      });
+      expect(host.commands.execute(command, undefined, proof)).toMatchObject({
+        reason: "stale-version",
+      });
+      expect((await review(host, "skip")).kind).toBe("automation-resumed");
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        phase: "watching",
         automaticStarts: 0,
         armGeneration: 2,
       });
+      expect(host.offers).toHaveLength(1);
     },
   );
 
-  it("shows a paused automation's held input as held, and Resume names the review it waits for", async () => {
+  it("says that a paused automation is paused, and what waits as soon as it is resumed", async () => {
     const host = await heldFixture();
-    expect(personChange(host, { kind: "pause-automation" }).kind).toBe("automation-paused");
+    personChange(host, { kind: "pause-automation" });
+    expect(host.projection.getFileSourceSummary(host.definition.id)).toMatchObject({
+      phase: "paused",
+      remainingStarts: 7,
+    });
+    personChange(host, { kind: "resume-automation" });
     expect(host.projection.getFileSourceSummary(host.definition.id)).toMatchObject({
       phase: "held",
       heldFiles: ["held.txt"],
-    });
-    expect(personChange(host, { kind: "resume-automation" })).toMatchObject({
-      reason: "blocked",
-      message:
-        "This automation waits for your review. Under File input, choose Review and turn on again.",
+      remainingStarts: 7,
     });
   });
 
-  it.each([
-    ["resumes with runs left", 8],
-    ["asks for the review when it is out of runs", 1],
-  ])(
-    "paused while its own run worked, Resume names Clear history, and then %s",
-    async (_name, automaticStartLimit) => {
-      const host = await fixture(liveWorkFilesystem, "skip", undefined, automaticStartLimit);
-      await host.sources.reconcile();
-      host.advance();
-      await host.sources.reconcile();
-      await writeFile(join(host.directory, "Inbox/first.txt"), "first arrival");
-      await host.sources.reconcile();
-      host.advance();
-      await host.sources.reconcile();
-      const run = host.projection.latestRun(host.definition.id);
-      if (run === undefined) throw new Error("Expected the ordinary automatic claim");
-      host.activity("busy");
-      await host.sources.reconcile();
-      expect(personChange(host, { kind: "pause-automation" }).kind).toBe("automation-paused");
-      host.store.appendRunStatusChanged({
-        automationId: run.automationId,
-        runId: run.id,
-        previousLifecycle: run.lifecycle,
-        lifecycle: "failed",
-        failure: { reason: "runtime-failed", message: "Controlled fixture terminal result" },
-        version: run.version + 1,
-        expectedVersion: run.version,
-        updatedAt: run.updatedAt,
+  it.each(["skip", "run-once"] as const)(
+    "holds a file that arrives in a pause with the ones already held, and %s takes them all",
+    async (disposition) => {
+      const host = await heldFixture();
+      personChange(host, { kind: "pause-automation" });
+      await writeFile(join(host.directory, "Inbox/late.txt"), "arrived in the pause");
+      await settle(host);
+      expect(personChange(host, { kind: "resume-automation" }).kind).toBe("automation-resumed");
+      await settle(host);
+      host.scheduler.runPass();
+      expect(host.offers).toHaveLength(1);
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        phase: "held",
+        automaticStarts: 1,
+        held: { files: ["held.txt", "late.txt"] },
       });
-      host.activity("quiet");
-      expect(host.projection.getFileSourceSummary(host.definition.id)?.phase).toBe("paused");
-      expect(personChange(host, { kind: "resume-automation" })).toMatchObject({
-        reason: "blocked",
-        message:
-          "Octant has to check the input folder again first. Under Activity history, choose Clear history, then Resume.",
+      expect((await review(host, disposition)).kind).toBe(
+        disposition === "skip" ? "automation-resumed" : "automation-run-accepted",
+      );
+      host.scheduler.runPass();
+      const reviewed = host.offers.slice(1).map((offer) => offer.run.occurrence);
+      expect(reviewed).toMatchObject(
+        disposition === "skip" ? [] : [{ source: { files: ["held.txt", "late.txt"] } }],
+      );
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        armGeneration: 2,
+        automaticStarts: disposition === "skip" ? 0 : 1,
       });
-      expect(
-        personChange(host, {
-          kind: "change-file-automation-activity-window",
-          change: { kind: "clear" },
-        }).kind,
-      ).toBe("automation-updated");
-      const resumed = personChange(host, { kind: "resume-automation" });
-      if (automaticStartLimit > 1) {
-        expect(resumed.kind).toBe("automation-resumed");
-        return;
-      }
-      expect(resumed).toMatchObject({
-        reason: "blocked",
-        message: expect.stringContaining("choose Review and turn on again"),
-      });
-      expect(host.projection.getFileSourceSummary(host.definition.id)).toMatchObject({
-        phase: "needs-rearm",
-        reason: "automatic-start-limit",
-      });
-      const command = reviewCommand(host, "skip");
-      const proof = await host.sources.prepareRearm({
-        command,
-        current: () => true,
-        signal: new AbortController().signal,
-      });
-      expect(host.commands.execute(command, undefined, proof).kind).toBe("automation-resumed");
     },
   );
+
+  it.each([
+    ["with runs left", 8, "after a look", true],
+    ["with runs left", 8, "before any look", false],
+    ["with its only run", 1, "after a look", true],
+    ["with its only run", 1, "before any look", false],
+  ])(
+    "comes back %s (%i) from a pause %s in which its run moved the file away",
+    async (_runs, automaticStartLimit, _when, looked) => {
+      const host = await startedFixture(automaticStartLimit);
+      host.activity("busy");
+      if (looked) await host.sources.reconcile();
+      personChange(host, { kind: "pause-automation" });
+      await rename(join(host.directory, "Inbox/first.txt"), join(host.directory, "first.done"));
+      endLatestRun(host);
+      host.activity("quiet");
+      expect(personChange(host, { kind: "resume-automation" }).kind).toBe("automation-resumed");
+      await settle(host);
+      expect(host.offers).toHaveLength(1);
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        phase: "held",
+        automaticStarts: 1,
+        held: { files: [] },
+      });
+      expect((await review(host, "skip")).kind).toBe("automation-resumed");
+      await writeFile(join(host.directory, "Inbox/next.txt"), "the next arrival");
+      await settle(host);
+      expect(host.offers).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    ["with an untouched folder", false],
+    ["with a file that arrived meanwhile", true],
+  ])("resumes out of runs %s and starts none until the review", async (_name, arrives) => {
+    const host = await startedFixture(1);
+    endLatestRun(host);
+    await settle(host);
+    personChange(host, { kind: "pause-automation" });
+    if (arrives) await writeFile(join(host.directory, "Inbox/late.txt"), "arrived in the pause");
+    expect(personChange(host, { kind: "resume-automation" }).kind).toBe("automation-resumed");
+    expect(host.projection.getFileSourceSummary(host.definition.id)).toMatchObject({
+      phase: "needs-rearm",
+      reason: "automatic-start-limit",
+      remainingStarts: 0,
+    });
+    await settle(host);
+    expect(host.offers).toHaveLength(1);
+    expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+      phase: arrives ? "held" : "needs-rearm",
+      reason: "automatic-start-limit",
+      automaticStarts: 1,
+    });
+    expect((await review(host, "skip")).kind).toBe("automation-resumed");
+    expect(host.projection.getFileSourceSummary(host.definition.id)).toMatchObject({
+      phase: "watching",
+      remainingStarts: 1,
+    });
+    await writeFile(join(host.directory, "Inbox/next.txt"), "the next arrival");
+    await settle(host);
+    expect(host.offers).toHaveLength(2);
+  });
+
+  it.each(["not cleared", "cleared in the pause", "cleared after Resume"])(
+    "asks for the review of an edit made in a pause, its history %s",
+    async (history) => {
+      const host = await startedFixture();
+      endLatestRun(host);
+      await settle(host);
+      const clear = () =>
+        expect(
+          personChange(host, {
+            kind: "change-file-automation-activity-window",
+            change: { kind: "clear" },
+          }).kind,
+        ).toBe("automation-updated");
+      personChange(host, { kind: "pause-automation" });
+      expect((await saveEdit(host)).kind).toBe("automation-updated");
+      if (history === "cleared in the pause") clear();
+      expect(personChange(host, { kind: "resume-automation" }).kind).toBe("automation-resumed");
+      if (history === "cleared after Resume") clear();
+      await settle(host);
+      await writeFile(join(host.directory, "Inbox/late.txt"), "arrived after the edit");
+      await settle(host);
+      expect(host.offers).toHaveLength(1);
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        phase: "held",
+        reason: "definition-changed",
+        automaticStarts: 1,
+        held: { files: ["late.txt"] },
+      });
+      expect((await review(host, "run-once")).kind).toBe("automation-run-accepted");
+    },
+  );
+
+  it.each([
+    ["held files", 8, "before any look", false],
+    ["held files", 8, "after an unsettled look", true],
+    ["no runs left", 1, "before any look", false],
+    ["no runs left", 1, "after an unsettled look", true],
+  ])(
+    "starts a run for the first file after a review on Resume, with %s (%i) and %s",
+    async (_waits, automaticStartLimit, _when, looked) => {
+      const host = automaticStartLimit === 1 ? await startedFixture(1) : await heldFixture();
+      if (automaticStartLimit === 1) {
+        endLatestRun(host);
+        await settle(host);
+      }
+      personChange(host, { kind: "pause-automation" });
+      await host.sources.reconcile();
+      personChange(host, { kind: "resume-automation" });
+      if (looked) await host.sources.reconcile();
+      expect((await review(host, "skip")).kind).toBe("automation-resumed");
+      await writeFile(join(host.directory, "Inbox/next.txt"), "the first file after the review");
+      await settle(host);
+      expect(host.offers).toHaveLength(2);
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        automaticStarts: 1,
+        coverageGap: false,
+      });
+    },
+  );
+
+  it("sends an automation without a recorded folder to its editor, and resumes once it is saved", async () => {
+    const host = await fixture();
+    const id = decodeAutomationId(randomUUID());
+    host.store.appendDefinitionCreated({
+      automation: { ...host.definition, id, lifecycle: "paused" },
+    });
+    expect(personChange(host, { kind: "resume-automation" }, id)).toMatchObject({
+      reason: "blocked",
+      message:
+        "Octant has no record of this automation's input folder. Choose Edit, then Save changes, then Resume.",
+    });
+    expect((await saveEdit(host, id)).kind).toBe("automation-updated");
+    expect(personChange(host, { kind: "resume-automation" }, id).kind).toBe("automation-resumed");
+    expect(host.projection.getFileSourceSummary(id)).toMatchObject({ phase: "arming" });
+  });
 
   it("cannot clear a changed batch or commit after the review's person authority is revoked", async () => {
     const host = await heldFixture();

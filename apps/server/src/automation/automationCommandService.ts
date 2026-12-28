@@ -46,7 +46,6 @@ import {
   resolveNextAutomationOccurrence,
   validateAutomationDefinition,
 } from "@octant/domain";
-import { routineFileSourceAwaitsReview } from "@octant/domain/routine-file-source-presentation";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { AutomationEventStore, AutomationEventStoreError } from "./automationEventStore";
 import type {
@@ -570,13 +569,14 @@ export class AutomationCommandService {
           : {
               ...unreasoned,
               activityWindow: [],
-              // Out of runs, it waits for the person's review, which a paused
-              // automation would otherwise never reach: nothing scans it.
-              // With runs left it arms, as after a pause: the next quiet scan
-              // resumes watching, and a change seen meanwhile is held.
-              ...(previous.automaticStarts >= current.trigger.automaticStartLimit
-                ? { phase: "needs-rearm" as const, reason: "automatic-start-limit" as const }
-                : { phase: "arming" as const, reason: "activity-unknown" as const }),
+              // Arming, as after a pause: the next quiet scan resumes watching,
+              // and a change seen meanwhile is held for review. An edit asks for
+              // a review of its own, which emptying the history does not give.
+              phase: "arming",
+              reason:
+                previous.reason === "definition-changed"
+                  ? "definition-changed"
+                  : "activity-unknown",
               observedAt: now,
             };
     }
@@ -1017,16 +1017,19 @@ export class AutomationCommandService {
     const gate = this.#gateDefinitionMutation(existing, command, allowArchived);
     if (gate !== undefined) return gate;
     const current = existing as AutomationDefinition;
-    const source = this.#projection.getFileSource(current.id);
+    // Resume keeps what a file automation waits for: its held files, its count of
+    // runs and the review an edit asks for stand as they were, and none of them
+    // starts a run. Only a journal without the folder's identity leaves nothing
+    // to look at, and an edit records it.
     if (
       lifecycle === "enabled" &&
       current.trigger.kind === "file-arrival" &&
-      (source === undefined ||
-        source.phase === "held" ||
-        source.phase === "needs-rearm" ||
-        source.automaticStarts >= current.trigger.automaticStartLimit)
+      this.#projection.getFileSource(current.id) === undefined
     )
-      return failure("blocked", fileSourceResumeRefusal(source));
+      return failure(
+        "blocked",
+        "Octant has no record of this automation's input folder. Choose Edit, then Save changes, then Resume.",
+      );
     if (current.lifecycle === lifecycle) {
       return { kind: resultKind, automation: current };
     }
@@ -1679,22 +1682,6 @@ function mapCommandError(error: unknown, automationId: AutomationId): Automation
 
 function isSchemaParseError(error: unknown): boolean {
   return Schema.isSchemaError(error);
-}
-
-/**
- * Why Resume cannot turn this file automation on, naming the choice that can:
- * its page offers the review only for an input the host takes one of.
- */
-function fileSourceResumeRefusal(source: AutomationFileSourceCheckpoint | undefined): string {
-  if (source !== undefined && routineFileSourceAwaitsReview(source))
-    return "This automation waits for your review. Under File input, choose Review and turn on again.";
-  if (
-    source === undefined ||
-    source.reason === "source-changed" ||
-    source.reason === "authority-changed"
-  )
-    return "The input folder or its access changed. Edit and save this automation, then turn it on again.";
-  return "Octant has to check the input folder again first. Under Activity history, choose Clear history, then Resume.";
 }
 
 /**
