@@ -1782,7 +1782,7 @@ breaks.
   name, the worktree or branch chip in the mono face one step under the line
   (12px), folded in the middle when long. A narrow line keeps whole things: the computer's name
   gives way to its mark, then the stack's size and the issue's "+N" leave, and only then does a long
-  key lose the start of its prefix. Who started
+  key lose the start of its prefix, or all of it where no whole ellipsis fits. Who started
   the thread and a worker's coordinator are said on a line of their own, and a
   layout that carries the live step says on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts),

@@ -148,9 +148,18 @@ describe("the shell's edges and gaps", () => {
         /max-height:\s*max\(var\(--thread-line-context\), 16px\)/,
       );
     }
-    expect(rule(shell, ".sidebar-navigation__thread-issue-key")).toContain(
-      "grid-template-columns: minmax(0, max-content) max-content;",
+    // The number is laid first, so a prefix with no room for a whole ellipsis
+    // wraps out as well: cut to 12px, "…" drew two dots.
+    const key = rule(shell, ".sidebar-navigation__thread-issue-key");
+    expect(key).toContain("flex-flow: row-reverse wrap;");
+    expect(key).toContain("justify-content: flex-end;");
+    expect(key).toContain("max-height: var(--thread-line-context);");
+    expect(rule(shell, ".sidebar-navigation__thread-issue-key > :last-child")).toMatch(
+      /flex:\s*none;\s*order:\s*-1;/,
     );
+    const prefix = rule(shell, ".sidebar-navigation__thread-issue-prefix");
+    expect(prefix).toContain("flex: 1 1 1.5em;");
+    expect(prefix).toContain("grid-template-columns: minmax(0, max-content);");
   });
 
   it("stands Zen's App background and Your picture on the grid of the pictures under them", () => {

@@ -765,7 +765,9 @@ export function SidebarThreadRowContent(props: {
             <span className="sidebar-navigation__thread-issue-key">
               {issueKeyText.prefix === "" ? null : (
                 <span className="sidebar-navigation__thread-issue-prefix">
-                  <bdi>{issueKeyText.prefix}</bdi>
+                  <span>
+                    <bdi>{issueKeyText.prefix}</bdi>
+                  </span>
                 </span>
               )}
               <span>{issueKeyText.number}</span>

@@ -3895,7 +3895,8 @@ form > .attachment-strip.work-composer-adapter__attachments {
    things only: each box is one line tall and lets its last thing wrap out of
    sight, the size first and then the "+N", before the key gives anything up.
    What a long key gives up is the start of its team prefix, never its number
-   ("…FORM-12345"). The tooltip and the name keep the whole key. */
+   ("…FORM-12345"), and the whole prefix where not even "…-" fits. The tooltip
+   and the name keep the whole key. */
 .sidebar-navigation__thread-issue-run,
 .sidebar-navigation__thread-issue {
   display: flex;
@@ -3921,22 +3922,38 @@ form > .attachment-strip.work-composer-adapter__attachments {
   flex: 0 1 auto;
 }
 
+/* The number is laid first, from the right, so it is the prefix that wraps out
+   of this one-line box; the number then stands at the ticket. The prefix's own
+   track may be nothing, so a long one does not hold the chip open. */
 .sidebar-navigation__thread-issue-key {
-  display: inline-grid;
+  display: flex;
   min-width: auto;
-  grid-template-columns: minmax(0, max-content) max-content;
+  max-height: var(--thread-line-context);
+  flex-flow: row-reverse wrap;
+  justify-content: flex-end;
+  align-content: flex-start;
+  row-gap: var(--oct-space-6);
+  overflow: clip;
   white-space: nowrap;
 }
 
-.sidebar-navigation__thread-issue-key > :only-child {
-  grid-column: 2;
+.sidebar-navigation__thread-issue-key > :last-child {
+  flex: none;
+  order: -1;
 }
 
 .sidebar-navigation__thread-issue-prefix {
+  display: grid;
   min-width: 0;
-  direction: rtl;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: max-content;
+  flex: 1 1 1.5em;
+  grid-template-columns: minmax(0, max-content);
+
+  > span {
+    direction: rtl;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* PR state carries the same meaning in navigation, boards, and pane headers. */

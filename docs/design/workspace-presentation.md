@@ -660,7 +660,8 @@ entry alone and asks no forge or tracker for more. The row's **Pull request** pr
 hides all three, and the details card below keeps the full lists. In a narrow
 sidebar the stack's size leaves the line first and the issue's "+N" next. A key
 that is still too long gives up the start of its team prefix, never its number
-("…FORM-12345"); its tooltip and name keep the whole key.
+("…FORM-12345"), and the whole prefix where a whole ellipsis no longer fits before
+it ("12345", 2026-12-28); its tooltip and name keep the whole key.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. A row that arrives under a pointer at rest (a pin or a

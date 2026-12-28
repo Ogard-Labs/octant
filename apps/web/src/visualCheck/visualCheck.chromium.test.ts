@@ -390,7 +390,8 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
             // way first, so the ticket and a readable piece of its key stay,
             // down to the narrowest sidebar. Everything there is whole or gone:
             // the name is never cut, nor the pull request's count, nor the
-            // number of the key, which gives up letters of its prefix alone.
+            // number of the key, which gives up letters of its prefix alone,
+            // and the prefix whole where an ellipsis no longer fits.
             const issue = await page.evaluate(() => {
               const chip = document.querySelector<HTMLElement>(
                 ".sidebar-navigation__thread-detail [data-count='issue-key']",
@@ -399,30 +400,48 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               const line = chip?.closest<HTMLElement>(".sidebar-navigation__thread-detail");
               const shell = chip?.closest<HTMLElement>(".shell-frame");
               const number = key?.lastElementChild;
+              const prefix = key?.firstElementChild;
               const more = line?.querySelector(".sidebar-navigation__thread-pr-more");
               const name = line?.querySelector(".sidebar-navigation__thread-environment-label");
-              if (!chip || !key || !line || !shell || !number || !more || !name)
+              if (!chip || !key || !line || !shell || !number || !prefix || !more || !name)
                 throw new Error("Missing issue chip");
+              const dots = document.createElement("span");
+              dots.textContent = "…-";
+              dots.style.position = "absolute";
+              line.append(dots);
+              const ellipsis = dots.getBoundingClientRect().width;
+              dots.remove();
               const onLine = (part: Element) => {
                 const [box, room] = [part.getBoundingClientRect(), line.getBoundingClientRect()];
                 return box.top < room.bottom && box.right <= room.right + 1;
               };
-              return [220, 275, 280].map((width) => {
+              return [220, 224, 228, 275, 280].map((width) => {
                 shell.style.setProperty("--octant-sidebar-width", `${String(width)}px`);
                 return {
                   ticket: onLine(chip),
                   key: onLine(key) && key.getBoundingClientRect().width >= 24,
                   number: onLine(number) && number.scrollWidth <= number.clientWidth + 1,
+                  prefix: !onLine(prefix) || prefix.getBoundingClientRect().width >= ellipsis,
                   more: onLine(more),
                   // Whole on the line, or wrapped out of it.
                   name: !onLine(name) || name.scrollWidth <= name.clientWidth + 1,
                 };
               });
             });
+            const whole = {
+              ticket: true,
+              key: true,
+              number: true,
+              prefix: true,
+              more: true,
+              name: true,
+            };
             expect(issue, "The linked issue stays on its row's line").toEqual([
-              { ticket: true, key: true, number: true, more: true, name: true },
-              { ticket: true, key: true, number: true, more: true, name: true },
-              { ticket: true, key: true, number: true, more: true, name: true },
+              whole,
+              whole,
+              whole,
+              whole,
+              whole,
             ]);
           }
           if (actual === undefined) return undefined;
