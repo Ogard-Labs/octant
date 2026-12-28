@@ -116,14 +116,6 @@ function goToActions(props: GoToAnythingProps): ReadonlyArray<GoToAction> {
     icon: "pulse-outline",
     onPress: () => props.onOpenActivity(),
   });
-  if (props.sidebar) {
-    actions.push({
-      id: "overview",
-      label: MOBILE_COPY.overviewTitle,
-      icon: "home-outline",
-      onPress: () => props.onSelectPlace("home"),
-    });
-  }
   for (const place of workbenchPlaces()) {
     actions.push({
       id: place.id,

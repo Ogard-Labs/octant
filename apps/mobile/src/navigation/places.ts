@@ -93,7 +93,7 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   },
   {
     id: "activity",
-    label: t("Activity"),
+    label: t("Overview"),
     symbol: "waveform.path.ecg",
     icon: "pulse-outline",
     selectedIcon: "pulse",
@@ -173,7 +173,7 @@ export const MORE_TAB: MobilePlace<"more"> = {
 };
 
 export function hasMoreTab(ids: ReadonlyArray<Destination>) {
-  // With all four original places present, Activity, Artifacts, To-dos and Automations have
+  // With all four original places present, Overview, Artifacts, To-dos and Automations have
   // buttons in Threads. Keep the familiar bar in that case.
   return DEFAULT_DESTINATIONS.some((id) => !ids.includes(id));
 }

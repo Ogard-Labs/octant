@@ -17,7 +17,7 @@ export const MOBILE_KEYBOARD_SHORTCUTS: ReadonlyArray<MobileKeyboardShortcutDesc
   { id: "new-thread", key: "⌘N", title: t("New thread") },
   { id: "search", key: "⌘F", title: t("Search threads") },
   { id: "quick-open", key: "⌘K", title: t("Go to anything") },
-  { id: "tab-home", key: "⌘1", title: t("Home") },
+  { id: "tab-home", key: "⌘1", title: t("Overview") },
   { id: "tab-threads", key: "⌘2", title: t("Threads") },
   { id: "tab-prs", key: "⌘3", title: t("Pull requests") },
   { id: "tab-inbox", key: "⌘4", title: t("Inbox") },
@@ -28,21 +28,12 @@ export const MOBILE_KEYBOARD_SHORTCUTS: ReadonlyArray<MobileKeyboardShortcutDesc
 ];
 
 export function placeForShortcut(id: MobileKeyboardShortcutId): MobilePlaceId | undefined {
-  // The workbench's overview. A phone has no such place: its bar opens on the
-  // thread list (`phonePlace`).
+  // Phones open Overview through the Threads stack, whether pinned or not.
   if (id === "tab-home") return "home";
   if (id === "tab-threads") return "threads";
   if (id === "tab-prs") return "prs";
   if (id === "tab-inbox") return "inbox";
   return undefined;
-}
-
-/**
- * The place a shortcut opens on a phone, whose bar has no overview: the first
- * key opens the thread list, as it opened the phone's first place before.
- */
-export function phonePlace(place: MobilePlaceId): MobilePlaceId {
-  return place === "home" ? "threads" : place;
 }
 
 export interface ThreadShortcutActions {

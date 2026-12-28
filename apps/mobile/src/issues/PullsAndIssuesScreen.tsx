@@ -26,6 +26,7 @@ export function PullsAndIssuesScreen(
   const { onOpenIssue, selectedIssueKey, onSwitchList, ...pulls } = props;
   const { list } = useIssuesPlace();
   const titleMenu = {
+    showAlternative: true,
     spoken: ISSUES_COPY.switchLabel,
     testID: "mobile-place-list",
     sections: [

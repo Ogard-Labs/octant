@@ -21,7 +21,7 @@ describe("mobile package identity", () => {
       home: "Octant",
       threads: "Threads",
       inbox: "Inbox",
-      activity: "Activity",
+      activity: "Overview",
       artifacts: "Artifacts",
       pullRequests: "Pull requests",
       thread: "Thread",

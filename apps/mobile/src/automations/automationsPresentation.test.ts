@@ -1,4 +1,4 @@
-import type { AutomationSummary } from "@octant/contracts";
+import { decodeAutomationTrigger, type AutomationSummary } from "@octant/contracts";
 import {
   automationDefinitionFixture,
   automationRunFixture,
@@ -18,6 +18,24 @@ const NOW = "2026-08-10T12:00:00.000Z";
 const summary = (fields: Partial<AutomationSummary> = {}) => automationSummaryFixture(fields);
 
 describe("where an automation stands on the phone", () => {
+  it("labels a weekly wall clock outside the device time zone", () => {
+    const here = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const away = here === "Europe/Oslo" ? "Pacific/Auckland" : "Europe/Oslo";
+    const schedule = (timeZone: string) =>
+      automationRowText(
+        summary({
+          trigger: decodeAutomationTrigger({
+            kind: "weekly-local",
+            weekdays: [1],
+            localTime: "09:00",
+            timeZone,
+          }),
+        }),
+        NOW,
+      ).schedule;
+    expect(schedule(away)).toContain(away);
+    expect(schedule(here)).not.toContain(here);
+  });
   it.each([
     ["scheduled", {}],
     ["running", { latestRunLifecycle: "running" }],

@@ -360,6 +360,30 @@ it("keeps a place's everyday actions in its bar and the ones it marks in the men
   expect(pressed).toEqual(["Activity"]);
 });
 
+it("keeps an iOS search button on pushed lists and divides More into inline groups", async () => {
+  const options = await render({
+    title: "Artifacts",
+    search: { placeholder: "Search artifacts", onChangeText: vi.fn() },
+  });
+  expect(options.headerSearchBarOptions?.placement).toBe("integratedButton");
+  const [menu] = barItems(
+    await render({
+      title: "Threads",
+      place: true,
+      actions: [
+        { ...action("Select"), folds: true },
+        { ...action("Overview"), folds: true, startsSection: true },
+        { ...action("Archived"), folds: true, startsSection: true },
+      ],
+    }),
+  );
+  if (menu?.type !== "menu") throw new Error("Expected More");
+  expect(
+    menu.menu.items.map((entry) =>
+      entry.type === "submenu" && entry.inline ? entry.items.map((item) => item.label) : [],
+    ),
+  ).toEqual([["Select"], ["Overview"], ["Archived"]]);
+});
 it("sizes a title to the bar of the column it heads, not the window", async () => {
   native.frameWidth = 340;
   const column = await render({

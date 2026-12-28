@@ -1,5 +1,12 @@
-import { Platform, StyleSheet, View, type StyleProp, type TextStyle } from "react-native";
-import { useTheme } from "../../design-system";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type TextStyle,
+} from "react-native";
+import { typography, useTheme } from "../../design-system";
 import { BAR_TEXT_SCALE } from "../navigation/stageBar";
 import { Icon } from "./Icon";
 import { MoreMenu, type MoreMenuSection } from "./MoreMenu";
@@ -16,12 +23,22 @@ export function TitleMenu(props: {
   /** What a screen reader hears before the title. */
   readonly spoken: string;
   readonly narrowed?: boolean | undefined;
+  readonly showAlternative?: boolean | undefined;
   readonly sections: ReadonlyArray<MoreMenuSection>;
   readonly maxWidth?: number | undefined;
   readonly style: StyleProp<TextStyle>;
   readonly testID: string;
 }) {
   const { colors } = useTheme();
+  // Keep the full title menu in a narrow sidebar. Offer the other list directly when it fits.
+  const other =
+    props.showAlternative && (props.maxWidth ?? 0) >= 216
+      ? props.sections[0]?.items.find((item) => item.checked === false)
+      : undefined;
+  const titleWidth =
+    other && props.maxWidth
+      ? props.maxWidth - Math.min(116, 24 + other.label.length * 8)
+      : props.maxWidth;
   const ink = props.narrowed === true ? { color: colors.accent } : null;
   return (
     <View style={styles.named}>
@@ -39,7 +56,7 @@ export function TitleMenu(props: {
         sections={props.sections}
         testID={props.testID}
       >
-        <View style={[styles.title, { maxWidth: props.maxWidth }]}>
+        <View style={[styles.title, { maxWidth: titleWidth }]}>
           <Text
             maxFontSizeMultiplier={BAR_TEXT_SCALE}
             numberOfLines={1}
@@ -54,12 +71,35 @@ export function TitleMenu(props: {
           />
         </View>
       </MoreMenu>
+      {other ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={other.label}
+          testID={props.testID + "-other-" + other.id}
+          style={styles.other}
+          onPress={other.onPress}
+        >
+          <Text
+            numberOfLines={1}
+            maxFontSizeMultiplier={BAR_TEXT_SCALE}
+            style={[typography.detail, { color: colors.textSecondary }]}
+          >
+            {other.label}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  named: { alignItems: "flex-start" },
+  named: { flexDirection: "row", alignItems: "center" },
+  other: {
+    paddingHorizontal: 10,
+    maxWidth: 116,
+    minHeight: Platform.OS === "android" ? 48 : 44,
+    justifyContent: "center",
+  },
   heading: { position: "absolute", top: 0, left: 0, width: 1, height: 1 },
   title: {
     minHeight: Platform.OS === "android" ? 48 : 44,
