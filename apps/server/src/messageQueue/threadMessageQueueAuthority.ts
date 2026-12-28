@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REMOTE_ACTION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { DeviceAccessLevel, ThreadRoute, ProjectId, WindowId } from "@octant/contracts";
 import { authorizePrincipalAction } from "@octant/domain";
 import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
@@ -31,9 +31,9 @@ export interface ThreadMessageQueueAuthorityDependencies {
 
 /** The catalogued action a paired device sends a turn under, per mode. */
 const DEVICE_SEND_ACTION: Readonly<Record<ThreadRoute, string>> = {
-  [THREAD_ROUTE.text]: "chat.send-turn",
-  [THREAD_ROUTE.folder]: "work.update-document",
-  [THREAD_ROUTE.checkout]: "code.plan-turn",
+  [THREAD_ROUTE.text]: THREAD_REMOTE_ACTION.sendText,
+  [THREAD_ROUTE.folder]: THREAD_REMOTE_ACTION.updateDocument,
+  [THREAD_ROUTE.checkout]: THREAD_REMOTE_ACTION.planCheckoutTurn,
 };
 
 /**

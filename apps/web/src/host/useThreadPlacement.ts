@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REMOTE_ACTION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   readRemoteSessionStanding,
   type HostResourceClient,
@@ -196,7 +196,7 @@ export function useThreadPlacement(
       if (
         host.through === "hub" ||
         host.state !== "ready" ||
-        !federation.lifecycle.mutationDecision(hostId, "code.create-thread").allowed
+        !federation.lifecycle.mutationDecision(hostId, THREAD_REMOTE_ACTION.createCheckout).allowed
       )
         continue;
       const reading = readings.current.get(hostId);

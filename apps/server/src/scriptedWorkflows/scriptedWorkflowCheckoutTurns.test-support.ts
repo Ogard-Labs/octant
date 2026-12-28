@@ -1,4 +1,8 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  PROJECT_CREATION,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -64,7 +68,7 @@ export async function createCheckoutProject(host: RealWorkflowHost): Promise<Cod
   const projectId = randomUUID();
   const created = record(
     await host.boot.json("/api/projects/commands", "POST", {
-      kind: "create-code-project",
+      kind: PROJECT_CREATION.createCheckout,
       projectId,
       expectedVersion: 0,
       hostId: LOCAL_HOST_ID,
@@ -72,7 +76,7 @@ export async function createCheckoutProject(host: RealWorkflowHost): Promise<Cod
       receiptId: receipt["receiptId"],
     }),
   );
-  if (created["kind"] !== "code-project-created") {
+  if (created["kind"] !== PROJECT_CREATION.checkoutCreated) {
     throw new Error(`The checkout Project was not created: ${JSON.stringify(created)}`);
   }
   // The window shows the Project, as opening it in a pane does; its Code routes admit only that.

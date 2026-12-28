@@ -1,4 +1,4 @@
-import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REFUSAL, THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_CONVERSATION_INPUTS,
   MAX_CONVERSATION_INPUT_SELECTIONS,
@@ -47,9 +47,9 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 export type AgentRunCreationRejectionReason =
   | "code-worktree-unsupported"
-  | "code-worktree-unverified"
-  | "chat-role-unsupported"
-  | "code-role-unsupported"
+  | typeof THREAD_REFUSAL.worktreeUnverified
+  | typeof THREAD_REFUSAL.textRoleUnsupported
+  | typeof THREAD_REFUSAL.checkoutRoleUnsupported
   | "provider-not-ready"
   | "pool-request-invalid"
   | "pool-routing-unavailable"
@@ -268,14 +268,14 @@ export function buildAgentRunRequestCommand(
   if (request.mode === THREAD_ROUTE.text) {
     if (request.role !== "research") {
       throw new AgentRunCreationRejected(
-        "chat-role-unsupported",
+        THREAD_REFUSAL.textRoleUnsupported,
         "Subagents in this thread are limited to the research role.",
       );
     }
   } else if (request.mode === THREAD_ROUTE.checkout) {
     if (request.role !== "implementation" && request.role !== "review") {
       throw new AgentRunCreationRejected(
-        "code-role-unsupported",
+        THREAD_REFUSAL.checkoutRoleUnsupported,
         "Subagents in this thread are limited to implementation or review roles.",
       );
     }
@@ -498,7 +498,7 @@ function resolveWorkspaceReceipt(
     } catch {
       throw new AgentRunCreationRejected(
         input.admittedWorkspace.kind === THREAD_WORKSPACE.checkout
-          ? "code-worktree-unverified"
+          ? THREAD_REFUSAL.worktreeUnverified
           : "wider-than-parent",
         "The admitted child workspace is not equal-or-narrower than its parent.",
       );
@@ -526,7 +526,7 @@ function resolveWorkspaceReceipt(
     });
     if (resolved === undefined) {
       throw new AgentRunCreationRejected(
-        "code-worktree-unverified",
+        THREAD_REFUSAL.worktreeUnverified,
         "Subagents in this thread require a verified isolated worktree.",
       );
     }
@@ -542,7 +542,7 @@ function resolveWorkspaceReceipt(
       assertAgentRunSandboxEqualOrNarrower({ childWorkspace: workspaceReceipt });
     } catch {
       throw new AgentRunCreationRejected(
-        "code-worktree-unverified",
+        THREAD_REFUSAL.worktreeUnverified,
         "A subagent’s isolated worktree cannot have broader permissions than its parent.",
       );
     }

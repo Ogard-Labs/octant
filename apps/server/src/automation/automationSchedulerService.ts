@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   deriveAutomationOccurrenceKey,
   decodeAutomationDefinition,
@@ -592,7 +592,8 @@ export class AutomationSchedulerService {
       (run.lifecycle !== "running" && run.lifecycle !== "waiting") ||
       run.threadId === undefined ||
       run.firstTurnAcceptance === undefined ||
-      run.firstTurnAcceptance.runtimeReceipt !== `work-turn:${run.firstTurnRequestId}`
+      run.firstTurnAcceptance.runtimeReceipt !==
+        `${THREAD_PROTOCOL.folderTurn}:${run.firstTurnRequestId}`
     )
       return;
     const turn = this.#readFolderTurn?.(decodeFolderTurnRequestId(String(run.firstTurnRequestId)));
@@ -639,7 +640,8 @@ export class AutomationSchedulerService {
       snapshot.binding.kind !== THREAD_ROUTE.checkout ||
       (run.lifecycle !== "running" && run.lifecycle !== "waiting") ||
       run.threadId === undefined ||
-      run.firstTurnAcceptance?.runtimeReceipt !== `code-operation:${automationCodeOperationId(run)}`
+      run.firstTurnAcceptance?.runtimeReceipt !==
+        `${THREAD_PROTOCOL.checkoutOperation}:${automationCodeOperationId(run)}`
     )
       return;
     const observed = this.#readCheckoutTurn?.(run);
@@ -704,7 +706,8 @@ export class AutomationSchedulerService {
       snapshot.binding.kind !== THREAD_ROUTE.text ||
       (run.lifecycle !== "running" && run.lifecycle !== "waiting") ||
       run.threadId === undefined ||
-      run.firstTurnAcceptance?.runtimeReceipt !== `chat-turn:${String(run.firstTurnRequestId)}`
+      run.firstTurnAcceptance?.runtimeReceipt !==
+        `${THREAD_PROTOCOL.textTurn}:${String(run.firstTurnRequestId)}`
     )
       return;
     const threadId = String(run.threadId);

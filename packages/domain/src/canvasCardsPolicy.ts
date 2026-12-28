@@ -1,4 +1,4 @@
-import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REFUSAL, THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeCanvasCreateReceipt,
@@ -100,18 +100,18 @@ export function clampCanvasAuthority(input: {
     (authority.filesystem || authority.shell || authority.git)
   ) {
     reject(
-      "chat-implicit-authority",
+      THREAD_REFUSAL.implicitTextAuthority,
       "An artifact in a text conversation cannot inherit filesystem, shell or Git access.",
     );
   }
   if (workspace.kind === THREAD_WORKSPACE.folder && (authority.shell || authority.git)) {
     reject(
-      "work-implicit-authority",
+      THREAD_REFUSAL.implicitFolderAuthority,
       "This artifact cannot inherit shell or Git access outside its folder.",
     );
   }
   if (workspace.kind === THREAD_WORKSPACE.checkout && workspace.verified !== true) {
-    reject("code-worktree-unverified", "This artifact needs a verified worktree.");
+    reject(THREAD_REFUSAL.worktreeUnverified, "This artifact needs a verified worktree.");
   }
   return authority;
 }

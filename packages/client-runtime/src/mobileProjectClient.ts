@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
   ProjectCommandResult,
@@ -54,11 +54,11 @@ export async function addMobileProject(
     body = JSON.stringify(
       decodeProjectCommand(
         draft.kind === THREAD_ROUTE.text
-          ? { kind: "create-chat-project", ...common }
+          ? { kind: PROJECT_CREATION.createMemory, ...common }
           : draft.kind === THREAD_ROUTE.folder
-            ? { kind: "create-work-project", ...common, receiptId: draft.receiptId }
+            ? { kind: PROJECT_CREATION.createFolder, ...common, receiptId: draft.receiptId }
             : {
-                kind: "create-code-project",
+                kind: PROJECT_CREATION.createCheckout,
                 ...common,
                 receiptId: draft.receiptId,
                 skipIfAlreadyAProject: true,
@@ -83,7 +83,10 @@ export async function addMobileProject(
   }
   if (outcome.status !== "ready") return outcome;
   const result = outcome.value;
-  if (result.kind === "code-project-already-added" && draft.kind === THREAD_ROUTE.checkout) {
+  if (
+    result.kind === PROJECT_CREATION.checkoutAlreadyAdded &&
+    draft.kind === THREAD_ROUTE.checkout
+  ) {
     return {
       status: "already-added",
       projectId: String(result.project.id),
@@ -91,9 +94,9 @@ export async function addMobileProject(
     };
   }
   if (
-    (result.kind === "chat-project-created" ||
-      result.kind === "work-project-created" ||
-      result.kind === "code-project-created") &&
+    (result.kind === PROJECT_CREATION.memoryCreated ||
+      result.kind === PROJECT_CREATION.folderCreated ||
+      result.kind === PROJECT_CREATION.checkoutCreated) &&
     result.project.type === draft.kind
   ) {
     return { status: "created", projectId: String(result.project.id), name: result.project.name };

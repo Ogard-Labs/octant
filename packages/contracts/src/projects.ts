@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { ProjectHooks } from "./projectHooks";
 import {
@@ -909,20 +909,20 @@ const ProjectCommandFields = {
 
 export const ProjectCommand = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("create-chat-project"),
+    kind: Schema.Literal(PROJECT_CREATION.createMemory),
     ...ProjectCommandFields,
     name: NonEmptyTrimmedString,
     hostId: HostId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("create-work-project"),
+    kind: Schema.Literal(PROJECT_CREATION.createFolder),
     ...ProjectCommandFields,
     name: NonEmptyTrimmedString,
     receiptId: BindingReceiptId,
     hostId: HostId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("create-code-project"),
+    kind: Schema.Literal(PROJECT_CREATION.createCheckout),
     ...ProjectCommandFields,
     name: NonEmptyTrimmedString,
     receiptId: BindingReceiptId,
@@ -1208,14 +1208,20 @@ export const ProjectCommand = Schema.Union([
 export type ProjectCommand = typeof ProjectCommand.Type;
 
 export const ProjectCommandResult = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("chat-project-created"), project: MemoryProject }),
+  Schema.Struct({ kind: Schema.Literal(PROJECT_CREATION.memoryCreated), project: MemoryProject }),
   Schema.Struct({
-    kind: Schema.Literal("work-project-created"),
+    kind: Schema.Literal(PROJECT_CREATION.folderCreated),
     project: FolderProject,
   }),
-  Schema.Struct({ kind: Schema.Literal("code-project-created"), project: CheckoutProject }),
+  Schema.Struct({
+    kind: Schema.Literal(PROJECT_CREATION.checkoutCreated),
+    project: CheckoutProject,
+  }),
   /** `skipIfAlreadyAProject` found this active checkout Project on the folder; nothing changed. */
-  Schema.Struct({ kind: Schema.Literal("code-project-already-added"), project: CheckoutProject }),
+  Schema.Struct({
+    kind: Schema.Literal(PROJECT_CREATION.checkoutAlreadyAdded),
+    project: CheckoutProject,
+  }),
   Schema.Struct({
     kind: Schema.Literal("default-project-ensured"),
     project: BoundProject,

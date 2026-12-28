@@ -1,4 +1,4 @@
-import { THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
+import { THREAD_REFUSAL, THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { AgentRunAuthority } from "./agentRun";
@@ -42,9 +42,9 @@ export const CanvasReviseDenialCode = Schema.Literals([
   "mode-mismatch",
   "origin-thread-mismatch",
   "scope-mismatch",
-  "chat-implicit-authority",
-  "work-implicit-authority",
-  "code-worktree-unverified",
+  THREAD_REFUSAL.implicitTextAuthority,
+  THREAD_REFUSAL.implicitFolderAuthority,
+  THREAD_REFUSAL.worktreeUnverified,
   "authority-widening",
   "invalid-prompt",
   "malformed-request",

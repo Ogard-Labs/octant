@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import {
   NonEmptyTrimmedString,
@@ -202,7 +203,7 @@ export const WorkCitedFileResult = Schema.Union([
 export type WorkCitedFileResult = typeof WorkCitedFileResult.Type;
 
 export const WorkCitedFileResultEnvelope = Schema.Struct({
-  kind: Schema.Literal("work-cited-file-result"),
+  kind: Schema.Literal(THREAD_PROTOCOL.folderCitedFileResult),
   result: WorkCitedFileResult,
 });
 export type WorkCitedFileResultEnvelope = typeof WorkCitedFileResultEnvelope.Type;

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { redactHostSecrets } from "./process/secretRedaction";
 import { sameGithubProfile, type ProjectGithubAccounts } from "./github/projectGithubAccounts";
 import { isRoutineHostScope } from "./routineHostScope";
@@ -1025,14 +1025,14 @@ export class ProjectService implements ProjectServiceApi {
         kind = "scratch-project-created";
         eventName = "project.created@1";
       } else if (
-        command.kind === "create-chat-project" ||
-        command.kind === "create-work-project" ||
-        command.kind === "create-code-project"
+        command.kind === PROJECT_CREATION.createMemory ||
+        command.kind === PROJECT_CREATION.createFolder ||
+        command.kind === PROJECT_CREATION.createCheckout
       ) {
         const type =
-          command.kind === "create-chat-project"
+          command.kind === PROJECT_CREATION.createMemory
             ? THREAD_ROUTE.text
-            : command.kind === "create-work-project"
+            : command.kind === PROJECT_CREATION.createFolder
               ? THREAD_ROUTE.folder
               : THREAD_ROUTE.checkout;
         this.#assertModeEnabled(type);
@@ -1040,7 +1040,7 @@ export class ProjectService implements ProjectServiceApi {
           .readProjects({ type, lifecycle: "active" })
           .filter((candidate) => !candidate.pinned);
         const rank = rankBetween(sameLane.at(-1)?.rank, undefined);
-        if (command.kind === "create-chat-project") {
+        if (command.kind === PROJECT_CREATION.createMemory) {
           project = createProject({
             type: THREAD_ROUTE.text,
             id: command.projectId,
@@ -1048,10 +1048,12 @@ export class ProjectService implements ProjectServiceApi {
             rank,
             createdAt: timestamp,
           });
-          kind = "chat-project-created";
+          kind = PROJECT_CREATION.memoryCreated;
         } else {
           const type =
-            command.kind === "create-work-project" ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
+            command.kind === PROJECT_CREATION.createFolder
+              ? THREAD_ROUTE.folder
+              : THREAD_ROUTE.checkout;
           const binding = this.#receipts.consume({
             receiptId: command.receiptId,
             authenticatedWindowId,
@@ -1059,19 +1061,20 @@ export class ProjectService implements ProjectServiceApi {
             now: this.#now(),
           });
           const skipIfAdded =
-            command.kind === "create-code-project" && command.skipIfAlreadyAProject === true;
+            command.kind === PROJECT_CREATION.createCheckout &&
+            command.skipIfAlreadyAProject === true;
           const alreadyAdded = skipIfAdded
             ? this.#activeCodeProjectAt(binding.canonicalRoot)
             : undefined;
           if (alreadyAdded !== undefined) {
             return decodeProjectCommandResult({
-              kind: "code-project-already-added",
+              kind: PROJECT_CREATION.checkoutAlreadyAdded,
               project: alreadyAdded,
             });
           }
           if (
             type === THREAD_ROUTE.checkout &&
-            command.kind === "create-code-project" &&
+            command.kind === PROJECT_CREATION.createCheckout &&
             command.initializeGit === true
           ) {
             const initialized = await this.#initializeGitRepository(binding.canonicalRoot);
@@ -1090,7 +1093,7 @@ export class ProjectService implements ProjectServiceApi {
               : undefined;
             if (addedMeanwhile !== undefined) {
               return decodeProjectCommandResult({
-                kind: "code-project-already-added",
+                kind: PROJECT_CREATION.checkoutAlreadyAdded,
                 project: addedMeanwhile,
               });
             }
@@ -1108,7 +1111,10 @@ export class ProjectService implements ProjectServiceApi {
             type === THREAD_ROUTE.folder
               ? createProject({ ...common, type })
               : createProject({ ...common, type });
-          kind = type === THREAD_ROUTE.folder ? "work-project-created" : "code-project-created";
+          kind =
+            type === THREAD_ROUTE.folder
+              ? PROJECT_CREATION.folderCreated
+              : PROJECT_CREATION.checkoutCreated;
         }
         eventName = "project.created@1";
       } else {

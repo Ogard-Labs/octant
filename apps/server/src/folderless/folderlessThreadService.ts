@@ -5138,8 +5138,8 @@ export class FolderlessThreadService {
       String(source.id),
     ).externalContentIngested
       ? {
-          sourceLabel: "chat-branch",
-          contentReference: `chat-branch-${String(source.id)}-${String(command.turnId)}`,
+          sourceLabel: THREAD_PROTOCOL.textBranch,
+          contentReference: `${THREAD_PROTOCOL.textBranch}-${String(source.id)}-${String(command.turnId)}`,
         }
       : undefined;
     await this.#scratchStore.acquire(branch.id);
@@ -6574,7 +6574,9 @@ export class FolderlessThreadService {
         const timestamp = decodeTimestamp(this.#clock());
         const continuationPrompt = restoredQuestionContinuationPrompt(question, answer);
         const submissionId = decodeFolderlessSubmissionId(
-          restartContinuationId(`chat-question-answer:${String(attempt.id)}:${question.requestId}`),
+          restartContinuationId(
+            `${THREAD_PROTOCOL.textQuestionAnswer}:${String(attempt.id)}:${question.requestId}`,
+          ),
         );
         const userMessage = this.#prepareContent(thread.id, "user", continuationPrompt);
         const userMessageRef = userMessage.reference;

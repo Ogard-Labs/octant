@@ -228,7 +228,7 @@ export const CodeCitedFileResult = Schema.Union([
 export type CodeCitedFileResult = typeof CodeCitedFileResult.Type;
 
 export const CodeCitedFileResultEnvelope = Schema.Struct({
-  kind: Schema.Literal("code-cited-file-result"),
+  kind: Schema.Literal(THREAD_PROTOCOL.checkoutCitedFileResult),
   result: CodeCitedFileResult,
 });
 export type CodeCitedFileResultEnvelope = typeof CodeCitedFileResultEnvelope.Type;

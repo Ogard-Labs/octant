@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeEvidenceContentId,
   decodeCodeTerminalId,
@@ -90,7 +90,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
     dependencies.protectedRefusal ?? ((path: string) => secretGuardRefusal(path));
   const citedAnswer = (result: WorkCitedFileResult, origin: string | null) =>
     jsonResponse(
-      decodeWorkCitedFileResultEnvelope({ kind: "work-cited-file-result", result }),
+      decodeWorkCitedFileResultEnvelope({ kind: THREAD_PROTOCOL.folderCitedFileResult, result }),
       200,
       origin,
     );

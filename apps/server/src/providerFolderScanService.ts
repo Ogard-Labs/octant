@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { constants } from "node:fs";
 import { lstat, open, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -603,7 +603,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
       const created = await this.#projectService.executeProject(
         windowId,
         {
-          kind: "create-code-project",
+          kind: PROJECT_CREATION.createCheckout,
           projectId,
           expectedVersion: 0,
           name: candidate.folderName,
@@ -613,7 +613,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
         actor,
       );
       this.#candidates.delete(String(folderId));
-      if (created.kind === "code-project-created") {
+      if (created.kind === PROJECT_CREATION.checkoutCreated) {
         results.push({
           folderId,
           status: "created",

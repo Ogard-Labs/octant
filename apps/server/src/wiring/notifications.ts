@@ -3,6 +3,7 @@ import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessTool
 import { projectConversationId } from "../checkout/projectConversationBinding";
 import { randomUUID } from "node:crypto";
 import {
+  THREAD_STREAM_BY_ROUTE,
   decodeThreadId,
   decodeHostPushReceivingDevicesV1,
   LOCAL_HOST_ID,
@@ -344,7 +345,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const threadId = stringField(request, "threadId");
           const requestId = stringField(request, "requestId");
           if (threadId === undefined || requestId === undefined) return;
-          const askKey = `work:${requestId}`;
+          const askKey = `${THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.folder]}:${requestId}`;
           if (kind === "requested") {
             const detailKind = stringField(recordField(request, "detail"), "kind");
             if (detailKind === "approval") {
@@ -368,7 +369,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const status = stringField(event.payload, "status");
           if (threadId === undefined || status === undefined) return;
           if (status === "completed" || status === "failed" || status === "cancelled") {
-            clearPendingAsksWithPrefix(threadId, "work:");
+            clearPendingAsksWithPrefix(threadId, `${THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.folder]}:`);
             if (status === "cancelled") observedOutcomes.delete(threadId);
             else recordOutcome(threadId, status === "completed" ? "done" : "failed", nowIso);
           } else if (status === "waiting") {
@@ -384,7 +385,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           // Even an answer command gets a provider-turn-state result. It
           // can end only its own operation, never the turn that asked.
           const operationId = stringField(event.payload, "operationId") ?? event.aggregateId;
-          const owner = `code:${operationId}:`;
+          const owner = `${THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.checkout]}:${operationId}:`;
           const isOpen = (ask: "approval" | "input", requestId: string) =>
             deps.codeOperationRuntime?.hasOpenTurnRequest?.({
               threadId,
@@ -457,7 +458,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const state = stringField(work, "state");
           const operationId = stringField(work, "id");
           if (threadId === undefined || state === undefined || operationId === undefined) return;
-          const owner = `code:${operationId}:`;
+          const owner = `${THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.checkout]}:${operationId}:`;
           if (state === "running") {
             clearPendingAsksWithPrefix(threadId, `${owner}input:`);
           } else if (state === "completed" || state === "failed") {
@@ -503,7 +504,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           const attemptId = stringField(attempt, "id");
           const outcome = stringField(attempt, "outcome");
           if (threadId === undefined || attemptId === undefined || outcome === undefined) return;
-          const askKey = `chat:${attemptId}`;
+          const askKey = `${THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.text]}:${attemptId}`;
           clearPendingAsk(threadId, askKey);
           if (outcome === "completed") {
             recordOutcome(threadId, "done", nowIso);

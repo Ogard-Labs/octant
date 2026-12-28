@@ -1,5 +1,5 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -131,7 +131,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
         }
         try {
           const result = await deps.executeProject(deps.windowId, {
-            kind: "create-chat-project",
+            kind: PROJECT_CREATION.createMemory,
             projectId,
             expectedVersion,
             name: trimmedTitle,
@@ -172,7 +172,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
         const command: ProjectCommand =
           type === THREAD_ROUTE.folder
             ? {
-                kind: "create-work-project",
+                kind: PROJECT_CREATION.createFolder,
                 projectId,
                 expectedVersion,
                 name: trimmedTitle,
@@ -180,7 +180,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
                 hostId,
               }
             : {
-                kind: "create-code-project",
+                kind: PROJECT_CREATION.createCheckout,
                 projectId,
                 expectedVersion,
                 name: trimmedTitle,

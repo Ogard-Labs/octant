@@ -1,4 +1,4 @@
-import { THREAD_WORKSPACE, THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
+import { THREAD_REFUSAL, THREAD_WORKSPACE, THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunAuthority } from "./agentRun";
@@ -90,10 +90,10 @@ export const CanvasCreateDenialCode = Schema.Literals([
   "mode-mismatch",
   "origin-thread-mismatch",
   "scope-mismatch",
-  "chat-implicit-authority",
-  "work-implicit-authority",
-  "code-worktree-required",
-  "code-worktree-unverified",
+  THREAD_REFUSAL.implicitTextAuthority,
+  THREAD_REFUSAL.implicitFolderAuthority,
+  THREAD_REFUSAL.worktreeRequired,
+  THREAD_REFUSAL.worktreeUnverified,
   "authority-widening",
   "invalid-prompt",
   "invalid-template",

@@ -1,3 +1,4 @@
+import { PROJECT_CREATION } from "@octant/contracts/thread-protocol";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { AggregateVersion } from "@octant/contracts/events";
 import type { HostId } from "@octant/contracts/host";
@@ -79,7 +80,7 @@ export function addFoldersAsCodeProjects(
   return addFoldersInSlots(folders, async (folder): Promise<FolderAddOutcome> => {
     try {
       const result = await client.executeProject({
-        kind: "create-code-project",
+        kind: PROJECT_CREATION.createCheckout,
         projectId: decodeProjectId(crypto.randomUUID()),
         expectedVersion: 0 as AggregateVersion,
         name: folder.displayName,
@@ -88,10 +89,10 @@ export function addFoldersAsCodeProjects(
         skipIfAlreadyAProject: true,
         ...(options.initializeGit ? { initializeGit: true } : {}),
       });
-      if (result.kind === "code-project-created") {
+      if (result.kind === PROJECT_CREATION.checkoutCreated) {
         return { status: "added", displayName: folder.displayName, projectId: result.project.id };
       }
-      if (result.kind === "code-project-already-added") {
+      if (result.kind === PROJECT_CREATION.checkoutAlreadyAdded) {
         return {
           status: "already-added",
           displayName: folder.displayName,

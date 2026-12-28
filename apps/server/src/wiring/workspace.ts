@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { threadRouteForStream } from "../persistence/threadIdentity";
 import { wireBotFoundation } from "../bots/botFoundation";
 import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
@@ -190,7 +190,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
           const created = await service.executeProject(
             windowId,
             {
-              kind: "create-code-project",
+              kind: PROJECT_CREATION.createCheckout,
               projectId: decodeProjectId(randomUUID()),
               expectedVersion: 0,
               name,
@@ -199,7 +199,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
             },
             actor,
           );
-          return created.kind === "code-project-created"
+          return created.kind === PROJECT_CREATION.checkoutCreated
             ? { status: "created", projectId: created.project.id }
             : { status: "failed" };
         },

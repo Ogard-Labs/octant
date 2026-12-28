@@ -1,5 +1,6 @@
 import { encodeFolderlessFailure } from "@octant/contracts/thread-responses";
 import {
+  THREAD_PROTOCOL,
   THREAD_COMMAND_PATH,
   THREAD_ROUTE,
   THREAD_COMMAND,
@@ -160,7 +161,10 @@ export function createFolderlessThreadRouteHandler(
     dependencies.protectedRefusal ?? ((path: string) => secretGuardRefusal(path));
   const citedAnswer = (result: FolderlessCitedFileResult, origin: string | null) =>
     jsonResponse(
-      decodeFolderlessCitedFileResultEnvelope({ kind: "chat-cited-file-result", result }),
+      decodeFolderlessCitedFileResultEnvelope({
+        kind: THREAD_PROTOCOL.textCitedFileResult,
+        result,
+      }),
       200,
       origin,
     );

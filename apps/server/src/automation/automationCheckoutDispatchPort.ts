@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   automationFollowUpTurnPrompt,
@@ -414,7 +414,7 @@ async function startOrRecover(
     ) {
       return {
         kind: "accepted",
-        runtimeReceipt: `code-operation:${String(operationId)}`,
+        runtimeReceipt: `${THREAD_PROTOCOL.checkoutOperation}:${String(operationId)}`,
         acceptedAt: options.clock(),
       };
     }

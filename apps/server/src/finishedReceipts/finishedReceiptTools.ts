@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REFUSAL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_FINISHED_CHECKS,
   MAX_FINISHED_CHECK_COMMAND_LENGTH,
@@ -218,7 +218,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
       execute: async () =>
         refused(
           mode === THREAD_ROUTE.text
-            ? "chat-not-supported"
+            ? THREAD_REFUSAL.textUnsupported
             : options.isChildRun === true
               ? "child-run-not-supported"
               : "profile-disallows-tool",

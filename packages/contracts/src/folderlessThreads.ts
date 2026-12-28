@@ -1,5 +1,5 @@
 import { threadCommandDecoder, threadCommandKind } from "./threadCommandSchema";
-import { THREAD_COMMAND } from "./threadProtocol";
+import { THREAD_PROTOCOL, THREAD_COMMAND } from "./threadProtocol";
 import { ThreadFields, ThreadLifecycleWithoutCheckout } from "./threadFields";
 import { ThreadId } from "./threadId";
 import {
@@ -2131,7 +2131,7 @@ export const FolderlessCitedFileResult = Schema.Union([
 export type FolderlessCitedFileResult = typeof FolderlessCitedFileResult.Type;
 
 export const FolderlessCitedFileResultEnvelope = Schema.Struct({
-  kind: Schema.Literal("chat-cited-file-result"),
+  kind: Schema.Literal(THREAD_PROTOCOL.textCitedFileResult),
   result: FolderlessCitedFileResult,
 });
 export type FolderlessCitedFileResultEnvelope = typeof FolderlessCitedFileResultEnvelope.Type;

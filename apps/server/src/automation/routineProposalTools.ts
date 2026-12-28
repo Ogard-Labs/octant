@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REFUSAL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAutomationId,
   decodeAutomationThreadId,
@@ -358,7 +358,7 @@ export function createRoutineProposalTools(input: {
       if (parsed.kind === "integration-event") {
         if (mode === THREAD_ROUTE.text) {
           return refused(
-            "chat-in-thread-only",
+            THREAD_REFUSAL.textThreadOnly,
             "An event routine requires a thread with a folder.",
           );
         }
@@ -467,7 +467,7 @@ export function createRoutineProposalTools(input: {
         if (keysRefusal !== undefined) return refused(keysRefusal.reason, keysRefusal.message);
         if (mode === THREAD_ROUTE.text) {
           return refused(
-            "chat-in-thread-only",
+            THREAD_REFUSAL.textThreadOnly,
             "A webhook routine requires a thread with a folder.",
           );
         }
@@ -671,7 +671,7 @@ export function createRoutineProposalTools(input: {
       if (parsed.kind === "finish-wait") {
         if (mode === THREAD_ROUTE.text && parsed.action !== "same-thread") {
           return refused(
-            "chat-in-thread-only",
+            THREAD_REFUSAL.textThreadOnly,
             "A thread without a folder can only propose a follow-up in this same thread.",
           );
         }
@@ -795,7 +795,7 @@ export function createRoutineProposalTools(input: {
       // send what it likes; the draft refuses it again when it is built.
       if (mode === THREAD_ROUTE.text && !parsed.followUp && !parsed.inThread) {
         return refused(
-          "chat-in-thread-only",
+          THREAD_REFUSAL.textThreadOnly,
           "A thread without a folder can only set up a routine that runs in this same thread. Mention any other schedule in your reply instead.",
         );
       }

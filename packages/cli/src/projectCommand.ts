@@ -1,5 +1,5 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 import {
@@ -111,7 +111,9 @@ export async function addProject(
     method: "POST",
     body: {
       kind:
-        input.projectType === THREAD_ROUTE.folder ? "create-work-project" : "create-code-project",
+        input.projectType === THREAD_ROUTE.folder
+          ? PROJECT_CREATION.createFolder
+          : PROJECT_CREATION.createCheckout,
       projectId: randomUUID(),
       expectedVersion: 0,
       name,

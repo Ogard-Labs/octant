@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/repository-bootstrap-dialog.css";
 import {
   RepositoryBootstrapClientFailure,
@@ -433,7 +433,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
       });
       const newProjectId = decodeProjectId(globalThis.crypto.randomUUID());
       const created = await activeDestination.projectClient.executeProject({
-        kind: "create-code-project",
+        kind: PROJECT_CREATION.createCheckout,
         projectId: newProjectId,
         expectedVersion: Schema.decodeUnknownSync(AggregateVersion)(0),
         name: currentOp.projectName,
@@ -441,7 +441,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         hostId: LOCAL_HOST_ID,
       });
       if (!ensureCurrent()) return;
-      if (created.kind !== "code-project-created") {
+      if (created.kind !== PROJECT_CREATION.checkoutCreated) {
         setPhase({
           kind: "failed",
           code: "unavailable",

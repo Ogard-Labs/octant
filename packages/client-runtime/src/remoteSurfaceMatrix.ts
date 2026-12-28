@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REMOTE_ACTION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   RemoteOwnDeviceMetadataV1,
@@ -124,21 +124,21 @@ const REMOTE_SHELL_SURFACES: ReadonlyArray<RemoteShellSurfaceDescriptor> = [
     label: THREAD_SCOPE_LABELS[THREAD_ROUTE.text],
     description: "Send messages and read the Project overview remotely.",
     availability: "remote",
-    catalogAction: "chat.send-turn",
+    catalogAction: THREAD_REMOTE_ACTION.sendText,
   },
   {
     id: THREAD_ROUTE.folder,
     label: THREAD_SCOPE_LABELS[THREAD_ROUTE.folder],
     description: "Use threads and the documents you have permission to edit remotely.",
     availability: "remote",
-    catalogAction: "work.update-document",
+    catalogAction: THREAD_REMOTE_ACTION.updateDocument,
   },
   {
     id: THREAD_ROUTE.checkout,
     label: THREAD_SCOPE_LABELS[THREAD_ROUTE.checkout],
     description: "Plan turns and read thread details remotely.",
     availability: "remote",
-    catalogAction: "code.plan-turn",
+    catalogAction: THREAD_REMOTE_ACTION.planCheckoutTurn,
   },
   {
     id: "preview",
@@ -366,7 +366,7 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
     label: "Conversation",
     description: "The thread's messages, and the composer that adds to them.",
     observeAction: "project.overview.read",
-    interactAction: "chat.send-turn",
+    interactAction: THREAD_REMOTE_ACTION.sendText,
   },
   {
     id: "browser",
@@ -405,8 +405,8 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
     description: "The thread's disposable desktop: its live screen, lease controls, and input.",
     // Both overview and frame reads use code.desktop.operate on the host, so
     // read-only devices cannot open the Desktop view.
-    observeAction: "code.desktop.operate",
-    interactAction: "code.desktop.operate",
+    observeAction: THREAD_REMOTE_ACTION.operateDesktop,
+    interactAction: THREAD_REMOTE_ACTION.operateDesktop,
   },
   {
     id: "canvas",

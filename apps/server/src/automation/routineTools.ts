@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REFUSAL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   automationIsFollowUp,
   automationRunsInThread,
@@ -731,7 +731,7 @@ export function createRoutineTools(input: {
       definitions: [],
       execute: async () =>
         refused(
-          "chat-has-no-routines",
+          THREAD_REFUSAL.textHasNoRoutines,
           "Managing Project routines requires a thread with a folder.",
         ),
     };

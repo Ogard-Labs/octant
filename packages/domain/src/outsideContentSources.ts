@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { ApprovalOutsideContent, ThreadExternalContentSource } from "@octant/contracts";
 import { SHIELD_WATCHER_LABEL_WORDS, shieldWatcherLabelOfSource } from "./shieldWatcherPolicy";
 
@@ -16,7 +17,7 @@ const SOURCE_WORDS: Readonly<Record<string, string>> = {
   "browser-observation": "Pages seen in the browser",
   "browser-page": "A browser page sent as feedback, or the tools a page declares",
   canvas: "An artifact written by another thread",
-  "chat-branch": "The thread this was branched or restored from",
+  [THREAD_PROTOCOL.textBranch]: "The thread this was branched or restored from",
   "code-fork": "The thread this was forked or restored from",
   "follow-up": "The thread that suggested this one",
   "fork-merge-back": "Changes merged back from a fork",

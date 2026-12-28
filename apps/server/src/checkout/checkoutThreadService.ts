@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   CHECK_WAIT_STREAM,
@@ -7316,7 +7316,7 @@ export class CheckoutThreadService {
       "File open is unauthorized.",
     );
     const answer = (result: typeof CodeCitedFileResult.Encoded) =>
-      decodeCodeCitedFileResultEnvelope({ kind: "code-cited-file-result", result });
+      decodeCodeCitedFileResultEnvelope({ kind: THREAD_PROTOCOL.checkoutCitedFileResult, result });
     if (authorized.checkout.kind === "remote-root") {
       // A server checkout's root is a path on the server, so only a path
       // relative to it names a file there; an absolute one could name either

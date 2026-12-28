@@ -4,7 +4,12 @@ import {
   overviewDraftScope,
   welcomeDraftScope,
 } from "./composer/threadDraftScopes";
-import { THREAD_ROUTES, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_REMOTE_ACTION,
+  THREAD_ROUTES,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { FirstSendAttempt, FirstSendSource } from "./composer/firstSendStore";
 import type { FirstSendIdentity } from "./composer/firstSend";
@@ -3848,7 +3853,8 @@ function LaunchedShell(
               slot?.kind !== "remote" ||
               slot.state.kind !== "ready" ||
               !slot.bridge?.connection() ||
-              !federation.lifecycle.mutationDecision(hostId, "code.create-thread").allowed ||
+              !federation.lifecycle.mutationDecision(hostId, THREAD_REMOTE_ACTION.createCheckout)
+                .allowed ||
               !federation.lifecycle
                 .toHostIdentities()
                 .some(

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   automationFollowUpTurnPrompt,
   automationThreadFinishedTargetReference,
@@ -206,7 +206,7 @@ async function startOrRecover(
     );
     return {
       kind: "accepted",
-      runtimeReceipt: `chat-turn:${String(input.run.firstTurnRequestId)}`,
+      runtimeReceipt: `${THREAD_PROTOCOL.textTurn}:${String(input.run.firstTurnRequestId)}`,
       acceptedAt: options.clock(),
     };
   } catch (error) {

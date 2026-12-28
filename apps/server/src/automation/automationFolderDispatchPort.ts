@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   automationDispatchPromptText,
   automationFileContext,
@@ -277,7 +277,7 @@ async function startOrRecover(
         // This is the original acceptance, not a new delivery or a provider-completion claim.
         return {
           kind: "accepted",
-          runtimeReceipt: `work-turn:${String(input.firstTurnRequestId)}`,
+          runtimeReceipt: `${THREAD_PROTOCOL.folderTurn}:${String(input.firstTurnRequestId)}`,
           acceptedAt: retained.acceptedAt,
         };
       }
@@ -357,7 +357,7 @@ async function startOrRecover(
     if (result.kind === "accepted") {
       return {
         kind: "accepted",
-        runtimeReceipt: `work-turn:${String(input.firstTurnRequestId)}`,
+        runtimeReceipt: `${THREAD_PROTOCOL.folderTurn}:${String(input.firstTurnRequestId)}`,
         acceptedAt: options.clock(),
       };
     }
@@ -366,7 +366,7 @@ async function startOrRecover(
       // accepted so the dispatcher can record the durable acceptance receipt.
       return {
         kind: "accepted",
-        runtimeReceipt: `work-turn:${String(input.firstTurnRequestId)}`,
+        runtimeReceipt: `${THREAD_PROTOCOL.folderTurn}:${String(input.firstTurnRequestId)}`,
         acceptedAt: options.clock(),
       };
     }

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectHooks } from "@octant/contracts";
 import type {
   DiscoveredProviderFolderId,
@@ -938,18 +938,18 @@ export function useProjectController(options: ProjectControllerOptions) {
     const base = { projectId, expectedVersion: 0 as AggregateVersion, name, hostId };
     let command: Parameters<ProjectClient["executeProject"]>[0];
     if (type === THREAD_ROUTE.text) {
-      command = { kind: "create-chat-project", ...base };
+      command = { kind: PROJECT_CREATION.createMemory, ...base };
     } else if (type === THREAD_ROUTE.folder) {
       if (receiptId === undefined) throw new Error("A native root selection is required.");
       command = {
-        kind: "create-work-project",
+        kind: PROJECT_CREATION.createFolder,
         ...base,
         receiptId: decodeBindingReceiptId(receiptId),
       };
     } else {
       if (receiptId === undefined) throw new Error("A native root selection is required.");
       command = {
-        kind: "create-code-project",
+        kind: PROJECT_CREATION.createCheckout,
         ...base,
         receiptId: decodeBindingReceiptId(receiptId),
         ...(initializeGit === true ? { initializeGit: true } : {}),

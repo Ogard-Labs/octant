@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_REMOTE_ACTION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   localHostDisplayName,
   readRemoteSessionStanding,
@@ -241,7 +241,7 @@ function Destination(
   }
   if (
     !props.capable ||
-    !stack.lifecycle.mutationDecision(host.hostId, "code.create-thread").allowed
+    !stack.lifecycle.mutationDecision(host.hostId, THREAD_REMOTE_ACTION.createCheckout).allowed
   ) {
     return <ComputerRow name={host.displayName} detail="Cannot start a thread" />;
   }

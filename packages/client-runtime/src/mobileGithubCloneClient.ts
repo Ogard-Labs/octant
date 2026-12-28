@@ -1,3 +1,4 @@
+import { PROJECT_CREATION } from "@octant/contracts/thread-protocol";
 import {
   AggregateVersion,
   LOCAL_HOST_ID,
@@ -200,7 +201,7 @@ export async function createMobileCodeProject(
       return { status: "refused", message: "Project name cannot be empty." };
     }
     payload = {
-      kind: "create-code-project",
+      kind: PROJECT_CREATION.createCheckout,
       projectId,
       expectedVersion: Schema.decodeUnknownSync(AggregateVersion)(0),
       name,
@@ -226,7 +227,7 @@ export async function createMobileCodeProject(
     },
   );
   if (outcome.status !== "ready") return outcome;
-  if (outcome.value.kind !== "code-project-created") {
+  if (outcome.value.kind !== PROJECT_CREATION.checkoutCreated) {
     return {
       status: "unavailable",
       message: "Cloned the repository, but this computer returned an unexpected Project answer.",

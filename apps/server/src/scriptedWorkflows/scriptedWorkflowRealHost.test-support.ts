@@ -1,4 +1,8 @@
-import { THREAD_PROTOCOL, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  PROJECT_CREATION,
+  THREAD_PROTOCOL,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -865,7 +869,7 @@ export class RealWorkflowHost {
     }
     const created = decodeProjectCommandResult(
       await json("/api/projects/commands", "POST", {
-        kind: "create-work-project",
+        kind: PROJECT_CREATION.createFolder,
         projectId: this.projectId,
         expectedVersion: 0,
         hostId: LOCAL_HOST_ID,
@@ -873,7 +877,8 @@ export class RealWorkflowHost {
         receiptId: decodeBindingReceiptId(receipt.receiptId),
       }),
     );
-    if (created.kind !== "work-project-created") throw new Error("Folder Project creation failed.");
+    if (created.kind !== PROJECT_CREATION.folderCreated)
+      throw new Error("Folder Project creation failed.");
     if (this.codeProject) await this.#setUpCodeProject(json);
     await json("/api/providers/commands", "POST", {
       kind: "create-ollama-provider",
@@ -1025,7 +1030,7 @@ export class RealWorkflowHost {
     }
     const created = decodeProjectCommandResult(
       await json("/api/projects/commands", "POST", {
-        kind: "create-code-project",
+        kind: PROJECT_CREATION.createCheckout,
         projectId: this.checkoutProjectId,
         expectedVersion: 0,
         hostId: LOCAL_HOST_ID,
@@ -1033,7 +1038,7 @@ export class RealWorkflowHost {
         receiptId: decodeBindingReceiptId(receipt.receiptId),
       }),
     );
-    if (created.kind !== "code-project-created")
+    if (created.kind !== PROJECT_CREATION.checkoutCreated)
       throw new Error("Checkout Project creation failed.");
   }
 

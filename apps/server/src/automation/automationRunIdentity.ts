@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeAutomationRun,
@@ -34,24 +35,30 @@ export function deterministicAutomationUuid(seed: string): string {
 
 export function automationFolderTurnId(run: AutomationRun) {
   return decodeFolderTurnId(
-    deterministicAutomationUuid(`automation-work-turn:${String(run.occurrenceKey)}`),
+    deterministicAutomationUuid(
+      `automation-${THREAD_PROTOCOL.folderTurn}:${String(run.occurrenceKey)}`,
+    ),
   );
 }
 
 export function automationCodeOperationId(run: AutomationRun) {
   return decodeCodeOperationId(
-    deterministicAutomationUuid(`automation-code-op:${String(run.occurrenceKey)}`),
+    deterministicAutomationUuid(
+      `automation-${THREAD_ROUTE.checkout}-op:${String(run.occurrenceKey)}`,
+    ),
   );
 }
 
 /**
- * The submission identity a Chat run's task turn is sent under. The dispatch
+ * The submission identity a folderless run's task turn is sent under. The dispatch
  * port sends with it, so a retry finds the turn it already sent, and the
  * scheduler finds the same turn by it to read the run's outcome.
  */
 export function automationFolderlessSubmissionId(run: AutomationRun) {
   return decodeFolderlessSubmissionId(
-    deterministicAutomationUuid(`automation-chat-turn:${String(run.occurrenceKey)}`),
+    deterministicAutomationUuid(
+      `automation-${THREAD_PROTOCOL.textTurn}:${String(run.occurrenceKey)}`,
+    ),
   );
 }
 

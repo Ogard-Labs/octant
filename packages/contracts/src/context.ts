@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import {
   AutoCompactIdleMinutes,
@@ -549,8 +550,8 @@ export const THREAD_TITLE_REQUEST_SHAPE = "thread-title";
 export const THREAD_TITLE_USAGE_AGGREGATE_TYPE = "thread-title-usage";
 
 /** A Tools off exchange has no context plan. Its usage belongs to the text thread. */
-export const TOOLS_OFF_THREAD_REQUEST_SHAPE = "tools-off-chat-turn";
-export const TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE = "tools-off-chat-usage";
+export const TOOLS_OFF_THREAD_REQUEST_SHAPE = THREAD_PROTOCOL.toolsOffTurn;
+export const TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE = THREAD_PROTOCOL.toolsOffUsage;
 
 /**
  * A compaction summary a runtime's driver prepared ahead of time on a second

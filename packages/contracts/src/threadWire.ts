@@ -202,7 +202,56 @@ export const THREAD_HEADERS_BY_ROUTE = {
   [THREAD_ROUTE.checkout]: THREAD_HEADERS.checkout,
 } as const;
 
+// Released action names are also the keys of the paired permission catalog.
+export const THREAD_REMOTE_ACTION = {
+  sendText: "chat.send-turn",
+  interruptText: "chat.interrupt-turn",
+  createArtifact: "work.create-artifact",
+  updateDocument: "work.update-document",
+  createCheckout: "code.create-thread",
+  planCheckoutTurn: "code.plan-turn",
+  listServers: "code.local-servers.list",
+  openServer: "code.local-servers.open",
+  stopOwnedServer: "code.local-servers.stop-owned",
+  stopLeftoverServer: "code.local-servers.stop-leftover",
+  readLanguage: "code.language.read",
+  operateDesktop: "code.desktop.operate",
+  approveOwnAction: "code.approve-own-action",
+  rememberFullAccess: "code.remember-full-access",
+  openExternalEditor: "code.open-external-editor",
+} as const;
+
+export const THREAD_REFUSAL = {
+  implicitTextAuthority: "chat-implicit-authority",
+  implicitFolderAuthority: "work-implicit-authority",
+  worktreeRequired: "code-worktree-required",
+  worktreeUnverified: "code-worktree-unverified",
+  textRoleUnsupported: "chat-role-unsupported",
+  checkoutRoleUnsupported: "code-role-unsupported",
+  textThreadOnly: "chat-in-thread-only",
+  textHasNoRoutines: "chat-has-no-routines",
+  textUnsupported: "chat-not-supported",
+} as const;
+
+export const PROJECT_CREATION = {
+  createMemory: "create-chat-project",
+  createFolder: "create-work-project",
+  createCheckout: "create-code-project",
+  memoryCreated: "chat-project-created",
+  folderCreated: "work-project-created",
+  checkoutCreated: "code-project-created",
+  checkoutAlreadyAdded: "code-project-already-added",
+} as const;
+
 export const THREAD_PROTOCOL = {
+  textCitedFileResult: "chat-cited-file-result",
+  folderCitedFileResult: "work-cited-file-result",
+  checkoutCitedFileResult: "code-cited-file-result",
+  textBranch: "chat-branch",
+  textQuestionAnswer: "chat-question-answer",
+  toolsOffTurn: "tools-off-chat-turn",
+  toolsOffUsage: "tools-off-chat-usage",
+
   // Draft mentions, provider requests and journal events can predate a host upgrade.
   folderDraft: `${THREAD_ROUTE.folder}-draft`,
   checkoutDraft: `${THREAD_ROUTE.checkout}-draft`,

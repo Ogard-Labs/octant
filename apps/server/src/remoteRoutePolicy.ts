@@ -1153,7 +1153,7 @@ const DEFAULT_SERVER_PROXY_ROUTES: readonly RemoteRouteDefinition[] = [
 
 const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
   {
-    id: "chat-question-files",
+    id: "text-question-files",
     match: { kind: "exact", path: "/api/chat/question-files" },
     surface: "authenticated-product",
     methods: ["POST"],
