@@ -44,7 +44,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 2px;
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-list-row-pad, var(--oct-space-2));
   padding-inline: var(--oct-nav-inset);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
@@ -52,10 +52,6 @@
   font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
   cursor: default;
-}
-
-html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-results__show-all) {
-  padding-block: var(--oct-space-1);
 }
 
 .sidebar-search-result:hover,

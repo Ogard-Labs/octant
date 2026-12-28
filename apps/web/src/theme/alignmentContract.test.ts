@@ -289,7 +289,7 @@ describe("the shell's edges and gaps", () => {
     expect(rule(projectThreads, ".move-thread__title")).toContain("var(--oct-line-label)");
   });
 
-  it("gives a thread row 8px over and under its words, 4px in compact, and 12px clearance between groups", () => {
+  it("gives a thread row Density's room over and under its words, closer lines in compact, and 12px clearance between groups", () => {
     const row = rule(shell, ".sidebar-navigation__thread");
     expect(row).toContain("padding-block: var(--thread-row-inset);");
     // The row and what stands on it (its actions, its state) read one set.
@@ -301,9 +301,9 @@ describe("the shell's edges and gaps", () => {
       expect(each).toMatch(/--thread-line-context:[^;]+var\(--oct-type-meta\)/);
       expect(each).toMatch(/--thread-line-title:[^;]+var\(--oct-type-row-label\)/);
     }
-    expect(set).toContain("--thread-row-inset: var(--oct-space-2);");
+    expect(set).toContain("--thread-row-inset: var(--oct-list-row-pad, var(--oct-space-2));");
     expect(compact).toContain("var(--oct-leading-snug)");
-    expect(compact).toContain("--thread-row-inset: var(--oct-space-1);");
+    expect(compact).not.toContain("--thread-row-inset:");
     // The heading's clearance is the list's own 12px gap between groups.
     expect(root).not.toMatch(/\.activity-nav__group:not\(:first-child\) > h2 \{/);
     expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-3);");

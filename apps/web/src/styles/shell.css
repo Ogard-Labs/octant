@@ -1365,7 +1365,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 :is(.sidebar-navigation__thread-row, .sidebar-navigation__thread) {
   --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px);
   --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-meta)), 1px);
-  --thread-row-inset: var(--oct-space-2);
+  --thread-row-inset: var(--oct-list-row-pad, var(--oct-space-2));
 }
 
 .sidebar-navigation__thread {
@@ -1471,7 +1471,6 @@ html[data-octant-density="compact"]
   :is(.sidebar-navigation__thread-row, .sidebar-navigation__thread) {
   --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-tight)), 1px);
   --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-snug)), 1px);
-  --thread-row-inset: var(--oct-space-1);
 }
 
 /* The Project's mark on a row is as tall as the glyphs on its line. Its two

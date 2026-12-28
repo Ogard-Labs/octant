@@ -493,7 +493,7 @@ line instead.
 At the default interface size and density, titles in
 the list use the row label size on one line. The lines over and under it use
 13px regular type on 18px lines in the muted ink, with an extra step of contrast on the selected surface. The row grows with its lines, 2px gaps
-and 8px top and bottom insets (4px in Compact). Scale the lines with the
+and 8px top and bottom insets (4px in Compact, 12px in Spacious). Scale the lines with the
 interface type, round each to a whole pixel and measure the resulting row
 for scrolling.
 

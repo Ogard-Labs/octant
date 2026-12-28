@@ -1398,7 +1398,7 @@ keeps the last valid palette and shows the failing pair in Settings.
 | Settings row, one line | 36px        | 36px    | 44px     |
 | Page row, one line     | 48px        | 40px    | 56px     |
 | Page row padding       | 8px         | 4px     | 12px     |
-| Sidebar thread padding | 8px         | 4px     | 8px      |
+| Sidebar thread padding | 8px         | 4px     | 12px     |
 | Menu row, one line     | 32px        | 28px    | 32px     |
 | Environment row        | 32px        | 28px    | 36px     |
 | `--oct-thread-gutter`  | 40px        | 32px    | 48px     |
@@ -1414,8 +1414,9 @@ room over and under a row's words are two names (`--oct-list-row-step`,
 number in code, so a scroll lands where it should at every density. Where a finger
 points, Compact leaves a page row at its Comfortable height, since a finger needs 44px.
 A one-line Settings row holds a 28px control, and a Chat Project's thread is one, so
-neither has anything to give in Compact. Menus, the sidebar's threads and its search
-results get closer in Compact and keep their Comfortable height in Spacious.
+neither has anything to give in Compact. The sidebar's threads and its search results
+take a page row's room over and under their words, and the threads closer lines in
+Compact. Menus get closer in Compact and keep their Comfortable height in Spacious.
 
 What is not a list of rows keeps its size: a card (Projects, the Board, the Artifacts
 gallery, an open question), a field, a heading, a figure and a table of figures, and
@@ -1806,7 +1807,7 @@ only; the row's other facts keep the ink roles. A Project has one mark
 ([Project mark](docs/design/workspace.md#project-mark)), the same wherever it is
 named and across launches. The list's default row gives the Project and machine
 13px type on 18px, keeps 2px between lines and uses 8px top and bottom
-insets (4px and tighter leading in Compact). Lines grow with the type.
+insets (4px and tighter leading in Compact, 12px in Spacious). Lines grow with the type.
 Keep a larger gap before the stack count than between a pull request and
 its related count. The **Working** group holds running and waiting threads,
 and each keeps its own state. Selected has one look across the sidebar, on a
@@ -1826,7 +1827,7 @@ Headings off as well, so what runs keeps one place while the list scrolls (maint
 decision, 2026-12-26). The foot has no line over it; an open group shows its rows
 there, and the three together take half the sidebar's height at most and scroll
 inside it. Under Snoozed, Settled and Archived a thread takes one line in every
-arrangement, 36px (26px in Compact): the Project's mark, the title, one short mark of
+arrangement, 36px (26px in Compact, 44px in Spacious): the Project's mark, the title, one short mark of
 its linked work, and the time it wakes or last moved
 (maintainer request, 2026-12-28). A heading and its count are in the muted ink, open or folded; Needs you and Finished
 lead with a dot in their state's tone, folded or open, and the words and

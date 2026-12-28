@@ -125,6 +125,20 @@ describe("Density and the list pages", () => {
       `calc(${PAD} + var(--oct-space-1)) 0`,
     ],
     ["Search", "styles/thread-search.css", ".thread-search__result", "padding-block", PAD],
+    [
+      "a thread in the sidebar",
+      "styles/shell.css",
+      ":is(.sidebar-navigation__thread-row, .sidebar-navigation__thread)",
+      "--thread-row-inset",
+      PAD,
+    ],
+    [
+      "the sidebar's search results",
+      "styles/sidebar-search-results.css",
+      ".sidebar-search-results__show-all",
+      "padding-block",
+      PAD,
+    ],
   ])(
     "moves the room above and under the words: %s",
     (_name, stylesheet, selector, property, padding) => {
