@@ -139,7 +139,6 @@
   "A paired computer’s sign-ins, notifications, access and removal stand on this page.": "Login, notifikationer, adgang og fjernelse for en parret computer findes på denne side.",
   "A pairing link starts with https://.": "Et parringslink starter med https://.",
   "A password needs at least {0} characters.": "En adgangskode skal have mindst {0} tegn.",
-  "A place for chats and what they remember. It cannot open files or run commands.": "Et sted til chats og det, de husker. Det kan ikke åbne filer eller køre kommandoer.",
   "A private folder is created when you send.": "En privat mappe oprettes når du sender.",
   "A proposed routine": "En foreslået automatisering",
   "A proposed thread": "En foreslået tråd",
@@ -5853,7 +5852,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Første kørsel {2}{3}. Hver kørsel er en ny runde i denne tråd i en ny session med denne prompt{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Første kørsel {2}{3}. Hver kørsel er en ny runde i denne tråd med denne prompt{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Første kørsel {2}{3}. Hver kørsel starter en ny tråd i dette projekt med denne prompt{4}.{5}{6}",
-  "“{0}” is added on {1}. Start its chats there: this phone cannot start a chat in a Project yet.": "“{0}” er tilføjet på {1}. Start projektets chats dér: Telefonen kan ikke starte en chat i et projekt endnu.",
   "“{0}” is ready": "“{0}” er klar",
   "↑ {0} in": "↑ {0} ind",
   "↓ {0} out": "↓ {0} ud"

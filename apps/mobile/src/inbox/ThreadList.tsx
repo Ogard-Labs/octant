@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
-import type { StyleProp, ViewStyle } from "react-native";
+import { StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { useIsFocused } from "@react-navigation/native";
 import type { MobileThreadDetail } from "@octant/contracts";
@@ -15,7 +15,9 @@ import { ThreadRow } from "./ThreadRow";
 import { ThreadSelectionFooter, ThreadSelectionHeader } from "./ThreadSelectionBar";
 import type { ThreadSelection } from "./useThreadSelection";
 import { useSettleAll, useSettleableRows } from "./useSettleAll";
-import type { ThreadListItem } from "./threadArrangement";
+import { THREAD_SHELVES, type ThreadListItem } from "./threadArrangement";
+import { ThreadShelfHeading } from "./ThreadShelfHeading";
+import { WORKBENCH_FULL_HEIGHT } from "../navigation/columns";
 import { usePageScroll } from "../navigation/pageScroll";
 import {
   useKeptListScroll,
@@ -24,12 +26,7 @@ import {
 } from "../navigation/placeListState";
 import { t } from "../language/translate";
 
-/**
- * On the web the list wraps its footer in a plain block element, and a row
- * there renders as a button, which shrinks to its content: the Archived row
- * was 161 of 390 px wide, its chevron beside the label. A flex column
- * stretches the row as a native view does.
- */
+/** Stretch the search action across the footer on web, as a native view does. */
 const footerColumn: ViewStyle = { display: "flex", flexDirection: "column" };
 
 /**
@@ -62,6 +59,8 @@ export function ThreadList(props: {
   readonly contentContainerStyle?: StyleProp<ViewStyle> | undefined;
   /** Where the list was, kept by its place so the next screen starts there. */
   readonly kept?: PlaceList<{ readonly scroll: KeptListScroll }> | undefined;
+  /** Threads keeps the last three groups at the bottom with their own scroll. */
+  readonly shelves?: PlaceList<{ readonly scroll: KeptListScroll }> | undefined;
   readonly testID?: string | undefined;
 }) {
   const { inset, items, onOpen, onShowOlderSettled, onToggleGroup, selectedKey } = props;
@@ -72,7 +71,20 @@ export function ThreadList(props: {
     [selectedKey, hiddenDetails, hideOlderCount, keys, namesComputer],
   );
   const focused = useIsFocused();
-  const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
+  // On short windows and during selection, leave all the room to one list.
+  const { height } = useWindowDimensions();
+  const separate =
+    props.shelves !== undefined && !selection.active && height >= WORKBENCH_FULL_HEIGHT;
+  const [above, foot] = useMemo(() => {
+    const start = separate
+      ? items.findIndex((item) => item.kind === "heading" && THREAD_SHELVES.has(item.groupId))
+      : -1;
+    return start < 0
+      ? ([items, []] as const)
+      : ([items.slice(0, start), items.slice(start)] as const);
+  }, [items, separate]);
+  const scroll = useKeptListScroll(props.kept, () => above.map((item) => item.key));
+  const shelfScroll = useKeptListScroll(props.shelves, () => foot.map((item) => item.key));
   const onScroll = usePageScroll(scroll.onScroll);
   const settleAll = useSettleAll();
   const { colors } = useTheme();
@@ -81,6 +93,18 @@ export function ThreadList(props: {
   const drawn = useRef<ReactElement | undefined>(undefined);
   const renderItem = useCallback(
     ({ item }: { readonly item: ThreadListItem }) => {
+      if (item.kind === "heading" && item.foldable && THREAD_SHELVES.has(item.groupId)) {
+        return (
+          <ThreadShelfHeading
+            count={item.count}
+            folded={item.folded}
+            inset={inset === true}
+            label={item.label}
+            onToggle={onToggleGroup === undefined ? undefined : () => onToggleGroup(item.groupId)}
+            testID={`mobile-home-group-${item.groupId}-toggle`}
+          />
+        );
+      }
       const settleRows =
         item.kind === "heading" && item.settleRows !== undefined ? settleable(item.settleRows) : [];
       const settles = keys === undefined && settleRows.length >= 2;
@@ -176,27 +200,30 @@ export function ThreadList(props: {
     ],
   );
   if (!focused && drawn.current !== undefined) return drawn.current;
+  const common = {
+    // Rows hold swipe and menu state, so never reuse one for another thread.
+    recycleItems: false,
+    estimatedItemSize: 64,
+    extraData,
+    getItemType: (item: ThreadListItem) => item.kind,
+    keyboardDismissMode: "on-drag",
+    // A tap while searching should open the row on the first try.
+    keyboardShouldPersistTaps: "handled",
+    keyExtractor: (item: ThreadListItem) => item.key,
+    renderItem,
+  } as const;
   const list = (
     <LegendList
+      {...common}
       {...scroll}
       onScroll={onScroll}
-      contentContainerStyle={props.contentContainerStyle}
+      contentContainerStyle={foot.length > 0 ? { flexGrow: 1 } : props.contentContainerStyle}
       contentInsetAdjustmentBehavior="automatic"
-      data={items}
-      // Rows hold swipe and menu state, so a row is never reused for another thread.
-      recycleItems={false}
-      estimatedItemSize={64}
-      extraData={extraData}
-      getItemType={(item) => item.kind}
-      keyboardDismissMode="on-drag"
-      // The sidebar's search keeps its keyboard up, and the first tap on a row
-      // or on Clear search only put it away.
-      keyboardShouldPersistTaps="handled"
-      keyExtractor={(item) => item.key}
+      data={above}
+      style={foot.length > 0 ? { flex: 1 } : undefined}
       ListFooterComponent={keys === undefined ? props.footer : undefined}
       ListFooterComponentStyle={footerColumn}
       ListHeaderComponent={keys === undefined ? props.header : undefined}
-      renderItem={renderItem}
       testID={props.testID}
     />
   );
@@ -206,6 +233,24 @@ export function ThreadList(props: {
         <ThreadSelectionHeader inset={inset === true} selection={selection} />
       ) : null}
       {list}
+      {foot.length > 0 ? (
+        <LegendList
+          {...common}
+          {...shelfScroll}
+          contentInsetAdjustmentBehavior="never"
+          data={foot}
+          scrollsToTop={false}
+          style={{
+            borderTopColor: colors.hairline,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            flexGrow: 0,
+            flexShrink: 1,
+            marginBottom: StyleSheet.flatten(props.contentContainerStyle)?.paddingBottom,
+            maxHeight: above.length === 0 ? "70%" : "40%",
+          }}
+          testID="mobile-threads-shelves"
+        />
+      ) : null}
       {selection.active ? (
         <ThreadSelectionFooter inset={inset === true} selection={selection} />
       ) : null}

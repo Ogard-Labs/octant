@@ -154,7 +154,6 @@
   "A paired computer’s sign-ins, notifications, access and removal stand on this page.": "Na tej stronie są logowania, powiadomienia, dostęp i usuwanie sparowanego komputera.",
   "A pairing link starts with https://.": "Link parowania zaczyna się od https://.",
   "A password needs at least {0} characters.": "Hasło musi mieć co najmniej {0} znaków.",
-  "A place for chats and what they remember. It cannot open files or run commands.": "Miejsce na czaty i to, co zapamiętują. Nie otwiera plików ani nie uruchamia poleceń.",
   "A private folder is created when you send.": "Po wysłaniu powstanie prywatny folder.",
   "A proposed routine": "Proponowana rutyna",
   "A proposed thread": "Proponowany wątek",
@@ -6478,7 +6477,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Pierwsze uruchomienie {2}{3}. Każde to nowa runda w tym wątku w świeżej sesji z tym poleceniem{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Pierwsze uruchomienie {2}{3}. Każde to nowa runda w tym wątku z tym poleceniem{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Pierwsze uruchomienie {2}{3}. Każde rozpoczyna nowy wątek w tym projekcie z tym poleceniem{4}.{5}{6}",
-  "“{0}” is added on {1}. Start its chats there: this phone cannot start a chat in a Project yet.": "„{0}” dodano na {1}. Zacznij tam czaty: ten telefon nie potrafi jeszcze rozpocząć czatu w projekcie.",
   "“{0}” is ready": "„{0}” — gotowe",
   "↑ {0} in": "↑ {0} wej.",
   "↓ {0} out": "↓ {0} wyj."

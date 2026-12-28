@@ -1,12 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
   citedFilePathFromReplyLink,
+  liveParagraphs,
   replySegments,
   sentSegments,
   threadIdFromReplyLink,
 } from "./replyMarkdown";
 
 describe("a reply's Markdown", () => {
+  it("splits independent live paragraphs without breaking Markdown containers", () => {
+    expect(liveParagraphs("Start\nnext line\n\n**Bold**\n\nLast")).toEqual([
+      "Start\nnext line",
+      "**Bold**",
+      "Last",
+    ]);
+    for (const markdown of [
+      "[see][ref]\n\n[ref]: https://example.com",
+      "1. first\n\n   more\n\n2. next",
+      "> ~~~\n\npart\n\n> ~~~",
+      "First\n\n# Heading",
+      "Intro\n\n<div>\n\nBody\n\n</div>",
+    ])
+      expect(liveParagraphs(markdown)).toEqual([markdown]);
+    const many = Array.from({ length: 200 }, (_, index) => String(index)).join("\n\n");
+    expect(liveParagraphs(many)).toHaveLength(64);
+    expect(liveParagraphs(many).join("\n\n")).toBe(many);
+  });
+
   it("keeps code apart from prose, with its language", () => {
     expect(replySegments("Run **this**:\n\n```sh\nbun test\n```\n\n| a | b |\n|---|---|")).toEqual([
       { kind: "prose", markdown: "Run **this**:" },

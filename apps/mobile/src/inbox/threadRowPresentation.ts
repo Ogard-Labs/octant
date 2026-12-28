@@ -7,7 +7,7 @@ import {
   type StatusTone,
 } from "@octant/theme/status-presentation";
 import type { ThemeColors } from "../../design-system";
-import { statusInk } from "../ui/statusPresentation";
+import { forgeStatusInk, statusInk } from "../ui/statusPresentation";
 import type { ThreadRowKind } from "./threadRowState";
 
 /**
@@ -38,7 +38,10 @@ export const THREAD_ROW_PRESENTATION: Readonly<
 
 /** The ink a row's state is drawn in. */
 export function threadRowInk(kind: ThreadRowKind, colors: ThemeColors): string {
-  return statusInk(THREAD_ROW_PRESENTATION[kind].tone, colors);
+  const tone = THREAD_ROW_PRESENTATION[kind].tone;
+  return kind === "approved" || kind === "in-review" || kind === "changes-requested"
+    ? forgeStatusInk(tone, colors)
+    : statusInk(tone, colors);
 }
 
 /**

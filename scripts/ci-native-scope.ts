@@ -75,6 +75,19 @@ const windowsPaths = {
   ],
 };
 
+// What the phone's way in shows and does is decided in these files too. The
+// Simulator test that walks it has to run when only they change.
+export const phoneSignInPaths = [
+  "packages/client-runtime/src/connectComputers.ts",
+  "packages/client-runtime/src/connectDevice.ts",
+  "packages/client-runtime/src/connectDeviceCircle.ts",
+  "packages/client-runtime/src/connectTunnel.ts",
+  "packages/client-runtime/src/connectWords.ts",
+  "packages/domain/src/octantConnectCircle.ts",
+  "packages/domain/src/octantConnectPolicy.ts",
+  "packages/domain/src/publicOctantConnect.ts",
+];
+
 const mobileJobs = ["android-modules", "ios-modules", "ios-acceptance"];
 const windowsJobs = [...Object.keys(windowsPaths), "launcher"];
 
@@ -83,7 +96,8 @@ function mobileChecks(files: ReadonlyArray<string>): ReadonlyArray<string> {
     return mobileJobs;
   const jobs = new Set<string>();
   for (const path of files) {
-    if (path.startsWith("scripts/mobile-ios-native/")) jobs.add("ios-acceptance");
+    if (path.startsWith("scripts/mobile-ios-native/") || phoneSignInPaths.includes(path))
+      jobs.add("ios-acceptance");
     if (!path.startsWith("apps/mobile/") || /\.test\.tsx?$|\.md$/.test(path)) continue;
     if (/^apps\/mobile\/modules\/[^/]+\/test\//.test(path)) continue;
 

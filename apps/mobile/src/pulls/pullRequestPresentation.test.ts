@@ -3,6 +3,8 @@ import { decodeCodeProjectPullRequestRow, type CodeProjectPullRequestRow } from 
 import { describe, expect, it } from "vitest";
 import { STATUS_GLYPH_ICONS } from "../ui/statusPresentation";
 import {
+  PULL_REQUEST_CHECK,
+  pullRequestReviewTone,
   pullRequestChecks,
   filterAndSortMobilePullRequests,
   pullRequestKey,
@@ -11,6 +13,22 @@ import {
   pullRequestRowAttention,
   pullRequestStateMark,
 } from "./pullRequestPresentation";
+
+it("uses the same tones for check summaries, individual runs and reviews", () => {
+  for (const [check, summary] of [
+    ["pending", "pending"],
+    ["success", "passing"],
+    ["failure", "failing"],
+    ["neutral", "unknown"],
+    ["unknown", "unknown"],
+  ] as const) {
+    expect(PULL_REQUEST_CHECK[check].tone).toBe(pullRequestChecks(row({ checks: summary })).tone);
+  }
+  expect(pullRequestReviewTone("approved")).toBe("positive");
+  expect(pullRequestReviewTone("changes-requested")).toBe("negative");
+  expect(pullRequestReviewTone("pending")).toBe("neutral");
+  expect(pullRequestReviewTone("dismissed")).toBe("neutral");
+});
 
 const row = (fields: Partial<CodeProjectPullRequestRow>): CodeProjectPullRequestRow =>
   decodeCodeProjectPullRequestRow({
@@ -54,6 +72,69 @@ describe("a pull request's state mark", () => {
 });
 
 describe("a pull request's checks", () => {
+  it("keeps the list and detail meter identical when only the failed checks are named", () => {
+    const listed = row({
+      checks: "failing",
+      checkCounts: { passed: 4, total: 6 },
+      failingChecks: [{ name: "build" }, { name: "test" }],
+    });
+    const detail = pullRequestChecks(listed, {
+      headSha: "a".repeat(40),
+      checks: [
+        { name: "build", state: "failure" },
+        { name: "test", state: "failure" },
+      ],
+    });
+    expect(detail).toMatchObject({
+      tone: "negative",
+      partial: true,
+      meter: { passed: 4, failed: 2, pending: 0, total: 6 },
+    });
+    expect(detail.meter).toEqual(pullRequestChecks(listed).meter);
+    expect(detail.label).toBe(pullRequestChecks(listed).label);
+  });
+
+  it("uses fresh counts, keeps running and failed segments separate and excludes skipped runs", () => {
+    const detail = pullRequestChecks(
+      row({ checks: "passing", checkCounts: { passed: 2, total: 2 } }),
+      {
+        headSha: "a".repeat(40),
+        checkCounts: { passed: 1, total: 3 },
+        checks: [
+          { name: "a", state: "failure" },
+          { name: "b", state: "pending" },
+          { name: "c", state: "success" },
+          { name: "d", state: "neutral" },
+        ],
+      },
+    );
+    expect(detail).toMatchObject({
+      tone: "negative",
+      partial: false,
+      meter: { passed: 1, failed: 1, pending: 1, total: 3 },
+    });
+  });
+
+  it("does not carry counts across heads or turn a partial slice into a passing result", () => {
+    const listed = row({
+      headSha: "a".repeat(40),
+      checks: "passing",
+      checkCounts: { passed: 6, total: 6 },
+    });
+    const observed = {
+      headSha: "b".repeat(40),
+      checks: [{ name: "test", state: "pending" as const }],
+    };
+    expect(pullRequestChecks(listed, observed)).toMatchObject({
+      tone: "progress",
+      meter: { passed: 0, failed: 0, pending: 1, total: 1 },
+    });
+    expect(pullRequestChecks(listed, { ...observed, checksTruncated: true })).toMatchObject({
+      partial: true,
+      meter: undefined,
+    });
+  });
+
   it("draws running checks and unknown checks with different glyphs", () => {
     const running = pullRequestChecks(row({ checks: "pending" }));
     const unknown = pullRequestChecks(row({ checks: "unknown" }));

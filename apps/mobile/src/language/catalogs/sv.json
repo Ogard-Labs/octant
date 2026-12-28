@@ -139,7 +139,6 @@
   "A paired computer’s sign-ins, notifications, access and removal stand on this page.": "En parkopplad dators inloggningar, notiser, åtkomst och borttagning finns på den här sidan.",
   "A pairing link starts with https://.": "En parkopplingslänk börjar med https://.",
   "A password needs at least {0} characters.": "Ett lösenord behöver minst {0} tecken.",
-  "A place for chats and what they remember. It cannot open files or run commands.": "En plats för chattar och det de kommer ihåg. Den kan inte öppna filer eller köra kommandon.",
   "A private folder is created when you send.": "En privat mapp skapas när du skickar.",
   "A proposed routine": "En föreslagen rutin",
   "A proposed thread": "En föreslagen tråd",
@@ -5853,7 +5852,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Första körningen {2}{3}. Varje körning är en ny omgång i tråden i en ny session med prompten{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Första körningen {2}{3}. Varje körning är en ny omgång i tråden med prompten{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Första körningen {2}{3}. Varje körning startar en ny tråd i projektet med prompten{4}.{5}{6}",
-  "“{0}” is added on {1}. Start its chats there: this phone cannot start a chat in a Project yet.": "”{0}” har lagts till på {1}. Starta dess chattar där: telefonen kan inte starta en chatt i ett projekt ännu.",
   "“{0}” is ready": "”{0}” är klar",
   "↑ {0} in": "↑ {0} in",
   "↓ {0} out": "↓ {0} ut"

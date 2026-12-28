@@ -197,15 +197,17 @@ export function ThreadsScreen(props: {
       ),
     [filteredRows, query, projectName, hostLabel],
   );
-  // Folders alone draws its empty groups, and only in the whole list.
-  const whole =
-    query.trim() === "" &&
+  const searching = query.trim().length > 0;
+  // Each computer reports a total for all its threads, never for a search or view.
+  const fullHostRows =
+    !searching &&
     !restricted &&
     collectionId === undefined &&
     saved === undefined &&
     heldProject === "all" &&
-    inboxHostFilter === "all" &&
     props.role === "all";
+  // Empty folders and zero counts belong only in the whole list.
+  const whole = fullHostRows && inboxHostFilter === "all";
   // A snooze that runs out moves its thread with no word from the computer.
   const now = useMinute();
   const groups = useMemo(
@@ -253,6 +255,7 @@ export function ThreadsScreen(props: {
           ? formatScreenshotSafeLabel(group.label)
           : undefined,
         rows: group.rows,
+        totalCount: group.rows.length + (group.id === "settled" && fullHostRows ? olderSettled : 0),
         folded: folded.has(group.id),
         foldable: foldsGroup(group),
         folder: group.folder,
@@ -266,7 +269,7 @@ export function ThreadsScreen(props: {
       return [...items, { kind: "older-settled", key: "older-settled", count: olderSettled }];
     }
     return items;
-  }, [folded, groups, hasSettledGroup, olderSettled, arrangement, props.selectedKey]);
+  }, [folded, groups, hasSettledGroup, olderSettled, arrangement, props.selectedKey, fullHostRows]);
   const toggleGroup = useCallback(
     (groupId: string) => {
       const next = new Set(livePlaceListState.threads.read().folded);
@@ -411,7 +414,6 @@ export function ThreadsScreen(props: {
     });
   };
 
-  const searching = query.trim().length > 0;
   const nothingShown =
     !(loading && rows.length === 0) &&
     !search.pending &&
@@ -468,6 +470,19 @@ export function ThreadsScreen(props: {
     [embedded],
   );
   const selection = useThreadSelection(listItems);
+  const archived =
+    props.onOpenArchived === undefined
+      ? []
+      : [
+          {
+            id: "archived",
+            label: MOBILE_COPY.archivedThreads,
+            icon: "archive-outline" as const,
+            onPress: props.onOpenArchived,
+            testID: "mobile-threads-open-archived",
+            folds: true,
+          },
+        ];
   const openViews = () => {
     setViewsOpen(true);
     void shared.reload();
@@ -586,6 +601,7 @@ export function ThreadsScreen(props: {
           icon: "checkmark-circle-outline",
           onPress: selection.start,
         },
+        ...archived,
       ],
     },
   ];
@@ -647,6 +663,7 @@ export function ThreadsScreen(props: {
                   },
                 ]
               : []),
+            ...archived,
           ]}
           search={{
             placeholder: MOBILE_COPY.searchThreads,
@@ -662,6 +679,7 @@ export function ThreadsScreen(props: {
         selection={selection}
         hiddenDetails={hiddenDetails}
         contentContainerStyle={styles.content}
+        shelves={searching ? undefined : livePlaceListState.shelves}
         header={
           <>
             <ThreadListNotices inset={embedded} />
@@ -900,38 +918,18 @@ export function ThreadsScreen(props: {
         namesComputer={namesComputer}
         onOpen={props.onOpenThread}
         footer={
-          <>
-            {searchEverywhere === undefined || nothingShown ? null : (
-              <ListRow
-                icon="search"
-                inset={embedded}
-                label={MOBILE_COPY.searchEverywhere}
-                last
-                onPress={searchEverywhere}
-                testID="mobile-threads-search-everywhere"
-              />
-            )}
-            {props.onOpenArchived === undefined ? null : (
-              <ListRow
-                accessory="chevron"
-                icon="folder-outline"
-                inset={embedded}
-                label={MOBILE_COPY.archivedThreads}
-                last
-                onPress={props.onOpenArchived}
-                testID="mobile-threads-open-archived"
-              />
-            )}
-          </>
+          searchEverywhere === undefined || nothingShown ? undefined : (
+            <ListRow
+              icon="search"
+              inset={embedded}
+              label={MOBILE_COPY.searchEverywhere}
+              last
+              onPress={searchEverywhere}
+              testID="mobile-threads-search-everywhere"
+            />
+          )
         }
-        hideOlderCount={
-          restricted ||
-          !!collectionId ||
-          !!active ||
-          heldProject !== "all" ||
-          props.role !== "all" ||
-          searching
-        }
+        hideOlderCount={!fullHostRows}
         onShowOlderSettled={() => {
           if (!hasSettledGroup && folded.has("settled")) toggleGroup("settled");
           void loadOlderSettled(new Set(viewHosts));

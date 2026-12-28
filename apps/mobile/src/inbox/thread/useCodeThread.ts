@@ -21,11 +21,11 @@ import {
   refreshesForNewestTurn,
   rereadsCodeThread,
 } from "./codeConversationPage";
-import { growRunningReply, keepUnchangedTurns } from "./codeLiveTurn";
+import { growRunningReply, keepUnchangedTurns, withAcceptedTurn } from "./codeLiveTurn";
 import { runCodeOperationFollow, type CodeFollowPlace } from "./codeOperationFollow";
 import type { LoadEarlierState } from "./LoadEarlier";
 import { createQuietReads } from "./quietReads";
-import { runLoad, runMutation, sendThenReload } from "./runMutation";
+import { runLoad, runMutation } from "./runMutation";
 import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useRecentThread } from "./useRecentThread";
 import { useThreadAttachments } from "./useThreadAttachments";
@@ -113,16 +113,21 @@ export function useCodeThread(
   const [loadedConversation, setConversation] = useState<MobileCodeConversation | undefined>();
   const liveConversation = currentRecord && loadedConversation;
   const anchor = useRef<string | undefined>(undefined);
+  // Until the host supplies the turn, its local prompt and live words belong
+  // only to this screen. Never store that partial page as a recent view.
+  const awaitingSnapshot = useRef<string | undefined>(undefined);
   const recent = useRecentThread(
     input,
-    currentRecord &&
-      liveConversation && {
-        mode: "code",
-        thread: currentRecord.thread,
-        checkoutKind: currentRecord.checkoutKind,
-        conversation: liveConversation,
-        anchor: anchor.current,
-      },
+    awaitingSnapshot.current === undefined
+      ? currentRecord &&
+          liveConversation && {
+            mode: "code",
+            thread: currentRecord.thread,
+            checkoutKind: currentRecord.checkoutKind,
+            conversation: liveConversation,
+            anchor: anchor.current,
+          }
+      : undefined,
   );
   const held = recent?.mode === "code" ? recent : undefined;
   const codeThread = currentRecord?.thread ?? held?.thread;
@@ -170,6 +175,8 @@ export function useCodeThread(
   const pendingFocus = useRef<string | undefined>(focusOperationId);
 
   useEffect(() => {
+    awaitingSnapshot.current = undefined;
+    followPlace.current = undefined;
     setRecord(undefined);
     setConversation(undefined);
     setEarlier("idle");
@@ -253,6 +260,15 @@ export function useCodeThread(
           }
           if (generation !== pageGeneration.current || started < shownPageRead.current)
             return "dropped";
+          // A read can reach the projection before the accepted operation.
+          // Do not lose it to a stale quiet read. A manual refresh still wins.
+          if (
+            options?.quiet === true &&
+            awaitingSnapshot.current !== undefined &&
+            !loaded.turns.some((turn) => turn.operationId === awaitingSnapshot.current)
+          )
+            return "dropped";
+          awaitingSnapshot.current = undefined;
           shownPageRead.current = started;
           pendingFocus.current = undefined;
           anchor.current = anchoredAt;
@@ -266,6 +282,7 @@ export function useCodeThread(
         onFailed: () => {
           // A newer read answered meanwhile, and what it brought stays.
           if (started < shownPageRead.current) return "superseded";
+          awaitingSnapshot.current = undefined;
           setRecord(undefined);
           setConversation(undefined);
           lastRecordReadAt.current = 0;
@@ -310,6 +327,7 @@ export function useCodeThread(
     if (!focusChanged && !retapped) return;
     lookedFor.current = focusOperationId;
     lookedForNonce.current = focusNonce;
+    awaitingSnapshot.current = undefined;
     pendingFocus.current = focusOperationId;
     anchor.current = undefined;
     pageGeneration.current += 1;
@@ -326,6 +344,7 @@ export function useCodeThread(
       return;
     }
     if (held) return;
+    const generation = pageGeneration.current;
     setToolsChanged(false);
     return runMutation({
       guard,
@@ -335,44 +354,22 @@ export function useCodeThread(
       failure: t("Follow-up failed."),
       run: async () => {
         try {
-          return await sendThenReload({
-            send: () =>
-              sendMobileCodeTurn({
-                transport,
-                threadId,
-                prompt,
-                ...typedClaim,
-                attachmentIds: attachments.pending.map((attachment) => attachment.id),
-                ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
-                  ? {}
-                  : { fileMentionPaths: input.fileMentionPaths }),
-                ...(input.sideChatReturns === undefined
-                  ? {}
-                  : { sideChatReturns: input.sideChatReturns }),
-                ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
-                ...(options?.computerUseDestination === undefined
-                  ? {}
-                  : { computerUseDestination: options.computerUseDestination }),
-              }),
-            onSent: () => {
-              if (!guard.isSelected(identity)) return;
-              setPrompt("");
-              setToolsChanged(false);
-              attachments.sent();
-              // The reply arrives at the newest turns, so the reader goes there.
-              anchor.current = undefined;
-              pageGeneration.current += 1;
-            },
-            reload: async () => ({
-              started: (readsStarted.current += 1),
-              page: await loadCodeConversationPage(
-                transport,
-                threadId,
-                undefined,
-                undefined,
-                knownText.current,
-              ),
-            }),
+          return await sendMobileCodeTurn({
+            transport,
+            threadId,
+            prompt,
+            ...typedClaim,
+            attachmentIds: attachments.pending.map((attachment) => attachment.id),
+            ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
+              ? {}
+              : { fileMentionPaths: input.fileMentionPaths }),
+            ...(input.sideChatReturns === undefined
+              ? {}
+              : { sideChatReturns: input.sideChatReturns }),
+            ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+            ...(options?.computerUseDestination === undefined
+              ? {}
+              : { computerUseDestination: options.computerUseDestination }),
           });
         } catch (cause) {
           if (cause instanceof MobileInboxFailure && cause.category === "tools-changed") {
@@ -382,10 +379,28 @@ export function useCodeThread(
           throw cause;
         }
       },
-      onDone: (reloaded) => {
-        if (reloaded === undefined || reloaded.started < shownPageRead.current) return;
-        shownPageRead.current = reloaded.started;
-        show(keepUnchangedTurns(shown.current, reloaded.page.loaded));
+      onDone: (accepted) => {
+        if (accepted === undefined) return;
+        setPrompt("");
+        setToolsChanged(false);
+        attachments.sent();
+        if (generation !== pageGeneration.current) return;
+        anchor.current = undefined;
+        pendingFocus.current = undefined;
+        pageGeneration.current += 1;
+        // The host already gave us the operation to follow. Do not hold
+        // the first words or the mutation gate behind a conversation read.
+        const page = shown.current;
+        if (
+          accepted.state === "running" &&
+          page &&
+          !page.turns.some((turn) => turn.operationId === accepted.operationId)
+        ) {
+          awaitingSnapshot.current = accepted.operationId;
+          show(withAcceptedTurn(page, accepted.operationId, prompt.trim()));
+        }
+        // A missed refresh must never ask the person to re-send an accepted turn.
+        void read({ quiet: true });
       },
     });
   };

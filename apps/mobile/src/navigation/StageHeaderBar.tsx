@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
+import { markedText, type TextMark } from "../ui/markedText";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { Icon } from "../ui/Icon";
@@ -124,6 +125,8 @@ export function StageHeaderBar(props: {
   readonly controls: StageBarControls;
   readonly title: string;
   readonly subtitle?: string | undefined;
+  readonly titleTone?: string | undefined;
+  readonly subtitleMarks?: ReadonlyArray<TextMark> | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction> | undefined;
   readonly floating?: boolean | undefined;
   /**
@@ -189,7 +192,10 @@ export function StageHeaderBar(props: {
             accessibilityRole="header"
             maxFontSizeMultiplier={BAR_TEXT_SCALE}
             numberOfLines={1}
-            style={barStyles.title}
+            style={[
+              barStyles.title,
+              props.titleTone === undefined ? null : { color: props.titleTone },
+            ]}
           >
             {props.title}
           </Text>
@@ -199,7 +205,7 @@ export function StageHeaderBar(props: {
               numberOfLines={1}
               style={barStyles.subtitle}
             >
-              {props.subtitle}
+              {markedText(props.subtitle, props.subtitleMarks)}
             </Text>
           ) : null}
         </View>

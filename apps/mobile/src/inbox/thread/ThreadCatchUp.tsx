@@ -2,6 +2,9 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { space, typography, useTheme } from "../../../design-system";
 import { BAR_TEXT_SCALE } from "../../navigation/stageBar";
 import { Text } from "../../ui/Text";
+import type { MobileRowPullRequests } from "@octant/client-runtime";
+import { markedText, type TextMark } from "../../ui/markedText";
+import { pullRequestStateInk } from "../../ui/statusPresentation";
 import { IconButton } from "../../ui/IconButton";
 import type { MarkedRow } from "./readingPositions";
 import { t } from "../../language/translate";
@@ -12,7 +15,7 @@ export const CATCH_UP_HEIGHT = Platform.OS === "android" ? 48 : 44;
 export function ThreadCatchUp(props: {
   readonly changes: ReadonlyArray<MarkedRow>;
   readonly question: boolean;
-  readonly failingPull: number | undefined;
+  readonly failingPull: MobileRowPullRequests | undefined;
   /** Floating over the stage's list, which keeps one height clear for it. */
   readonly onStage?: boolean;
   readonly onJump: (key: string) => void;
@@ -36,7 +39,13 @@ export function ThreadCatchUp(props: {
         : count === 1
           ? t`${count} file changed`
           : t`${count ?? 0} files changed`;
-  const action = (id: string, title: string, onPress: () => void) => (
+  const action = (
+    id: string,
+    title: string,
+    onPress: () => void,
+    color = colors.accent,
+    marks?: ReadonlyArray<TextMark>,
+  ) => (
     <Pressable
       accessibilityLabel={title}
       accessibilityRole="button"
@@ -47,8 +56,8 @@ export function ThreadCatchUp(props: {
       ]}
       testID={`mobile-thread-${id}`}
     >
-      <Text maxFontSizeMultiplier={textScale} style={[styles.label, { color: colors.accent }]}>
-        {title}
+      <Text maxFontSizeMultiplier={textScale} style={[styles.label, { color }]}>
+        {markedText(title, marks)}
       </Text>
     </Pressable>
   );
@@ -73,7 +82,18 @@ export function ThreadCatchUp(props: {
           ? action("catch-up-question", t("Question waiting"), props.onQuestion)
           : null}
         {props.failingPull !== undefined
-          ? action("catch-up-checks", t`Checks failing · #${props.failingPull}`, props.onChecks)
+          ? action(
+              "catch-up-checks",
+              t`Checks failing · #${props.failingPull.number}`,
+              props.onChecks,
+              colors.forgeClosed,
+              [
+                {
+                  text: `#${props.failingPull.number}`,
+                  color: pullRequestStateInk(props.failingPull.state, colors),
+                },
+              ],
+            )
           : null}
         {jump("catch-up-failed", t`${failed.length} failed`, failed[0])}
         {jump("catch-up-completed", t`${completed.length} completed`, completed[0])}
