@@ -957,6 +957,39 @@ describe("keeping the words in a card's picture clear of each other", () => {
     expect(inside?.said).toBe("Ledger");
   });
 
+  it.each([
+    ["Arabic", "مرحبا ".repeat(16), "…\u200f"],
+    ["Hebrew, cut in a number", `שלום ${"2026-".repeat(20)}`, "…\u200f"],
+    ["Latin, then Arabic", `Sign-in ${"مرحبا ".repeat(16)}`, "…\u200f"],
+    ["Arabic, then Latin", `مرحبا ${"Sign-in ".repeat(12)}`, "…"],
+    ["Latin", "Sign-in ".repeat(12), "…"],
+  ])("stands the dots of cut words where they were cut: %s", (_script, words, dots) => {
+    const label = words.trim();
+    const card = renderArtifactThumbnail(
+      definition([long("status", { label, value: label, tone: "success" })]),
+    );
+    const page = renderArtifactSidecarSvg(definition([long("rich-text", { text: "A" })], label));
+
+    const ends = [card, page].flatMap((markup) => [...markup.matchAll(/…[^<]*/g)].map(String));
+    expect(ends).toEqual([dots, dots, dots]);
+    expect(() => libraryEntryWithPreview(card)).not.toThrow();
+  });
+
+  it("gives the mark after the dots of right-to-left words no room of its own", () => {
+    // The host takes these letters to be equally wide.
+    const picture = (letter: string) => {
+      const label = letter.repeat(60);
+      const people = [0, 1, 2].map((index) => ({ participantId: `p${index}`, label }));
+      const messages = [{ messageId: "m", from: "p0", to: "p2", label }];
+      return renderArtifactThumbnail(
+        definition([long("sequence", { participants: people, messages })]),
+      );
+    };
+    const hebrew = picture("ש");
+    expect(hebrew).toContain("…\u200f<");
+    expect(hebrew.replaceAll("…\u200f", "…").replaceAll("ש", "ж")).toBe(picture("ж"));
+  });
+
   it("cuts a long heading to the card on a page of text alone", () => {
     const { words } = drawnOn(
       renderArtifactThumbnail(

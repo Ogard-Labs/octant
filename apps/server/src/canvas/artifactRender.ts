@@ -2150,6 +2150,8 @@ function text(
 const LETTER_WIDTHS: ReadonlyMap<string, number> = new Map(
   (
     [
+      // The mark that keeps the dots of cut words at the cut.
+      ["\u200f", 0],
       [" ijlI|", 0.3],
       [".,:;'’!/", 0.34],
       ["frt()[]", 0.42],
@@ -2182,6 +2184,19 @@ function wordsWidth(value: string, size: number, weight = 400): number {
   return ems * size * (weight > 400 && size < 10 ? 1.05 : 1);
 }
 
+/** Words whose last letter is of a script written right to left, such as Arabic or Hebrew. */
+const ENDS_RIGHT_TO_LEFT =
+  /(?=\p{L})[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]\P{L}*$/u;
+
+/**
+ * The words that were kept, with dots where the rest was cut. A picture's lines
+ * run from left to right, so after Arabic or Hebrew the dots would stand at the
+ * right, where such words begin. The mark after them keeps them at the left.
+ */
+function withDots(kept: string): string {
+  return ENDS_RIGHT_TO_LEFT.test(kept) ? `${kept}…\u200f` : `${kept}…`;
+}
+
 /** Words on one line, cut to the room they have, so none runs into what stands beside it. */
 function fitted(value: string, room: number, size: number, weight = 400): string {
   const words = value.replace(/\s+/g, " ").trim();
@@ -2193,12 +2208,12 @@ function fitted(value: string, room: number, size: number, weight = 400): string
     if (!fits(`${kept}${letter}…`)) break;
     kept += letter;
   }
-  return `${kept.trimEnd()}…`;
+  return withDots(kept.trimEnd());
 }
 
 function clamp(value: string, maximum: number): string {
   const collapsed = value.replace(/\s+/g, " ").trim();
-  return collapsed.length <= maximum ? collapsed : `${collapsed.slice(0, maximum - 1)}…`;
+  return collapsed.length <= maximum ? collapsed : withDots(collapsed.slice(0, maximum - 1));
 }
 
 function clampUnit(value: number): number {
