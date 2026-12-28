@@ -42,6 +42,23 @@ function detail(answer: WorkflowFoundRun, awaiting: ReadonlySet<string> = none):
   );
 }
 
+/** The same run while Workflows is off, when the host says of no run what it waits on. */
+function whileOff(answer: WorkflowFoundRun): WorkflowFoundRun {
+  const { waiting: _waiting, ...run } = answer.run;
+  return { ...answer, run: { ...run, overlay: "suspended" } };
+}
+
+/** While Workflows is off: a signal to send, nothing to answer, and a limit to raise later. */
+function suspendedGallery(): ReactNode {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--oct-space-4)" }}>
+      {detail(whileOff(workflowRunFixture("signal-open")))}
+      {detail(whileOff(workflowRunFixture("running")))}
+      {detail(whileOff(workflowPausedRunFixture("limit")))}
+    </div>
+  );
+}
+
 function pauseGallery(reasons: ReadonlyArray<(typeof SCRIPTED_WORKFLOW_PAUSE_REASONS)[number]>) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--oct-space-4)" }}>
@@ -106,6 +123,7 @@ const PARTS: ReadonlyArray<Renderer> = [
   },
   { id: "workflow-run-needs-you", render: () => detail(workflowRunFixture("needs-you")) },
   { id: "workflow-run-suspended", render: () => detail(workflowRunFixture("suspended")) },
+  { id: "workflow-run-suspended-waits", render: suspendedGallery },
   { id: "workflow-run-revoked", render: () => detail(workflowRunFixture("revoked")) },
   { id: "workflow-run-signal", render: () => detail(workflowRunFixture("signal-open")) },
   {

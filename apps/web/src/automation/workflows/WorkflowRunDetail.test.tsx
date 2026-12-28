@@ -66,14 +66,16 @@ const filledNames = (): ReadonlyArray<string> =>
     .filter((button) => button.className.includes("octant-button-ink"))
     .map((button) => button.textContent ?? "");
 
-/** The same run while Workflows is off. */
-const suspendedRun = (answer: WorkflowFoundRun): WorkflowFoundRun => ({
-  ...answer,
-  run: { ...answer.run, overlay: "suspended" },
-});
+/** The same run while Workflows is off, when the host says of no run what it waits on. */
+const suspendedRun = (answer: WorkflowFoundRun): WorkflowFoundRun => {
+  const { waiting: _waiting, ...run } = answer.run;
+  return { ...answer, run: { ...run, overlay: "suspended" } };
+};
 
 const ANSWER_WHILE_OFF =
   "You can answer now. Octant keeps your answer, and nothing starts until you turn Workflows on again in Settings.";
+const WAITS_WHILE_OFF =
+  "Nothing new starts in the run until you turn Workflows on again in Settings.";
 
 describe("the workflow run detail", () => {
   it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
@@ -346,7 +348,7 @@ describe("the workflow run detail", () => {
     expect(props.onButton).toHaveBeenCalledExactlyOnceWith("continue");
   });
 
-  it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
+  it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS.filter((reason) => reason !== "limit"))(
     "a %s pause keeps the answers the host admits while Workflows is off, and fills only Open Settings",
     (reason) => {
       const answer = workflowPausedRunFixture(reason, { validReset: true });
@@ -363,6 +365,33 @@ describe("the workflow run detail", () => {
       );
     },
   );
+
+  it("a run at a limit says to turn Workflows on before the limit can be raised, and offers no Continue that would stop there again", () => {
+    const { unmount } = render(
+      <WorkflowRunDetail {...baseProps(suspendedRun(workflowPausedRunFixture("limit")))} />,
+    );
+    const block = screen.getByRole("region", { name: "Workflows is off" });
+    expect(within(block).getByText("The run reached the agent turns per run limit.")).toBeVisible();
+    expect(
+      within(block).getByText(
+        "Turn Workflows on again in Settings, then raise the limit to let the run go on.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(ANSWER_WHILE_OFF, { exact: false })).toBeNull();
+    // Limits shows no workflow limit while Workflows is off, so there is no way there either.
+    expect(screen.queryByRole("button", { name: "Open Limits in Settings" })).toBeNull();
+    expect(buttonNames()).toEqual(["Open Settings", "Stop run…"]);
+    expect(filledNames()).toEqual(["Open Settings"]);
+    unmount();
+    // At its maximum the limit cannot be raised at all, whatever Workflows is.
+    renderDetail(suspendedRun(workflowPausedRunFixture("limit", { limitAtMaximum: true })));
+    expect(
+      screen.getByText(
+        "The run is at the agent turns per run limit, which is at its maximum. Only Stop run is left.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/then raise the limit/)).toBeNull();
+  });
 
   it("a failed step says so under Workflows is off too, and says when Retry is no longer there", () => {
     const failed = workflowPausedRunFixture("step-failed");
@@ -395,6 +424,51 @@ describe("the workflow run detail", () => {
     expect(screen.queryByText(ANSWER_WHILE_OFF, { exact: false })).toBeNull();
   });
 
+  it("a suspended run takes a signal until its deadline, with Send as the one filled button", async () => {
+    const user = userEvent.setup();
+    const onSignal = vi.fn(done);
+    const { unmount } = render(
+      <WorkflowRunDetail
+        {...baseProps(suspendedRun(workflowRunFixture("signal-open")))}
+        onSignal={onSignal}
+      />,
+    );
+    expect(screen.getByText(ANSWER_WHILE_OFF)).toBeVisible();
+    expect(buttonNames()).toEqual(["Open Settings", "Stop run…"]);
+    expect(filledNames()).toEqual(["Send"]);
+    await user.type(screen.getByRole("textbox", { name: "Signal value (JSON)" }), "true");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSignal).toHaveBeenCalledOnce();
+    unmount();
+    // Past its deadline the host takes no signal, so the run only waits.
+    renderDetail(suspendedRun(workflowRunFixture("signal-expired")));
+    expect(screen.getByText(WAITS_WHILE_OFF)).toBeVisible();
+    expect(screen.queryByText(ANSWER_WHILE_OFF)).toBeNull();
+    expect(filledNames()).toEqual(["Open Settings"]);
+  });
+
+  it("a suspended run that waits for something else is not said to go on once Workflows is on", () => {
+    const signal = workflowRunFixture("signal-open");
+    renderDetail(
+      suspendedRun({
+        ...signal,
+        waits: [
+          {
+            waitId: "4:1",
+            seq: 4,
+            attempt: 1,
+            name: "wait for the merge",
+            kind: "pull-request",
+            until: "merged",
+          },
+        ],
+      }),
+    );
+    expect(screen.getByText(WAITS_WHILE_OFF)).toBeVisible();
+    expect(screen.queryByText(/^The run goes on/)).toBeNull();
+    expect(filledNames()).toEqual(["Open Settings"]);
+  });
+
   it("a suspended run with a question takes its answer, and one with nothing open only waits", () => {
     const { unmount } = render(
       <WorkflowRunDetail {...baseProps(suspendedRun(workflowRunFixture("needs-you")))} />,
@@ -404,9 +478,7 @@ describe("the workflow run detail", () => {
     expect(filledNames()).toEqual(["Send"]);
     unmount();
     renderDetail(suspendedRun(workflowRunFixture("running")));
-    expect(
-      screen.getByText("The run goes on when you turn Workflows on again in Settings."),
-    ).toBeVisible();
+    expect(screen.getByText(WAITS_WHILE_OFF)).toBeVisible();
     expect(filledNames()).toEqual(["Open Settings"]);
   });
 

@@ -1881,12 +1881,18 @@ workflow client over `/api/workflows`.
   **Open Settings** comes first there and is the filled button, the answers the
   host admits stand outlined after it, and Stop run comes last (2026-12-28: a
   filled Continue there did nothing a person could see, and a page without it hid
-  answers the host takes). While that run is
+  answers the host takes). An open signal wait counts as an answer until its
+  deadline, and beside it, as beside a question, Open Settings is outlined and
+  Send is the filled button. A run with nothing to answer says only that nothing
+  new starts in it until Workflows is on, because that ends no sleep or wait. At
+  a limit the block says to turn Workflows on and then raise the limit, which
+  Settings shows only while Workflows is on, and offers no Continue: the host
+  keeps one, and the run then stops at the same limit (2026-12-28). While that run is
   open the page's own "Workflows is off" line is not drawn above it. The state beside the
   name then adds no reason, a host message that only repeats the heading is left
   out, and a button has a line of its own only when it does something its name
   does not say (a retry that may repeat work). Buttons are drawn only from the run's
-  `admits`; the page never decides one. A button that answers a pause sends the
+  `admits`; the page adds none, and leaves out only that Continue. A button that answers a pause sends the
   pause's `version` as `pausedAt`; Stop run (the `cancel` command) sends none. Run
   again, and Retry on a cut-off turn, ask first, because what they start may
   repeat work. Stop run asks first too, because an ended run cannot go on: "Stop

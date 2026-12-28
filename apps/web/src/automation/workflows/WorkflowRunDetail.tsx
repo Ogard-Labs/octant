@@ -33,9 +33,11 @@ import {
   workflowPauseExplanation,
   workflowPauseMessage,
   workflowRefusalWords,
+  workflowRunButtons,
   workflowRunDuration,
   workflowRunOverlay,
   workflowRunState,
+  workflowSignalOpen,
   workflowStepDuration,
   workflowStepState,
 } from "./workflowPresentation";
@@ -154,13 +156,16 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
     ...(props.projectName === undefined ? [] : [props.projectName]),
     ...(origin === undefined ? [] : [origin]),
   ];
-  const admits = run.admits ?? [];
+  const admits = workflowRunButtons(run);
   const [confirming, setConfirming] = useState<ScriptedWorkflowRouteButton | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const { notice, settle } = useCommandNotice();
   const pause = run.pause;
   const asks = props.answer.question !== undefined;
-  const overlay = workflowOverlayWords(run, asks);
+  // What the person can answer below also counts while Workflows is off.
+  const answersBelow =
+    asks || props.answer.waits.some((wait) => workflowSignalOpen(wait, props.now));
+  const overlay = workflowOverlayWords(run, answersBelow);
   // The block under the title says why the run stands still, so the state beside it does not.
   const explained = pause !== undefined || overlay !== undefined;
   const suspended = workflowRunOverlay(run) === "suspended";
@@ -173,9 +178,9 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const answers = admits.filter((button) => button !== "cancel");
   const canStop = answers.length < admits.length;
   const onlyStop = canStop && answers.length === 0;
-  // One button on the page is filled: a question's first choice, else the way
-  // to the setting the run needs first (the switch, or the limit its own pause
-  // says to raise), else the first answer the host lists.
+  // One button on the page is filled: a question's first choice or a signal's
+  // Send, else the way to the setting the run needs first (the switch, or the
+  // limit its own pause says to raise), else the first answer the host lists.
   const settingFirst = suspended || (overlay === undefined && pause?.limit !== undefined);
   const primaryButton = asks || settingFirst ? undefined : answers[0];
   // A run that only goes on, or waits for its question below, has Stop run at
@@ -257,7 +262,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                 <OctantButton
                   onClick={props.onOpenSwitch}
                   type="button"
-                  variant={asks ? "outline" : "default"}
+                  variant={answersBelow ? "outline" : "default"}
                 >
                   Open Settings
                 </OctantButton>

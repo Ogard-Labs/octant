@@ -3,6 +3,7 @@ import type {
   ScriptedWorkflowRouteButton,
   ScriptedWorkflowRouteRunSummary,
   ScriptedWorkflowRouteStepSummary,
+  ScriptedWorkflowRouteWait,
 } from "@octant/contracts/scripted-workflow-routes";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
@@ -103,6 +104,10 @@ const LIMIT_WORDS = {
   "agent-turns": "the agent turns per run limit",
 } as const;
 
+function limitReached(limit: keyof typeof LIMIT_WORDS): string {
+  return `The run reached ${LIMIT_WORDS[limit]}.`;
+}
+
 /** What happened to a paused run, and what is left to do where the host admits less than usual. */
 export function workflowPauseExplanation(
   pause: RunPause,
@@ -113,7 +118,7 @@ export function workflowPauseExplanation(
     const limit = LIMIT_WORDS[pause.limit];
     return onlyStop
       ? `The run is at ${limit}, which is at its maximum. Only Stop run is left.`
-      : `The run reached ${limit}. Raise it to let the run go on.`;
+      : `${limitReached(pause.limit)} Raise it to let the run go on.`;
   }
   // A step that waited for a thread since erased has no Retry.
   if (onlyStop && pause.reason === "step-failed") {
@@ -138,6 +143,25 @@ export function workflowRunOverlay(
   return run.status === "ended" || run.status === "cancelling" ? "none" : run.overlay;
 }
 
+/**
+ * The buttons a run's page offers: what the host admits, less a Continue that
+ * cannot help. The host keeps one given at a limit while Workflows is off, and
+ * the run then stops at the same limit once it is on.
+ */
+export function workflowRunButtons(
+  run: Pick<ScriptedWorkflowRouteRunSummary, "admits" | "overlay" | "pause" | "status">,
+): ReadonlyArray<ScriptedWorkflowRouteButton> {
+  const { admits = [], pause } = run;
+  return pause?.reason === "limit" && workflowRunOverlay(run) === "suspended"
+    ? admits.filter((button) => button === "cancel")
+    : admits;
+}
+
+/** A signal wait takes a signal until its deadline; after it the host refuses one. */
+export function workflowSignalOpen(wait: ScriptedWorkflowRouteWait, now: number): boolean {
+  return wait.kind === "signal" && (wait.deadline === undefined || Date.parse(wait.deadline) > now);
+}
+
 export interface WorkflowOverlayWords {
   readonly heading: string;
   /** Why the run is paused as well, where its pause can be answered under the overlay. */
@@ -154,7 +178,7 @@ export interface WorkflowOverlayWords {
  */
 export function workflowOverlayWords(
   run: Pick<ScriptedWorkflowRouteRunSummary, "overlay" | "status" | "admits" | "pause">,
-  /** The run holds a question open for the person. */
+  /** The run holds a question or a signal wait open for the person. */
   asks: boolean,
 ): WorkflowOverlayWords | undefined {
   switch (workflowRunOverlay(run)) {
@@ -175,9 +199,10 @@ export function workflowOverlayWords(
 }
 
 /**
- * The host takes the answer to a suspended run's pause or question while
- * Workflows is off. It is kept and starts nothing, but the time limit of a
- * step it answers counts from then.
+ * The host takes the answer to a suspended run's pause, question or signal
+ * wait while Workflows is off. It is kept and starts nothing, but the time
+ * limit of a step it answers counts from then. A run at a limit has no such
+ * answer: the limit can be raised only once Workflows is on.
  */
 function suspendedWords(
   run: Pick<ScriptedWorkflowRouteRunSummary, "admits" | "pause">,
@@ -188,14 +213,23 @@ function suspendedWords(
   const answer =
     "You can answer now. Octant keeps your answer, and nothing starts until you turn Workflows on again in Settings.";
   if (pause === undefined) {
+    // Turning Workflows on does not end a sleep or a wait, so this promises no more.
     return {
       explanation: answerable
         ? answer
-        : "The run goes on when you turn Workflows on again in Settings.",
+        : "Nothing new starts in the run until you turn Workflows on again in Settings.",
     };
   }
-  const { heading } = WORKFLOW_PAUSE_WORDS[pause.reason];
-  const cause = workflowPauseExplanation(pause, admits.length > 0 && !answerable);
+  const { heading, explanation } = WORKFLOW_PAUSE_WORDS[pause.reason];
+  const onlyStop = admits.length > 0 && !answerable;
+  if (pause.reason === "limit" && !onlyStop) {
+    return {
+      cause: pause.limit === undefined ? explanation : limitReached(pause.limit),
+      explanation:
+        "Turn Workflows on again in Settings, then raise the limit to let the run go on.",
+    };
+  }
+  const cause = workflowPauseExplanation(pause, onlyStop);
   return {
     // This one heading is itself what happened, so it goes along under another.
     cause: heading === PAUSE_HEADINGS.failed ? `${heading}. ${cause}` : cause,
