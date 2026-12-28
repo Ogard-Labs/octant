@@ -62,9 +62,11 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   createMobileWorkFromPrompt: createWork,
   createMobileCodeFromPrompt: createCode,
 }));
+const dimensions = vi.hoisted(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 }));
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+  useWindowDimensions: () => dimensions,
 }));
 vi.mock("@react-navigation/native", async () => {
   const { useEffect } = await import("react");
@@ -108,6 +110,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
 // A draft survives a restart within the same test. Each test gets a fresh phone.
 afterEach(() => {
   keyboard.height = 0;
+  dimensions.fontScale = 1;
   liveThreadDrafts.keepOnly(() => false);
   phone.files.clear();
   phone.secure.clear();
@@ -284,25 +287,26 @@ it("keeps existing threads openable while the placement host refuses new threads
   }
 });
 
+function renderNewThread(root: ReturnType<typeof createRoot>) {
+  return act(async () =>
+    root.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(MobileThreadsProvider, {
+          children: createElement(Opens, {
+            onOpenThread: () => undefined,
+            children: createElement(NewButton, { key: "new" }),
+          }),
+        }),
+      }),
+    ),
+  );
+}
+
 it("keeps the computer menu in New thread while the chosen computer is out of reach", async () => {
-  const noop = () => undefined;
   const offline = "33333333-3333-4333-8333-333333333333";
   const container = document.createElement("div");
   const root = createRoot(container);
-  const render = async () =>
-    act(async () =>
-      root.render(
-        createElement(ThemeProvider, {
-          preference: "light",
-          children: createElement(MobileThreadsProvider, {
-            children: createElement(Opens, {
-              onOpenThread: noop,
-              children: createElement(NewButton, { key: "new" }),
-            }),
-          }),
-        }),
-      ),
-    );
   const menu = () =>
     container.querySelector<HTMLElement>('[data-testid="mobile-home-composer-host-label"]');
   session.hosts = [
@@ -311,16 +315,47 @@ it("keeps the computer menu in New thread while the chosen computer is out of re
   ];
   listInbox.mockResolvedValue({ rows: [], failures: [] });
   try {
-    await render();
+    await renderNewThread(root);
     await act(async () => container.querySelector<HTMLElement>('[data-testid="new"]')?.click());
     session.placementHostId = offline;
-    await render();
+    await renderNewThread(root);
     // A menu, not a plain label: the person can still choose a reachable computer.
     expect(menu()?.getAttribute("role")).toBe("button");
   } finally {
     act(() => root.unmount());
     session.placementHostId = hostA;
     session.hosts = hosts;
+  }
+});
+
+it("makes room for both destination controls while typing with larger text", async () => {
+  listInbox.mockResolvedValue({ rows: [], failures: [] });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const element = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const previousEnvironment = session.environment;
+  session.environment = { kind: "mock", offlineDemo: true };
+  codeProjects.mockResolvedValue([{ projectId: "atlas", name: "Atlas", root: "/repo/atlas" }]);
+  const question = "What would you like to do?";
+  try {
+    keyboard.height = 310;
+    await renderNewThread(root);
+    await act(async () => element("new")?.click());
+    expect(container.textContent).toContain(question);
+    dimensions.fontScale = 2;
+    await renderNewThread(root);
+    expect(container.textContent).not.toContain(question);
+    expect(element("mobile-home-composer-project-label")?.textContent).toContain("Choose project");
+    expect(element("mobile-home-composer-context")?.textContent).toContain("Without a folder");
+    expect(element("mobile-home-composer-host-label")?.textContent).toContain("Studio");
+    expect(element("mobile-composer-input")).not.toBeNull();
+    keyboard.height = 0;
+    await renderNewThread(root);
+    expect(container.textContent).toContain(question);
+  } finally {
+    act(() => root.unmount());
+    session.environment = previousEnvironment;
+    codeProjects.mockResolvedValue([]);
   }
 });
 

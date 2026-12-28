@@ -162,8 +162,11 @@ These rules hold for every phase and are not reopened by any slice:
   and reasons before confirmation. Recheck the current selection at action time.
 - **New thread.** The phone and tablet offer one start. Pick a computer
   and an available Project. Show the destination above the keyboard and keep
-  the checkout visible while secondary choices sit in Options. Adding or
-  cloning a Project refreshes the destination list even on the same computer.
+  the checkout visible while secondary choices sit in Options. At larger text
+  sizes, hide the opening question while the keyboard is up so the Project
+  and computer choices stay in view. Keep the coordinator heading visible
+  because it identifies the role. Adding or cloning a Project refreshes the
+  destination list even on the same computer.
   Preserve the displaced draft and send nothing until requested.
   The Project binding determines how the host starts the
   thread. A writable pairing that acts as the host person can also choose

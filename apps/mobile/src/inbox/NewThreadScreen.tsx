@@ -3,7 +3,7 @@ import type { CodeNewThreadWorkspace } from "@octant/contracts";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -18,6 +18,7 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { ToolButton } from "../ui/ToolButton";
 import type { MobileIssueRouteParams } from "../issues/issuePresentation";
 import { KeyboardPage, useKeyboardHeight } from "../ui/KeyboardRoom";
+import { useTextScale } from "../ui/textSizes";
 import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
 import { AddProjectSheet } from "../projects/AddProjectSheet";
 import { useProjectComputers } from "../projects/useProjectComputers";
@@ -201,6 +202,11 @@ export function NewThreadScreen(props: {
   );
 
   const keyboard = useKeyboardHeight() > 0;
+  const largeText = useTextScale() >= LARGE_TEXT;
+  const coordinator = page.coordinator?.enabled === true;
+  // Give the destination controls the space of the opening question while
+  // typing at larger sizes. The coordinator heading still identifies the role.
+  const showHeading = coordinator || !keyboard || !largeText;
   const [optionsOpen, showOptions] = useState(false);
   const projectLabel = page.projectLabel ?? t("Choose project");
   const folderless = page.mode === "chat" && page.projectLabel === undefined;
@@ -212,7 +218,7 @@ export function NewThreadScreen(props: {
     .filter(Boolean)
     .join(" · ");
   const issue = page.sourceIssue;
-  const role = page.coordinator?.enabled === true ? t("Coordinator") : t("Thread");
+  const role = coordinator ? t("Coordinator") : t("Thread");
   const before = page.checkout?.checked
     ? MOBILE_COPY.newCodeCheckFirst
     : MOBILE_COPY.newCodeStartNow;
@@ -253,16 +259,16 @@ export function NewThreadScreen(props: {
           style={styles.fill}
         >
           <View style={styles.question} testID="mobile-home-composer-context">
-            <Text
-              accessibilityRole="header"
-              maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
-              style={styles.headline}
-            >
-              {page.coordinator?.enabled === true
-                ? t("New coordinator")
-                : t("What would you like to do?")}
-            </Text>
-            {page.coordinator?.enabled === true ? (
+            {showHeading ? (
+              <Text
+                accessibilityRole="header"
+                maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
+                style={styles.headline}
+              >
+                {coordinator ? t("New coordinator") : t("What would you like to do?")}
+              </Text>
+            ) : null}
+            {coordinator ? (
               <Text style={styles.contextText}>
                 {t("One thread plans the work and hands it to workers.")}
               </Text>
@@ -371,7 +377,7 @@ export function NewThreadScreen(props: {
                     .join(", ")}
                   onPress={() => showOptions(true)}
                   testID="mobile-new-thread-options"
-                  tonal={page.checkout.checked || page.coordinator?.enabled === true}
+                  tonal={page.checkout.checked || coordinator}
                 />
               </View>
             )}
