@@ -84,7 +84,7 @@ export function DesktopNotificationSettings(props: {
       <div className="setgroup">
         <SettingRow
           description="How you hear when a thread finishes, fails, needs you or reaches a usage limit."
-          more="Follow-ups that are due count too. Sound plays whether or not the window is in front: one sound for a finished turn, another for anything that needs you. The Inbox and the waiting count stay as they are."
+          more="Follow-ups that are due count too. With sound chosen, it also plays while the window is in front: one sound for a finished turn, another for anything that needs you. The Inbox and the waiting count stay as they are."
           focused={props.focusedSetting === "desktop-notifications"}
           // Named for what it chooses: under the section's own title the row
           // read "Desktop notifications" twice.
