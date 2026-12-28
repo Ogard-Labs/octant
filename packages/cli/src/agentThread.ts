@@ -872,7 +872,7 @@ export async function createAgentThread(
       kind: "refused",
       message:
         input.model === undefined
-          ? "Choose a provider/model with --model <account/model>, or configure an enabled provider in Settings → Providers."
+          ? "Choose a provider/model with --model <account/model>, or configure an enabled provider in Settings › Providers & Models."
           : `No unique provider/model matches "${input.model}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
     };
   }

@@ -1399,7 +1399,7 @@ class AgentScreen {
           model.modelId === this.#thread.modelId;
         return `${here ? "●" : "○"} ${index + 1}. ${model.displayName}  ${model.endpoint}${model.contextLimit === undefined ? "" : `  ${Math.round(model.contextLimit / 1000)}k`}`;
       });
-      this.#panelText.content = t`${fg(p.textSecondary)(lines.length === 0 ? "No enabled provider offers a model yet. Add one in Settings → Providers." : lines.join("\n"))}\n${dim(fg(p.muted)("/model N switches the thread's model."))}`;
+      this.#panelText.content = t`${fg(p.textSecondary)(lines.length === 0 ? "No enabled provider offers a model yet. Add one in Settings › Providers & Models." : lines.join("\n"))}\n${dim(fg(p.muted)("/model N switches the thread's model."))}`;
       this.#panel.visible = true;
     } else if (this.#listing === "goal") {
       this.#panel.title = " Goal ";
