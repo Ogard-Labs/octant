@@ -1202,6 +1202,66 @@ describe("automation routes", () => {
     });
   });
 
+  it.each([
+    [
+      "a new automation",
+      "create-automation",
+      "repo-connector",
+      undefined,
+      /connection and filters\.$/,
+    ],
+    [
+      "an edit",
+      "update-automation",
+      "repo-connector",
+      undefined,
+      /To watch another source or use other filters, make a new automation\.$/,
+    ],
+    [
+      "a webhook's edit",
+      "update-automation",
+      "octant.webhooks",
+      undefined,
+      /To watch another source, make a new automation\.$/,
+    ],
+    [
+      "an automation to turn on again",
+      "update-automation",
+      "repo-connector",
+      true,
+      /Finish and review the threads it has started, .* then turn the automation on again\.$/,
+    ],
+  ] as const)(
+    "says what helps when the host cannot take the event source of %s",
+    async (_name, kind, integrationId, rearmEvents, message) => {
+      const harness = createHarness();
+      const id = automationId("af04");
+      if (kind === "update-automation") seedAutomation(harness, id);
+      const response = await harness.handler(
+        postCommand({
+          kind,
+          automationId: id,
+          expectedVersion: kind === "update-automation" ? 1 : 0,
+          definition: automationDefinitionDraftFixture({
+            trigger: {
+              kind: "integration-event",
+              integrationId,
+              sourceId: "endpoint",
+              filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+              pollMinutes: 1,
+              automaticStartLimit: 8,
+            },
+          }),
+          ...(rearmEvents === undefined ? {} : { rearmEvents }),
+        }),
+      );
+      expect(await json(response)).toMatchObject({
+        reason: "blocked",
+        message: expect.stringMatching(message),
+      });
+    },
+  );
+
   it("rejects command bodies that smuggle principal or origin", async () => {
     const harness = createHarness();
     const withPrincipal = await harness.handler(

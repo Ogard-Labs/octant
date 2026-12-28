@@ -83,7 +83,7 @@ export class AutomationFileSources {
     const { principal } = command;
     if (principal.kind === "remote-device" && principal.admittedBy !== "host-person")
       throw new AutomationFileSourceReviewError(
-        "File re-arm requires a window on this host or a device its person paired.",
+        "Only you can turn this automation on again, from a window on this computer or a device you paired.",
       );
     const definition = this.#options.projection.getDefinition(command.automationId);
     const checkpoint = this.#options.projection.getFileSource(command.automationId);
@@ -147,7 +147,7 @@ export class AutomationFileSources {
       });
       if (!current() || root.sourceIdentity !== command.sourceIdentity)
         throw new AutomationFileSourceReviewError(
-          "The input folder changed. Edit the automation before re-arming it.",
+          "The input folder changed. Edit and save this automation, then turn it on again.",
         );
       const before = await this.#options.activity({
         definition,
@@ -156,7 +156,7 @@ export class AutomationFileSources {
       });
       if (!current() || before !== "quiet")
         throw new AutomationFileSourceReviewError(
-          "Known Project activity or uncertain cleanup still holds this input. Finish it before re-arming.",
+          "Work in this Project may still be changing these files. Let it finish, then turn the automation on again.",
         );
       const observation = await scanAutomationFileSource({
         filesystem: this.#options.filesystem,
@@ -176,12 +176,12 @@ export class AutomationFileSources {
       });
       if (!current() || after !== "quiet")
         throw new AutomationFileSourceReviewError(
-          "Known Project activity or uncertain cleanup still holds this input. Finish it before re-arming.",
+          "Work in this Project may still be changing these files. Let it finish, then turn the automation on again.",
         );
       const files = checkpoint.held?.files ?? [];
       if (command.disposition === "run-once" && files.length === 0)
         throw new AutomationFileSourceReviewError(
-          "No changed surviving input remains. Choose Skip these changes and re-arm.",
+          "No changed files remain. Choose Skip these changes and turn on.",
         );
       const review = {
         expectedDefinitionVersion: command.expectedVersion,
@@ -225,7 +225,7 @@ export class AutomationFileSources {
         current() && automationFileSourceCurrent(this.#options.filesystem, root) && current();
       if (!retained())
         throw new AutomationFileSourceReviewError(
-          "The input folder changed. Edit it before re-arming.",
+          "The input folder changed. Edit and save this automation, then turn it on again.",
         );
       return {
         kind: "rearm",

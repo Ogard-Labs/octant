@@ -64,7 +64,7 @@ export function revalidateAutomationAuthority(input: {
   if (input.facts.authorAuthorized === false) {
     return blocked(
       "authority-mismatch",
-      "The device that armed this automation is no longer authorized on this host.",
+      "The device that set up this automation no longer has access to this computer.",
     );
   }
   const server = input.facts.serverProject;

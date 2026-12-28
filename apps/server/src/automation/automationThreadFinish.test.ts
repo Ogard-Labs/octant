@@ -403,7 +403,7 @@ function createHarness(options?: {
       });
       return armed.kind === "automation-created" || armed.kind === "automation-updated"
         ? { status: "confirmed", automationId: armed.automation.id }
-        : { status: "not-created", message: "The wait was not armed." };
+        : { status: "not-created", message: "The wait was not set up." };
     },
     ({ windowId, threadId }) => {
       if (turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;

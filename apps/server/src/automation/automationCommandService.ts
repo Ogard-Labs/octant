@@ -416,7 +416,10 @@ export class AutomationCommandService {
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     if (definition === undefined || definition.trigger.kind !== "file-arrival")
-      return failure("unsupported", "Only local Work file automations can be re-armed here.");
+      return failure(
+        "unsupported",
+        "Only an automation that starts when files change can be turned on again this way.",
+      );
     const previous = this.#projection.getFileSource(command.automationId);
     if (
       (command.principal.kind === "remote-device" &&
@@ -437,12 +440,12 @@ export class AutomationCommandService {
     )
       return failure(
         "stale-version",
-        "The input review is no longer current. Refresh it before re-arming.",
+        "This review is out of date. Refresh, look at the files again, then turn the automation on.",
       );
     if (this.#projection.activeRun(command.automationId) !== undefined)
       return failure(
         "active-occurrence",
-        "Finish the current automation and its known activity before re-arming.",
+        "This automation is still running. Let the run finish or cancel it, then turn the automation on again.",
       );
     const now = this.#now();
     const {
@@ -637,7 +640,7 @@ export class AutomationCommandService {
       if (!actsAsHostPerson(command.principal)) {
         return failure(
           "unauthorized",
-          "Arm a thread-finished trigger from a local window or a device you paired at Full access.",
+          "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
           { automationId: command.automationId },
         );
       }
@@ -772,7 +775,7 @@ export class AutomationCommandService {
     if (command.rearmEvents === true && this.#projection.activeRun(current.id) !== undefined)
       return failure(
         "active-occurrence",
-        "Finish or cancel the current run before reviewing and re-arming its event source.",
+        "Finish or cancel the current run first, then review the source and turn the automation on again.",
         { automationId: current.id },
       );
     if (
@@ -850,7 +853,7 @@ export class AutomationCommandService {
       if (!actsAsHostPerson(command.principal)) {
         return failure(
           "unauthorized",
-          "A thread-finished automation can only be updated from a local window or a device you paired at Full access.",
+          "Only you can change a wait for another thread, from a window on this computer or a device you paired at Full access.",
           { automationId: command.automationId },
         );
       }
@@ -867,7 +870,7 @@ export class AutomationCommandService {
       if (!sameThreadFinishedTrigger(command.definition.trigger, current.trigger)) {
         return failure(
           "invalid",
-          "A thread-finished wait cannot be changed after arming; cancel and arm a new wait instead.",
+          "A wait for another thread cannot be changed. Cancel it and set up a new one.",
           { automationId: command.automationId },
         );
       }
@@ -958,7 +961,7 @@ export class AutomationCommandService {
     if (command.rearmEvents === true && this.#projection.activeRun(current.id) !== undefined)
       return failure(
         "active-occurrence",
-        "Finish or cancel the current run before reviewing and re-arming its event source.",
+        "Finish or cancel the current run first, then review the source and turn the automation on again.",
         { automationId: current.id },
       );
     // A generation change alone never resets a source. A person can separately
@@ -1323,7 +1326,7 @@ export class AutomationCommandService {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
         "unauthorized",
-        "Arm a thread-finished wait from a local window or a device you paired at Full access.",
+        "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
         { automationId: command.automationId },
       );
     }
@@ -1343,7 +1346,7 @@ export class AutomationCommandService {
     }
     const existingWait = this.#projection.getFinishWait(current.id);
     if (existingWait !== undefined && existingWait.state === "armed") {
-      return failure("active-occurrence", "This automation already has an armed finish wait.", {
+      return failure("active-occurrence", "This automation already waits for another thread.", {
         automationId: current.id,
       });
     }
@@ -1443,7 +1446,7 @@ export class AutomationCommandService {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
         "unauthorized",
-        "Cancel a thread-finished wait from a local window or a device you paired at Full access.",
+        "Only you can cancel a wait for another thread, from a window on this computer or a device you paired at Full access.",
         { automationId: command.automationId },
       );
     }
@@ -1489,7 +1492,7 @@ export class AutomationCommandService {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
         "unauthorized",
-        "Run a missed finish wait from a local window or a device you paired at Full access.",
+        "Only you can run a missed wait now, from a window on this computer or a device you paired at Full access.",
         { automationId: command.automationId },
       );
     }
