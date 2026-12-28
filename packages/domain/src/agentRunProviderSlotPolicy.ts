@@ -15,7 +15,7 @@ export const AGENT_RUN_CAPACITY_WAITING_REASON = "provider-capacity-saturated";
 /**
  * How long a child waits for a provider slot, by default, before it ends
  * Interrupted with the capacity reason, as it did before it could wait. A
- * person may choose another wait in Helper agents settings.
+ * person may choose another wait in Settings › Orchestration › Agents.
  *
  * Half an hour, because the turn holding the slot is often a long one: at
  * the earlier five minutes a helper ended while the slot it needed was a few

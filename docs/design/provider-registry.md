@@ -141,7 +141,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
 
   How the person turns it off, and trusts a Project (built):
 
-  - **Account.** Settings › Providers shows **Run <provider> as itself** on
+  - **Account.** Settings › Providers & Models shows **Run <provider> as itself** on
     each Claude Code, Codex, OpenCode, and Mistral Vibe account. It sends
     `set-provider-native-setup`, which a local window or a device the host's own person paired sends (maintainer decision, 2026-11-12), and journals
     `provider.instance-native-setup-changed@1` with the account's whole
@@ -858,7 +858,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   never grant Chat filesystem authority.
   **Voice** is an app-managed capability rather than a provider kind: speech
   to text and text to speech each resolve against one enabled OpenAI-compatible
-  instance named in Settings › Voice and reuse its base URL, authentication,
+  instance named in Settings › Voice, images & video and reuse its base URL, authentication,
   and credential. Mistral's speech route is the one dialect the adapter
   speaks besides OpenAI's: on `api.mistral.ai` the voice goes as `voice_id`
   and the reply is JSON with base64 `audio_data`, as Mistral's OpenAPI
@@ -903,7 +903,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   and a helper that crashes, stalls past 110 seconds or answers something
   unreadable fails only that request. Dictations share the same two host
   slots. Apple's speech model is fetched by macOS from Apple only when the
-  person presses Download in Voice settings, with progress and failure shown
+  person presses Download model in Settings › Voice, images & video, with progress and failure shown
   there and the fetch named in the host data map; no audio or text is sent.
   The helper uses no `SFSpeechRecognizer`, so Apple's speech recognition
   permission is not asked; the microphone permission is the app's, as before.

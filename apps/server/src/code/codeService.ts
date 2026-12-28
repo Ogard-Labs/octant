@@ -3418,7 +3418,7 @@ export class CodeService {
     const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
     const model = input.model ?? settings.defaultModel;
     if (model === undefined) {
-      throw this.#failure("unavailable", "Choose a default Code model in Settings first.");
+      throw this.#failure("unavailable", "Choose a default model in Settings › Threads first.");
     }
     const rootCommand = await this.#projectThreadCommand(authenticatedWindowId, {
       project,

@@ -1019,7 +1019,7 @@ const vibeProfile: AcpProviderProfile = {
   authenticateOnProbe: false,
   authentication: { kind: "provider-owned" },
   unauthenticatedMessage:
-    "Mistral Vibe is not authenticated. Octant cannot read the key Vibe keeps in the macOS Keychain; switch this provider to API key authentication in Settings → Providers and enter a Mistral API key.",
+    "Mistral Vibe is not authenticated. Octant cannot read the key Vibe keeps in the macOS Keychain; switch this provider to API key authentication in Settings › Providers & Models and enter a Mistral API key.",
   process: {
     agentName: "@mistralai/mistral-vibe",
     versionPattern:
@@ -1094,7 +1094,7 @@ const vibeProfile: AcpProviderProfile = {
       kind: "directory",
       defaultPath: join(homedir(), ".vibe"),
       loginHint:
-        "Mistral Vibe is not authenticated. Octant cannot read the key Vibe keeps in the macOS Keychain; switch this provider to API key authentication in Settings → Providers and enter a Mistral API key.",
+        "Mistral Vibe is not authenticated. Octant cannot read the key Vibe keeps in the macOS Keychain; switch this provider to API key authentication in Settings › Providers & Models and enter a Mistral API key.",
       environment: (path) => ({ VIBE_HOME: path }),
     },
     // In a folder the person trusted in Vibe's own profile, `vibe-acp` 2.26.0

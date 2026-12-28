@@ -100,7 +100,8 @@ describe("ComposerPoolControl", () => {
       <ComposerPoolControl
         model={{
           kind: "unavailable",
-          reason: "No agent-eligible models are defined in Provider Settings.",
+          reason:
+            "No agent-eligible models to pick from. Choose them in Settings › Providers & Models.",
         }}
         onApply={vi.fn()}
       />,

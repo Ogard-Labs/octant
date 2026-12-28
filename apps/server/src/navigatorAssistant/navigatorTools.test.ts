@@ -92,7 +92,10 @@ function harness() {
     listProjects: () => (state.reachable ? [project, otherProject] : []),
     startThread: async (start) => {
       if (start.projectId === state.refusesProject) {
-        return { status: "not-started", message: "Choose a default Work model in Settings first." };
+        return {
+          status: "not-started",
+          message: "Choose a default model for folder threads in Settings › Threads first.",
+        };
       }
       startedThreads.push({ ...start, windowId: String(start.windowId) });
       return state.starts
@@ -101,7 +104,10 @@ function harness() {
             threadId: newThreads[startedThreads.length - 1] ?? newThread,
             messageSent: true,
           }
-        : { status: "not-started", message: "Choose a default Code model in Settings first." };
+        : {
+            status: "not-started",
+            message: "Choose a default model in Settings › Threads first.",
+          };
     },
     requestOpen: (open) => {
       if (opened.length >= 2) return false;
@@ -462,7 +468,7 @@ describe("Navigator's tool", () => {
         {
           title: "Summarise the upload incidents.",
           status: "not-started",
-          reason: "Choose a default Work model in Settings first.",
+          reason: "Choose a default model for folder threads in Settings › Threads first.",
         },
         {
           title: "Flaky upload",
@@ -565,7 +571,7 @@ describe("Navigator's tool", () => {
       }),
     ).toEqual({
       kind: "navigator-proposal-not-applied",
-      message: "Choose a default Code model in Settings first.",
+      message: "Choose a default model in Settings › Threads first.",
     });
     expect((await asked).result).toMatchObject({ status: "not-applied" });
   });

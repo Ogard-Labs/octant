@@ -170,7 +170,8 @@ describe("composeHostDataMap", () => {
       kind: "known",
       category: "speech-model-downloads",
       leavesMachine: true,
-      purpose: expect.stringContaining("No audio"),
+      purpose:
+        "When you press Download model in Settings › Voice, images & video, macOS fetches Apple's speech model for your language from Apple. No audio and no text is sent.",
     });
   });
 

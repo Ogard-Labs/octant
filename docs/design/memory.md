@@ -17,7 +17,7 @@ setting sources. Octant keeps
 two memories of its own instead: Project memory, scoped to one Project, and
 person memory below.
 
-The setting is **Use <provider>'s own memory** in Settings › Providers, beside
+The setting is **Use <provider>'s own memory** in Settings › Providers & Models, beside
 Run as itself (built for Claude Code and Codex). It is `ownMemory` on the
 provider account: absent is on, `false` is the person's off, and a `true`
 an older record carries reads as on. It is changed only by `set-provider-own-memory` from a local

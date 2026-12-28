@@ -1785,7 +1785,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         agentRunLiveConversations.appendStatus(
           runId,
           workingTimeLimitMs === "none"
-            ? "Working-time limit: none for this attempt, because its thread has Full access and Helper agents settings lift the limit there. It runs until it finishes or is cancelled."
+            ? "Working-time limit: none for this attempt, because its thread has Full access and No time limit at Full access is on in Settings › Orchestration. It runs until it finishes or is cancelled."
             : `Working-time limit: ${workingTimeLimitMs / 60_000} minutes for this attempt. Waiting for your approval or answer does not count. Retry and Resume start a fresh window.`,
           decodeUtcTimestamp(new Date().toISOString()),
         );

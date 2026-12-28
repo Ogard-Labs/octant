@@ -546,7 +546,7 @@ const CHANNEL_GUIDANCE: Record<ProtectedFilesChannel, string> = {
     "Link the credential in Octant instead: the credential broker hands the runtime the key or a short-lived token.",
   "keychain-api": "Programs reach keychain items through the system keychain service instead.",
   "provider-sign-in":
-    "Each runtime reads only its own sign-in. Sign that provider in from Settings › Providers.",
+    "Each runtime reads only its own sign-in. Sign that provider in from Settings › Providers & Models.",
   none: "No agent channel replaces these files.",
 };
 

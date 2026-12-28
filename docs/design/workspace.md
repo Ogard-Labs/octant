@@ -1642,7 +1642,7 @@ runs from the original settlement. A person's own Settle follows the ordinary
 window even while a routine targets the thread.
 
 A second host sweep settles quiet threads when the `afterInactiveDays` rule
-(Settings › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
+(Settings › Threads › **Settle after no activity**; 1, 3, 7, 14 or 30 days) is set and
 the master switch is on. A new store starts at 7 days
 (`DEFAULT_SETTLE_AFTER_INACTIVE_DAYS`); a store saved before the rule has no
 such field and stays off until the person picks a window. The host decides once,
@@ -6130,7 +6130,7 @@ only, with no telemetry and no copy kept by the shell.
   files are on the server.
 
   _What opens it._ A file or folder link opens in the person's editor: the
-  first one installed in Settings › Open in applications, passing over a
+  first one installed in Settings › Editor & terminal › Open in applications, passing over a
   terminal app or the file manager listed before it, so a person whose first
   choice is a terminal app still gets their editor and never a refusal. A
   link never opens in a terminal app, because a terminal app handed an

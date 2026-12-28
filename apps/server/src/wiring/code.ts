@@ -592,7 +592,7 @@ function unavailableCheckoutMessage(
   }
   if (observation.status === "unavailable") {
     return observation.reason === "not-repository"
-      ? "This folder is not a Git repository. Run git init in it, choose another Project, or turn off the Git requirement in Code settings."
+      ? "This folder is not a Git repository. Run git init in it, choose another Project, or turn off Require a Git repository in Settings › Threads."
       : "The bound Code folder is missing or has moved. Rebind the Project to its current location.";
   }
   switch (observation.reason) {

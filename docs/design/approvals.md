@@ -1627,7 +1627,7 @@ is granted in place of what was taken away.
     OpenCode). A server's own `readOnlyHint` is the server's claim and is
     never trusted. The person may mark one of a provider's own MCP servers
     "Read-only — allowed with Plan access", per server and per host, from Settings ›
-    MCP servers (the Claude Code and Codex tooling page lists each account's
+    MCP & Connectors (the Claude Code and Codex tooling page lists each account's
     servers with the switch, and any of the three providers' servers can be
     marked by name), at a window on this computer or on a device the person
     paired; any other caller is refused (`/api/mcp-plan-read-only`). Each

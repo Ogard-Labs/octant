@@ -3490,7 +3490,12 @@ describe("CodeService commands", () => {
         projectId: ids.project,
         title: "Flaky upload test",
       }),
-    ).rejects.toMatchObject({ failure: { category: "unavailable" } });
+    ).rejects.toMatchObject({
+      failure: {
+        category: "unavailable",
+        message: "Choose a default model in Settings › Threads first.",
+      },
+    });
     await expect(
       fixture.service.startProjectThread(ids.window, {
         projectId: decodeProjectId(randomUUID()),

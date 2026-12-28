@@ -78,14 +78,13 @@ export function buildComposerPoolModel(input: BuildComposerPoolModelInput): Comp
     return {
       kind: "unavailable",
       reason:
-        "No agent-eligible models are defined in Provider Settings. Define a default pool there first.",
+        "No agent-eligible models to pick from. Choose them in Settings › Providers & Models.",
     };
   }
   if (visibleDefaults.length < 2) {
     return {
       kind: "unavailable",
-      reason:
-        "Define at least two agent-eligible models in Provider Settings to route across a pool.",
+      reason: "Choose at least two agent-eligible models in Settings › Providers & Models.",
     };
   }
 
@@ -112,7 +111,7 @@ export function buildComposerPoolModel(input: BuildComposerPoolModelInput): Comp
     return {
       kind: "unavailable",
       reason:
-        "No agent-eligible models are defined in Provider Settings. Define a default pool there first.",
+        "No agent-eligible models to pick from. Choose them in Settings › Providers & Models.",
     };
   }
   const matchedCurrent =
