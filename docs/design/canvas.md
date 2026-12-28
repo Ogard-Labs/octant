@@ -5625,7 +5625,13 @@ agent co-editing cues without widening frame isolation.
   Hand `H`, Add Frame preset `F`, Box `R`, Text `T`, Comment `C`). A layer is
   listed by what it is and what it says ("Heading, Octant 2.0"), never by its
   tag; the tag and its id stand in monospace beside the picked layer's name in
-  **Inspect**.
+  **Inspect**. Only a layer with words of its own shows them: a container says
+  its kind and the name the design gives it ("Section, Hero"), because one that
+  repeated the text inside it made every row of a branch read the same
+  (2026-12-28). A container folds. The two outermost levels start unfolded and
+  what they hold starts folded; a layer picked on the board unfolds the way
+  down to it and its row scrolls into view, and while a group is folded its row
+  is marked for the layer inside it that is picked or pointed at.
   The Studio's bar is the Canvas bar's recipe. Its start holds the layers
   toggle, the name where nothing above says it, the page and frame pickers and
   the **Design** and **Run** switch; its middle, **Undo**, **Redo** and the one

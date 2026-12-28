@@ -194,6 +194,13 @@ export interface DesignLayerSummary {
   readonly textPreview?: string;
   /** The same text in full, for the row's accessible name. */
   readonly readingText?: string;
+  /**
+   * Whether that text is the layer's own to show. False where it is only the
+   * text of the layers inside, which show it themselves.
+   */
+  readonly showsText: boolean;
+  /** What the design calls the layer, absent where it only has a made-up id. */
+  readonly name?: string;
   /** Full HTML-decoded text content for inspector editing (never truncated like `textPreview`). */
   readonly textContent?: string;
   readonly childIds: ReadonlyArray<string>;
@@ -1368,6 +1375,38 @@ function layerReadingText(node: DesignHtmlNode & { readonly kind: "element" }): 
   return text.replace(/\s+/g, " ").trim();
 }
 
+/** Tags whose words are theirs even when an inline element wraps them. */
+const TEXT_LAYER_TAGS = new Set([
+  ...["h1", "h2", "h3", "h4", "h5", "h6"],
+  ...["p", "span", "strong", "em", "small", "label", "figcaption", "summary", "button"],
+]);
+
+/** A link shows its text too, unless it wraps a whole card of several. */
+function layerShowsText(node: DesignHtmlNode & { readonly kind: "element" }): boolean {
+  const tag = node.tag.toLowerCase();
+  if (tag === "svg") return false;
+  const pieces = textPieces(node).filter((piece) => piece.trim() !== "");
+  if (pieces.length === 0) return false;
+  if (node.children.some((child) => child.kind === "text" && child.text.trim() !== "")) return true;
+  return TEXT_LAYER_TAGS.has(tag) || (tag === "a" && pieces.length === 1);
+}
+
+/** The name a design gives a layer, or its id read as words when a person or an agent chose it. */
+function layerName(
+  node: DesignHtmlNode & { readonly kind: "element" },
+  id: string,
+): string | undefined {
+  for (const attribute of ["aria-label", "data-name", "alt"]) {
+    const given = getAttr(node, attribute)?.trim();
+    if (given !== undefined && given.length > 0) return unescapeHtmlEntities(given);
+  }
+  // "root", "div-3" and "f1" say nothing about what a layer is for.
+  const made = id === "root" || /^-?\d*$/.test(id.replace(node.tag.toLowerCase(), ""));
+  if (made || !/[a-z]{3}/i.test(id)) return undefined;
+  const words = id.replace(/[-_.:]+/g, " ").trim();
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
 /**
  * Read the flat ordered layer hierarchy for a design frame so both the Design
  * Studio Layers panel and agent tools inspect the same layer tree.
@@ -1404,6 +1443,7 @@ export function readDesignFrameLayers(html: string): ReadonlyArray<DesignLayerSu
             : readingText.length <= LAYER_PREVIEW_LENGTH
               ? readingText
               : `${readingText.slice(0, LAYER_PREVIEW_LENGTH - 1).trimEnd()}…`;
+        const name = layerName(node, id);
         const placeholderIndex = summaries.length;
         const label =
           textPreview !== undefined && textPreview.length <= 28
@@ -1418,6 +1458,8 @@ export function readDesignFrameLayers(html: string): ReadonlyArray<DesignLayerSu
           hidden,
           ...(savedDisplay === undefined || savedDisplay.length === 0 ? {} : { savedDisplay }),
           ...(textPreview === undefined ? {} : { textPreview, readingText }),
+          showsText: layerShowsText(node),
+          ...(name === undefined ? {} : { name }),
           ...(textContent.length === 0 ? {} : { textContent }),
           childIds: [],
           styles,

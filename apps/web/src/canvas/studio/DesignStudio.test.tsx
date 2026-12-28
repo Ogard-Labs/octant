@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { decodeCanvasBlock, type CanvasDesignBlock } from "@octant/contracts/canvas";
+import { readDesignFrameLayers } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesignBlock } from "../blocks/DesignBlock";
 import type { DesignFontRuntime } from "../blocks/designDocument";
+import { DesignLayersPanel } from "./DesignLayersPanel";
 import { computeFitView, DesignStudio } from "./DesignStudio";
 
 function studioFixture(): CanvasDesignBlock {
@@ -113,6 +115,77 @@ describe("DesignStudio", () => {
     fireEvent.click(layer);
     expect(screen.getByTestId("design-studio-inspector")).toHaveTextContent("Heading");
     expect(screen.getByTestId("design-studio-inspector")).toHaveTextContent("h1 #headline");
+  });
+
+  it("lists text on text layers only, with inner groups folded until one is opened or picked", () => {
+    const base = studioFixture();
+    const [frame] = base.frames;
+    if (frame === undefined) throw new Error("Expected a frame.");
+    const block: CanvasDesignBlock = {
+      ...base,
+      frames: [
+        {
+          ...frame,
+          html: '<main data-octant-id="root"><section data-octant-id="hero"><h1 data-octant-id="title">Plan the trip</h1><div data-octant-id="div-1"><p data-octant-id="one">Start a plan</p><div data-octant-id="div-2"><p data-octant-id="two">See how it works</p></div></div></section></main>',
+        },
+      ],
+    };
+    const panel = (layerId?: string) => (
+      <DesignLayersPanel
+        block={block}
+        layers={readDesignFrameLayers(block.frames[0]?.html ?? "")}
+        onAddFrame={vi.fn()}
+        onDeleteFrame={vi.fn()}
+        onDeleteLayer={vi.fn()}
+        onDuplicateFrame={vi.fn()}
+        onDuplicateLayer={vi.fn()}
+        onHoverLayer={vi.fn()}
+        onMoveLayer={vi.fn()}
+        onSelectFrame={vi.fn()}
+        onSelectLayer={vi.fn()}
+        onToggleLayerVisibility={vi.fn()}
+        selection={{
+          frameId: String(frame.frameId),
+          ...(layerId === undefined ? {} : { layerId }),
+        }}
+      />
+    );
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-layer-id") ?? "");
+    };
+    try {
+      const { rerender } = render(panel());
+      const names = () =>
+        screen
+          .getAllByTestId(/^design-layer-select-/)
+          .map((button) => button.getAttribute("aria-label"));
+      expect(names()).toEqual(["Main", "Section, Hero", "Heading, Plan the trip", "Group"]);
+
+      // Picked on the board: every group on the way opens and the row is shown.
+      rerender(panel("two"));
+      expect(names()).toEqual([
+        "Main",
+        "Section, Hero",
+        "Heading, Plan the trip",
+        "Group",
+        "Text, Start a plan",
+        "Group",
+        "Text, See how it works",
+      ]);
+      expect(scrolled).toEqual(["two"]);
+
+      // Folding is still the person's, and the folded row stands for the pick.
+      const fold = screen.getByTestId("design-layer-fold-div-1");
+      expect(fold).toHaveAttribute("aria-expanded", "true");
+      fireEvent.click(fold);
+      expect(fold).toHaveAttribute("aria-expanded", "false");
+      expect(names()).toHaveLength(4);
+      expect(fold.closest("li")).toHaveClass("design-studio__row--hovered");
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   it("has one Undo and one zoom control, in its bar", () => {
