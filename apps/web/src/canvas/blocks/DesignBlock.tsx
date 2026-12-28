@@ -58,6 +58,7 @@ import {
 } from "./designDocument";
 import { installFrameFonts } from "./designFrameFonts";
 import { useReducedMotion } from "./reducedMotion";
+import { anyOnItsWay, askUntilHere, keepIfSame } from "../askUntilHere";
 import { CanvasLookContext } from "../canvasLookContext";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import {
@@ -536,23 +537,20 @@ function useDesignResolvedFonts(
     setResolved(undefined);
     const resolveFonts = runtime?.resolveFonts;
     if (!declared || resolveFonts === undefined) return;
-    let current = true;
-    resolveFonts(String(block.blockId))
-      .then((fonts) => {
-        if (current) setResolved(fonts);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
+    return askUntilHere({
+      ask: () => resolveFonts(String(block.blockId)),
+      isOnItsWay: anyOnItsWay,
+      told: (fonts) => setResolved((before) => keepIfSame(before, fonts)),
+    });
   }, [block.blockId, block.fonts, declared, runtime]);
   return resolved;
 }
 
 /**
  * Where each of a design's declared images is drawn from. The host is asked
- * once each time the design is drawn, so what a reader sees follows the
- * host's authority now; until it answers, and when it cannot, each image is a
+ * each time the design is drawn, so what a reader sees follows the host's
+ * authority now, and again while an image is still to come from the person's
+ * other computer. Until it answers, and when it cannot, each image is a
  * placeholder that says why.
  */
 function useDesignAssetUrls(
@@ -568,20 +566,15 @@ function useDesignAssetUrls(
     setResolved(undefined);
     setAnswered(false);
     if (!declared || runtime === undefined) return;
-    let current = true;
-    runtime
-      .resolve(String(block.blockId))
-      .then((assets) => {
-        if (!current) return;
-        setResolved(assets);
+    return askUntilHere({
+      ask: () => runtime.resolve(String(block.blockId)),
+      isOnItsWay: anyOnItsWay,
+      told: (assets) => {
+        setResolved((before) => keepIfSame(before, assets));
         setAnswered(true);
-      })
-      .catch(() => {
-        if (current) setAnswered(true);
-      });
-    return () => {
-      current = false;
-    };
+      },
+      failed: () => setAnswered(true),
+    });
   }, [block.assets, block.blockId, declared, runtime]);
   return useMemo(
     () =>

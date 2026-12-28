@@ -14,6 +14,7 @@ import {
   type ConnectLibraryState,
 } from "@octant/contracts/connect-library-store";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
+import { libraryHasRoomFor } from "@octant/domain/connect-library-enclosures";
 import type { LibraryExtent, LibraryGap } from "@octant/domain/connect-library-rows";
 import {
   compareConnectCircles,
@@ -22,7 +23,7 @@ import {
 } from "@octant/domain/octant-connect-circle";
 import { connectCircleCrypto } from "../connectCircleKeeper";
 import type { ConnectLibraryClient, LibraryReply } from "./connectLibraryClient";
-import type { LibraryComputer } from "./connectLibraryComputer";
+import type { LibraryComputer, LibraryEnclosing, LibraryOutgoing } from "./connectLibraryComputer";
 import type { LibraryStore } from "./connectLibraryStore";
 import type { LibraryVault } from "./connectLibraryVault";
 
@@ -51,13 +52,15 @@ export interface LibrarySyncOptions {
 }
 
 /**
- * Why something did not get there. `waits` while this computer may not write
- * yet, and `new-row` when it had to begin another row in the middle of it.
+ * Why something did not get there. `reading` while there is more to read than
+ * goes in one turn, `waits` while this computer may not write yet, and
+ * `new-row` when it had to begin another row in the middle of it.
  */
 export type LibraryStop =
   | ConnectHostRefusalKind
   | Exclude<ConnectLibraryNotTakenWhy, "taken">
   | "too-large"
+  | "reading"
   | "waits"
   | "new-row";
 
@@ -79,6 +82,10 @@ const FRESH_MS = MINUTE_MS;
 export const LIBRARY_MISSING_SHOWN_MS = 10 * MINUTE_MS;
 /** A key that came is handed on after this long, so that several go together. */
 const SOON_MS = HOUR_MS;
+/** There may be hours of videos to read, and whatever else waits gets its turn in between. */
+const READS_FOR_MS = 20_000;
+/** Refused for want of room that seemed to be there, pictures and videos wait for as long. */
+const FULL_FOR_MS = HOUR_MS;
 /** The service can name as many lists and gaps as it likes. */
 const LISTS_AT_ONCE = 50;
 const GAPS_AT_ONCE = 3;
@@ -105,6 +112,15 @@ const NAMES = {
 } as const;
 
 type MissingSince = readonly [since: number, asked: number];
+/** Pieces whose files are here and their bytes are not are missing by a name of their own. */
+const piecesOf = (row: string): string => `${row}/pieces`;
+const isOfPieces = (name: string): boolean => name.endsWith("/pieces");
+interface Missing {
+  readonly row: string;
+  readonly gaps: ReadonlyArray<LibraryGap>;
+}
+const placesIn = (missing: Missing | undefined): number =>
+  (missing?.gaps ?? []).reduce((sum, { from, to }) => sum + to - from + 1, 0);
 /** Since when it lacks something, or when that was last handed back, and whether sync was off then. */
 type Lacks = readonly [at: number, wasOff: boolean];
 
@@ -126,8 +142,13 @@ export class LibrarySync {
   /** Its row cannot go on: something is there that it never wrote, or it lost what it wrote. */
   #isLost = false;
   #soonSince: number | undefined;
-  /** How many parts of rows came since this look began. */
+  /** How many parts of rows came since it began to read what there was. */
   #parts = 0;
+  /** When this turn of reading began, and whether the one before it left something. */
+  #readsSince = 0;
+  #isReading = false;
+  /** When a picture or a video was refused for want of room, and how much there was then. */
+  #full: { readonly at: number; readonly bytes: number; readonly mostBytes: number } | undefined;
 
   constructor(options: LibrarySyncOptions) {
     this.#options = options;
@@ -159,8 +180,24 @@ export class LibrarySync {
   isThere = (row: string, number: number): boolean =>
     this.#state?.rows.some((head) => head.row === row && head.newest >= number) === true;
 
+  /** Whether pictures and videos of that size fit beside the texts that are still to come. */
+  hasRoomFor(bytes: number): boolean {
+    const space = this.#state?.space;
+    if (space === undefined) return false;
+    const full = this.#full;
+    const isAsFull =
+      full !== undefined && space.bytes >= full.bytes && space.mostBytes <= full.mostBytes;
+    if (isAsFull && this.#options.now() - full.at < FULL_FOR_MS) return false;
+    return libraryHasRoomFor(space, bytes);
+  }
+
+  #noteFull(): void {
+    const { bytes, mostBytes } = this.#state?.space ?? { bytes: 0, mostBytes: 0 };
+    this.#full = { at: this.#options.now(), bytes, mostBytes };
+  }
+
   /** The service took one of this computer's own just now, which it did not say in its last answer. */
-  #noteThere({ number, row }: { readonly row: string; readonly number: number }): void {
+  #noteThere({ bytes, number, row }: LibraryOutgoing): void {
     const { list, own, statement } = this.#computer;
     const state = this.#state;
     if (state === undefined || list === undefined || own === undefined) return;
@@ -172,7 +209,8 @@ export class LibrarySync {
       newest: number,
       sentAt,
     } as ConnectLibraryRowHead;
-    this.#state = { ...state, rows: [...state.rows.filter((each) => each !== had), head] };
+    const space = { ...state.space, bytes: state.space.bytes + bytes.byteLength };
+    this.#state = { ...state, space, rows: [...state.rows.filter((each) => each !== had), head] };
   }
 
   /** Whether the service keeps a library for this account, or would begin one. */
@@ -192,8 +230,8 @@ export class LibrarySync {
   /** Rows with something missing for so long that the person is told. */
   heldBack(): ReadonlyArray<string> {
     const now = this.#options.now();
-    return [...this.#missing()].flatMap(([row, [since]]) =>
-      now - since >= LIBRARY_MISSING_SHOWN_MS ? [row] : [],
+    return [...this.#missing()].flatMap(([name, [since]]) =>
+      now - since >= LIBRARY_MISSING_SHOWN_MS && !isOfPieces(name) ? [name] : [],
     );
   }
 
@@ -211,7 +249,10 @@ export class LibrarySync {
 
   async #look({ begins }: { readonly begins: boolean }): Promise<LibraryStop | undefined> {
     const computer = this.#computer;
-    this.#parts = 0;
+    // However many turns it takes, all of them together read no more than there can be.
+    if (!this.#isReading) this.#parts = 0;
+    this.#isReading = false;
+    this.#readsSince = this.#options.now();
     const circle = await this.#options.circle();
     if (circle === undefined) return "not-allowed";
     const state = await this.#client.state();
@@ -241,9 +282,14 @@ export class LibrarySync {
     if (notBack !== undefined) return notBack;
     const notKept = await this.keepBack();
     if (notKept !== undefined) return notKept;
-    computer.writeDue(this.#isLongDue());
-    const notSent = await this.#push();
-    if (notSent !== undefined) return notSent;
+    const isLongDue = this.#isLongDue();
+    for (let turn = 0; turn < 2; turn += 1) {
+      computer.writeDue(isLongDue);
+      const notSent = await this.#push();
+      if (notSent !== undefined) return notSent;
+      // Said once more where a picture before it had no room and took it along.
+      if (computer.plan()?.when !== "now") break;
+    }
     return await this.#askForMissing();
   }
 
@@ -377,7 +423,7 @@ export class LibrarySync {
         if (why !== undefined) return why;
         isMore ||= (this.#asked.get(row) ?? 0) > from;
       }
-      this.#store.together(() => computer.openMore());
+      await computer.openMore();
       // Whom it came to know by them may have rows that it passed over.
       if (!isMore) return undefined;
     }
@@ -385,6 +431,7 @@ export class LibrarySync {
 
   async fetchEverything(): Promise<LibraryStop | undefined> {
     this.#parts = 0;
+    this.#readsSince = Infinity;
     return await this.#fetchAll(true);
   }
 
@@ -420,9 +467,15 @@ export class LibrarySync {
       if (last.kind !== "more" || last.number <= after || last.number >= newest || !goesOn) {
         return undefined;
       }
+      if (this.#isTurnOver()) {
+        this.#isReading = true;
+        return "reading";
+      }
       after = last.number;
     }
   }
+
+  #isTurnOver = (): boolean => this.#options.now() - this.#readsSince >= READS_FOR_MS;
 
   /** Says whether something was there that this computer should have written itself. */
   #takeParts(row: string, parts: ReadonlyArray<ConnectLibraryPart>): boolean {
@@ -450,12 +503,16 @@ export class LibrarySync {
     return new Map(this.#store.read<ReadonlyArray<[string, MissingSince]>>(NAMES.missing));
   }
 
-  #gaps(): ReadonlyMap<string, ReadonlyArray<LibraryGap>> {
+  #gaps(): ReadonlyMap<string, Missing> {
     const computer = this.#computer;
     const known = (this.#state?.rows ?? []).filter(
       ({ entry, list }) => computer.knows(entry) && computer.hasList(list),
     );
-    return computer.gaps(known.map(({ newest, row }) => ({ row, number: newest })));
+    const files = computer.gaps(known.map(({ newest, row }) => ({ row, number: newest })));
+    return new Map([
+      ...[...files].map(([row, gaps]) => [row, { row, gaps }] as const),
+      ...[...computer.piecesLost()].map(([row, gaps]) => [piecesOf(row), { row, gaps }] as const),
+    ]);
   }
 
   /** The service may have it after all, or may have handed out something else than it has. */
@@ -463,41 +520,58 @@ export class LibrarySync {
     const now = this.#options.now();
     const had = this.#missing();
     const missing = new Map<string, MissingSince>();
+    this.#readsSince = now;
     let why: LibraryStop | undefined;
-    for (const [row, gaps] of this.#gaps()) {
-      const [since, asked] = had.get(row) ?? [now, -Infinity];
+    for (const [name, each] of this.#gaps()) {
+      const [since, asked] = had.get(name) ?? [now, -Infinity];
       const every = now - since < LIBRARY_MISSING_SHOWN_MS ? MINUTE_MS : HOUR_MS;
       const isDue = now - asked >= every && why === undefined;
-      missing.set(row, [since, isDue ? now : asked]);
-      if (isDue) why = await this.#askFor(row, gaps);
+      missing.set(name, [since, isDue ? now : asked]);
+      if (isDue) why = await this.#askFor(name, each);
+      if (why !== "reading") continue;
+      // It goes on at once where that brought something, and otherwise when it is due again.
+      const left = this.#gaps().get(name);
+      this.#isReading = placesIn(left) < placesIn(each);
+      if (this.#isReading) missing.set(name, [since, 0]);
+      else why = undefined;
     }
     if (missing.size > 0 || had.size > 0) {
-      this.#store.together(() => this.#computer.openMore());
+      await this.#computer.openMore();
       const still = this.#gaps();
       this.#store.write(
         NAMES.missing,
-        [...missing].filter(([row]) => still.has(row)),
+        [...missing].filter(([name]) => still.has(name)),
       );
     }
     return why;
   }
 
-  /** Some at a time, and next time those after them. It reads on for as long as that brings any. */
-  async #askFor(row: string, gaps: ReadonlyArray<LibraryGap>): Promise<LibraryStop | undefined> {
+  /**
+   * Some at a time, and next time those after them. It reads on for as long as
+   * that brings any. Where only pieces are missing, this computer knows by
+   * itself which those are, and asks for all of them, for a turn at a time.
+   */
+  async #askFor(name: string, { gaps, row }: Missing): Promise<LibraryStop | undefined> {
     if (this.#state?.rows.some((head) => head.row === row) !== true) return undefined;
-    const at = this.#missingAt.get(row) ?? 0;
+    const at = this.#missingAt.get(name) ?? 0;
     const inOrder = [...gaps].sort((one, other) => one.from - other.from);
     const next = [...inOrder.filter(({ from }) => from > at), ...inOrder];
     const isMissing = ({ kind, number }: ConnectLibraryPart) =>
       (kind === "keys" || kind === "locked") &&
       gaps.some((gap) => gap.from <= number && number <= gap.to);
-    for (const { from } of next.slice(0, Math.min(GAPS_AT_ONCE, gaps.length))) {
-      this.#missingAt.set(row, from);
+    const most = isOfPieces(name) ? gaps.length : Math.min(GAPS_AT_ONCE, gaps.length);
+    const came = new Set<number>();
+    for (const { from, to } of next.slice(0, most)) {
+      // Whatever lies behind a gap comes along with it.
+      if (came.has(to)) continue;
       for (let after = from - 1; ;) {
+        if (this.#isTurnOver()) return "reading";
+        this.#missingAt.set(name, after + 1);
         const reply = await this.#files(row, after);
         if (reply.status === "refused") return reply.kind === "not-found" ? undefined : reply.kind;
         const found = reply.value.filter(isMissing);
         this.#takeParts(row, found);
+        for (const { number } of found) came.add(number);
         const last = reply.value.at(-1);
         if (found.length === 0 || last?.kind !== "more" || last.number <= after) break;
         after = last.number;
@@ -659,7 +733,16 @@ export class LibrarySync {
     return this.#store.file(row, number)?.kind === "locked";
   }
 
-  /** Sends what it wrote, first to last, and says why the rest has to wait. */
+  /** Whether it is of the pictures, videos and fonts, which wait where texts still go. */
+  #isEnclosure({ number, row }: { readonly row: string; readonly number: number }): boolean {
+    const kept = this.#store.file(row, number);
+    return kept?.kind === "locked" && kept.encloses !== undefined;
+  }
+
+  /**
+   * Sends what it wrote, first to last, and says why the rest has to wait. A
+   * picture without room is taken back, with whatever was written after it.
+   */
   async #push(): Promise<LibraryStop | undefined> {
     const computer = this.#computer;
     for (let began = 0; ;) {
@@ -679,7 +762,7 @@ export class LibrarySync {
         case "done":
           computer.setSent(place, true);
           this.#setAsked(place.row, place.number);
-          this.#noteThere(place);
+          this.#noteThere(file);
           break;
         case "taken": {
           // It arrived and the answer was lost, or this computer is not the only one that writes here.
@@ -696,6 +779,11 @@ export class LibrarySync {
           // A key file waits where it is: what it says has to be said.
           if (file.kind === "keys") return reply.value;
           await this.#vault.back({ ...place, number: place.number - 1 });
+          if (reply.value === "full" && this.#isEnclosure(place)) {
+            this.#noteFull();
+            computer.takeBack(place);
+            break;
+          }
           computer.takeBack(place);
           return reply.value;
         case "not-next": {
@@ -720,6 +808,12 @@ export class LibrarySync {
     return circle?.id === list?.id && (circle?.digests.length ?? 0) <= (list?.digests.length ?? 0);
   }
 
+  /** Reads what is new where that was a while ago, and says why nothing may be written yet. */
+  async #mayWrite(): Promise<LibraryStop | undefined> {
+    const why = (await this.#isFresh()) ? undefined : await this.look({ begins: true });
+    return why ?? (this.#options.isOn() ? undefined : "waits");
+  }
+
   /**
    * Sends one change, or answers why not yet. Asked again with the same name it
    * goes on with what was signed then, and never signs another for that place.
@@ -728,37 +822,58 @@ export class LibrarySync {
     asked: Parameters<LibraryComputer["write"]>[0],
   ): Promise<{ readonly row: string; readonly number: number } | LibraryStop> {
     const computer = this.#computer;
-    if (computer.written(asked.queueId) === undefined) {
-      if (!(await this.#isFresh())) {
-        const why = await this.look({ begins: true });
-        if (why !== undefined) return why;
+    for (;;) {
+      if (computer.written(asked.queueId) === undefined) {
+        const not = await this.#mayWrite();
+        if (not !== undefined) return not;
+        computer.writeDue(false);
+        const wrote = computer.write(asked);
+        if (typeof wrote === "string") return wrote === "too-large" ? wrote : "waits";
       }
-      if (!this.#options.isOn()) return "waits";
-      computer.writeDue(false);
-      const wrote = computer.write(asked);
-      if (typeof wrote === "string") return wrote === "too-large" ? wrote : "waits";
+      const why = await this.#push();
+      const { row } = computer;
+      const at = computer.written(asked.queueId);
+      if (row !== undefined && at?.sent === true) return { row, number: at.number };
+      // It is written once more where a picture before it had no room and took it along.
+      if (why !== undefined || at !== undefined) return why ?? "waits";
     }
-    const why = await this.#push();
-    const { row } = computer;
-    const at = computer.written(asked.queueId);
-    if (row !== undefined && at?.sent === true) return { row, number: at.number };
-    return why ?? "waits";
   }
 
   /**
-   * Says something of this computer's own in a key file, and has it there. A
-   * change that waited before it and has no room is taken back, and that takes
+   * Sends what a version shows, or a piece of that, once nothing else waits.
+   * Answers why it did not get there, which is `full` where it has no room.
+   */
+  async enclose(what: LibraryEnclosing): Promise<LibraryStop | "unread" | undefined> {
+    const computer = this.#computer;
+    // What waited may have taken a while.
+    const not = (await this.#mayWrite()) ?? (await this.#push()) ?? (await this.#mayWrite());
+    if (not !== undefined) return not;
+    computer.writeDue(false);
+    const wrote = computer.enclose(what);
+    if (typeof wrote === "string") {
+      return wrote === "too-large" || wrote === "unread" ? wrote : "waits";
+    }
+    const why = await this.#push();
+    const kept = this.#store.file(computer.row ?? "", wrote.number);
+    return why ?? (kept?.kind === "locked" && kept.sent ? undefined : "full");
+  }
+
+  /**
+   * Says something of this computer's own, and has it there. A change or a
+   * picture that waited before it and has no room is taken back, and that takes
    * along what was said after it, so then it is said once more.
    */
   async say(write: () => void): Promise<LibraryStop | undefined> {
     const notKept = await this.keepBack();
     if (notKept !== undefined) return notKept;
+    const last = () => this.#store.last(this.#computer.row ?? "");
     for (let turn = 0; ; turn += 1) {
       write();
+      const { row } = this.#computer;
+      const said = last();
       const why = await this.#push();
-      const isTakenBack = why === "full" || why === "off" || why === "broken";
-      const isWaiting = this.#computer.waiting().length > 0;
-      if (!isTakenBack || isWaiting || turn > 0) return why;
+      const isTakenBack = this.#computer.row === row && last() < said;
+      if (!isTakenBack || turn > 0) return why;
     }
   }
 

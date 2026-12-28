@@ -4,13 +4,15 @@ import {
   decodeCanvasVersionId,
   decodeCanvasBlockId,
 } from "@octant/contracts/canvas";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { canvasLookDesignSystem } from "@octant/domain";
+import { canvasFontFaceName } from "@octant/domain/canvas-enclosures";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderCanvasDesignExportFrames } from "./canvasDesignPage";
+import type { CanvasEnclosedCopies } from "./canvasEnclosedCopies";
 import { createCanvasFontCatalogService } from "./canvasFontCatalogService";
 
 function makeWoff2Bytes(size = 64): Uint8Array {
@@ -54,7 +56,14 @@ describe("canvasFontCatalogService", () => {
         return new Response("not found", { status: 404 });
       }) as typeof globalThis.fetch;
 
-      const service = createCanvasFontCatalogService({ cacheDir: dir, fetch: fakeFetch });
+      const onDownloaded = vi.fn();
+      const service = createCanvasFontCatalogService({
+        cacheDir: dir,
+        fetch: fakeFetch,
+        onDownloaded,
+      });
+      const font = { family: "Fraunces", italic: false, weights: [400, 700] };
+      expect(await service.downloadedFaces(font)).toEqual([]);
       const first = await service.downloadGoogleFont({ family: "Fraunces", weights: [400, 700] });
       expect(first.kind).toBe("ready");
       if (first.kind !== "ready") return;
@@ -69,7 +78,13 @@ describe("canvasFontCatalogService", () => {
       if (second.kind === "ready") {
         expect(second.cached).toBe(true);
       }
+      expect(await service.downloadedFaces(font)).toEqual([
+        { weight: "400", style: "normal", bytes: woff2 },
+      ]);
+      expect(await service.downloadedFaces({ ...font, italic: true })).toEqual([]);
       expect(fetchCalls).toBe(2);
+      // Artifacts that showed it before it was here have it now.
+      expect(onDownloaded).toHaveBeenCalledTimes(1);
 
       const catalog = await service.listCatalog();
       expect(catalog.fonts.some((f) => f.family === "Fraunces" && f.cached)).toBe(true);
@@ -119,6 +134,80 @@ describe("canvasFontCatalogService", () => {
         expect(workRes[0].mediaType).toBe("font/woff2");
         expect(workRes[0].family).toBe("Acme Display");
       }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("draws an artifact from another computer in the fonts that came along with it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-fonts-along-"));
+    try {
+      const fetch = vi.fn();
+      const service = createCanvasFontCatalogService({ cacheDir: dir, fetch: fetch as never });
+      const faces = [makeWoff2Bytes(65), makeWoff2Bytes(66), makeWoff2Bytes(67)] as const;
+      const nameOf = (weight: string, style: "normal" | "italic" = "normal") =>
+        canvasFontFaceName("Fraunces", { weight, style });
+      const block = {
+        fonts: [
+          { family: "Acme", source: { kind: "project-file" as const, path: "acme.woff2" } },
+          { family: "Fraunces", source: { kind: "google-font" as const } },
+        ],
+      };
+      const draw = async (things: Readonly<Record<string, Uint8Array | "comes">>) => {
+        const copies: CanvasEnclosedCopies = {
+          isFromElsewhere: true,
+          names: () => new Set(Object.keys(things).filter((name) => name !== nameOf("400"))),
+          find: (name) => {
+            const thing = things[name];
+            if (thing === undefined) return undefined;
+            if (thing === "comes") return { status: "comes" };
+            return { status: "here", sha256: name, bytes: thing.byteLength, isOfVersion: true };
+          },
+          read: async (name) => {
+            const thing = things[name];
+            return thing === "comes" ? undefined : thing;
+          },
+        };
+        // A thread in Chat has no files, and shows what the artifact did elsewhere.
+        const provenance = { mode: "chat", projectId: null, threadId: "t1" as never } as const;
+        return await service.resolveDesignFonts(block, provenance, undefined, copies);
+      };
+      const drawn = (family: string, bytes: Uint8Array, weight: string) => ({
+        family,
+        status: "resolved",
+        weight,
+        style: "normal",
+        mediaType: "font/woff2",
+        data: Buffer.from(bytes).toString("base64"),
+      });
+      const missing = { family: "Fraunces", status: "unavailable", reason: "missing" };
+
+      const all = {
+        "project-file:acme.woff2": faces[0],
+        [nameOf("600")]: faces[1],
+        [nameOf("700")]: faces[2],
+        // Neither is asked for by this design.
+        [nameOf("600", "italic")]: faces[1],
+        [nameOf("900")]: faces[1],
+      };
+      expect(await draw(all)).toEqual([
+        drawn("Acme", faces[0], "100 900"),
+        drawn("Fraunces", faces[1], "600"),
+        drawn("Fraunces", faces[2], "700"),
+      ]);
+      // What is here is drawn in, and the window asks again for the rest.
+      expect(
+        await draw({ ...all, "project-file:acme.woff2": "comes", [nameOf("700")]: "comes" }),
+      ).toEqual([
+        { family: "Acme", status: "unavailable", reason: "refused", onItsWay: true },
+        { ...missing, onItsWay: true },
+        drawn("Fraunces", faces[1], "600"),
+      ]);
+      // Its computer has not said yet which faces there are.
+      expect((await draw({ [nameOf("400")]: "comes" }))[1]).toEqual({ ...missing, onItsWay: true });
+      expect((await draw({}))[1]).toEqual(missing);
+      expect((await draw({ [nameOf("600")]: new Uint8Array(64) }))[1]).toEqual(missing);
+      expect(fetch).not.toHaveBeenCalled();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

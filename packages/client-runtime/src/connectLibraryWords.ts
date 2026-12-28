@@ -7,6 +7,7 @@ import type { ConnectLibraryCodeGone } from "@octant/contracts/connect-library";
 import type {
   ConnectLibraryHostCode,
   ConnectLibraryHostComputer,
+  ConnectLibraryHostEnclosures,
   ConnectLibraryHostRefusalKind,
   ConnectLibraryHostStatus,
 } from "@octant/contracts/connect-library-host";
@@ -59,7 +60,10 @@ export const connectLibraryWaitsFor = ({
 
 /** `other` is what the person calls the computer it waits for, where that is known. */
 export function connectLibraryStandingWords(
-  status: Pick<ConnectLibraryHostStatus, "standing" | "waiting" | "reading" | "problem">,
+  status: Pick<
+    ConnectLibraryHostStatus,
+    "standing" | "waiting" | "reading" | "problem" | "enclosures"
+  >,
   other = "another of your computers",
 ): ConnectLibraryStandingSaid {
   switch (status.standing) {
@@ -83,21 +87,26 @@ export function connectLibraryStandingWords(
         }.${andWait(status.waiting)}`,
       };
     }
-    case "sending":
+    case "sending": {
+      const { toSend } = status.enclosures ?? {};
+      const what = [
+        ...(status.waiting === 0 ? [] : [changes(status.waiting)]),
+        ...(toSend === undefined ? [] : [shown(toSend)]),
+      ];
       return {
         tone: "going",
         state: "Sending",
-        detail:
-          status.waiting === 0
-            ? "Sending what is on this computer."
-            : `Sending ${changes(status.waiting)}.`,
+        detail: `Sending ${what.length === 0 ? "what is on this computer" : what.join(", and then ")}.`,
       };
+    }
     case "in-step":
-      return {
-        tone: "well",
-        state: "Up to date",
-        detail: "Nothing is waiting to be sent or read.",
-      };
+      return (
+        notInPlace(status.enclosures) ?? {
+          tone: "well",
+          state: "Up to date",
+          detail: "Nothing is waiting to be sent or read.",
+        }
+      );
     case "trouble":
       return {
         tone: "held",
@@ -126,7 +135,11 @@ export function connectLibraryStandingWords(
       return {
         tone: "held",
         state: "No room left",
-        detail: `${waitHere(status.waiting)} until there is room on Octant Connect.`,
+        detail: `${waitHere(status.waiting)} until there is room on Octant Connect.${
+          status.enclosures?.withoutRoom === undefined
+            ? ""
+            : ` So ${status.enclosures.withoutRoom.things === 1 ? "does" : "do"} ${shown(status.enclosures.withoutRoom)}.`
+        }`,
       };
     case "paused":
       return {
@@ -141,6 +154,54 @@ export function connectLibraryStandingWords(
         detail: `Something one of your computers sent is not on Octant Connect. If that computer still has it, it sends it again.${andWait(status.waiting)}`,
       };
   }
+}
+
+/**
+ * Every change to an artifact is where it should be, and something that
+ * artifacts show is not. Nothing where that is all there too.
+ */
+function notInPlace({
+  isDiskFull,
+  toCome,
+  withoutRoom,
+}: NonNullable<ConnectLibraryHostStatus["enclosures"]> = {}):
+  | ConnectLibraryStandingSaid
+  | undefined {
+  if (withoutRoom !== undefined) {
+    return {
+      tone: "held",
+      state: "No room left",
+      detail: `Changes to artifacts are sent. ${shown(withoutRoom)} ${withoutRoom.things === 1 ? "waits" : "wait"} on this computer until there is room on Octant Connect.`,
+    };
+  }
+  if (toCome === undefined) return undefined;
+  if (isDiskFull === true) {
+    return {
+      tone: "held",
+      state: "Disk nearly full",
+      detail: `This computer has too little free space for ${shown(toCome)} that your other computers sent.`,
+    };
+  }
+  return {
+    tone: "going",
+    state: "Receiving",
+    detail: `Changes to artifacts are here. ${shown(toCome)} ${toCome.things === 1 ? "is" : "are"} still to come from your other computers, which send while Octant is open on them.`,
+  };
+}
+
+const shown = ({ bytes, things }: ConnectLibraryHostEnclosures): string =>
+  `${
+    things === 1
+      ? "1 picture, video or font"
+      : `${things.toLocaleString("en-US")} pictures, videos and fonts`
+  } (${connectLibrarySizeWords(bytes)})`;
+
+/** A size in English figures, as every size of the library reads. */
+export function connectLibrarySizeWords(bytes: number): string {
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(0)} KB`;
+  return bytes < 1024 ** 3
+    ? `${(bytes / 1024 ** 2).toFixed(1)} MB`
+    : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
 const changes = (count: number): string =>

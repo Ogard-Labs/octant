@@ -1,0 +1,358 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CONNECT_LIBRARY_PIECE_BYTES } from "@octant/contracts/connect-library";
+import { libraryPieceStarts, type LibraryThing } from "@octant/domain/connect-library-enclosures";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CANVAS_SHOWN_BY, CanvasEnclosureStore } from "./canvasEnclosureStore";
+
+const CANVAS = "11111111-1111-4111-8111-111111111111";
+const ROW = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const OTHER_ROW = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const DAY_MS = 24 * 60 * 60_000;
+const PICTURE = "generated-image:cover";
+const HERO = "project-file:hero.png";
+const digestOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const version = (versionId: string, madeAt = 1, canvasId = CANVAS) => ({
+  canvasId,
+  versionId,
+  madeAt,
+});
+
+let folder: string;
+let now: number;
+let freeBytes: number;
+let store: CanvasEnclosureStore;
+const open = () => new CanvasEnclosureStore({ folder, now: () => now, freeBytes: () => freeBytes });
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "octant-enclosures-"));
+  now = 1_000_000;
+  freeBytes = Number.MAX_SAFE_INTEGER;
+  store = open();
+});
+afterEach(() => {
+  store.close();
+  rmSync(folder, { recursive: true, force: true });
+});
+function restart(): void {
+  store.close();
+  store = open();
+}
+const nameIt = (name: string, bytes: Uint8Array): LibraryThing => ({
+  name,
+  sha256: digestOf(bytes),
+  bytes: bytes.byteLength,
+});
+/** Hands in what a row has of some bytes, those pieces only that are asked for. */
+function pieces(bytes: Uint8Array, row = ROW, which = libraryPieceStarts(bytes.byteLength)) {
+  const { bytes: length, sha256 } = nameIt("", bytes);
+  for (const from of which) {
+    const piece = { canvasId: CANVAS, sha256, bytes: length, from };
+    store.pieces.keep(row, piece, bytes.subarray(from, from + CONNECT_LIBRARY_PIECE_BYTES));
+  }
+  return sha256;
+}
+const lacks = (bytes: Uint8Array, row = ROW, from = 0) =>
+  store.pieces.lacks(row, {
+    canvasId: CANVAS,
+    sha256: digestOf(bytes),
+    bytes: bytes.byteLength,
+    from,
+  });
+
+describe("what is kept with an artifact", () => {
+  it("is there after a restart, once however often it is kept, and for its artifact only", async () => {
+    const bytes = randomBytes(2_000);
+    const kept = store.keepBytes(CANVAS, bytes);
+    expect(kept).toEqual({ sha256: digestOf(bytes), bytes: 2_000 });
+    expect(store.keepBytes(CANVAS, bytes)).toEqual(kept);
+    restart();
+    expect(await store.read(CANVAS, digestOf(bytes))).toEqual(new Uint8Array(bytes));
+    expect(store.has(randomUUID(), digestOf(bytes))).toBe(false);
+    expect(readdirSync(join(folder, CANVAS))).toEqual([digestOf(bytes)]);
+    // Nobody else who uses this computer reads it.
+    expect(statSync(join(folder, CANVAS, digestOf(bytes))).mode & 0o077).toBe(0);
+  });
+
+  it("is let go of when its file is gone or is something else, so that it comes again", async () => {
+    const bytes = randomBytes(2_000);
+    const sha256 = digestOf(bytes);
+    store.keepBytes(CANVAS, bytes);
+    expect(lacks(bytes)).toBe(false);
+    writeFileSync(join(folder, CANVAS, sha256), randomBytes(2_000));
+    expect(await store.isIntact(CANVAS, sha256)).toBe(false);
+    expect(store.has(CANVAS, sha256)).toBe(false);
+    expect(lacks(bytes)).toBe(true);
+    pieces(bytes);
+    expect(await store.isIntact(CANVAS, sha256)).toBe(true);
+    rmSync(join(folder, CANVAS, sha256));
+    expect(await store.read(CANVAS, sha256)).toBeUndefined();
+    expect(await store.pathOf(CANVAS, sha256)).toBeUndefined();
+    expect(store.has(CANVAS, sha256)).toBe(false);
+  });
+
+  it("is a video under a second name, and nothing where that is not what it was said to be", async () => {
+    const bytes = randomBytes(5_000);
+    const clip = join(folder, "clip.mp4");
+    writeFileSync(clip, bytes);
+    const what = { sha256: digestOf(bytes), bytes: bytes.byteLength };
+    expect(await store.keepFile(CANVAS, clip, what)).toBe(true);
+    const path = await store.pathOf(CANVAS, what.sha256);
+    expect(statSync(path ?? "").ino).toBe(statSync(clip).ino);
+    rmSync(clip);
+    expect(readFileSync(path ?? "").equals(bytes)).toBe(true);
+    writeFileSync(clip, randomBytes(5_000));
+    const other = { ...what, sha256: "0".repeat(64) };
+    expect(await store.keepFile(CANVAS, clip, other)).toBe(false);
+    expect(await store.keepFile(CANVAS, join(folder, "none"), other)).toBe(false);
+    expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
+  });
+
+  it("is not kept while this computer has less than a gigabyte to spare", () => {
+    freeBytes = 1024 ** 3 + 1_999;
+    const bytes = randomBytes(2_000);
+    expect(store.keepBytes(CANVAS, bytes)).toBeUndefined();
+    expect(lacks(bytes)).toBe(false);
+    pieces(bytes);
+    expect(store.has(CANVAS, digestOf(bytes))).toBe(false);
+    freeBytes += 1;
+    expect(lacks(bytes)).toBe(true);
+    expect(store.keepBytes(CANVAS, bytes)).toBeDefined();
+  });
+
+  it("never keeps Octant from starting, whatever became of its folder", () => {
+    store.close();
+    rmSync(folder, { recursive: true, force: true });
+    // Something else lies where its folder should be.
+    writeFileSync(folder, "");
+    store = open();
+    expect(store.keepBytes(CANVAS, randomBytes(2_000))).toBeUndefined();
+    store.tell(version("v1"), [nameIt(PICTURE, randomBytes(20))], CANVAS_SHOWN_BY.sender);
+    expect(store.find(CANVAS, "v1", PICTURE)).toMatchObject({ status: "comes" });
+    expect(readFileSync(folder, "utf8")).toBe("");
+  });
+
+  it("begins anew, with the old one beside it, when its index does not open", () => {
+    store.keepBytes(CANVAS, randomBytes(100));
+    store.close();
+    writeFileSync(join(folder, "index.sqlite"), "This is no index of anything.");
+    store = open();
+    expect(existsSync(join(folder, "index.sqlite.broken"))).toBe(true);
+    expect(store.keepBytes(CANVAS, randomBytes(100))).toBeDefined();
+  });
+});
+
+describe("what comes in pieces", () => {
+  const video = randomBytes(2 * CONNECT_LIBRARY_PIECE_BYTES + 10);
+  const [first = 0, second = 0, third = 0] = libraryPieceStarts(video.byteLength);
+
+  it("is here once all of them are, in whatever order and across a restart", async () => {
+    const arrived: string[] = [];
+    store.onArrived((canvasId) => arrived.push(canvasId));
+    const sha256 = pieces(video, ROW, [third, first]);
+    expect([first, second, third].map((from) => lacks(video, ROW, from))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    restart();
+    store.onArrived((canvasId) => arrived.push(canvasId));
+    pieces(video, ROW, [second]);
+    await store.whenIdle();
+    expect(store.has(CANVAS, sha256)).toBe(true);
+    expect(arrived).toEqual([CANVAS]);
+    expect(readdirSync(join(folder, CANVAS))).toEqual([sha256]);
+    expect(await store.isIntact(CANVAS, sha256)).toBe(true);
+    // It can be handed back from here in the same pieces.
+    const piece = { canvasId: CANVAS, sha256, bytes: video.byteLength, from: second };
+    const back = store.pieces.read(OTHER_ROW, piece);
+    expect(back?.byteLength).toBe(CONNECT_LIBRARY_PIECE_BYTES);
+    expect(digestOf(back ?? new Uint8Array())).toBe(
+      digestOf(video.subarray(second, second + CONNECT_LIBRARY_PIECE_BYTES)),
+    );
+  });
+
+  it("is looked over when Octant starts, where it was whole and stopped before that", async () => {
+    const sha256 = pieces(video);
+    // Before it had the time for it.
+    restart();
+    await store.whenIdle();
+    expect(store.has(CANVAS, sha256)).toBe(true);
+  });
+
+  it("is nothing where one row has something else, and is taken from another", async () => {
+    const wrong = Buffer.from(video);
+    wrong.writeUInt8(wrong.readUInt8(7) ^ 1, 7);
+    const sha256 = digestOf(video);
+    const at = (from: number) => ({ canvasId: CANVAS, sha256, bytes: video.byteLength, from });
+    for (const from of [first, second, third]) {
+      const data = wrong.subarray(from, from + CONNECT_LIBRARY_PIECE_BYTES);
+      store.pieces.keep(ROW, at(from), data);
+    }
+    await store.whenIdle();
+    expect(store.has(CANVAS, sha256)).toBe(false);
+    expect(store.isWrong(CANVAS, sha256, ROW)).toBe(true);
+    expect(lacks(video)).toBe(false);
+    expect(lacks(video, OTHER_ROW)).toBe(true);
+    restart();
+    expect(store.isWrong(CANVAS, sha256, ROW)).toBe(true);
+    pieces(video, OTHER_ROW);
+    await store.whenIdle();
+    expect(store.has(CANVAS, sha256)).toBe(true);
+    // Still known, so that the computer which has the right one sends it to the others.
+    expect(store.isWrong(CANVAS, sha256, ROW)).toBe(true);
+    expect(readdirSync(join(folder, CANVAS))).toEqual([sha256]);
+  });
+
+  it("is wrong at once where it is one piece, or is said to be of two sizes", () => {
+    const small = randomBytes(500);
+    const at = { canvasId: CANVAS, sha256: digestOf(small), bytes: 500, from: 0 };
+    store.pieces.keep(ROW, at, randomBytes(500));
+    expect(store.isWrong(CANVAS, at.sha256, ROW)).toBe(true);
+    pieces(video, ROW, [first]);
+    const sha256 = digestOf(video);
+    const other = { canvasId: CANVAS, sha256, bytes: video.byteLength + 1, from: second };
+    store.pieces.keep(ROW, other, video.subarray(second, second + CONNECT_LIBRARY_PIECE_BYTES));
+    expect(store.isWrong(CANVAS, sha256, ROW)).toBe(true);
+  });
+
+  it("never lies anywhere but in the folder of its artifact", () => {
+    const small = randomBytes(500);
+    const sha256 = digestOf(small);
+    const at = { canvasId: CANVAS, sha256, bytes: 500, from: 0 };
+    const before = readdirSync(folder).sort();
+    store.pieces.keep(ROW, { ...at, canvasId: "../outside" }, small);
+    store.pieces.keep(ROW, { ...at, canvasId: `${CANVAS}/../../outside` }, small);
+    store.pieces.keep("../outside", { ...at, bytes: 900 }, small);
+    store.pieces.keep(ROW, { ...at, sha256: "../outside" }, small);
+    expect(store.keepBytes("..", small)).toBeUndefined();
+    store.tell(version("v1"), [{ name: PICTURE, sha256: "../outside", bytes: 5 }], 0);
+    expect(store.find(CANVAS, "v1", PICTURE)).toBeUndefined();
+    expect(readdirSync(folder).sort()).toEqual(before);
+  });
+});
+
+describe("what a version shows", () => {
+  const cover = randomBytes(300);
+  const other = randomBytes(300);
+  const { another, here, sender } = CANVAS_SHOWN_BY;
+
+  it("is what it is said to, by the best of those who say it", () => {
+    store.keepBytes(CANVAS, cover);
+    store.came([version("v1")]);
+    const find = () => store.find(CANVAS, "v1", PICTURE);
+    store.tell(version("v1"), [nameIt(PICTURE, other)], another);
+    expect(find()).toMatchObject({ status: "comes", said: { sha256: digestOf(other) } });
+    store.tell(version("v1"), [nameIt(PICTURE, cover)], sender);
+    expect(find()).toMatchObject({ status: "here", sha256: digestOf(cover), isOfVersion: true });
+    // Of two that are as good, the first.
+    store.tell(version("v1"), [nameIt(PICTURE, other)], sender);
+    store.tell(version("v1"), [nameIt(PICTURE, other)], another);
+    expect(find()).toMatchObject({ sha256: digestOf(cover) });
+    store.tell(version("v1"), [nameIt(PICTURE, other)], here);
+    restart();
+    expect(find()).toMatchObject({ status: "comes", said: { sha256: digestOf(other) } });
+  });
+
+  it("is what another version shows by a name that always means the same", () => {
+    store.keepBytes(CANVAS, cover);
+    store.came([version("v1", 1), version("v2", 2)]);
+    expect(store.find(CANVAS, "v2", PICTURE)).toEqual({ status: "comes" });
+    store.tell(version("v1", 1), [nameIt(PICTURE, cover)], sender);
+    expect(store.find(CANVAS, "v2", PICTURE)).toMatchObject({
+      status: "here",
+      isOfVersion: false,
+    });
+    expect(store.find(CANVAS, "v2", "generated-image:none")).toEqual({ status: "comes" });
+    now += 10 * 60_000;
+    expect(store.find(CANVAS, "v2", "generated-image:none")).toBeUndefined();
+  });
+
+  it("waits a while for its own word on a file of the Project", () => {
+    store.keepBytes(CANVAS, cover);
+    store.keepBytes(CANVAS, other);
+    store.came([version("v1", 1), version("v2", 2), version("v3", 3)]);
+    store.tell(version("v1", 1), [nameIt(HERO, cover)], sender);
+    store.tell(version("v3", 3), [nameIt(HERO, other)], sender);
+    expect(store.find(CANVAS, "v2", HERO)).toEqual({ status: "comes" });
+    now += 10 * 60_000;
+    // What the newest shows is closest to what is there today.
+    expect(store.find(CANVAS, "v2", HERO)).toMatchObject({
+      sha256: digestOf(other),
+      isOfVersion: false,
+    });
+    expect(store.find(CANVAS, "v1", HERO)).toMatchObject({ sha256: digestOf(cover) });
+  });
+
+  it("is not on its way for a version that was made here", () => {
+    store.wasMade(version("v1"));
+    expect(store.find(CANVAS, "v1", PICTURE)).toBeUndefined();
+    expect(store.isCollected(CANVAS, "v1")).toBe(false);
+    store.tell(version("v1"), [nameIt(PICTURE, cover)], here, { isAll: true });
+    restart();
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
+  });
+
+  it("is offered to the others where it is here, newest first, and counted where it is not", () => {
+    store.keepBytes(CANVAS, cover);
+    store.tell(version("v1", 1), [nameIt(PICTURE, cover), nameIt(HERO, other)], here);
+    store.tell(version("v2", 2), [nameIt(HERO, cover)], here);
+    expect(store.offers().map(({ things, versionId }) => [versionId, things.length])).toEqual([
+      ["v2", 1],
+      ["v1", 1],
+    ]);
+    expect(store.coming()).toEqual({ things: 1, bytes: 300, hasRoom: true });
+    freeBytes = 0;
+    expect(store.coming().hasRoom).toBe(false);
+    expect([...store.namesOf(CANVAS)].sort()).toEqual([PICTURE, HERO].sort());
+  });
+});
+
+describe("an artifact that goes", () => {
+  const cover = randomBytes(300);
+
+  it("takes everything along, and only a version of it brings it back", () => {
+    store.came([version("v1")]);
+    pieces(cover);
+    store.tell(version("v1"), [nameIt(PICTURE, cover)], CANVAS_SHOWN_BY.sender);
+    store.forget([CANVAS]);
+    expect(existsSync(join(folder, CANVAS))).toBe(false);
+    for (let turn = 0; turn < 2; turn += 1) {
+      expect(store.find(CANVAS, "v1", PICTURE)).toBeUndefined();
+      // What still lies on Octant Connect is not asked for any more.
+      expect(lacks(cover)).toBe(false);
+      pieces(cover);
+      store.tell(version("v1"), [nameIt(PICTURE, cover)], CANVAS_SHOWN_BY.sender);
+      expect(store.has(CANVAS, digestOf(cover))).toBe(false);
+      restart();
+    }
+    // It was made or sent once more.
+    store.came([version("v2")]);
+    expect(lacks(cover)).toBe(true);
+    pieces(cover);
+    expect(store.has(CANVAS, digestOf(cover))).toBe(true);
+  });
+
+  it("is swept away a day later when it went while Octant was off, or never came", () => {
+    const known = randomUUID();
+    store.keepBytes(CANVAS, cover);
+    store.keepBytes(known, cover);
+    const isKnown = (canvasId: string) => canvasId === known;
+    store.sweep(isKnown);
+    expect(store.has(CANVAS, digestOf(cover))).toBe(true);
+    now += DAY_MS;
+    store.sweep(isKnown);
+    expect(store.has(CANVAS, digestOf(cover))).toBe(false);
+    expect(store.has(known, digestOf(cover))).toBe(true);
+  });
+});

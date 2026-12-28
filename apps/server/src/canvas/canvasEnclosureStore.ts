@@ -1,0 +1,790 @@
+// The pictures, videos and fonts that artifacts show, where the artifacts are
+// kept together with a person's other computers on Octant Connect: those of
+// each version made here, as they were then, and those that came from the
+// other computers. They lie apart from the library that they went through, so
+// they stay when that is turned off or deleted, and go when their artifact is
+// deleted here for good.
+// docs/design/connect-artifact-library.md, "What an artifact shows", owns the
+// rules.
+
+import { createHash } from "node:crypto";
+import {
+  closeSync,
+  constants,
+  createReadStream,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statfsSync,
+  writeSync,
+} from "node:fs";
+import { copyFile, link, open, readFile, rename, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { connectLibraryPieceLength } from "@octant/contracts/connect-library";
+import {
+  libraryNameMayChange,
+  libraryPieceStarts,
+  type LibraryPiece,
+  type LibraryThing,
+} from "@octant/domain/connect-library-enclosures";
+import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+
+/** Which bytes something is, by their digest. */
+export type CanvasEnclosedBytes = Omit<LibraryThing, "name">;
+
+/**
+ * Who says what a version shows. This computer itself comes first for one that
+ * was made here, then the computer that this one has the version from.
+ */
+export const CANVAS_SHOWN_BY = { here: 0, sender: 1, another: 2 } as const;
+type ShownBy = (typeof CANVAS_SHOWN_BY)[keyof typeof CANVAS_SHOWN_BY];
+
+export interface CanvasEnclosedVersion {
+  readonly canvasId: string;
+  readonly versionId: string;
+  readonly madeAt: number;
+}
+
+export type CanvasEnclosureFound =
+  | (CanvasEnclosedBytes & {
+      readonly status: "here";
+      /** Whether that version itself was said to show it, and not another of the artifact. */
+      readonly isOfVersion: boolean;
+    })
+  /** Which bytes it is was said and they are not here, or it may be said any moment. */
+  | { readonly status: "comes"; readonly said?: CanvasEnclosedBytes };
+
+export interface CanvasEnclosureStoreOptions {
+  readonly folder: string;
+  readonly now?: () => number;
+  /** Only tests say otherwise than the disk. */
+  readonly freeBytes?: () => number;
+}
+
+/** A computer with less than this to spare takes no more of them in. */
+const KEPT_FREE_BYTES = 1024 * 1024 * 1024;
+/** For so long after a version came, what it shows may still be on its way. */
+const EXPECTED_FOR_MS = 10 * 60_000;
+/** What came for an artifact that never did itself goes after this long. */
+const UNKNOWN_FOR_MS = 24 * 60 * 60_000;
+
+/** Both become the names of files. */
+const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const DIGEST = /^[0-9a-f]{64}$/;
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS artifacts (
+    canvas TEXT PRIMARY KEY,
+    at INTEGER NOT NULL,
+    /* The person deleted it here for good, or it never came. */
+    gone INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS versions (
+    canvas TEXT NOT NULL,
+    version TEXT NOT NULL,
+    made INTEGER NOT NULL,
+    since INTEGER NOT NULL,
+    collected INTEGER NOT NULL,
+    PRIMARY KEY (canvas, version)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS shown (
+    canvas TEXT NOT NULL,
+    version TEXT NOT NULL,
+    name TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    said INTEGER NOT NULL,
+    PRIMARY KEY (canvas, version, name)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS whole (
+    canvas TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    PRIMARY KEY (canvas, sha256)
+  ) STRICT;
+  /* What came of something in one computer's row, which is not all of it yet. */
+  CREATE TABLE IF NOT EXISTS parts (
+    canvas TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    row TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    starts TEXT NOT NULL,
+    wrong INTEGER NOT NULL,
+    PRIMARY KEY (canvas, sha256, row)
+  ) STRICT;
+`;
+const TABLES = ["artifacts", "versions", "shown", "whole", "parts"] as const;
+
+interface Version {
+  readonly madeAt: number;
+  /** Since when it may be told what this shows. */
+  readonly since: number;
+  /** Everything it shows was looked for here. */
+  isCollected: boolean;
+  readonly shown: Map<string, CanvasEnclosedBytes & { readonly by: ShownBy }>;
+}
+interface Part {
+  readonly bytes: number;
+  readonly starts: Set<number>;
+  /** What came is something else than its digest says. */
+  readonly isWrong: boolean;
+}
+interface Artifact {
+  readonly at: number;
+  readonly versions: Map<string, Version>;
+  readonly whole: Map<string, number>;
+  /** By digest and row. */
+  readonly parts: Map<string, Part>;
+}
+
+const digestOf = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+const partOf = (sha256: string, row: string): string => `${sha256}.${row}`;
+
+/** Some of a file, or nothing where it does not go that far. */
+function readRange(path: string, from: number, length: number): Buffer | undefined {
+  let file: number;
+  try {
+    file = openSync(path, "r");
+  } catch {
+    return undefined;
+  }
+  try {
+    const bytes = Buffer.alloc(length);
+    for (let read = 0; read < length;) {
+      const more = readSync(file, bytes, read, length - read, from + read);
+      if (more === 0) return undefined;
+      read += more;
+    }
+    return bytes;
+  } catch {
+    return undefined;
+  } finally {
+    closeSync(file);
+  }
+}
+
+/** On the disk before anything says that it is. */
+function writeAt(path: string, from: number, bytes: Uint8Array): void {
+  // Created when it is not there, and what others wrote to it stays.
+  const file = openSync(path, constants.O_RDWR | constants.O_CREAT, 0o600);
+  try {
+    for (let written = 0; written < bytes.byteLength;) {
+      written += writeSync(file, bytes, written, bytes.byteLength - written, from + written);
+    }
+    fsyncSync(file);
+  } finally {
+    closeSync(file);
+  }
+}
+
+async function digestOfFile(path: string): Promise<string | undefined> {
+  const hash = createHash("sha256");
+  try {
+    for await (const bytes of createReadStream(path, { highWaterMark: 1024 * 1024 })) {
+      hash.update(bytes as Uint8Array);
+    }
+    return hash.digest("hex");
+  } catch {
+    return undefined;
+  }
+}
+
+export class CanvasEnclosureStore {
+  readonly #folder: string;
+  readonly #now: () => number;
+  readonly #freeBytes: () => number;
+  readonly #database: SqliteConnection;
+  readonly #artifacts = new Map<string, Artifact>();
+  readonly #gone = new Set<string>();
+  readonly #arrived = new Set<(canvasId: string) => void>();
+  /** Large files are looked over one after another, apart from everything else. */
+  #finishing: Promise<void> = Promise.resolve();
+  #revision = 0;
+  #isClosed = false;
+
+  constructor(options: CanvasEnclosureStoreOptions) {
+    this.#folder = options.folder;
+    this.#now = options.now ?? Date.now;
+    this.#freeBytes =
+      options.freeBytes ??
+      (() => {
+        const { bavail, bsize } = statfsSync(this.#folder);
+        return bavail * bsize;
+      });
+    this.#database = this.#openIndex();
+    // Something may have been whole when this computer stopped, and not looked over yet.
+    for (const [canvasId, { parts }] of this.#artifacts) {
+      for (const [name, part] of parts) {
+        const [sha256 = "", row = ""] = name.split(".");
+        if (isAll(part)) this.#finishSoon({ canvasId, sha256, row });
+      }
+    }
+  }
+
+  /**
+   * One that does not open is put aside, and where the disk takes none at all
+   * it is in memory. What it said comes again with the library.
+   */
+  #openIndex(): SqliteConnection {
+    const path = join(this.#folder, "index.sqlite");
+    try {
+      mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
+      return this.#openAt(path);
+    } catch {
+      try {
+        rmSync(`${path}.broken`, { force: true });
+        renameSync(path, `${path}.broken`);
+        for (const beside of ["-wal", "-shm"]) rmSync(path + beside, { force: true });
+        return this.#openAt(path);
+      } catch {
+        return this.#openAt(":memory:");
+      }
+    }
+  }
+
+  #openAt(path: string): SqliteConnection {
+    this.#artifacts.clear();
+    this.#gone.clear();
+    const database = openSqlite(path);
+    try {
+      database.exec(SCHEMA);
+      this.#read(database);
+      return database;
+    } catch (error) {
+      database.close();
+      throw error;
+    }
+  }
+
+  #read(database: SqliteConnection): void {
+    const all = <A>(table: (typeof TABLES)[number]) =>
+      database.prepare(`SELECT * FROM ${table}`).all() as ReadonlyArray<
+        A & { readonly canvas: string }
+      >;
+    for (const { at, canvas, gone } of all<{ at: number; gone: number }>("artifacts")) {
+      if (gone === 1) this.#gone.add(canvas);
+      else this.#artifacts.set(canvas, emptyArtifact(at));
+    }
+    const of = ({ canvas }: { readonly canvas: string }) => this.#artifacts.get(canvas);
+    for (const each of all<{ version: string; made: number; since: number; collected: number }>(
+      "versions",
+    )) {
+      of(each)?.versions.set(each.version, {
+        madeAt: each.made,
+        since: each.since,
+        isCollected: each.collected === 1,
+        shown: new Map(),
+      });
+    }
+    for (const each of all<LibraryThing & { version: string; said: ShownBy }>("shown")) {
+      const { bytes, name, said, sha256, version } = each;
+      of(each)?.versions.get(version)?.shown.set(name, { sha256, bytes, by: said });
+    }
+    for (const each of all<CanvasEnclosedBytes>("whole")) {
+      of(each)?.whole.set(each.sha256, each.bytes);
+    }
+    for (const each of all<CanvasEnclosedBytes & { row: string; starts: string; wrong: number }>(
+      "parts",
+    )) {
+      const { bytes, row, sha256, starts, wrong } = each;
+      const has = new Set(JSON.parse(starts) as ReadonlyArray<number>);
+      of(each)?.parts.set(partOf(sha256, row), { bytes, starts: has, isWrong: wrong === 1 });
+    }
+  }
+
+  close(): void {
+    this.#isClosed = true;
+    this.#database.close();
+  }
+
+  /** Once every large file was looked over. */
+  async whenIdle(): Promise<void> {
+    for (let last; last !== this.#finishing;) {
+      last = this.#finishing;
+      await last;
+    }
+  }
+
+  /** Changes with whatever is said to be shown, and with what is here of it. */
+  get revision(): number {
+    return this.#revision;
+  }
+
+  /** Told of an artifact each time something came that it shows. */
+  onArrived(told: (canvasId: string) => void): void {
+    this.#arrived.add(told);
+  }
+
+  // Files.
+
+  #folderOf = (canvasId: string): string => join(this.#folder, canvasId);
+  #wholeAt = (canvasId: string, sha256: string): string => join(this.#folderOf(canvasId), sha256);
+  #partAt = ({ canvasId, row, sha256 }: Omit<LibraryPiece, "bytes" | "from"> & Row): string =>
+    join(this.#folderOf(canvasId), `${partOf(sha256, row)}.part`);
+
+  /** One that is deleted here comes back only with a version of it. */
+  #artifactOf(canvasId: string): Artifact | undefined {
+    const had = this.#artifacts.get(canvasId);
+    if (had !== undefined) return had;
+    if (this.#gone.has(canvasId) || !ID.test(canvasId)) return undefined;
+    const at = this.#now();
+    this.#database.prepare("INSERT OR REPLACE INTO artifacts VALUES (?, ?, 0)").run(canvasId, at);
+    const made = emptyArtifact(at);
+    this.#artifacts.set(canvasId, made);
+    return made;
+  }
+
+  #hasRoomFor(bytes: number): boolean {
+    try {
+      return this.#freeBytes() - bytes >= KEPT_FREE_BYTES;
+    } catch {
+      return false;
+    }
+  }
+
+  #setWhole(canvasId: string, { bytes, sha256 }: CanvasEnclosedBytes): void {
+    const artifact = this.#artifactOf(canvasId);
+    if (artifact === undefined) return;
+    this.#database.transaction(() => {
+      this.#database
+        .prepare("INSERT OR REPLACE INTO whole VALUES (?, ?, ?)")
+        .run(canvasId, sha256, bytes);
+      this.#database
+        .prepare("DELETE FROM parts WHERE canvas = ? AND sha256 = ? AND wrong = 0")
+        .run(canvasId, sha256);
+    })();
+    artifact.whole.set(sha256, bytes);
+    for (const [name, { isWrong }] of artifact.parts) {
+      if (isWrong || !name.startsWith(sha256)) continue;
+      artifact.parts.delete(name);
+      const row = name.slice(sha256.length + 1);
+      rmSync(this.#partAt({ canvasId, sha256, row }), { force: true });
+    }
+    this.#changed(canvasId);
+  }
+
+  #changed(canvasId: string): void {
+    this.#revision += 1;
+    for (const told of this.#arrived) told(canvasId);
+  }
+
+  /** It is not there after all, or not as it was, so it is asked for again. */
+  #lose(canvasId: string, sha256: string): void {
+    this.#artifacts.get(canvasId)?.whole.delete(sha256);
+    this.#database
+      .prepare("DELETE FROM whole WHERE canvas = ? AND sha256 = ?")
+      .run(canvasId, sha256);
+    this.#revision += 1;
+  }
+
+  /** Whether all of it is here. */
+  has = (canvasId: string, sha256: string): boolean =>
+    this.#artifacts.get(canvasId)?.whole.has(sha256) === true;
+
+  /** Keeps a picture or a font, or answers nothing where this computer has no room for it. */
+  keepBytes(canvasId: string, bytes: Uint8Array): CanvasEnclosedBytes | undefined {
+    const what = { sha256: digestOf(bytes), bytes: bytes.byteLength };
+    if (this.has(canvasId, what.sha256)) return what;
+    if (bytes.byteLength === 0 || !this.#hasRoomFor(bytes.byteLength)) return undefined;
+    return this.#writeWhole(canvasId, what, bytes) ? what : undefined;
+  }
+
+  #writeWhole(canvasId: string, what: CanvasEnclosedBytes, bytes: Uint8Array): boolean {
+    if (this.#artifactOf(canvasId) === undefined) return false;
+    const path = this.#wholeAt(canvasId, what.sha256);
+    try {
+      mkdirSync(this.#folderOf(canvasId), { recursive: true, mode: 0o700 });
+      rmSync(`${path}.new`, { force: true });
+      writeAt(`${path}.new`, 0, bytes);
+      renameSync(`${path}.new`, path);
+    } catch {
+      return false;
+    }
+    this.#setWhole(canvasId, what);
+    return true;
+  }
+
+  /**
+   * Keeps a video, by a second name for the same file where the disk has such,
+   * since Octant never writes to a finished one again.
+   */
+  async keepFile(canvasId: string, from: string, what: CanvasEnclosedBytes): Promise<boolean> {
+    if (this.has(canvasId, what.sha256)) return true;
+    if (!DIGEST.test(what.sha256) || this.#artifactOf(canvasId) === undefined) return false;
+    const path = this.#wholeAt(canvasId, what.sha256);
+    const beside = `${path}.new`;
+    try {
+      mkdirSync(this.#folderOf(canvasId), { recursive: true, mode: 0o700 });
+      await rm(beside, { force: true });
+      await link(from, beside).catch(async () => {
+        if (!this.#hasRoomFor(what.bytes)) throw new Error("This computer has no room for it.");
+        await copyFile(from, beside, constants.COPYFILE_FICLONE);
+      });
+      if ((await digestOfFile(beside)) !== what.sha256) {
+        await rm(beside, { force: true });
+        return false;
+      }
+      if (this.#isClosed || this.#gone.has(canvasId)) return false;
+      await rename(beside, path);
+    } catch {
+      await rm(beside, { force: true }).catch(() => undefined);
+      return false;
+    }
+    if (this.#isClosed) return false;
+    this.#setWhole(canvasId, what);
+    return true;
+  }
+
+  /** All of a picture or a font, checked, or nothing where it is not here any more. */
+  async read(canvasId: string, sha256: string): Promise<Uint8Array | undefined> {
+    if (!this.has(canvasId, sha256)) return undefined;
+    const bytes = await readFile(this.#wholeAt(canvasId, sha256)).catch(() => undefined);
+    if (bytes !== undefined && digestOf(bytes) === sha256) return new Uint8Array(bytes);
+    if (!this.#isClosed) this.#lose(canvasId, sha256);
+    return undefined;
+  }
+
+  /** Where a video lies, for whoever shows some of it at a time. */
+  async pathOf(canvasId: string, sha256: string): Promise<string | undefined> {
+    const bytes = this.#artifacts.get(canvasId)?.whole.get(sha256);
+    if (bytes === undefined) return undefined;
+    const path = this.#wholeAt(canvasId, sha256);
+    try {
+      const file = await open(path, "r");
+      const { size } = await file.stat().finally(() => file.close());
+      if (size === bytes) return path;
+    } catch {
+      // Not there.
+    }
+    if (!this.#isClosed) this.#lose(canvasId, sha256);
+    return undefined;
+  }
+
+  /** Whether it is still what it was when it was kept, before any of it goes out. */
+  async isIntact(canvasId: string, sha256: string): Promise<boolean> {
+    if (!this.has(canvasId, sha256)) return false;
+    const digest = await digestOfFile(this.#wholeAt(canvasId, sha256));
+    if (digest !== sha256 && !this.#isClosed) this.#lose(canvasId, sha256);
+    return digest === sha256;
+  }
+
+  // Pieces, as they come in the rows of other computers.
+
+  readonly pieces = {
+    keep: (row: string, piece: LibraryPiece, data: Uint8Array): void => {
+      this.#keepPiece({ row, ...piece }, data);
+    },
+
+    read: (row: string, piece: LibraryPiece): Uint8Array | undefined => {
+      const { canvasId, from, sha256 } = piece;
+      const artifact = this.#artifacts.get(canvasId);
+      const isPart = artifact?.parts.get(partOf(sha256, row))?.starts.has(from) === true;
+      if (artifact?.whole.has(sha256) !== true && !isPart) return undefined;
+      const path = isPart ? this.#partAt({ row, ...piece }) : this.#wholeAt(canvasId, sha256);
+      return readRange(path, from, connectLibraryPieceLength(piece));
+    },
+
+    /** One that has no room here, or is of something that is wrong, need not come again. */
+    lacks: (row: string, { bytes, canvasId, from, sha256 }: LibraryPiece): boolean => {
+      if (this.#gone.has(canvasId) || !ID.test(canvasId)) return false;
+      const { parts, whole } = this.#artifacts.get(canvasId) ?? emptyArtifact(0);
+      const part = parts.get(partOf(sha256, row));
+      if (whole.has(sha256) || part?.isWrong === true || part?.starts.has(from) === true) {
+        return false;
+      }
+      return this.#hasRoomFor(bytes);
+    },
+  };
+
+  #keepPiece(piece: LibraryPiece & Row, data: Uint8Array): void {
+    const { bytes, canvasId, from, row, sha256 } = piece;
+    if (!ID.test(row) || !DIGEST.test(sha256)) return;
+    const artifact = this.#artifactOf(canvasId);
+    const part = artifact?.parts.get(partOf(sha256, row));
+    if (artifact === undefined || part?.isWrong === true) return;
+    if ((part?.bytes ?? bytes) !== bytes) return this.#setWrong(piece);
+    if (artifact.whole.has(sha256)) {
+      const there = readRange(this.#wholeAt(canvasId, sha256), from, data.byteLength);
+      if (there?.equals(data) === true && artifact.whole.get(sha256) === bytes) return;
+      if (there !== undefined) return this.#setWrong(piece);
+      this.#lose(canvasId, sha256);
+    }
+    if (part?.starts.has(from) === true || !this.#hasRoomFor(bytes)) return;
+    if (data.byteLength === bytes) {
+      if (digestOf(data) !== sha256) this.#setWrong(piece);
+      else this.#writeWhole(canvasId, { sha256, bytes }, data);
+      return;
+    }
+    try {
+      mkdirSync(this.#folderOf(canvasId), { recursive: true, mode: 0o700 });
+      writeAt(this.#partAt(piece), from, data);
+    } catch {
+      return;
+    }
+    const now = { bytes, starts: new Set(part?.starts).add(from), isWrong: false };
+    this.#setPart(piece, now);
+    if (isAll(now)) this.#finishSoon(piece);
+  }
+
+  #setPart(
+    { canvasId, row, sha256 }: Omit<LibraryPiece, "bytes" | "from"> & Row,
+    part: Part,
+  ): void {
+    this.#artifactOf(canvasId)?.parts.set(partOf(sha256, row), part);
+    this.#database
+      .prepare("INSERT OR REPLACE INTO parts VALUES (?, ?, ?, ?, ?, ?)")
+      .run(
+        canvasId,
+        sha256,
+        row,
+        part.bytes,
+        JSON.stringify([...part.starts]),
+        part.isWrong ? 1 : 0,
+      );
+    this.#revision += 1;
+  }
+
+  #setWrong(piece: Omit<LibraryPiece, "from"> & Row): void {
+    this.#setPart(piece, { bytes: piece.bytes, starts: new Set(), isWrong: true });
+    rmSync(this.#partAt(piece), { force: true });
+  }
+
+  /** Whether a row was found to have something else than it said. */
+  isWrong = (canvasId: string, sha256: string, row: string): boolean =>
+    this.#artifacts.get(canvasId)?.parts.get(partOf(sha256, row))?.isWrong === true;
+
+  #finishSoon(piece: Omit<LibraryPiece, "bytes" | "from"> & Row): void {
+    this.#finishing = this.#finishing.then(async () => {
+      try {
+        await this.#finish(piece);
+      } catch {
+        // It is looked over again when Octant starts the next time.
+      }
+    });
+  }
+
+  async #finish(piece: Omit<LibraryPiece, "bytes" | "from"> & Row): Promise<void> {
+    const { canvasId, row, sha256 } = piece;
+    const partNow = () => this.#artifacts.get(canvasId)?.parts.get(partOf(sha256, row));
+    if (this.#isClosed || partNow() === undefined) return;
+    const digest = await digestOfFile(this.#partAt(piece));
+    // It may have been deleted, or come whole from another computer meanwhile.
+    const part = this.#isClosed ? undefined : partNow();
+    if (part === undefined || !isAll(part)) return;
+    if (digest === undefined) {
+      this.#setPart(piece, { ...part, starts: new Set() });
+      return;
+    }
+    if (digest !== sha256) {
+      this.#setWrong({ ...piece, bytes: part.bytes });
+      return;
+    }
+    renameSync(this.#partAt(piece), this.#wholeAt(canvasId, sha256));
+    this.#setWhole(canvasId, { sha256, bytes: part.bytes });
+  }
+
+  // What versions show.
+
+  #versionOf(
+    { canvasId, madeAt, versionId }: CanvasEnclosedVersion,
+    since: number,
+  ): Version | undefined {
+    const artifact = this.#artifactOf(canvasId);
+    const had = artifact?.versions.get(versionId);
+    if (artifact === undefined || had !== undefined) return had;
+    this.#database
+      .prepare("INSERT INTO versions VALUES (?, ?, ?, ?, 0)")
+      .run(canvasId, versionId, madeAt, since);
+    const made = { madeAt, since, isCollected: false, shown: new Map() };
+    artifact.versions.set(versionId, made);
+    return made;
+  }
+
+  /** These versions are here now, also of an artifact that was deleted here before. */
+  #begin(versions: Iterable<CanvasEnclosedVersion>, since: number): void {
+    this.#database.transaction(() => {
+      for (const each of versions) {
+        const { canvasId, versionId } = each;
+        if (this.#artifacts.get(canvasId)?.versions.has(versionId) === true) continue;
+        if (this.#gone.delete(canvasId)) {
+          this.#database.prepare("DELETE FROM artifacts WHERE canvas = ?").run(canvasId);
+        }
+        this.#versionOf(each, since);
+      }
+    })();
+  }
+
+  /** From another computer, so what they show may be on its way. */
+  came(versions: Iterable<CanvasEnclosedVersion>): void {
+    this.#begin(versions, this.#now());
+  }
+
+  /** On this computer, which has what it shows or never will. */
+  wasMade(version: CanvasEnclosedVersion): void {
+    this.#begin([version], 0);
+  }
+
+  /**
+   * What a version shows, by whoever says it. The first word stays unless a
+   * better one comes, and nothing is said of an artifact that was deleted.
+   */
+  tell(
+    version: CanvasEnclosedVersion,
+    things: Iterable<LibraryThing>,
+    by: ShownBy,
+    options: { readonly isAll?: true } = {},
+  ): void {
+    const { canvasId, versionId } = version;
+    const said = this.#versionOf(version, 0);
+    if (said === undefined) return;
+    let isNew = false;
+    this.#database.transaction(() => {
+      for (const { bytes, name, sha256 } of things) {
+        if ((said.shown.get(name)?.by ?? Infinity) <= by || !DIGEST.test(sha256)) continue;
+        this.#database
+          .prepare("INSERT OR REPLACE INTO shown VALUES (?, ?, ?, ?, ?, ?)")
+          .run(canvasId, versionId, name, sha256, bytes, by);
+        said.shown.set(name, { sha256, bytes, by });
+        isNew = true;
+      }
+      if (options.isAll !== true || said.isCollected) return;
+      this.#database
+        .prepare("UPDATE versions SET collected = 1 WHERE canvas = ? AND version = ?")
+        .run(canvasId, versionId);
+      said.isCollected = true;
+    })();
+    if (isNew) this.#changed(canvasId);
+  }
+
+  /** Whether all that a version shows was looked for here. */
+  isCollected = (canvasId: string, versionId: string): boolean =>
+    this.#artifacts.get(canvasId)?.versions.get(versionId)?.isCollected === true;
+
+  /**
+   * What a version shows by a name: its own, or else what the newest version
+   * that is said to show something by that name does. A file of a Project may
+   * have changed in between, so for one of those it waits a while for the
+   * version's own first.
+   */
+  find(canvasId: string, versionId: string, name: string): CanvasEnclosureFound | undefined {
+    const artifact = this.#artifacts.get(canvasId);
+    if (artifact === undefined) return undefined;
+    const version = artifact.versions.get(versionId);
+    const isSaid = (version?.shown.size ?? 0) > 0 || version?.isCollected === true;
+    const isExpected =
+      version !== undefined && !isSaid && this.#now() - version.since < EXPECTED_FOR_MS;
+    const own = version?.shown.get(name);
+    const mayBeAnother = !isExpected || !libraryNameMayChange(name);
+    const found = own ?? (mayBeAnother ? newestOf(artifact, name) : undefined);
+    if (found === undefined) return isExpected ? { status: "comes" } : undefined;
+    const { bytes, sha256 } = found;
+    if (artifact.whole.has(sha256)) {
+      return { status: "here", sha256, bytes, isOfVersion: own !== undefined };
+    }
+    return { status: "comes", said: { sha256, bytes } };
+  }
+
+  /** Every name that a version, or any of its artifact, shows something by. */
+  namesOf(canvasId: string): ReadonlySet<string> {
+    const versions = this.#artifacts.get(canvasId)?.versions.values() ?? [];
+    return new Set([...versions].flatMap(({ shown }) => [...shown.keys()]));
+  }
+
+  /** What each version shows that is here whole, newest first. */
+  offers(): ReadonlyArray<
+    Omit<CanvasEnclosedVersion, "madeAt"> & {
+      readonly things: ReadonlyArray<LibraryThing>;
+      /** This computer made the version and looked for what it shows itself. */
+      readonly isMadeHere: boolean;
+    }
+  > {
+    return [...this.#artifacts]
+      .flatMap(([canvasId, { versions, whole }]) =>
+        [...versions].flatMap(([versionId, { madeAt, shown }]) => {
+          const things = [...shown].flatMap(([name, { bytes, sha256 }]) =>
+            whole.has(sha256) ? [{ name, sha256, bytes }] : [],
+          );
+          const isMadeHere = [...shown.values()].some(({ by }) => by === CANVAS_SHOWN_BY.here);
+          return things.length === 0 ? [] : [{ canvasId, versionId, madeAt, things, isMadeHere }];
+        }),
+      )
+      .sort((one, other) => other.madeAt - one.madeAt);
+  }
+
+  /** What versions are said to show that is not here, and whether for want of room. */
+  coming(): { readonly things: number; readonly bytes: number; readonly hasRoom: boolean } {
+    let things = 0;
+    let bytes = 0;
+    let largest = 0;
+    for (const { versions, whole } of this.#artifacts.values()) {
+      const lacks = new Map<string, number>();
+      for (const { shown } of versions.values()) {
+        for (const each of shown.values()) {
+          if (!whole.has(each.sha256)) lacks.set(each.sha256, each.bytes);
+        }
+      }
+      things += lacks.size;
+      for (const each of lacks.values()) {
+        bytes += each;
+        largest = Math.max(largest, each);
+      }
+    }
+    return { things, bytes, hasRoom: largest === 0 || this.#hasRoomFor(largest) };
+  }
+
+  // When artifacts go.
+
+  /** The person deleted these here for good, with everything that they showed. */
+  forget(canvasIds: Iterable<string>): void {
+    for (const canvasId of canvasIds) {
+      if (!ID.test(canvasId)) continue;
+      const wasHere = this.#artifacts.delete(canvasId);
+      if (!wasHere && this.#gone.has(canvasId)) continue;
+      this.#gone.add(canvasId);
+      this.#database.transaction(() => {
+        for (const table of TABLES) {
+          this.#database.prepare(`DELETE FROM ${table} WHERE canvas = ?`).run(canvasId);
+        }
+        this.#database.prepare("INSERT INTO artifacts VALUES (?, ?, 1)").run(canvasId, this.#now());
+      })();
+      rmSync(this.#folderOf(canvasId), { recursive: true, force: true });
+      this.#revision += 1;
+    }
+  }
+
+  /** Lets go of what is of no artifact here, which was deleted while Octant was off or never came. */
+  sweep(isKnown: (canvasId: string) => boolean): void {
+    const now = this.#now();
+    this.forget(
+      [...this.#artifacts].flatMap(([canvasId, { at }]) =>
+        now - at >= UNKNOWN_FOR_MS && !isKnown(canvasId) ? [canvasId] : [],
+      ),
+    );
+  }
+}
+
+interface Row {
+  readonly row: string;
+}
+
+const emptyArtifact = (at: number): Artifact => ({
+  at,
+  versions: new Map(),
+  whole: new Map(),
+  parts: new Map(),
+});
+
+const isAll = ({ bytes, isWrong, starts }: Part): boolean =>
+  !isWrong && libraryPieceStarts(bytes).every((from) => starts.has(from));
+
+function newestOf({ versions }: Artifact, name: string): CanvasEnclosedBytes | undefined {
+  let newest: { readonly madeAt: number; readonly found: CanvasEnclosedBytes } | undefined;
+  for (const { madeAt, shown } of versions.values()) {
+    const found = shown.get(name);
+    if (found !== undefined && madeAt >= (newest?.madeAt ?? -Infinity)) newest = { madeAt, found };
+  }
+  return newest?.found;
+}

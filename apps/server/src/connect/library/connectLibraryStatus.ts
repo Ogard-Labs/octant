@@ -15,7 +15,7 @@ import type { ConnectEntryId, ConnectHostRefusalKind } from "@octant/contracts/o
 import type { LibraryQuestion } from "@octant/domain/connect-library-recovery";
 import type { LibraryStanding } from "@octant/domain/connect-library-standing";
 import type { LibraryComputer } from "./connectLibraryComputer";
-import { libraryRowName } from "./connectLibraryReplica";
+import { libraryRowMember, libraryRowName } from "./connectLibraryReplica";
 import type { LibraryStore } from "./connectLibraryStore";
 import type { LibraryDeleted, LibraryStop, LibrarySync } from "./connectLibrarySync";
 
@@ -37,6 +37,8 @@ export interface LibraryStatusGiven {
   readonly takingIn: { readonly done: number; readonly total: number } | undefined;
   readonly lookedAt: number | undefined;
   readonly why: LibraryStop | undefined;
+  /** What of the pictures, videos and fonts is not where it should be yet. */
+  readonly enclosures: ConnectLibraryHostStatus["enclosures"];
   readonly deleted: LibraryDeleted | undefined;
   /** What each computer last called itself, by its host identity key. */
   readonly names: ReadonlyMap<string, string>;
@@ -63,6 +65,7 @@ const OWN_STOPS: ReadonlySet<string> = new Set([
   "over",
   "broken",
   "too-large",
+  "reading",
   "waits",
   "new-row",
 ] satisfies ReadonlyArray<LibraryOwnStop>);
@@ -86,6 +89,7 @@ export function libraryHostStatus(given: LibraryStatusGiven): ConnectLibraryHost
     ...(state === undefined
       ? {}
       : { space: { bytes: state.space.bytes, mostBytes: state.space.mostBytes } }),
+    ...(given.enclosures === undefined || !isOn ? {} : { enclosures: given.enclosures }),
     computers,
     // One that was in what somebody deleted opens nothing.
     code:
@@ -118,6 +122,7 @@ function standingOf(given: LibraryStatusGiven, computers: Computers): ConnectLib
   if (why === "full") return "full";
   if (why === "off") return "paused";
   if (why !== undefined && (!isLibraryOwnStop(why) || why === "broken")) return "trouble";
+  if (why === "reading") return why;
   if (lookedAt === undefined || open?.computer.list === undefined) return "reading";
   const has = (standing: ConnectLibraryHostComputer["standing"]) =>
     computers.some((each) => each.standing === standing);
@@ -126,7 +131,8 @@ function standingOf(given: LibraryStatusGiven, computers: Computers): ConnectLib
   if (open.computer.row !== undefined && open.computer.waitsFor() === "list") return "needs-list";
   if (open.sync.heldBack().length > 0) return "missing";
   if (takingIn !== undefined) return "reading";
-  return hasMoreToSend || waiting > 0 ? "sending" : "in-step";
+  const isSending = hasMoreToSend || waiting > 0 || given.enclosures?.toSend !== undefined;
+  return isSending ? "sending" : "in-step";
 }
 
 function computersOf(
@@ -188,7 +194,7 @@ function lockKeysInUse(store: LibraryStore, computer: LibraryComputer): Readonly
   );
   const used = new Set<string>();
   for (const [row, files] of store.rows) {
-    if (!areIn.has(memberOf(store, computer, row) ?? "")) continue;
+    if (!areIn.has(libraryRowMember({ computer, store }, row) ?? "")) continue;
     for (const kept of files.values()) {
       if (kept.kind === "keys" && kept.file.holds.kind === "keys") {
         used.add(kept.file.holds.keys.lockKey);
@@ -226,7 +232,7 @@ function codeOf(
     found = { state: sync.state, reaches: computer.isReachedByCode(sync.isThere) };
     reached.set(standing, found);
   }
-  const member = memberOf(store, computer, code.made.row);
+  const member = libraryRowMember({ computer, store }, code.made.row);
   const on = names.get(member ?? "");
   const at = codesSeen[code.signs];
   return {
@@ -263,14 +269,6 @@ function deletedBy(
   };
 }
 
-function memberOf(store: LibraryStore, computer: LibraryComputer, row: string): string | undefined {
-  for (const kept of store.rows.get(row)?.values() ?? []) {
-    if (kept.kind !== "keys" || kept.file.holds.kind !== "keys") continue;
-    return computer.acceptance(kept.file.holds.keys.statement.entry)?.member;
-  }
-  return undefined;
-}
-
 /** What each computer called itself last in the files that are here. */
 export function libraryNames({
   computer,
@@ -278,7 +276,7 @@ export function libraryNames({
 }: Pick<Open, "computer" | "store">): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
   for (const row of store.rows.keys()) {
-    const member = memberOf(store, computer, row);
+    const member = libraryRowMember({ computer, store }, row);
     const name = libraryRowName(store, row);
     if (member !== undefined && name !== undefined) names.set(member, name.slice(0, 200));
   }

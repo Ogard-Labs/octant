@@ -470,6 +470,8 @@ interface HeldVersion {
   readonly sequence: number;
   readonly parents: ReadonlyArray<string>;
   readonly version: CanvasVersion | ArtifactBundle;
+  /** It was made on this computer, not read from another one's. */
+  readonly isLocal: boolean;
 }
 
 export class ReplicaArtifactSyncService {
@@ -942,11 +944,11 @@ export class ReplicaArtifactSyncService {
         lacks(versionId, createdAt) &&
         ((synced?.tombstones.length ?? 0) === 0 || heads.has(versionId));
       const known = new Set(synced?.versions.map(({ versionId }) => String(versionId)));
-      for (const { bundle, parentVersionIds, versionId } of synced?.versions ?? []) {
+      for (const { bundle, local, parentVersionIds, versionId } of synced?.versions ?? []) {
         const { createdAt, sequence } = bundle.octant;
         if (!isSent(String(versionId), createdAt)) continue;
         const parents = parentVersionIds.map(String);
-        yield { canvasId, createdAt, parents, sequence, version: bundle };
+        yield { canvasId, createdAt, parents, sequence, version: bundle, isLocal: local };
       }
       const versions = (canvas?.versions ?? []).toSorted((a, b) => a.sequence - b.sequence);
       for (const [at, version] of versions.entries()) {
@@ -957,7 +959,7 @@ export class ReplicaArtifactSyncService {
         if (known.has(String(versionId)) || !isSent(String(versionId), createdAt)) continue;
         const previous = versions[at - 1];
         const parents = previous === undefined ? [] : [String(previous.versionId)];
-        yield { canvasId, createdAt, parents, sequence, version };
+        yield { canvasId, createdAt, parents, sequence, version, isLocal: true };
       }
     }
   }
@@ -970,15 +972,22 @@ export class ReplicaArtifactSyncService {
     return bytes > MAX_ARTIFACT_BUNDLE_BYTES ? undefined : bytes;
   }
 
-  /** What there is to send when a person turns a library on for everything made so far. */
-  async countHeld({ inStore }: { readonly inStore: ReadonlySet<string> }): Promise<{
-    readonly versions: number;
-    readonly bytes: number;
-  }> {
+  /**
+   * What there is to send when a person turns a library on for everything made
+   * so far, with what the versions made here show where `shows` measures that.
+   */
+  async countHeld({
+    inStore,
+    shows,
+  }: {
+    readonly inStore: ReadonlySet<string>;
+    readonly shows?: (canvasId: string, versionId: string) => Promise<number>;
+  }): Promise<{ readonly versions: number; readonly bytes: number }> {
     let bytes = 0;
     let versions = 0;
     let looked = 0;
-    for (const { version } of this.#held((versionId) => !inStore.has(versionId))) {
+    const all = this.#held((versionId) => !inStore.has(versionId));
+    for (const { canvasId, isLocal, version } of all) {
       looked += 1;
       // Each is written out to be measured, and others on this computer wait meanwhile.
       if (looked % COUNTED_AT_ONCE === 0) {
@@ -988,6 +997,9 @@ export class ReplicaArtifactSyncService {
       if (size === undefined) continue;
       versions += 1;
       bytes += size;
+      if (shows === undefined || !isLocal) continue;
+      const { versionId } = "octant" in version ? version.octant : version;
+      bytes += await shows(String(canvasId), String(versionId));
     }
     return { versions, bytes };
   }

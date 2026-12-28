@@ -48,6 +48,57 @@ describe("how the artifacts on Octant Connect stand", () => {
   });
 });
 
+describe("pictures, videos and fonts that are not where they should be", () => {
+  const MB = 1024 ** 2;
+  const said = (
+    enclosures: Parameters<typeof connectLibraryStandingWords>[0]["enclosures"],
+    standing: "in-step" | "sending" | "full" = "in-step",
+    waiting = 0,
+  ) => connectLibraryStandingWords({ standing, waiting, ...(enclosures && { enclosures }) });
+
+  it("says that all is well only when they are there too", () => {
+    expect(said(undefined)).toMatchObject({ tone: "well", state: "Up to date" });
+    expect(said({ toCome: { things: 5, bytes: 300 * MB } })).toEqual({
+      tone: "going",
+      state: "Receiving",
+      detail:
+        "Changes to artifacts are here. 5 pictures, videos and fonts (300.0 MB) are still to come from your other computers, which send while Octant is open on them.",
+    });
+    expect(said({ toCome: { things: 1, bytes: 3 * MB } }).detail).toContain(
+      "1 picture, video or font (3.0 MB) is still to come",
+    );
+  });
+
+  it("says what a person has to make room for, and where", () => {
+    expect(said({ withoutRoom: { things: 5, bytes: 300 * MB } })).toEqual({
+      tone: "held",
+      state: "No room left",
+      detail:
+        "Changes to artifacts are sent. 5 pictures, videos and fonts (300.0 MB) wait on this computer until there is room on Octant Connect.",
+    });
+    expect(said({ toCome: { things: 2, bytes: 2_000 * MB }, isDiskFull: true })).toMatchObject({
+      tone: "held",
+      detail:
+        "This computer has too little free space for 2 pictures, videos and fonts (2.0 GB) that your other computers sent.",
+    });
+    const full = said({ withoutRoom: { things: 1, bytes: 40 * 1024 } }, "full", 3);
+    expect(full.detail).toBe(
+      "3 changes wait on this computer until there is room on Octant Connect. So does 1 picture, video or font (40 KB).",
+    );
+  });
+
+  it("counts them after the changes that go first", () => {
+    const toSend = { things: 1_204, bytes: 90 * MB };
+    expect(said({ toSend }, "sending").detail).toBe(
+      "Sending 1,204 pictures, videos and fonts (90.0 MB).",
+    );
+    expect(said({ toSend }, "sending", 3).detail).toBe(
+      "Sending 3 changes, and then 1,204 pictures, videos and fonts (90.0 MB).",
+    );
+    expect(said(undefined, "sending").detail).toBe("Sending what is on this computer.");
+  });
+});
+
 it("says how much waits while nothing new is let in", () => {
   const detail = (standing: "full" | "paused", waiting: number) =>
     connectLibraryStandingWords({ standing, waiting }).detail;

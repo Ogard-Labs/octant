@@ -677,9 +677,7 @@ it("forgets on this computer what a person deleted here for good", async () => {
   const [studio, laptop] = hosts as [Host, Host];
   const { canvasId } = await studio.write("Not to be found");
   await settleHosts(studio, laptop);
-  studio.canvases.delete(String(canvasId));
-  studio.artifacts.evict([String(canvasId)]);
-  studio.library.forgetArtifacts([String(canvasId)]);
+  studio.purge(String(canvasId));
   await settleHosts(studio, laptop);
   expect(studio.synced()).toEqual([]);
   expect(laptop.synced()).toEqual(["Not to be found"]);

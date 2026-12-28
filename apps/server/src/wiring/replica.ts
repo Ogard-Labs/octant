@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { LOCAL_HOST_ID, type OctantMode } from "@octant/contracts";
+import { decodeCanvasId, LOCAL_HOST_ID, type OctantMode } from "@octant/contracts";
 import { ConnectLibraryService } from "../connect/library/connectLibraryService";
 import { readHostIdentity } from "../persistence/remoteAccessProjection";
 import {
@@ -51,6 +51,8 @@ export type ReplicaDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "artifactLibraryService"
     | "canvasChoiceAnswerService"
     | "canvasCommentService"
+    | "canvasEnclosureCollector"
+    | "canvasEnclosures"
     | "canvasService"
     | "replicaArtifactSync"
     | "resolveCanvasWorkspace"
@@ -66,6 +68,8 @@ export function wireReplica(deps: ReplicaDependencies) {
     artifactLibraryService,
     canvasChoiceAnswerService,
     canvasCommentService,
+    canvasEnclosureCollector,
+    canvasEnclosures,
     canvasService,
     externalContentIngestionStore,
     folderBrowseService,
@@ -188,6 +192,16 @@ export function wireReplica(deps: ReplicaDependencies) {
       countHeld: (input) => artifactSyncService.countHeld(input),
       queueHeld: (input) => artifactSyncService.queueHeld(input),
     },
+    enclosures: { store: canvasEnclosures, collector: canvasEnclosureCollector },
+  });
+  replicaArtifactSync.library = connectLibrary;
+  // What artifacts showed that were deleted here while Octant was off.
+  canvasEnclosures.sweep((canvasId) => {
+    const id = decodeCanvasId(canvasId);
+    return (
+      persistence.canvasProjection.getById(id) !== undefined ||
+      persistence.replicaArtifactProjection.state().artifact(id) !== undefined
+    );
   });
   const syncMembership = () =>
     connectLibrary.membership() ?? persistence.replicaMembershipProjection.state();

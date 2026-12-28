@@ -13,6 +13,7 @@ import {
   type ReplicaDisplayName,
   type ReplicaInstanceId,
 } from "@octant/contracts/replica-entry";
+import type { LibraryEnclosedFile } from "@octant/domain/connect-library-enclosures";
 import type { LibraryStanding } from "@octant/domain/connect-library-standing";
 import { libraryDeleted } from "@octant/domain/connect-library-writing";
 import type { ReplicaMembershipNode } from "@octant/domain/replica-membership-policy";
@@ -20,7 +21,7 @@ import { MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH } from "../../replica/replicaArt
 import type { ReplicaMembershipState } from "../../replica/replicaMembershipProjection";
 import type { ReplicaArtifactRead, Slot } from "../../replica/replicaMembershipService";
 import type { LibraryComputer } from "./connectLibraryComputer";
-import type { LibraryStore } from "./connectLibraryStore";
+import type { KeptLockedFile, LibraryStore } from "./connectLibraryStore";
 import type { LibrarySync } from "./connectLibrarySync";
 
 /** What this computer's own row is called, and the key its entries name. */
@@ -45,7 +46,7 @@ export interface LibraryShown {
    */
   readonly listed: ReadonlyArray<Slot>;
   /**
-   * Places that hold no change, and those that somebody's comment came after
+   * Places that hold no change to a text, and those that somebody's comment came after
    * and that will never come: in a row that is over or stopped before there,
    * or that have been missing for a while.
    */
@@ -68,6 +69,18 @@ export function libraryWritingKey(store: LibraryStore, row: string): string | un
   return undefined;
 }
 
+/** Whose row it is, by host identity key. */
+export function libraryRowMember(
+  { computer, store }: Pick<LibraryView, "computer" | "store">,
+  row: string,
+): string | undefined {
+  for (const kept of store.rows.get(row)?.values() ?? []) {
+    if (kept.kind !== "keys" || kept.file.holds.kind !== "keys") continue;
+    return computer.acceptance(kept.file.holds.keys.statement.entry)?.member;
+  }
+  return undefined;
+}
+
 /** What each row's computer last called itself in what it wrote. */
 export function libraryRowName(store: LibraryStore, row: string): string | undefined {
   let newest = 0;
@@ -80,13 +93,53 @@ export function libraryRowName(store: LibraryStore, row: string): string | undef
   return name;
 }
 
-/** Changes that count and were not deleted, by row. */
-function* changesOf(standing: LibraryStanding): Generator<Slot> {
+/** Locked files that count and were not deleted, by row. */
+function* thereOf(
+  standing: LibraryStanding,
+  store: LibraryStore,
+): Generator<{ readonly slot: Slot; readonly kept: KeptLockedFile }> {
   const isDeleted = libraryDeleted(standing);
   for (const [row, { counts }] of standing.rows) {
     for (const file of counts) {
-      if (file.holds.kind === "change" && !isDeleted(row, file)) yield slotOf(row, file.number);
+      if (file.holds.kind !== "change" || isDeleted(row, file)) continue;
+      const kept = store.file(row, file.number);
+      if (kept?.kind === "locked") yield { slot: slotOf(row, file.number), kept };
     }
+  }
+}
+
+/** The changes among them. What a version shows is none, and sync passes it by. */
+function* changesOf(
+  standing: LibraryStanding,
+  store: LibraryStore,
+): Generator<{ readonly slot: Slot; readonly kept: KeptLockedFile }> {
+  for (const each of thereOf(standing, store)) {
+    if (each.kept.encloses === undefined) yield each;
+  }
+}
+
+/** The lists of what versions show, and the pieces of that, which are in the library. */
+export function* libraryEnclosedFiles({
+  computer,
+  store,
+}: Pick<LibraryView, "computer" | "store">): Generator<LibraryEnclosedFile> {
+  for (const { kept, slot } of thereOf(computer.stand(), store)) {
+    if (kept.encloses !== undefined) yield { row: slot.instanceId, ...kept.encloses };
+  }
+}
+
+/** Those lists alone, each with its place, without what the person deleted here for good. */
+export function* libraryLists({
+  computer,
+  store,
+}: Pick<LibraryView, "computer" | "store">): Generator<{
+  readonly slot: Slot;
+  readonly shows: Extract<LibraryEnclosedFile, { readonly kind: "shows" }>;
+}> {
+  for (const { kept, slot } of thereOf(computer.stand(), store)) {
+    const { encloses, forgotten } = kept;
+    if (encloses?.kind !== "shows" || forgotten === true) continue;
+    yield { slot, shows: { row: slot.instanceId, ...encloses } };
   }
 }
 
@@ -96,10 +149,8 @@ export function libraryVersions({
   store,
 }: Pick<LibraryView, "computer" | "store">): ReadonlySet<string> {
   const versions = new Set<string>();
-  for (const { instanceId, sequence } of changesOf(computer.stand())) {
-    const kept = store.file(instanceId, sequence);
-    const versionId = kept?.kind === "locked" ? kept.about?.versionId : undefined;
-    if (versionId !== undefined) versions.add(versionId);
+  for (const { kept } of changesOf(computer.stand(), store)) {
+    if (kept.about?.versionId !== undefined) versions.add(kept.about.versionId);
   }
   return versions;
 }
@@ -110,7 +161,7 @@ export function libraryShown(
   heldBack: ReadonlySet<string>,
 ): LibraryShown {
   const { rows } = computer.stand();
-  const changes = [...changesOf(computer.stand())];
+  const changes = [...changesOf(computer.stand(), store)].map(({ slot }) => slot);
   const isChange = new Set(changes.map(keyOf));
   const there = new Set<string>(sync.state?.rows.map(({ row }) => row));
   const members: ReplicaMembershipNode[] = [];
@@ -196,11 +247,10 @@ export function libraryUnread(
     readonly queued: ReadonlySet<string>;
   },
 ): ReadonlyArray<Slot> {
-  return [...changesOf(computer.stand())].filter(({ instanceId, sequence }) => {
-    if (given.holds(instanceId, sequence)) return false;
-    const kept = store.file(instanceId, sequence);
-    if (kept?.kind !== "locked") return false;
-    return kept.queueId === undefined || (kept.sent && !given.queued.has(kept.queueId));
+  return [...changesOf(computer.stand(), store)].flatMap(({ kept, slot }) => {
+    if (given.holds(slot.instanceId, slot.sequence)) return [];
+    const isOver = kept.queueId === undefined || (kept.sent && !given.queued.has(kept.queueId));
+    return isOver ? [slot] : [];
   });
 }
 

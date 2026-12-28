@@ -130,6 +130,7 @@ export * from "./canvasSpreadsheetIo";
 export * from "./canvasSpreadsheetSheetTools";
 export * from "./canvasRefreshPolicy";
 export * from "./canvasSharePolicy";
+export * from "./canvasEnclosures";
 export * from "./cacheBackoffPolicy";
 export * from "./contextCompaction";
 export * from "./contextPolicy";

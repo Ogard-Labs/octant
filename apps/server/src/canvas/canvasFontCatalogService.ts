@@ -23,7 +23,16 @@ import {
   referencedBundledDesignFonts,
   sniffWoff2FontBytes,
 } from "@octant/domain";
+import {
+  canvasFontFaceName,
+  canvasFontFaceOf,
+  canvasFontFileName,
+  isCanvasFontFaceOf,
+  type CanvasFontFace,
+} from "@octant/domain/canvas-enclosures";
 import type { CanvasDesignAssetPorts } from "./canvasDesignAssets";
+import { canvasShown, type CanvasEnclosedCopies, type CanvasShown } from "./canvasEnclosedCopies";
+import type { CanvasGoogleFont } from "./canvasEnclosureCollector";
 
 export type CanvasDesignFontResolutionTarget = Pick<CanvasDesignBlock, "fonts"> &
   Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">> & {
@@ -170,6 +179,8 @@ export interface CanvasFontCatalogServiceOptions {
   readonly cacheDir: string;
   /** Optional fetch implementation for tests. */
   readonly fetch?: typeof globalThis.fetch;
+  /** Told once a font that was not here before is kept here. */
+  readonly onDownloaded?: () => void;
 }
 
 export interface CanvasFontCatalogService {
@@ -177,11 +188,17 @@ export interface CanvasFontCatalogService {
   downloadGoogleFont(
     request: CanvasDesignFontDownloadRequest,
   ): Promise<CanvasDesignFontDownloadOutcome>;
+  /** `copies` are what is kept with the artifact of what this version shows. */
   resolveDesignFonts(
     block: CanvasDesignFontResolutionTarget,
     provenance: Pick<CanvasProvenance, "mode" | "projectId" | "threadId"> | undefined,
     ports?: Pick<CanvasDesignAssetPorts, "projectFile">,
+    copies?: CanvasEnclosedCopies,
   ): Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
+  /** The faces of a Google font that were downloaded to this computer. */
+  downloadedFaces(
+    font: Pick<CanvasGoogleFont, "family" | "italic" | "weights">,
+  ): Promise<ReadonlyArray<CanvasFontFace & { readonly bytes: Uint8Array }>>;
 }
 
 interface CachedFontFace {
@@ -237,6 +254,40 @@ function parseCacheFileName(fileName: string): ParsedCacheFileName | undefined {
     weights.push(Number(token));
   }
   return { slug, weights, italic: parts.length === 3 };
+}
+
+/** What Google is asked for, where a font may name no weights. */
+function askedWeights(weights: ReadonlyArray<number> | undefined): ReadonlyArray<number> {
+  return weights !== undefined && weights.length > 0
+    ? [...new Set(weights)].slice(0, 9)
+    : [400, 600, 700];
+}
+
+/** The faces of a Google font that came along with an artifact, and whether more may come. */
+async function facesThatCameAlong(
+  font: Pick<CanvasGoogleFont, "family" | "italic" | "weights">,
+  copies: CanvasEnclosedCopies,
+): Promise<{ readonly faces: ReadonlyArray<CachedFontFace>; readonly isOnItsWay: boolean }> {
+  const { family } = font;
+  const faces: CachedFontFace[] = [];
+  const found = [...copies.names()].flatMap((name) => {
+    const face = canvasFontFaceOf(name, family);
+    return face !== undefined && isCanvasFontFaceOf(font, face)
+      ? [{ face, copy: copies.find(name) }]
+      : [];
+  });
+  for (const { copy, face } of found) {
+    const bytes = copy?.status === "here" ? await copies.read(copy.sha256) : undefined;
+    if (bytes === undefined || !sniffWoff2FontBytes(bytes)) continue;
+    faces.push({ family, ...face, data: Buffer.from(bytes).toString("base64") });
+  }
+  // Before the other computer has said which faces there are, none has a name yet.
+  const isOnItsWay =
+    found.length === 0
+      ? copies.find(canvasFontFaceName(family, { weight: "400", style: "normal" }))?.status ===
+        "comes"
+      : found.some(({ copy }) => copy?.status === "comes");
+  return { faces, isOnItsWay };
 }
 
 function faceMatchesRequestedWeights(
@@ -536,10 +587,7 @@ export function createCanvasFontCatalogService(
     if (family === undefined) {
       return { kind: "unavailable", reason: "Font family name is invalid." };
     }
-    const weights =
-      request.weights !== undefined && request.weights.length > 0
-        ? [...new Set(request.weights)].slice(0, 9)
-        : [400, 600, 700];
+    const weights = askedWeights(request.weights);
     const italic = request.italic === true;
     const cachePath = join(options.cacheDir, cacheFileName(family, weights, italic));
 
@@ -629,6 +677,7 @@ export function createCanvasFontCatalogService(
       const record: CachedGoogleFontRecord = { family, faces: resolvedFaces };
       await writeFile(tmp, JSON.stringify(record), "utf8");
       await rename(tmp, cachePath);
+      options.onDownloaded?.();
     } catch {
       // Cache write failure is non-fatal; still return the verified downloaded faces.
     }
@@ -686,7 +735,16 @@ export function createCanvasFontCatalogService(
 
     downloadGoogleFont,
 
-    async resolveDesignFonts(block, provenance, ports) {
+    async downloadedFaces({ family, italic, weights }) {
+      const faces = await readCachedGoogleFont(family, askedWeights(weights), italic);
+      return (faces ?? []).map(({ data, style, weight }) => ({
+        weight,
+        style,
+        bytes: new Uint8Array(Buffer.from(data, "base64")),
+      }));
+    },
+
+    async resolveDesignFonts(block, provenance, ports, copies) {
       const declared = block.fonts ?? [];
       const referencedBundled = referencedBundledDesignFonts(block);
       if (declared.length === 0 && referencedBundled.length === 0) return [];
@@ -706,46 +764,54 @@ export function createCanvasFontCatalogService(
           continue;
         }
         if (font.source.kind === "project-file") {
-          if (
-            provenance === undefined ||
-            provenance.mode === "chat" ||
-            provenance.projectId === null ||
-            ports === undefined
-          ) {
-            results.push({ family: font.family, status: "unavailable", reason: "refused" });
-            continue;
-          }
-          const maxBytes = Math.min(CANVAS_DESIGN_FONT_MAX_BYTES, remaining);
-          const read = await ports.projectFile({
-            mode: provenance.mode,
-            projectId: String(provenance.projectId),
-            threadId: String(provenance.threadId),
-            path: font.source.path,
-            maximumBytes: maxBytes,
-          });
-          if (read.status === "unavailable") {
-            results.push({
-              family: font.family,
-              status: "unavailable",
-              reason:
-                read.reason === "too-large" && maxBytes < CANVAS_DESIGN_FONT_MAX_BYTES
-                  ? "design-budget"
-                  : read.reason,
+          const { path, style, weight } = font.source;
+          const maximumBytes = Math.min(CANVAS_DESIGN_FONT_MAX_BYTES, remaining);
+          const tooLarge =
+            maximumBytes < CANVAS_DESIGN_FONT_MAX_BYTES ? "design-budget" : "too-large";
+          const refuses = (bytes: Uint8Array) => {
+            if (bytes.byteLength > maximumBytes) return tooLarge;
+            return sniffWoff2FontBytes(bytes) ? undefined : "not-an-image";
+          };
+          const live = async (): Promise<CanvasShown> => {
+            if (
+              provenance === undefined ||
+              provenance.mode === "chat" ||
+              provenance.projectId === null ||
+              ports === undefined
+            ) {
+              return { status: "unavailable", reason: "refused" };
+            }
+            const read = await ports.projectFile({
+              mode: provenance.mode,
+              projectId: String(provenance.projectId),
+              threadId: String(provenance.threadId),
+              path,
+              maximumBytes,
             });
+            if (read.status === "unavailable") {
+              return { ...read, reason: read.reason === "too-large" ? tooLarge : read.reason };
+            }
+            const reason = refuses(read.bytes);
+            return reason === undefined ? read : { status: "unavailable", reason };
+          };
+          const shown = await canvasShown({
+            name: canvasFontFileName(path),
+            copies,
+            live,
+            refuses,
+          });
+          if (shown.status === "unavailable") {
+            results.push({ family: font.family, ...shown });
             continue;
           }
-          if (!sniffWoff2FontBytes(read.bytes)) {
-            results.push({ family: font.family, status: "unavailable", reason: "not-an-image" });
-            continue;
-          }
-          totalSpent += read.bytes.byteLength;
+          totalSpent += shown.bytes.byteLength;
           results.push({
             family: font.family,
             status: "resolved",
-            weight: font.source.weight ?? "100 900",
-            style: font.source.style ?? "normal",
+            weight: weight ?? "100 900",
+            style: style ?? "normal",
             mediaType: "font/woff2",
-            data: Buffer.from(read.bytes).toString("base64"),
+            data: Buffer.from(shown.bytes).toString("base64"),
           });
           continue;
         }
@@ -758,17 +824,23 @@ export function createCanvasFontCatalogService(
           results.push({ family: font.family, status: "unavailable", reason: "missing" });
           continue;
         }
-        const weights =
-          font.source.weights !== undefined && font.source.weights.length > 0
-            ? [...new Set(font.source.weights)].slice(0, 9)
-            : [400, 600, 700];
+        const { weights } = font.source;
         const italic = font.source.italic === true;
-        const cachedFaces = await readCachedGoogleFont(family, weights, italic);
-        if (cachedFaces === undefined) {
-          results.push({ family: font.family, status: "unavailable", reason: "missing" });
-          continue;
+        const cachedFaces = await readCachedGoogleFont(family, askedWeights(weights), italic);
+        const along =
+          cachedFaces === undefined && copies !== undefined
+            ? await facesThatCameAlong({ family, italic, weights }, copies)
+            : undefined;
+        const faces = cachedFaces ?? along?.faces ?? [];
+        if (faces.length === 0 || along?.isOnItsWay === true) {
+          results.push({
+            family: font.family,
+            status: "unavailable",
+            reason: "missing",
+            ...(along?.isOnItsWay === true ? { onItsWay: true as const } : {}),
+          });
         }
-        for (const face of cachedFaces) {
+        for (const face of faces) {
           if (results.length >= CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES) break;
           const approxBytes = Math.ceil((face.data.length * 3) / 4);
           if (totalSpent + approxBytes > CANVAS_DESIGN_FONTS_MAX_BYTES) break;

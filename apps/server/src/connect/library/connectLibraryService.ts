@@ -24,6 +24,7 @@ import { isLibraryCodeEnd } from "@octant/domain/connect-library-forms";
 import { libraryListOf } from "@octant/domain/connect-library-rows";
 import { connectEmailKey } from "@octant/domain/octant-connect-policy";
 import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
+import type { CanvasMadeVersion } from "../../canvas/canvasEnclosureCollector";
 import { publicKeyFingerprint } from "../../hub/hubCrypto";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import { REPLICA_ARTIFACT_EVENT_NAMES } from "../../replica/replicaArtifactEvents";
@@ -39,7 +40,8 @@ import type {
   ReplicaArtifactReconciler,
 } from "../../replica/replicaMembershipService";
 import { ConnectLibraryClient, type LibraryAsk } from "./connectLibraryClient";
-import { LibraryComputer } from "./connectLibraryComputer";
+import { LibraryComputer, type LibraryPieces } from "./connectLibraryComputer";
+import { LibraryEnclosures, type ConnectLibraryEnclosures } from "./connectLibraryEnclosures";
 import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
 import {
   libraryMembership,
@@ -93,9 +95,13 @@ export interface ConnectLibraryArtifacts {
   readonly sync: () => Promise<void>;
   readonly drain: () => Promise<void>;
   readonly restoring: () => { readonly done: number; readonly total: number } | undefined;
-  /** What is held here that `inStore` does not name, and how much of it was queued now. */
+  /**
+   * What is held here that `inStore` does not name, and how much of it was
+   * queued now. `shows` says how much there is of what a version shows.
+   */
   readonly countHeld: (input: {
     readonly inStore: ReadonlySet<string>;
+    readonly shows?: (canvasId: string, versionId: string) => Promise<number>;
   }) => Promise<{ readonly versions: number; readonly bytes: number }>;
   readonly queueHeld: (given: {
     readonly inStore: ReadonlySet<string>;
@@ -116,6 +122,8 @@ export interface ConnectLibraryServiceOptions {
     readonly turnOff: () => Promise<void>;
   };
   readonly artifacts: ConnectLibraryArtifacts;
+  /** The pictures, videos and fonts that go along with them. */
+  readonly enclosures: ConnectLibraryEnclosures;
   readonly now?: () => number;
   /** Only tests shorten the one, and have a service of their own for the other. */
   readonly patienceMs?: number;
@@ -146,6 +154,7 @@ interface Engine {
   readonly computer: LibraryComputer;
   readonly sync: LibrarySync;
   readonly client: LibraryClient;
+  readonly enclosures: LibraryEnclosures;
 }
 
 interface Opened {
@@ -176,6 +185,8 @@ const LOOKED_JUST_NOW_MS = 5_000;
 const HELD_AT_ONCE = 20;
 /** How many changes are taken in before anything else on this computer gets its turn. */
 const READS_AT_ONCE = 50;
+/** So long the others have to send what their versions show, before this computer does. */
+const OTHERS_TURN_MS = 24 * 60 * 60_000;
 /** A code that was shown and never typed back is forgotten. */
 const CODE_LASTS_MS = 60 * 60_000;
 
@@ -197,6 +208,7 @@ const REFUSALS: Readonly<Record<LibraryOwnStop, ConnectLibraryHostRefusalKind>> 
   "not-next": "library-waits",
   broken: "library-waits",
   "too-large": "library-waits",
+  reading: "library-busy",
   waits: "library-waits",
   "new-row": "library-waits",
 };
@@ -225,6 +237,11 @@ export class ConnectLibraryService {
   #turn: Promise<unknown> = Promise.resolve();
   #isDue = false;
   #syncing: Promise<void> | undefined;
+  /** Pictures, videos and fonts go out beside all else, which gets its turn between two of them. */
+  #enclosing: Promise<void> | undefined;
+  #isEncloseDue = false;
+  /** What versions show that were made a moment ago is being looked for. */
+  readonly #collecting = new Set<Promise<void>>();
   /** Made and shown, and not in use before the person typed its end back. */
   #made: { readonly code: string; readonly at: number } | undefined;
   #shown: Memo<LibraryShown> | undefined;
@@ -238,6 +255,7 @@ export class ConnectLibraryService {
   constructor(options: ConnectLibraryServiceOptions) {
     this.#options = options;
     this.#now = options.now ?? Date.now;
+    options.enclosures.collector.onMore(() => this.#encloseSoon());
   }
 
   /** The Connect sign-in is there, which knows whose library this is. */
@@ -256,9 +274,12 @@ export class ConnectLibraryService {
       const turn = this.#turn;
       await turn;
       await this.#syncing;
+      await Promise.all(this.#collecting);
+      await this.#enclosing;
       // What came after the turn is over begins a moment later.
       await turnOver();
-      if (turn === this.#turn && this.#syncing === undefined) return;
+      const isBusy = this.#syncing !== undefined || this.#enclosing !== undefined;
+      if (turn === this.#turn && !isBusy) return;
     }
   }
 
@@ -333,7 +354,13 @@ export class ConnectLibraryService {
     const client = this.#client(async (request) =>
       isStill() ? await host.ask(request) : "no-sign-in",
     );
-    const computer = await LibraryComputer.open({ store, vault, identity: host.identity() });
+    const pieces = this.#piecesFor(opened);
+    const computer = await LibraryComputer.open({
+      store,
+      vault,
+      pieces,
+      identity: host.identity(),
+    });
     const sync = new LibrarySync({
       computer,
       store,
@@ -345,9 +372,25 @@ export class ConnectLibraryService {
       isOn: () => isStill() && opened.on !== undefined,
       now: this.#now,
     });
-    opened.engine = { computer, sync, client };
+    const enclosures = new LibraryEnclosures(this.#options.enclosures, {
+      othersHadTheirTurn: () =>
+        opened.on !== undefined && this.#now() - Date.parse(opened.on.at) >= OTHERS_TURN_MS,
+    });
+    opened.engine = { computer, sync, client, enclosures };
     this.#membership = undefined;
     return opened.engine;
+  }
+
+  /** While it is off here, what others send is read on, but takes up no room for its own sake. */
+  #piecesFor(opened: Opened): LibraryPieces {
+    const { pieces } = this.#options.enclosures.store;
+    return {
+      ...pieces,
+      keep: (...piece) => {
+        if (opened.on !== undefined) pieces.keep(...piece);
+      },
+      lacks: (...piece) => opened.on !== undefined && pieces.lacks(...piece),
+    };
   }
 
   // One thing at a time.
@@ -441,6 +484,8 @@ export class ConnectLibraryService {
     opened.why = why;
     if (!isNotRead(why)) opened.lookedAt = this.#now();
     if (why === "not-signed-in") this.#host?.ended();
+    // There is more to read, once whatever else waits had its turn.
+    if (why === "reading") this.soon();
     this.#there = undefined;
     if (sync.deleted !== undefined && opened.on !== undefined) this.#turnOff(opened, had);
     if (computer.list !== undefined) {
@@ -562,10 +607,13 @@ export class ConnectLibraryService {
       const read = await this.#whileOn(async () => {
         const why = await this.#look({ unlessJustNow: true });
         const taken = await this.#takeIn();
+        this.#settle();
         return { why, ...taken };
       });
       if (read === "off") return notConfigured();
-      if (read === "unavailable" || isNotRead(read.why)) {
+      // While there is more to read, what came so far is taken in already.
+      const isRead = read !== "unavailable" && (read.why === "reading" || !isNotRead(read.why));
+      if (!isRead) {
         return {
           kind: "refused",
           reason: "store-unavailable",
@@ -597,7 +645,10 @@ export class ConnectLibraryService {
         const view = this.#viewNow();
         if (view === undefined) return undefined;
         const reads = libraryReads(view.store, slots);
-        return this.#options.artifacts.reconciler.reconcile({ reads, listed, restoring: true });
+        const { reconciler } = this.#options.artifacts;
+        const done = reconciler.reconcile({ reads, listed, restoring: true });
+        this.#settle();
+        return done;
       });
       if (read === "off") return { status: "not-configured" };
       // Others get their turn between two of these.
@@ -609,9 +660,18 @@ export class ConnectLibraryService {
     publishArtifact: async ({ build, queueId }) => {
       const sent = await this.#whileOn(async () => await this.#publish(queueId, build));
       if (sent === "off") return { status: "not-configured" };
-      return sent === "unavailable" ? { status: "failed", reason: "not-connected" } : sent;
+      if (sent === "unavailable") return { status: "failed", reason: "not-connected" };
+      if (sent.status === "published") this.#encloseSoon();
+      return sent;
     },
   };
+
+  /** What came of the pictures, videos and fonts belongs to the versions that are here now. */
+  #settle(): void {
+    const view = this.#viewNow();
+    const engine = this.#open()?.engine;
+    if (view !== undefined) engine?.enclosures.settle(view, this.#options.artifacts.state());
+  }
 
   #viewNow(): LibraryView | undefined {
     const opened = this.#open();
@@ -702,9 +762,14 @@ export class ConnectLibraryService {
   }
 
   async #syncOnce(): Promise<void> {
-    const { artifacts } = this.#options;
     if (this.membership() === undefined) return;
-    await artifacts.sync();
+    await this.#options.artifacts.sync();
+    await this.#sendHeld();
+    this.#encloseSoon();
+  }
+
+  async #sendHeld(): Promise<void> {
+    const { artifacts } = this.#options;
     for (;;) {
       const opened = this.#open();
       const sends = opened?.on?.sends;
@@ -723,6 +788,89 @@ export class ConnectLibraryService {
       await artifacts.drain();
       if (artifacts.state().queue.length >= waiting) return;
     }
+  }
+
+  // Pictures, videos and fonts.
+
+  /**
+   * A version was just made here. What it shows is kept as it is now, also
+   * where the version itself has to wait before it gets there.
+   */
+  versionMade(version: CanvasMadeVersion): void {
+    if (!this.isOn) return;
+    const { state } = this.#options.artifacts;
+    const isQueued = state().outbox.some(
+      ({ bundle }) => String(bundle.octant.versionId) === version.versionId,
+    );
+    if (!isQueued) return;
+    const collecting = this.#options.enclosures.collector
+      .collect(version)
+      .then(() => this.#encloseSoon())
+      .catch(() => undefined)
+      .finally(() => this.#collecting.delete(collecting));
+    this.#collecting.add(collecting);
+  }
+
+  /** Once more after what goes on now, which may have passed over what is new. */
+  #encloseSoon(): void {
+    this.#isEncloseDue = true;
+    this.#enclosing ??= this.#encloseWhileDue()
+      .catch(() => undefined)
+      .finally(() => {
+        this.#enclosing = undefined;
+      });
+  }
+
+  async #encloseWhileDue(): Promise<void> {
+    while (this.#isEncloseDue && !this.#stopped) {
+      this.#isEncloseDue = false;
+      await this.#encloseAll();
+    }
+  }
+
+  /** Sends what is here of them, and looks for those of one version after another. */
+  async #encloseAll(): Promise<void> {
+    const { collector, store } = this.#options.enclosures;
+    let left: ReadonlyArray<CanvasMadeVersion> | undefined;
+    for (;;) {
+      const next = await this.#whileOn(() => this.#encloseNext());
+      if (next === "sent") continue;
+      if (next !== "nothing") return;
+      const view = this.#viewNow();
+      const engine = this.#open()?.engine;
+      if (view === undefined || engine === undefined) return;
+      left ??= engine.enclosures.uncollected(view, this.#options.artifacts.state());
+      const { revision } = store;
+      while (store.revision === revision) {
+        const [version, ...others] = left;
+        if (version === undefined || !this.isOn) return;
+        left = others;
+        await collector.collect(version);
+      }
+    }
+  }
+
+  /** One of them, once no text of an artifact waits any more. */
+  async #encloseNext(): Promise<"sent" | "nothing" | "waits"> {
+    const { artifacts } = this.#options;
+    const opened = this.#open();
+    const engine = opened?.engine;
+    const view = this.#viewNow();
+    if (opened === undefined || engine === undefined || view === undefined) return "waits";
+    const isBefore = opened.on?.sends !== undefined || artifacts.state().queue.length > 0;
+    if (isBefore || opened.why !== undefined || artifacts.restoring() !== undefined) return "waits";
+    const what = await engine.enclosures.next(view);
+    if (what === undefined) return "nothing";
+    if (what === "waits") return what;
+    const had = engine.computer.row;
+    const why = await engine.sync.enclose(what);
+    if (why === undefined) engine.enclosures.wasSent(what);
+    if (why === "unread") engine.enclosures.passOver(what);
+    // Without room it waits by itself, and what is smaller may still go.
+    if (why === undefined || why === "full" || why === "unread") return "sent";
+    this.#heard(opened, engine, why, had);
+    // One that has to begin another row does so with the next look, and not at once each time.
+    return "waits";
   }
 
   // Turning it on and off.
@@ -815,9 +963,12 @@ export class ConnectLibraryService {
         });
       }
       case "count": {
+        const { artifacts, enclosures } = this.#options;
         const view = this.#viewNow();
         const inStore = view === undefined ? new Set<string>() : libraryVersions(view);
-        return { count: await this.#options.artifacts.countHeld({ inStore }) };
+        return {
+          count: await artifacts.countHeld({ inStore, shows: enclosures.collector.measure() }),
+        };
       }
       case "turn-off": {
         // At once, also while something is being read.
@@ -962,7 +1113,7 @@ export class ConnectLibraryService {
     if (isNotRead(looked)) return refusalOf(looked);
     const fetched = await sync.fetchEverything();
     if (fetched !== undefined) return refusalOf(fetched);
-    const found = computer.readWithCode(code, new Set(had));
+    const found = await computer.readWithCode(code, new Set(had));
     if (found === undefined) return "code-unknown";
     if (had === undefined && found.asks.length > 0) {
       return { asks: libraryQuestions({ computer, store: opened.store }, found.asks) };
@@ -1095,6 +1246,7 @@ export class ConnectLibraryService {
     const account = this.#host?.account();
     const { artifacts } = this.#options;
     const engine = opened?.engine;
+    const view = this.#viewNow();
     const path = account === undefined ? undefined : this.#pathOf(account);
     return libraryHostStatus({
       otherStore: this.#options.otherStore.isMember()
@@ -1110,6 +1262,7 @@ export class ConnectLibraryService {
       takingIn: artifacts.restoring(),
       lookedAt: opened?.lookedAt,
       why: opened?.why,
+      enclosures: view === undefined ? undefined : engine?.enclosures.status(view),
       deleted: opened?.store.read(NAMES.deleted),
       names: this.#namesIn(opened?.store),
       there: this.#there?.path === path ? this.#there : undefined,

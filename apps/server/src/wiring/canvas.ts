@@ -26,6 +26,8 @@ import {
   type ProjectId,
   ThreadCreationRootId,
   type UtcTimestamp,
+  type VideoJob,
+  type VideoJobId,
 } from "@octant/contracts";
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
 import { Schema } from "effect";
@@ -72,8 +74,12 @@ import type {
   CanvasDefinition,
   CanvasDesignBlock,
   CanvasProvenance,
+  CanvasVersion,
 } from "@octant/contracts/canvas";
 import { CanvasDesignRunTickets } from "../canvas/canvasDesignPage";
+import type { CanvasEnclosedCopies } from "../canvas/canvasEnclosedCopies";
+import { CanvasEnclosureCollector } from "../canvas/canvasEnclosureCollector";
+import { CanvasEnclosureStore } from "../canvas/canvasEnclosureStore";
 import { CanvasKeptImageStore } from "../canvas/canvasKeptImageStore";
 import { CanvasShareImageStore } from "../canvas/canvasShareImageStore";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
@@ -124,6 +130,8 @@ import {
 import { type CanvasAgentToolPort, createChildCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { loadChildCanvasWorkspace } from "../canvas/childCanvasWorkspace";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain/agent-run-policy";
+import { canvasVideoName } from "@octant/domain/canvas-enclosures";
+import type { ConnectLibraryService } from "../connect/library/connectLibraryService";
 import { createCanvasPreviewService } from "../canvas/canvasPreviewService";
 import { createPlaywrightCanvasPreviewRenderer } from "../canvas/canvasPreviewRenderer";
 import {
@@ -524,6 +532,62 @@ export function wireCanvas(deps: CanvasDependencies) {
     },
     keptImage: (input) => canvasKeptImages.read(input),
   };
+  // The pictures, videos and fonts that artifacts show, where the artifacts are
+  // kept together with the person's other computers: this computer's own as
+  // they were when a version was made, and those that came along from others.
+  const canvasEnclosures = new CanvasEnclosureStore({
+    folder: join(persistence.dataDirectory, "artifact-enclosures"),
+  });
+  const enclosedCopiesOf = (
+    version: Pick<CanvasVersion, "canvasId" | "versionId"> | undefined,
+  ): CanvasEnclosedCopies | undefined => {
+    if (version === undefined) return undefined;
+    const canvasId = String(version.canvasId);
+    const versionId = String(version.versionId);
+    const synced = persistence.replicaArtifactProjection.state().artifact(version.canvasId);
+    return {
+      isFromElsewhere:
+        synced?.versions.some((each) => !each.local && String(each.versionId) === versionId) ===
+        true,
+      names: () => canvasEnclosures.namesOf(canvasId),
+      find: (name) => canvasEnclosures.find(canvasId, versionId, name),
+      read: (sha256) => canvasEnclosures.read(canvasId, sha256),
+    };
+  };
+  /** A finished video, where its thread is still there and the artifact may show it. */
+  const canvasVideoJob = (
+    jobId: VideoJobId,
+    provenance: Pick<CanvasProvenance, "projectId" | "threadId">,
+  ): VideoJob | undefined => {
+    const job = videoJobService.getById(jobId);
+    if (job === undefined || job.status !== "completed" || job.clip === undefined) return undefined;
+    const owner = threadOwnershipForScope(job.threadKind, String(job.scopeId));
+    if (!owner.alive) return undefined;
+    const mayShow =
+      provenance.projectId === null
+        ? job.threadKind === "chat-thread" && String(job.scopeId) === String(provenance.threadId)
+        : owner.projectId !== undefined && String(owner.projectId) === String(provenance.projectId);
+    return mayShow ? job : undefined;
+  };
+  const canvasEnclosureCollector = new CanvasEnclosureCollector({
+    store: canvasEnclosures,
+    ports: canvasDesignAssetPorts,
+    inThread: (canvasId, versionId) => {
+      const entry = persistence.canvasProjection.getById(decodeCanvasId(canvasId));
+      const version = entry?.versions.find((each) => String(each.versionId) === versionId);
+      return version === undefined
+        ? undefined
+        : { version, isCurrent: version.versionId === entry?.currentVersion.versionId };
+    },
+    isPlan: (provenance) => isPlanProvenance(provenance),
+    recorded: (canvasId, versionId) => canvasVersionImages.recordForVersion(canvasId, versionId),
+    googleFaces: (font) => canvasFontCatalog.downloadedFaces(font),
+    video: (jobId, provenance) => {
+      const job = canvasVideoJob(jobId, provenance);
+      return job === undefined ? undefined : videoJobService.clipFile(job);
+    },
+  });
+  videoJobService.onCompleted(() => canvasEnclosureCollector.sourcesChanged());
   /**
    * Keep a picture an agent named by a file in its thread's folder or
    * checkout. The file is read through the same confined read a design's
@@ -571,18 +635,22 @@ export function wireCanvas(deps: CanvasDependencies) {
     provenance: CanvasProvenance,
     version?: CanvasDesignAssetVersionContext,
   ): Promise<ReadonlyArray<CanvasDesignAssetResolution>> => {
+    const live = {
+      copies: enclosedCopiesOf(version),
+      clientSupportsMarks: version?.legacyClient !== true,
+    };
     const hasProjectFile = (block.assets ?? []).some(
       (asset) => asset.source.kind === "project-file",
     );
     if (version === undefined || !hasProjectFile) {
-      return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts);
+      return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts, live);
     }
     const entry = persistence.canvasProjection.getById(version.canvasId);
     const isCurrent =
       entry !== undefined && String(entry.currentVersion.versionId) === String(version.versionId);
     const shouldCompare = !isCurrent || version.marks === "recorded";
     if (!shouldCompare) {
-      return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts);
+      return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts, live);
     }
     const recorded = await canvasVersionImages.forBlock(
       String(version.canvasId),
@@ -590,9 +658,9 @@ export function wireCanvas(deps: CanvasDependencies) {
       String(block.blockId),
     );
     return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts, {
+      ...live,
       mode: "compare",
       ...(recorded === undefined ? {} : { recorded }),
-      clientSupportsMarks: version.legacyClient !== true,
     });
   };
   // A slide that runs script leaves as the still the export service draws
@@ -608,6 +676,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       version === undefined || drawShareStills === undefined
         ? undefined
         : (stills) => drawShareStills?.(version, stills) ?? Promise.resolve(new Map()),
+      enclosedCopiesOf(version),
     );
 
   const artifactMirrorEvents = new ArtifactMirrorEventStore({
@@ -625,6 +694,8 @@ export function wireCanvas(deps: CanvasDependencies) {
   // the host serves its first request.
   const replicaArtifactSync: {
     service?: ReplicaArtifactSyncService;
+    /** The library on Octant Connect, where pictures, videos and fonts go along. */
+    library?: Pick<ConnectLibraryService, "versionMade">;
     /** Who shares the store that sync uses now: a replica, or the library on Octant Connect. */
     membership?: () => ReplicaMembershipState;
   } = {};
@@ -740,6 +811,13 @@ export function wireCanvas(deps: CanvasDependencies) {
         // The replica publish listens on the same seam as the mirror, so
         // every surface's revisions publish the same way.
         void replicaArtifactSync.service?.versionCommitted(version);
+        replicaArtifactSync.library?.versionMade({
+          canvasId: String(version.canvasId),
+          versionId: String(version.versionId),
+          madeAt: Date.parse(version.createdAt),
+          definition: version.definition,
+          isNewest: true,
+        });
       },
       onLocalVersionCommitted: (version) => {
         void canvasVersionImages.record(version);
@@ -1037,6 +1115,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   const designSystemFiles = new DesignSystemFiles();
   const canvasFontCatalog = createCanvasFontCatalogService({
     cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
+    onDownloaded: () => canvasEnclosureCollector.sourcesChanged(),
   });
   const canvasMapTileService = createCanvasMapTileService({
     cacheDir: join(persistence.dataDirectory, "canvas-map-tiles"),
@@ -1044,7 +1123,14 @@ export function wireCanvas(deps: CanvasDependencies) {
   const resolveDesignFonts = (
     block: CanvasDesignFontResolutionTarget,
     provenance: CanvasProvenance | undefined,
-  ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
+    version?: Pick<CanvasVersion, "canvasId" | "versionId">,
+  ) =>
+    canvasFontCatalog.resolveDesignFonts(
+      block,
+      provenance,
+      canvasDesignAssetPorts,
+      enclosedCopiesOf(version),
+    );
   const canvasAgentToolPort: CanvasAgentToolPort = {
     activeContext: (windowId) => resolveCanvasActiveContext(shellService.bootstrap(windowId)),
     project: async (windowId, projectId) => {
@@ -1344,6 +1430,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     planMode: (document) => isCanvasInPlanMode(document.canvasId, document.definition),
   });
   drawShareStills = (version, stills) => canvasExportService.shareStills(version, stills);
+  canvasEnclosures.onArrived((canvasId) => canvasExportService.redraw(canvasId));
   // Settle exports a previous run cut off mid-delivery before any new one is
   // decided: recorded as unconfirmed for the person, never sent again.
   canvasExportService.settleUnconfirmed({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID });
@@ -1625,28 +1712,28 @@ export function wireCanvas(deps: CanvasDependencies) {
       );
     },
     resolveDesignAssets,
-    issueCanvasVideoTicket: ({ jobId, provenance, windowId, principal, sessionNow }) => {
-      const checkProvenance = (): boolean => {
-        const job = videoJobService.getById(jobId);
-        if (job === undefined || job.status !== "completed" || job.clip === undefined) return false;
-        const owner = threadOwnershipForScope(job.threadKind, String(job.scopeId));
-        if (!owner.alive) return false;
-        if (provenance.projectId === null) {
-          return (
-            job.threadKind === "chat-thread" && String(job.scopeId) === String(provenance.threadId)
-          );
-        }
-        return (
-          owner.projectId !== undefined && String(owner.projectId) === String(provenance.projectId)
-        );
-      };
-      if (!checkProvenance()) return undefined;
+    issueCanvasVideoTicket: ({ jobId, principal, sessionNow, version, windowId }) => {
+      const { provenance } = version.definition;
+      const holder = { windowId, principal, ...(sessionNow === undefined ? {} : { sessionNow }) };
+      if (canvasVideoJob(jobId, provenance) !== undefined) {
+        return deps.issueVideoClipTicket?.({
+          ...holder,
+          jobId,
+          authorize: async () => canvasVideoJob(jobId, provenance) !== undefined,
+        });
+      }
+      const canvasId = String(version.canvasId);
+      const copy = enclosedCopiesOf(version)?.find(canvasVideoName(String(jobId)));
+      if (copy?.status === "comes") return "on-its-way";
+      if (copy === undefined) return undefined;
+      const { bytes, sha256 } = copy;
       return deps.issueVideoClipTicket?.({
-        jobId,
-        windowId,
-        principal,
-        ...(sessionNow === undefined ? {} : { sessionNow }),
-        authorize: async () => checkProvenance(),
+        ...holder,
+        // Gone with the artifact, also while somebody watches.
+        file: async () => {
+          const path = await canvasEnclosures.pathOf(canvasId, sha256);
+          return path === undefined ? undefined : { path, size: bytes };
+        },
       });
     },
     resolveShareImages,
@@ -1695,6 +1782,8 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasRoutes,
     canvasSharePasses,
     canvasService,
+    canvasEnclosures,
+    canvasEnclosureCollector,
     canvasVersionImages,
     forgetPurgedCanvasImages,
     replicaArtifactSync,

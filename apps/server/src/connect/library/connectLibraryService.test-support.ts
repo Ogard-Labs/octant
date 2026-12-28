@@ -1,18 +1,29 @@
 // A computer with a journal, artifact sync and the artifact library, as a host
 // wires them, on the signed list and the Octant Connect of
-// connectLibrarySync.test-support.ts. Its Canvases are a list of versions.
+// connectLibrarySync.test-support.ts. Its Canvases are a list of versions, and
+// what those show is in maps, by its name.
 
-import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCanvasVersion, type CanvasId, type CanvasVersion } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasVersion,
+  type CanvasBlock,
+  type CanvasId,
+  type CanvasVersion,
+} from "@octant/contracts/canvas";
 import type {
   ConnectLibraryHostAnswer,
   ConnectLibraryHostCommand,
 } from "@octant/contracts/connect-library-host";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
 import type { ReplicaInstanceId } from "@octant/contracts/replica-entry";
+import { canvasVideoName } from "@octant/domain/canvas-enclosures";
+import type { CanvasDesignAssetRead } from "../../canvas/canvasDesignAssets";
+import { CanvasEnclosureCollector } from "../../canvas/canvasEnclosureCollector";
+import { CanvasEnclosureStore } from "../../canvas/canvasEnclosureStore";
 import { AggregateHeadsProjection } from "../../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../../persistence/eventRegistry";
 import { Journal } from "../../persistence/journal";
@@ -30,7 +41,7 @@ import {
   registerReplicaMembershipEvents,
   ReplicaMembershipProjection,
 } from "../../replica/replicaMembershipProjection";
-import { ConnectLibraryService } from "./connectLibraryService";
+import { ConnectLibraryService, type ConnectLibraryHost } from "./connectLibraryService";
 import { TestComputer, TestService } from "./connectLibrarySync.test-support";
 
 const PROJECT = "30000000-0000-4000-8000-000000000001";
@@ -43,6 +54,25 @@ export async function stopTestHosts(): Promise<void> {
   for (const host of hosts.splice(0)) host.stop();
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 }
+
+/** How the Octant Connect sign-in of a computer stands to its library. */
+export const signInOf = (
+  listed: TestComputer,
+  account: { readonly email: string; isSignedIn: boolean },
+): ConnectLibraryHost => ({
+  account: () =>
+    account.isSignedIn
+      ? { address: "https://connect.example.com", email: account.email, ended: false }
+      : undefined,
+  ask: async () => "unreachable" satisfies ConnectHostRefusalKind,
+  circle: async () => listed.circle,
+  circleIsNewer: () => void listed.hear(),
+  matched: () => listed.matched,
+  identity: () => listed.identity,
+  entryOf: () => undefined,
+  ended: () => void (account.isSignedIn = false),
+  keepsChanged: () => undefined,
+});
 
 export class TestHost {
   readonly name: string;
@@ -61,6 +91,17 @@ export class TestHost {
   otherStoreIsOn = false;
   /** Its thread is in Plan. */
   isPlan = false;
+  /** Pictures that were made on it, and files of its Project. */
+  readonly pictures = new Map<string, Uint8Array>();
+  readonly files = new Map<string, { readonly bytes: Uint8Array; readonly changedAt: number }>();
+  /** Finished videos, by their job. */
+  readonly videos = new Map<string, Uint8Array>();
+  /** How much its disk has to spare. */
+  freeBytes = Number.MAX_SAFE_INTEGER;
+  /** What a person deleted on it for good, which its journal has no more of either. */
+  readonly #purged = new Set<string>();
+  enclosures!: CanvasEnclosureStore;
+  collector!: CanvasEnclosureCollector;
   library!: ConnectLibraryService;
   sync!: ReplicaArtifactSyncService;
   artifacts!: ReplicaArtifactProjection;
@@ -110,6 +151,7 @@ export class TestHost {
         clock: () => this.now(),
       });
     }
+    artifacts.evict([...this.#purged]);
     const replicaJournal = createReplicaMembershipJournal({
       journal,
       uuid: randomUUID,
@@ -124,8 +166,15 @@ export class TestHost {
       localCanvasIds: () => [...this.canvases.keys()] as CanvasId[],
       journal: replicaJournal,
     });
+    this.enclosures = new CanvasEnclosureStore({
+      folder: join(this.#folder, "artifact-enclosures"),
+      now: () => this.#clock(),
+      freeBytes: () => this.freeBytes,
+    });
+    this.collector = this.#collector(this.enclosures);
     const library = new ConnectLibraryService({
       folder: join(this.#folder, "library"),
+      enclosures: { store: this.enclosures, collector: this.collector },
       credentials: this.#credentials(),
       displayName: () => this.name,
       otherStore: {
@@ -173,20 +222,53 @@ export class TestHost {
     this.library = library;
     this.sync = sync;
     this.artifacts = artifacts;
-    if (service === undefined) return;
-    library.attach({
-      account: () =>
-        this.isSignedIn
-          ? { address: "https://connect.example.com", email: this.email, ended: false }
-          : undefined,
-      ask: async () => "unreachable" satisfies ConnectHostRefusalKind,
-      circle: async () => this.listed.circle,
-      circleIsNewer: () => void this.listed.hear(),
-      matched: () => this.listed.matched,
-      identity: () => this.listed.identity,
-      entryOf: () => undefined,
-      ended: () => void (this.isSignedIn = false),
-      keepsChanged: () => undefined,
+    if (service !== undefined) library.attach(signInOf(this.listed, this));
+  }
+
+  #collector(store: CanvasEnclosureStore): CanvasEnclosureCollector {
+    const read = (
+      found: { readonly bytes: Uint8Array; readonly changedAt?: number } | undefined,
+    ): Promise<CanvasDesignAssetRead> =>
+      Promise.resolve(
+        found === undefined
+          ? { status: "unavailable", reason: "missing" }
+          : {
+              status: "read",
+              bytes: found.bytes,
+              ...(found.changedAt === undefined
+                ? {}
+                : { changedAt: BigInt(found.changedAt) * 1_000_000n }),
+            },
+      );
+    const picture = (id: string) => {
+      const bytes = this.pictures.get(id);
+      return read(bytes === undefined ? undefined : { bytes });
+    };
+    return new CanvasEnclosureCollector({
+      store,
+      ports: {
+        generatedImage: ({ imageId }) => picture(String(imageId)),
+        browserCapture: ({ captureId }) => picture(String(captureId)),
+        projectFile: ({ path }) => read(this.files.get(path)),
+      },
+      inThread: (canvasId, versionId) => {
+        const versions = this.canvases.get(canvasId) ?? [];
+        const version = versions.find((each) => String(each.versionId) === versionId);
+        return version === undefined
+          ? undefined
+          : { version, isCurrent: version === versions.at(-1) };
+      },
+      isPlan: () => this.isPlan,
+      recorded: async () => undefined,
+      googleFaces: async () => [],
+      video: (jobId) => {
+        const bytes = this.videos.get(String(jobId));
+        if (bytes === undefined) return undefined;
+        const path = join(this.#folder, `${canvasVideoName(String(jobId)).replace(":", "-")}.mp4`);
+        writeFileSync(path, bytes);
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        return { path, sha256, bytes: bytes.byteLength };
+      },
     });
   }
 
@@ -206,10 +288,12 @@ export class TestHost {
   /** What is on its disk stays. */
   restart(): void {
     this.library.stop();
+    this.enclosures.close();
     this.start();
   }
   stop(): void {
     this.library.stop();
+    this.enclosures.close();
     this.#connection.close();
   }
 
@@ -232,18 +316,27 @@ export class TestHost {
   }
 
   /** Saves a version, and answers once sync has done with it what it could. */
-  async write(text: string, options: { readonly canvasId?: string } = {}): Promise<CanvasVersion> {
+  async write(
+    text: string,
+    options: {
+      readonly canvasId?: string;
+      /** What it shows below its text. */
+      readonly shows?: ReadonlyArray<CanvasBlock>;
+    } = {},
+  ): Promise<CanvasVersion> {
     const canvasId = options.canvasId ?? randomUUID();
     const before = this.canvases.get(canvasId) ?? [];
     this.#passes(1);
     const at = this.now();
+    // Other computers have to read one that is only text whatever Octant they run.
+    const schemaVersion = options.shows === undefined ? 1 : CANVAS_SCHEMA_VERSION;
     const version = decodeCanvasVersion({
-      schemaVersion: 1,
+      schemaVersion,
       canvasId,
       versionId: randomUUID(),
       sequence: (before.at(-1)?.sequence ?? 0) + 1,
       definition: {
-        schemaVersion: 1,
+        schemaVersion,
         title: text,
         provenance: {
           hostId: "local",
@@ -256,14 +349,34 @@ export class TestHost {
           threadId: "40000000-0000-4000-8000-000000000001",
         },
         sourceManifest: [],
-        blocks: [{ blockId: "t1", schemaVersion: 1, kind: "rich-text", text }],
+        blocks: [
+          { blockId: "t1", schemaVersion, kind: "rich-text", text },
+          ...(options.shows ?? []),
+        ],
       },
       createdBy: { kind: "system", actorId: ACTOR },
       createdAt: at,
     });
     this.canvases.set(canvasId, [...before, version]);
-    await this.sync.versionCommitted(version);
+    const syncing = this.sync.versionCommitted(version);
+    this.library.versionMade({
+      canvasId,
+      versionId: String(version.versionId),
+      madeAt: Date.parse(at),
+      definition: version.definition,
+      isNewest: true,
+    });
+    await syncing;
     return version;
+  }
+
+  /** Deletes an artifact on this computer for good. */
+  purge(canvasId: string): void {
+    this.#purged.add(canvasId);
+    this.canvases.delete(canvasId);
+    this.artifacts.evict([canvasId]);
+    this.library.forgetArtifacts([canvasId]);
+    this.enclosures.forget([canvasId]);
   }
 
   // What it has.
@@ -289,6 +402,8 @@ export class TestHost {
     this.#passes(6_000);
     this.library.soon();
     await this.library.idle();
+    // A video that came whole is looked over, and is here after that.
+    await this.enclosures.whenIdle();
   }
 }
 
@@ -309,4 +424,76 @@ export async function testHosts(...names: ReadonlyArray<string>): Promise<{
   for (const other of others) await first?.listed.accept(other.listed);
   for (const each of made) await each.listed.hear();
   return { service, hosts: made };
+}
+
+// What an artifact of a TestHost shows below its text.
+
+export const EVERYTHING = { kind: "turn-on", send: "everything" } as const;
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+export const digestOf = (bytes: Uint8Array): string =>
+  createHash("sha256").update(bytes).digest("hex");
+
+/** Random after its first bytes, so none of it gets smaller on the way. */
+export const picture = (bytes = 2_000): Buffer => Buffer.concat([PNG, randomBytes(bytes)]);
+
+export interface Shown {
+  readonly name: string;
+  readonly bytes: Uint8Array;
+  readonly block: CanvasBlock;
+}
+
+export function madePicture(host: TestHost, bytes = picture()): Shown {
+  const id = randomUUID();
+  host.pictures.set(id, bytes);
+  const block = {
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "image",
+    generatedImageId: id,
+    alt: "A lighthouse",
+  };
+  return {
+    name: `generated-image:${id}`,
+    bytes,
+    block: { blockId: `i-${id.slice(0, 8)}`, ...block } as unknown as CanvasBlock,
+  };
+}
+
+export function madeVideo(host: TestHost, bytes: Uint8Array): Shown {
+  const id = randomUUID();
+  host.videos.set(id, bytes);
+  const block = {
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "video",
+    generatedVideoJobId: id,
+    alt: "Waves",
+  };
+  return {
+    name: `video:${id}`,
+    bytes,
+    block: { blockId: `v-${id.slice(0, 8)}`, ...block } as unknown as CanvasBlock,
+  };
+}
+
+/** A design that draws a file of the Project, as that is just now. */
+export function projectFile(host: TestHost, path: string, bytes = picture()): Shown {
+  host.files.set(path, { bytes, changedAt: 0 });
+  const block = {
+    blockId: "design",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "design",
+    title: "Front page",
+    size: "desktop",
+    assets: [{ assetId: "hero", source: { kind: "project-file", path } }],
+    frames: [{ frameId: "home", title: "Home", html: '<img src="octant-asset:hero" alt="Hero">' }],
+  };
+  return { name: `project-file:${path}`, bytes, block: block as unknown as CanvasBlock };
+}
+
+/** Which bytes a computer shows by that name, or how it stands with it. */
+export async function seen(host: TestHost, version: CanvasVersion, { name }: Pick<Shown, "name">) {
+  const { canvasId, versionId } = version;
+  const found = host.enclosures.find(String(canvasId), String(versionId), name);
+  if (found?.status !== "here") return found?.status;
+  const bytes = await host.enclosures.read(String(canvasId), found.sha256);
+  return bytes === undefined ? "lost" : digestOf(bytes);
 }

@@ -18,7 +18,7 @@ import {
   decodeCanvasDefinition,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -3792,6 +3792,29 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     await waitFor(() => {
       expect(designAssets).toHaveBeenCalledTimes(1);
     });
+
+    // While both are still to come from another computer, one request asks again for both.
+    cleanup();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      designAssets.mockClear();
+      const comes = { status: "unavailable", reason: "missing", onItsWay: true };
+      designAssets.mockResolvedValueOnce({
+        ...(await designAssets()),
+        assets: [{ assetId: "hero-photo", ...comes }],
+        resolvedFonts: [{ family: "Playfair Display", ...comes }],
+      } as never);
+      designAssets.mockClear();
+      render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+      await waitFor(() => expect(designAssets).toHaveBeenCalledTimes(1));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
+      expect(designAssets).toHaveBeenCalledTimes(2);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+      expect(designAssets).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("suppresses the Agent editing pulse for the user's own manual edits and shows live presence when the owning thread runs", async () => {

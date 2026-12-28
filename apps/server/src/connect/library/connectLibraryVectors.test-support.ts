@@ -16,7 +16,9 @@ import {
 } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 import {
+  CONNECT_LIBRARY_MAX_ENCLOSED_BYTES,
   CONNECT_LIBRARY_MAX_TEXT_BYTES,
+  CONNECT_LIBRARY_PIECE_BYTES,
   decodeConnectLibraryLockedText,
   type ConnectLibraryKeyFile,
   type ConnectLibraryLockedText,
@@ -44,7 +46,7 @@ import {
   type LibrarySigner,
 } from "./connectLibraryKeys";
 
-export const CONNECT_LIBRARY_VECTORS_KIT = 1;
+export const CONNECT_LIBRARY_VECTORS_KIT = 2;
 
 export interface ConnectLibraryVectorComputer {
   readonly name: string;
@@ -97,6 +99,8 @@ export interface ConnectLibraryVectors {
     readonly bytes: number;
     readonly locked: string;
     readonly text: string;
+    /** What follows the text of a piece, as base64. */
+    readonly data?: string;
   }>;
   readonly refused: ReadonlyArray<ConnectLibraryVectorRefusal>;
 }
@@ -189,9 +193,10 @@ export function lockByHand(input: {
 }
 
 /** The digest of a file by what its own text says of its place, whether or not that is right. */
-export function digestByHand(text: string): string {
+export function digestByHand(text: string, data: Uint8Array = new Uint8Array()): string {
   const place = JSON.parse(text) as { row: string; number: number; previous: string };
-  return sha256(libraryPlaceText(place, sha256(text).toString("hex"))).toString("hex");
+  const whole = Buffer.concat([Buffer.from(text, "utf8"), data]);
+  return sha256(libraryPlaceText(place, sha256(whole).toString("hex"))).toString("hex");
 }
 
 /** What stands inside a locked file, made by hand from any text. */
@@ -199,16 +204,20 @@ export function plainByHand(
   text: string,
   signer: LibrarySigner,
   odd: {
+    /** What follows the text. */
+    readonly data?: Uint8Array;
     readonly length?: number;
     readonly after?: Uint8Array;
     readonly packedMore?: Uint8Array;
     readonly bytes?: number;
   } = {},
 ): Buffer {
-  const packed = Buffer.concat([deflateRawSync(text), odd.packedMore ?? Buffer.alloc(0)]);
+  const whole = Buffer.concat([Buffer.from(text, "utf8"), odd.data ?? Buffer.alloc(0)]);
+  const packed = Buffer.concat([deflateRawSync(whole), odd.packedMore ?? Buffer.alloc(0)]);
   const length = Buffer.alloc(4);
   length.writeUInt32BE(odd.length ?? packed.byteLength);
-  const signature = Buffer.from(signer.sign(libraryFileText(digestByHand(text))), "base64");
+  const signed = libraryFileText(digestByHand(text, odd.data));
+  const signature = Buffer.from(signer.sign(signed), "base64");
   const all = Buffer.concat([length, packed, signature, odd.after ?? Buffer.alloc(0)]);
   return Buffer.concat([all, Buffer.alloc(Math.max(0, (odd.bytes ?? 4096) - 88 - all.byteLength))]);
 }
@@ -301,8 +310,8 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
     );
   const entryAt = (kind: Parameters<typeof exampleEntry>[0], number: number) =>
     exampleEntry(kind, { row: north.row, number, publicKey: north.writing.publicKey });
-  const lock = (text: ConnectLibraryLockedText, lockKey: LibraryLockKey) => {
-    const locked = lockLibraryFile({ text, lockKey, writes });
+  const lock = (text: ConnectLibraryLockedText, lockKey: LibraryLockKey, data?: Buffer) => {
+    const locked = lockLibraryFile({ text, data, lockKey, writes });
     if (locked === undefined) throw new Error("An example is larger than a locked file may be.");
     return { ...locked, text };
   };
@@ -357,6 +366,26 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
     code: code.signs,
   });
   const stepped = lock(lockedText(4, withCode.digest, { gone: { artifact, files: gone } }), second);
+  // A picture that a version shows: which one it is, and then the picture itself.
+  const picture = Buffer.concat(
+    Array.from({ length: 160 }, (_, at) => named(`picture ${String(at)}`)),
+  );
+  const { canvasId } = artifact;
+  const thing = { sha256: sha256(picture).toString("hex"), bytes: picture.byteLength };
+  const shows = {
+    format: "octant.library-enclosure/1",
+    shows: {
+      canvasId,
+      versionId: "9b1d6c3a-27e4-4f58-8c0b-6a5d41f7e902",
+      things: [{ name: "project-file:shots/before.png", ...thing }],
+    },
+  };
+  const isPiece = {
+    format: "octant.library-enclosure/1",
+    piece: { canvasId, ...thing, from: 0 },
+  };
+  const shown = lock(lockedText(5, stepped.digest, shows), second);
+  const piece = lock(lockedText(6, shown.digest, isPiece), second, picture);
 
   // The damaged twins.
   const refused: ConnectLibraryVectorRefusal[] = [];
@@ -665,6 +694,85 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
     }),
   );
 
+  // Of what a version shows.
+  const enclosure = (file: { readonly text: ConnectLibraryLockedText }, change: object) =>
+    `${JSON.stringify({ ...file.text, ...change }, null, 2)}\n`;
+  const refuseText = (name: string, text: string, data?: Buffer) => {
+    const { number } = JSON.parse(text) as { number: number };
+    const plain = plainByHand(text, writes, data === undefined ? {} : { data });
+    const bytes = lockByHand({ plain, row: north.row, number, lockKey: second });
+    refuse(name, { locked: bytes.toString("base64") }, { number });
+  };
+  const listOf = (things: ReadonlyArray<object>) =>
+    enclosure(shown, { shows: { ...shows.shows, things } });
+  const [before] = shows.shows.things;
+  refuseText(
+    "a list of what a version shows in a file that says it holds a change",
+    enclosure(shown, { format: "octant.library-file/1" }),
+  );
+  refuseText("a list of what a version shows that names nothing", listOf([]));
+  refuseText("a list with something of no bytes", listOf([{ ...before, bytes: 0 }]));
+  refuseText("a list with something without a name", listOf([{ ...before, name: "" }]));
+  refuseText(
+    "a list with something larger than may be sent along",
+    listOf([{ ...before, bytes: CONNECT_LIBRARY_MAX_ENCLOSED_BYTES + 1 }]),
+  );
+  refuseText(
+    "a list that says more of something than its name, its digest and its size",
+    listOf([{ ...before, mediaType: "image/png" }]),
+  );
+  refuseText("a list with something after its text", listOf([{ ...before }]), picture);
+  refuseText("a change with something after its text", smallText, picture);
+  const pieceOf = (change: object) => enclosure(piece, { piece: { ...isPiece.piece, ...change } });
+  refuseText("a piece with nothing after its text", pieceOf({}));
+  refuseText("a piece that is one byte short", pieceOf({}), picture.subarray(0, -1));
+  refuseText(
+    "a piece with one byte too many",
+    pieceOf({}),
+    Buffer.concat([picture, Buffer.from([0])]),
+  );
+  refuseText("a piece that begins where none does", pieceOf({ from: 1 }), picture.subarray(1));
+  refuseText(
+    "a piece that begins after the end",
+    pieceOf({ from: CONNECT_LIBRARY_PIECE_BYTES }),
+    picture,
+  );
+  refuseText(
+    "a piece in a file that says it holds a change",
+    enclosure(piece, { format: "octant.library-file/1" }),
+    picture,
+  );
+  refuseText(
+    "a file that is a list and a piece",
+    enclosure(piece, { shows: shows.shows }),
+    picture,
+  );
+  // Its bytes are part of what was signed.
+  const pieceText = encodeText(piece.text);
+  const signedFor = (data: Buffer): LibrarySigner => ({
+    ...writes,
+    sign: () => writes.sign(libraryFileText(digestByHand(pieceText, data))),
+  });
+  const lockPiece = (signer: LibrarySigner, data: Buffer) =>
+    locked(
+      lockByHand({
+        plain: plainByHand(pieceText, signer, { data }),
+        row: north.row,
+        number: 6,
+        lockKey: second,
+      }),
+    );
+  refuse(
+    "a piece with one byte of what follows changed after it was signed",
+    lockPiece(signedFor(picture), flipped(picture, 100)),
+    { number: 6 },
+  );
+  refuse(
+    "a piece whose signature is of its text alone",
+    lockPiece(signedFor(Buffer.alloc(0)), picture),
+    { number: 6 },
+  );
+
   const keysOf = (keys: ReadonlyArray<LibraryLockKey>) => keys.map(({ id }) => id);
   return {
     kit: CONNECT_LIBRARY_VECTORS_KIT,
@@ -709,13 +817,14 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
         ],
       },
     ],
-    lockedFiles: [small, stepped].map((file) => ({
+    lockedFiles: [small, stepped, shown, piece].map((file) => ({
       row: north.row,
       number: file.text.number,
       digest: file.digest,
       bytes: file.bytes.byteLength,
       locked: file.bytes.toString("base64"),
       text: encodeText(file.text),
+      ...(file.data === undefined ? {} : { data: Buffer.from(file.data).toString("base64") }),
     })),
     refused,
   };

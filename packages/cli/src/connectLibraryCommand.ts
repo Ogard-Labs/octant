@@ -6,6 +6,7 @@
 import {
   connectLibraryCodeWords,
   connectLibraryRefusalWords,
+  connectLibrarySizeWords,
   connectLibraryStandingWords,
   connectLibraryWaitsFor,
 } from "@octant/client-runtime/connect-library-words";
@@ -198,7 +199,7 @@ async function turnOn(
       say(
         versions === 0
           ? "Nothing here is left to send."
-          : `Already here and not sent: ${countWords(versions, "version")}, ${sizeWords(bytes)}.`,
+          : `Already here and not sent: ${countWords(versions, "version")}, ${connectLibrarySizeWords(bytes)}.`,
       );
     }
   }
@@ -212,7 +213,9 @@ async function turnOn(
   }
   const left = space === undefined ? undefined : Math.max(0, space.mostBytes - space.bytes);
   if (chosen === "everything" && left !== undefined && bytes > left) {
-    say(`There is room for ${sizeWords(left)}. What does not fit waits on this computer.`);
+    say(
+      `There is room for ${connectLibrarySizeWords(left)}. What does not fit waits on this computer.`,
+    );
     if (given === undefined && !saysYes(await ask?.("Turn it on? (yes/no) "))) {
       return fail("Nothing changed.");
     }
@@ -392,7 +395,9 @@ function statusText(
       lines.push(`Recovery code     ${codeSaid.state.toLowerCase()}. ${codeSaid.detail}`);
     }
     if (space !== undefined) {
-      lines.push(`Space used        ${sizeWords(space.bytes)} of ${sizeWords(space.mostBytes)}`);
+      lines.push(
+        `Space used        ${connectLibrarySizeWords(space.bytes)} of ${connectLibrarySizeWords(space.mostBytes)}`,
+      );
     }
     for (const each of computers) {
       const what = [
@@ -467,10 +472,3 @@ function dayText(at: string): string {
 
 const countWords = (count: number, what: string): string =>
   `${count.toLocaleString("en-US")} ${count === 1 ? what : `${what}s`}`;
-
-function sizeWords(bytes: number): string {
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(0)} KB`;
-  return bytes < 1024 ** 3
-    ? `${(bytes / 1024 ** 2).toFixed(1)} MB`
-    : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-}

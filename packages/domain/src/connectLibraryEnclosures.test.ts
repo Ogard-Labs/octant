@@ -1,0 +1,179 @@
+import { CONNECT_LIBRARY_PIECE_BYTES } from "@octant/contracts/connect-library";
+import { describe, expect, it } from "vitest";
+import {
+  LibraryEnclosed,
+  libraryEnclosuresDue,
+  libraryHasRoomFor,
+  libraryListRoom,
+  libraryPiecesRoom,
+  libraryPieceStarts,
+  type LibraryEnclosedFile,
+  type LibraryThing,
+} from "./connectLibraryEnclosures";
+
+const PIECE = CONNECT_LIBRARY_PIECE_BYTES;
+const thing = (name: string, sha256: string, bytes = 100): LibraryThing => ({
+  name,
+  sha256,
+  bytes,
+});
+const lists = (
+  row: string,
+  versionId: string,
+  ...things: ReadonlyArray<LibraryThing>
+): LibraryEnclosedFile => ({ kind: "shows", row, canvasId: "page", versionId, things });
+const piece = (row: string, { bytes, sha256 }: LibraryThing, from = 0): LibraryEnclosedFile => ({
+  kind: "piece",
+  row,
+  canvasId: "page",
+  sha256,
+  bytes,
+  from,
+});
+
+/** What the computer that writes in row `a` has to send, for versions of one page, newest first. */
+function due(
+  files: ReadonlyArray<LibraryEnclosedFile>,
+  versions: ReadonlyArray<readonly [versionId: string, ...things: ReadonlyArray<LibraryThing>]>,
+  given: { readonly answersFor?: ReadonlyArray<string>; readonly wrong?: string } = {},
+) {
+  const { answersFor = ["a"], wrong } = given;
+  const { says, sends } = libraryEnclosuresDue({
+    row: "a",
+    enclosed: new LibraryEnclosed(files),
+    versions: versions.map(([versionId, ...things]) => ({ canvasId: "page", versionId, things })),
+    answersFor: (row) => answersFor.includes(row),
+    isWrong: (_canvasId, _sha256, row) => row === wrong,
+  });
+  return {
+    says: says.map(({ things, versionId }) => [versionId, ...things.map(({ name }) => name)]),
+    sends: sends.map(({ lacks, sha256 }) => [sha256, ...lacks]),
+  };
+}
+
+describe("what is still to be sent of what artifacts show", () => {
+  const cover = thing("generated-image:cover", "c0");
+  const hero = thing("project-file:hero.png", "40");
+
+  it("is a list and the bytes, and nothing once both are there", () => {
+    expect(due([], [["v1", cover]])).toEqual({
+      says: [["v1", cover.name]],
+      sends: [["c0", 0]],
+    });
+    expect(due([lists("a", "v1", cover)], [["v1", cover]])).toEqual({
+      says: [],
+      sends: [["c0", 0]],
+    });
+    expect(due([lists("a", "v1", cover), piece("a", cover)], [["v1", cover]])).toEqual({
+      says: [],
+      sends: [],
+    });
+  });
+
+  it("is one list for all versions that show the same picture", () => {
+    const versions = [
+      ["v3", cover],
+      ["v2", cover],
+      ["v1", cover],
+    ] as const;
+    expect(due([], versions).says).toEqual([["v3", cover.name]]);
+    // A later version needs none.
+    const there = [lists("a", "v1", cover), piece("a", cover)];
+    expect(due(there, versions)).toEqual({ says: [], sends: [] });
+  });
+
+  it("is a list for each version that shows a file of the Project, and its bytes once", () => {
+    const later = thing(hero.name, "41");
+    expect(
+      due(
+        [],
+        [
+          ["v3", later],
+          ["v2", hero],
+          ["v1", hero],
+        ],
+      ),
+    ).toEqual({
+      says: [
+        ["v3", hero.name],
+        ["v2", hero.name],
+        ["v1", hero.name],
+      ],
+      sends: [
+        ["41", 0],
+        ["40", 0],
+      ],
+    });
+  });
+
+  it("is said for the very version where the lists do not agree", () => {
+    const other = thing(cover.name, "ff");
+    const there = [lists("a", "v1", cover), lists("b", "v2", other), piece("a", cover)];
+    expect(due(there, [["v3", cover]]).says).toEqual([["v3", cover.name]]);
+    const said = [...there, lists("a", "v3", cover)];
+    expect(due(said, [["v3", cover]]).says).toEqual([]);
+  });
+
+  it("is left to the computer that said it, unless that writes nothing more", () => {
+    const there = [lists("b", "v1", cover)];
+    expect(due(there, [["v1", cover]])).toEqual({ says: [], sends: [] });
+    expect(due(there, [["v1", cover]], { answersFor: ["a", "b"] }).sends).toEqual([["c0", 0]]);
+  });
+
+  it("goes on with the pieces that its own row lacks", () => {
+    const video = thing("video:waves", "ee", 2 * PIECE + 1);
+    const list = lists("a", "v1", video);
+    expect(due([list, piece("a", video, PIECE)], [["v1", video]]).sends).toEqual([
+      ["ee", 0, 2 * PIECE],
+    ]);
+    // Pieces of two rows are not one video, since one of them may be something else.
+    const half = [list, piece("b", video, 0), piece("a", video, PIECE), piece("a", video, 0)];
+    expect(due(half, [["v1", video]]).sends).toEqual([["ee", 2 * PIECE]]);
+    const whole = [list, ...[0, PIECE, 2 * PIECE].map((from) => piece("b", video, from))];
+    expect(due(whole, [["v1", video]]).sends).toEqual([]);
+    // What that row has turned out to be something else.
+    expect(due(whole, [["v1", video]], { wrong: "b" }).sends).toEqual([
+      ["ee", 0, PIECE, 2 * PIECE],
+    ]);
+  });
+
+  it("is not for ever what it sent wrongly itself", () => {
+    const there = [lists("a", "v1", cover), piece("a", cover)];
+    expect(due(there, [["v1", cover]], { wrong: "a" }).sends).toEqual([]);
+  });
+
+  it("keeps artifacts apart", () => {
+    const { says, sends } = libraryEnclosuresDue({
+      row: "a",
+      enclosed: new LibraryEnclosed([lists("a", "v1", cover), piece("a", cover)]),
+      versions: [{ canvasId: "other", versionId: "w1", things: [cover] }],
+      answersFor: (row) => row === "a",
+      isWrong: () => false,
+    });
+    expect(says).toHaveLength(1);
+    expect(sends).toHaveLength(1);
+  });
+});
+
+describe("room for them", () => {
+  it("is what the locked files take", () => {
+    expect(libraryPieceStarts(1)).toEqual([0]);
+    expect(libraryPieceStarts(PIECE)).toEqual([0]);
+    expect(libraryPieceStarts(PIECE + 1)).toEqual([0, PIECE]);
+    expect(libraryPiecesRoom(PIECE, [0])).toBe(4 * 1024 * 1024);
+    expect(libraryPiecesRoom(2 * PIECE, [PIECE])).toBe(4 * 1024 * 1024);
+    expect(libraryPiecesRoom(100, [0])).toBe(4096);
+    expect(libraryListRoom([thing("video:waves", "ee")])).toBe(4096);
+  });
+
+  it("leaves some for texts, and less of it in a small library", () => {
+    const large = { bytes: 80_000_000, mostBytes: 100_000_000 };
+    expect(libraryHasRoomFor(large, 10_000_000)).toBe(true);
+    expect(libraryHasRoomFor(large, 10_000_001)).toBe(false);
+    const small = { bytes: 0, mostBytes: 1_000_000 };
+    expect(libraryHasRoomFor(small, 900_000)).toBe(true);
+    expect(libraryHasRoomFor(small, 900_001)).toBe(false);
+    const huge = { bytes: 0, mostBytes: 25_000_000_000 };
+    expect(libraryHasRoomFor(huge, 24_990_000_000)).toBe(true);
+  });
+});

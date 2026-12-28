@@ -98,4 +98,25 @@ describe("the faces a look declares", () => {
       });
     });
   });
+
+  it("asks again for a face that is still to come from the person's other computer", async () => {
+    vi.useFakeTimers();
+    try {
+      const versionId = "22222222-2222-4222-8222-222222222222";
+      const ready = { kind: "ready" as const, canvasId, versionId: versionId as never };
+      const comes = { family: "House", status: "unavailable", reason: "missing" } as const;
+      const lookFonts = vi
+        .fn<() => Promise<CanvasLookFontsOutcome>>()
+        .mockResolvedValueOnce({ ...ready, resolvedFonts: [{ ...comes, onItsWay: true }] })
+        .mockResolvedValue({ ...ready, resolvedFonts: [comes] });
+      const fonts = [{ family: "House", source: { kind: "google-font" as const } }];
+      renderHook(() => useCanvasLookFaces({ lookFonts }, canvasId, versionId, { fonts }));
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(lookFonts).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(lookFonts).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -20,6 +20,7 @@ import {
   CANVAS_SAVE_TEMPLATE_TITLE_ID,
   CanvasSaveTemplatePanel,
 } from "./CanvasSaveTemplatePanel";
+import { anyOnItsWay } from "./askUntilHere";
 import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -1375,6 +1376,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             )
           ) {
             setHasUnrecordedProjectImages(true);
+          }
+          // What is still to come is asked for again.
+          if (
+            outcome.kind === "ready" &&
+            (anyOnItsWay(outcome.assets) || anyOnItsWay(outcome.resolvedFonts))
+          ) {
+            inFlightByBlock.delete(blockId);
           }
           return outcome;
         },

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import type { CanvasVideoBlock } from "@octant/contracts/canvas";
 import type { CanvasVideoTicketStart } from "@octant/client-runtime/canvas-client";
+import { askUntilHere } from "../askUntilHere";
 
 export interface CanvasVideoRuntime {
   readonly ticket: (blockId: string) => Promise<CanvasVideoTicketStart>;
@@ -15,7 +16,8 @@ type PlaybackState =
  * A video block backed by a completed generated video job. Playback streams
  * over a short-lived ranged clip ticket authorized by the host under this
  * Canvas version's own provenance; it never autoplays and degrades cleanly
- * when the clip is deleted or outside the reader's authority.
+ * when the clip is deleted or outside the reader's authority. One that is
+ * still to come from the person's other computer is asked for until it is here.
  */
 export function GeneratedVideoBlock({
   block,
@@ -41,23 +43,21 @@ export function GeneratedVideoBlock({
     }
     setState({ kind: "loading" });
     played.current = false;
-    let active = true;
-    runtime
-      .ticket(String(block.blockId))
-      .then((outcome) => {
-        if (!active) return;
+    const isOnItsWay = (outcome: CanvasVideoTicketStart) =>
+      outcome.kind === "unavailable" && outcome.onItsWay === true;
+    return askUntilHere({
+      ask: () => runtime.ticket(String(block.blockId)),
+      isOnItsWay,
+      told: (outcome) => {
         if (outcome.kind === "ready") {
           setState({ kind: "ready", url: outcome.url });
-        } else {
-          setState({ kind: "unavailable", reason: "Video unavailable" });
+          return;
         }
-      })
-      .catch(() => {
-        if (active) setState({ kind: "unavailable", reason: "Video unavailable" });
-      });
-    return () => {
-      active = false;
-    };
+        const reason = isOnItsWay(outcome) ? "Video not here yet" : "Video unavailable";
+        setState({ kind: "unavailable", reason });
+      },
+      failed: () => setState({ kind: "unavailable", reason: "Video unavailable" }),
+    });
   }, [block.blockId, runtime]);
 
   // A poster moment opens the player on that frame. The clip's address stays

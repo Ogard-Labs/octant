@@ -54,6 +54,10 @@ export const ConnectLibraryHostCode = Schema.Union([
 ]);
 export type ConnectLibraryHostCode = typeof ConnectLibraryHostCode.Type;
 
+/** So many pictures, videos and fonts that artifacts show, and how large they are together. */
+const Enclosures = Schema.Struct({ things: NonNegativeInt, bytes: NonNegativeInt });
+export type ConnectLibraryHostEnclosures = typeof Enclosures.Type;
+
 export const ConnectLibraryHostStatus = Schema.Struct({
   standing: ConnectLibraryStanding,
   /** Whether the service keeps a library for this account. Absent until it was asked. */
@@ -66,6 +70,18 @@ export const ConnectLibraryHostStatus = Schema.Struct({
   waiting: NonNegativeInt,
   reading: Schema.optional(Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt })),
   space: Schema.optional(Schema.Struct({ bytes: NonNegativeInt, mostBytes: NonNegativeInt })),
+  /** Pictures, videos and fonts that are not where they should be yet. They go after all text. */
+  enclosures: Schema.optional(
+    Schema.Struct({
+      toSend: Schema.optional(Enclosures),
+      /** The account has no room for these. */
+      withoutRoom: Schema.optional(Enclosures),
+      /** Another computer has them, or they are on their way from there. */
+      toCome: Schema.optional(Enclosures),
+      /** There is too little free space on this computer for what is to come. */
+      isDiskFull: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
   computers: Schema.Array(ConnectLibraryHostComputer).check(Schema.isMaxLength(300)),
   code: ConnectLibraryHostCode,
   /** Rows from an earlier list that this computer cannot read. They take up room. */

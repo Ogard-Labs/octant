@@ -9,6 +9,7 @@ import {
   type CanvasDefinition,
   type CanvasDesignAsset,
   type CanvasDesignBlock,
+  type CanvasDesignResolvedAssetMediaType,
   type CanvasId,
   type CanvasProvenance,
   type CanvasVersionId,
@@ -27,11 +28,13 @@ import {
   type CanvasShareResolvedImages,
   type CanvasShareSlideStillSource,
 } from "@octant/domain";
+import { canvasPictureName } from "@octant/domain/canvas-enclosures";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { readConfinedWorkFile } from "../work/workConfinedRead";
 import type { WorkFilesystemPort } from "../work/workFilesystemPort";
 import { joinWorkPath, resolveContainedWorkPath } from "../work/workPathConfinement";
+import { canvasShown, type CanvasEnclosedCopies, type CanvasShown } from "./canvasEnclosedCopies";
 
 /**
  * What one source read produced: the bytes, or why there are none. A port
@@ -112,7 +115,7 @@ export interface CanvasDesignAssetPorts {
  * its own thread kept (never in Chat), or a file under the bound folder
  * (never in Chat, whose Project has no folder).
  */
-async function readCanvasDesignAssetSource(
+export async function readCanvasDesignAssetSource(
   source: CanvasDesignAsset["source"],
   provenance: Pick<CanvasProvenance, "mode" | "projectId" | "threadId">,
   ports: CanvasDesignAssetPorts,
@@ -200,8 +203,59 @@ export interface ResolveCanvasDesignAssetsOptions {
   readonly mode?: "live" | "compare";
   /** Recorded digests for this block's Project images, keyed by `assetId`. */
   readonly recorded?: ReadonlyMap<string, CanvasVersionImageDigest>;
-  /** Whether the caller decodes `changed` and `mark: "unrecorded"`. Defaults to `true`. */
+  /** Whether the caller decodes `changed`, `mark: "unrecorded"` and `onItsWay`. Defaults to `true`. */
   readonly clientSupportsMarks?: boolean;
+  /** What is kept with the artifact of what this version shows. */
+  readonly copies?: CanvasEnclosedCopies | undefined;
+}
+
+/** What the bytes of an asset are drawn as, or nothing where a design draws no such thing. */
+function drawnMediaType(
+  source: CanvasDesignAsset["source"],
+  bytes: Uint8Array,
+): CanvasDesignResolvedAssetMediaType | undefined {
+  const isFont =
+    source.kind === "project-file" &&
+    bytes.byteLength <= CANVAS_DESIGN_FONT_MAX_BYTES &&
+    sniffWoff2FontBytes(bytes);
+  return sniffGeneratedImageMediaType(bytes) ?? (isFont ? "font/woff2" : undefined);
+}
+
+/** One declared image as its version shows it, within `maximumBytes`. */
+async function readCanvasDesignAssetShown(
+  source: CanvasDesignAsset["source"],
+  provenance: Pick<CanvasProvenance, "mode" | "projectId" | "threadId">,
+  ports: CanvasDesignAssetPorts,
+  maximumBytes: number,
+  options: {
+    readonly copies?: CanvasEnclosedCopies | undefined;
+    /** As in `canvasShown`, with an empty text where the file is known to have been another. */
+    readonly recorded?: string | null | undefined;
+  },
+): Promise<CanvasShown> {
+  const { copies, recorded } = options;
+  // Past the design's remaining budget but within the image's own is the
+  // design's fault, not the image's.
+  const tooLarge = maximumBytes < CANVAS_DESIGN_ASSET_MAX_BYTES ? "design-budget" : "too-large";
+  const refuses = (bytes: Uint8Array): CanvasDesignAssetUnavailableReason | undefined => {
+    if (bytes.byteLength > maximumBytes) return tooLarge;
+    return drawnMediaType(source, bytes) === undefined ? "not-an-image" : undefined;
+  };
+  const live = async (): Promise<CanvasShown> => {
+    const read = await readCanvasDesignAssetSource(source, provenance, ports, maximumBytes);
+    if (read.status === "unavailable") {
+      return { ...read, reason: read.reason === "too-large" ? tooLarge : read.reason };
+    }
+    const { bytes } = read;
+    const reason = refuses(bytes);
+    if (reason !== undefined) return { status: "unavailable", reason };
+    if (recorded === undefined) return { status: "read", bytes };
+    if (recorded === null) return { status: "read", bytes, isUnsure: true };
+    return createHash("sha256").update(bytes).digest("hex") === recorded
+      ? { status: "read", bytes }
+      : { status: "unavailable", reason: "changed" };
+  };
+  return await canvasShown({ name: canvasPictureName(source), copies, live, refuses, recorded });
 }
 
 export async function resolveCanvasDesignAssets(
@@ -211,69 +265,45 @@ export async function resolveCanvasDesignAssets(
   options?: ResolveCanvasDesignAssetsOptions,
 ): Promise<ReadonlyArray<CanvasDesignAssetResolution>> {
   const resolutions: CanvasDesignAssetResolution[] = [];
-  const compare = options?.mode === "compare";
   const clientSupportsMarks = options?.clientSupportsMarks ?? true;
+  const recordedOf = ({ assetId, source }: CanvasDesignAsset): string | null | undefined => {
+    if (options?.mode !== "compare" || source.kind !== "project-file") return undefined;
+    if (options.recorded === undefined) return null;
+    const digest = options.recorded.get(String(assetId));
+    return digest?.status === "recorded" ? digest.sha256 : "";
+  };
   let spent = 0;
   for (const asset of block.assets ?? []) {
-    const unavailable = (reason: CanvasDesignAssetUnavailableReason) => {
-      resolutions.push({ assetId: asset.assetId, status: "unavailable", reason });
-    };
+    const { assetId, source } = asset;
     const remaining = CANVAS_DESIGN_ASSETS_MAX_BYTES - spent;
-    const maximumBytes = Math.min(CANVAS_DESIGN_ASSET_MAX_BYTES, remaining);
-    const read = await readCanvasDesignAssetSource(asset.source, provenance, ports, maximumBytes);
-    if (read.status === "unavailable") {
-      // Past the design's remaining budget but within the image's own is the
-      // design's fault, not the image's.
-      unavailable(
-        read.reason === "too-large" && maximumBytes < CANVAS_DESIGN_ASSET_MAX_BYTES
-          ? "design-budget"
-          : read.reason,
-      );
+    const shown = await readCanvasDesignAssetShown(
+      source,
+      provenance,
+      ports,
+      Math.min(CANVAS_DESIGN_ASSET_MAX_BYTES, remaining),
+      { copies: options?.copies, recorded: recordedOf(asset) },
+    );
+    if (shown.status === "unavailable") {
+      const { onItsWay, reason } = shown;
+      resolutions.push({
+        assetId,
+        status: "unavailable",
+        reason: reason === "changed" && !clientSupportsMarks ? "missing" : reason,
+        ...(onItsWay === true && clientSupportsMarks ? { onItsWay } : {}),
+      });
       continue;
     }
-    if (read.bytes.byteLength > maximumBytes) {
-      unavailable(maximumBytes < CANVAS_DESIGN_ASSET_MAX_BYTES ? "design-budget" : "too-large");
-      continue;
-    }
-    const imageMediaType = sniffGeneratedImageMediaType(read.bytes);
-    const fontMediaType =
-      imageMediaType === undefined &&
-      asset.source.kind === "project-file" &&
-      read.bytes.byteLength <= CANVAS_DESIGN_FONT_MAX_BYTES &&
-      sniffWoff2FontBytes(read.bytes)
-        ? ("font/woff2" as const)
-        : undefined;
-    const mediaType = imageMediaType ?? fontMediaType;
-    if (mediaType === undefined) {
-      unavailable("not-an-image");
-      continue;
-    }
-    if (compare && asset.source.kind === "project-file") {
-      if (options?.recorded !== undefined) {
-        const expected = options.recorded.get(String(asset.assetId));
-        const actualSha256 = createHash("sha256").update(read.bytes).digest("hex");
-        if (expected?.status !== "recorded" || expected.sha256 !== actualSha256) {
-          unavailable(clientSupportsMarks ? "changed" : "missing");
-          continue;
-        }
-      } else {
-        spent += read.bytes.byteLength;
-        resolutions.push({
-          assetId: asset.assetId,
-          status: "resolved",
-          mediaType,
-          data: Buffer.from(read.bytes).toString("base64"),
-          ...(clientSupportsMarks ? { mark: "unrecorded" as const } : {}),
-        });
-        continue;
-      }
-    }
-    spent += read.bytes.byteLength;
+    const { bytes, isUnsure } = shown;
+    const mediaType = drawnMediaType(source, bytes);
+    // Only what is drawn as something was read at all.
+    if (mediaType === undefined) continue;
+    spent += bytes.byteLength;
     resolutions.push({
-      assetId: asset.assetId,
+      assetId,
       status: "resolved",
       mediaType,
-      data: Buffer.from(read.bytes).toString("base64"),
+      data: Buffer.from(bytes).toString("base64"),
+      ...(isUnsure === true && clientSupportsMarks ? { mark: "unrecorded" as const } : {}),
     });
   }
   return resolutions;
@@ -291,6 +321,7 @@ export async function resolveCanvasShareImages(
   definition: Pick<CanvasDefinition, "blocks" | "provenance">,
   ports: CanvasDesignAssetPorts,
   drawStills?: CanvasShareStillDrawer,
+  copies?: CanvasEnclosedCopies,
 ): Promise<CanvasShareResolvedImages> {
   const resolved = new Map<string, CanvasShareResolvedImage>();
   let spent = 0;
@@ -318,11 +349,12 @@ export async function resolveCanvasShareImages(
     }
     const remaining = CANVAS_SHARE_IMAGES_MAX_BYTES - spent;
     if (remaining <= 0) break;
-    const read = await readCanvasDesignAssetSource(
+    const read = await readCanvasDesignAssetShown(
       source,
       definition.provenance,
       ports,
       Math.min(CANVAS_DESIGN_ASSET_MAX_BYTES, remaining),
+      { copies },
     );
     if (read.status !== "read") continue;
     keep(canvasShareImageKey(source), read.bytes);

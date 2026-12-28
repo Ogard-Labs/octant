@@ -184,6 +184,7 @@ export interface CanvasExportServiceOptions {
   readonly resolveDesignFonts?: (
     block: CanvasDesignFontResolutionTarget,
     provenance: CanvasProvenance | undefined,
+    version: CanvasShareImagesVersion,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /**
    * Whether the thread owning this Canvas is currently in Plan mode. Plan is
@@ -221,8 +222,9 @@ const decodeApprovalId = Schema.decodeUnknownSync(CanvasExportApprovalId);
 const decodeRecordId = Schema.decodeUnknownSync(CanvasExportRecordId);
 
 /**
- * The version a share's images are resolved for, so the stills of its
- * slides that run script are drawn from that version's own pages.
+ * The version that images and fonts are resolved for: what is kept with the
+ * artifact of just that one is found by it, and the stills of a share's slides
+ * that run script are drawn from its own pages.
  */
 export interface CanvasShareImagesVersion {
   readonly canvasId: CanvasId;
@@ -275,7 +277,8 @@ export class CanvasExportService {
   /**
    * The decks whose slides were drawn most recently, newest last, each by
    * version, deck, and frame theme: one drawing serves every slide a reader
-   * steps to, and a version never changes, so a drawing never goes stale.
+   * steps to. A version never changes, so a drawing goes stale only when more
+   * of what the version shows comes from another computer (`redraw`).
    */
   readonly #slidePictures = new Map<string, DrawnSlides>();
   /**
@@ -1079,6 +1082,7 @@ export class CanvasExportService {
     const resolve = this.#resolveDesignFonts;
     if (resolve === undefined) return undefined;
     const provenance = document.definition?.provenance;
+    const { canvasId, versionId } = document;
     const resolved = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
     for (const block of document.blocks) {
       if (block.kind !== "design") continue;
@@ -1088,7 +1092,7 @@ export class CanvasExportService {
       if ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(target).length === 0) {
         continue;
       }
-      const faces = await resolve(target, provenance);
+      const faces = await resolve(target, provenance, { canvasId, versionId });
       if (faces.length > 0) resolved.set(String(block.blockId), faces);
     }
     return resolved.size === 0 ? undefined : resolved;
@@ -1142,7 +1146,8 @@ export class CanvasExportService {
     const resolve = this.#resolveDesignFonts;
     const fonts = document.definition?.designSystem?.fonts ?? [];
     if (resolve === undefined || fonts.length === 0) return [];
-    return resolve({ fonts }, document.definition?.provenance);
+    const { canvasId, versionId } = document;
+    return resolve({ fonts }, document.definition?.provenance, { canvasId, versionId });
   }
 
   /**
@@ -1337,6 +1342,15 @@ export class CanvasExportService {
     return drawn;
   }
 
+  /** More of what this artifact shows is on this computer now, so its decks are drawn again. */
+  redraw(canvasId: string): void {
+    for (const decks of [this.#slidePictures, this.#drawingSlides]) {
+      for (const key of decks.keys()) {
+        if ((JSON.parse(key) as ReadonlyArray<unknown>)[0] === canvasId) decks.delete(key);
+      }
+    }
+  }
+
   /**
    * Every slide of one deck as a PNG, drawn once per version and frame theme
    * and kept for the next reader who asks, so stepping through a deck, or
@@ -1375,6 +1389,8 @@ export class CanvasExportService {
     const drawing = this.#drawDeckSlides(renderer, document, definition, deckBlockId, theme);
     this.#drawingSlides.set(key, drawing);
     const drawn = await drawing;
+    // More of what it shows came meanwhile, so the next reader has it drawn anew.
+    if (this.#drawingSlides.get(key) !== drawing) return drawn;
     this.#drawingSlides.delete(key);
     // A drawing that failed is tried again by the next reader who asks.
     if (drawn.kind === "drawn") {

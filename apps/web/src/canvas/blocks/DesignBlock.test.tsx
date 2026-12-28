@@ -331,6 +331,46 @@ describe("design block", () => {
     expect(drawn).toContain("img-src data:;");
   });
 
+  it("draws a design's image once it has come, and leaves the page alone until then", async () => {
+    vi.useFakeTimers();
+    try {
+      const block = decodeCanvasBlock({
+        blockId: "phone",
+        schemaVersion: 17,
+        kind: "design",
+        title: "Mockup",
+        size: "phone",
+        assets: [{ assetId: "shot", source: { kind: "project-file", path: "a.png" } }],
+        frames: [{ frameId: "home", title: "Home", html: '<img src="octant-asset:shot" alt="">' }],
+      });
+      const comes = { assetId: "shot", status: "unavailable", reason: "missing", onItsWay: true };
+      const shot = { assetId: "shot", status: "resolved", mediaType: "image/png", data: "AA==" };
+      const resolve = vi
+        .fn<DesignAssetRuntime["resolve"]>()
+        .mockResolvedValueOnce([comes] as never)
+        .mockResolvedValueOnce([{ ...comes }] as never)
+        .mockResolvedValue([shot] as never);
+      render(
+        <CanvasDocument
+          definition={{ ...canvasFixture, blocks: [block] }}
+          designAssetRuntime={{ resolve }}
+        />,
+      );
+      await act(async () => {});
+      const page = frames(document.body)[0];
+      const waiting = page?.srcdoc ?? "";
+      expect(waiting).toContain(designAssetPlaceholder("shot", "on-its-way"));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+      expect(resolve).toHaveBeenCalledTimes(2);
+      expect(page?.srcdoc).toBe(waiting);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      expect(resolve).toHaveBeenCalledTimes(3);
+      expect(frames(document.body)[0]?.srcdoc).toContain("data:image/png;base64,AA==");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("draws every declared image as a placeholder where no host can resolve it", () => {
     const block = decodeCanvasBlock({
       blockId: "phone",

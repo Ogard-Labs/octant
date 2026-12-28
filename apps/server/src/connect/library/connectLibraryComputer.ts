@@ -3,11 +3,15 @@
 // what it writes in its own row. It asks the service for nothing. Every rule
 // is the domain's; docs/design/connect-artifact-library.md owns them.
 
-import type {
-  ConnectLibraryKeyFile,
-  ConnectLibraryListPoint,
-  ConnectLibraryLockedText,
-  ConnectLibraryStatement,
+import {
+  CONNECT_LIBRARY_ENCLOSURE_FORMAT,
+  CONNECT_LIBRARY_FILE_FORMAT,
+  type ConnectLibraryKeyFile,
+  type ConnectLibraryListPoint,
+  type ConnectLibraryLockedText,
+  type ConnectLibraryPiece,
+  type ConnectLibraryShows,
+  type ConnectLibraryStatement,
 } from "@octant/contracts/connect-library";
 import {
   encodeConnectLibraryOverText,
@@ -15,6 +19,7 @@ import {
   type ConnectLibraryOverText,
 } from "@octant/contracts/connect-library-store";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
+import type { LibraryPiece } from "@octant/domain/connect-library-enclosures";
 import {
   LIBRARY_FIRST,
   libraryOverText,
@@ -61,13 +66,16 @@ import {
 import { publicKeyFingerprint, verifySignature } from "../../hub/hubCrypto";
 import { connectCircleCrypto } from "../connectCircleKeeper";
 import {
+  isLibraryTextOf,
   libraryLockedFileOf,
   libraryLockKeyOf as lockKeyIdOf,
+  libraryTextDigest,
   lockLibraryFile,
   lockSignedLibraryText,
   openLibraryFile,
   readLibraryKeyFile,
   writeLibraryKeyFile,
+  type LibrarySignedText,
 } from "./connectLibraryFiles";
 import {
   libraryDigestOf,
@@ -81,7 +89,7 @@ import {
   type LibraryReader,
   type LibraryRowKeys,
 } from "./connectLibraryKeys";
-import type { KeptLibraryFile, LibraryAbout, LibraryStore } from "./connectLibraryStore";
+import type { KeptLibraryFile, KeptLockedFile, LibraryStore } from "./connectLibraryStore";
 import type { LibraryVault } from "./connectLibraryVault";
 
 type LibraryEntry = Extract<ConnectLibraryLockedText, { readonly entry: unknown }>["entry"];
@@ -124,19 +132,43 @@ export interface LibraryOutgoing extends Place {
   readonly bytes: Uint8Array;
 }
 
+/** Where the bytes of pictures, videos and fonts are, apart from the files that they came in. */
+export interface LibraryPieces {
+  /** Keeps what a row has of one. Whatever cannot be kept is not here, and is asked for again. */
+  readonly keep: (row: string, piece: LibraryPiece, data: Uint8Array) => void;
+  /** As that row had it, or nothing where it is not here any more. */
+  readonly read: (row: string, piece: LibraryPiece) => Uint8Array | undefined;
+  /** Whether it should come once more. */
+  readonly lacks: (row: string, piece: LibraryPiece) => boolean;
+}
+
+/** What goes into its row beside changes: what a version shows, or a piece of that. */
+export type LibraryEnclosing =
+  | { readonly shows: ConnectLibraryShows }
+  | { readonly piece: ConnectLibraryPiece; readonly data: Uint8Array };
+
+/** Where it was written, or why that has to wait. */
+type Wrote = { readonly number: number } | "list" | "key-file" | "too-large";
+
 export interface LibraryComputerOptions {
   readonly store: LibraryStore;
   readonly vault: LibraryVault;
+  readonly pieces: LibraryPieces;
   /** The host identity, which the signed list holds. */
   readonly identity: { readonly publicKey: string; readonly sign: (text: string) => string };
 }
 
 /** Nobody writes so many in a row, so a plan that never comes to rest is a fault here. */
 const KEY_FILES_AT_ONCE = 4;
+/** How much of what waited for its key is opened before anything else gets its turn. */
+const OPENED_AT_ONCE_BYTES = 8 * 1024 * 1024;
+
+const turnOver = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export class LibraryComputer {
   readonly #store: LibraryStore;
   readonly #vault: LibraryVault;
+  readonly #pieces: LibraryPieces;
   readonly #identity: LibraryComputerOptions["identity"];
   readonly #circles = new Map<string, ConnectCircle>();
   readonly #lists = new Map<string, LibraryList>();
@@ -157,9 +189,10 @@ export class LibraryComputer {
   readonly #rowMemo = new Map<string, LibraryRow | undefined>();
   #standing: LibraryStanding | undefined;
 
-  private constructor({ identity, store, vault }: LibraryComputerOptions) {
+  private constructor({ identity, pieces, store, vault }: LibraryComputerOptions) {
     this.#store = store;
     this.#vault = vault;
+    this.#pieces = pieces;
     this.#identity = identity;
     this.#goesBy = store.read(NAMES.goesBy);
     this.#row = store.read(NAMES.row);
@@ -305,8 +338,11 @@ export class LibraryComputer {
     const { kept, signed } = read;
     if (had !== undefined && had.kind !== "shut") {
       const isSame = kept.kind !== "shut" && kept.file.digest === had.file.digest;
-      if (isSame) this.#store.setSent(row, number, true);
-      if (isSame) return "kept";
+      if (isSame) {
+        this.#store.setSent(row, number, true);
+        this.#keepPiece(row, had, signed);
+        return "kept";
+      }
       if (row === this.row) return "other";
       if (kept.kind === "shut" || this.#counts(row, had.file)) return "nothing";
     } else if (row === this.row) {
@@ -316,28 +352,48 @@ export class LibraryComputer {
       ...(signed === undefined ? {} : { signed }),
       ...(kept.kind === "shut" && kept.why === "no-key" ? { locked: bytes } : {}),
     });
+    this.#keepPiece(row, kept, signed);
     return "kept";
   }
 
-  /** Opens what was there without its key and has it now. */
-  openMore(): void {
+  #keepPiece(row: string, kept: KeptLibraryFile, signed: LibrarySignedText | undefined): void {
+    if (kept.kind !== "locked" || kept.encloses?.kind !== "piece") return;
+    const isWanted = kept.forgotten !== true && signed?.data !== undefined;
+    if (isWanted) this.#pieces.keep(row, kept.encloses, signed.data);
+  }
+
+  /** Opens what was there without its key and has it now, so much at a time. */
+  async openMore(): Promise<void> {
+    const tried = new Set<KeptLibraryFile>();
+    while (this.#store.together(() => this.#openSome(tried))) await turnOver();
+    if (tried.size > 0) this.#store.shrink();
+  }
+
+  /** Says whether there may be more of them. */
+  #openSome(tried: Set<KeptLibraryFile>): boolean {
     this.#standOrNothing();
+    let opened = 0;
     for (const [row, files] of this.#store.rows) {
       for (const [number, kept] of files) {
-        if (kept.kind !== "shut" || !this.#lockKeys.has(kept.lockKey ?? "")) continue;
-        const bytes = kept.why === "no-key" ? this.#store.locked(row, number) : undefined;
-        if (bytes !== undefined) this.take({ row, number }, "locked", bytes);
+        if (kept.kind !== "shut" || kept.why !== "no-key" || tried.has(kept)) continue;
+        const hasKey = this.#lockKeys.has(kept.lockKey ?? "");
+        const bytes = hasKey ? this.#store.locked(row, number) : undefined;
+        if (bytes === undefined) continue;
+        tried.add(kept);
+        this.take({ row, number }, "locked", bytes);
+        opened += bytes.byteLength;
+        if (opened >= OPENED_AT_ONCE_BYTES) return true;
       }
     }
+    // What was opened may have had another key in it.
+    return opened > 0;
   }
 
   #readFile(
     place: Place,
     kind: "keys" | "locked",
     bytes: Uint8Array,
-  ):
-    | { readonly kept: KeptLibraryFile; readonly signed?: { text: string; signature: string } }
-    | undefined {
+  ): { readonly kept: KeptLibraryFile; readonly signed?: LibrarySignedText } | undefined {
     if (kind === "keys") {
       let stored: unknown;
       try {
@@ -372,7 +428,8 @@ export class LibraryComputer {
         file: opened.file,
         lockKey: lockKey ?? "",
         sent: true,
-        ...aboutOf(opened.text),
+        size: bytes.byteLength,
+        ...toldOf(opened.text, opened.signed),
       },
       signed: opened.signed,
     };
@@ -758,8 +815,11 @@ export class LibraryComputer {
     this.#store.together(() => {
       for (const [row, files] of this.#store.rows) {
         for (const [number, kept] of files) {
-          const isOne = kept.kind === "locked" && canvasIds.has(kept.about?.canvasId ?? "");
-          if (isOne) this.#store.forgetText(row, number);
+          if (kept.kind !== "locked") continue;
+          const { canvasId } = kept.about ?? kept.encloses ?? {};
+          if (canvasId !== undefined && canvasIds.has(canvasId)) {
+            this.#store.forgetText(row, number);
+          }
         }
       }
     });
@@ -788,6 +848,30 @@ export class LibraryComputer {
     return found;
   }
 
+  /**
+   * The places in each row of pieces whose bytes are not here, though the file
+   * is. One that somebody deleted for good does not come again.
+   */
+  piecesLost(): ReadonlyMap<string, ReadonlyArray<LibraryGap>> {
+    const standing = this.stand();
+    const isDeleted = libraryDeleted(standing);
+    const found = new Map<string, ReadonlyArray<LibraryGap>>();
+    for (const [row, { counts }] of standing.rows) {
+      const lost = counts.filter((file) => {
+        const kept = this.#store.file(row, file.number);
+        if (kept?.kind !== "locked" || kept.encloses?.kind !== "piece") return false;
+        const isGone = kept.forgotten === true || isDeleted(row, file);
+        return kept.sent && !isGone && this.#pieces.lacks(row, kept.encloses);
+      });
+      if (lost.length > 0)
+        found.set(
+          row,
+          lost.map(({ number }) => ({ from: number, to: number })),
+        );
+    }
+    return found;
+  }
+
   // The computers whose word it goes on without the rest of the list for.
 
   waitsFor(): "list" | "key-file" | undefined {
@@ -803,15 +887,56 @@ export class LibraryComputer {
     this.#store.write(NAMES.goesOn, named);
   }
 
-  /**
-   * Signs one change into its row, or answers why it has to wait. What was
-   * signed is kept before anybody sees it, so there is never another for that place.
-   */
+  /** Signs one change into its row. */
   write(input: {
     readonly queueId: string;
     readonly displayName: string;
     readonly build: (origin: LibraryEntry["origin"]) => LibraryEntry;
-  }): { readonly number: number } | "list" | "key-file" | "too-large" {
+  }): Wrote {
+    const { build, displayName, queueId } = input;
+    return this.#add({
+      queueId,
+      says: ({ number, publicKey, row }) => {
+        const origin = { instanceId: row, sequence: number, publicKey, displayName };
+        const entry = build(origin as LibraryEntry["origin"]);
+        return {
+          format: CONNECT_LIBRARY_FILE_FORMAT,
+          entry: withoutStopped(entry, this.stand()),
+        };
+      },
+    });
+  }
+
+  /**
+   * Signs what a version shows into its row, or a piece of that, which is kept
+   * here already. `unread` where the disk gives back something else by now:
+   * its row could not go on past a place that it cannot send.
+   */
+  enclose(what: LibraryEnclosing): Wrote | "unread" {
+    const { data, ...says } = "data" in what ? what : { ...what, data: undefined };
+    const wrote = this.#add({
+      data,
+      says: () => ({ format: CONNECT_LIBRARY_ENCLOSURE_FORMAT, ...says }),
+    });
+    if (typeof wrote === "string" || data === undefined) return wrote;
+    const place = { row: this.row ?? "", number: wrote.number };
+    const kept = this.#store.file(place.row, place.number);
+    if (kept?.kind === "locked" && this.#signed(place, kept) !== undefined) return wrote;
+    this.takeBack(place);
+    return "unread";
+  }
+
+  /**
+   * Signs a file into its row, or answers why it has to wait. What was signed
+   * is kept before anybody sees it, so there is never another for that place.
+   */
+  #add(input: {
+    readonly says: (place: Place & { readonly publicKey: string }) => object;
+    /** What follows the text of a piece. */
+    readonly data?: Uint8Array | undefined;
+    readonly queueId?: string;
+  }): Wrote {
+    const { data, queueId, says } = input;
     const row = this.row ?? "";
     const keys = this.#rowKeys.get(row);
     const held = this.held();
@@ -822,38 +947,28 @@ export class LibraryComputer {
     const last = this.#ownFiles().at(-1);
     if (lockKey === undefined || last === undefined) return "key-file";
     const number = last.number + 1;
-    const standing = this.stand();
-    const entry = withoutStopped(
-      input.build({
-        instanceId: row,
-        sequence: number,
-        publicKey: keys.writes.publicKey,
-        displayName: input.displayName,
-      } as LibraryEntry["origin"]),
-      standing,
-    );
     const text = {
-      format: "octant.library-file/1",
       row,
       number,
       previous: last.digest,
       list: this.#point(),
-      seen: librarySeenOf({ held, standing, row }),
-      entry,
+      seen: librarySeenOf({ held, standing: this.stand(), row }),
+      ...says({ row, number, publicKey: keys.writes.publicKey }),
     } as ConnectLibraryLockedText;
-    const locked = lockLibraryFile({ text, lockKey, writes: keys.writes });
+    const locked = lockLibraryFile({ text, data, lockKey, writes: keys.writes });
     if (locked === undefined) return "too-large";
     this.#put(
       { row, number },
       {
         kind: "locked",
-        file: libraryLockedFileOf(locked.text).file,
+        file: libraryLockedFileOf(locked).file,
         lockKey: lockKey.id,
         sent: false,
-        queueId: input.queueId,
-        ...aboutOf(text),
+        size: locked.bytes.byteLength,
+        ...(queueId === undefined ? {} : { queueId }),
+        ...toldOf(text, locked),
       },
-      { signed: { text: locked.text, signature: locked.signature } },
+      { signed: locked },
     );
     return { number };
   }
@@ -888,7 +1003,7 @@ export class LibraryComputer {
       const { stored } = kept;
       return { row, number, kind: "keys", bytes: Buffer.from(JSON.stringify(stored), "utf8") };
     }
-    const signed = this.#store.signed(row, number);
+    const signed = this.#signed({ row, number }, kept);
     const now = row === this.row && !kept.sent ? this.#newest()?.keys.lockKey : undefined;
     const lockKey = this.#lockKeys.get(now ?? kept.lockKey);
     if (signed === undefined || lockKey === undefined) return undefined;
@@ -897,6 +1012,17 @@ export class LibraryComputer {
     if (lockKey.id !== kept.lockKey)
       this.#put({ row, number }, { ...kept, lockKey: lockKey.id }, { signed });
     return { row, number, kind: kept.file.holds.kind === "note" ? "note" : "change", bytes };
+  }
+
+  /** All that was signed at a place, with the bytes that follow it, as far as it is here. */
+  #signed({ number, row }: Place, kept: KeptLockedFile): LibrarySignedText | undefined {
+    const signed = this.#store.signed(row, number);
+    if (signed === undefined || kept.encloses?.kind !== "piece") return signed;
+    const data = this.#pieces.read(row, kept.encloses);
+    if (data === undefined) return undefined;
+    // It lay on the disk apart from the text, and only what was signed may go out as that.
+    const isWhole = isLibraryTextOf({ row, ...kept.file }, libraryTextDigest(signed.text, data));
+    return isWhole ? { ...signed, data } : undefined;
   }
 
   setSent({ number, row }: Place, sent: boolean): void {
@@ -975,12 +1101,13 @@ export class LibraryComputer {
    * Reads the library as the code opens it. Answers which computers the person
    * has to be asked about, or nothing for a code that no file was made with.
    */
-  readWithCode(
+  async readWithCode(
     code: LibraryCodeKeys,
     hadAfterwards: ReadonlySet<string>,
-  ):
+  ): Promise<
     | { readonly asks: ReadonlyArray<LibraryQuestion>; readonly standing: LibraryStanding }
-    | undefined {
+    | undefined
+  > {
     const signs = code.signs.publicKey;
     for (;;) {
       const lists = [...this.#lists.values()];
@@ -988,7 +1115,7 @@ export class LibraryComputer {
       if (found === undefined) return undefined;
       const reader = [`code/${signs}`, () => ({ code })] as const;
       if (!this.#takeKeys(found.standing, [...this.#readers(), reader], () => true)) return found;
-      this.openMore();
+      await this.openMore();
     }
   }
 
@@ -1055,9 +1182,18 @@ const pointOf = ({ digest, number }: { readonly digest: string; readonly number:
   number,
 });
 
-/** What an open file is about. A note is about files, and stands for itself. */
-function aboutOf(text: ConnectLibraryLockedText): { readonly about?: LibraryAbout } {
-  if (!("entry" in text)) return {};
+/** What an open file holds, for whoever does not open it again. A note stands for itself. */
+function toldOf(
+  text: ConnectLibraryLockedText,
+  signed: LibrarySignedText,
+): Pick<KeptLockedFile, "about" | "encloses" | "textDigest"> {
+  if ("gone" in text) return {};
+  if ("shows" in text) return { encloses: { kind: "shows", ...text.shows } };
+  if ("piece" in text) {
+    // The bytes that are part of its digest are not kept with it.
+    const textDigest = libraryTextDigest(signed.text, signed.data);
+    return { encloses: { kind: "piece", ...text.piece }, textDigest };
+  }
   const { entry } = text;
   return {
     about: {

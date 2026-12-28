@@ -5,6 +5,7 @@ import {
   type CanvasDesignBlock,
   type CanvasDesignFontFaceResolution,
   type CanvasProvenance,
+  type CanvasVersion,
 } from "@octant/contracts/canvas";
 import type { ProviderToolImage } from "@octant/contracts";
 import {
@@ -67,6 +68,7 @@ export interface CanvasPreviewServiceOptions {
     block: Pick<CanvasDesignBlock, "fonts"> &
       Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
     provenance: CanvasProvenance,
+    version: Pick<CanvasVersion, "canvasId" | "versionId">,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
   /** Milliseconds since the epoch; injectable so a test owns the clock. */
   readonly now?: () => number;
@@ -186,7 +188,7 @@ export function createCanvasPreviewService(
         }
         const version = resolveVersion(options.canvas, request, context, project);
         if (version.kind === "unavailable") return version;
-        const definition = version.version.definition;
+        const { canvasId, definition, versionId } = version.version;
         const width = canvasPreviewWidth(request.width);
         const presentation =
           request.width === "inline" ? "inline" : effectiveCanvasPresentation(definition);
@@ -206,8 +208,8 @@ export function createCanvasPreviewService(
             designAssets.set(
               String(block.blockId),
               await resolveDesignAssets(declaring, definition.provenance, {
-                canvasId: version.version.canvasId,
-                versionId: version.version.versionId,
+                canvasId,
+                versionId,
                 marks: "labelled",
               }),
             );
@@ -225,6 +227,7 @@ export function createCanvasPreviewService(
             const faces = await resolveDesignFonts(
               block.runsScript === true ? block : { fonts: block.fonts },
               definition.provenance,
+              { canvasId, versionId },
             );
             if (faces.length > 0) designFonts.set(String(block.blockId), faces);
           }
@@ -235,7 +238,10 @@ export function createCanvasPreviewService(
         const lookFonts =
           resolveDesignFonts === undefined || declaredLookFonts.length === 0
             ? []
-            : await resolveDesignFonts({ fonts: declaredLookFonts }, definition.provenance);
+            : await resolveDesignFonts({ fonts: declaredLookFonts }, definition.provenance, {
+                canvasId,
+                versionId,
+              });
         const warnings = canvasPreviewWarnings({
           definition,
           width,
@@ -244,8 +250,8 @@ export function createCanvasPreviewService(
         });
         const base = {
           kind: "preview",
-          canvasId: String(version.version.canvasId),
-          versionId: String(version.version.versionId),
+          canvasId: String(canvasId),
+          versionId: String(versionId),
           sequence: version.version.sequence,
           width,
           warnings,

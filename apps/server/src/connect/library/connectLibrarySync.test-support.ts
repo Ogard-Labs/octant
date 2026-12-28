@@ -26,6 +26,7 @@ import {
   readConnectCircle,
   type ConnectCircle,
 } from "@octant/domain/octant-connect-circle";
+import { CanvasEnclosureStore } from "../../canvas/canvasEnclosureStore";
 import { publicKeyFingerprint } from "../../hub/hubCrypto";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import { connectCircleCrypto } from "../connectCircleKeeper";
@@ -65,6 +66,8 @@ export class TestService {
   readonly #overRows = new Set<string>();
   takes = true;
   isFull = false;
+  /** Of locked files. More than that is refused, as `isFull` does with any. */
+  mostBytes = 100_000_000;
   /** What every request is answered with. */
   down: ConnectHostRefusalKind | undefined;
   /** Nothing is answered before this is over. */
@@ -80,6 +83,8 @@ export class TestService {
   /** A key file is answered as if somebody had the row deleted a moment ago. */
   endsWithKeys = false;
   asked = 0;
+  /** How long each answer takes. */
+  takesMs = 0;
   /** Somebody had all of it go after seven days. */
   goesAt: UtcTimestamp | undefined;
   now = Date.parse("2026-12-27T10:00:00.000Z");
@@ -93,6 +98,11 @@ export class TestService {
     const circle = await readConnectCircle(this.entries, connectCircleCrypto);
     if (circle === undefined) throw new Error("The list does not hold.");
     return circle;
+  }
+  /** How large everything is that it keeps. */
+  get bytes(): number {
+    const files = [...this.rows.values()].flatMap((row) => [...row.files.values()]);
+    return files.reduce((sum, { bytes }) => sum + bytes.byteLength, 0);
   }
   /** As a disk that lost some files leaves it. */
   lose(row: string, ...numbers: ReadonlyArray<number>): void {
@@ -120,6 +130,7 @@ export class TestService {
       answer: (own: string) => LibraryReply<A> | Promise<LibraryReply<A>>,
     ): Promise<LibraryReply<A>> => {
       this.asked += 1;
+      this.now += this.takesMs;
       await this.holds;
       if (this.down !== undefined) return refused(this.down);
       const { computers } = libraryListOf(await this.standing(), publicKeyFingerprint);
@@ -168,7 +179,7 @@ export class TestService {
     return {
       status: "ok",
       takes: this.takes,
-      space: { bytes: 0, mostBytes: 1_000, files: 0, mostFiles: 1_000 },
+      space: { bytes: this.bytes, mostBytes: this.mostBytes, files: 0, mostFiles: 1_000 },
       rows: [...this.rows].map(([row, { entry, files, list, newest, statement }]) => ({
         row: row as ReplicaInstanceId,
         list,
@@ -200,7 +211,8 @@ export class TestService {
   #add({ bytes, kind, number, row }: LibraryOutgoing, own: string): Answer {
     if (this.#overRows.has(row)) return ok("over");
     if (kind === "change" && !this.takes) return ok("off");
-    if (kind === "change" && this.isFull) return ok("full");
+    const isTooMuch = this.bytes + bytes.byteLength > this.mostBytes;
+    if (kind === "change" && (this.isFull || isTooMuch)) return ok("full");
     let found = this.rows.get(row);
     if (found === undefined) {
       if (kind !== "keys" || number !== 1) return ok("not-next");
@@ -272,8 +284,11 @@ export class TestComputer {
   circle: ConnectCircle | undefined;
   isOn = true;
   mostParts: number | undefined;
+  /** How much its disk has to spare. */
+  freeBytes = Number.MAX_SAFE_INTEGER;
   computer!: LibraryComputer;
   store!: LibraryStore;
+  enclosures!: CanvasEnclosureStore;
   vault!: LibraryVault;
   sync!: LibrarySync;
   client!: ReturnType<TestService["for"]>;
@@ -309,6 +324,11 @@ export class TestComputer {
       delete: async (ref) => void this.credentials.delete(ref),
     } as ProviderCredentialStore;
     this.store = new LibraryStore(join(this.#folder, "library.sqlite"));
+    this.enclosures = new CanvasEnclosureStore({
+      folder: join(this.#folder, "enclosures"),
+      now: () => this.#service.now,
+      freeBytes: () => this.freeBytes,
+    });
     const [ref] = this.credentials.keys();
     this.vault = await (ref === undefined
       ? LibraryVault.make(credentials)
@@ -317,6 +337,7 @@ export class TestComputer {
     this.computer = await LibraryComputer.open({
       store,
       vault,
+      pieces: this.enclosures.pieces,
       identity: this.identity,
     });
     this.client = this.#service.for(this.member);
@@ -335,6 +356,7 @@ export class TestComputer {
   }
   close(): void {
     this.store.close();
+    this.enclosures.close();
   }
   /** Its files as they are now, without what its credential store holds. */
   async backup(): Promise<() => Promise<void>> {

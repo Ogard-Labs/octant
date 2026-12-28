@@ -456,6 +456,7 @@ export type RemoteDependencies = {
     | "canvasSharePasses"
     | "canvasPublicShareService"
     | "canvasService"
+    | "canvasEnclosures"
     | "canvasVersionImages"
     | "forgetPurgedCanvasImages"
   > &
@@ -1899,6 +1900,7 @@ export function wireRemote(deps: RemoteDependencies) {
   scheduleBackgroundInterval(() => void connect.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   backgroundStops.push(() => connect.stop());
   backgroundStops.push(() => deps.connectLibrary.stop());
+  backgroundStops.push(() => deps.canvasEnclosures.close());
   const connectHostRoutes = createConnectHostRouteHandler({
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
@@ -3390,6 +3392,7 @@ export function wireRemote(deps: RemoteDependencies) {
       persistence.canvasProjection.evict(canvasIds);
       persistence.replicaArtifactProjection.evict(canvasIds);
       deps.connectLibrary.forgetArtifacts(canvasIds);
+      deps.canvasEnclosures.forget(canvasIds.map(String));
       // The erase took its comments and the agent's suggestions from the
       // journal; what the services hold of them goes too.
       deps.canvasCommentService.forget(canvasIds);
