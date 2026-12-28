@@ -796,7 +796,7 @@ workflow({
 `;
 
 export const WRITING_WORKFLOWS_SKILL_DIGEST =
-  "sha256:7485e53b1d2fb96c8e173fc6446e9598807708796fbd9277c3f156544f56a0b5";
+  "sha256:338b751e4ef14a11a449673927d56094f309f56f3cdf3b107495c77c8f1c2615";
 
 /** The editor types the skill writes; they appear verbatim in the skill's content. */
 export const WRITING_WORKFLOWS_API_DTS = `// Types for the files in .octant/workflows. Octant ignores this file as a workflow.

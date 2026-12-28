@@ -209,7 +209,7 @@ describe("the review flows block for a checkout thread a person started", () => 
 describe("the turns a review flows block is built for", () => {
   const named = (path: string) => relative(SOURCE_ROOT, path).replaceAll("\\", "/");
 
-  it("is built by the Code turn runtime alone", () => {
+  it("is built by the checkout runtime alone", () => {
     const builders = sourceModules(SOURCE_ROOT)
       .filter((path) => /\breviewFlowsBlockFor\(/.test(readFileSync(path, "utf8")))
       .map(named)
@@ -217,13 +217,13 @@ describe("the turns a review flows block is built for", () => {
     expect(builders).toEqual(["reviewFlows/reviewFlowsBlock.ts", "wiring/codeRuntime.ts"]);
   });
 
-  it("is never read by a Chat or a Work turn", () => {
-    const chatAndWork = sourceModules(SOURCE_ROOT).filter((path) =>
-      /^(chat|work)\/|^wiring\/(chat|work)[A-Z.]|^(chat|work)[A-Z][A-Za-z]*\.ts$/.test(named(path)),
+  it("is never read by a turn without checkout access", () => {
+    const withoutCheckout = sourceModules(SOURCE_ROOT).filter((path) =>
+      /^folder(?:less)?\/|^(?:wiring\/)?folder(?:less)?[A-Z.]/.test(named(path)),
     );
-    expect(chatAndWork.length).toBeGreaterThan(50);
+    expect(withoutCheckout.length).toBeGreaterThan(50);
     expect(
-      chatAndWork
+      withoutCheckout
         .filter((path) => /reviewFlows|review-flows/i.test(readFileSync(path, "utf8")))
         .map(named),
     ).toEqual([]);

@@ -41,7 +41,7 @@ describe("bundled skills", () => {
     ]);
   });
 
-  it("ships the writing-workflows skill to Work and Code turns with its instructions", () => {
+  it("ships the writing-workflows skill with instructions for Projects with a folder", () => {
     const record = writingWorkflowsSkillRecord();
     expect(record.skill.name).toBe("writing-workflows");
     expect(record.description).toContain("a Project with a folder");
