@@ -298,8 +298,23 @@ it("refuses unsupported, oversized and out-of-folder reads before asking, and hi
   }
   expect(f.offers.listForWindow(f.windowId)).toEqual([]);
   expect(f.fetch).not.toHaveBeenCalled();
+  const offered = f.tool();
+  if (!offered) throw new Error("expected tool");
   f.settings.ready = false;
   expect(f.tool()).toBeUndefined();
+  expect(
+    await offered.execute({
+      name: "octant_transcribe",
+      inputJson: JSON.stringify({ relativePath: path }),
+    }),
+  ).toMatchObject({
+    isError: true,
+    result: {
+      status: "refused",
+      reason:
+        "Choose a provider's model under Transcribe with in Settings › Voice, images & video first.",
+    },
+  });
 });
 
 it("refuses a busy shared slot and preserves a provider failure without marking the thread", async () => {

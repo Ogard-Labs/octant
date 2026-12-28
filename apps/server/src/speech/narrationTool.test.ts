@@ -469,6 +469,22 @@ it("withholds narration when synthesis is unconfigured, lacks a voice, is in Pla
 
   const t = f.tool();
   if (!t) throw new Error("expected tool");
+  // The voice is taken away while the turn already holds the tool.
+  f.settings.ready = false;
+  expect(
+    await t.execute({
+      name: "octant_narrate",
+      inputJson: JSON.stringify({ text: "Hello", relativePath: "voiceless.mp3" }),
+    }),
+  ).toMatchObject({
+    isError: true,
+    result: {
+      status: "refused",
+      reason:
+        "Choose a provider's voice under Read aloud with in Settings › Voice, images & video first.",
+    },
+  });
+  f.settings.ready = true;
   f.settings.posture = "refuse";
   expect(
     await t.execute({
