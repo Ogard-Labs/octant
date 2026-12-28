@@ -3454,6 +3454,15 @@ CREATE INDEX validation_evidence_authority_idx
     // receipts of messages an agent sent to another thread.
     sql: "SELECT 1;",
   },
+  {
+    version: 149,
+    name: "accept_remembered_backgrounds_and_hidden_row_displays",
+    // Changes no table. The theme's application background gains `remembered`
+    // and a sidebar thread row layout gains `hiddenDisplays`. An older build
+    // refuses unknown fields; advancing the version makes that build refuse the
+    // store instead of calling it damaged.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {
