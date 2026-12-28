@@ -1584,6 +1584,34 @@ describe("a thread watching its own pull request", () => {
     expect(f.threads.notifyPerson).toHaveBeenCalledWith(threadId, expect.stringContaining("10"));
   });
 
+  it("says turn and day, not turns and days, when the limit is one", async () => {
+    const oneTurn = fixture({
+      limits: () => ({ watchWakes: 1, watchDays: 3, autoFixAttempts: 3 }),
+    });
+    oneTurn.observe(activity());
+    await watching(oneTurn);
+    for (const headSha of ["h0", "h1"]) {
+      oneTurn.observe(activity({ checks: "failed" }, { headSha }));
+      await oneTurn.service.tick(signal);
+    }
+    expect(oneTurn.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.stringMatching(/^The watch on .+ stopped after 1 turn\.$/),
+    );
+
+    const oneDay = fixture({
+      limits: () => ({ watchWakes: 10, watchDays: 1, autoFixAttempts: 3 }),
+    });
+    oneDay.observe(activity());
+    await watching(oneDay);
+    oneDay.advance(24 * 60 * 60 * 1000);
+    await oneDay.service.tick(signal);
+    expect(oneDay.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.stringMatching(/^The watch on .+ ended after 1 day\.$/),
+    );
+  });
+
   it("ends three days after it began, even while no window vouches for it after a restart", async () => {
     const f = fixture();
     f.observe(activity());

@@ -2433,11 +2433,12 @@ export class CodeProjectPullRequestSwitchService
     this.#recordWatch(target, threadId, { kind: "stopped", reason }, systemActor());
     // The person allowed a watch with these bounds; reaching one is news to
     // them, while a merge, a close, or a gone thread already says itself.
+    const { watchWakes, watchDays } = this.#limits();
     const notice =
       reason === "wake-limit"
-        ? `The watch on ${requestLabel(target)} stopped after ${this.#limits().watchWakes} turns.`
+        ? `The watch on ${requestLabel(target)} stopped after ${watchWakes} ${watchWakes === 1 ? "turn" : "turns"}.`
         : reason === "expired"
-          ? `The watch on ${requestLabel(target)} ended after ${this.#limits().watchDays} days.`
+          ? `The watch on ${requestLabel(target)} ended after ${watchDays} ${watchDays === 1 ? "day" : "days"}.`
           : undefined;
     if (notice !== undefined) {
       await this.#threads.notifyPerson(threadId, notice).catch(() => undefined);
