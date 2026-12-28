@@ -20,6 +20,14 @@ describe("a message's words without its Markdown marks", () => {
       "See the parser and this.",
     ],
     ["![A chart](chart.png) [![build](b.svg)](https://ci.test)", "A chart build"],
+    [
+      "See [the docs](https://x.test/Foo_(bar)), [the page](app/(auth)/page.tsx) (now)",
+      "See the docs, the page (now)",
+    ],
+    [
+      '![A map](maps/(old)/a_(1).png "Old (1)") of [f(x)](https://x.test/f_(x)_(y) "One")',
+      "A map of f(x)",
+    ],
     ["<https://x.test/a_b_> or **https://x.test/a**", "https://x.test/a_b_ or https://x.test/a"],
     ["Title\n===\nText\n\n---\n\nMore", "Title Text More"],
     [
@@ -49,7 +57,7 @@ describe("a message's words without its Markdown marks", () => {
 
   it("stays quick on a long run of marks", () => {
     const started = performance.now();
-    for (const run of ["*", "_", "`", "~", "[", "* ", "**a ", "_a_", ">", "|-"]) {
+    for (const run of ["*", "_", "`", "~", "[", "* ", "**a ", "_a_", ">", "|-", "[a](", "(b)"]) {
       markdownWords(run.repeat(2_400));
     }
     expect(performance.now() - started).toBeLessThan(1_000);

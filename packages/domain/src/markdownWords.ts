@@ -31,6 +31,11 @@ const UNDERSCORES = [1, 2, 3].map(
 );
 const STRIKE = /(?<!~)~~(?=[^\s~])([^~]+?)(?<=\S)~~(?!~)/g;
 
+/** Where a link or a picture points. The address may hold parentheses in pairs: `Foo_(bar)`. */
+const TARGET = String.raw`\((?:[^\s()]|\([^\s()]*\))+(?:\s+"[^"\n]*")?\)`;
+const PICTURE = new RegExp(String.raw`!\[([^\]\n]*)\]${TARGET}`, "g");
+const LINK = new RegExp(String.raw`(?<![\p{L}\p{N}\])])\[([^[\]\n]+)\]${TARGET}`, "gu");
+
 /** One line without the marks that say what kind of line it is. A list's numbers are words. */
 function lineWords(line: string): string {
   let rest = line;
@@ -78,8 +83,8 @@ export function markdownWords(text: string): string {
     .replace(/\\([\\`*_~#[\]])/g, (_, mark: string) => keep(mark))
     // An address may hold what looks like a mark, and never does.
     .replace(/<(https?:\/\/[^\s<>]+)>/g, (_, address: string) => keep(address))
-    .replace(/!\[([^\]\n]*)\]\([^\s()]+(?:\s+"[^"\n]*")?\)/g, "$1")
-    .replace(/(?<![\p{L}\p{N}\])])\[([^[\]\n]+)\]\([^\s()]+(?:\s+"[^"\n]*")?\)/gu, "$1")
+    .replace(PICTURE, "$1")
+    .replace(LINK, "$1")
     .replace(/https?:\/\/[^\s<>()]+/g, (address) => {
       const marks = /[*_~]+$/.exec(address)?.[0] ?? "";
       return `${keep(address.slice(0, address.length - marks.length))}${marks}`;
