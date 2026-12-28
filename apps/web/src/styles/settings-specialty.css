@@ -563,7 +563,7 @@
   display: flex;
   gap: var(--oct-space-2);
   align-items: center;
-  min-height: 36px;
+  min-height: max(36px, calc(36px + var(--oct-list-row-step, 0px)));
   border-bottom: 1px solid var(--oct-hairline);
 }
 

@@ -1389,21 +1389,37 @@ keeps the last valid palette and shows the failing pair in Settings.
 
 **Density.** The three settings change row heights and padding.
 
-| Value                 | Comfortable | Compact | Spacious |
-| --------------------- | ----------- | ------- | -------- |
-| `--oct-nav-row-h`     | 32px        | 28px    | 36px     |
-| Settings row minimum  | 52px        | 44px    | 60px     |
-| Settings row padding  | 12px        | 8px     | 16px     |
-| Settings fold, empty  | 44px        | 36px    | 52px     |
-| Page row, one line    | 48px        | 40px    | 56px     |
-| Page row padding      | 8px         | 4px     | 12px     |
-| Environment row       | 32px        | 28px    | 36px     |
-| `--oct-thread-gutter` | 40px        | 32px    | 48px     |
+| Value                  | Comfortable | Compact | Spacious |
+| ---------------------- | ----------- | ------- | -------- |
+| `--oct-nav-row-h`      | 32px        | 28px    | 36px     |
+| Settings row minimum   | 52px        | 44px    | 60px     |
+| Settings row padding   | 12px        | 8px     | 16px     |
+| Settings fold, empty   | 44px        | 36px    | 52px     |
+| Settings row, one line | 36px        | 36px    | 44px     |
+| Page row, one line     | 48px        | 40px    | 56px     |
+| Page row padding       | 8px         | 4px     | 12px     |
+| Sidebar thread padding | 8px         | 4px     | 8px      |
+| Menu row, one line     | 32px        | 28px    | 32px     |
+| Environment row        | 32px        | 28px    | 36px     |
+| `--oct-thread-gutter`  | 40px        | 32px    | 48px     |
 
-The page rows are those on Home, Inbox, Agents, Automations and the other list pages.
-Each takes the same 8px step from its own height: 46 or 60px on Home, 52px in a table.
-Where a finger points, Compact leaves them at their Comfortable height (maintainer
-decision, 2026-12-28).
+Density reaches every list (maintainer decision, 2026-12-28). A page row is a row of
+Home, Inbox, To-dos, To review, Pull requests, Issues, Linear issues, Agents,
+Automations, Workflows, Artifacts, Archive or a Project's page, of Navigator's start,
+of Zen's thread picker and of a search's results; a tool in the side panel that shows
+one of these lists shows its rows. Each takes the same 8px step from its own height:
+44px for a Code Project's threads, 46 or 60px on Home, 52px in a table. The step and the
+room over and under a row's words are two names (`--oct-list-row-step`,
+`--oct-list-row-pad`), set in `octant-bridge.css` alone, and no page row's height is a
+number in code, so a scroll lands where it should at every density. Where a finger
+points, Compact leaves a page row at its Comfortable height, since a finger needs 44px.
+A one-line Settings row holds a 28px control, and a Chat Project's thread is one, so
+neither has anything to give in Compact. Menus, the sidebar's threads and its search
+results get closer in Compact and keep their Comfortable height in Spacious.
+
+What is not a list of rows keeps its size: a card (Projects, the Board, the Artifacts
+gallery, an open question), a field, a heading, a figure and a table of figures, and
+the side panel's own tools (files, changes, tests, commits, pages).
 
 Controls stay 20 / 24 / 28 / 32px and every type role keeps its size; a larger
 or smaller interface is the interface size, not density.
@@ -3325,7 +3341,8 @@ Surface (measure 960px and centred, or wide)
 - **One list.** A list page's parts are `PageSection`: the part's name in 14px/500 at the
   start, its count at the end, and the strong hairline under both. A part whose rows share
   one state has that state's mark before its name, as a Board lane does (2026-12-28). Its rows are a
-  `page-list`: 48px, 60px with a second line, a faint hairline between them, the name at
+  `page-list`: 48px, 54px with a second line, both before Density's step, a faint
+  hairline between them, the name at
   14px in the reading ink on the page's left edge and what places it (Project, state, time) at the end, each in a
   column of its own (152px, 104px, 72px) so marks and times stand under each other. The wash
   under the pointer reaches 12px past both edges, so it never cuts into the words. What a
@@ -3478,7 +3495,7 @@ The kit is `settings/primitives.tsx`; contents are in
   section's title reads at the row label's size and regular weight, as every
   other fold's does, and its head takes the row hover wash over its whole
   rail, as a row a person presses does. A compact row is
-  36px, one line, and a name that opens its detail reads as the name, with no
+  36px (44px in Spacious), one line, and a name that opens its detail reads as the name, with no
   fill until the pointer is on it. A row with no detail keeps no empty second
   line: its label stands on the middle of the control beside it. The detail is one sentence of about 70 characters, which fits one
   line beside the control, and only where the label and the control do not already say
@@ -4396,6 +4413,7 @@ but never repaint a shared control.
 | `theme/sharedControlPaintContract.test.ts`                                           | Composer-row controls quiet; the composer and a Settings group flat                                                                                                                                                                                                                                                                                       |
 | `theme/surfaceLanguageContract.test.ts`                                              | Faces; each type role defined once; one page shell; one page table                                                                                                                                                                                                                                                                                        |
 | `theme/alignmentContract.test.ts`                                                    | The window row and the stage's headers, rail faces, dock bar, Settings rhythm, the one hairline                                                                                                                                                                                                                                                           |
+| `theme/listDensityContract.test.ts`                                                  | Every page row takes Density's one step from one place, a one-line Settings row gets more room and never less, what is pressed fills its row, and Compact stays at the usual height under a finger                                                                                                                                                        |
 | `theme/composerColumnsContract.test.ts`, `theme/interfaceTypographyContract.test.ts` | Composer columns; interface typography reach                                                                                                                                                                                                                                                                                                              |
 | `ui/smallMarksContract.test.ts`                                                      | One spin keyframe and one rule that turns it; no `kbd` outside `OctantKbd` and no hint's ink, face or box in a feature stylesheet; the migrated state dots only placed, never redrawn                                                                                                                                                                     |
 | `ui/iconScaleContract.test.ts`, `ui/focusOwnershipContract.test.ts`                  | Icon sizes and drawings; focus ownership                                                                                                                                                                                                                                                                                                                  |

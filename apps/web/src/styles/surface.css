@@ -577,7 +577,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-6);
-  padding: 12px 0;
+  padding: calc(var(--oct-list-row-pad, var(--oct-space-2)) + var(--oct-space-1)) 0;
   border-bottom: 1px solid var(--oct-hairline);
 }
 

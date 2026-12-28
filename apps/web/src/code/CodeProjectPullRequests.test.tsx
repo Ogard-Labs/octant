@@ -2447,7 +2447,9 @@ describe("CodeProjectPullRequests", () => {
   it("sizes a row from its two lines and cuts the title after one", () => {
     const row = ruleBody(stylesheet, ".work-list__row");
     expect(row).toMatch(/height:\s*auto/);
-    expect(row).toMatch(/padding:\s*var\(--oct-space-2\)/);
+    expect(row).toContain(
+      "padding: var(--oct-list-row-pad, var(--oct-space-2)) var(--oct-space-2);",
+    );
     expect(row).not.toMatch(/border-bottom/);
     const title = ruleBody(stylesheet, ".work-list__title");
     expect(title).toMatch(/-webkit-line-clamp:\s*1/);

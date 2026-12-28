@@ -274,7 +274,7 @@ A to-do may be started again; each start adds a link.
   group (this list's Projects and No Project), a Tag group once the list has a
   tag, and Show dropped. Filter shows how many of those choices are on, and
   "Reset filters" clears them. The filter is held by the open page.
-- **Rows.** 48px: a round check and the title, and at the row's end its tags,
+- **Rows.** 48px before Density's step: a round check and the title, and at the row's end its tags,
   its Projects and, once started, how far the newest thread has come, which
   opens that thread. The Projects stand in one 152px column down the list, so
   a tag never takes their place. A narrow column puts the tags and Projects

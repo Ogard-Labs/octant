@@ -1592,8 +1592,9 @@ Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`
 for built-in presets that softens or sharpens borders, controls, and muted text
 while holding enabled labels at 4.5:1 on the workspace, selected tool, popup,
 cards and opaque composer. Increased contrast disables this slider. Density
-offers Compact, Comfortable or Spacious, and moves the rows of the sidebar, menus,
-Settings and the list pages ([DESIGN.md](../../DESIGN.md)). **Depth** offers Flat (default), Subtle
+offers Compact, Comfortable or Spacious, and moves the rows of every list page, of Settings
+and of the sidebar's destinations; menus and the sidebar's threads get closer in Compact
+alone, and cards, fields and figures keep their size ([DESIGN.md](../../DESIGN.md)). **Depth** offers Flat (default), Subtle
 and Raised for cards and the open thread's row, never for the window's frame
 ([DESIGN.md: Depth](../../DESIGN.md#depth)). Settings saved before the choice existed
 are Flat. Increased contrast and forced colours temporarily use Flat.
