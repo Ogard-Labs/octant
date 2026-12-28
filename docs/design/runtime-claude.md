@@ -109,8 +109,9 @@ reaching the limit does not cut the turn off: the host journals
 button ([Thread view: Loop and stall notices](thread-view.md#loop-and-stall-notices)).
 Under Strict, a turn cut off by the limit ends as it did under the fixed
 limit. With the setting Off, only Stop and Force stop end a silent turn. The
-tool-call pause limit (`providerToolCallPauseLimitMinutes`, `null` for Off)
-is stored, changed and read the same way.
+tool-call pause limit (**Time allowed for a running tool**,
+`providerToolCallPauseLimitMinutes`, `null` for Off) is stored, changed and
+read the same way.
 
 A provider tool call is running from its normalized `tool-start` until the
 `tool-success` or `tool-failure` with the same `toolCallId`. Claude Code,

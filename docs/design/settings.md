@@ -1752,7 +1752,7 @@ models, because both are jobs Octant runs on a model by itself. Its old links
 still land on its rows. A scan the person asked for that finds nothing says "Nothing new. Add provider sets one up by hand.", never that none was found.
 
 Under **Automatic model calls**, **Thread titles** switches between **Use first
-message** (the default), **API endpoint**, and **Subscription** for new Chat,
+message** (the default), **API provider**, and **Subscription** for new Chat,
 Work, and Code threads. Each model-backed source remembers its model. With no
 eligible endpoint connected, its model row opens Model endpoints for setup.
 The row says what leaves the host and names the selected endpoint.
