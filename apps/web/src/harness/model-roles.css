@@ -458,8 +458,8 @@
 }
 
 .native-harness-job {
-  min-height: 44px;
-  padding-block: var(--oct-space-2);
+  min-height: calc(44px + var(--oct-list-row-step, 0px));
+  padding-block: var(--oct-list-row-pad, var(--oct-space-2));
 }
 
 .native-harness-job + .native-harness-job {

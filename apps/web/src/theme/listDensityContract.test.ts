@@ -57,6 +57,13 @@ describe("Density and the list pages", () => {
       44,
     ],
     ["Settings' search", "styles/settings.css", ".settings-search-results__option", 40],
+    [
+      "the model endpoints and the provider catalog",
+      "styles/provider-settings.css",
+      ".endpoint-row__link",
+      60,
+    ],
+    ["which job uses which role", "harness/model-roles.css", ".native-harness-job", 44],
   ])("moves the row height: %s", (_name, stylesheet, selector, height) => {
     expect(ends(read(stylesheet), selector, "min-height")).toBe(
       `calc(${String(height)}px + ${STEP})`,
@@ -149,6 +156,20 @@ describe("Density and the list pages", () => {
       "the sidebar's search results",
       "styles/sidebar-search-results.css",
       ".sidebar-search-results__show-all",
+      "padding-block",
+      PAD,
+    ],
+    [
+      "a model endpoint or a provider in the catalog, as its Settings rows",
+      "styles/provider-settings.css",
+      ".endpoint-row__link",
+      "padding",
+      "var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-space-2)",
+    ],
+    [
+      "which job uses which role",
+      "harness/model-roles.css",
+      ".native-harness-job",
       "padding-block",
       PAD,
     ],
