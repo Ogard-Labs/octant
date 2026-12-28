@@ -316,7 +316,7 @@ describe("CodeOverview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open coordinator" }));
     expect(onOpenThread).toHaveBeenCalledWith(ids.thread);
     const stop = screen.getByRole("button", {
-      name: "Stop using this thread for the board survey",
+      name: "Stop using it for the board survey",
     });
     expect(stop).toHaveTextContent("Stop using it");
     fireEvent.click(stop);

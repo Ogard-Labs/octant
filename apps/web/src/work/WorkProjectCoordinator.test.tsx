@@ -185,7 +185,7 @@ describe("WorkProjectCoordinator", () => {
     expect(onOpenThread).toHaveBeenCalledWith(workerId, "Pricing summary");
 
     // The coordinator stops being one as cleanly.
-    const stop = screen.getByRole("button", { name: "Stop using this thread as the coordinator" });
+    const stop = screen.getByRole("button", { name: "Stop using it as the coordinator" });
     expect(stop).toHaveTextContent("Stop using it");
     await user.click(stop);
     expect(executeCoordinator).toHaveBeenLastCalledWith({

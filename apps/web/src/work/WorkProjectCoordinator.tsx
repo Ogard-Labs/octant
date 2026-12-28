@@ -252,7 +252,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
               Open coordinator
             </OctantButton>
             <OctantButton
-              aria-label="Stop using this thread as the coordinator"
+              aria-label="Stop using it as the coordinator"
               disabled={disabled || props.client.executeCoordinator === undefined}
               onClick={() => {
                 if (state.view === undefined) return;

@@ -152,7 +152,7 @@ export function CodeProjectPlannerSection({
             Open coordinator
           </OctantButton>
           <OctantButton
-            aria-label="Stop using this thread for the board survey"
+            aria-label="Stop using it for the board survey"
             type="button"
             variant="ghost"
             disabled={disabled || client.executePlanner === undefined}
