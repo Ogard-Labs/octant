@@ -30,9 +30,11 @@ import {
   workflowButtonLabel,
   workflowButtonNote,
   workflowOverlayWords,
+  workflowPauseExplanation,
   workflowPauseMessage,
   workflowRefusalWords,
   workflowRunDuration,
+  workflowRunOverlay,
   workflowRunState,
   workflowStepDuration,
   workflowStepState,
@@ -127,11 +129,6 @@ function PullRequestWait({ wait }: { readonly wait: ScriptedWorkflowRouteWait })
   );
 }
 
-const LIMIT_WORDS = {
-  steps: "the steps per run limit",
-  "agent-turns": "the agent turns per run limit",
-} as const;
-
 function useCommandNotice() {
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const settle = (outcome: WorkflowCommandOutcome): void => {
@@ -162,25 +159,25 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const [pending, setPending] = useState(false);
   const { notice, settle } = useCommandNotice();
   const pause = run.pause;
-  const overlay = workflowOverlayWords(run);
+  const asks = props.answer.question !== undefined;
+  const overlay = workflowOverlayWords(run, asks);
   // The block under the title says why the run stands still, so the state beside it does not.
   const explained = pause !== undefined || overlay !== undefined;
-  // Workflows is off: nothing the run could be told starts before it is on, so
-  // the one step is the setting. What answers the run's own pause comes back then.
-  const suspended = run.overlay === "suspended";
-  const offered = suspended ? admits.filter((button) => button === "cancel") : admits;
-  const notes = offered.flatMap((button) => {
+  const suspended = workflowRunOverlay(run) === "suspended";
+  const notes = admits.flatMap((button) => {
     const note = workflowButtonNote(button, pause);
     return note === undefined ? [] : [{ button, note }];
   });
   // Stop run ends what the others go on with, so it stands last, quiet and
-  // apart from them. The host lists the rest in the order its table gives, so
-  // the first of those is the one filled button.
-  // Where a setting comes first, the button that opens it is the filled one.
-  const answers = offered.filter((button) => button !== "cancel");
-  const canStop = answers.length < offered.length;
+  // apart from them. The host lists the rest in the order its table gives.
+  const answers = admits.filter((button) => button !== "cancel");
+  const canStop = answers.length < admits.length;
   const onlyStop = canStop && answers.length === 0;
-  const primaryButton = pause?.limit === undefined ? answers[0] : undefined;
+  // One button on the page is filled: a question's first choice, else the way
+  // to the setting the run needs first (the switch, or the limit its own pause
+  // says to raise), else the first answer the host lists.
+  const settingFirst = suspended || (overlay === undefined && pause?.limit !== undefined);
+  const primaryButton = asks || settingFirst ? undefined : answers[0];
   // A run that only goes on, or waits for its question below, has Stop run at
   // the head's end; alone under the facts it read as a line of text.
   const stopInHead = onlyStop && pause === undefined && !suspended;
@@ -243,7 +240,9 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
       {overlay === undefined ? null : (
         <section aria-label={overlay.heading} className="workflow-detail__pause">
           <h3>{overlay.heading}</h3>
-          <p>{overlay.explanation}</p>
+          {overlay.cause === undefined ? null : <p>{overlay.cause}</p>}
+          {overlay.message === undefined ? null : <p className="oct-meta">{overlay.message}</p>}
+          {overlay.explanation === undefined ? null : <p>{overlay.explanation}</p>}
         </section>
       )}
       {pause === undefined || overlay !== undefined ? null : (
@@ -258,7 +257,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                 <OctantButton
                   onClick={props.onOpenSwitch}
                   type="button"
-                  variant={props.answer.question === undefined ? "default" : "outline"}
+                  variant={asks ? "outline" : "default"}
                 >
                   Open Settings
                 </OctantButton>
@@ -364,19 +363,11 @@ function WorkflowPause(props: {
   return (
     <section aria-label={words.heading} className="workflow-detail__pause">
       <h3>{words.heading}</h3>
-      {pause.limit === undefined ? (
-        <p>{words.explanation}</p>
-      ) : props.onlyStop ? (
-        <p>
-          The run is at {LIMIT_WORDS[pause.limit]}, which is at its maximum. Only Stop run is left.
-        </p>
-      ) : (
-        <>
-          <p>The run reached {LIMIT_WORDS[pause.limit]}. Raise it to let the run go on.</p>
-          <OctantButton onClick={props.onOpenLimits} type="button">
-            Open Limits in Settings
-          </OctantButton>
-        </>
+      <p>{workflowPauseExplanation(pause, props.onlyStop)}</p>
+      {pause.limit === undefined || props.onlyStop ? null : (
+        <OctantButton onClick={props.onOpenLimits} type="button">
+          Open Limits in Settings
+        </OctantButton>
       )}
       {message === undefined ? null : <p className="oct-meta">{message}</p>}
       {pause.scheduledAt === undefined ? null : (

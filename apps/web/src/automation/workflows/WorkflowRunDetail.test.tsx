@@ -1,5 +1,6 @@
 import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
 import type { ScriptedWorkflowRouteQuestion } from "@octant/contracts/scripted-workflow-routes";
+import { formatAutomationInstant } from "@octant/domain/automation-center-model";
 import { NEEDS_YOU_PRESENTATION } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -57,6 +58,22 @@ const buttonNames = (): ReadonlyArray<string> => {
         .queryAllByRole("button")
         .map((button) => button.textContent ?? "");
 };
+
+/** Every filled button on the page, wherever it stands. */
+const filledNames = (): ReadonlyArray<string> =>
+  screen
+    .queryAllByRole("button")
+    .filter((button) => button.className.includes("octant-button-ink"))
+    .map((button) => button.textContent ?? "");
+
+/** The same run while Workflows is off. */
+const suspendedRun = (answer: WorkflowFoundRun): WorkflowFoundRun => ({
+  ...answer,
+  run: { ...answer.run, overlay: "suspended" },
+});
+
+const ANSWER_WHILE_OFF =
+  "You can answer now. Octant keeps your answer, and nothing starts until you turn Workflows on again in Settings.";
 
 describe("the workflow run detail", () => {
   it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
@@ -152,13 +169,9 @@ describe("the workflow run detail", () => {
     (reason) => {
       const answer = workflowPausedRunFixture(reason, { validReset: true });
       renderDetail(answer);
-      const filled = screen
-        .getAllByRole("button")
-        .filter((button) => button.className.includes("octant-button-ink"))
-        .map((button) => button.textContent);
       const first = (answer.run.admits ?? []).find((button) => button !== "cancel");
       // At a limit the setting comes first: nothing goes on until it is raised.
-      expect(filled).toEqual(
+      expect(filledNames()).toEqual(
         reason === "limit"
           ? ["Open Limits in Settings"]
           : first === undefined
@@ -315,32 +328,122 @@ describe("the workflow run detail", () => {
     expect(screen.getByText(/only Stop run is left/i)).toBeTruthy();
   });
 
-  it("a suspended run says once why it waits and offers the setting that lets it go on", async () => {
+  it("a suspended run says once why it waits, takes its answers and offers the setting first", async () => {
     const user = userEvent.setup();
     const props = renderDetail(workflowRunFixture("suspended"));
     expect(screen.getByText("Suspended")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Workflows is off" })).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Turn Workflows on again in Settings. You then choose here how the run goes on.",
-      ),
-    ).toBeVisible();
-    // The pause it had stays underneath, with its buttons, until Workflows is on.
+    // One block: what the run was paused for stands in it, under no heading of its own.
+    const block = screen.getByRole("region", { name: "Workflows is off" });
     expect(screen.queryByRole("heading", { name: "Interrupted" })).toBeNull();
-    expect(screen.queryByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeNull();
-    expect(buttonNames()).toEqual(["Open Settings", "Stop run…"]);
-    const settings = screen.getByRole("button", { name: "Open Settings" });
-    expect(settings).toHaveAttribute("data-variant", "default");
-    await user.click(settings);
+    expect(within(block).getByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeVisible();
+    expect(
+      within(block).getByText(`${ANSWER_WHILE_OFF} A step's time limit counts from your answer.`),
+    ).toBeVisible();
+    expect(buttonNames()).toEqual(["Open Settings", "Continue", "Retry…", "Stop run…"]);
+    await user.click(screen.getByRole("button", { name: "Open Settings" }));
     expect(props.onOpenSwitch).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(props.onButton).toHaveBeenCalledExactlyOnceWith("continue");
   });
 
-  it("a cut-off run does not repeat the host's own line under why it stopped", () => {
-    const answer = workflowPausedRunFixture("cut-off");
-    renderDetail(answer);
-    expect(screen.getByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeVisible();
-    expect(screen.queryByText(answer.run.pause?.message ?? "")).toBeNull();
+  it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
+    "a %s pause keeps the answers the host admits while Workflows is off, and fills only Open Settings",
+    (reason) => {
+      const answer = workflowPausedRunFixture(reason, { validReset: true });
+      renderDetail(suspendedRun(answer));
+      expect(buttonNames()).toEqual([
+        "Open Settings",
+        ...(answer.run.admits ?? []).map((button) => workflowButtonLabel(button, answer.run.pause)),
+      ]);
+      expect(filledNames()).toEqual(["Open Settings"]);
+      // A run that takes no answer is not said to take one.
+      const answerable = (answer.run.admits ?? []).some((button) => button !== "cancel");
+      expect(screen.queryAllByText(ANSWER_WHILE_OFF, { exact: false })).toHaveLength(
+        answerable ? 1 : 0,
+      );
+    },
+  );
+
+  it("a failed step says so under Workflows is off too, and says when Retry is no longer there", () => {
+    const failed = workflowPausedRunFixture("step-failed");
+    const { unmount } = render(<WorkflowRunDetail {...baseProps(suspendedRun(failed))} />);
+    expect(
+      screen.getByText("A step failed. Retry starts the step over, or stop the run."),
+    ).toBeVisible();
+    unmount();
+    // A step that waited for a thread since erased: the host admits Stop run alone.
+    renderDetail(suspendedRun({ ...failed, run: { ...failed.run, admits: ["cancel"] } }));
+    expect(
+      screen.getByText("A step failed. It cannot be tried again. Only Stop run is left."),
+    ).toBeVisible();
+    expect(screen.queryByText(ANSWER_WHILE_OFF, { exact: false })).toBeNull();
   });
+
+  it("a suspended run set to go on at a reset says when it does", () => {
+    const answer = workflowPausedRunFixture("usage-limited", { validReset: true });
+    const { pause } = answer.run;
+    if (pause === undefined) throw new Error("Expected a paused run");
+    const at = "2026-12-14T15:00:00.000Z";
+    renderDetail(
+      suspendedRun({ ...answer, run: { ...answer.run, pause: { ...pause, scheduledAt: at } } }),
+    );
+    expect(
+      screen.getByText(
+        `The run goes on at ${formatAutomationInstant(at)}, or when you turn Workflows on again in Settings if that is later.`,
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(ANSWER_WHILE_OFF, { exact: false })).toBeNull();
+  });
+
+  it("a suspended run with a question takes its answer, and one with nothing open only waits", () => {
+    const { unmount } = render(
+      <WorkflowRunDetail {...baseProps(suspendedRun(workflowRunFixture("needs-you")))} />,
+    );
+    expect(screen.getByText(ANSWER_WHILE_OFF)).toBeVisible();
+    // The question's first choice is the filled button.
+    expect(filledNames()).toEqual(["Send"]);
+    unmount();
+    renderDetail(suspendedRun(workflowRunFixture("running")));
+    expect(
+      screen.getByText("The run goes on when you turn Workflows on again in Settings."),
+    ).toBeVisible();
+    expect(filledNames()).toEqual(["Open Settings"]);
+  });
+
+  it.each([
+    ["ended", "suspended", "Finished"],
+    ["ended", "revoked", "Finished"],
+    ["cancelling", "suspended", "Cancelling"],
+    ["cancelling", "revoked", "Cancelling"],
+  ] as const)(
+    "a run that is %s waits for nothing, also when the host calls it %s",
+    (status, overlay, word) => {
+      renderDetail({
+        ...workflowRunFixture("ended"),
+        run: {
+          ...workflowRunFixture("ended").run,
+          status,
+          overlay,
+          admits: status === "ended" ? [] : ["cancel"],
+        },
+      });
+      const head = screen.getByRole("heading", { level: 2 }).parentElement;
+      expect(head).toHaveTextContent(word);
+      expect(screen.queryByRole("heading", { name: "Workflows is off" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Needs permission again" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Open Settings" })).toBeNull();
+    },
+  );
+
+  it.each(["cut-off", "usage-limited"] as const)(
+    "a %s run does not repeat the host's own line under why it stopped",
+    (reason) => {
+      const answer = workflowPausedRunFixture(reason);
+      renderDetail(answer);
+      expect(screen.getByText(WORKFLOW_PAUSE_WORDS[reason].explanation)).toBeVisible();
+      expect(screen.queryByText(answer.run.pause?.message ?? "")).toBeNull();
+    },
+  );
 
   it("a revoked run offers Reauthorize", () => {
     render(<WorkflowRunDetail {...baseProps(workflowRunFixture("revoked"))} />);
@@ -352,6 +455,22 @@ describe("the workflow run detail", () => {
       ),
     ).toBeTruthy();
     expect(buttonNames()).toEqual(["Reauthorize", "Stop run…"]);
+  });
+
+  it("a revoked run fills one button, whatever lies under it", () => {
+    const revoked = (answer: WorkflowFoundRun): WorkflowFoundRun => ({
+      ...answer,
+      run: { ...answer.run, overlay: "revoked", admits: ["reauthorize", "cancel"] },
+    });
+    // The limit's own way to Settings is not drawn here, so Reauthorize is the way on.
+    const { unmount } = render(
+      <WorkflowRunDetail {...baseProps(revoked(workflowPausedRunFixture("limit")))} />,
+    );
+    expect(screen.queryByRole("button", { name: "Open Limits in Settings" })).toBeNull();
+    expect(filledNames()).toEqual(["Reauthorize"]);
+    unmount();
+    renderDetail(revoked(workflowRunFixture("needs-you")));
+    expect(filledNames()).toEqual(["Send"]);
   });
 
   it("answers a question in place, asking for a reason where the choice needs one", async () => {

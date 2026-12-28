@@ -50,6 +50,7 @@ import type {
   WorkflowOfferedModel,
   WorkflowsLoad,
 } from "./workflowLoads";
+import { workflowRunOverlay } from "./workflowPresentation";
 import type { WorkflowRunTarget } from "./workflowRunsAccess";
 import { workflowCommandConfirmationAnswer, workflowRunLabel } from "./workflowRunLabel";
 import { WORKFLOW_STARTERS, workflowDraftPrompt } from "./workflowStarters";
@@ -381,7 +382,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
   const offNotice =
     !props.settings.workflowsEnabled &&
     // The open run says it itself, with the same way to the setting.
-    !(tab === "runs" && found?.run.overlay === "suspended") &&
+    !(tab === "runs" && found !== undefined && workflowRunOverlay(found.run) === "suspended") &&
     (noProjects || refusedUnavailable || (loaded && !nothingYet));
 
   const startThread = props.onStartThread;

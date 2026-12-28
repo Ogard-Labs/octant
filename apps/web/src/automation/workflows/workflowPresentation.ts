@@ -96,20 +96,68 @@ export const WORKFLOW_PAUSE_WORDS: Readonly<
   },
 };
 
+type RunPause = NonNullable<ScriptedWorkflowRouteRunSummary["pause"]>;
+
+const LIMIT_WORDS = {
+  steps: "the steps per run limit",
+  "agent-turns": "the agent turns per run limit",
+} as const;
+
+/** What happened to a paused run, and what is left to do where the host admits less than usual. */
+export function workflowPauseExplanation(
+  pause: RunPause,
+  /** The host admits nothing but Stop run. */
+  onlyStop: boolean,
+): string {
+  if (pause.limit !== undefined) {
+    const limit = LIMIT_WORDS[pause.limit];
+    return onlyStop
+      ? `The run is at ${limit}, which is at its maximum. Only Stop run is left.`
+      : `The run reached ${limit}. Raise it to let the run go on.`;
+  }
+  // A step that waited for a thread since erased has no Retry.
+  if (onlyStop && pause.reason === "step-failed") {
+    return "It cannot be tried again. Only Stop run is left.";
+  }
+  return WORKFLOW_PAUSE_WORDS[pause.reason].explanation;
+}
+
 const OVERLAY_HEADINGS = {
   revoked: PAUSE_HEADINGS.permission,
   suspended: "Workflows is off",
 } as const;
 
 /**
- * Why a run stands still whatever its own pause says: its workflow was
- * disabled, or Workflows is off. A child revoked only through the run that
- * started it cannot be reauthorized itself, so the host offers no such button.
+ * What holds a run back whatever its own pause says: its workflow was
+ * disabled, or Workflows is off. The host names it for every run, and one that
+ * has ended or is being stopped waits for neither.
+ */
+export function workflowRunOverlay(
+  run: Pick<ScriptedWorkflowRouteRunSummary, "overlay" | "status">,
+): ScriptedWorkflowRouteRunSummary["overlay"] {
+  return run.status === "ended" || run.status === "cancelling" ? "none" : run.overlay;
+}
+
+export interface WorkflowOverlayWords {
+  readonly heading: string;
+  /** Why the run is paused as well, where its pause can be answered under the overlay. */
+  readonly cause?: string | undefined;
+  /** What the host added to that pause. */
+  readonly message?: string | undefined;
+  readonly explanation?: string | undefined;
+}
+
+/**
+ * Why a run stands still under an overlay. A child revoked only through the
+ * run that started it cannot be reauthorized itself, so the host offers no
+ * such button.
  */
 export function workflowOverlayWords(
-  run: Pick<ScriptedWorkflowRouteRunSummary, "overlay" | "admits" | "pause">,
-): { readonly heading: string; readonly explanation: string } | undefined {
-  switch (run.overlay) {
+  run: Pick<ScriptedWorkflowRouteRunSummary, "overlay" | "status" | "admits" | "pause">,
+  /** The run holds a question open for the person. */
+  asks: boolean,
+): WorkflowOverlayWords | undefined {
+  switch (workflowRunOverlay(run)) {
     case "none":
       return undefined;
     case "revoked":
@@ -122,29 +170,60 @@ export function workflowOverlayWords(
         }`,
       };
     case "suspended":
-      return {
-        heading: OVERLAY_HEADINGS.suspended,
-        explanation:
-          run.pause === undefined
-            ? "The run goes on when you turn Workflows on again in Settings."
-            : "Turn Workflows on again in Settings. You then choose here how the run goes on.",
-      };
+      return { heading: OVERLAY_HEADINGS.suspended, ...suspendedWords(run, asks) };
   }
 }
 
-/** What the host records for every cut-off turn that says nothing of its own. */
-const CUT_OFF_MESSAGE =
-  "A host restart cut off the step's turn; it may have done part of its work.";
+/**
+ * The host takes the answer to a suspended run's pause or question while
+ * Workflows is off. It is kept and starts nothing, but the time limit of a
+ * step it answers counts from then.
+ */
+function suspendedWords(
+  run: Pick<ScriptedWorkflowRouteRunSummary, "admits" | "pause">,
+  asks: boolean,
+): Omit<WorkflowOverlayWords, "heading"> {
+  const { admits = [], pause } = run;
+  const answerable = asks || admits.some((button) => button !== "cancel");
+  const answer =
+    "You can answer now. Octant keeps your answer, and nothing starts until you turn Workflows on again in Settings.";
+  if (pause === undefined) {
+    return {
+      explanation: answerable
+        ? answer
+        : "The run goes on when you turn Workflows on again in Settings.",
+    };
+  }
+  const { heading } = WORKFLOW_PAUSE_WORDS[pause.reason];
+  const cause = workflowPauseExplanation(pause, admits.length > 0 && !answerable);
+  return {
+    // This one heading is itself what happened, so it goes along under another.
+    cause: heading === PAUSE_HEADINGS.failed ? `${heading}. ${cause}` : cause,
+    message: workflowPauseMessage(pause),
+    explanation:
+      pause.scheduledAt !== undefined
+        ? `The run goes on at ${formatAutomationInstant(pause.scheduledAt)}, or when you turn Workflows on again in Settings if that is later.`
+        : !answerable
+          ? undefined
+          : pause.seq === undefined
+            ? answer
+            : `${answer} A step's time limit counts from your answer.`,
+  };
+}
+
+/** What the host records for every cut-off or usage-limited turn that says nothing of its own. */
+const STOCK_MESSAGES: ReadonlySet<string> = new Set([
+  "A host restart cut off the step's turn; it may have done part of its work.",
+  "The step's turn stopped at a usage limit.",
+]);
 
 /**
  * What the host added to a pause, when it says more than the explanation above
  * it does. "The step failed." under "A step failed" said one thing twice.
  */
-export function workflowPauseMessage(
-  pause: NonNullable<ScriptedWorkflowRouteRunSummary["pause"]>,
-): string | undefined {
+export function workflowPauseMessage(pause: RunPause): string | undefined {
   const { message, reason } = pause;
-  if (message === undefined || reason === "limit" || message === CUT_OFF_MESSAGE) return undefined;
+  if (message === undefined || reason === "limit" || STOCK_MESSAGES.has(message)) return undefined;
   const { heading, explanation } = WORKFLOW_PAUSE_WORDS[reason];
   const said = significantWords(`${heading} ${explanation}`);
   return [...significantWords(message)].every((word) => said.has(word)) ? undefined : message;
@@ -311,13 +390,14 @@ export function workflowRunState(
 ): WorkflowRunStanding {
   // A revoked run goes on only once the person reauthorizes it; a suspended
   // one goes on when Workflows is on again.
-  if (run.overlay === "revoked") {
+  const overlay = workflowRunOverlay(run);
+  if (overlay === "revoked") {
     return {
       state: { ...RUN_STATUS_PRESENTATION.held, label: "Revoked" },
       note: OVERLAY_HEADINGS.revoked,
     };
   }
-  if (run.overlay === "suspended") {
+  if (overlay === "suspended") {
     return {
       state: { ...RUN_STATUS_PRESENTATION.paused, label: "Suspended" },
       note: OVERLAY_HEADINGS.suspended,

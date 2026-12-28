@@ -564,6 +564,47 @@ describe("the Workflows page", () => {
     expect(await screen.findAllByText("Revoked")).not.toHaveLength(0);
   });
 
+  it("sends the answer to a suspended run's pause, and reads Reauthorize's sheet, while Workflows is off", async () => {
+    const user = userEvent.setup();
+    const paused = workflowPausedRunFixture("authority-changed");
+    const suspended = { ...paused, run: { ...paused.run, overlay: "suspended" as const } };
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([suspended.run])),
+      run: vi.fn(async () => suspended),
+      command: vi.fn(async () => COMMAND_DONE),
+    });
+    renderView(client, {
+      settings: { workflowsEnabled: false, workflowAgentTurnsPerRunLimit: 50 },
+    });
+    await openRun(user);
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(client.command).toHaveBeenCalled());
+    expect(commandsOf(client)[0]).toMatchObject({ kind: "continue", pausedAt: 4 });
+    await user.click(screen.getByRole("button", { name: "Reauthorize" }));
+    await waitFor(() => expect(client.revision).toHaveBeenCalledWith({ runId: paused.run.runId }));
+  });
+
+  it("a finished run stays finished while Workflows is off, under the page's own line", async () => {
+    const user = userEvent.setup();
+    const ended = workflowRunFixture("ended");
+    // The host names the overlay for every run it lists.
+    const run = { ...ended.run, overlay: "suspended" as const };
+    renderView(
+      fakeClient({
+        runs: vi.fn(async () => runsPage([run])),
+        run: vi.fn(async () => ({ ...ended, run })),
+      }),
+      { settings: { workflowsEnabled: false, workflowAgentTurnsPerRunLimit: 50 } },
+    );
+    const list = await screen.findByRole("list", { name: "Workflow runs" });
+    expect(within(list).getByText("Finished")).toBeVisible();
+    expect(within(list).queryByText("Suspended")).toBeNull();
+    await openRun(user);
+    expect(await screen.findByRole("heading", { level: 2, name: "triage" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Workflows is off.");
+    expect(screen.queryByText(/The run goes on when/)).toBeNull();
+  });
+
   it("an empty page while Workflows is off offers Open Settings as its one way on", async () => {
     const user = userEvent.setup();
     const client = fakeClient({
