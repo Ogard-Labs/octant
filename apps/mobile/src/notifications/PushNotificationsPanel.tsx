@@ -205,7 +205,12 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     try {
       const updated = await livePrefsStore.set(props.transport.hostId, { threadTitles: value });
       setLivePrefs(updated);
-      if (liveStatusOn && props.permission.available && props.permission.platform === "android") {
+      if (
+        liveStatusOn &&
+        props.permission.available &&
+        props.permission.platform === "android" &&
+        (await props.permission.getStatus()) === "granted"
+      ) {
         const token = await props.permission.getDevicePushToken();
         if (token !== undefined) {
           await registerMobileLiveStatusToken({
@@ -258,6 +263,14 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     setBusy(true);
     setMessage(undefined);
     try {
+      if (value && props.permission.platform === "android") {
+        const status = await props.permission.getStatus();
+        setPermission(status);
+        if (status !== "granted") {
+          setMessage(formatEnableRefusal("permission-denied", props.hostLabel));
+          return;
+        }
+      }
       const updated = await livePrefsStore.set(props.transport.hostId, { liveStatus: value });
       setLivePrefs(updated);
       if (!value) {

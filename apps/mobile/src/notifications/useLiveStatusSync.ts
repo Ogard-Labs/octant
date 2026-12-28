@@ -174,6 +174,41 @@ export function useLiveStatusSync(input: {
   const [openings, setOpenings] = useState(0);
   // Bumped when notifications come on for a computer, to ask that one again.
   const [turnedOn, setTurnedOn] = useState(0);
+  // A saved choice or token can outlive Android's notification permission.
+  // Wait for a fresh answer on return from Settings and when a choice changes.
+  const [androidAccess, setAndroidAccess] = useState<{
+    readonly openings: number;
+    readonly turnedOn: number;
+    readonly choices: typeof prefList;
+    readonly granted: boolean;
+  }>();
+  const { platform, getStatus } = permission;
+  useEffect(() => {
+    if (!enabled || platform !== "android" || prefList === undefined) return;
+    let current = true;
+    void getStatus()
+      .catch(() => "undetermined" as const)
+      .then((status) => {
+        if (current)
+          setAndroidAccess({
+            openings,
+            turnedOn,
+            choices: prefList,
+            granted: status === "granted",
+          });
+      });
+    return () => {
+      current = false;
+    };
+  }, [enabled, platform, getStatus, openings, turnedOn, prefList]);
+  const allowed =
+    platform !== "android"
+      ? true
+      : androidAccess?.openings === openings &&
+          androidAccess.turnedOn === turnedOn &&
+          androidAccess.choices === prefList
+        ? androidAccess.granted
+        : undefined;
   // Bumped when a card's quiet time is up, so it is ended with nothing else happening.
   const [idleChecks, setIdleChecks] = useState(0);
   // Computers told to show thread names on a card they start, until one
@@ -370,7 +405,12 @@ export function useLiveStatusSync(input: {
   // retain the latest token per computer so changing "Show thread names" on a
   // live-only device immediately re-registers the updated preference.
   useEffect(() => {
-    if (!enabled || permission.subscribeLiveStatusPushToken === undefined) return;
+    if (
+      !enabled ||
+      permission.platform !== "ios" ||
+      permission.subscribeLiveStatusPushToken === undefined
+    )
+      return;
     return permission.subscribeLiveStatusPushToken(({ hostId, token }) => {
       liveTokensByHostRef.current.set(hostId, token);
       const transport = transportForHostRef.current(hostId);
@@ -479,9 +519,10 @@ export function useLiveStatusSync(input: {
     // Undefined while the choices are unread, or a computer with no choice has
     // not said whether it can send: nothing is started and nothing is cleared.
     const follows = (hostId: string): boolean | undefined =>
-      prefList === undefined
+      prefList === undefined || allowed === undefined
         ? undefined
-        : followsLiveStatus(
+        : allowed &&
+          followsLiveStatus(
             prefByHost.get(hostId),
             liveStatusByDefault(permission, sendsByHost.get(hostId)),
           );
@@ -542,14 +583,7 @@ export function useLiveStatusSync(input: {
         if ((retryAtRef.current.get(`status ${host.hostId}`) ?? 0) > nowMs) continue;
         const hostId = host.hostId;
         askedRef.current.set(hostId, { transport, opening: openings });
-        void Promise.all([
-          readMobilePushStatus(transport),
-          // Android shows its ongoing notification only where the person
-          // allows Octant's notifications; a Live Activity needs no such leave.
-          permission.platform === "android"
-            ? permission.getStatus().catch(() => "undetermined" as const)
-            : ("granted" as const),
-        ]).then(([status, allowed]) => {
+        void readMobilePushStatus(transport).then((status) => {
           if (transportForHostRef.current(hostId) !== transport) return;
           const sends = hostSendsLiveStatus(status, permission.platform);
           if (sends === undefined) {
@@ -558,9 +592,8 @@ export function useLiveStatusSync(input: {
             retryAtRef.current.set(`status ${hostId}`, Date.now() + RETRY_AFTER_MS);
             return;
           }
-          const shown = sends && allowed === "granted";
           setSendsByHost((current) =>
-            current.get(hostId) === shown ? current : new Map(current).set(hostId, shown),
+            current.get(hostId) === sends ? current : new Map(current).set(hostId, sends),
           );
         });
       }
@@ -830,6 +863,7 @@ export function useLiveStatusSync(input: {
     hosts,
     hostsLoaded,
     permission,
+    allowed,
     prefList,
     preferences,
     projectName,

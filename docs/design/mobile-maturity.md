@@ -1418,7 +1418,11 @@ or through a service; `packages/push-sender` takes no other readable message.
   The phone alone draws that card while Octant is open, registers nothing and
   says in the computer's settings that it cannot be updated afterwards. It
   reads out of date after ten minutes. An Android phone follows a computer
-  that can send to it, with Octant's notifications allowed. Both need a build
+  that can send to it, with Octant's notifications allowed. Android rechecks
+  that permission when the app comes forward and when preferences change.
+  A saved on choice survives a denial, but the phone stops following, clears
+  the computer's live registration and withholds its token until allowed again.
+  Both need a build
   with push. The **Live status** switch
   stores the person's own on or off. **Turn off for this computer** stores
   off, because no choice would mean on again, and marks that off as going

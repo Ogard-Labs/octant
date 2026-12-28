@@ -49,6 +49,25 @@ describe("the phone's notification port over the native module", () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it("withholds a pending Firebase token if Android permission was revoked", async () => {
+    let granted = true;
+    const pending = Promise.withResolvers<string>();
+    const port = createNativeNotificationPermissionPort(
+      native({
+        permissionStatus: async () => (granted ? "granted" : "denied"),
+        devicePushToken: () => pending.promise,
+      }),
+      { platform: "android" },
+    );
+    expect(await port.getStatus()).toBe("granted");
+    const result = port.getDevicePushToken();
+    granted = false;
+    pending.resolve("fcm-live-only-token");
+    await expect(result).resolves.toBeUndefined();
+    granted = true;
+    await expect(port.getDevicePushToken()).resolves.toBe("fcm-live-only-token");
+  });
+
   it("is unavailable in a build with no native module", async () => {
     const port = createNativeNotificationPermissionPort(null, { platform: "android" });
     expect(port.available).toBe(false);

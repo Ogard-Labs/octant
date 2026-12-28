@@ -54,7 +54,8 @@ class OctantPushModule : Module() {
 
     // The Firebase token, or null when Firebase gave none.
     AsyncFunction("devicePushToken") { promise: Promise ->
-      if (FirebaseApp.getApps(context).isEmpty()) {
+      if (!NotificationManagerCompat.from(context).areNotificationsEnabled() ||
+        FirebaseApp.getApps(context).isEmpty()) {
         promise.resolve(null)
         return@AsyncFunction
       }

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExpoConfig } from "expo/config";
-import { compileModsAsync } from "expo/config-plugins";
+import { AndroidConfig, compileModsAsync } from "expo/config-plugins";
 import { describe, expect, it } from "vitest";
 import appConfig from "../app.config";
 import withOctantPush, {
@@ -388,6 +388,20 @@ describe("mobile native extension targets and quick actions", () => {
     const strings = androidShortcutStringsXml();
     expect(strings).toContain(">New thread<");
     expect(strings).toContain(">Inbox<");
+  });
+
+  it("disables automatic Android Firebase registration and analytics on startup", async () => {
+    const manifest = await AndroidConfig.Manifest.readAndroidManifestAsync(
+      join(mobileRoot, "modules", "octant-push", "android", "src", "main", "AndroidManifest.xml"),
+    );
+    const metadata = manifest.manifest.application?.[0]?.["meta-data"] ?? [];
+    for (const key of [
+      "firebase_messaging_auto_init_enabled",
+      "firebase_analytics_collection_enabled",
+    ]) {
+      const entry = metadata.find((item) => item.$["android:name"] === key);
+      expect(entry?.$["android:value"], key).toBe("false");
+    }
   });
 
   it("schedules and cancels Android stale-deadline redraws with no exact-alarm permission", () => {

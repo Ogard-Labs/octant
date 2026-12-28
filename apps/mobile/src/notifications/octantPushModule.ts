@@ -157,7 +157,12 @@ export function createNativeNotificationPermissionPort(
     async getDevicePushToken() {
       if (native === null || !available) return undefined;
       try {
-        return platformToken(await native.devicePushToken());
+        const token = platformToken(await native.devicePushToken());
+        // The person can block notifications while Firebase is answering.
+        if (options.platform === "android" && (await native.permissionStatus()) !== "granted") {
+          return undefined;
+        }
+        return token;
       } catch {
         return undefined;
       }

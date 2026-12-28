@@ -349,11 +349,15 @@ describe("live status with no choice made", () => {
     expect(computer.registrations).toEqual([]);
   });
 
-  it("is not followed on an Android phone that does not allow Octant's notifications, until the person turns it on", async () => {
+  it("respects Android notification permission even with a saved on choice or a cached token", async () => {
     const computer = connection({ push: CAN_SEND });
-    const android = phone("android", { notifications: "denied" });
-
-    const { preferences } = await open(android.permission, computer);
+    const android = phone("android");
+    const getStatus = vi.fn(async (): Promise<"denied" | "granted"> => "denied");
+    const getDevicePushToken = vi.fn(android.permission.getDevicePushToken);
+    const { preferences } = await open(
+      { ...android.permission, getStatus, getDevicePushToken },
+      computer,
+    );
 
     expect(computer.registrations).toEqual([]);
     expect(android.updateLiveStatus).not.toHaveBeenCalled();
@@ -364,10 +368,34 @@ describe("live status with no choice made", () => {
     });
     await settle();
 
+    expect(getDevicePushToken).not.toHaveBeenCalled();
+    expect(computer.registrations).toEqual([]);
+    expect(android.updateLiveStatus).not.toHaveBeenCalled();
+
+    const reopen = async () => {
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await settle();
+    };
+    getStatus.mockResolvedValue("granted");
+    await reopen();
     expect(computer.registrations).toEqual([
       { version: 1, platform: "android", activityToken: "device-token-1", threadTitles: false },
     ]);
     expect(android.updateLiveStatus).toHaveBeenCalled();
+
+    getDevicePushToken.mockClear();
+    getStatus.mockResolvedValue("denied");
+    await reopen();
+    await act(async () => {
+      await preferences.set(hostId, { threadTitles: true });
+    });
+    await settle();
+    expect(getDevicePushToken).not.toHaveBeenCalled();
+    expect(computer.registrations).toHaveLength(1);
+    expect(computer.clears()).toBe(2);
+    expect(android.endLiveStatus).toHaveBeenCalledWith(hostId);
   });
 
   it("starts nothing and clears nothing while the computer is out of reach, and asks again later", async () => {

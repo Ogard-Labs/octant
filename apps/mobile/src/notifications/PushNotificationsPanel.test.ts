@@ -164,6 +164,32 @@ describe("live status in a computer's notification settings", () => {
     expect(silenced.liveStatusOn()).toBe(false);
   });
 
+  it("does not register live status when Android still denies notifications", async () => {
+    const panel = await showLiveStatusSettings({
+      platform: "android",
+      push: CAN_SEND,
+      notifications: "denied",
+    });
+    await panel.press('input[aria-label="Live status"]');
+    expect(panel.liveStatusOn()).toBe(false);
+    expect(panel.asked).not.toContain("PUT /api/remote/auth/live-status-token");
+    expect(panel.container.textContent).toContain("Notifications are turned off");
+  });
+
+  it("does not reuse a saved Android registration to update titles after permission is revoked", async () => {
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(liveHostId, { liveStatus: true, threadTitles: true });
+    const panel = await showLiveStatusSettings({
+      platform: "android",
+      push: CAN_SEND,
+      notifications: "denied",
+      preferences,
+    });
+    await panel.press('input[aria-label="Show thread names"]');
+    expect(panel.asked).not.toContain("PUT /api/remote/auth/live-status-token");
+    await expect(preferences.get(liveHostId)).resolves.toMatchObject({ threadTitles: false });
+  });
+
   it("shows the person's choice whatever the computer can send", async () => {
     const turnedOff = createLiveStatusPreferencesStore(memoryStorage());
     await turnedOff.set(liveHostId, { liveStatus: false });
@@ -676,6 +702,7 @@ describe("mobile notification settings", () => {
     const permission = {
       ...createUnavailableNotificationPermissionPort("android"),
       available: true,
+      getStatus: async () => "granted" as const,
       getDevicePushToken: async () => "fcm-live-only-token",
     };
 
