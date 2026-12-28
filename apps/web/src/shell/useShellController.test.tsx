@@ -8,6 +8,7 @@ import {
   decodeSideChatSidecar,
   decodeWindowId,
   decodeWorkspaceTabId,
+  DEFAULT_SIDEBAR_ROW_LAYOUTS,
   type CodeThreadId,
   type ShellBootstrap,
   type ShellCommand,
@@ -2954,6 +2955,43 @@ describe("useShellController", () => {
     expect(result.current.settings?.sidebarMaterial).toBe("system");
     expect(result.current.errorMessage).toBe("Sidebar material was rejected.");
     expect(result.current.announcement).toMatch(/^Octant could not do that\./);
+  });
+
+  it("hides a thread row fact on an older host, which refuses how the fact was drawn", async () => {
+    const server = statefulClient();
+    const carriesDisplay = (command: ShellCommand) =>
+      JSON.stringify(command).includes("hiddenDisplays");
+    const execute = vi.fn(async (command: ShellCommand) => {
+      if (carriesDisplay(command))
+        throw { category: "invalid", message: "Shell command is invalid." };
+      return server.client.execute(command);
+    });
+    const client: ShellClient = { bootstrap: server.bootstrap, execute };
+    const { result } = renderHook(() =>
+      useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const { projects, activity } = DEFAULT_SIDEBAR_ROW_LAYOUTS;
+    const hidden = { ...activity, lines: { ...activity.lines, bottom: [] } };
+    const sidebarRowLayouts = {
+      projects,
+      activity: { ...hidden, hiddenDisplays: { environment: "icon-only" } },
+    } as const;
+    await act(async () =>
+      expect(await result.current.updateSettings({ sidebarRowLayouts })).toBe(true),
+    );
+    expect(result.current.settings?.sidebarRowLayouts).toEqual({ projects, activity: hidden });
+    expect(result.current.errorMessage).toBeUndefined();
+
+    // The host is known now: the next layout goes out once, without the display.
+    await act(async () => result.current.updateSettings({ sidebarRowLayouts, sidebarWidth: 320 }));
+    expect(execute.mock.calls.map(([command]) => carriesDisplay(command))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(result.current.settings?.sidebarWidth).toBe(320);
   });
 
   it.each([

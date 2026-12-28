@@ -11,6 +11,7 @@ import {
 } from "@octant/theme/import";
 import { exportThemeTokens, type ThemeExport, type ThemeExportFormat } from "@octant/theme/export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sendWithNewField } from "../lib/sendWithNewField";
 
 /**
  * What an import did: it applied the theme (naming any photo left out), or
@@ -75,6 +76,8 @@ export function useThemeController(options: {
   const [error, setError] = useState<string>();
   const mounted = useRef(true);
   const draftRef = useRef<ThemeSettings | undefined>(undefined);
+  // What the host last answered with, which a refused draft goes back to.
+  const savedRef = useRef<ThemeSettings | undefined>(undefined);
   // A write carries the version it expects, so two of them started from the
   // same render both claim it and the server rejects the second as a conflict.
   // Which one survives would then be whichever arrived first, not the one the
@@ -97,6 +100,7 @@ export function useThemeController(options: {
         const bootstrap = await client.bootstrap();
         if (!mounted.current) return;
         setSettings(bootstrap.settings);
+        savedRef.current = bootstrap.settings;
         setDraft(bootstrap.settings);
         draftRef.current = bootstrap.settings;
         setVersion(bootstrap.version);
@@ -131,14 +135,17 @@ export function useThemeController(options: {
   const send = useCallback(
     async (next: ThemeSettings) => {
       try {
-        const result = await client.execute({
-          kind: "update-theme-settings",
-          settings: next,
-          expectedVersion: versionRef.current as never,
-        });
+        const result = await sendWithNewField(client, next, withoutRemembered, (settings) =>
+          client.execute({
+            kind: "update-theme-settings",
+            settings,
+            expectedVersion: versionRef.current as never,
+          }),
+        );
         versionRef.current = result.version;
         if (!mounted.current) return false;
         setSettings(result.settings);
+        savedRef.current = result.settings;
         // A later control may already be previewing another queued value. The
         // older response advances authoritative version/settings, but it must
         // not visually roll that newer choice back while its own write waits.
@@ -158,6 +165,18 @@ export function useThemeController(options: {
           setError(cause.message);
           void load(true);
         } else {
+          // Refused without the field too, so the choice itself is at fault. A save
+          // carries the whole theme: left in the draft, a refused choice would have
+          // every later one refused with it.
+          if (
+            cause instanceof ThemeClientFailure &&
+            cause.category === "invalid" &&
+            withoutRemembered(next) !== next &&
+            draftRef.current === next
+          ) {
+            draftRef.current = savedRef.current;
+            setDraft(savedRef.current);
+          }
           setStatus("unavailable");
           setError(
             cause instanceof Error ? cause.message : "Appearance settings could not be applied.",
@@ -303,4 +322,11 @@ export function useThemeController(options: {
     exportJson,
     exportTokens,
   };
+}
+
+/** The theme as a host from before the grounds a person has left were kept reads it. */
+function withoutRemembered(settings: ThemeSettings): ThemeSettings {
+  if (settings.appBackground.remembered === undefined) return settings;
+  const { remembered: _remembered, ...appBackground } = settings.appBackground;
+  return { ...settings, appBackground };
 }

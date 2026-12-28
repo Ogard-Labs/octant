@@ -398,7 +398,10 @@ into Projects), editable display pickers on hidden chips (the choice is stored w
 and holds through a preset; only **Reset** clears it, 2026-12-28), half-chip drag
 insertion with a draggable **+ Spacer**, keyboard left/right/up/down reordering,
 and a live preview that switches between curated samples and the current
-sidebar's real threads. Available tokens cover Thread title (required on one
+sidebar's real threads. An older build cannot read a hidden chip's display, so
+the store version advances with it, and a window on
+[an older host](host-protocol.md#request-and-response-decoding) saves the row
+without it (2026-12-28). Available tokens cover Thread title (required on one
 line), Time and status, Project icon and Project name (Activity only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Working agents, Provider, and Live step. A hidden item is omitted

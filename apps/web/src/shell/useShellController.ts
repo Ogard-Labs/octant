@@ -68,6 +68,7 @@ import {
 import { enabledModes } from "@octant/domain/mode-policy";
 import { sideChatTitle } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { sendWithNewField } from "../lib/sendWithNewField";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
 import type { ProjectWindowTarget } from "./hostBridge";
 import { SHELL_SETTINGS_WRITTEN } from "./shellSettingsNotifications";
@@ -1134,12 +1135,14 @@ export function useShellController(options: ShellControllerOptions) {
         committedShell.current = next;
         setAuthoritative({ ...next, settings });
       }
-      const result = await client.execute({
-        kind: "replace-settings",
-        windowId: options.windowId,
-        expectedVersion: previous.settingsVersion,
-        settings,
-      });
+      const result = await sendWithNewField(client, settings, withoutHiddenDisplays, (sent) =>
+        client.execute({
+          kind: "replace-settings",
+          windowId: options.windowId,
+          expectedVersion: previous.settingsVersion,
+          settings: sent,
+        }),
+      );
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
       if (result.kind !== "settings-replaced") throw invalidResult();
       const mergedPresentation = normalizeEnvironmentPresentationState({
@@ -2217,6 +2220,19 @@ function fromBootstrap(bootstrap: ShellBootstrap): AuthoritativeShell {
     environmentPresentation: bootstrap.environmentPresentation,
     presentationVersion: bootstrap.presentationVersion,
   };
+}
+
+/** The settings as a host from before a hidden thread row fact kept its display reads them. */
+function withoutHiddenDisplays(settings: ShellSettings): ShellSettings {
+  const layouts = settings.sidebarRowLayouts;
+  if (
+    layouts?.projects.hiddenDisplays === undefined &&
+    layouts?.activity.hiddenDisplays === undefined
+  )
+    return settings;
+  const { hiddenDisplays: _projects, ...projects } = layouts.projects;
+  const { hiddenDisplays: _activity, ...activity } = layouts.activity;
+  return { ...settings, sidebarRowLayouts: { projects, activity } };
 }
 
 function shellFailure(error: unknown): { readonly category: string; readonly message: string } {

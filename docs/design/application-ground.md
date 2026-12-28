@@ -176,7 +176,9 @@ one effect, so a print tried on one followed to the next). Where the ground show
 the first time starts with the effect and motion in use, except that a first photo has no
 effect. A photo put aside for another ground before then, still at 42%, cannot be told from a
 first one and comes back whole. A remembered photo is not showing, so it can be removed;
-picking its tile then asks for another. The switch to a plain page is the first tile, **None**, and has
+picking its tile then asks for another. An older build cannot read what a ground was left with, so the store version
+advances with it, and a window on [an older host](host-protocol.md#request-and-response-decoding) saves the
+ground in use without it (2026-12-28). The switch to a plain page is the first tile, **None**, and has
 no row of its own: a second switch for one choice let a person lose their picture
 to a click meant for the look (maintainer decision, 2026-12-23). Settings › Appearance shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
 A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left
