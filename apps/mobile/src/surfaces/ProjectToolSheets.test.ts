@@ -7,6 +7,7 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { ProjectPageSheet, ProjectTerminalSheet } from "./ProjectToolSheets";
 import { CanvasHtmlImportSheet } from "./CanvasHtmlImportSheet";
+import { importReport } from "../canvas/canvasImportReport";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
@@ -362,6 +363,72 @@ describe("the phone's Project terminal", () => {
       "Turn on Developer tools for this Work Project to open its terminal.",
     );
   });
+
+  it("keeps the target visible, pauses input while reconnecting and drops a delayed paste", async () => {
+    const terminalId = "50000000-0000-4000-8000-000000654321";
+    let online = true;
+    const { transport, calls } = host((_path, body) => {
+      if (body.kind === "list-running")
+        return {
+          kind: "project-shells-running",
+          projectId,
+          shells: [{ terminalId, openedFrom: { kind: "window" } }],
+        };
+      if (body.kind === "read-output" && !online) throw new Error("connection lost");
+      return {
+        kind: "project-terminal",
+        terminal: { projectId, terminalId, state: "running", posture: "approval-gated" },
+        ...(body.kind === "read-output"
+          ? {
+              output: { text: "\u001b[6nready", replace: true, characters: 9 },
+            }
+          : {}),
+      };
+    });
+    const view = (pollIntervalMs: number) =>
+      createElement(ProjectTerminalSheet, {
+        visible: true,
+        transport,
+        projectId,
+        projectName: "Workspace",
+        pollIntervalMs,
+        onClose: vi.fn(),
+      });
+    const root = await render(view(60_000));
+    const again = (ms: number) =>
+      act(async () =>
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            surfaceStyle: "flat",
+            children: view(ms),
+          }),
+        ),
+      );
+    const pending = Promise.withResolvers<string>();
+    const before = clipboard.read;
+    try {
+      await press(`mobile-project-terminal-running-${terminalId}`);
+      expect(byTestId("mobile-project-terminal-target").textContent).toContain("654321");
+      expect(byTestId("mobile-project-terminal-target").textContent).toContain("Workspace");
+      clipboard.read = () => pending.promise;
+      await press("mobile-terminal-key-paste");
+      online = false;
+      await again(60_001);
+      expect(byTestId("mobile-project-terminal-target").textContent).toContain("654321");
+      expect(byTestId("mobile-project-terminal-paused").textContent).toContain("Input paused");
+      expect(document.querySelector('[data-testid="mobile-terminal-key-paste"]')).toBeNull();
+      online = true;
+      await again(60_002);
+      await act(async () => pending.resolve("echo one\necho two"));
+      expect(document.querySelector('[data-testid="mobile-project-terminal-paused"]')).toBeNull();
+      expect(calls.some((item) => item.body.kind === "write")).toBe(false);
+      await type("mobile-terminal-input", "q");
+      expect(calls.at(-1)?.body).toMatchObject({ kind: "write", terminalId, data: "q" });
+    } finally {
+      clipboard.read = before;
+    }
+  });
 });
 
 describe("the phone's Private page", () => {
@@ -485,6 +552,28 @@ describe("the phone's Private page across a close and reopen", () => {
 });
 
 describe("importing HTML into a Canvas from a Chat thread on the phone", () => {
+  it("names the destination but does not open a picker or offer an import without access", async () => {
+    const { transport, calls } = host(() => ({}));
+    const picker = vi.fn();
+    await render(
+      createElement(CanvasHtmlImportSheet, {
+        visible: true,
+        onClose: () => undefined,
+        transport,
+        threadId,
+        projectId: undefined,
+        canImport: false,
+        threadTitle: "Launch",
+        pickFile: picker,
+      }),
+    );
+    expect(document.body.textContent).toContain("Destination · Launch");
+    expect(document.body.textContent).toContain("Full access");
+    expect(document.querySelector('[data-testid="mobile-canvas-import-submit"]')).toBeNull();
+    expect(picker).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
+  });
+
   it("imports pasted markup and says what was taken out", async () => {
     const authority = {
       filesystem: false,
@@ -538,6 +627,8 @@ describe("importing HTML into a Canvas from a Chat thread on the phone", () => {
     await render(
       createElement(CanvasHtmlImportSheet, {
         visible: true,
+        threadTitle: "Launch",
+        canImport: true,
         onClose: () => undefined,
         transport,
         threadId,
@@ -564,6 +655,12 @@ describe("importing HTML into a Canvas from a Chat thread on the phone", () => {
     expect(result).toContain("“Launch page” is ready");
     expect(result).toContain("It is drawn as a static page and runs no script.");
     expect(result).toContain("1 stylesheet (cdn.example)");
+    expect(result).toContain("No public link created");
+    expect(importReport(transport, shared.canvasId)).toEqual({
+      versionId: shared.versionId,
+      removed: [{ kind: "stylesheet", count: 1, examples: [] }],
+    });
+    expect(importReport({ ...transport }, shared.canvasId)).toBeUndefined();
   });
 
   it("shows the host's denial and keeps the draft", async () => {
@@ -575,6 +672,8 @@ describe("importing HTML into a Canvas from a Chat thread on the phone", () => {
     await render(
       createElement(CanvasHtmlImportSheet, {
         visible: true,
+        threadTitle: "Launch",
+        canImport: true,
         onClose: () => undefined,
         transport,
         threadId,

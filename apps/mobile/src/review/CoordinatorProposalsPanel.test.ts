@@ -7,6 +7,7 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { decodeCodeThread, decodeWorkThread } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { CoordinatorProposalsPanel } from "./CoordinatorProposalsPanel";
+import type { ThreadRoutineScope } from "./threadRoutineScope";
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => undefined) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -66,7 +67,11 @@ const PENDING = {
   proposalVersion: 1,
 };
 
-async function renderPanel(transport: MobileRemoteTransport, actsAsHostPerson: boolean) {
+async function renderPanel(
+  transport: MobileRemoteTransport,
+  actsAsHostPerson: boolean,
+  scope?: ThreadRoutineScope,
+) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -79,6 +84,7 @@ async function renderPanel(transport: MobileRemoteTransport, actsAsHostPerson: b
           transport,
           thread: coordinator,
           actsAsHostPerson,
+          scope,
         }),
       }),
     ),
@@ -106,6 +112,32 @@ describe("a coordinator's proposals on the phone", () => {
     expect(text).toContain("Requested level: Ask first or lower");
     expect(text).toContain("Approve at a window on this computer.");
     expect(container.querySelectorAll("[role=button]")).toHaveLength(0);
+  });
+
+  it("links to a refresh in the named scope when a stale coordinator cannot decide", async () => {
+    const host = pairedHost("running");
+    const onRefresh = vi.fn();
+    const container = await renderPanel(host.transport, true, {
+      computer: "Studio",
+      project: "Website",
+      thread: "Release",
+      coordinator: true,
+      watchingOnly: false,
+      actsAsHostPerson: true,
+      connected: false,
+      onRefresh,
+      onDetails: vi.fn(),
+    });
+    expect(container.textContent).toContain("Website · Studio · Release");
+    expect(container.textContent).toContain("Refresh to check worker proposals");
+    expect(container.textContent).not.toContain("Approve and start");
+    await act(async () =>
+      container
+        .querySelector<HTMLElement>('[data-testid="mobile-coordinator-proposals-help"]')
+        ?.click(),
+    );
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(host.calls.some((call) => call.path.includes("/commands"))).toBe(false);
   });
 
   it("approves a worker as it was asked for from a phone the person paired, then sends its request", async () => {

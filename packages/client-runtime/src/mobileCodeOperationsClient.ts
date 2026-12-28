@@ -297,6 +297,8 @@ export function mobilePullRequestTestSkips(
 export interface MobilePullRequestMergeState {
   /** The head the phone will name when the person confirms. */
   readonly headSha: string;
+  readonly headBranch: string;
+  readonly baseBranch: string;
   /** Open, fresh, and mergeable: the same bar the desktop review sets. */
   readonly mergeable: boolean;
   readonly mergeWhenReady: CodeProjectPullRequestSwitchesView["mergeWhenReady"] | undefined;
@@ -403,6 +405,8 @@ export async function loadMobilePullRequestMergeState(
   ).catch(() => undefined);
   return {
     headSha: detail.headSha,
+    headBranch: detail.headBranch,
+    baseBranch: detail.baseBranch,
     testSkips: mobilePullRequestTestSkips(view),
     mergeable:
       (target.forge === undefined ||
@@ -1044,6 +1048,8 @@ export async function sendMobileCodeTurn(input: {
 export interface MobilePushTarget {
   readonly branch: string;
   readonly remote: string;
+  /** The network destination, without the transport or its user. */
+  readonly repository?: string;
   readonly headOid: string;
   readonly stateToken: string;
 }
@@ -1066,18 +1072,23 @@ export function mobilePushTarget(
     observed.upstream?.remote ??
     (delivery !== undefined && names.includes(delivery) ? delivery : names[0]);
   if (remote === undefined) return { status: "no-remote" };
+  const endpoint = observed.remotes.find((entry) => entry.name === remote)?.push;
+  const url = endpoint?.kind === "network" ? new URL(endpoint.url) : undefined;
   return {
     status: "ready",
     value: {
       branch: observed.head.name,
       remote,
+      ...(url === undefined
+        ? {}
+        : { repository: `${url.host}${url.pathname.replace(/\.git$/u, "")}` }),
       headOid: observed.head.oid,
       stateToken: observed.stateToken,
     },
   };
 }
 
-async function readMobilePushTarget(
+export async function readMobilePushTarget(
   transport: MobileRemoteTransport,
   thread: CodeThread,
 ): Promise<MobilePushTargetRead> {
@@ -1097,6 +1108,17 @@ async function readMobilePushTarget(
   return observed.kind === "git-observed"
     ? mobilePushTarget(observed, thread)
     : { status: "failed" };
+}
+
+/** Worktree and index tokens can change during a push. The reviewed
+ * destination and revision must stay the same throughout. */
+export function sameMobilePushTarget(shown: MobilePushTarget, current: MobilePushTarget): boolean {
+  return (
+    shown.branch === current.branch &&
+    shown.remote === current.remote &&
+    shown.headOid === current.headOid &&
+    shown.repository === current.repository
+  );
 }
 
 export type MobilePushOutcome =
@@ -1131,6 +1153,7 @@ export async function pushMobileCodeBranch(input: {
   readonly transport: MobileRemoteTransport;
   readonly thread: CodeThread;
   readonly shownBranch?: string;
+  readonly shownTarget?: MobilePushTarget;
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
 }): Promise<MobilePushOutcome> {
   if (input.thread.executionPolicy === "plan") return { status: "refused", reason: "read-only" };
@@ -1150,6 +1173,8 @@ export async function pushMobileCodeBranch(input: {
     const { branch, remote, headOid, stateToken } = target.value;
     if (input.shownBranch !== undefined && input.shownBranch !== branch)
       return { status: "refused", reason: "branch-moved" };
+    if (input.shownTarget && !sameMobilePushTarget(input.shownTarget, target.value))
+      return { status: "refused", reason: "changed" };
     const ref = `refs/heads/${branch}`;
     const command = {
       kind: "push-git",
@@ -1234,7 +1259,12 @@ export type MobileCreatePullRequestOutcome =
       readonly url: string;
       readonly existing: boolean;
     }
-  | { readonly status: "refused"; readonly message: string };
+  | {
+      readonly status: "refused";
+      readonly message: string;
+      readonly targetChanged?: boolean;
+      readonly pushed?: boolean;
+    };
 
 /**
  * Opens a pull request for a Code thread's delivery branch (optionally pushing
@@ -1249,6 +1279,9 @@ export async function createMobilePullRequest(input: {
   readonly baseBranch?: string;
   readonly draft?: boolean;
   readonly pushBeforeOpen?: boolean;
+  /** The branch and revision the person reviewed, or the thread's
+   * existing delivery branch when explicitly opening without a checkout. */
+  readonly shownTarget?: MobilePushTarget | "delivery";
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
 }): Promise<MobileCreatePullRequestOutcome> {
   const title = input.title.trim();
@@ -1268,23 +1301,65 @@ export async function createMobilePullRequest(input: {
       message: "Approval is unavailable on this phone, so no pull request was opened.",
     };
   }
+  let pushCompleted = false;
+  let createSent = false;
+  const refused = (message: string): MobileCreatePullRequestOutcome => ({
+    status: "refused",
+    ...(pushCompleted ? { pushed: true } : {}),
+    message,
+  });
+  const unconfirmed = "The host did not confirm pull request creation.";
   try {
     // The checkout may stand on another branch than the thread was made for,
     // after a switch or a commit on a new branch. The pull request is for the
     // branch the work is on.
+    const { shownTarget, ...ports } = input;
+    const changed = (): MobileCreatePullRequestOutcome => ({
+      status: "refused",
+      targetChanged: true,
+      pushed: pushCompleted,
+      message: pushCompleted
+        ? "The branch was pushed, then the checkout changed. Review the revision again."
+        : "The checkout changed. Review the branch and revision again.",
+    });
+    const trimmedBase = input.baseBranch?.trim();
     let branch: string | undefined;
     if (input.pushBeforeOpen === true) {
-      const pushed = await pushMobileCodeBranch(input);
+      if (
+        shownTarget === "delivery" ||
+        (shownTarget &&
+          shownTarget.branch === (trimmedBase || input.thread.deliveryTarget.proposedBaseBranch))
+      )
+        return changed();
+      const pushed = await pushMobileCodeBranch({
+        ...ports,
+        ...(shownTarget ? { shownTarget } : {}),
+      });
       if (pushed.status !== "pushed") {
+        if (
+          shownTarget &&
+          (pushed.reason === "changed" ||
+            pushed.reason === "branch-moved" ||
+            pushed.reason === "no-branch" ||
+            pushed.reason === "no-remote")
+        )
+          return changed();
         return { status: "refused", message: pushBeforeOpenMessage(pushed) };
       }
+      pushCompleted = true;
       branch = pushed.branch;
-    } else {
+    } else if (shownTarget !== "delivery") {
       const target = await readMobilePushTarget(input.transport, input.thread);
+      if (shownTarget && target.status === "failed")
+        return refused(target.message ?? "The branches could not be read.");
+      if (
+        shownTarget &&
+        (target.status !== "ready" || !sameMobilePushTarget(shownTarget, target.value))
+      )
+        return changed();
       branch = target.status === "ready" ? target.value.branch : undefined;
     }
 
-    const trimmedBase = input.baseBranch?.trim();
     const createBase = decodeCodeOperationCommand({
       kind: "create-pull-request",
       operationId: newOperationId(),
@@ -1303,20 +1378,28 @@ export async function createMobilePullRequest(input: {
     });
     const createApprovalId = asks ? await input.confirmOperation?.(createBase) : undefined;
     if (asks && createApprovalId === undefined) {
-      return { status: "refused", message: "Pull request creation was cancelled." };
+      return refused("Pull request creation was cancelled.");
     }
-    const created = await executeMobileCodeOperation(
-      input.transport,
-      decodeCodeOperationCommand({
-        ...createBase,
-        authorization:
-          createApprovalId === undefined
-            ? { kind: "full-access" }
-            : { kind: "approved", approvalId: createApprovalId as CodeApprovalId },
-      }),
-    );
+    // A push or a device confirmation can take a while. Never replace the
+    // reviewed branch with a new one after either asynchronous step.
+    if (shownTarget && shownTarget !== "delivery" && (input.pushBeforeOpen || asks)) {
+      const current = await readMobilePushTarget(input.transport, input.thread);
+      if (current.status === "failed")
+        return refused(current.message ?? "The branches could not be read.");
+      if (current.status !== "ready" || !sameMobilePushTarget(shownTarget, current.value))
+        return changed();
+    }
+    const create = decodeCodeOperationCommand({
+      ...createBase,
+      authorization:
+        createApprovalId === undefined
+          ? { kind: "full-access" }
+          : { kind: "approved", approvalId: createApprovalId as CodeApprovalId },
+    });
+    createSent = true;
+    const created = await executeMobileCodeOperation(input.transport, create);
     if (created.kind === "operation-failed") {
-      return { status: "refused", message: created.failure.message };
+      return refused(created.failure.message);
     }
     if (created.kind === "pull-request-state") {
       if (created.state === "created" || created.state === "existing") {
@@ -1338,18 +1421,24 @@ export async function createMobilePullRequest(input: {
                 : created.failureCode === "dirty"
                   ? "Commit or stash local changes before opening a pull request."
                   : "The pull request could not be opened on the host.";
-        return { status: "refused", message };
+        return refused(message);
       }
     }
-    return { status: "refused", message: "The host did not confirm pull request creation." };
+    return refused(unconfirmed);
   } catch (cause) {
-    return {
-      status: "refused",
-      message:
-        cause instanceof MobileInboxFailure
-          ? cause.message
-          : "The pull request could not be created.",
-    };
+    if (
+      createSent &&
+      !(
+        cause instanceof MobileInboxFailure &&
+        (cause.category === "rejected" || cause.category === "tools-changed")
+      )
+    )
+      return refused(unconfirmed);
+    return refused(
+      cause instanceof MobileInboxFailure
+        ? cause.message
+        : "The pull request could not be created.",
+    );
   }
 }
 

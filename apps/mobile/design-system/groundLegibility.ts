@@ -21,8 +21,9 @@ type Scheme = "light" | "dark";
 
 /** How much of a region its own paint covers, over a background. */
 export const GROUND_VEIL = {
-  light: { stage: 0.76, sidebar: 0.82, stageDense: 0.9, sidebarDense: 0.92 },
-  dark: { stage: 0.72, sidebar: 0.78, stageDense: 0.88, sidebarDense: 0.9 },
+  // A transcript needs as much separation from a pattern as a sidebar row.
+  light: { stage: 0.82, sidebar: 0.82, stageDense: 0.9, sidebarDense: 0.92 },
+  dark: { stage: 0.78, sidebar: 0.78, stageDense: 0.88, sidebarDense: 0.9 },
 } as const;
 
 /** How far towards the strong ink a background may push a region's paint. */

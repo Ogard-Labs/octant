@@ -1,4 +1,5 @@
 import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
+import type { ThreadPanePaths } from "./threadPanesPresentation";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
@@ -78,6 +79,7 @@ export interface ThreadPanesContentProps {
   readonly focusDiff?: MobileDiffFocus | undefined;
   /** The pane it opens on; the last one shown otherwise. */
   readonly initialPane?: MobileThreadPaneId | undefined;
+  readonly paths?: ThreadPanePaths | undefined;
   readonly onContinueOnDesktop?:
     | ((location: {
         readonly diff: {
@@ -178,11 +180,11 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
   };
   const { initialPane, visible } = props;
   useEffect(() => {
-    if (visible && initialPane !== undefined) {
+    if (visible && initialPane !== undefined && props.activePane === undefined) {
       setUncontrolledPane(initialPane);
       props.onSelectPane?.(initialPane);
     }
-  }, [initialPane, visible]);
+  }, [initialPane, visible, props.activePane]);
   const active = panes.some((entry) => entry.id === pane) ? pane : (panes[0]?.id ?? "context");
   const scope =
     props.codeThread === undefined
@@ -288,6 +290,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
         // The Review pane brings its own scrolling: its open diff is a
         // virtualized list, which a vertical ScrollView around it would defeat.
         <ReviewPane
+          paths={props.paths}
           key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}:${props.focusDiff?.requestId ?? ""}`}
           hostLabel={props.hostLabel}
           focus={props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff : undefined}
@@ -321,6 +324,14 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
             <Loading />
           ) : active === "files" ? (
             <FilesPane
+              key={JSON.stringify([
+                props.transport.hostId,
+                props.mode,
+                props.threadId,
+                scope?.checkoutId,
+                props.workProjectId,
+              ])}
+              paths={props.paths}
               codeScope={scope}
               mode={props.mode}
               threadId={props.threadId}
@@ -868,6 +879,7 @@ function useWorkingTreeFile(
 }
 
 function ReviewPane(props: {
+  readonly paths: ThreadPanePaths | undefined;
   readonly hostLabel: string | undefined;
   readonly focus?: MobileDiffFocus | undefined;
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
@@ -887,8 +899,17 @@ function ReviewPane(props: {
     () => loadMobileGitHistory(props.transport, props.scope),
     `history:${key}`,
   );
-  const [open, setOpen] = useState<string | undefined>(props.focus?.path);
-  const [line, setLine] = useState<ContinuationLine | undefined>(props.focus?.line);
+  const restored = props.paths?.review(props.focus?.requestId);
+  const [open, selectDiff] = useState<string | undefined>(
+    restored === undefined ? props.focus?.path : restored.path,
+  );
+  const [line, setLine] = useState<ContinuationLine | undefined>(
+    restored === undefined ? props.focus?.line : undefined,
+  );
+  const setOpen = (path: string | undefined) => {
+    props.paths?.visitReview(props.focus?.requestId, path);
+    selectDiff(path);
+  };
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState<string | undefined>();
   const [imageModal, setImageModal] = useState<
@@ -1321,6 +1342,7 @@ function parentDirectoryOf(directory: string): string | undefined {
 }
 
 function FilesPane(props: {
+  readonly paths: ThreadPanePaths | undefined;
   readonly transport: MobileRemoteTransport;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
@@ -1328,7 +1350,11 @@ function FilesPane(props: {
   readonly codeScope: PaneScope | undefined;
 }) {
   const { colors } = useTheme();
-  const [directory, setDirectory] = useState<string | undefined>();
+  const [directory, visit] = useState<string | undefined>(() => props.paths?.directory());
+  const setDirectory = (path: string | undefined) => {
+    props.paths?.visitDirectory(path);
+    visit(path);
+  };
   const [openingPath, setOpeningPath] = useState<string | undefined>();
   const [previewError, setPreviewError] = useState<string | undefined>();
   const [imageModal, setImageModal] = useState<ImagePreviewModalState | undefined>();

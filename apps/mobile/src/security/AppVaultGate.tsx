@@ -243,7 +243,9 @@ export function AppVaultGate(props: {
       </View>
       <View style={styles.actions}>
         <Pressable
+          accessibilityLabel={t("Unlock Octant")}
           accessibilityRole="button"
+          accessibilityState={{ busy: state === "unlocking", disabled: state === "unlocking" }}
           disabled={state === "unlocking"}
           onPress={() => void unlock()}
           style={({ pressed }) => [

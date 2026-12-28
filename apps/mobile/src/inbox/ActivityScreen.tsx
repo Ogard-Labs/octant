@@ -77,6 +77,7 @@ export function ActivityScreen(props: {
   const { preferences } = useAppearance();
   const omitted = preferences.hiddenActivity;
   const [customizing, setCustomizing] = useState(false);
+  const [showFocus, setShowFocus] = useState(false);
   const [showPulls, togglePulls] = useState(false);
   const { viewId: collectionId, onSelectView: selectCollection } = props;
   const { current, rows, collection, choices, computers, project, offered, todoProjects } =
@@ -115,12 +116,11 @@ export function ActivityScreen(props: {
   );
   const width = useFrameSize((frame) => frame.width, true);
   const fontScale = useTextScale();
-  const columns = Math.min(
-    states.length,
-    width / fontScale >= 520 ? 4 : width / fontScale >= 276 ? 2 : 1,
-  );
+  const room = width / fontScale;
+  const columns = Math.min(states.length, room >= 312 ? 4 : room >= 228 ? 2 : 1);
   const decisions = activity.groups.find((g) => g.id === "asking")?.rows ?? [];
-  const showComputers = expanded ?? (columns === 4 || current.size === 0);
+  const review = decisions.length > 0 && (status === undefined || status === "asking");
+  const showComputers = expanded ?? ((room >= 520 && !review) || current.size === 0);
   const unavailable = collectionId !== undefined && !collection && !project;
   const overview = !!(project || collection);
   const scope = computers.filter((h) => computer === undefined || computer === h.hostId);
@@ -146,6 +146,31 @@ export function ActivityScreen(props: {
     [activity],
   );
   const selection = useThreadSelection(items);
+  const focusLabel =
+    focus.active === "urgent"
+      ? t("Urgent only")
+      : focus.active === "work"
+        ? t("Work")
+        : t("Personal");
+  const delivery = focus.notifications?.delivery;
+  const needsFocusHelp =
+    !!focus.error ||
+    delivery === "unconfirmed" ||
+    (Array.isArray(delivery) && delivery.length > 0) ||
+    (!!focus.collectionId && !focus.collection) ||
+    focus.collection?.members.some((member) => !memberView(member, byHost));
+  const projectOverview =
+    overview && available && !status ? (
+      <ProjectOverview
+        {...links}
+        groups={visible}
+        details={hidden}
+        pulls={pulls}
+        projects={todoProjects.filter((p) => currentScope.has(p.hostId))}
+        hidden={omitted}
+        urgent={focus.active === "urgent"}
+      />
+    ) : undefined;
   return (
     <ScreenBody style={styles.fill} testID="mobile-activity">
       <ScreenHeader
@@ -178,10 +203,11 @@ export function ActivityScreen(props: {
         items={items}
         namesComputer={namesComputer}
         onOpen={(row) => props.onOpenThread(row)}
+        footer={review ? projectOverview : undefined}
         header={
           <>
-            {decisions.length > 0 && (status === undefined || status === "asking") ? (
-              <View style={styles.review}>
+            <View style={styles.controls}>
+              {review ? (
                 <ToolButton
                   primary
                   testID="mobile-activity-review"
@@ -195,8 +221,37 @@ export function ActivityScreen(props: {
                     if (first) props.onOpenThread(first, startReview(decisions, collectionId));
                   }}
                 />
-              </View>
-            ) : null}
+              ) : null}
+              {!status && scope.length > 0 ? (
+                <ActivityBriefing
+                  {...links}
+                  viewId={collectionId}
+                  groups={visible}
+                  briefing={briefing}
+                  pulls={pulls}
+                  current={currentScope}
+                  computerCount={scope.length}
+                  offline={offline}
+                  hidden={omitted}
+                  onOpenComputer={props.onOpenComputer}
+                />
+              ) : null}
+              {focus.ready && !needsFocusHelp ? (
+                <ToolButton
+                  label={
+                    showFocus
+                      ? t("Hide focus")
+                      : focus.restricted
+                        ? t`${focusLabel} focus`
+                        : t("Focus")
+                  }
+                  accessibilityLabel={showFocus ? t("Hide focus") : t`${focusLabel} focus`}
+                  testID="mobile-activity-focus"
+                  onPress={() => setShowFocus(!showFocus)}
+                />
+              ) : null}
+            </View>
+            {showFocus || needsFocusHelp || focus.editing ? <FocusProfiles /> : null}
             {!collectionId ? (
               <OutboxEntry place="activity" onOpenThread={props.onOpenThread} />
             ) : null}
@@ -266,58 +321,6 @@ export function ActivityScreen(props: {
                 last
               />
             ) : null}
-            {!status && scope.length > 0 ? (
-              <ActivityBriefing
-                {...links}
-                viewId={collectionId}
-                groups={visible}
-                briefing={briefing}
-                pulls={pulls}
-                current={currentScope}
-                computerCount={scope.length}
-                offline={offline}
-                hidden={omitted}
-                onOpenComputer={props.onOpenComputer}
-              />
-            ) : null}
-            {available ? (
-              <View style={[styles.tiles, overview && !status && { marginBottom: space.md }]}>
-                {states.map((state) => (
-                  <View
-                    key={state}
-                    style={{
-                      width: `${100 / columns}%`,
-                      padding: space.xs,
-                    }}
-                  >
-                    <CountTile
-                      label={
-                        overview && state === "working" ? t("Active agents") : activityLabels[state]
-                      }
-                      icon={icons[state]}
-                      hue={threadRowInk(state, colors)}
-                      count={activity.counts[state]}
-                      selected={status === state}
-                      stacked={columns === 1 || (columns === 2 && width / fontScale >= 360)}
-                      onPress={() => selectStatus(status === state ? undefined : state)}
-                      testID={"mobile-activity-" + state}
-                    />
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {overview && available && !status ? (
-              <ProjectOverview
-                {...links}
-                groups={visible}
-                details={hidden}
-                pulls={pulls}
-                projects={todoProjects.filter((p) => currentScope.has(p.hostId))}
-                hidden={omitted}
-                urgent={focus.active === "urgent"}
-              />
-            ) : null}
-            <FocusProfiles />
             {!overview && !omitted?.includes("pullRequests") && !status && pulls.length ? (
               <>
                 <GroupHeading
@@ -344,6 +347,16 @@ export function ActivityScreen(props: {
                 testID="mobile-activity-computers"
                 folded={!showComputers}
                 onToggle={() => setExpanded(!showComputers)}
+              />
+            ) : null}
+            {offline.length > 0 && !showComputers ? (
+              <ListNote
+                text={
+                  offline.length === 1
+                    ? t`${offline.length} computer offline`
+                    : t`${offline.length} computers offline`
+                }
+                last
               />
             ) : null}
             {unavailable ? (
@@ -399,6 +412,34 @@ export function ActivityScreen(props: {
                   );
                 })
               : null}
+            {available ? (
+              <View style={[styles.tiles, projectOverview && !review && styles.spaceBelow]}>
+                {states.map((state) => (
+                  <View
+                    key={state}
+                    style={{
+                      width: `${100 / columns}%`,
+                      padding: space.xs,
+                    }}
+                  >
+                    <CountTile
+                      label={
+                        overview && state === "working" ? t("Active agents") : activityLabels[state]
+                      }
+                      icon={icons[state]}
+                      hue={threadRowInk(state, colors)}
+                      count={activity.counts[state]}
+                      selected={status === state}
+                      compact={room < 520}
+                      stacked={columns === 1 || (columns === 2 && room >= 360)}
+                      onPress={() => selectStatus(status === state ? undefined : state)}
+                      testID={"mobile-activity-" + state}
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {review ? null : projectOverview}
             {!hostsLoaded || (!focus.ready && !focus.error) || (loading && !available) ? (
               <SkeletonRows rows={3} />
             ) : items.length === 0 ? (
@@ -452,7 +493,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
   },
-  review: { paddingHorizontal: space.md, paddingVertical: space.sm },
+  controls: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: space.md,
+    columnGap: space.sm,
+  },
+  spaceBelow: { marginBottom: space.md },
   content: { flexGrow: 1, paddingBottom: NEW_BUTTON_CLEARANCE },
   tiles: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: space.md - space.xs },
 });

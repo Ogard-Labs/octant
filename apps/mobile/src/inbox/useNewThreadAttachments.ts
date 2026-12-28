@@ -16,6 +16,8 @@ import {
   uploadStagedThreadAttachments,
 } from "./thread/uploadThreadAttachment";
 
+export type HeldUploadState = "uploading" | "uploaded" | "failed";
+
 /** A file the person chose for a thread that does not exist yet. */
 export interface HeldAttachment {
   readonly id: string;
@@ -43,6 +45,8 @@ export function useNewThreadAttachments(input: {
 }) {
   const { mode, offer, onError, waits = false } = input;
   const [held, setHeld] = useState<ReadonlyArray<HeldAttachment>>([]);
+  const [progress, setProgress] = useState<ReadonlyMap<string, HeldUploadState>>(new Map());
+  const uploadVisit = useRef(0);
   const latest = useRef(held);
   latest.current = held;
   // The files the send in flight took up. One added while it runs was never
@@ -185,6 +189,16 @@ export function useNewThreadAttachments(input: {
       staged.current = { transport, threadId, ids: new Map() };
     }
     const accepted = destination === "code" ? staged.current?.ids : undefined;
+    const visit = ++uploadVisit.current;
+    const note = (file: HeldAttachment | undefined, status: HeldUploadState) => {
+      if (file && uploadVisit.current === visit)
+        setProgress((current) => new Map(current).set(file.id, status));
+    };
+    setProgress(
+      new Map(
+        sending.filter((one) => accepted?.has(one.id)).map((one) => [one.id, "uploaded" as const]),
+      ),
+    );
     const pending = sending.filter((one) => !accepted?.has(one.id));
     for (const one of pending) {
       const read =
@@ -193,8 +207,10 @@ export function useNewThreadAttachments(input: {
           : one.uri === undefined
             ? ({ status: "unreadable" } as const)
             : await readUriBytes(one.uri);
-      if (read.status === "unreadable")
+      if (read.status === "unreadable") {
+        note(one, "failed");
         throw new MobileInboxFailure("unavailable", MOBILE_COPY.attachFailed);
+      }
       // The picker's own name is sent; the stand-in is for the person's eyes.
       const named = one.displayName === MOBILE_COPY.attachUnnamed ? "" : one.displayName;
       items.push({ displayName: named, mediaType: one.mediaType, bytes: read.bytes });
@@ -204,6 +220,7 @@ export function useNewThreadAttachments(input: {
       transport,
       threadId,
       items,
+      onProgress: (index, state) => note(pending[index], state),
       ...(accepted === undefined ? {} : { existingCount: sending.length - pending.length }),
     });
     result.uploaded?.forEach((file, index) => {
@@ -225,6 +242,8 @@ export function useNewThreadAttachments(input: {
   const sent = useCallback(() => {
     const went = taken.current;
     taken.current = new Set();
+    uploadVisit.current++;
+    setProgress(new Map());
     staged.current = undefined;
     for (const one of latest.current)
       if (went.has(one.id) && one.uri !== undefined) discardPickedCopy(one.uri);
@@ -240,6 +259,8 @@ export function useNewThreadAttachments(input: {
     const detached = latest.current;
     staged.current = undefined;
     taken.current = new Set();
+    uploadVisit.current++;
+    setProgress(new Map());
     latest.current = [];
     setHeld([]);
     return detached;
@@ -248,10 +269,12 @@ export function useNewThreadAttachments(input: {
   /** Replaces held files with those of a restored draft. */
   const replaceAll = useCallback((next: ReadonlyArray<HeldAttachment>) => {
     latest.current = next;
+    uploadVisit.current++;
+    setProgress(new Map());
     setHeld(next);
   }, []);
 
-  return { held, pick, pasteImage, remove, upload, sent, takeAll, replaceAll, whileKept };
+  return { held, progress, pick, pasteImage, remove, upload, sent, takeAll, replaceAll, whileKept };
 }
 
 function discardCopies(held: ReadonlyArray<HeldAttachment>): void {

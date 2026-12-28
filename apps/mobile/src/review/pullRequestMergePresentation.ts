@@ -186,6 +186,7 @@ export function mergeWhenReadyOutcomeCopy(
 }
 
 export interface ReviewedMobileStackLayer {
+  readonly headBranch: string;
   readonly number: number;
   readonly title: string;
   readonly headSha: string;
@@ -270,7 +271,12 @@ export function reviewMobileStack(
   return {
     status: "ready",
     destination: bottom.baseBranch,
-    layers: observed.map(({ number, title, headSha }) => ({ number, title, headSha })),
+    layers: observed.map(({ number, title, headSha, headBranch }) => ({
+      number,
+      title,
+      headSha,
+      headBranch,
+    })),
   };
 }
 
@@ -287,7 +293,10 @@ export function stackMergeConfirmationCopy(
   forge?: "gitlab",
 ): string {
   const heads = stack.layers
-    .map((layer) => `${forge ? "!" : "#"}${layer.number} (${layer.headSha.slice(0, 7)})`)
+    .map(
+      (layer) =>
+        `${forge ? "!" : "#"}${layer.number} ${layer.headBranch} (${layer.headSha.slice(0, 7)})`,
+    )
     .join(", ");
   const rewrite =
     method === "merge"

@@ -38,6 +38,10 @@ function parseOutcome(raw: unknown): NativeFilePreviewOutcome {
   return "unavailable";
 }
 
+export function supportsNativeFilePreview(): boolean {
+  return typeof loadNativeUiModule()?.previewFile === "function";
+}
+
 /**
  * Opens a cached preview file (`file://.../octant-preview-*`) with the system's
  * native viewer: Quick Look (`QLPreviewController`) on iOS, or `ACTION_VIEW`

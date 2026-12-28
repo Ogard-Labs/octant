@@ -137,6 +137,16 @@ describe("activity across computers", () => {
   });
 });
 
+it("does not substitute a new decision in the same thread on this or the next step", () => {
+  const asking = (id: string, requestId: string) =>
+    row("studio", id, { live: "needs-input", waitingAsk: { label: "Question", requestId } });
+  const queue = startReview([asking("same", "a"), asking("second", "b")]);
+  expect(reviewStep(queue, [asking("same", "a")], hosts, now).pending).toBe(true);
+  expect(reviewStep(queue, [asking("same", "c"), asking("second", "d")], hosts, now)).toMatchObject(
+    { state: "Request changed", pending: false, next: undefined },
+  );
+});
+
 it("moves past answers on another device and never offers offline, unrelated or freshly added threads in an open review", () => {
   const asking = (hostId: string, id: string) => row(hostId, id, { live: "needs-input" });
   const first = asking("studio", "same");

@@ -18,6 +18,8 @@ import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { enteredMobileForeground } from "../inbox/threadRefreshPolicy";
 import type { PendingAttachment } from "../inbox/thread/pendingAttachments";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { t } from "../language/translate";
+import { shareDrafts } from "./shareDrafts";
 import { mobileShareStagingFs } from "./mobileShareStaging";
 import { SendToSheet } from "./SendToSheet";
 import type { ShareBotRow } from "./shareDestinations";
@@ -79,7 +81,7 @@ export function ShareProvider(props: {
   readonly bots?: ReadonlyArray<ShareBotRow> | undefined;
   readonly fs?: ShareStagingFs | undefined;
 }) {
-  const { environment, hosts, hostsLoaded, transports } = useMobileSession();
+  const { environment, hosts, hostsLoaded, hostsError, transports } = useMobileSession();
   const { rows, projectName, lastStanding, noteStanding, refresh } = useMobileThreads();
   const fs = props.fs ?? mobileShareStagingFs;
   const live = environment.kind === "live";
@@ -93,21 +95,46 @@ export function ShareProvider(props: {
   );
   // Shares already loaded into an open thread's composer waiting for the person to tap Send.
   const inComposerRef = useRef<Set<string>>(new Set());
+  const inspection = useRef(0);
+  const pairings = useRef(hosts);
+  pairings.current = hosts;
+  const ready = live && hostsLoaded && hostsError === undefined && fs.available;
+  useEffect(() => {
+    if (ready) shareDrafts().sweep(hosts, Date.now());
+  }, [hosts, ready]);
 
   const inspectStaging = useCallback(async () => {
-    if (!live || !fs.available) return;
+    if (!ready) return;
+    const current = ++inspection.current;
+    try {
+      await shareDrafts().load();
+    } catch {
+      setStagingNotice(t("Could not read your saved share. Reopen Octant to try again."));
+      return;
+    }
+    if (current !== inspection.current) return;
+    shareDrafts().sweep(pairings.current, Date.now());
     const loaded = await loadAndSweepStagedShares(fs, Date.now());
-    setStagedShares(loaded.shares.filter((share) => !inComposerRef.current.has(share.id)));
+    if (current !== inspection.current) return;
+    const incoming = loaded.shares.filter((share) => !inComposerRef.current.has(share.id));
+    // A second incoming share cannot displace a draft or an in-flight send.
+    setStagedShares(([open]) =>
+      open && incoming.some((item) => item.id === open.id)
+        ? [open, ...incoming.filter((item) => item.id !== open.id)]
+        : incoming,
+    );
     if (loaded.notices[0] !== undefined) {
       setStagingNotice(loaded.notices[0]);
     }
-  }, [fs, live]);
+  }, [fs, ready]);
 
   // Launch sweep & intake.
   useEffect(() => {
-    if (!live || !hostsLoaded) return;
     void inspectStaging();
-  }, [hostsLoaded, inspectStaging, live]);
+    return () => {
+      inspection.current++;
+    };
+  }, [inspectStaging]);
 
   // Foreground sweep & intake (iOS share extension returns here after saving).
   useEffect(() => {
@@ -118,10 +145,12 @@ export function ShareProvider(props: {
       previous = next;
       if (returned) {
         void inspectStaging();
+      } else if (next !== "active" && ready) {
+        shareDrafts().flushPending();
       }
     });
     return () => subscription.remove();
-  }, [inspectStaging, live]);
+  }, [inspectStaging, live, ready]);
 
   // Android `octant://share` bare deep link signal.
   const { pendingShareSignal, onShareSignalConsumed } = props;
@@ -164,22 +193,23 @@ export function ShareProvider(props: {
     [lastStanding, liveStandings],
   );
 
-  const handleDiscard = useCallback(
-    (shareId: string) => {
-      inComposerRef.current.delete(shareId);
-      setStagedShares((current) => current.filter((item) => item.id !== shareId));
-      void discardStagedShare(fs, shareId);
-    },
-    [fs],
-  );
+  const handleKeep = useCallback((shareId: string) => {
+    inspection.current++;
+    setStagedShares((current) => current.filter((item) => item.id !== shareId));
+    shareDrafts().flushPending();
+  }, []);
 
   const completeStagedShare = useCallback(
     (shareId: string) => {
       inComposerRef.current.delete(shareId);
-      setStagedShares((current) => current.filter((item) => item.id !== shareId));
-      void discardStagedShare(fs, shareId);
+      handleKeep(shareId);
+      void discardStagedShare(fs, shareId)
+        .then(() => shareDrafts().forget(shareId))
+        .catch(() => {
+          setStagingNotice(t("Could not remove the shared items from this phone."));
+        });
     },
-    [fs],
+    [fs, handleKeep],
   );
 
   const releaseStagedShare = useCallback(
@@ -253,12 +283,12 @@ export function ShareProvider(props: {
 
   // If the last computer is removed while a share is open, clear staged shares.
   useEffect(() => {
-    if (live && hostsLoaded && hosts.length === 0 && stagedShares.length > 0) {
+    if (ready && hosts.length === 0 && stagedShares.length > 0) {
       inComposerRef.current.clear();
       setStagedShares([]);
       void fs.deleteAllShares();
     }
-  }, [fs, hosts.length, hostsLoaded, live, stagedShares.length]);
+  }, [fs, hosts.length, ready, stagedShares.length]);
 
   const value = useMemo<ShareContextValue>(
     () => ({
@@ -275,10 +305,12 @@ export function ShareProvider(props: {
   return (
     <ShareContext.Provider value={value}>
       {props.children}
-      {live && activeShare !== undefined ? (
+      {ready && activeShare !== undefined && hosts.length > 0 ? (
         <SendToSheet
+          key={activeShare.id}
           bots={props.bots}
-          onDiscard={handleDiscard}
+          onKeep={handleKeep}
+          onDiscard={completeStagedShare}
           onNewChatSent={handleNewChatSent}
           onPopulateThread={handlePopulateThread}
           projectName={projectName}

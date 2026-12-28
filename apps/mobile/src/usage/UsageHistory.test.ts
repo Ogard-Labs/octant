@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
-import { createMockUsageHistory } from "../dev/mobileMockUsageHistory";
+import { createMockUsageHistory, sampleUsageHistory } from "../dev/mobileMockUsageHistory";
 import { UsageHistory } from "./UsageHistory";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -105,12 +105,44 @@ describe("usage history on the phone", () => {
       "Some sources are incomplete or unavailable. See source coverage.",
     );
     expect(find("mobile-usage-history-headline")?.textContent).toMatch(/^\$\d/);
+    const key = find("mobile-usage-history-key");
+    expect(key?.textContent).toContain("days reported");
+    expect(key?.textContent).toContain("Codex");
+    expect(key?.textContent).toContain("No report");
+    expect(key?.compareDocumentPosition(find("mobile-usage-history-plot")!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(container.textContent).toContain("Touch a day for its figures.");
     expect(container.textContent).toContain("API-equivalent estimate");
     expect(container.textContent).toContain("not a subscription invoice");
     await press("mobile-usage-history-computer");
     await press("mobile-usage-history-computer-laptop");
     expect(asked.at(-1)).toBe("laptop");
   });
+
+  it.each([true, false])(
+    "distinguishes an empty readable source from missing reports (readable %s)",
+    async (readable) => {
+      session.hosts = [hosts[0]!];
+      const transport = computer("studio", (body) => {
+        const response = sampleUsageHistory(JSON.parse(body), {
+          fromLastRead: false,
+          hasMore: false,
+          at: "2026-12-28T12:00:00.000Z",
+        }) as import("@octant/contracts").LocalUsageHistoryResponse;
+        return Response.json({
+          ...response,
+          totals: { ...response.totals, requestCount: 0 },
+          coverage: readable ? response.coverage.filter((row) => row.status === "ready") : [],
+        });
+      });
+      session.transportForHost = () => transport;
+      const { find } = await show("tokens");
+      expect(find("mobile-usage-history-empty")?.textContent).toContain(
+        readable ? "No usage in this period." : "No usage reports for this period.",
+      );
+    },
+  );
 
   it("stops reading when the page closes", async () => {
     session.hosts = [hosts[0]!];

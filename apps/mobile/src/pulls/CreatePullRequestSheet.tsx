@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet } from "react-native";
 import {
   createBrowserAutomationClient,
   createMobilePullRequest,
+  readMobilePushTarget,
+  sameMobilePushTarget,
+  type MobilePushTarget,
+  type MobilePushTargetRead,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import {
@@ -12,8 +16,12 @@ import {
 } from "@octant/contracts";
 import { browserProofPullRequestSection } from "@octant/domain";
 import { radii, useTheme } from "../../design-system";
+import { CODE_GIT_COPY } from "../git/codeGitCopy";
+import { confirmGit, pushTarget } from "../git/gitTarget";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
 import { t, tShared } from "../language/translate";
@@ -23,6 +31,7 @@ export interface CreatePullRequestSheetProps {
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
   readonly thread: CodeThread;
+  readonly justPushed?: MobilePushTarget | undefined;
   readonly confirmOperation?:
     | ((command: CodeOperationCommand) => Promise<string | undefined>)
     | undefined;
@@ -35,24 +44,75 @@ export interface CreatePullRequestSheetProps {
  * and optional Browser check summary.
  */
 export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
+  const scope = JSON.stringify([
+    props.transport.hostId,
+    props.thread.id,
+    props.thread.checkoutId,
+    props.thread.repositoryId,
+  ]);
+  return <CreateForCheckout key={scope} {...props} />;
+}
+
+function CreateForCheckout(props: CreatePullRequestSheetProps) {
   const { colors } = useTheme();
   const [title, setTitle] = useState(props.thread.title);
   const [body, setBody] = useState("");
   const [baseBranch, setBaseBranch] = useState(props.thread.deliveryTarget.proposedBaseBranch);
   const [draft, setDraft] = useState(false);
-  const [pushBeforeOpen, setPushBeforeOpen] = useState(true);
+  const [pushChoice, setPushChoice] = useState<boolean>();
+  const submitting = useRef(false);
   const [includeBrowserProof, setIncludeBrowserProof] = useState(false);
   const [browserProofText, setBrowserProofText] = useState<string | undefined>();
   const [browserProofNote, setBrowserProofNote] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [checkout, setCheckout] = useState<MobilePushTargetRead>();
+  const [attempt, setAttempt] = useState(0);
+  const reload = () => {
+    setCheckout(undefined);
+    setAttempt((value) => value + 1);
+  };
 
   useEffect(() => {
-    if (!props.visible) return;
-    setTitle(props.thread.title);
-    setBaseBranch(props.thread.deliveryTarget.proposedBaseBranch);
-    setError(undefined);
-  }, [props.thread.deliveryTarget.proposedBaseBranch, props.thread.title, props.visible]);
+    if (!props.visible) {
+      setCheckout(undefined);
+      return;
+    }
+    let current = true;
+    void readMobilePushTarget(props.transport, props.thread)
+      .then((result) => {
+        if (current) setCheckout(result);
+      })
+      .catch(() => {
+        if (current) setCheckout({ status: "failed" });
+      });
+    return () => {
+      current = false;
+    };
+  }, [attempt, props.visible, props.transport, props.thread.id, props.thread.checkoutId]);
+
+  const delivery = props.thread.deliveryTarget;
+  const destination = baseBranch.trim() || delivery.proposedBaseBranch;
+  const local = checkout?.status === "ready" ? checkout.value : undefined;
+  // A base checkout has no work branch to push. Opening the host's existing
+  // delivery branch is still possible when explicitly skipping a local push.
+  const usable = local !== undefined && local.branch !== destination ? local : undefined;
+  const pushBeforeOpen =
+    pushChoice ?? !(props.justPushed && usable && sameMobilePushTarget(props.justPushed, usable));
+  const from = usable?.branch ?? delivery.branchIntent;
+  const repository = formatScreenshotSafeLabel(delivery.proposedBaseRepository);
+  const summary = [
+    pushBeforeOpen && local
+      ? pushTarget(props.thread, local)
+      : t`Remote branch ${formatScreenshotSafeLabel(from)}`,
+    `→ ${repository} · ${formatScreenshotSafeLabel(destination)}`,
+  ].join(" ");
+  const disabled =
+    busy ||
+    title.trim().length === 0 ||
+    !checkout ||
+    (pushBeforeOpen && !usable) ||
+    (!pushBeforeOpen && from === destination);
 
   useEffect(() => {
     if (!props.visible || !includeBrowserProof) {
@@ -109,7 +169,8 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
   }, [includeBrowserProof, props.thread.id, props.transport, props.visible]);
 
   const submit = async () => {
-    if (busy || title.trim().length === 0) return;
+    if (disabled || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError(undefined);
     try {
@@ -128,17 +189,40 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
         ...(baseBranch.trim().length > 0 ? { baseBranch: baseBranch.trim() } : {}),
         draft,
         pushBeforeOpen,
-        ...(props.confirmOperation === undefined
-          ? {}
-          : { confirmOperation: props.confirmOperation }),
+        shownTarget: usable ?? "delivery",
+        ...confirmGit(props.confirmOperation, summary),
       });
       if (result.status === "created") {
+        setTitle(props.thread.title);
+        setBody("");
+        setBaseBranch(delivery.proposedBaseBranch);
+        setDraft(false);
+        setIncludeBrowserProof(false);
+        setPushChoice(undefined);
         props.onCreated({ number: result.number, url: result.url });
         props.onClose();
+      } else if (result.targetChanged) {
+        if (result.pushed) setPushChoice(false);
+        setError(
+          result.pushed
+            ? t(
+                "Push completed. The checkout changed before the pull request opened. Check the remote branch and revision again. Your draft is here.",
+              )
+            : t(
+                "The checkout changed. Review the updated branch and revision before opening. Your draft is here.",
+              ),
+        );
+        reload();
+      } else if (result.pushed && usable) {
+        setPushChoice(false);
+        setError(
+          [CODE_GIT_COPY.pushed(usable.branch, usable.remote), tShared(result.message)].join(" "),
+        );
       } else {
         setError(result.message);
       }
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -191,7 +275,7 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
           color: colors.danger,
         },
         submit: {
-          minHeight: 44,
+          minHeight: MIN_TAP_TARGET,
           borderRadius: radii.sm,
           backgroundColor: colors.proceedFill,
           alignItems: "center",
@@ -233,6 +317,7 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
 
   return (
     <BottomSheet
+      dismissible={!busy}
       onClose={props.onClose}
       size="full"
       testID="mobile-create-pr-sheet"
@@ -285,7 +370,7 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
         <Toggle
           checked={pushBeforeOpen}
           label={t("Push local commits before opening")}
-          onToggle={() => setPushBeforeOpen((current) => !current)}
+          onToggle={() => setPushChoice(!pushBeforeOpen)}
           testID="mobile-create-pr-push"
         />
         <Toggle
@@ -304,11 +389,48 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
             {tShared(error)}
           </Text>
         )}
+        <Text style={styles.note} testID="mobile-create-pr-target">
+          {!checkout ? t("Checking the branch and revision…") : summary}
+        </Text>
+        {checkout && !pushBeforeOpen ? (
+          <Text style={styles.note}>
+            {usable
+              ? t`Local revision ${usable.headOid.slice(0, 7)} won’t be pushed. The remote revision may differ.`
+              : t(
+                  "This uses the thread’s existing delivery branch. Its remote revision is unknown.",
+                )}
+          </Text>
+        ) : null}
+        {checkout && !usable && pushBeforeOpen ? (
+          <>
+            <Text style={styles.error}>
+              {local
+                ? t(
+                    "The checkout is on the base branch. Choose a different base or turn off pushing to use the delivery branch.",
+                  )
+                : t(
+                    "Can’t verify a branch to push. Reload or turn off pushing to use the delivery branch.",
+                  )}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              style={{ minHeight: MIN_TAP_TARGET, justifyContent: "center" }}
+              onPress={reload}
+              testID="mobile-create-pr-read-again"
+            >
+              <Text style={{ color: colors.accent }}>{t("Reload checkout")}</Text>
+            </Pressable>
+          </>
+        ) : null}
+        {!pushBeforeOpen && from === destination ? (
+          <Text style={styles.error}>{t("Choose a base other than the delivery branch.")}</Text>
+        ) : null}
         <Pressable
           accessibilityRole="button"
-          disabled={busy || title.trim().length === 0}
+          disabled={disabled}
           onPress={() => void submit()}
-          style={[styles.submit, busy || title.trim().length === 0 ? styles.submitDisabled : null]}
+          style={[styles.submit, disabled ? styles.submitDisabled : null]}
           testID="mobile-create-pr-submit"
         >
           {busy ? (

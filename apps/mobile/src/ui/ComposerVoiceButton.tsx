@@ -28,7 +28,14 @@ export function ComposerVoiceButton(props: {
       }),
     [],
   );
-  const { state, onPress } = props.voice;
+  const { state, onPress, source, onShowSource } = props.voice;
+  if (props.voice.unavailable) return null;
+  const action =
+    state === "recording"
+      ? t("Stop recording and transcribe")
+      : state === "transcribing"
+        ? t("Transcribing")
+        : t("Dictate");
   return (
     <>
       {state === "idle" ? null : (
@@ -41,16 +48,11 @@ export function ComposerVoiceButton(props: {
         </Text>
       )}
       <IconButton
-        accessibilityLabel={
-          state === "recording"
-            ? t("Stop recording and transcribe")
-            : state === "transcribing"
-              ? t("Transcribing")
-              : t("Dictate")
-        }
+        accessibilityLabel={source ? `${action} · ${source}` : action}
         {...(state === "recording" ? { color: colors.danger } : {})}
         disabled={state === "transcribing"}
         name={state === "recording" ? "stop-circle" : "mic-outline"}
+        onLongPress={state === "idle" ? onShowSource : undefined}
         onPress={onPress}
         size={props.size}
         testID="mobile-composer-voice"

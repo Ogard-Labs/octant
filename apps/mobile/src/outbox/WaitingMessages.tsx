@@ -7,6 +7,8 @@ import { waitingBubble } from "../inbox/thread/waitingBubble";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { useWhileHere } from "../ui/useWhileHere";
+import type { OutboxApi } from "./OutboxContext";
+import { RepairWaitingFiles } from "./RepairWaitingFiles";
 import type { WaitingFile, WaitingMessage } from "./outbox";
 import type { OutboxProgress } from "./outboxStore";
 import { WAITING_FILES_COPY } from "./waitingFilesCopy";
@@ -18,6 +20,7 @@ export function WaitingMessages(props: {
   readonly unsaved: boolean;
   readonly onEdit?: ((message: WaitingMessage) => void) | undefined;
   readonly onDelete: (message: WaitingMessage) => void;
+  readonly onRepair?: OutboxApi["repairFile"] | undefined;
   readonly onTryAgain: ((message: WaitingMessage) => void) | undefined;
   readonly preview?: boolean;
   readonly progress?: OutboxProgress | undefined;
@@ -119,7 +122,12 @@ export function WaitingMessages(props: {
             <Text style={styles.text}>{message.text}</Text>
           </View>
         )}
-        {message.files === undefined || message.files.length === 0 ? null : (
+        {message.files === undefined || message.files.length === 0 ? null : props.onRepair &&
+          refused &&
+          !message.attempted &&
+          index === 0 ? (
+          <RepairWaitingFiles message={message} onRepair={props.onRepair} />
+        ) : (
           <WaitingFiles files={message.files} end={props.preview !== true} />
         )}
         {props.unsaved ? (

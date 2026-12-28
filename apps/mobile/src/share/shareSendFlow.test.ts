@@ -26,6 +26,7 @@ import {
   reconcileSelectedShareHost,
 } from "./shareDestinations";
 import { prepareShareForThread, sendSharedNewChat } from "./sendSharedNewChat";
+import { newShareDelivery, type ShareDelivery } from "./shareDrafts";
 import { SHARE_REFUSAL_MESSAGES, type ValidatedStagedShare } from "./shareValidation";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
@@ -91,12 +92,28 @@ function makeTransport(
     readonly path: string;
     readonly body?: string | Uint8Array | undefined;
     readonly contentType?: string | undefined;
+    readonly headers?: Readonly<Record<string, string>> | undefined;
   }) => Promise<Response> | Response,
 ): MobileRemoteTransport {
   return {
     hostId,
     authenticatedFetch: async (request) => handler(request),
   };
+}
+
+function answerQueue(path: string, threadId: string, body?: Record<string, unknown>) {
+  const snapshot = { scope: { mode: "chat", threadId }, version: 1, paused: false, items: [] };
+  if (path === "/api/thread-message-queue") {
+    return Response.json({ status: "ready", snapshot });
+  }
+  if (path === "/api/thread-message-queue/commands") {
+    return Response.json({
+      status: "applied",
+      requestId: body?.requestId,
+      snapshot: { ...snapshot, version: 2 },
+    });
+  }
+  return undefined;
 }
 
 afterEach(() => {
@@ -259,6 +276,37 @@ describe("Send to… destination list, host eligibility, and mapping", () => {
 });
 
 describe("Send to… execution, composer handoff, and stale computer refusal", () => {
+  it("keeps an oversized edit changeable without starting delivery or opening an empty chat", async () => {
+    const fetch = vi.fn(async () => new Response("{}"));
+    const remember = vi.fn(async () => undefined);
+    const cleanup = vi.fn(async () => undefined);
+    const result = await sendSharedNewChat({
+      hostId: HOST_READY.hostId,
+      hostLabel: HOST_READY.label,
+      health: {
+        hostId: HOST_READY.hostId,
+        label: HOST_READY.label,
+        origin: "https://a",
+        kind: "ready",
+      },
+      transport: makeTransport(HOST_READY.hostId, fetch),
+      standing: { actsAsHostPerson: true },
+      delivery: newShareDelivery(0),
+      remember,
+      stillWanted: () => true,
+      prompt: "x".repeat(200_001),
+      attachments: [],
+      onCleanupStaged: cleanup,
+    });
+    expect(result).toEqual({
+      status: "refused",
+      message: expect.stringMatching(/Shorten your message/),
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(remember).not.toHaveBeenCalled();
+    expect(cleanup).not.toHaveBeenCalled();
+  });
+
   it("a stale computer shows a refusal, sends nothing, keeps staged items, and leaves the outbox empty", async () => {
     const fetchSpy = vi.fn(async () => new Response("{}"));
     const cleanupSpy = vi.fn(async () => undefined);
@@ -273,6 +321,9 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     const transport = makeTransport(HOST_STALE.hostId, fetchSpy);
     const result = await sendSharedNewChat({
       hostId: HOST_STALE.hostId,
+      delivery: newShareDelivery(0),
+      remember: async () => undefined,
+      stillWanted: () => true,
       hostLabel: HOST_STALE.label,
       health: {
         hostId: HOST_STALE.hostId,
@@ -340,6 +391,9 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
           ? (JSON.parse(request.body) as Record<string, unknown>)
           : undefined;
       calls.push({ method: request.method, path: request.path, body: parsedBody });
+      if (calls.length === 1) return new Response(null, { status: 404 });
+      const queue = answerQueue(request.path, threadId, parsedBody);
+      if (queue !== undefined) return queue;
       if (request.path === "/api/chat/commands" && parsedBody?.kind === "create-chat-thread") {
         return new Response(JSON.stringify({ kind: "thread-created", thread: threadPayload }));
       }
@@ -356,9 +410,6 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
             createdAt: "2026-11-28T12:00:00.000Z",
           }),
         );
-      }
-      if (request.path === "/api/chat/commands" && parsedBody?.kind === "send-chat-turn") {
-        return new Response(JSON.stringify({ kind: "turn-accepted" }));
       }
       if (request.path.startsWith("/api/chat/threads/")) {
         return new Response(
@@ -385,7 +436,11 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     const claim = typedClaimFor(scope, "https://octant.sh/docs");
     expect(claim).toEqual({});
 
+    const delivery = { ...newShareDelivery(0), threadId, attachmentIds: [attachmentId] };
     const outcome = await sendSharedNewChat({
+      delivery,
+      remember: async () => undefined,
+      stillWanted: () => true,
       hostId: HOST_READY.hostId,
       hostLabel: HOST_READY.label,
       health: {
@@ -404,15 +459,20 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
 
     expect(outcome.status).toBe("sent");
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      `GET /api/chat/threads/${threadId}`,
       "POST /api/chat/commands",
       "POST /api/chat/attachments",
-      "POST /api/chat/commands",
+      "GET /api/thread-message-queue",
+      "POST /api/thread-message-queue/commands",
       `GET /api/chat/threads/${threadId}`,
     ]);
-    const sendTurnBody = calls[2]?.body as Record<string, unknown>;
-    expect(sendTurnBody.kind).toBe("send-chat-turn");
-    expect(sendTurnBody.attachmentIds).toEqual([attachmentId]);
-    expect(sendTurnBody).not.toHaveProperty("typedByPerson");
+    expect(calls[4]?.body).toEqual(
+      expect.objectContaining({
+        kind: "enqueue",
+        messageId: delivery.messageId,
+        payload: { mode: "chat", prompt: "https://octant.sh/docs", attachmentIds: [attachmentId] },
+      }),
+    );
     expect(cleanupSpy).toHaveBeenCalledTimes(1);
 
     // If the person edits the text themselves, the composer's normal typing rule applies.
@@ -491,13 +551,81 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     expect(olderHostRefused.status).toBe("refused");
   });
 
+  it("reuses one reservation when creation, file upload, and acceptance are interrupted", async () => {
+    const first = newShareDelivery(1);
+    let kept: ShareDelivery = first;
+    const cleaned = vi.fn(async () => undefined);
+    let creations = 0;
+    const uploads: Array<string | undefined> = [];
+    const enqueues: string[] = [];
+    let connected = true;
+    let acknowledged = false;
+    const transport = makeTransport(HOST_READY.hostId, (request) => {
+      if (request.path.startsWith("/api/chat/threads/")) {
+        return new Response("{}", { status: creations ? 200 : 404 });
+      }
+      if (request.path === "/api/chat/commands") {
+        creations++;
+        throw new Error("Created, but the reply was lost");
+      }
+      if (request.path === "/api/chat/attachments") {
+        uploads.push(request.headers?.["x-octant-chat-attachment-id"]);
+        if (uploads.length === 1) throw new Error("File upload interrupted");
+        if (uploads.length === 2) connected = false;
+        return new Response(null, { status: 409 });
+      }
+      const body = JSON.parse(String(request.body ?? "{}"));
+      if (request.path === "/api/thread-message-queue/commands") {
+        enqueues.push(body.messageId);
+        if (!acknowledged) throw new Error("Accepted, but the reply was lost");
+      }
+      return answerQueue(request.path, first.threadId, body) ?? new Response(null, { status: 404 });
+    });
+    const send = () =>
+      sendSharedNewChat({
+        hostId: HOST_READY.hostId,
+        hostLabel: HOST_READY.label,
+        health: { ...HOST_READY, origin: "https://a", kind: "ready" },
+        transport,
+        standing: { actsAsHostPerson: true },
+        prompt: "A note",
+        attachments: makeShare().attachments,
+        delivery: kept,
+        remember: async (delivery) => {
+          kept = structuredClone(delivery);
+        },
+        stillWanted: () => connected,
+        onCleanupStaged: cleaned,
+      });
+    expect((await send()).status).toBe("refused");
+    expect((await send()).status).toBe("refused");
+    expect((await send()).status).toBe("refused");
+    expect(kept.attempted).toBe(false);
+    expect(enqueues).toEqual([]);
+    connected = true;
+    expect((await send()).status).toBe("refused");
+    expect(cleaned).not.toHaveBeenCalled();
+    expect(kept.attempted).toBe(true);
+    acknowledged = true;
+    expect((await send()).status).toBe("sent");
+    expect(creations).toBe(1);
+    expect(uploads).toEqual(Array(3).fill(first.attachmentIds[0]));
+    expect(enqueues).toEqual(Array(3).fill(first.messageId));
+    expect(cleaned).toHaveBeenCalledTimes(1);
+  });
+
   it("preserves New chat send success when reloading the created thread fails after the turn was accepted", async () => {
     const threadId = "00000000-0000-4000-8000-000000000111";
     const cleanupSpy = vi.fn(async () => undefined);
+    let created = false;
     const transport = makeTransport(HOST_READY.hostId, (request) => {
+      if (!created && request.method === "GET") return new Response(null, { status: 404 });
+      const queue = answerQueue(request.path, threadId, JSON.parse(String(request.body ?? "{}")));
+      if (queue !== undefined) return queue;
       if (request.method === "POST" && request.path === "/api/chat/commands") {
         const payload = JSON.parse(String(request.body ?? "{}")) as { readonly kind?: string };
         if (payload.kind === "create-chat-thread") {
+          created = true;
           return new Response(
             JSON.stringify({
               kind: "thread-created",
@@ -525,6 +653,9 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
 
     const result = await sendSharedNewChat({
       hostId: HOST_READY.hostId,
+      delivery: { ...newShareDelivery(0), threadId },
+      remember: async () => undefined,
+      stillWanted: () => true,
       hostLabel: HOST_READY.label,
       health: {
         hostId: HOST_READY.hostId,

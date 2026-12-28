@@ -167,13 +167,16 @@ function HistoryFigures(props: {
   const [chosenBasis, setChosenBasis] = useState<UsageHistoryCostBasis>("apiEstimateUsd");
   const basis = availableCostBasis(data.cost, chosenBasis);
   const empty = !busy && data.totals.requestCount === 0;
+  const complete =
+    data.coverage.length > 0 &&
+    data.coverage.every((source) => source.status === "ready" && !source.hasMore);
   return (
     <>
       {empty ? (
         <ListSection testID="mobile-usage-history-empty" title={COPY.overview}>
           <ListNote
             last
-            text={`${COPY.noUsage} ${data.coverage.length === 0 ? COPY.noUsageNoSource : COPY.noUsageLonger}`}
+            text={`${complete ? COPY.noUsage : COPY.noReports} ${data.coverage.length === 0 ? COPY.noUsageNoSource : COPY.noUsageLonger}`}
           />
         </ListSection>
       ) : (
@@ -240,8 +243,6 @@ function Overview(props: {
       : data.cost[basis]
     : undefined;
   const reported = stacks.filter((stack) => stack.reported);
-  const first = reported[0];
-  const last = reported[reported.length - 1];
   const rows = order.flatMap((key) => {
     const provider = data.providers.find((entry) => entry.key === key);
     if (provider === undefined) return [];
@@ -337,6 +338,30 @@ function Overview(props: {
             />
           )}
         </View>
+        <View style={styles.key} testID="mobile-usage-history-key">
+          <Text
+            style={[styles.caption, { color: colors.textSecondary }]}
+            testID="mobile-usage-history-days"
+          >
+            {COPY.daysReported(reported.length, stacks.length)}
+          </Text>
+          {known
+            ? rows.map((row) => (
+                <View key={row.key} style={styles.keyItem}>
+                  <View style={[styles.keySwatch, { backgroundColor: series.get(row.key) }]} />
+                  <Text style={[styles.caption, { color: colors.textPrimary, flexShrink: 1 }]}>
+                    {row.name}
+                  </Text>
+                </View>
+              ))
+            : null}
+          {known && reported.length < stacks.length ? (
+            <View style={styles.keyItem}>
+              <View style={[styles.keyMissing, { backgroundColor: colors.textTertiary }]} />
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>{COPY.noReport}</Text>
+            </View>
+          ) : null}
+        </View>
         {metric === "cost" &&
         data.cost.apiEstimateUsd !== undefined &&
         data.cost.providerRecordedUsd !== undefined ? (
@@ -353,9 +378,16 @@ function Overview(props: {
           </View>
         ) : null}
         <View style={styles.chart}>
-          <Text style={[styles.chartTitle, { color: colors.textPrimary }]}>
-            {metric === "tokens" ? COPY.dailyTokens : COPY.dailyCost}
-          </Text>
+          <View style={styles.key}>
+            <Text style={[styles.chartTitle, { color: colors.textPrimary }]}>
+              {metric === "tokens" ? COPY.dailyTokens : COPY.dailyCost}
+            </Text>
+            {known ? (
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                {COPY.chartHint}
+              </Text>
+            ) : null}
+          </View>
           {known ? (
             <UsageHistoryChart
               colors={series}
@@ -368,19 +400,6 @@ function Overview(props: {
           ) : (
             <Text style={[styles.detail, styles.noChart, { color: colors.textSecondary }]}>
               {metric === "cost" ? COPY.noPricedActivity : COPY.noRecordedActivity}
-            </Text>
-          )}
-          {first === undefined || last === undefined ? null : (
-            <Text
-              style={[styles.caption, { color: colors.textSecondary }]}
-              testID="mobile-usage-history-days"
-            >
-              {COPY.daysReported(
-                reported.length,
-                formatUsageDay(first.day, spokenLocale()),
-                formatUsageDay(last.day, spokenLocale()),
-              )}
-              {known && reported.length < stacks.length ? `. ${COPY.daysMissing}` : ""}
             </Text>
           )}
         </View>
@@ -671,6 +690,16 @@ const styles = StyleSheet.create({
   headline: typography.large,
   detail: typography.detail,
   caption: typography.caption,
+  key: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
+  keyItem: { flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" },
+  keySwatch: { width: 8, height: 8, borderRadius: radii.xs },
+  keyMissing: { width: 12, height: 3, opacity: 0.55 },
   chart: { gap: space.sm },
   chartTitle: { ...typography.detail, fontWeight: "600" },
   noChart: { paddingVertical: space.lg, textAlign: "center" },

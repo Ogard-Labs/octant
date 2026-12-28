@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import {
   fetchMobileCanvasDesignPageHtml,
   runMobileCanvasDesign,
@@ -10,11 +17,14 @@ import {
   decodeCanvasId,
   decodeCanvasVersionId,
   type CanvasDesignBlock,
+  type CanvasDesignFrame,
 } from "@octant/contracts";
 import type { CanvasFrameTheme } from "@octant/contracts/canvas";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
+import { ZoomPicture } from "./CanvasFullScreen";
+import { INLINE_CANVAS_MAX_HEIGHT, INLINE_CANVAS_MIN_HEIGHT } from "./inlineCanvasPageUrl";
 import { InlineCanvasPage } from "./InlineCanvasPage";
 import { resolveInlineCanvasPageUrl } from "./inlineCanvasPageUrl";
 import { t, tShared } from "../language/translate";
@@ -46,6 +56,8 @@ export function InlineCanvasBlock(props: {
   readonly canvasId: string;
   readonly versionId: string;
   readonly block: CanvasDesignBlock;
+  /** A frame selected for a full-screen preview in the artifact reader. */
+  readonly fullScreenFrame?: CanvasDesignFrame;
   /** When true, loads automatically without an extra tap (e.g. inline thread visuals). */
   readonly autoLoad?: boolean;
   /** Chromeless layout for inline visuals inside transcripts. */
@@ -58,7 +70,14 @@ export function InlineCanvasBlock(props: {
   const { transport, origin, canvasId, versionId, block, autoLoad, chromeless } = props;
   const localStops = useRef<StoppedVisuals>(new Map());
   const stops = props.stoppedVisuals ?? localStops;
-  const visualKey = JSON.stringify([transport.hostId, canvasId, versionId, block.blockId]);
+  const frameId = props.fullScreenFrame?.frameId;
+  const visualKey = JSON.stringify([
+    transport.hostId,
+    canvasId,
+    versionId,
+    block.blockId,
+    ...(frameId === undefined ? [] : [frameId]),
+  ]);
   const loadAbortRef = useRef<AbortController | undefined>(undefined);
 
   const frameTheme = useMemo<CanvasFrameTheme | undefined>(
@@ -116,6 +135,7 @@ export function InlineCanvasBlock(props: {
           canvasId: decodeCanvasId(canvasId),
           versionId: decodeCanvasVersionId(versionId),
           blockId: decodeCanvasBlockId(String(block.blockId)),
+          ...(frameId === undefined ? {} : { frameId }),
           ...(latestTheme.current === undefined ? {} : { frameTheme: latestTheme.current }),
         },
         controller.signal,
@@ -152,7 +172,7 @@ export function InlineCanvasBlock(props: {
     } catch {
       if (!controller.signal.aborted) stop(t("Could not load this visual from the computer."));
     }
-  }, [block.blockId, canvasId, origin, stop, stops, transport, versionId, visualKey]);
+  }, [block.blockId, canvasId, frameId, origin, stop, stops, transport, versionId, visualKey]);
 
   const loadOnOpen = autoLoad === true ? load : undefined;
   useEffect(() => {
@@ -180,7 +200,7 @@ export function InlineCanvasBlock(props: {
         ) : null
       ) : (
         <Text numberOfLines={1} style={[styles.title, { color: colors.textSecondary }]}>
-          {block.title}
+          {props.fullScreenFrame === undefined ? block.title : t("Full screen")}
         </Text>
       )}
       <Pressable
@@ -216,21 +236,85 @@ export function InlineCanvasBlock(props: {
       {state.kind === "loading" ? (
         <ActivityIndicator color={colors.accent} size="small" />
       ) : state.kind === "ready" ? (
-        <InlineCanvasPage
-          html={state.html}
-          frameTheme={frameTheme}
-          onStop={(reason) => {
-            if (!state.signal.aborted) stop(reason);
-          }}
-          src={state.src}
-          testID={`mobile-canvas-visual-frame-${String(block.blockId)}`}
-          title={block.title}
-        />
+        props.fullScreenFrame !== undefined ? (
+          <FramePreview
+            frame={props.fullScreenFrame}
+            block={block}
+            page={state}
+            onClose={stop}
+            frameTheme={frameTheme}
+          />
+        ) : (
+          <InlineCanvasPage
+            html={state.html}
+            frameTheme={frameTheme}
+            onStop={(reason) => {
+              if (!state.signal.aborted) stop(reason);
+            }}
+            src={state.src}
+            testID={`mobile-canvas-visual-frame-${String(block.blockId)}`}
+            title={block.title}
+          />
+        )
       ) : state.kind === "unavailable" ? (
         <Text style={[styles.note, { color: colors.textSecondary }]}>{tShared(state.reason)}</Text>
       ) : null}
       {chromeless ? controls : null}
     </View>
+  );
+}
+
+/** Keep the same sandbox mounted while zooming. A ticket can be redeemed only once. */
+function FramePreview({
+  frame,
+  block,
+  page,
+  onClose,
+  frameTheme,
+}: {
+  readonly frame: CanvasDesignFrame;
+  readonly block: CanvasDesignBlock;
+  readonly page: Extract<VisualState, { kind: "ready" }>;
+  readonly onClose: (reason?: string) => void;
+  readonly frameTheme: CanvasFrameTheme | undefined;
+}) {
+  const viewport = useWindowDimensions();
+  const width = Math.max(1, frame.customSize?.width ?? viewport.width);
+  const height = Math.min(
+    INLINE_CANVAS_MAX_HEIGHT,
+    Math.max(INLINE_CANVAS_MIN_HEIGHT, frame.customSize?.height ?? viewport.height - 120),
+  );
+  return (
+    <ZoomPicture
+      title={frame.title}
+      blockId={JSON.stringify([block.blockId, frame.frameId])}
+      width={width}
+      height={height}
+      interactive
+      onClose={() => onClose()}
+      draw={(scaledWidth) => (
+        <View
+          style={{
+            width,
+            height,
+            transformOrigin: "top left",
+            transform: [{ scale: scaledWidth / width }],
+          }}
+        >
+          <InlineCanvasPage
+            html={page.html}
+            src={page.src}
+            title={frame.title}
+            frameTheme={frameTheme}
+            initialHeight={height}
+            testID={`mobile-canvas-visual-frame-${String(block.blockId)}`}
+            onStop={(reason) => {
+              if (!page.signal.aborted) onClose(reason);
+            }}
+          />
+        </View>
+      )}
+    />
   );
 }
 

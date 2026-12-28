@@ -1,12 +1,14 @@
 import { changeMobileTodos, readMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import type { Todo, TodoCommand, TodoListView } from "@octant/contracts/todos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { Icon } from "../ui/Icon";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { UndoNotice } from "../inbox/UndoNotice";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -54,7 +56,11 @@ export function TodosScreen(props: TodosScreenProps) {
   const [problem, setProblem] = useState<string>();
   const text = props.draft.text;
   const [busy, setBusy] = useState(false);
-  const [actionTodo, setActionTodo] = useState<Todo>();
+  const [actionId, setActionId] = useState<Todo["id"]>();
+  const [completed, setCompleted] = useState<
+    Pick<Todo, "id" | "version"> & { readonly text: string }
+  >();
+  const clearCompleted = useCallback(() => setCompleted(undefined), []);
   // Every answer is checked against the newest request made to the computer
   // in front: a slower read, or any reply from a computer the phone has since
   // left, is dropped rather than drawn under the new computer's name.
@@ -88,7 +94,8 @@ export function TodosScreen(props: TodosScreenProps) {
     if (result.status === "loaded") {
       setProblem(undefined);
     } else {
-      setActionTodo(undefined);
+      setActionId(undefined);
+      setCompleted(undefined);
       setProblem(
         result.status === "refused" ? result.refusal.message : failureText(result.reason, false),
       );
@@ -101,7 +108,8 @@ export function TodosScreen(props: TodosScreenProps) {
     setView(undefined);
     setProblem(undefined);
     setBusy(false);
-    setActionTodo(undefined);
+    setActionId(undefined);
+    setCompleted(undefined);
     sending.current = false;
     void load();
     const timer = setInterval(() => {
@@ -140,9 +148,20 @@ export function TodosScreen(props: TodosScreenProps) {
     setView(mobileTodoViewForRead(result));
     if (result.status === "loaded") {
       setProblem(undefined);
+      if (command.kind === "set-todo-state") {
+        const done = result.view.todos.find(
+          (todo) => todo.id === command.todoId && todo.state === "done",
+        );
+        setCompleted(
+          command.state === "done" && done
+            ? { id: done.id, version: done.version, text: t("To-do completed") }
+            : undefined,
+        );
+      }
       return true;
     }
-    setActionTodo(undefined);
+    setActionId(undefined);
+    setCompleted(undefined);
     setProblem(
       result.status === "refused" ? result.refusal.message : failureText(result.reason, true),
     );
@@ -191,18 +210,33 @@ export function TodosScreen(props: TodosScreenProps) {
         },
         add: {
           flex: 1,
-          minHeight: 44,
+          minHeight: MIN_TAP_TARGET,
           color: colors.textPrimary,
           fontSize: mobileTypography.body.fontSize,
           paddingVertical: 10,
         },
         addButton: {
-          minWidth: 44,
-          minHeight: 44,
+          minWidth: MIN_TAP_TARGET,
+          minHeight: MIN_TAP_TARGET,
           alignItems: "center",
           justifyContent: "center",
         },
         addButtonPressed: { opacity: 0.6 },
+        todoRow: { flexDirection: "row" },
+        checkbox: {
+          width: 48,
+          minHeight: MIN_TAP_TARGET,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        checked: { backgroundColor: colors.controlPressed },
+        title: { flex: 1 },
+        todoName: {
+          ...mobileTypography.rowLabel,
+          color: colors.textPrimary,
+          marginHorizontal: mobileSpacing.md,
+          marginBottom: mobileSpacing.sm,
+        },
         actions: { paddingBottom: mobileSpacing.lg },
         note: {
           ...mobileTypography.detail,
@@ -217,32 +251,57 @@ export function TodosScreen(props: TodosScreenProps) {
   const link = async (todo: Todo, thread: MobileStartedThread) => {
     if (await send(mobileTodoLinkCommand(String(todo.id), thread))) {
       props.onLinked(String(todo.id), thread, true);
-      setActionTodo(undefined);
+      setActionId(undefined);
     }
   };
 
   const sections = mobileTodoSections(view?.todos ?? []);
+  // The list can change on another device while the sheet or Undo is up.
+  const actionTodo = view?.todos.find((todo) => todo.id === actionId && todo.state !== "dropped");
+  const undoTodo =
+    completed &&
+    sections.done.find((todo) => todo.id === completed.id && todo.version === completed.version);
   const actionUnlinked =
     actionTodo === undefined ? undefined : props.unlinked.get(String(actionTodo.id));
-  const row = (todo: Todo, last: boolean) => (
-    <ListRow
-      accessibilityLabel={
-        todo.state === "done" ? t`Open ${todo.title} again` : t`Tick off ${todo.title}`
-      }
-      detail={mobileTodoDetail(todo, { unlinked: props.unlinked.has(String(todo.id)) })}
-      icon={todo.state === "done" ? "checkmark-circle" : "ellipse-outline"}
-      iconTone={todo.state === "done" ? colors.success : colors.textTertiary}
-      key={String(todo.id)}
-      label={todo.title}
-      labelTone={todo.state === "done" ? colors.textSecondary : undefined}
-      last={last}
-      onPress={busy ? undefined : () => void send(mobileTickCommand(todo))}
-      {...(todo.state === "open"
-        ? { onLongPress: () => setActionTodo(todo), longPressLabel: MOBILE_COPY.todosActions }
-        : {})}
-      testID={`mobile-todo-${String(todo.id)}`}
-    />
-  );
+  const actionDetail =
+    actionTodo && mobileTodoDetail(actionTodo, { unlinked: actionUnlinked !== undefined });
+  const row = (todo: Todo, last: boolean) => {
+    const done = todo.state === "done";
+    const open = () => setActionId(todo.id);
+    return (
+      <View key={todo.id} style={styles.todoRow}>
+        <Pressable
+          accessibilityLabel={done ? t`Open ${todo.title} again` : t`Tick off ${todo.title}`}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: done, disabled: busy }}
+          aria-checked={done}
+          disabled={busy}
+          onPress={() => void send(mobileTickCommand(todo))}
+          style={({ pressed }) => [styles.checkbox, pressed ? styles.checked : null]}
+          testID={`mobile-todo-check-${todo.id}`}
+        >
+          <Icon
+            color={done ? colors.success : colors.textSecondary}
+            name={done ? "checkmark-circle" : "ellipse-outline"}
+            size={24}
+          />
+        </Pressable>
+        <View style={styles.title}>
+          <ListRow
+            detail={mobileTodoDetail(todo, { unlinked: props.unlinked.has(String(todo.id)) })}
+            disabled={busy}
+            label={todo.title}
+            labelTone={done ? colors.textSecondary : undefined}
+            last={last}
+            longPressLabel={MOBILE_COPY.todosActions}
+            onLongPress={open}
+            onPress={open}
+            testID={`mobile-todo-${todo.id}`}
+          />
+        </View>
+      </View>
+    );
+  };
 
   const canQuickAdd =
     transport !== undefined && view !== undefined && !busy && text.trim().length > 0;
@@ -315,43 +374,62 @@ export function TodosScreen(props: TodosScreenProps) {
           </>
         ) : null}
       </PageScroll>
+      {completed && undoTodo ? (
+        <UndoNotice
+          notice={completed}
+          onGone={clearCompleted}
+          onUndo={busy ? undefined : () => void send(mobileTickCommand(undoTodo))}
+          reasons={undefined}
+        />
+      ) : null}
       <BottomSheet
-        onClose={() => setActionTodo(undefined)}
-        size="fitted"
+        onClose={() => setActionId(undefined)}
+        size="half"
         testID="mobile-todo-actions"
-        title={actionTodo === undefined ? "" : formatScreenshotSafeLabel(actionTodo.title)}
+        title={actionTodo?.state === "done" ? MOBILE_COPY.todosDone : MOBILE_COPY.todosActions}
         visible={actionTodo !== undefined}
       >
-        <View style={styles.actions}>
-          {problem === undefined ? null : <Text style={styles.note}>{tShared(problem)}</Text>}
-          <ListSection>
-            <ListRow
-              icon="play-outline"
-              label={MOBILE_COPY.todosStart}
-              last={actionUnlinked === undefined}
-              onPress={
-                actionTodo === undefined
-                  ? undefined
-                  : () => {
-                      const todo = actionTodo;
-                      setActionTodo(undefined);
-                      props.onStart(todo);
-                    }
-              }
-              testID="mobile-todo-action-start"
-            />
-            {actionUnlinked === undefined || actionTodo === undefined ? null : (
-              <ListRow
-                detail={MOBILE_COPY.todosNotLinked}
-                icon="link-outline"
-                label={MOBILE_COPY.todosLink}
-                last
-                onPress={busy ? undefined : () => void link(actionTodo, actionUnlinked)}
-                testID="mobile-todo-action-link"
-              />
+        {actionTodo && (
+          <ScrollView contentContainerStyle={styles.actions}>
+            <Text style={styles.todoName}>{formatScreenshotSafeLabel(actionTodo.title, 280)}</Text>
+            {actionDetail && <Text style={styles.note}>{actionDetail}</Text>}
+            {problem === undefined ? null : <Text style={styles.note}>{tShared(problem)}</Text>}
+            {actionTodo.state === "open" ? (
+              <ListSection>
+                <ListRow
+                  accessory="none"
+                  disabled={busy}
+                  icon="play-outline"
+                  label={MOBILE_COPY.todosStart}
+                  last={actionUnlinked === undefined}
+                  onPress={() => {
+                    setActionId(undefined);
+                    props.onStart(actionTodo);
+                  }}
+                  testID="mobile-todo-action-start"
+                />
+                {actionUnlinked === undefined ? null : (
+                  <ListRow
+                    accessory="none"
+                    detail={MOBILE_COPY.todosNotLinked}
+                    icon="link-outline"
+                    label={MOBILE_COPY.todosLink}
+                    last
+                    onPress={busy ? undefined : () => void link(actionTodo, actionUnlinked)}
+                    testID="mobile-todo-action-link"
+                  />
+                )}
+              </ListSection>
+            ) : (
+              <Text style={styles.note}>{t("Use the checkbox to reopen this to-do.")}</Text>
             )}
-          </ListSection>
-        </View>
+            {actionTodo.notes !== "" && (
+              <Text selectable style={styles.note}>
+                {actionTodo.notes}
+              </Text>
+            )}
+          </ScrollView>
+        )}
       </BottomSheet>
     </ScreenBody>
   );

@@ -590,7 +590,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           ? t`freshness ${review.freshness} · waiting on stale sections`
           : t`freshness ${review.freshness}`}
       </Text>
-      <FailedChecksButton checks={review.checks} />
+      <FailedChecksButton checks={review.checks} reviewUrl={review.url} />
       {mergeStep?.kind !== "confirm" ? skipCaution : null}
       <View style={styles.guideStops} testID="mobile-pr-guide">
         <Text style={styles.section}>{t("Review guide")}</Text>
@@ -740,6 +740,12 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         <View style={styles.block} testID="mobile-pr-merge">
           {mergeStep?.kind === "confirm" ? (
             <>
+              <Text style={styles.meta}>{`${review.baseRepository} · ${mergeStep.branches}`}</Text>
+              {review.headSha && review.headSha !== mergeStep.state.headSha ? (
+                <Text style={styles.meta}>
+                  {t("New revision. Review the files and checks again before merging.")}
+                </Text>
+              ) : null}
               <Text style={styles.meta}>
                 {mergeConfirmationCopy(mergeStep.mode, review.number, mergeStep.state.headSha)}
               </Text>

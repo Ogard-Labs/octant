@@ -547,7 +547,9 @@ it("shows the last read transcript page read-only when the computer cannot be re
   const { node, root, reach } = await openScreen(undefined);
   try {
     const notice = node.querySelector('[data-testid="mobile-thread-saved-page"]');
-    expect(notice?.textContent).toMatch(/^Saved .*Read-only until it answers\.$/);
+    expect(notice?.textContent).toMatch(
+      /^Saved .*Last loaded page only\. Read-only until it answers\.$/,
+    );
     // Outside the scrolling transcript, which opens at its newest turn.
     expect(notice?.closest('[data-testid="transcript-list"]')).toBeNull();
     // One strip says it, and names the computer.

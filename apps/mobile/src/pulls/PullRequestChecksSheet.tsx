@@ -6,6 +6,7 @@ import { typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileSpacing } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
+import { forgeLink, reviewRunsUrl } from "../ui/forgeLink";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
@@ -15,19 +16,20 @@ import { t } from "../language/translate";
 type CheckItem = CodeProjectPullRequestDetailObserved["checks"][number];
 
 export function openExternalCheckUrl(url: string, name: string) {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return;
-  }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) return;
+  const parsed = forgeLink(url);
+  if (!parsed) return;
   Alert.alert(
     t("Open check details?"),
     t`Open "${formatScreenshotSafeLabel(name)}" on ${parsed.host} in your browser?`,
     [
       { text: t("Cancel"), style: "cancel" },
-      { text: t("Open"), onPress: () => void Linking.openURL(parsed.toString()) },
+      {
+        text: t("Open"),
+        onPress: () =>
+          void Linking.openURL(parsed.toString()).catch(() =>
+            Alert.alert(t("Couldn’t open the link.")),
+          ),
+      },
     ],
   );
 }
@@ -38,24 +40,38 @@ export interface PullRequestChecksSheetProps {
   readonly checks: ReadonlyArray<CheckItem>;
   readonly truncated?: boolean;
   readonly failuresOnly?: boolean;
+  readonly reviewUrl?: string | undefined;
+  readonly total?: number | undefined;
+  readonly onShowAll?: (() => void) | undefined;
 }
 
 /** The checks section may be many screens below the title, or on another tab. */
 export function FailedChecksButton(props: {
   readonly checks: ReadonlyArray<CheckItem>;
   readonly truncated?: boolean;
+  readonly reviewUrl?: string | undefined;
+  readonly total?: number | undefined;
 }) {
   const [visible, setVisible] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const { colors } = useTheme();
   const failures = props.checks.filter((check) => check.state === "failure");
   if (failures.length === 0) return null;
-  const label = failures.length === 1 ? t("1 failed check") : t`${failures.length} failed checks`;
+  const label =
+    props.total !== undefined && props.total >= failures.length
+      ? t`${failures.length} failed of ${props.total}`
+      : failures.length === 1
+        ? t("1 failed check")
+        : t`${failures.length} failed checks`;
   return (
     <>
       <Pressable
         accessibilityLabel={t`Show ${label}`}
         accessibilityRole="button"
-        onPress={() => setVisible(true)}
+        onPress={() => {
+          setShowAll(false);
+          setVisible(true);
+        }}
         style={styles.jump}
         testID="mobile-pr-failed-checks"
       >
@@ -64,8 +80,13 @@ export function FailedChecksButton(props: {
         <Icon color={colors.textTertiary} name="chevron-forward" size={15} />
       </Pressable>
       <PullRequestChecksSheet
-        checks={failures}
-        failuresOnly
+        checks={showAll ? props.checks : failures}
+        failuresOnly={!showAll}
+        reviewUrl={props.reviewUrl}
+        total={props.total}
+        onShowAll={
+          !showAll && props.checks.length > failures.length ? () => setShowAll(true) : undefined
+        }
         onClose={() => setVisible(false)}
         truncated={props.truncated === true}
         visible={visible}
@@ -88,11 +109,21 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
     [props.checks],
   );
   const title = props.failuresOnly ? t("Failed checks") : t("Checks");
+  const runsUrl = reviewRunsUrl(props.reviewUrl);
+  const fallback = runsUrl
+    ? t("No details link. Find this job in all runs.")
+    : t("No details link. Search the forge for this job name.");
   return (
     <BottomSheet
       onClose={props.onClose}
       testID="mobile-pr-checks-sheet"
-      title={props.truncated ? title : `${title} (${String(sorted.length)})`}
+      title={
+        props.failuresOnly && props.total !== undefined && props.total >= sorted.length
+          ? t`${sorted.length} failed of ${props.total}`
+          : props.truncated
+            ? title
+            : `${title} (${String(sorted.length)})`
+      }
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.body}>
@@ -106,7 +137,9 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
               />
             ) : (
               sorted.map((check, index) => {
-                const detailsUrl = check.detailsUrl;
+                const detailsUrl = check.detailsUrl
+                  ? forgeLink(check.detailsUrl)?.toString()
+                  : undefined;
                 const presentation = PULL_REQUEST_CHECK[check.state];
                 return (
                   <ListRow
@@ -114,8 +147,8 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
                     detail={
                       detailsUrl !== undefined
                         ? t("Open check details")
-                        : props.failuresOnly
-                          ? t("No details link reported")
+                        : check.state === "failure"
+                          ? fallback
                           : undefined
                     }
                     icon={STATUS_GLYPH_ICONS[presentation.glyph]}
@@ -138,13 +171,33 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
             {props.truncated === true ? (
               <ListNote
                 last
-                text={t(
-                  "More checks exist on the forge; open the pull request in your browser to see every run.",
-                )}
+                text={t("More checks exist on the forge.")}
                 tone={colors.textSecondary}
               />
             ) : null}
           </ListSection>
+          {props.onShowAll || runsUrl ? (
+            <ListSection>
+              {props.onShowAll ? (
+                <ListRow
+                  icon="list-outline"
+                  label={t("Show all reported checks")}
+                  onPress={props.onShowAll}
+                  last={!runsUrl}
+                  testID="mobile-pr-checks-show-all"
+                />
+              ) : null}
+              {runsUrl ? (
+                <ListRow
+                  icon="open-outline"
+                  label={t("Open all runs on the forge")}
+                  onPress={() => openExternalCheckUrl(runsUrl, t("All runs"))}
+                  last
+                  testID="mobile-pr-checks-open-runs"
+                />
+              ) : null}
+            </ListSection>
+          ) : null}
         </View>
       </ScrollView>
     </BottomSheet>

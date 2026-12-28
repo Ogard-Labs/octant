@@ -9,6 +9,17 @@ interface OctantVideoSave {
   discard(selection: string): Promise<void>;
 }
 
+export function supportsVideoSave(): boolean {
+  if (Platform.OS === "android") return typeof Directory.pickDirectoryAsync === "function";
+  if (Platform.OS !== "ios") return false;
+  const native = requireOptionalNativeModule<OctantVideoSave>("OctantVideoSave");
+  return (
+    typeof native?.pick === "function" &&
+    typeof native.copy === "function" &&
+    typeof native.discard === "function"
+  );
+}
+
 export async function saveVideoClip(file: File, signal: AbortSignal): Promise<boolean> {
   if (signal.aborted) return false;
   if (Platform.OS === "ios") {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   changedFileRow,
   contextMeterPresentation,
+  createThreadPanePaths,
   diffstatText,
   folderName,
   listMobileThreadPanes,
@@ -10,6 +11,18 @@ import {
 } from "./threadPanesPresentation";
 
 describe("the thread panes on the phone", () => {
+  it("keeps Files and Changes paths for the current checkout without overriding a new focus request", () => {
+    const paths = createThreadPanePaths();
+    paths.visitDirectory("src/view");
+    paths.visitReview("one", "src/view/main.ts");
+    expect(paths.directory()).toBe("src/view");
+    expect(paths.review("one")?.path).toBe("src/view/main.ts");
+    expect(paths.review("two")).toBeUndefined();
+    paths.visitReview("one", undefined);
+    expect(paths.review("one")).toEqual({ request: "one", path: undefined });
+    expect(createThreadPanePaths().directory()).toBeUndefined();
+  });
+
   it("offers Environment and Review only for a Git checkout and retains Files for plain folders", () => {
     expect(listMobileThreadPanes("code", true).map((pane) => pane.id)).toEqual([
       "environment",

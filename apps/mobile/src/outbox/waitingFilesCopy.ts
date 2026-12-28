@@ -22,6 +22,8 @@ export const WAITING_FILES_COPY = {
   uploading: (at: number, count: number): string => t`Uploading ${at} of ${count}`,
   starting: t("Starting the thread"),
   // Why it came back.
+  changed: t("Attachments updated. Review the message and send again."),
+  noLongerHeld: t("This message changed. Check the Outbox before continuing."),
   fileRefused: (name: string, reason: string): string => `${name}: ${reason}`,
   lost: (name: string): string =>
     t`${name} is no longer on this phone. Edit the message to send it without that file.`,
