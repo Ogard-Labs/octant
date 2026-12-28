@@ -34,6 +34,7 @@ import type { CommandThread } from "../palette/buildOctantCommands";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { ZenRoot } from "../zen/ZenRoot";
 import type { useZenController } from "../zen/useZenController";
+import type { ZenHeldDesks } from "../zen/zenGeometry";
 import type { ShellActions } from "./shellActions";
 
 export interface ZenContainerProps {
@@ -154,6 +155,10 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
     return terminalId;
   };
 
+  // Where a person put cards on a desk this window tiles is this window's own
+  // and stored nowhere, so it is kept here while Zen is closed.
+  const heldDesks = useRef<ZenHeldDesks>(new Map());
+
   return (
     <ZenRoot
       active={zen.active}
@@ -189,6 +194,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 appBackgroundFetcher={sidebarBackgroundFetcher}
                 assistant={zen.assistant}
                 focusZone={zen.focusZone}
+                heldDesks={heldDesks}
                 renderTerminal={({ element, activity }) => {
                   // The card acts under the thread that owns the shell, so its
                   // posture is that thread's own. A thread this window can no

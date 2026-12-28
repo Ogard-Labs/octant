@@ -9,7 +9,7 @@ import {
   type ZenThreadCatalogEntry,
 } from "@octant/contracts/zen";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ThreadSubagentsContext, TurnSubagentRows } from "../agents/threadSubagents";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import { ComposerInput } from "../composer/ComposerInput";
@@ -336,8 +336,12 @@ const NAVIGATOR_ON_DESK: ZenAssistantSnapshot = {
 
 const NIGHT = { ...DEFAULT_THEME_SETTINGS, mode: "dark" as const };
 
-/** The desk in the theme the window lends it: dark, whichever mode the picture is of. */
-function Desk(props: Partial<ZenSurfaceProps>) {
+/**
+ * The desk in the theme the window lends it: dark, whichever mode the picture
+ * is of. Its host takes every card it is sent, so one can be moved and sized.
+ */
+function Desk({ space: shown = DESK, ...props }: Partial<ZenSurfaceProps>) {
+  const [elements, setElements] = useState(shown.elements);
   return (
     <ThemeSettingsProvider overWindow rememberMode={false} settings={NIGHT}>
       <div style={{ position: "fixed", inset: 0 }}>
@@ -354,7 +358,11 @@ function Desk(props: Partial<ZenSurfaceProps>) {
           onOpenThreads={noop}
           onRemoveSpace={noop}
           onShowSpace={noop}
-          onUpdateElement={noop}
+          onUpdateElement={(next) =>
+            setElements((current) =>
+              current.map((element) => (element.elementId === next.elementId ? next : element)),
+            )
+          }
           onUpdateViewport={noop}
           renderLiveThread={(input) => ({
             status: "streaming",
@@ -369,7 +377,7 @@ function Desk(props: Partial<ZenSurfaceProps>) {
               scope={{ checkoutId: SURFACE_IDS.checkout, threadId: SURFACE_IDS.thread }}
             />
           )}
-          space={DESK}
+          space={{ ...shown, elements }}
           threadEntries={ENTRIES}
           {...props}
         />

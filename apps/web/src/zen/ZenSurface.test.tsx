@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import type { ZenAssistantSnapshot, ZenElementPayload, ZenSpace } from "@octant/contracts/zen";
 import {
@@ -20,6 +21,7 @@ import {
 } from "../navigator/navigatorConversation.test-fixture";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import { ZenElementIcon, ZenSurface } from "./ZenSurface";
+import type { ZenHeldDesks } from "./zenGeometry";
 
 // The assistant panel shows Navigator's conversation as a Chat thread. The
 // thread workspace and its stream are stood in for, so a test decides when a
@@ -1552,72 +1554,240 @@ describe("ZenSurface", () => {
       { ...deskNote("1", "Left"), geometry: { x: 40, y: 80, width: 600, height: 400 } },
       { ...deskNote("2", "Right"), geometry: { x: 660, y: 80, width: 600, height: 400 } },
     ];
-    const desk = (onUpdateElement: (element: ZenElementPayload) => void | Promise<void>) => (
-      <ZenSurface
-        barCollapsed={false}
-        onExit={() => undefined}
-        onHideBar={() => undefined}
-        onUpdateElement={onUpdateElement}
-        onUpdateViewport={() => undefined}
-        onExpandBar={() => undefined}
-        space={makeSpace(wide)}
-      />
-    );
-    const rightEdge = (name: string) => {
-      const { left, width } = screen.getByRole("group", { name }).style;
-      return Number.parseFloat(left) + Number.parseFloat(width);
+    /** Two of these are too small to squeeze into the small window, so it tiles them. */
+    const small = [
+      { ...deskNote("1", "Left"), geometry: { x: 40, y: 80, width: 220, height: 160 } },
+      { ...deskNote("2", "Right"), geometry: { x: 1040, y: 80, width: 220, height: 160 } },
+    ];
+
+    /** The desk over a host that takes every card it is sent. */
+    function StoredDesk(props: {
+      readonly cards: ZenElementPayload[];
+      readonly onStore: (element: ZenElementPayload) => void;
+      readonly heldDesks?: { current: ZenHeldDesks };
+    }) {
+      const [cards, setCards] = useState(props.cards);
+      return (
+        <ZenSurface
+          barCollapsed={false}
+          onExit={() => undefined}
+          onHideBar={() => undefined}
+          onUpdateElement={(element) => {
+            props.onStore(element);
+            setCards((current) =>
+              current.map((card) => (card.elementId === element.elementId ? element : card)),
+            );
+          }}
+          onUpdateViewport={() => undefined}
+          onExpandBar={() => undefined}
+          space={makeSpace(cards)}
+          {...(props.heldDesks === undefined ? {} : { heldDesks: props.heldDesks })}
+        />
+      );
+    }
+    const cardNamed = (name: string) => screen.getByRole("group", { name });
+    const drawn = (name: string) => {
+      const { left, top, width, height } = cardNamed(name).style;
+      const [x, y, w, h] = [left, top, width, height].map((length) => Number.parseFloat(length));
+      return { x: x ?? 0, y: y ?? 0, width: w ?? 0, height: h ?? 0 };
     };
-
-    it("shows the cards inside it, and as they were left once it is wide again", async () => {
-      const onUpdateElement = vi.fn();
-      let restore = withSurfaceSize(1000, 800);
-      try {
-        render(desk(onUpdateElement));
-        expect(rightEdge("Right")).toBeLessThanOrEqual(1000);
-        expect(rightEdge("Left")).toBeLessThan(
-          Number.parseFloat(screen.getByRole("group", { name: "Right" }).style.left),
-        );
-        // Raising a card by a press stores no squeezed place.
-        const header = screen
-          .getByRole("group", { name: "Right" })
-          .querySelector<HTMLElement>(".zen-el-head");
-        if (header === null) throw new Error("Zen element header was not rendered.");
-        fireEvent.pointerDown(header, { clientX: 700, clientY: 90 });
-        fireEvent.pointerUp(header, { clientX: 700, clientY: 90 });
-        for (const [element] of onUpdateElement.mock.calls)
-          expect(element.geometry).toEqual(wide[1]?.geometry);
-
-        restore();
-        restore = withSurfaceSize(1400, 800);
-        act(() => void window.dispatchEvent(new Event("resize")));
-        expect(rightEdge("Right")).toBe(1260);
-        expect(rightEdge("Left")).toBe(640);
-      } finally {
-        restore();
-      }
+    const rightEdge = (name: string) => drawn(name).x + drawn(name).width;
+    const titleBar = (name: string) => {
+      const header = cardNamed(name).querySelector<HTMLElement>(".zen-el-head");
+      if (header === null) throw new Error("Zen element header was not rendered.");
+      return header;
+    };
+    const drag = (handle: HTMLElement, dx: number, dy: number) => {
+      fireEvent.pointerDown(handle, { clientX: 700, clientY: 90 });
+      fireEvent.pointerMove(handle, { clientX: 700 + dx, clientY: 90 + dy });
+      fireEvent.pointerUp(handle, { clientX: 700 + dx, clientY: 90 + dy });
+    };
+    let restore = () => undefined as void;
+    const windowOf = (width: number, height: number) => {
+      restore();
+      restore = withSurfaceSize(width, height);
+      act(() => void window.dispatchEvent(new Event("resize")));
+    };
+    afterEach(() => {
+      restore();
+      restore = () => undefined;
     });
 
-    it("writes the whole desk down once a card is moved there, and never past the edge", async () => {
-      const restore = withSurfaceSize(1000, 800);
-      try {
-        const onUpdateElement = vi.fn();
-        render(desk(onUpdateElement));
-        const card = screen.getByRole("group", { name: "Right" });
-        const header = card.querySelector<HTMLElement>(".zen-el-head");
-        if (header === null) throw new Error("Zen element header was not rendered.");
-        fireEvent.pointerDown(header, { clientX: 700, clientY: 90 });
-        fireEvent.pointerMove(card, { clientX: 1200, clientY: 130 });
-        fireEvent.pointerUp(card, { clientX: 1200, clientY: 130 });
-        await waitFor(() => expect(onUpdateElement).toHaveBeenCalledTimes(2));
-        const [moved, other] = onUpdateElement.mock.calls.map(
-          ([element]) => (element as ZenElementPayload).geometry,
-        );
-        expect((moved?.x ?? 0) + (moved?.width ?? 0)).toBe(1000);
-        expect(moved?.y).toBe(120);
-        expect((other?.x ?? 0) + (other?.width ?? 0)).toBeLessThan(640);
-      } finally {
-        restore();
-      }
+    it("shows the cards inside it, and as they were left once it is wide again", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={wide} onStore={onStore} />);
+      expect(rightEdge("Right")).toBeLessThanOrEqual(1000);
+      expect(rightEdge("Left")).toBeLessThan(drawn("Right").x);
+      // A press brings a card forward and says nothing about its place.
+      drag(titleBar("Left"), 0, 0);
+      expect(onStore.mock.calls).toEqual([[{ ...wide[0], zIndex: 3 }]]);
+
+      windowOf(1400, 800);
+      expect(drawn("Right")).toEqual(wide[1]?.geometry);
+      expect(drawn("Left")).toEqual(wide[0]?.geometry);
+    });
+
+    it.each([
+      ["moves", titleBar],
+      ["sizes", (name: string) => resizeHandle(cardNamed(name))],
+    ])("%s nothing when a press slips by less than four pixels", (_act, handle) => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={wide} onStore={onStore} />);
+      const before = drawn("Right");
+      drag(handle("Right"), 1, 0);
+      drag(handle("Right"), -2, 3);
+      expect(onStore).not.toHaveBeenCalled();
+      expect(drawn("Right")).toEqual(before);
+      drag(handle("Right"), -4, 0);
+      expect(onStore).toHaveBeenCalledOnce();
+    });
+
+    it("moves the card alone, and by the same share where the window is wide again", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      const locked = [{ ...deskNote("1", "Left"), ...wide[0], locked: true }, ...wide.slice(1)];
+      render(<StoredDesk cards={locked as ZenElementPayload[]} onStore={onStore} />);
+      const [left, right] = [drawn("Left"), drawn("Right")];
+
+      // The outermost card moves in, which leaves the arrangement narrower.
+      drag(titleBar("Right"), -100, 200);
+      expect(onStore).toHaveBeenCalledOnce();
+      const share = (1000 - 16) / 1260;
+      const x = 660 - Math.round(100 / share);
+      expect(onStore.mock.calls[0]?.[0]).toEqual({
+        ...wide[1],
+        geometry: { x, y: 280, width: 600, height: 400 },
+      });
+      expect(drawn("Left")).toEqual(left);
+      expect(Math.abs(drawn("Right").x - (right.x - 100))).toBeLessThanOrEqual(1);
+      expect(drawn("Right")).toMatchObject({ y: 280, width: right.width, height: right.height });
+
+      windowOf(1400, 800);
+      expect(drawn("Left")).toEqual(wide[0]?.geometry);
+      expect(drawn("Right")).toEqual({ x, y: 280, width: 600, height: 400 });
+    });
+
+    it("keeps a card inside the arrangement's edges, and its size to what can be stored", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={wide} onStore={onStore} />);
+      drag(titleBar("Left"), 4000, 4000);
+      expect(onStore.mock.lastCall?.[0].geometry).toEqual({
+        x: 660,
+        y: 400,
+        width: 600,
+        height: 400,
+      });
+      expect(rightEdge("Left")).toBeLessThanOrEqual(1000);
+
+      drag(resizeHandle(cardNamed("Right")), -4000, -4000);
+      const { width, height } = onStore.mock.lastCall?.[0].geometry ?? {};
+      expect(height).toBe(100);
+      expect(width).toBe(Math.ceil(200 / ((1000 - 16) / 1260)));
+      expect(drawn("Right").width).toBeGreaterThanOrEqual(200);
+    });
+
+    it("follows the arrow keys by the same share", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={wide} onStore={onStore} />);
+      const [left, right] = [drawn("Left"), drawn("Right")];
+      act(() => cardNamed("Right").focus());
+      const step = Math.round(16 / ((1000 - 16) / 1260));
+
+      fireEvent.keyDown(cardNamed("Right"), { key: "ArrowLeft" });
+      expect(onStore.mock.lastCall?.[0].geometry).toEqual({ ...wide[1]?.geometry, x: 660 - step });
+      expect(Math.abs(drawn("Right").x - (right.x - 16))).toBeLessThanOrEqual(1);
+
+      fireEvent.keyDown(cardNamed("Right"), { key: "ArrowLeft", altKey: true });
+      expect(onStore.mock.lastCall?.[0].geometry).toMatchObject({
+        x: 660 - step,
+        width: 600 - step,
+      });
+      expect(onStore).toHaveBeenCalledTimes(2);
+      expect(drawn("Left")).toEqual(left);
+    });
+
+    it("keeps a card where it is put on a tiled desk, for this window and until it is resized", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      const heldDesks = { current: new Map() as ZenHeldDesks };
+      const { unmount } = render(
+        <StoredDesk cards={small} heldDesks={heldDesks} onStore={onStore} />,
+      );
+      const [left, right] = [drawn("Left"), drawn("Right")];
+      expect(right.width).toBeGreaterThan(220);
+
+      drag(titleBar("Right"), -40, 100);
+      drag(resizeHandle(cardNamed("Right")), -30, -260);
+      act(() => cardNamed("Right").focus());
+      fireEvent.keyDown(cardNamed("Right"), { key: "ArrowUp" });
+      fireEvent.keyDown(cardNamed("Right"), { key: "ArrowLeft", altKey: true });
+      expect(drawn("Right")).toEqual({
+        x: right.x - 40,
+        y: right.y + 100 - 16,
+        width: right.width - 30 - 16,
+        height: right.height - 260,
+      });
+      expect(drawn("Left")).toEqual(left);
+      // Nothing is stored, and leaving Zen and coming back loses nothing.
+      expect(onStore).not.toHaveBeenCalled();
+      const kept = drawn("Right");
+      unmount();
+      render(<StoredDesk cards={small} heldDesks={heldDesks} onStore={onStore} />);
+      expect(drawn("Right")).toEqual(kept);
+
+      windowOf(1400, 800);
+      expect(drawn("Right")).toEqual(small[1]?.geometry);
+      windowOf(1000, 800);
+      expect(drawn("Right")).toEqual(right);
+      expect(onStore).not.toHaveBeenCalled();
+    });
+
+    it("stores no more than that the card came forward when one behind is moved on a tiled desk", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={small} onStore={onStore} />);
+      const before = drawn("Left");
+      drag(titleBar("Left"), 30, 0);
+      expect(onStore.mock.calls).toEqual([[{ ...small[0], zIndex: 3 }]]);
+      expect(drawn("Left")).toEqual({ ...before, x: before.x + 30 });
+    });
+
+    it("writes the desk down for this window when it is tidied", async () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      render(<StoredDesk cards={small} onStore={onStore} />);
+      const right = drawn("Right");
+      drag(titleBar("Right"), -40, 100);
+      fireEvent.click(screen.getByRole("button", { name: "Tidy windows" }));
+      await waitFor(() => expect(onStore).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(drawn("Right")).toEqual(right));
+      windowOf(1400, 800);
+      expect(drawn("Right")).toEqual(right);
+    });
+
+    it("opens a folded card inside the arrangement without moving another", () => {
+      windowOf(1000, 800);
+      const onStore = vi.fn();
+      const folded = [
+        wide[0],
+        {
+          ...deskNote("2", "Right"),
+          minimized: true,
+          geometry: { x: 660, y: 740, width: 600, height: 400 },
+        },
+      ] as ZenElementPayload[];
+      render(<StoredDesk cards={folded} onStore={onStore} />);
+      const left = drawn("Left");
+      fireEvent.click(screen.getByRole("button", { name: "Restore Right" }));
+      expect(onStore.mock.lastCall?.[0]).toMatchObject({
+        minimized: false,
+        geometry: { x: 660, y: 400, width: 600, height: 400 },
+      });
+      expect(drawn("Left")).toEqual(left);
     });
   });
 

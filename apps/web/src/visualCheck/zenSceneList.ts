@@ -10,8 +10,12 @@ export const ZEN_SCENES: ReadonlyArray<SceneMeta> = [
     id: "zen-desk",
     waitFor: ".zen-el .xterm-rows > div, .zen-el .xterm-screen canvas",
     full: true,
-    // Narrower and lower than the window the desk was arranged in.
-    measureAt: [{ width: 1280, height: 800 }],
+    // Narrower and lower than the window the desk was arranged in, which
+    // squeezes it, and then too small to squeeze its timer into.
+    measureAt: [
+      { width: 1400, height: 800 },
+      { width: 1280, height: 800 },
+    ],
   },
   { id: "zen-threads", waitFor: ".zen-threads .page-row", full: true },
   {

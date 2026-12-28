@@ -1,18 +1,24 @@
 import { describe, expect, it } from "vitest";
 import type { ZenElementPayload, ZenGeometry, ZenViewport } from "@octant/contracts/zen";
+import { MIN_ZEN_ELEMENT_HEIGHT, MIN_ZEN_ELEMENT_WIDTH } from "@octant/contracts/zen";
 import type { AggregateVersion } from "@octant/contracts/events";
 import {
   bringElementToFront,
+  carryCard,
   clampGeometryToBounds,
   computeVisibleRegion,
   computeZoomToFit,
   DEFAULT_ZEN_VIEWPORT_BOUNDS,
   DEFAULT_ZEN_VISIBLE_REGION,
   fitDesk,
+  holdPlace,
+  inReadingOrder,
   nudgeGeometry,
   reconcileOptimisticSpace,
   resizeGeometry,
+  sizeCard,
   translateGeometry,
+  ZEN_TITLE_BAR_HEIGHT,
 } from "./zenGeometry";
 
 const baseGeo = (overrides: Partial<ZenGeometry> = {}): ZenGeometry => ({
@@ -33,6 +39,24 @@ function notesElement(
     kind: "notes",
     widgetVersion: 0 as AggregateVersion,
     content: "hello",
+    geometry,
+    zIndex,
+    minimized: false,
+    locked: false,
+  };
+}
+
+function threadElement(id: string, zIndex: number, geometry: ZenGeometry): ZenElementPayload {
+  return {
+    elementId: id as ZenElementPayload["elementId"],
+    kind: "thread",
+    sourceContext: {
+      hostId: "local-host",
+      mode: "chat",
+      projectId: null,
+      threadKind: "chat",
+      threadId: "00000000-0000-4000-8000-000000000931",
+    } as never,
     geometry,
     zIndex,
     minimized: false,
@@ -88,6 +112,21 @@ describe("zenGeometry", () => {
     ]);
   });
 
+  it("leaves a card that is already in front as it is, so pressing it changes nothing", () => {
+    const elements = [notesElement("a", 1), notesElement("b", 2)];
+    expect(bringElementToFront(elements, "b" as ZenElementPayload["elementId"])).toEqual(elements);
+    const level = [notesElement("a", 2), notesElement("b", 2)];
+    expect(bringElementToFront(level, "b" as ZenElementPayload["elementId"])[1]?.zIndex).toBe(3);
+  });
+
+  it("reads cards on one spot in one order, whichever is in front", () => {
+    const [first, second] = [notesElement("a", 1), notesElement("b", 2)];
+    const order = (elements: ReadonlyArray<ZenElementPayload>) =>
+      inReadingOrder(elements).map(({ elementId }) => String(elementId));
+    expect(order([first, second])).toEqual(["a", "b"]);
+    expect(order([second, first])).toEqual(["a", "b"]);
+  });
+
   it("computes zoom-to-fit for visible elements", () => {
     const elements = [
       notesElement("a", 1, baseGeo({ x: 0, y: 0, width: 400, height: 200 })),
@@ -133,57 +172,235 @@ describe("zenGeometry", () => {
 
 describe("fitDesk", () => {
   const insets = { insetTop: 56, insetBottom: 88 };
-  /** Two conversations and a terminal over two small cards, 1552 wide and 804 tall. */
+  /** Two conversations and a third over two small cards and a list, 1552 wide and 804 tall. */
   const desk = [
-    notesElement("thread", 1, { x: 48, y: 72, width: 492, height: 480 }),
-    notesElement("other", 2, { x: 556, y: 72, width: 492, height: 480 }),
-    notesElement("terminal", 3, { x: 1064, y: 72, width: 488, height: 300 }),
+    threadElement("thread", 1, { x: 48, y: 72, width: 492, height: 480 }),
+    threadElement("other", 2, { x: 556, y: 72, width: 492, height: 480 }),
+    threadElement("third", 3, { x: 1064, y: 72, width: 488, height: 300 }),
     notesElement("timer", 4, { x: 1064, y: 388, width: 236, height: 164 }),
     notesElement("note", 5, { x: 1316, y: 388, width: 236, height: 164 }),
     notesElement("list", 6, { x: 48, y: 568, width: 492, height: 236 }),
   ];
-  const overlaps = (left: ZenGeometry, right: ZenGeometry) =>
-    left.x < right.x + right.width &&
-    right.x < left.x + left.width &&
-    left.y < right.y + right.height &&
-    right.y < left.y + left.height;
+  /** The desk is squeezed in the first, and too small for its small cards in the second. */
+  const SMALLER = { width: 1400, height: 780 };
+  const TOO_SMALL = { width: 1280, height: 800 };
+
+  const standing = ({ geometry, minimized }: ZenElementPayload) => ({
+    ...geometry,
+    height: minimized ? ZEN_TITLE_BAR_HEIGHT : geometry.height,
+  });
+  /** Which cards stand over which, by more than this many pixels both ways. */
+  const covering = (elements: ReadonlyArray<ZenElementPayload>, by = 0) =>
+    elements.flatMap((left, index) =>
+      elements
+        .slice(index + 1)
+        .filter((right) => {
+          const [a, b] = [standing(left), standing(right)];
+          return (
+            Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > by &&
+            Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > by
+          );
+        })
+        .map((right) => `${String(left.elementId)} over ${String(right.elementId)}`),
+    );
+  const card = (elements: ReadonlyArray<ZenElementPayload>, id: string) => {
+    const found = elements.find(({ elementId }) => String(elementId) === id);
+    if (found === undefined) throw new Error(`No ${id} on the desk.`);
+    return found;
+  };
+  const place = (elements: ReadonlyArray<ZenElementPayload>, id: string) =>
+    card(elements, id).geometry;
+  const stored = (id: string, geometry: ZenGeometry) =>
+    desk.map((element) => (String(element.elementId) === id ? { ...element, geometry } : element));
 
   it("shows an arrangement that fits exactly as it was left", () => {
-    expect(fitDesk(desk, { width: 1600, height: 1000 }, insets)).toBe(desk);
-    expect(fitDesk(desk, { width: 0, height: 0 }, insets)).toBe(desk);
+    expect(fitDesk(desk, { width: 1600, height: 1000 }, insets).elements).toBe(desk);
+    expect(fitDesk(desk, { width: 0, height: 0 }, insets).elements).toBe(desk);
   });
 
   it.each([
     [1500, 940],
+    [1400, 780],
     [1280, 800],
     [1024, 768],
+    [900, 600],
     [760, 800],
   ])("brings every card inside a %d by %d window, none over another", (width, height) => {
-    const shown = fitDesk(desk, { width, height }, insets).map(({ geometry }) => geometry);
-    for (const [index, card] of shown.entries()) {
-      expect(card.x).toBeGreaterThanOrEqual(0);
-      expect(card.y).toBeGreaterThanOrEqual(0);
-      expect(card.x + card.width).toBeLessThanOrEqual(width);
-      expect(card.y + card.height).toBeLessThanOrEqual(height);
-      for (const other of shown.slice(index + 1)) expect(overlaps(card, other)).toBe(false);
+    const shown = fitDesk(desk, { width, height }, insets).elements;
+    for (const { geometry, kind } of shown) {
+      expect(geometry.x).toBeGreaterThanOrEqual(0);
+      expect(geometry.y).toBeGreaterThanOrEqual(0);
+      expect(geometry.x + geometry.width).toBeLessThanOrEqual(width);
+      expect(geometry.y + geometry.height).toBeLessThanOrEqual(height);
+      // No card is drawn under the least one may be stored at.
+      expect(geometry.width).toBeGreaterThanOrEqual(
+        kind === "thread" ? 310 : MIN_ZEN_ELEMENT_WIDTH,
+      );
+      expect(geometry.height).toBeGreaterThanOrEqual(MIN_ZEN_ELEMENT_HEIGHT);
     }
+    expect(covering(shown)).toEqual([]);
   });
 
-  it("keeps the arrangement's shape while the cards can still be read", () => {
-    const [thread, other, terminal] = fitDesk(desk, { width: 1280, height: 900 }, insets).map(
-      ({ geometry }) => geometry,
-    );
+  it("keeps the arrangement's shape while the cards can still be read, and tiles them after that", () => {
+    const squeezed = fitDesk(desk, { width: 1400, height: 900 }, insets);
+    expect(squeezed.tiled).toBe(false);
+    const [thread, other, third] = squeezed.elements.map(({ geometry }) => geometry);
     expect(thread?.width).toBe(other?.width);
-    expect(thread?.y).toBe(terminal?.y);
+    expect(thread?.y).toBe(third?.y);
     // The window is tall enough, so no card gives up height.
     expect(thread?.height).toBe(480);
+
+    // The timer would be 192 wide here, less than a card can be stored at.
+    expect(fitDesk(desk, TOO_SMALL, insets).tiled).toBe(true);
   });
 
   it("leaves a folded card at the foot of the desk, where only its title bar stands", () => {
     const folded = [
       { ...notesElement("folded", 1, baseGeo({ y: 850, height: 400 })), minimized: true },
     ];
-    expect(fitDesk(folded, { width: 1200, height: 900 }, insets)).toBe(folded);
+    expect(fitDesk(folded, { width: 1200, height: 900 }, insets).elements).toBe(folded);
+  });
+
+  it("tiles the cards where a folded one, whose bar is never squeezed, would cover the next", () => {
+    const under = (gap: number) => [
+      { ...notesElement("folded", 1, { x: 40, y: 80, width: 600, height: 400 }), minimized: true },
+      notesElement("under", 2, {
+        x: 40,
+        y: 80 + ZEN_TITLE_BAR_HEIGHT + gap,
+        width: 600,
+        height: 900 - gap,
+      }),
+    ];
+    const window = { width: 800, height: 900 };
+    expect(fitDesk(under(16), window, insets).tiled).toBe(false);
+    expect(covering(fitDesk(under(16), window, insets).elements)).toEqual([]);
+    expect(fitDesk(under(4), window, insets).tiled).toBe(true);
+    expect(covering(fitDesk(under(4), window, insets).elements)).toEqual([]);
+  });
+
+  it("moves a card in the arrangement by the share it is drawn at, and no other", () => {
+    const view = fitDesk(desk, SMALLER, insets);
+    const moved = stored("note", carryCard(view, card(desk, "note"), -120, 60));
+    const shown = fitDesk(
+      moved,
+      SMALLER,
+      insets,
+      holdPlace(view, card(desk, "note").elementId, place(moved, "note")),
+    );
+
+    // It is the card at the arrangement's right edge, and the ones left are
+    // drawn where they were.
+    const others = (elements: ReadonlyArray<ZenElementPayload>) =>
+      elements.filter(({ elementId }) => String(elementId) !== "note");
+    expect(others(shown.elements)).toEqual(others(view.elements));
+    // It is drawn where the pointer let go of it, to the nearest pixel.
+    const [from, to] = [place(view.elements, "note"), place(shown.elements, "note")];
+    expect(Math.abs(to.x - (from.x - 120))).toBeLessThanOrEqual(1);
+    expect(Math.abs(to.y - (from.y + 60))).toBeLessThanOrEqual(1);
+    expect([to.width, to.height]).toEqual([from.width, from.height]);
+    // In the large window it has gone as much further as that window is larger.
+    const wide = fitDesk(moved, { width: 1600, height: 1000 }, insets).elements;
+    expect(place(wide, "note").x).toBe(1316 - Math.round(120 / view.shareX));
+    expect(place(wide, "note").y).toBe(388 + Math.round(60 / view.shareY));
+    expect(others(wide)).toEqual(others(desk));
+  });
+
+  it("holds the share while another window moves the outermost card, and lets go with the size or a card", () => {
+    const { held } = fitDesk(desk, SMALLER, insets);
+    const moved = stored("note", { x: 700, y: 580, width: 236, height: 164 });
+    const thread = (elements: ReadonlyArray<ZenElementPayload>, view: typeof SMALLER) =>
+      place(fitDesk(elements, view, insets, held).elements, "thread").width;
+    const before = place(fitDesk(desk, SMALLER, insets).elements, "thread").width;
+    expect(thread(moved, SMALLER)).toBe(before);
+    expect(thread(moved, { ...SMALLER, width: 1401 })).toBeGreaterThan(before);
+    const fewer = [threadElement("thread", 1, place(desk, "thread")), ...moved.slice(3)];
+    expect(thread(fewer, SMALLER)).toBeGreaterThan(before);
+  });
+
+  it("shows a desk whole again after another window took a card far out and back", () => {
+    const window = { width: 1600, height: 1000 };
+    const { held } = fitDesk(desk, window, insets);
+    const away = fitDesk(stored("note", { ...place(desk, "note"), x: 1500 }), window, insets, held);
+    expect(away.shareX).toBeLessThan(1);
+    expect(fitDesk(desk, window, insets, away.held).elements).toBe(desk);
+  });
+
+  it("keeps a place on a tiled desk until the window's size or the space's cards change", () => {
+    const view = fitDesk(desk, TOO_SMALL, insets);
+    const to = carryCard(view, card(view.elements, "note"), 40, -24);
+    const held = holdPlace(view, card(desk, "note").elementId, to);
+    const shown = (elements: ReadonlyArray<ZenElementPayload>, window: typeof SMALLER) =>
+      fitDesk(elements, window, insets, held).elements;
+
+    const others = (elements: ReadonlyArray<ZenElementPayload>) =>
+      elements.filter(({ elementId }) => String(elementId) !== "note");
+    expect(place(shown(desk, TOO_SMALL), "note")).toEqual(to);
+    expect(others(shown(desk, TOO_SMALL))).toEqual(others(view.elements));
+    // A card that comes to the front trades no place with another.
+    expect(place(shown([...desk].reverse(), TOO_SMALL), "note")).toEqual(to);
+
+    const wider = { ...TOO_SMALL, width: 1281 };
+    expect(shown(desk, wider)).toEqual(fitDesk(desk, wider, insets).elements);
+    expect(shown(desk.slice(1), TOO_SMALL)).toEqual(
+      fitDesk(desk.slice(1), TOO_SMALL, insets).elements,
+    );
+  });
+
+  it("stores no place past the arrangement's edges or this window's, whichever is further", () => {
+    const view = fitDesk(desk, { width: 1400, height: 900 }, insets);
+    const far = carryCard(view, card(desk, "timer"), 4000, 4000);
+    // The arrangement is 1552 wide. It is shorter than this window, which has
+    // room down to its own edge.
+    expect(far.x + far.width).toBe(1552);
+    expect(far.y + far.height).toBe(900);
+    expect(carryCard(view, card(desk, "timer"), -4000, -4000)).toMatchObject({ x: 0, y: 0 });
+  });
+
+  it("sizes no card under what the desk draws it at", () => {
+    const view = fitDesk(desk, SMALLER, insets);
+    for (const [id, width, height] of [
+      ["thread", 310, 240],
+      ["timer", MIN_ZEN_ELEMENT_WIDTH, MIN_ZEN_ELEMENT_HEIGHT],
+    ] as const) {
+      const least = sizeCard(view, card(desk, id), "nw", 4000, 4000);
+      const sized = stored(id, least);
+      // Where it is drawn afresh the desk still has the arrangement's shape.
+      const shown = fitDesk(sized, SMALLER, insets);
+      expect(shown.tiled).toBe(false);
+      const drawn = place(shown.elements, id);
+      expect(drawn.width).toBeGreaterThanOrEqual(width);
+      expect(drawn.width).toBeLessThan(width + 2);
+      expect(drawn.height).toBeGreaterThanOrEqual(height);
+      expect(drawn.height).toBeLessThan(height + 2);
+      // The corner that was not pulled stays where it was.
+      const before = place(desk, id);
+      expect(least.x + least.width).toBe(before.x + before.width);
+      expect(least.y + least.height).toBe(before.y + before.height);
+    }
+  });
+
+  it("draws and stores no card over one it does not cover in both, wherever it is moved or sized to", () => {
+    const steps = [-900, -137, -40, 5, 61, 333, 900];
+    for (const window of [SMALLER, { width: 1390, height: 1000 }, { width: 1600, height: 760 }]) {
+      const view = fitDesk(desk, window, insets);
+      expect(view.tiled).toBe(false);
+      for (const element of desk) {
+        for (const [dx, dy] of steps.flatMap((x) => steps.map((y) => [x, y] as const))) {
+          for (const next of [
+            carryCard(view, element, dx, dy),
+            sizeCard(view, element, "se", dx, dy),
+            sizeCard(view, element, "nw", dx, dy),
+          ]) {
+            const elements = stored(String(element.elementId), next);
+            const held = holdPlace(view, element.elementId, next);
+            const shown = fitDesk(elements, window, insets, held).elements;
+            expect(covering(elements)).toEqual(expect.arrayContaining(covering(shown)));
+            // Whole pixels here can hide up to three where the desk is larger.
+            expect(covering(shown)).toEqual(expect.arrayContaining(covering(elements, 3)));
+          }
+        }
+      }
+    }
   });
 });
 

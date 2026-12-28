@@ -79,27 +79,36 @@ export function nudgeGeometry(
 
 export type ZenResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
+interface ZenSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The least a card is stored at, and so the least any card is drawn at. */
+const LEAST_CARD: ZenSize = { width: MIN_ZEN_ELEMENT_WIDTH, height: MIN_ZEN_ELEMENT_HEIGHT };
+
 export function resizeGeometry(
   geometry: ZenGeometry,
   edge: ZenResizeEdge,
   dx: number,
   dy: number,
+  least: ZenSize = LEAST_CARD,
 ): ZenGeometry {
   let { x, y, width, height } = geometry;
 
   if (edge.includes("e")) {
-    width = clamp(width + dx, MIN_ZEN_ELEMENT_WIDTH, MAX_ZEN_ELEMENT_WIDTH);
+    width = clamp(width + dx, least.width, MAX_ZEN_ELEMENT_WIDTH);
   }
   if (edge.includes("s")) {
-    height = clamp(height + dy, MIN_ZEN_ELEMENT_HEIGHT, MAX_ZEN_ELEMENT_HEIGHT);
+    height = clamp(height + dy, least.height, MAX_ZEN_ELEMENT_HEIGHT);
   }
   if (edge.includes("w")) {
-    const nextWidth = clamp(width - dx, MIN_ZEN_ELEMENT_WIDTH, MAX_ZEN_ELEMENT_WIDTH);
+    const nextWidth = clamp(width - dx, least.width, MAX_ZEN_ELEMENT_WIDTH);
     x += width - nextWidth;
     width = nextWidth;
   }
   if (edge.includes("n")) {
-    const nextHeight = clamp(height - dy, MIN_ZEN_ELEMENT_HEIGHT, MAX_ZEN_ELEMENT_HEIGHT);
+    const nextHeight = clamp(height - dy, least.height, MAX_ZEN_ELEMENT_HEIGHT);
     y += height - nextHeight;
     height = nextHeight;
   }
@@ -108,10 +117,7 @@ export function resizeGeometry(
 }
 
 /** A resized card ends at the desk's edges, with its other edges where they were. */
-export function resizeWithinDesk(
-  geometry: ZenGeometry,
-  desk: { readonly width: number; readonly height: number },
-): ZenGeometry {
+function resizeWithinDesk(geometry: ZenGeometry, desk: ZenSize): ZenGeometry {
   const x = Math.max(0, geometry.x);
   const y = Math.max(0, geometry.y);
   return {
@@ -132,19 +138,63 @@ function drawnHeight(element: ZenElementPayload): number {
   return element.minimized ? ZEN_TITLE_BAR_HEIGHT : element.geometry.height;
 }
 
-/** The least a squeezed card is drawn at: a conversation's or a terminal's, then a small card's. */
-const SQUEEZED_CONVERSATION = { width: 310, height: 240 };
-const SQUEEZED_CARD = { width: 150, height: 130 };
+/** The least a conversation, a terminal or an artifact is squeezed to. One kept smaller is a small card. */
+const LEAST_READ: ZenSize = { width: 310, height: 240 };
+const READ_KINDS: ReadonlySet<ZenElementPayload["kind"]> = new Set([
+  "thread",
+  "terminal",
+  "project-terminal",
+  "canvas",
+]);
 
-function readableWhenSqueezed(before: ZenGeometry, shareX: number, shareY: number): boolean {
-  const least =
-    before.width >= SQUEEZED_CONVERSATION.width && before.height >= SQUEEZED_CONVERSATION.height
-      ? SQUEEZED_CONVERSATION
-      : SQUEEZED_CARD;
-  return (
-    (shareX === 1 || before.width * shareX >= least.width) &&
-    (shareY === 1 || before.height * shareY >= least.height)
-  );
+/** The least a squeezed desk draws a card at, and the least a person can size it to there. */
+function leastSqueezed({ geometry, kind }: ZenElementPayload): ZenSize {
+  return READ_KINDS.has(kind) &&
+    geometry.width >= LEAST_READ.width &&
+    geometry.height >= LEAST_READ.height
+    ? LEAST_READ
+    : LEAST_CARD;
+}
+
+/** What a window holds of a desk, while the window keeps its size and the space its cards. */
+export interface ZenHeldDesk {
+  /** The size and the cards the desk was drawn for. */
+  readonly key: string;
+  /** How far the arrangement reached, so moving its outermost card in moves no other. */
+  readonly reach: ZenSize;
+  readonly tiled: boolean;
+  /** Where a person put the cards they moved or sized on a tiled desk. */
+  readonly places: ReadonlyMap<string, ZenGeometry>;
+}
+
+/** The desks one window holds, by space. */
+export type ZenHeldDesks = ReadonlyMap<string, ZenHeldDesk>;
+
+/** A space's cards as one window draws them, and what a move made there means. */
+export interface ZenDeskView {
+  readonly elements: ReadonlyArray<ZenElementPayload>;
+  /** The share of the arrangement's width and height the cards are drawn at. */
+  readonly shareX: number;
+  readonly shareY: number;
+  /** True where a card's place is this window's own, and none in the arrangement. */
+  readonly tiled: boolean;
+  /** How far a card may stand in the arrangement: to its outermost edges, or to the window's. */
+  readonly reach: ZenSize;
+  /** How far a card may be moved here: `reach`, or the window's edges on a tiled desk. */
+  readonly room: ZenSize;
+  readonly held: ZenHeldDesk | undefined;
+}
+
+/** The cards as they come, in a window that need not squeeze them. */
+export function wholeDesk(
+  elements: ReadonlyArray<ZenElementPayload>,
+  desk: ZenSize,
+  held?: ZenHeldDesk,
+): ZenDeskView {
+  // Before the surface is measured a card may stand anywhere one can be stored.
+  const { maxX: width, maxY: height } = DEFAULT_ZEN_VIEWPORT_BOUNDS;
+  const room = desk.width > 0 && desk.height > 0 ? desk : { width, height };
+  return { elements, shareX: 1, shareY: 1, tiled: false, reach: room, room, held };
 }
 
 /**
@@ -154,56 +204,180 @@ function readableWhenSqueezed(before: ZenGeometry, shareX: number, shareY: numbe
  * edge or under the Navigator bar's row, and no card covers another it did not
  * cover before. Where that would leave a card too small to read, the cards are
  * tiled as Tidy tiles them.
+ *
  * Nothing here is stored: the arrangement returns when the window is large
- * again. A card that needs no change is returned as it came.
+ * again. A card moved on a squeezed desk moves in the arrangement by the same
+ * share, and alone: the shares are computed from how far the arrangement
+ * reached when it was first drawn here, so the other cards stay where they
+ * are. A place on a tiled desk says nothing about the arrangement, so `held`
+ * keeps it for this window, until the window's size or the space's cards
+ * change.
  */
 export function fitDesk(
   elements: ReadonlyArray<ZenElementPayload>,
-  desk: { readonly width: number; readonly height: number },
+  desk: ZenSize,
   wall: { readonly insetTop: number; readonly insetBottom: number },
-): ReadonlyArray<ZenElementPayload> {
-  if (desk.width <= 0 || desk.height <= 0 || elements.length === 0) return elements;
-  const right = Math.max(...elements.map(({ geometry }) => geometry.x + geometry.width));
-  const bottom = Math.max(...elements.map((element) => element.geometry.y + drawnHeight(element)));
-  const inside = elements.every(({ geometry }) => geometry.x >= 0 && geometry.y >= 0);
-  if (inside && right <= desk.width && bottom <= desk.height) return elements;
+  held?: ZenHeldDesk,
+): ZenDeskView {
+  if (desk.width <= 0 || desk.height <= 0) return wholeDesk(elements, desk, held);
+  const cards = elements.map(({ elementId }) => String(elementId)).sort();
+  const key = [desk.width, desk.height, ...cards].join(" ");
+  const kept = held?.key === key ? held : undefined;
 
-  const shareX = right <= desk.width ? 1 : (desk.width - DESK_EDGE_PX) / right;
-  const shareY =
-    bottom <= desk.height ? 1 : (desk.height - Math.max(DESK_EDGE_PX, wall.insetBottom)) / bottom;
-  const squeezed = elements.every(({ geometry }) => readableWhenSqueezed(geometry, shareX, shareY));
-  const tiles = new Map<string, ZenGeometry>();
-  if (!squeezed) {
-    const ordered = inReadingOrder(elements);
-    const planned = planZenWall(ordered.length, desk, {
-      ...wall,
-      minTileWidth: SQUEEZED_CONVERSATION.width,
-    });
-    ordered.forEach((element, index) => {
-      const tile = planned[index];
-      if (tile !== undefined) tiles.set(String(element.elementId), tile);
-    });
+  const from = kept?.reach ?? desk;
+  const reach = {
+    width: Math.max(from.width, ...elements.map(({ geometry }) => geometry.x + geometry.width)),
+    height: Math.max(
+      from.height,
+      ...elements.map((element) => element.geometry.y + drawnHeight(element)),
+    ),
+  };
+  const foot = Math.max(DESK_EDGE_PX, wall.insetBottom);
+  const sharesOf = ({ width, height }: ZenSize) => ({
+    shareX: width === desk.width ? 1 : (desk.width - DESK_EDGE_PX) / width,
+    shareY: height === desk.height ? 1 : (desk.height - foot) / height,
+  });
+  const shares = sharesOf(reach);
+  const before = sharesOf(from);
+  const sameShares = before.shareX === shares.shareX && before.shareY === shares.shareY;
+  const squeeze = (element: ZenElementPayload) => ({
+    ...element,
+    geometry: drawnPlace(shares, element.geometry),
+  });
+  const tiled =
+    kept !== undefined && (sameShares || kept.places.size > 0)
+      ? kept.tiled
+      : !readableWhenSqueezed(elements, squeeze);
+  const view = { tiled, reach, held: kept ?? { key, reach, tiled, places: new Map() } };
+  if (!tiled) {
+    const whole = shares.shareX === 1 && shares.shareY === 1;
+    return { ...view, ...shares, room: reach, elements: whole ? elements : elements.map(squeeze) };
   }
-  return elements.map((element) => {
-    const { x, y, width, height } = element.geometry;
-    const next = tiles.get(String(element.elementId)) ?? {
-      x: x * shareX,
-      y: y * shareY,
-      width: width * shareX,
-      height: height * shareY,
-    };
-    const sizeX = Math.min(next.width, desk.width);
-    const sizeY = element.minimized ? next.height : Math.min(next.height, desk.height);
-    const drawn = element.minimized ? ZEN_TITLE_BAR_HEIGHT : sizeY;
-    return {
-      ...element,
-      geometry: {
-        x: Math.round(clamp(next.x, 0, Math.max(0, desk.width - sizeX))),
-        y: Math.round(clamp(next.y, 0, Math.max(0, desk.height - drawn))),
-        width: Math.round(sizeX),
-        height: Math.round(sizeY),
-      },
-    };
+
+  const ordered = inReadingOrder(elements);
+  const tiles = planZenWall(ordered.length, desk, { ...wall, minTileWidth: LEAST_READ.width });
+  return {
+    ...view,
+    shareX: 1,
+    shareY: 1,
+    room: desk,
+    elements: elements.map((element) => {
+      const geometry =
+        view.held.places.get(String(element.elementId)) ??
+        tiles[ordered.indexOf(element)] ??
+        element.geometry;
+      return { ...element, geometry: standWithin({ ...element, geometry }, desk) };
+    }),
+  };
+}
+
+/**
+ * True where every squeezed card can still be read, and no folded card, whose
+ * title bar is never squeezed, covers one it stood clear of.
+ */
+function readableWhenSqueezed(
+  elements: ReadonlyArray<ZenElementPayload>,
+  squeeze: (element: ZenElementPayload) => ZenElementPayload,
+): boolean {
+  return elements.every((element) => {
+    const card = squeeze(element);
+    const least = leastSqueezed(element);
+    return (
+      card.geometry.width >= least.width &&
+      card.geometry.height >= least.height &&
+      (!card.minimized ||
+        elements.every((other) => !covers(card, squeeze(other)) || covers(element, other)))
+    );
+  });
+}
+
+function covers(left: ZenElementPayload, right: ZenElementPayload): boolean {
+  return (
+    left.geometry.x < right.geometry.x + right.geometry.width &&
+    right.geometry.x < left.geometry.x + left.geometry.width &&
+    left.geometry.y < right.geometry.y + drawnHeight(right) &&
+    right.geometry.y < left.geometry.y + drawnHeight(left)
+  );
+}
+
+/**
+ * Where a place in the arrangement is drawn on a desk. Sizes are cut to whole
+ * pixels and never rounded up, so cards that touch are not drawn over each other.
+ */
+export function drawnPlace(
+  { shareX, shareY }: Pick<ZenDeskView, "shareX" | "shareY">,
+  { x, y, width, height }: ZenGeometry,
+): ZenGeometry {
+  const at = (edge: number, share: number) => (share === 1 ? edge : Math.round(edge * share));
+  const cut = (side: number, share: number) =>
+    share === 1 ? side : Math.floor(side * share + 1e-6);
+  return {
+    x: at(x, shareX),
+    y: at(y, shareY),
+    width: cut(width, shareX),
+    height: cut(height, shareY),
+  };
+}
+
+/**
+ * The place a card has once it is carried this far across the window. `card`
+ * stands at its own place, which on a squeezed desk is the arrangement's.
+ */
+export function carryCard(
+  view: ZenDeskView,
+  card: ZenElementPayload,
+  dx: number,
+  dy: number,
+): ZenGeometry {
+  const geometry = translateGeometry(
+    card.geometry,
+    Math.round(dx / view.shareX),
+    Math.round(dy / view.shareY),
+  );
+  return standWithin({ ...card, geometry }, view.room);
+}
+
+/** The place a card has once an edge or corner is pulled this far, read as `carryCard` reads it. */
+export function sizeCard(
+  view: ZenDeskView,
+  card: ZenElementPayload,
+  edge: ZenResizeEdge,
+  dx: number,
+  dy: number,
+): ZenGeometry {
+  const squeezed = leastSqueezed(card);
+  const least = (side: "width" | "height", share: number) =>
+    share === 1
+      ? LEAST_CARD[side]
+      : Math.min(card.geometry[side], Math.ceil(squeezed[side] / share));
+  const sized = resizeGeometry(
+    card.geometry,
+    edge,
+    Math.round(dx / view.shareX),
+    Math.round(dy / view.shareY),
+    { width: least("width", view.shareX), height: least("height", view.shareY) },
+  );
+  return clampGeometryToBounds(resizeWithinDesk(sized, view.room));
+}
+
+/** What the window holds once a card on its desk has been given a new place. */
+export function holdPlace(
+  { held, reach, tiled }: ZenDeskView,
+  elementId: ZenElementId,
+  place: ZenGeometry,
+): ZenHeldDesk | undefined {
+  if (held === undefined) return undefined;
+  const places = tiled ? new Map(held.places).set(String(elementId), place) : held.places;
+  return { ...held, reach, tiled, places };
+}
+
+/** A card's place with the whole of it inside the room, or its title bar when it is folded. */
+export function standWithin(card: ZenElementPayload, room: ZenSize): ZenGeometry {
+  return clampGeometryToBounds(card.geometry, {
+    minX: 0,
+    minY: 0,
+    maxX: room.width,
+    maxY: room.height + card.geometry.height - drawnHeight(card),
   });
 }
 
@@ -212,17 +386,23 @@ export function inReadingOrder(
   elements: ReadonlyArray<ZenElementPayload>,
 ): ReadonlyArray<ZenElementPayload> {
   return [...elements].sort(
-    (left, right) => left.geometry.y - right.geometry.y || left.geometry.x - right.geometry.x,
+    (left, right) =>
+      left.geometry.y - right.geometry.y ||
+      left.geometry.x - right.geometry.x ||
+      // Cards on one spot keep one order, whichever of them is in front.
+      String(left.elementId).localeCompare(String(right.elementId)),
   );
 }
 
+/** Raises a card over the others. One already in front of them all is left as it is. */
 export function bringElementToFront(
   elements: ReadonlyArray<ZenElementPayload>,
   elementId: ZenElementId,
 ): ZenElementPayload[] {
   const target = elements.find((el) => el.elementId === elementId);
   if (target === undefined) return [...elements];
-  const maxZ = elements.reduce((max, el) => Math.max(max, el.zIndex), 0);
+  const maxZ = elements.reduce((max, el) => (el === target ? max : Math.max(max, el.zIndex)), 0);
+  if (target.zIndex > maxZ) return [...elements];
   const nextZ = Math.min(maxZ + 1, 1000);
   return elements.map((el) => (el.elementId === elementId ? { ...el, zIndex: nextZ } : el));
 }

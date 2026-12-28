@@ -2571,18 +2571,29 @@ glyph to decode. Its calm ground, pictures and timer are how the
 desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
 corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
 and it stays exactly where it was left. There is no pan or zoom; everything is
-on the one screen, and a drag or a resize stops at its edge. In a window smaller
-than the one the desk was arranged in, the windows come closer together by one
-share until all of them stand inside it, and in one too small for that they are
-tiled. That is drawn and not stored, so the person's arrangement returns with the
-larger window, until they move or size a window in the small one, which makes what
-they see there the arrangement (2026-12-28). **Tidy**, top right, re-tiles every window in reading order
-into the room the surface has, leaving the spaces bar and the Navigator bar
-their own edges; the column count follows the window count, drops when the
-area is too narrow for a readable measure and rises where the rows would run
-past its foot (2026-12-28). A space that has never been arranged
-is tiled once when it opens and that tiling is written down as each window's
-own geometry, so nothing jumps when a person first drags one.
+on the one screen, and a drag or a resize stops at its edge. A press that slips
+by less than 4px is still a press.
+
+A window smaller than the one the desk was arranged in squeezes it: the cards
+come closer together by one share until all of them stand inside. Where that
+would draw a conversation, a terminal or an artifact under 310 by 240px, or any
+card under the 200 by 100px it can be stored at, the cards are tiled instead.
+Both are drawn and not stored. The person's arrangement returns with the larger
+window, and a move in the small one never replaces it (2026-12-28). A card moved
+or sized on a squeezed desk is stored alone, at the place the same share gives it
+in the arrangement and inside the arrangement's edges. The share is held while the
+window keeps its size and the space its cards, so no other card shifts. A place
+on a tiled desk belongs to that window: it is not stored, and it is kept, also
+while Zen is closed, until the window's size or the space's cards change. The
+arrow keys follow the same rules.
+
+**Tidy**, top right, re-tiles every window in reading order into the room the
+surface has, and that becomes the arrangement. It leaves the spaces bar and the
+Navigator bar their own edges; the column count follows the window count, drops
+when the area is too narrow for a readable measure, and rises where the rows
+would run past its foot. A space that has never been arranged is tiled once when
+it opens and that tiling is written down as each window's own geometry, so
+nothing jumps when a person first drags one.
 
 A window's title bar is one 42px line: a mark, its name, what places it, and one
 ×. A thread's mark is its Project's, whose tooltip says the computer, the mode
