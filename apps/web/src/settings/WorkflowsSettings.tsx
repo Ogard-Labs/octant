@@ -42,7 +42,8 @@ export function WorkflowsSwitchRow(props: {
           </OctantButton>
         ) : null}
         <OctantSwitch
-          checked={props.settings.workflowsEnabled}
+          // Off where it cannot run, whatever was chosen on another computer.
+          checked={!unsupported && props.settings.workflowsEnabled}
           disabled={unsupported}
           label="Workflows"
           onCheckedChange={(workflowsEnabled) => props.onSettingsChange({ workflowsEnabled })}

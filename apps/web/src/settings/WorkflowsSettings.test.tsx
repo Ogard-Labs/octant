@@ -36,14 +36,13 @@ describe("the Workflows switch in Settings", () => {
         <WorkflowsSwitchRow
           focused={false}
           onSettingsChange={vi.fn()}
-          settings={defaultShellSettings()}
+          settings={{ ...defaultShellSettings(), workflowsEnabled: true }}
         />
       </HostPlatformContext.Provider>,
     );
-    expect(screen.getByRole("switch", { name: "Workflows" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    const workflows = screen.getByRole("switch", { name: "Workflows" });
+    expect(workflows).toHaveAttribute("aria-disabled", "true");
+    expect(workflows).not.toBeChecked();
     expect(screen.getByText(/Not supported on Windows yet/)).toBeInTheDocument();
   });
 });

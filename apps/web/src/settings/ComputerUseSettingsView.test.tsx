@@ -58,17 +58,26 @@ describe("Computer use Settings", () => {
   });
 
   it("keeps the page available with an honest explanation outside the desktop app", async () => {
+    const onSettingsChange = vi.fn();
     render(
       <ComputerUseSettingsView
         settings={{ enabled: true, automaticUpdates: true }}
-        onSettingsChange={() => {}}
+        onSettingsChange={onSettingsChange}
         bridge={{}}
       />,
     );
     expect(
-      await screen.findByText("Runs in the Octant desktop app on an Apple Silicon Mac."),
+      await screen.findByText("Runs only in the Octant desktop app on an Apple Silicon Mac."),
     ).toBeVisible();
     expect(screen.getByText("Not on this computer")).toBeVisible();
+    // Off and held back where it cannot run, with the stored choice untouched.
+    const enable = screen.getByRole("switch", { name: "Enable Computer use" });
+    expect(enable).not.toBeChecked();
+    expect(enable).toHaveAttribute("aria-disabled", "true");
+    expect(enable).toHaveAccessibleDescription(
+      expect.stringContaining("Runs only in the Octant desktop app on an Apple Silicon Mac."),
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
     // Nothing here can be set up, so no step, driver or permission row is drawn.
     expect(screen.queryByRole("heading", { name: "Set up" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Set up Computer use" })).not.toBeInTheDocument();

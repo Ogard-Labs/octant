@@ -296,6 +296,9 @@ turns it on. Until it works, **Set up**
 follows with the guided steps, each step's state a word before its button; once it
 works, the same steps wait in a **Permissions and test** fold under the switch,
 and where it cannot run here nothing about setting it up is drawn: a full page of dead controls stood there.
+There the switch is off and held back whatever was chosen, the choice is kept, and
+the row says where it runs: an on switch beside **Not on this computer** left open
+whether it worked (2026-12-28).
 **Remembered approvals** is one group of two fold rows, **Remembered
 applications** listing each Project and application remembered from a
 below-Full-access approval with **Forget** and **Remembered desktop files** listing

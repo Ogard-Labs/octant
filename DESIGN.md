@@ -2530,7 +2530,9 @@ is costly to render mounts only while open.
   stays the stronger state in both themes.
   Disabled switches dim once and keep their saved position. When checked,
   they use the theme's secondary text colour for the track and edge and
-  the workspace colour for the thumb. Keep the reason in the accessible
+  the workspace colour for the thumb. A switch for something this
+  computer cannot run is off as well as disabled, whatever choice is saved,
+  and its row says why (2026-12-28). Keep the reason in the accessible
   description. Show the prerequisite in the row for settings that depend
   on another selection. Where a switch has no room for a hint, its tooltip
   prefers the left and wraps to keep the next control visible.

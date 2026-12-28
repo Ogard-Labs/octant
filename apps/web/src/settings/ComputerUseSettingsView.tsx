@@ -149,7 +149,7 @@ export function ComputerUseSettingsView(props: {
             description={
               available
                 ? `Agents on a supported provider can use apps on ${computer}. Under Strict, each app asks you first.`
-                : "Runs in the Octant desktop app on an Apple Silicon Mac."
+                : "Runs only in the Octant desktop app on an Apple Silicon Mac."
             }
             scope="host"
           >
@@ -159,8 +159,10 @@ export function ComputerUseSettingsView(props: {
             <OctantSwitch
               label="Enable Computer use"
               describedBy="computer-use-enabled-description"
-              checked={props.settings.enabled}
-              disabled={busy}
+              // Where it cannot run it is off, whatever was chosen; the choice
+              // itself is kept for a computer that can.
+              checked={available && props.settings.enabled}
+              disabled={busy || !available}
               onCheckedChange={(enabled) =>
                 props.onSettingsChange({ computerUse: { ...props.settings, enabled } })
               }

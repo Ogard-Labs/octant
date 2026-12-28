@@ -612,11 +612,15 @@ describe("SafeNetworksSettings", () => {
   });
 
   it("says runtimes on this computer do not run through the rules yet when they are not enforced", async () => {
-    setup({ initial: view({ enforced: false }) });
+    setup({ initial: view({ enforced: false, limitsOn: true }) });
 
     expect(
       await screen.findByText(/Runtimes on this computer do not run through these rules yet/),
     ).toBeVisible();
+    // The saved choice is on, but nothing here is limited by it.
+    const limit = screen.getByRole("switch", { name: "Limit runtime network" });
+    expect(limit).not.toBeChecked();
+    expect(limit).toHaveAttribute("aria-disabled", "true");
   });
 
   it("says the lists could not be read when the host does not answer", async () => {

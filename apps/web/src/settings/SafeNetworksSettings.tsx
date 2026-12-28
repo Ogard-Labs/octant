@@ -601,7 +601,9 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
 
   const projectView = showsChosenProject ? view.project : undefined;
   const disabled = busy || display.enabled;
-  const limitsNote = view.limitsOn ? NETWORK_LIMITS_ON_NOTE : NETWORK_LIMITS_OFF_NOTE;
+  // Saved limits nothing applies hold nobody back, so the switch says off.
+  const limitsApply = view.enforced && view.limitsOn;
+  const limitsNote = limitsApply ? NETWORK_LIMITS_ON_NOTE : NETWORK_LIMITS_OFF_NOTE;
   const readingProject = loadedFor !== projectId;
   const ownList = projectDraft !== null;
   const problemFor = (scope: "account" | "project") =>
@@ -775,7 +777,7 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
             settingId="network-limits"
           >
             <OctantSwitch
-              checked={view.limitsOn}
+              checked={limitsApply}
               disabled={disabled || !view.enforced}
               label="Limit runtime network"
               onCheckedChange={(checked) => void setLimits(checked)}
