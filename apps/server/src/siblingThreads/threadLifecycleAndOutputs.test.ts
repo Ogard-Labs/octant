@@ -5235,7 +5235,8 @@ describe("thread actions across Projects", () => {
     });
     expect(noDefault.admitEntry(windowId, String(foreignProjectId), { title: "T" })).toEqual({
       status: "refused",
-      message: "No default Code model is saved in Settings; name providerInstanceId and modelId.",
+      message:
+        "No default model is chosen in Settings › Threads; name providerInstanceId and modelId.",
     });
 
     const ruled = hostFor(project({ mode: "whitelist", providerInstanceIds: ["openai-1"] }));
