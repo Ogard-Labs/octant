@@ -4916,6 +4916,11 @@ octant-composer-input.composer-input[disabled] {
   border-radius: var(--oct-radius-sm);
   box-shadow: none;
 }
+/* The plus whose menu opened a panel (Thread info) keeps the wash while the
+   panel is open: the menu itself has closed by then. */
+.composer-field__attach .composer-plus--showing {
+  background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
+}
 /* The plus is named by its cell: as a menu's trigger it carries no variant,
    and the wash missed it. */
 .composer-field
@@ -5905,6 +5910,19 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 .thread-info__panel > * {
   min-width: 0;
   margin: 0;
+}
+/* What the card is, over its rows, on the rows' own edge. */
+.thread-info__title {
+  padding: var(--oct-space-2) calc(var(--oct-space-2) + 1px) var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+/* A row whose name does not say what it does says it in a line under it. */
+.thread-info__words {
+  display: grid;
+  min-width: 0;
+  white-space: normal;
 }
 /* One row: its name leading, its value and its arrow at the trailing edge,
    the whole width answering the pointer. */

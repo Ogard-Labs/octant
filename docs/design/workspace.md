@@ -83,7 +83,10 @@ single-click continuation, and preservation of the composer draft.
 ## Thread info
 
 In an existing thread, choose **+ → Thread info** in the composer to open the
-panel above the message. It shows the active thread’s
+panel above the message, titled **Thread info**. The plus that opened it looks
+pressed while it is open, and **Continue elsewhere** and **Recap** say in a
+second line what they do, since their names alone did not (2026-12-28). It shows
+the active thread’s
 [turn figures and usage](thread-view.md#turn-figures-and-plan-usage).
 **Turn details** opens the per-turn readings. The panel shares the other
 composer menus’ edge, corner and
