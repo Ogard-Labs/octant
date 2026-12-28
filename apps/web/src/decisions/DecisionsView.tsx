@@ -404,13 +404,15 @@ export function DecisionRequestCard(
         {...(request.kind === "decision"
           ? {
               decisionActions: (sending: boolean) => (
-                <SourceActions
-                  decisions={decisions}
-                  source={request}
-                  onOpenSource={props.onOpenSource}
-                  busy={sending}
-                  change={change}
-                />
+                <div className="decision-end">
+                  <SourceActions
+                    decisions={decisions}
+                    source={request}
+                    onOpenSource={props.onOpenSource}
+                    busy={sending}
+                    change={change}
+                  />
+                </div>
               ),
             }
           : {})}
@@ -449,9 +451,7 @@ function SourceActions(
   return (
     <>
       <OctantButton
-        aria-label="View original"
-        title="View original"
-        className={suggestion ? undefined : "decision-tool decision-source"}
+        className={suggestion ? undefined : "decision-tool"}
         disabled={busy}
         size="sm"
         variant="ghost"
