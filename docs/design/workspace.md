@@ -1705,7 +1705,8 @@ with `outcome` `closed`; absent means merged), so Un-settle sticks for that pull
 request as it does for a merge. When a replacement pull request opens later,
 there can be a gap in which the old one qualifies. **Keep threads that have
 an open pull request** holds the inactivity rule while a thread owns an open
-pull request. A person may still settle it explicitly.
+pull request, and says so: a merge of another of its pull requests still settles
+it under its own rule (2026-12-28). A person may still settle it explicitly.
 
 **Never settle automatically** (row menu, command palette and the phone's row
 menu; maintainer request, 2026-12-13) is a per-thread choice, stored on the

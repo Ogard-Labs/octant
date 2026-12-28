@@ -123,7 +123,7 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
   const { focusedSetting, settings } = props;
   const showChat = (
     <SettingRow
-      description="Conversations that cannot use your files, and stay saved while hidden."
+      description="They cannot use your files or run commands, and hidden ones stay saved."
       focused={focusedSetting === settingId("enable-chat")}
       label="Show text conversations"
       scope="app"
@@ -138,7 +138,7 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
   );
   const showWork = (
     <SettingRow
-      description="Threads that work in one folder, and stay saved while hidden."
+      description="They work in one folder, and hidden ones stay saved."
       focused={focusedSetting === settingId("enable-work")}
       label="Show folder threads"
       scope="app"
@@ -234,14 +234,16 @@ const SETTLE_RULE_ROWS = [
     key: "whenPullRequestClosesUnmerged",
     field: "closed",
     label: "When its pull request closes without merging",
-    description: "Settles the thread even if its agent is making a new pull request.",
+    description: "May settle a thread before its agent has opened the replacement pull request.",
   },
   {
     settingId: "keep-with-open-pr",
     key: "keepWithOpenPullRequest",
     field: "keepOpen",
     label: "Keep threads that have an open pull request",
-    description: "Octant never settles these for you, but you still can.",
+    description:
+      "Stops the no-activity rule from settling a thread whose pull request is still open.",
+    more: "The thread can still settle when another of its pull requests merges, and you can settle it yourself.",
   },
 ] as const;
 
@@ -344,6 +346,7 @@ export function SettledThreadSettings({
           <SettingRow
             dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
             {...("description" in rule ? { description: rule.description } : {})}
+            {...("more" in rule ? { more: rule.more } : {})}
             focused={focusedSetting === settingId(rule.settingId)}
             key={rule.settingId}
             label={rule.label}
@@ -367,7 +370,7 @@ export function SettledThreadSettings({
         ))}
         <SettingRow
           dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
-          description="Settles a thread nothing has happened in for this long."
+          description="How long a thread must be quiet before it settles by itself."
           more="A queued follow-up, a wake-up, an automation or a question waiting for your answer keeps the thread open."
           focused={focusedSetting === settingId("put-away-when-inactive")}
           label="Settle after no activity"
@@ -388,7 +391,7 @@ export function SettledThreadSettings({
           />
         </SettingRow>
         <SettingRow
-          description="Moves settled threads to Archive, where everything in them is kept."
+          description="When settled threads move to Archive, where everything in them is kept."
           focused={focusedSetting === settingId("completed-thread-archive")}
           label="Archive settled threads"
           scope="host"
