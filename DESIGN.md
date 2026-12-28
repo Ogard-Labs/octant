@@ -3306,7 +3306,8 @@ Surface (measure 960px and centred, or wide)
   beside their list inside the column, behind one plain line: a page that widened for
   its detail moved its title and its list under the pointer.
 - **One list.** A list page's parts are `PageSection`: the part's name in 14px/500 at the
-  start, its count at the end, and the strong hairline under both. Its rows are a
+  start, its count at the end, and the strong hairline under both. A part whose rows share
+  one state has that state's mark before its name, as a Board lane does (2026-12-28). Its rows are a
   `page-list`: 48px, 60px with a second line, a faint hairline between them, the name at
   14px in the reading ink on the page's left edge and what places it (Project, state, time) at the end, each in a
   column of its own (152px, 104px, 72px) so marks and times stand under each other. The wash

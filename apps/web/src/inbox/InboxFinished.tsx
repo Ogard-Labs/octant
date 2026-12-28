@@ -1,3 +1,4 @@
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useContext, useEffect, useRef, useState } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { ProjectNamed } from "../projects/ProjectMark";
@@ -120,6 +121,7 @@ export function InboxFinishedSection(props: {
       ariaLabel={`Finished (${String(count)})`}
       count={count}
       label={threadBoardGroupLabel("finished")}
+      mark={{ state: WORK_GROUP_PRESENTATION.finished, still: true }}
       note={threadBoardGroupNote("finished")}
     >
       <ul className="page-list">

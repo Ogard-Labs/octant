@@ -172,6 +172,10 @@ function ActiveWorkSection(props: {
       ariaLabel={`${label} (${String(props.rows.length)})`}
       count={props.rows.length}
       label={label}
+      mark={{
+        state: WORK_GROUP_PRESENTATION[props.group],
+        still: !props.rows.some(({ row }) => row.board.reason === "executing"),
+      }}
       note={threadBoardGroupNote(props.group)}
     >
       <ul className="page-list">
