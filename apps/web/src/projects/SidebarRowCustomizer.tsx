@@ -39,7 +39,8 @@ export function SidebarRowCustomizer({
 /**
  * The first six threads the sidebar lists, as the row editor's preview draws
  * them. The dialog and Settings › Sidebar › Thread rows both read them from
- * here, so Your threads shows the same rows in both.
+ * here, so Your threads shows the same rows in both. A thread at rest takes one
+ * line of its own whatever is chosen here, so the preview leaves it out.
  */
 export function useSidebarRowPreviewThreads(
   threads: ReadonlyArray<ChatThreadNavigationItem>,
@@ -50,7 +51,8 @@ export function useSidebarRowPreviewThreads(
   const serverProjects = useServerCodeProjects();
   const clockFormat = useTimestampFormat();
   const localName = useHostNetworkName();
-  return threads.slice(0, 6).map((thread): SidebarRowPreviewThread => {
+  const listed = threads.filter((thread) => thread.shelf === undefined);
+  return listed.slice(0, 6).map((thread): SidebarRowPreviewThread => {
     const id = projectThreadRowKey(thread);
     const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
     const projectName = projectNameForThread(thread);

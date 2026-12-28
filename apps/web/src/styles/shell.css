@@ -1392,6 +1392,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    actions (below); nothing in the row moves. */
 .sidebar-navigation__thread-when[data-wake] .sidebar-navigation__thread-age {
   display: inline-flex;
+  inline-size: auto;
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-1);
@@ -1844,6 +1845,7 @@ html[data-octant-density="compact"]
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
+  line-height: var(--thread-line-title);
 }
 
 /* The state is its mark in its tone and its word. The word takes the state's
@@ -2073,7 +2075,8 @@ html[data-octant-density="compact"]
   }
 }
 
-.project-nav[data-activity-feed] .sidebar-navigation__thread-copy {
+.project-nav[data-activity-feed] .sidebar-navigation__thread-copy,
+.sidebar-navigation__thread-copy[data-resting] {
   container: thread-row / inline-size;
 }
 
@@ -2105,11 +2108,14 @@ html[data-octant-density="compact"]
   }
 }
 
-/* At the narrowest the issue's "+N" is left to its tooltip as well. */
+/* At the narrowest the issue's "+N" is left to its tooltip as well, and the one
+   line of a thread at rest keeps its title over its linked work. */
 @container thread-row (max-width: 176px) {
   .project-nav[data-activity-feed]
     .sidebar-navigation__thread-detail:has(> .sidebar-navigation__thread-pr)
-    .sidebar-navigation__thread-issue-more {
+    .sidebar-navigation__thread-issue-more,
+  .sidebar-navigation__thread-copy[data-resting]
+    :is(.sidebar-navigation__thread-pr, .sidebar-navigation__thread-count) {
     display: none;
   }
 }

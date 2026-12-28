@@ -432,6 +432,38 @@ export function sidebarRowLayoutHasField(
   return false;
 }
 
+/**
+ * The one line a snoozed, settled or archived thread takes, whatever the other
+ * rows of its list draw: its Project's mark, its title, its linked work and its
+ * time. A fact the list's rows leave out stays out. A row of the Project tree
+ * leaves its Project to the heading over it; a thread at rest stands under a
+ * heading of its own, so there it carries the mark as well. The time is the
+ * labelled one, which folds onto the title's line with the state's mark.
+ */
+export function restingSidebarRowLayout(
+  layout: SidebarRowLayout,
+  view: SidebarRowLayoutView,
+): SidebarRowLayout {
+  const shows = (field: SidebarRowFieldId): boolean => sidebarRowLayoutHasField(layout, field);
+  const top: SidebarRowSlotItem[] = [];
+  if (view === "projects" || shows("project-icon") || shows("project-name")) {
+    top.push(defaultSidebarRowSlotItem("project-icon"));
+  }
+  top.push(defaultSidebarRowSlotItem("title"), { kind: "spacer" });
+  if (shows("pull-request")) top.push(defaultSidebarRowSlotItem("pull-request"));
+  if (shows("linked-issues")) top.push(defaultSidebarRowSlotItem("linked-issues"));
+  return {
+    lines: {
+      top,
+      middle: shows("time-and-status")
+        ? [{ kind: "field", field: "time-and-status", display: "with-label" }]
+        : [],
+      bottom: [],
+    },
+    rowHeight: "fit",
+  };
+}
+
 export function hiddenSidebarRowFields(
   layout: SidebarRowLayout,
   view: SidebarRowLayoutView,
