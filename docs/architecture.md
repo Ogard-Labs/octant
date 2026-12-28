@@ -905,7 +905,9 @@ require an approved design change to revisit:
   without a Connect, and anyone can run their own. A Connect server is held to one rule whoever runs it, Ogard Labs
   included: it never holds a copy of an artifact, a thread or a Project that it
   could read. A [link the person publishes](design/canvas-public-links.md) is a
-  readable copy, and the approval says so.
+  readable copy, and the approval says so. An artifact can be [shared with named
+  people](design/connect-shared-artifacts.md) on the same Connect, locked in the
+  same way (maintainer decision, 2026-12-28; not built yet).
 - Apple physical devices and App Store Connect upload, submission, and release
   (maintainer decision, 2026-10-29: Octant drives the iOS Simulator only).
 - Multi-member hub delegation, cross-member thread moving, visitor-link comment

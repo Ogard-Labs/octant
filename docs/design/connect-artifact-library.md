@@ -838,9 +838,8 @@ the library.
 
 ## What this leaves out
 
-- **Named people.** A file key opens one file, so an artifact can later be opened for
-  someone without the library key. Who that may be, and what they can do, needs a design
-  of its own.
+- **Named people.** An artifact that is shared gets a small locked library of its own, as
+  [Connect shared artifacts](connect-shared-artifacts.md) describes. It is not built yet.
 - **Locking a folder or a bucket.** The locked file would work there. Their
   [membership](artifact-replica-sync.md#membership-as-wired-today) stays as it is.
 - **Accounts nobody uses.** How long an unused library is kept is for the terms of
