@@ -2817,6 +2817,11 @@ describe("shared recipes against the global stylesheets", () => {
     ]);
   });
 
+  it("draws the debugger's stop square as large as the step arrows beside it", () => {
+    const css = readFileSync(join(webRoot, "styles/debug.css"), "utf8");
+    expect(css).toMatch(/\.run-debug__stop svg \{\s*transform:\s*scale\(1\.5\);\s*\}/);
+  });
+
   it("puts a changed file's folder right after its name, and cuts the folder first", () => {
     const css = readFileSync(join(webRoot, "code/code-git-pane.css"), "utf8");
     const rule = (name: string) =>
