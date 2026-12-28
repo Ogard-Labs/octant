@@ -1,5 +1,5 @@
 import {
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   type CodeConversationPage,
   type CodeEvidenceReference,
   type ThreadId,
@@ -41,7 +41,7 @@ export function readCodeSessionConversation(
       page = sources.conversation({
         threadId,
         afterCursor: cursor,
-        limit: MAX_CODE_CONVERSATION_PAGE_SIZE,
+        limit: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
       });
     } catch {
       // The store refuses a scan past its bound; a thread that long gets none.

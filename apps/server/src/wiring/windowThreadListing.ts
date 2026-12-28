@@ -32,27 +32,28 @@ export function createThreadIsListed(deps: {
   return (input: { readonly threadId: string; readonly windowId: string }): boolean => {
     const { threadId } = input;
     if (purged(threadId)) return false;
-    const code = read(() => persistence.readThreadWithCheckout(decodeThreadId(threadId)));
-    if (code !== undefined) {
+    const checkoutThread = read(() => persistence.readThreadWithCheckout(decodeThreadId(threadId)));
+    if (checkoutThread !== undefined) {
       return (
-        code.lifecycle === "active" &&
-        projectService.hasActiveProject(code.projectId, THREAD_ROUTE.checkout)
+        checkoutThread.lifecycle === "active" &&
+        projectService.hasActiveProject(checkoutThread.projectId, THREAD_ROUTE.checkout)
       );
     }
-    const work = read(() => folderThreadProjection.read(decodeThreadId(threadId)));
-    if (work !== undefined) {
+    const folderThread = read(() => folderThreadProjection.read(decodeThreadId(threadId)));
+    if (folderThread !== undefined) {
       return (
-        work.lifecycle === "active" &&
-        projectService.hasActiveProject(work.projectId, THREAD_ROUTE.folder)
+        folderThread.lifecycle === "active" &&
+        projectService.hasActiveProject(folderThread.projectId, THREAD_ROUTE.folder)
       );
     }
-    const chat = read(() => persistence.readThreadWithoutFolder(decodeThreadId(threadId)));
-    if (chat === undefined || chat.lifecycle !== "active" || chat.toolsOff) return false;
+    const textThread = read(() => persistence.readThreadWithoutFolder(decodeThreadId(threadId)));
+    if (textThread === undefined || textThread.lifecycle !== "active" || textThread.toolsOff)
+      return false;
     // A Chat in an archived Project keeps its own lifecycle, but the sidebar
     // shows an archived Project's name without its threads.
     return (
-      chat.projectId === undefined ||
-      projectService.hasActiveProject(chat.projectId, THREAD_ROUTE.text)
+      textThread.projectId === undefined ||
+      projectService.hasActiveProject(textThread.projectId, THREAD_ROUTE.text)
     );
   };
 }

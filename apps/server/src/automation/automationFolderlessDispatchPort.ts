@@ -50,7 +50,7 @@ export interface AutomationFolderlessThreadService {
 }
 
 export interface CreateAutomationFolderlessDispatchPortOptions {
-  readonly chat: AutomationFolderlessThreadService;
+  readonly [THREAD_ROUTE.text]: AutomationFolderlessThreadService;
   readonly clock: () => UtcTimestamp;
 }
 
@@ -85,14 +85,14 @@ async function createFolderlessThread(
     readonly title: string;
   },
 ): Promise<AutomationThreadCreationOutcome> {
-  if (options.chat.toolsOff(input.threadId)) {
+  if (options[THREAD_ROUTE.text].toolsOff(input.threadId)) {
     return {
       kind: "failed",
       reason: "thread-creation-failed",
       message: "The thread is unavailable.",
     };
   }
-  if (readThread(options.chat, input.threadId) !== undefined) {
+  if (readThread(options[THREAD_ROUTE.text], input.threadId) !== undefined) {
     return { kind: "existing", threadId: input.threadId as never };
   }
   const snapshot = input.run.definitionSnapshot;
@@ -104,7 +104,7 @@ async function createFolderlessThread(
     };
   }
   try {
-    const created = await options.chat.execute({
+    const created = await options[THREAD_ROUTE.text].execute({
       kind: THREAD_COMMAND.text.create,
       threadId: input.threadId,
       title: input.title.length > 0 ? input.title : automationThreadTitle(snapshot.displayName),
@@ -119,7 +119,7 @@ async function createFolderlessThread(
       message: "The host did not confirm that the thread was created.",
     };
   } catch (error) {
-    if (readThread(options.chat, input.threadId) !== undefined) {
+    if (readThread(options[THREAD_ROUTE.text], input.threadId) !== undefined) {
       return { kind: "existing", threadId: input.threadId as never };
     }
     return {
@@ -140,7 +140,7 @@ async function startOrRecover(
 ): Promise<AutomationFirstTurnLaunchOutcome> {
   const snapshot = input.run.definitionSnapshot;
   try {
-    let thread = readThread(options.chat, input.threadId);
+    let thread = readThread(options[THREAD_ROUTE.text], input.threadId);
     if (thread === undefined) {
       return {
         kind: "failed",
@@ -160,14 +160,14 @@ async function startOrRecover(
       (String(thread.providerInstanceId) !== String(providerInstanceId) ||
         String(thread.modelId) !== String(modelId))
     ) {
-      await options.chat.execute({
+      await options[THREAD_ROUTE.text].execute({
         kind: THREAD_COMMAND.text.changeProvider,
         threadId: input.threadId,
         expectedVersion: thread.version,
         providerInstanceId,
         modelId,
       });
-      thread = readThread(options.chat, input.threadId);
+      thread = readThread(options[THREAD_ROUTE.text], input.threadId);
       if (thread === undefined) {
         return {
           kind: "failed",
@@ -186,7 +186,7 @@ async function startOrRecover(
           ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
           : snapshot.taskPrompt;
     const sender = automationMessageSender(input.run, prompt, snapshot.taskPrompt);
-    await options.chat.execute(
+    await options[THREAD_ROUTE.text].execute(
       {
         kind: THREAD_COMMAND.text.sendTurn,
         threadId: input.threadId,
@@ -229,12 +229,12 @@ type FolderlessThreadFacts = ReturnType<AutomationFolderlessThreadService["read"
 };
 
 function readThread(
-  chat: AutomationFolderlessThreadService,
+  textService: AutomationFolderlessThreadService,
   threadId: ThreadId,
 ): FolderlessThreadFacts | undefined {
   try {
-    if (chat.toolsOff(threadId)) return undefined;
-    const view = chat.read(threadId);
+    if (textService.toolsOff(threadId)) return undefined;
+    const view = textService.read(threadId);
     return { ...view.thread, turns: view.turns };
   } catch {
     return undefined;

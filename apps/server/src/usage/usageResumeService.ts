@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadUpdated } from "@octant/contracts/thread";
 /**
  * The host's one-shot recovery for a thread a provider stopped on a usage
@@ -98,9 +99,9 @@ export interface UsageResumeModePort {
 }
 
 export interface UsageResumePorts {
-  readonly chat: UsageResumeModePort;
-  readonly work: UsageResumeModePort;
-  readonly code: UsageResumeModePort;
+  readonly [THREAD_ROUTE.text]: UsageResumeModePort;
+  readonly [THREAD_ROUTE.folder]: UsageResumeModePort;
+  readonly [THREAD_ROUTE.checkout]: UsageResumeModePort;
   readonly agentRun: UsageResumeModePort;
 }
 
@@ -581,11 +582,11 @@ export class UsageResumeService {
   #portFor(aggregateType: UsageResumeAggregateType): UsageResumeModePort {
     switch (aggregateType) {
       case "thread.text":
-        return this.#options.ports.chat;
+        return this.#options.ports[THREAD_ROUTE.text];
       case "thread.folder":
-        return this.#options.ports.work;
+        return this.#options.ports[THREAD_ROUTE.folder];
       case "thread.checkout":
-        return this.#options.ports.code;
+        return this.#options.ports[THREAD_ROUTE.checkout];
       case "agent-run":
         return this.#options.ports.agentRun;
     }

@@ -105,7 +105,10 @@ export function resolvePreviewActiveContext(
   const active = activePaneContext(workspace, mode);
   const activePaneThreadId =
     mode === THREAD_ROUTE.checkout
-      ? findActiveCheckoutThreadId(workspace.layouts.code, workspace.activePaneIds.code)
+      ? findActiveCheckoutThreadId(
+          workspace.layouts[THREAD_ROUTE.checkout],
+          workspace.activePaneIds[THREAD_ROUTE.checkout],
+        )
       : undefined;
   if (target !== undefined && windowAdmitsProject(workspace, mode, target.projectId)) {
     if (mode !== THREAD_ROUTE.checkout) {
@@ -182,7 +185,7 @@ function findVisibleCheckoutThreadInProject(
     }
     return surface.threadId;
   };
-  return visit(workspace.layouts.code);
+  return visit(workspace.layouts[THREAD_ROUTE.checkout]);
 }
 
 function findActiveCheckoutThreadId(

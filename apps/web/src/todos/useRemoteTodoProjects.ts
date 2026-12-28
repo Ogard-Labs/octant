@@ -23,9 +23,9 @@ export interface RemoteTodoProject {
 interface RemoteTodoThreadRows {
   readonly hostId: string;
   readonly bridge: RemoteSessionBridge;
-  readonly chat: ReadonlyArray<ThreadNavigationItem>;
-  readonly code: ReadonlyArray<ThreadNavigationItem>;
-  readonly work: ReadonlyArray<ThreadNavigationItem>;
+  readonly [THREAD_ROUTE.text]: ReadonlyArray<ThreadNavigationItem>;
+  readonly [THREAD_ROUTE.checkout]: ReadonlyArray<ThreadNavigationItem>;
+  readonly [THREAD_ROUTE.folder]: ReadonlyArray<ThreadNavigationItem>;
 }
 
 interface RemoteTodoProjects {
@@ -75,7 +75,7 @@ async function linkedRows(
   if (ids.size === 0) return [];
   switch (mode) {
     case THREAD_ROUTE.text: {
-      const { threads } = await clients.chat.navigation(signal);
+      const { threads } = await clients[THREAD_ROUTE.text].navigation(signal);
       return buildFolderlessThreadNavigation(
         threads
           .filter((thread) => ids.has(thread.id))

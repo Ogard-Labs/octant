@@ -206,7 +206,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
       journal: persistence.journal,
       clock: () => new Date(),
       uuid: randomUUID,
-      ports: { work: folderThreadWakeupPort, code: checkoutThreadWakeupPort },
+      ports: {
+        [THREAD_ROUTE.folder]: folderThreadWakeupPort,
+        [THREAD_ROUTE.checkout]: checkoutThreadWakeupPort,
+      },
       readPullRequest: deps.pullRequestMergeObserver.readPullRequest,
       readGitlabMerge: deps.pullRequestMergeObserver.readGitlabMerge,
       bindingCurrent: deps.pullRequestMergeObserver.bindingCurrent,
@@ -528,7 +531,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       ports: {
         [THREAD_ROUTE.text]: createFolderlessAgentResultDeliveryPort({
           readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
-          chat: folderlessThreadService,
+          [THREAD_ROUTE.text]: folderlessThreadService,
         }),
         [THREAD_ROUTE.folder]: createFolderAgentResultDeliveryPort({
           uuid: randomUUID,
@@ -649,7 +652,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       ports: {
         [THREAD_ROUTE.text]: createFolderlessHelperQuestionDeliveryPort({
           readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
-          chat: folderlessThreadService,
+          [THREAD_ROUTE.text]: folderlessThreadService,
         }),
         [THREAD_ROUTE.folder]: createWorkHelperQuestionDeliveryPort({
           uuid: randomUUID,
@@ -749,7 +752,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
           createFolderlessSideTaskReportDeliveryPort({
             readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
             readThreadView: (threadId) => readToolEnabledTextView(persistence, threadId),
-            chat: folderlessThreadService,
+            [THREAD_ROUTE.text]: folderlessThreadService,
           }),
           (threadId) =>
             folderlessThreadService.isTurnActive(decodeThreadId(threadId)) ||
@@ -927,12 +930,12 @@ function startRestartContinuation(deps: ContinuationDependencies): {
     });
   const uncertainToolCall = cutOffToolCallHold(deps);
   const decided = (async () => {
-    const code = await settled(continueCheckoutTurns(deps, quitByPerson), "Code");
-    const chat = await settled(
+    const checkoutResult = await settled(continueCheckoutTurns(deps, quitByPerson), "Code");
+    const textResult = await settled(
       continueFolderlessTurns({
         cutOff: deps.folderlessAttemptsCutOffByRestart,
         quitByPerson,
-        chat: deps.folderlessThreadService,
+        [THREAD_ROUTE.text]: deps.folderlessThreadService,
         enabled: () =>
           deps.persistence.readFolderlessSettings()?.settings.restartContinuation !== false,
         connection: deps.persistence.connection,
@@ -947,7 +950,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
       }),
       "Chat",
     );
-    const work = await settled(
+    const folderResult = await settled(
       continueFolderTurns({
         cutOff: deps.folderTurnsCutOffByRestart,
         quitByPerson,
@@ -1009,7 +1012,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
           }
         },
         heldByCode: new Set(
-          (code?.held ?? [])
+          (checkoutResult?.held ?? [])
             .filter(
               (entry: HostRestartRecovery["held"][number]) => entry.mode === THREAD_ROUTE.checkout,
             )
@@ -1021,9 +1024,9 @@ function startRestartContinuation(deps: ContinuationDependencies): {
       "Coordinator wake",
     );
     summary = mergeRestartRecoveries(decodeUtcTimestamp(new Date().toISOString()), [
-      code,
-      chat,
-      work,
+      checkoutResult,
+      textResult,
+      folderResult,
       agentRuns,
       wakes,
     ]);
@@ -1064,7 +1067,10 @@ export interface FolderlessThreadRestartContinuationDependencies {
   readonly cutOff: ReadonlyArray<FolderlessAttemptCutOffByRestart>;
   /** The previous host stopped because a person quit it (personQuit.ts). */
   readonly quitByPerson: boolean;
-  readonly chat: Pick<FolderlessThreadService, "read" | "execute" | "restartContinuationReadiness">;
+  readonly [THREAD_ROUTE.text]: Pick<
+    FolderlessThreadService,
+    "read" | "execute" | "restartContinuationReadiness"
+  >;
   /** Settings › Threads › Continue after restart. */
   readonly enabled: () => boolean;
   /** The store the crash-loop guard counts in. */

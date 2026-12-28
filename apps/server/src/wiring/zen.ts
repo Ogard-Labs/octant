@@ -324,7 +324,7 @@ export function wireZen(deps: ZenDependencies) {
     readSettings: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings()).navigatorAssistant,
     bindings: navigatorAssistantBindings,
-    chat: {
+    [THREAD_ROUTE.text]: {
       create: async ({ threadId, title }) => {
         const result = await folderlessThreadService.execute({
           kind: THREAD_COMMAND.text.create,

@@ -5,7 +5,7 @@ import { stagedCheckoutAttachmentIds } from "./stagedCheckoutAttachmentIds";
 import { decidesCodeEffectsByApproval, newTestSkips, type NewTestSkip } from "@octant/domain";
 import {
   HELD_STREAM_MEDIA_TYPE,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_CODE_OPERATION_TEXT_BYTES,
   type CodeApprovalId,
@@ -942,7 +942,7 @@ async function readCheckoutTurns(
       await transport.authenticatedFetch({
         method: "GET",
         path,
-        query: `?afterCursor=${cursor}&limit=${MAX_CODE_CONVERSATION_PAGE_SIZE}`,
+        query: `?afterCursor=${cursor}&limit=${MAX_CHECKOUT_CONVERSATION_PAGE_SIZE}`,
       }),
       decodeHostAnswer(CodeConversationPage),
       "Could not load the conversation from the host.",

@@ -759,9 +759,9 @@ export function defaultWindowWorkspace(windowId: WindowId): WindowWorkspace {
       [THREAD_ROUTE.checkout]: defaultLayout(THREAD_ROUTE.checkout),
     },
     activePaneIds: {
-      [THREAD_ROUTE.text]: DEFAULT_IDS.chat.paneId,
-      [THREAD_ROUTE.folder]: DEFAULT_IDS.work.paneId,
-      [THREAD_ROUTE.checkout]: DEFAULT_IDS.code.paneId,
+      [THREAD_ROUTE.text]: DEFAULT_IDS[THREAD_ROUTE.text].paneId,
+      [THREAD_ROUTE.folder]: DEFAULT_IDS[THREAD_ROUTE.folder].paneId,
+      [THREAD_ROUTE.checkout]: DEFAULT_IDS[THREAD_ROUTE.checkout].paneId,
     },
     contextByMode: {
       [THREAD_ROUTE.text]: defaultContextKey(THREAD_ROUTE.text),
@@ -1774,9 +1774,9 @@ export function buildSurfaceCatalog(
   contextByMode: WindowWorkspace["contextByMode"],
 ): WorkspaceSurfaceCatalog {
   return {
-    [THREAD_ROUTE.text]: resolveSurfaceDescriptors(contextByMode.chat),
-    [THREAD_ROUTE.folder]: resolveSurfaceDescriptors(contextByMode.work),
-    [THREAD_ROUTE.checkout]: resolveSurfaceDescriptors(contextByMode.code),
+    [THREAD_ROUTE.text]: resolveSurfaceDescriptors(contextByMode[THREAD_ROUTE.text]),
+    [THREAD_ROUTE.folder]: resolveSurfaceDescriptors(contextByMode[THREAD_ROUTE.folder]),
+    [THREAD_ROUTE.checkout]: resolveSurfaceDescriptors(contextByMode[THREAD_ROUTE.checkout]),
   };
 }
 

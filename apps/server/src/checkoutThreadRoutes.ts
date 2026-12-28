@@ -87,7 +87,7 @@ import {
   OWNER_UNLOCK_HEADER,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_CHECKOUT_ATTACHMENT_BYTES,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   decodeCheckoutAttachmentId,
   decodeCheckoutAttachmentMediaType,
   decodeCheckoutAttachmentReference,
@@ -4316,7 +4316,7 @@ function decodeConversationPageQuery(url: URL): {
   if (
     !Number.isSafeInteger(afterCursor) ||
     !Number.isSafeInteger(limit) ||
-    limit > MAX_CODE_CONVERSATION_PAGE_SIZE
+    limit > MAX_CHECKOUT_CONVERSATION_PAGE_SIZE
   ) {
     throw new CheckoutThreadRouteRejected("Conversation cursor is invalid.", 400);
   }

@@ -323,16 +323,18 @@ type RemoteThreadReference = NonNullable<RemoteWorkspaceProps["initialThread"]>;
 // Tools off is fixed at creation. Keep a positive read across thread switches
 // and older list or view responses that omit the flag.
 function useToolsOffThreadIds(
-  chat: ReturnType<typeof useFolderlessThreadController>,
+  textController: ReturnType<typeof useFolderlessThreadController>,
 ): ReadonlySet<string> {
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
-  const viewedId = chat.activeView?.thread.toolsOff ? chat.activeView.thread.id : undefined;
+  const viewedId = textController.activeView?.thread.toolsOff
+    ? textController.activeView.thread.id
+    : undefined;
   const ids = useMemo(() => {
     const next = new Set(known);
     if (viewedId !== undefined) next.add(viewedId);
-    for (const row of chat.navigation) if (row.toolsOff) next.add(row.threadId);
+    for (const row of textController.navigation) if (row.toolsOff) next.add(row.threadId);
     return next.size === known.size ? known : next;
-  }, [chat.navigation, known, viewedId]);
+  }, [textController.navigation, known, viewedId]);
   if (ids !== known) setKnown(ids);
   return ids;
 }
@@ -436,8 +438,8 @@ function RemoteModeSurface(
     () => createFolderlessThreadReadCursorStore(undefined, readSync),
     [readSync],
   );
-  const chat = useFolderlessThreadController({
-    client: props.clients.chat,
+  const textController = useFolderlessThreadController({
+    client: props.clients[THREAD_ROUTE.text],
     ...(folderlessThreadId === undefined ? {} : { activeThreadId: folderlessThreadId }),
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
     ...(props.machineChanges
@@ -451,7 +453,7 @@ function RemoteModeSurface(
     () => createFolderThreadReadCursorStore(undefined, readSync),
     [readSync],
   );
-  const work = useFolderThreadNavigation(props.clients.folderThread, {
+  const folderNavigation = useFolderThreadNavigation(props.clients.folderThread, {
     watchedThreadId:
       props.selected?.mode === THREAD_ROUTE.folder ? props.selected.threadId : undefined,
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
@@ -462,26 +464,26 @@ function RemoteModeSurface(
   });
   const codeProps = {
     ...common,
-    providerGroups: groups.code,
+    providerGroups: groups[THREAD_ROUTE.checkout],
     ...(props.portForwards === undefined ? {} : { portForwards: props.portForwards }),
     ...(props.hostName === undefined ? {} : { hostName: props.hostName }),
   };
-  const code = useRemoteCheckoutThreadController(codeProps, codeId);
+  const checkoutController = useRemoteCheckoutThreadController(codeProps, codeId);
   const fullAccess = common.actsAsHostPerson && !common.readOnly;
-  const toolsOffThreadIds = useToolsOffThreadIds(chat);
+  const toolsOffThreadIds = useToolsOffThreadIds(textController);
   const toolsOff = folderlessThreadId !== undefined && toolsOffThreadIds.has(folderlessThreadId);
   const canShareFolderlessThread =
     folderlessThreadId !== undefined &&
-    chat.activeView?.thread.id === folderlessThreadId &&
+    textController.activeView?.thread.id === folderlessThreadId &&
     !toolsOff;
   const threads = useMemo(
     () =>
       [
-        ...chat.navigation
+        ...textController.navigation
           .filter((row) => fullAccess || !toolsOffThreadIds.has(row.threadId))
           .map((row) => ({ ...row, mode: THREAD_ROUTE.text })),
-        ...work.navigation.map((row) => ({ ...row, mode: THREAD_ROUTE.folder })),
-        ...code.navigation
+        ...folderNavigation.navigation.map((row) => ({ ...row, mode: THREAD_ROUTE.folder })),
+        ...checkoutController.navigation
           .filter((row) => row.lifecycle === "active" && !row.projectConversation)
           .map((row) => ({ ...row, mode: THREAD_ROUTE.checkout })),
       ].sort(
@@ -489,31 +491,43 @@ function RemoteModeSurface(
           Number(b.pinned === true) - Number(a.pinned === true) ||
           (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
       ),
-    [chat.navigation, work.navigation, code.navigation, fullAccess, toolsOffThreadIds],
+    [
+      textController.navigation,
+      folderNavigation.navigation,
+      checkoutController.navigation,
+      fullAccess,
+      toolsOffThreadIds,
+    ],
   );
   const current = threads.find(
     (row) => row.mode === props.mode && row.threadId === props.selected?.threadId,
   );
   const listedWork =
     props.selected?.mode === THREAD_ROUTE.folder
-      ? work.bootstrap?.threads.find(
+      ? folderNavigation.bootstrap?.threads.find(
           (thread) => thread.lifecycle === "active" && thread.id === props.selected?.threadId,
         )
       : undefined;
-  const selectedController = { chat, work, code }[props.mode];
+  const selectedController = {
+    [THREAD_ROUTE.text]: textController,
+    [THREAD_ROUTE.folder]: folderNavigation,
+    [THREAD_ROUTE.checkout]: checkoutController,
+  }[props.mode];
   const missing =
-    chat.status === "disconnected" ||
-    work.status === "unavailable" ||
-    code.status === "disconnected";
+    textController.status === "disconnected" ||
+    folderNavigation.status === "unavailable" ||
+    checkoutController.status === "disconnected";
   const loading =
-    chat.status === "loading" || work.status === "loading" || code.status === "loading";
+    textController.status === "loading" ||
+    folderNavigation.status === "loading" ||
+    checkoutController.status === "loading";
   const [draftDestination, setDraftDestination] = useState<FolderBoundRoute | null>();
   const accessDestination = draftDestination === undefined ? props.mode : draftDestination;
   const start = common.readOnly ? null : (
     <RemoteCodeStart
       {...codeProps}
       key={props.newThreadDraft?.owner}
-      controller={code}
+      controller={checkoutController}
       workspace={{
         draft: props.newThreadDraft,
         onDraftDestination: setDraftDestination,
@@ -528,9 +542,9 @@ function RemoteModeSurface(
               work: {
                 threadClient: props.clients.folderThread,
                 turnClient: props.clients.folderTurn,
-                providerGroups: groups.work,
+                providerGroups: groups[THREAD_ROUTE.folder],
                 onCreated: (thread: ThreadWithFolderGrant) => {
-                  void work.refresh();
+                  void folderNavigation.refresh();
                   onSelect({ mode: THREAD_ROUTE.folder, threadId: thread.id });
                 },
               },
@@ -547,10 +561,10 @@ function RemoteModeSurface(
     surface = (
       <RemoteFolderlessThreadSurface
         {...common}
-        controller={chat}
+        controller={textController}
         activeThreadId={folderlessThreadId}
         toolsOff={toolsOff}
-        providerGroups={groups.chat}
+        providerGroups={groups[THREAD_ROUTE.text]}
         {...(providerController.snapshot === undefined
           ? {}
           : { providerSnapshot: providerController.snapshot })}
@@ -560,14 +574,18 @@ function RemoteModeSurface(
     surface = (
       <RemoteWorkSurface
         {...common}
-        folderThreadNavigation={work}
+        folderThreadNavigation={folderNavigation}
         activeThread={listedWork}
-        providerGroups={groups.work}
+        providerGroups={groups[THREAD_ROUTE.folder]}
       />
     );
   } else if (codeId !== undefined) {
     surface = (
-      <RemoteCheckoutConversation {...codeProps} controller={code} activeThreadId={codeId} />
+      <RemoteCheckoutConversation
+        {...codeProps}
+        controller={checkoutController}
+        activeThreadId={codeId}
+      />
     );
   }
   return (
@@ -612,7 +630,7 @@ function RemoteModeSurface(
       {props.actsAsHostPerson === true &&
       (accessDestination === THREAD_ROUTE.folder || accessDestination === THREAD_ROUTE.checkout) ? (
         <RemoteAccessDefaults
-          checkoutThreadClient={props.clients.code}
+          checkoutThreadClient={props.clients[THREAD_ROUTE.checkout]}
           connected={props.connected}
           key={accessDestination}
           mode={accessDestination}

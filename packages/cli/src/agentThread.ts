@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import {
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   FolderlessThreadView,
   type ThreadRoute,
@@ -507,7 +507,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
     let reachedEnd = false;
     for (let count = 1; count <= MAX_CODE_FORWARD_PAGES; count += 1) {
       const response = await session.send({
-        path: `${path}?afterCursor=${cursor}&limit=${MAX_CODE_CONVERSATION_PAGE_SIZE}`,
+        path: `${path}?afterCursor=${cursor}&limit=${MAX_CHECKOUT_CONVERSATION_PAGE_SIZE}`,
         method: "GET",
       });
       if (response.status !== 200) return undefined;

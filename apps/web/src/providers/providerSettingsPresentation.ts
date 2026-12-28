@@ -1,4 +1,4 @@
-import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import {
   acpAgentProfile,
   isAcpAgentKind,
@@ -85,7 +85,7 @@ export function turnModesLabel(
   const scope =
     offered.length === 3
       ? "All threads"
-      : modes.work === "supported" && modes.code === "supported"
+      : modes[THREAD_ROUTE.folder] === "supported" && modes[THREAD_ROUTE.checkout] === "supported"
         ? "Threads with folder access"
         : offered.join(" and ");
   const where = scope

@@ -299,7 +299,7 @@ export function createCodeSideTaskReportDeliveryPort(input: {
 export function createFolderlessSideTaskReportDeliveryPort(input: {
   readonly readThread: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly readThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
-  readonly chat: Pick<FolderlessThreadService, "read" | "execute">;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "read" | "execute">;
 }): SideTaskReportDeliveryModePort {
   return {
     alreadyDelivered: (parentThreadId, reportId) => {
@@ -319,8 +319,8 @@ export function createFolderlessSideTaskReportDeliveryPort(input: {
         return { kind: "refused", detail: "The parent thread is gone." };
       }
       try {
-        const thread = input.chat.read(threadId).thread;
-        const result = await input.chat.execute({
+        const thread = input[THREAD_ROUTE.text].read(threadId).thread;
+        const result = await input[THREAD_ROUTE.text].execute({
           kind: THREAD_COMMAND.text.deliverSideTaskReport,
           threadId: thread.id,
           expectedVersion: thread.version,

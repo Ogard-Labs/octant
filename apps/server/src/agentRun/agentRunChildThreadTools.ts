@@ -19,11 +19,11 @@ import { whileChildHolds, type AgentRunChildToolHost } from "./agentRunChildTool
  */
 export function childThreadsTools(input: {
   readonly host: AgentRunChildToolHost;
-  readonly work?: {
+  readonly [THREAD_ROUTE.folder]?: {
     readonly build: FolderThreadsToolsFor;
     readonly readThread: (threadId: string) => ThreadWithFolderGrant | undefined;
   };
-  readonly code?: {
+  readonly [THREAD_ROUTE.checkout]?: {
     readonly build: CheckoutThreadsToolsFor;
     readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   };
@@ -45,11 +45,12 @@ export function childThreadsTools(input: {
   const reader = host.target;
   switch (host.mode) {
     case THREAD_ROUTE.folder: {
-      const thread = input.work?.readThread(host.parentThreadId);
-      if (input.work === undefined || thread === undefined) return undefined;
+      const tools = input[THREAD_ROUTE.folder];
+      const thread = tools?.readThread(host.parentThreadId);
+      if (tools === undefined || thread === undefined) return undefined;
       return whileChildHolds(
         host,
-        input.work.build({
+        tools.build({
           windowId,
           thread,
           readPosture,
@@ -62,11 +63,12 @@ export function childThreadsTools(input: {
       );
     }
     case THREAD_ROUTE.checkout: {
-      const thread = input.code?.readThread(host.parentThreadId);
-      if (input.code === undefined || thread === undefined) return undefined;
+      const tools = input[THREAD_ROUTE.checkout];
+      const thread = tools?.readThread(host.parentThreadId);
+      if (tools === undefined || thread === undefined) return undefined;
       return whileChildHolds(
         host,
-        input.code.build({
+        tools.build({
           windowId,
           thread,
           readPosture,

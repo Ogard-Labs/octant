@@ -8,7 +8,7 @@ import {
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import {
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   decodeThreadId,
   type CodeBoardCard,
   type CodeCheckoutId,
@@ -91,10 +91,10 @@ export interface ReviewSource {
 }
 
 export interface ReviewSourceClients {
-  readonly code: CheckoutThreadClient;
-  readonly work: Pick<FolderThreadClient, "queryBoard">;
+  readonly [THREAD_ROUTE.checkout]: CheckoutThreadClient;
+  readonly [THREAD_ROUTE.folder]: Pick<FolderThreadClient, "queryBoard">;
   readonly folderTurns?: Pick<FolderTurnClient, "transcript">;
-  readonly chat: Pick<FolderlessThreadClient, "thread">;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadClient, "thread">;
   readonly finishedReceipts?: Pick<FinishedReceiptClient, "receipts">;
   readonly nextUuid?: () => string;
 }
@@ -212,7 +212,7 @@ async function readLastCheckoutTurn(
     const page = await client.conversation(
       threadId,
       cursor,
-      MAX_CODE_CONVERSATION_PAGE_SIZE,
+      MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
       signal,
     );
     const tail = page.turns.at(-1);
@@ -314,12 +314,16 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
       // One mode's board failing leaves the other's facts in place; a row with
       // no facts still lists, it just says less.
       const [code, work] = await Promise.allSettled([
-        codeIds.size === 0 ? undefined : clients.code.queryBoard({ version: 1 }),
-        workIds.size === 0 ? undefined : clients.work.queryBoard({ version: 1 }),
+        codeIds.size === 0 ? undefined : clients[THREAD_ROUTE.checkout].queryBoard({ version: 1 }),
+        workIds.size === 0 ? undefined : clients[THREAD_ROUTE.folder].queryBoard({ version: 1 }),
         ...[...codeIds]
           .filter((threadId) => !turnEndedAt.has(threadId))
           .map(async (threadId) => {
-            const turn = await readLastCheckoutTurn(clients.code, decodeThreadId(threadId), signal);
+            const turn = await readLastCheckoutTurn(
+              clients[THREAD_ROUTE.checkout],
+              decodeThreadId(threadId),
+              signal,
+            );
             if (turn !== undefined) turnEndedAt.set(threadId, String(turn.updatedAt));
           }),
       ]);
@@ -349,14 +353,17 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
     },
     async loadReply(entry, signal) {
       if (entry.mode === THREAD_ROUTE.checkout)
-        return await readCodeReply(clients.code, entry, signal);
-      if (entry.mode === THREAD_ROUTE.text) return await readFolderlessReply(clients.chat, entry);
+        return await readCodeReply(clients[THREAD_ROUTE.checkout], entry, signal);
+      if (entry.mode === THREAD_ROUTE.text)
+        return await readFolderlessReply(clients[THREAD_ROUTE.text], entry);
       if (clients.folderTurns === undefined) return undefined;
       return await readWorkReply(clients.folderTurns, entry, signal);
     },
     async loadOctantCheck(entry, facts) {
       if (entry.mode !== THREAD_ROUTE.checkout || facts?.checkoutId === undefined) return undefined;
-      const read = clients.code.readTestStatus?.bind(clients.code);
+      const read = clients[THREAD_ROUTE.checkout].readTestStatus?.bind(
+        clients[THREAD_ROUTE.checkout],
+      );
       if (read === undefined) return undefined;
       const status = await read(decodeThreadId(entry.threadId), facts.checkoutId);
       const result = status.result;
@@ -372,7 +379,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
     async loadDiff(entry, facts, signal) {
       if (entry.mode !== THREAD_ROUTE.checkout || facts?.checkoutId === undefined) return undefined;
       const threadId = decodeThreadId(entry.threadId);
-      const projection = await observeCheckoutThreadDiff(clients.code, nextUuid, {
+      const projection = await observeCheckoutThreadDiff(clients[THREAD_ROUTE.checkout], nextUuid, {
         checkoutId: facts.checkoutId,
         threadId,
       });
@@ -394,7 +401,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
             ];
       if (changedPaths.length === 0) return { status: "clean" };
       try {
-        const bytes = await clients.code.operationContent(
+        const bytes = await clients[THREAD_ROUTE.checkout].operationContent(
           threadId,
           operationId,
           evidence.contentId,

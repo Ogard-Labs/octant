@@ -35,10 +35,12 @@ export interface ActiveWorkSources {
    * Each mode's threads under that mode's own sidebar read, so a thread the
    * reader could not list is never a fact here.
    */
-  readonly code: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
-  readonly work: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
+  readonly [THREAD_ROUTE.checkout]: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
+  readonly [THREAD_ROUTE.folder]: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   /** Every active text thread, idle ones included: an idle Chat may hold a running subagent. */
-  readonly chat: (visibility: { readonly excludeToolsOff: boolean }) => ReadonlyArray<{
+  readonly [THREAD_ROUTE.text]: (visibility: {
+    readonly excludeToolsOff: boolean;
+  }) => ReadonlyArray<{
     readonly threadId: string;
     readonly title: string;
     readonly project?: NonNullable<ActiveWorkFacts["project"]>;
@@ -66,25 +68,25 @@ export class ActiveWorkService {
   async list(windowId: WindowId, principal: ClientPrincipal): Promise<ActiveWork> {
     const modes = enabledModes(this.#sources.readSettings());
     const [work, allCode] = await Promise.all([
-      modes.includes(THREAD_ROUTE.folder) ? this.#sources.work(windowId) : [],
-      modes.includes(THREAD_ROUTE.checkout) ? this.#sources.code(windowId) : [],
+      modes.includes(THREAD_ROUTE.folder) ? this.#sources[THREAD_ROUTE.folder](windowId) : [],
+      modes.includes(THREAD_ROUTE.checkout) ? this.#sources[THREAD_ROUTE.checkout](windowId) : [],
     ]);
-    const chat = modes.includes(THREAD_ROUTE.text)
-      ? this.#sources.chat({ excludeToolsOff: !principalActsAsHostPerson(principal) })
+    const textRows = modes.includes(THREAD_ROUTE.text)
+      ? this.#sources[THREAD_ROUTE.text]({ excludeToolsOff: !principalActsAsHostPerson(principal) })
       : [];
-    const code = this.#insideAct(allCode, principal);
+    const checkoutRows = this.#insideAct(allCode, principal);
 
     const routineThreadIds = this.#sources.routineThreadIds();
     const threads = [
-      ...code,
+      ...checkoutRows,
       ...work,
-      ...chat.flatMap((thread) => (thread.facts === undefined ? [] : [thread.facts])),
+      ...textRows.flatMap((thread) => (thread.facts === undefined ? [] : [thread.facts])),
     ];
     const parents = new Map<string, Pick<ActiveWorkFacts, "mode" | "title" | "project">>();
     for (const parent of [
-      ...code,
+      ...checkoutRows,
       ...work,
-      ...chat.map(({ facts: _facts, ...thread }) => ({ ...thread, mode: THREAD_ROUTE.text })),
+      ...textRows.map(({ facts: _facts, ...thread }) => ({ ...thread, mode: THREAD_ROUTE.text })),
     ])
       parents.set(parent.threadId, parent);
     const subagents = this.#sources.subagents().flatMap((subagent): ActiveWorkFacts[] => {
@@ -137,11 +139,13 @@ export class ActiveWorkService {
    * rows there would name one.
    */
   #insideAct(
-    code: ReadonlyArray<ActiveWorkFacts>,
+    checkoutRows: ReadonlyArray<ActiveWorkFacts>,
     principal: ClientPrincipal,
   ): ReadonlyArray<ActiveWorkFacts> {
-    if (!principalIsHubIntroduced(principal)) return code;
+    if (!principalIsHubIntroduced(principal)) return checkoutRows;
     const scope = this.#sources.hubActScope();
-    return code.filter((facts) => hubActRefusal(scope, facts.project?.id, "start") === undefined);
+    return checkoutRows.filter(
+      (facts) => hubActRefusal(scope, facts.project?.id, "start") === undefined,
+    );
   }
 }

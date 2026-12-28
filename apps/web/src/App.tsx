@@ -2195,19 +2195,22 @@ function LaunchedShell(
     activePaneId === undefined ||
     activeMode !== THREAD_ROUTE.text
       ? undefined
-      : activeFolderlessThreadTabId(controller.workspace.layouts.chat, activePaneId);
+      : activeFolderlessThreadTabId(controller.workspace.layouts[THREAD_ROUTE.text], activePaneId);
   const activeCheckoutThreadId =
     controller.workspace === undefined ||
     activePaneId === undefined ||
     activeMode !== THREAD_ROUTE.checkout
       ? undefined
-      : activeCheckoutThreadTabId(controller.workspace.layouts.code, activePaneId);
+      : activeCheckoutThreadTabId(
+          controller.workspace.layouts[THREAD_ROUTE.checkout],
+          activePaneId,
+        );
   const activeFolderThreadId =
     controller.workspace === undefined ||
     activePaneId === undefined ||
     activeMode !== THREAD_ROUTE.folder
       ? undefined
-      : activeFolderThreadTabId(controller.workspace.layouts.work, activePaneId);
+      : activeFolderThreadTabId(controller.workspace.layouts[THREAD_ROUTE.folder], activePaneId);
   // A search hit is a one-time jump. Once the reader leaves the hit's thread,
   // coming back opens it on its newest messages instead of jumping to the hit
   // again after they had already gone back to the newest ones.
@@ -2798,12 +2801,16 @@ function LaunchedShell(
     [folderThreadClient],
   );
   const archiveReaders = useMemo<ArchiveReaders | undefined>(() => {
-    const chat =
+    const textArchive =
       folderlessThreadClient === undefined ? undefined : archiveReaderOf(folderlessThreadClient);
-    if (chat === undefined && archivedCodeReader === undefined && archivedWorkReader === undefined)
+    if (
+      textArchive === undefined &&
+      archivedCodeReader === undefined &&
+      archivedWorkReader === undefined
+    )
       return undefined;
     return {
-      ...(chat === undefined ? {} : { folderlessThreadClient: chat }),
+      ...(textArchive === undefined ? {} : { folderlessThreadClient: textArchive }),
       ...(archivedCodeReader === undefined ? {} : { checkoutThreadClient: archivedCodeReader }),
       ...(archivedWorkReader === undefined ? {} : { folderArchiveClient: archivedWorkReader }),
     };
@@ -4006,7 +4013,7 @@ function LaunchedShell(
     () =>
       controller.workspace === undefined
         ? []
-        : openLocalCheckoutThreadIds(controller.workspace.layouts.code),
+        : openLocalCheckoutThreadIds(controller.workspace.layouts[THREAD_ROUTE.checkout]),
     [controller.workspace],
   );
   // Navigation leaves archived threads out, so a tab restored on one has no row
@@ -4652,9 +4659,13 @@ function LaunchedShell(
               { mode: THREAD_ROUTE.folder, rows: listedFolderThreads },
               { mode: THREAD_ROUTE.checkout, rows: listedCheckoutThreads },
               ...remoteTodoData.threadRows.flatMap((host) => [
-                { hostId: host.hostId, mode: THREAD_ROUTE.text, rows: host.chat },
-                { hostId: host.hostId, mode: THREAD_ROUTE.folder, rows: host.work },
-                { hostId: host.hostId, mode: THREAD_ROUTE.checkout, rows: host.code },
+                { hostId: host.hostId, mode: THREAD_ROUTE.text, rows: host[THREAD_ROUTE.text] },
+                { hostId: host.hostId, mode: THREAD_ROUTE.folder, rows: host[THREAD_ROUTE.folder] },
+                {
+                  hostId: host.hostId,
+                  mode: THREAD_ROUTE.checkout,
+                  rows: host[THREAD_ROUTE.checkout],
+                },
               ]),
             ],
       ),
@@ -6276,7 +6287,7 @@ function LaunchedShell(
     folderProviderGroups,
     providerController.draftModels,
   ]);
-  const workSelection = linkedModels.work ?? folderComposerSelection;
+  const workSelection = linkedModels[THREAD_ROUTE.folder] ?? folderComposerSelection;
   const workProviderChoice = resolveWorkDraftChoice({
     choices: scopedWorkChoices,
     settingsStatus: folderSettings.status,
@@ -6299,7 +6310,7 @@ function LaunchedShell(
       ? { providerInstanceId: draftProviderInstanceId, modelId: draftModelId }
       : undefined;
   const codeDraftPreferredSelection =
-    linkedModels.code ??
+    linkedModels[THREAD_ROUTE.checkout] ??
     (codeDraftProviderInstanceId !== undefined && codeDraftModelId !== undefined
       ? { providerInstanceId: codeDraftProviderInstanceId, modelId: codeDraftModelId }
       : checkoutThreadController.bootstrap?.settings.defaultModel);
@@ -6308,7 +6319,7 @@ function LaunchedShell(
   const preferredFolderlessSelection =
     resolveDraftProviderSelection(
       folderlessProviderGroups,
-      linkedModels.chat ?? sharedDraftSelection,
+      linkedModels[THREAD_ROUTE.text] ?? sharedDraftSelection,
     ) ??
     resolveDraftProviderSelection(folderlessProviderGroups, firstRunFolderlessDefault) ??
     firstSelectableProviderSelection(folderlessProviderGroups);
@@ -8109,9 +8120,9 @@ function LaunchedShell(
               )?.title));
 
   const threadReferences = useThreadReferenceLists({
-    chat: navigationModel.markedFolderlessThreadNavigation,
-    work: navigationModel.folderProjectThreads,
-    code: navigationModel.checkoutProjectThreads,
+    [THREAD_ROUTE.text]: navigationModel.markedFolderlessThreadNavigation,
+    [THREAD_ROUTE.folder]: navigationModel.folderProjectThreads,
+    [THREAD_ROUTE.checkout]: navigationModel.checkoutProjectThreads,
     withProviderMark: navigationModel.withProviderMark,
     projects: projectController.allProjects,
     onOpen: openCommandThread,
@@ -8557,7 +8568,7 @@ function LaunchedShell(
     persistBottomPanelPresentation,
     pinThreadInPane,
     pinCheckoutThread: (threadId, pinned) =>
-      threadRestRowActions(actions).code.onPinThread?.(threadId, pinned),
+      threadRestRowActions(actions)[THREAD_ROUTE.checkout].onPinThread?.(threadId, pinned),
     setCheckoutThreadPin: checkoutThreadController.setThreadPin,
     setFolderlessThreadPin: folderlessThreadController.setThreadPin,
     previewSplitResize: controller.previewSplitResize,
@@ -8732,7 +8743,8 @@ function LaunchedShell(
     return newTaskDrafts.subscribe(remember);
   }, [activeMode, draftSelection, newTaskDrafts, openDraftProjectId]);
   const hasCoordinatorDraft =
-    pendingDraftCoordinator !== undefined && pendingDraftCoordinator === draftProjectSelection.code;
+    pendingDraftCoordinator !== undefined &&
+    pendingDraftCoordinator === draftProjectSelection[THREAD_ROUTE.checkout];
   const allProjects = projectController.allProjects;
   const sidebarDrafts = useMemo(
     () => (
@@ -9877,7 +9889,7 @@ function LaunchedShell(
       threads: markedFolderlessThreadNavigation,
       // The same handler as the sidebar row, so the host decides and Undo is offered.
       onPinThread: (threadId, pinned) =>
-        threadRestRowActions(actions).chat.onPinThread?.(threadId, pinned),
+        threadRestRowActions(actions)[THREAD_ROUTE.text].onPinThread?.(threadId, pinned),
     },
     [THREAD_ROUTE.checkout]: {
       status: checkoutThreadController.status,
@@ -9898,7 +9910,7 @@ function LaunchedShell(
       threads: folderProjectThreads,
       // The same handler as the sidebar row, so the host decides and Undo is offered.
       onPinThread: (threadId, pinned) =>
-        threadRestRowActions(actions).work.onPinThread?.(threadId, pinned),
+        threadRestRowActions(actions)[THREAD_ROUTE.folder].onPinThread?.(threadId, pinned),
     },
   });
 
@@ -10783,7 +10795,7 @@ function LaunchedShell(
     const { startCanvasGeneratorThread } = await import("./canvas/canvasGeneratorStart");
     return startCanvasGeneratorThread(request, {
       projectDraft: { actions, drafts: newTaskDrafts, setLinkedModels },
-      chat: folderlessThreadController,
+      [THREAD_ROUTE.text]: folderlessThreadController,
       memoryProjectId: projectController.projects.some(
         (project) =>
           project.id === candidate &&
@@ -11159,7 +11171,7 @@ function LaunchedShell(
       !toolsOffStart ||
       !newTaskDrafts.readToolsOff(scope) ||
       !resolveDraftProviderSelection(textOnlyGroups, selection) ||
-      draftProjectSelection.code !== undefined ||
+      draftProjectSelection[THREAD_ROUTE.checkout] !== undefined ||
       newTaskDrafts.readImages(scope).length > 0 ||
       newTaskDrafts.readMentionChips(scope).length > 0 ||
       newTaskDrafts.readExtensionReceipts(scope).length > 0 ||
@@ -11850,7 +11862,7 @@ function LaunchedShell(
           draftProjectId ??
           (controller.workspace === undefined || activePaneId === undefined
             ? undefined
-            : activeDraftProjectId(controller.workspace.layouts.chat, activePaneId));
+            : activeDraftProjectId(controller.workspace.layouts[THREAD_ROUTE.text], activePaneId));
         const submissionId = decodeFolderlessSubmissionId(
           stay?.queued?.mode === THREAD_ROUTE.text ? stay.queued.submissionId : crypto.randomUUID(),
         );

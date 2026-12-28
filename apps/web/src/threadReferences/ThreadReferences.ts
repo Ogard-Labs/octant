@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import type { ConnectedGitHubRepository, ThreadBoardPullRequestIdentity } from "@octant/contracts";
@@ -14,9 +15,9 @@ type Rows = ReadonlyArray<ThreadNavigationItem>;
  * `useThreadReferences`, which loads with the first surface that names one.
  */
 export interface ThreadReferenceLists {
-  readonly chat: Rows;
-  readonly work: Rows;
-  readonly code: Rows;
+  readonly [THREAD_ROUTE.text]: Rows;
+  readonly [THREAD_ROUTE.folder]: Rows;
+  readonly [THREAD_ROUTE.checkout]: Rows;
   readonly withProviderMark: (thread: ThreadNavigationItem) => ThreadNavigationItem;
   /** Every Project the window lists; a Code one carries the repository the host observed. */
   readonly projects: ReadonlyArray<{
@@ -55,9 +56,9 @@ export function useThreadReferenceLists(input: ThreadReferenceLists): ThreadRefe
         input.onOpenPullRequest && ((identity) => openPullRequest.current?.(identity)),
     }),
     [
-      input.chat,
-      input.work,
-      input.code,
+      input[THREAD_ROUTE.text],
+      input[THREAD_ROUTE.folder],
+      input[THREAD_ROUTE.checkout],
       input.withProviderMark,
       input.projects,
       input.elsewhere,

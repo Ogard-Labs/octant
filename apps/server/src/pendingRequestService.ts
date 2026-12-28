@@ -61,17 +61,17 @@ export interface PendingRequestSources {
   readonly now?: () => number;
   readonly readSettings: () => ProductSurfaceSettings;
   /** Work requests this window could answer, under the Work request service's own access check. */
-  readonly work: (
+  readonly [THREAD_ROUTE.folder]: (
     windowId: WindowId,
     history?: DecisionHistoryRead,
   ) => Promise<ReadonlyArray<PendingRequest>>;
   /** Code requests this window could answer, under the scope the Code answer commands pass. */
-  readonly code: (
+  readonly [THREAD_ROUTE.checkout]: (
     windowId: WindowId,
     history?: DecisionHistoryRead,
   ) => Promise<ReadonlyArray<PendingRequest>>;
   /** Chat questions a running attempt is parked on; Chat has no per-window authority. */
-  readonly chat: () => ReadonlyArray<PendingRequest>;
+  readonly [THREAD_ROUTE.text]: () => ReadonlyArray<PendingRequest>;
   readonly folderlessSuggestions?: (threadId?: string) => ReadonlyArray<DecisionSuggestion>;
   /**
    * Subagents, and the agent itself, waiting on the person in a thread this
@@ -194,10 +194,12 @@ export class PendingRequestService {
     const [work, code, children, waiting, workflowQuestions] = await Promise.all([
       modes.includes(THREAD_ROUTE.folder)
         ? history === undefined
-          ? this.#sources.work(windowId)
-          : this.#sources.work(windowId, history)
+          ? this.#sources[THREAD_ROUTE.folder](windowId)
+          : this.#sources[THREAD_ROUTE.folder](windowId, history)
         : [],
-      history === undefined ? this.#sources.code(windowId) : this.#sources.code(windowId, history),
+      history === undefined
+        ? this.#sources[THREAD_ROUTE.checkout](windowId)
+        : this.#sources[THREAD_ROUTE.checkout](windowId, history),
       this.#sources.children(reader),
       this.#sources.asks?.(reader, imageOffersOnly) ?? [],
       // A question is the person's to answer and an older reader cannot decode
@@ -218,7 +220,9 @@ export class PendingRequestService {
           left.requestedAt.localeCompare(right.requestedAt) ||
           left.askId.localeCompare(right.askId),
       );
-    const chat = modes.includes(THREAD_ROUTE.text) ? this.#sources.chat() : [];
+    const textRequests = modes.includes(THREAD_ROUTE.text)
+      ? this.#sources[THREAD_ROUTE.text]()
+      : [];
     const attention = this.#sources.deferrals;
     const now = this.#sources.now?.() ?? Date.now();
     const deferred = (key: string) => {
@@ -248,7 +252,7 @@ export class PendingRequestService {
     const oldestFirst = [
       ...work,
       ...code,
-      ...chat,
+      ...textRequests,
       ...children.filter((request) => modes.includes(request.mode)),
       ...workflowQuestions.filter((request) => modes.includes(request.mode)),
     ]

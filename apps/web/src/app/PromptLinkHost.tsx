@@ -255,7 +255,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
         : latest.current.projects.find((candidate) => String(candidate.id) === String(projectId));
     const available =
       fill.mode === THREAD_ROUTE.checkout && project?.type === THREAD_ROUTE.checkout
-        ? forProject(project, groups.code)
+        ? forProject(project, groups[THREAD_ROUTE.checkout])
         : groups[fill.mode];
     const match = matchLinkedModel(available, fill.provider, fill.model);
     if (match === undefined) return {};

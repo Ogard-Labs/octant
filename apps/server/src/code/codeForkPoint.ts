@@ -1,5 +1,5 @@
 import {
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   type CodeCheckpoint,
   type CodeConversationPage,
   type CheckoutConversationTurn,
@@ -25,7 +25,7 @@ export function checkoutThreadTurns(
     const listed = conversation({
       threadId,
       afterCursor: cursor,
-      limit: MAX_CODE_CONVERSATION_PAGE_SIZE,
+      limit: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
       ...(options.includeRewound === true ? { includeRewound: true } : {}),
     });
     turns.push(...listed.turns);

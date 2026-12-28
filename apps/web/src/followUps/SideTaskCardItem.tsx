@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { Bot, X } from "../ui/icons";
 import type { ThreadRoute, SideTask, SideTaskContext } from "@octant/contracts";
@@ -29,9 +30,10 @@ export interface SideTaskCardController {
 
 /** What an agent of the offering thread can do there, one line per mode. */
 const AGENT_REACH: Readonly<Record<ThreadRoute, string>> = {
-  chat: "An agent researches and reports back here. It cannot change anything.",
-  work: "An agent works in this Project's folder and reports back here.",
-  code: "An agent works in its own worktree from the last commit and reports back here.",
+  [THREAD_ROUTE.text]: "An agent researches and reports back here. It cannot change anything.",
+  [THREAD_ROUTE.folder]: "An agent works in this Project's folder and reports back here.",
+  [THREAD_ROUTE.checkout]:
+    "An agent works in its own worktree from the last commit and reports back here.",
 };
 
 export function SideTaskCard(props: {

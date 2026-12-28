@@ -970,8 +970,8 @@ export function wireProviders(deps: ProvidersDependencies) {
     // sandbox; read as each such read starts.
     const windowsCatalogUnconfined = () =>
       hostReadsProviderCatalogUnconfined({
-        code: persistence.readCheckoutSettings()?.settings,
-        work: folderThreadProjection.settings(),
+        [THREAD_ROUTE.checkout]: persistence.readCheckoutSettings()?.settings,
+        [THREAD_ROUTE.folder]: folderThreadProjection.settings(),
       });
     const windowsConfinementLeases = new WindowsConfinementLeaseStore({
       leaseDirectory: join(providerDataDirectory, "windows-confinement", "leases"),

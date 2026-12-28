@@ -864,7 +864,7 @@ function unverifiedFeatures(
     unverified(profile.unadvertisedHttpMcpVersions)
       ? ["Octant's tools"]
       : []),
-    ...(capabilities.sessionCompaction.code === "supported" &&
+    ...(capabilities.sessionCompaction[THREAD_ROUTE.checkout] === "supported" &&
     unverified(profile.compactionVersions)
       ? ["compaction"]
       : []),

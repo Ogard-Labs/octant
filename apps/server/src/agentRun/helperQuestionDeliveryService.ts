@@ -473,10 +473,10 @@ export class HelperQuestionDeliveryService {
       const mode = first.run.workspaceReceipt.mode;
       const port =
         mode === THREAD_ROUTE.text
-          ? this.#options.ports.chat
+          ? this.#options.ports[THREAD_ROUTE.text]
           : mode === THREAD_ROUTE.folder
-            ? this.#options.ports.work
-            : this.#options.ports.code;
+            ? this.#options.ports[THREAD_ROUTE.folder]
+            : this.#options.ports[THREAD_ROUTE.checkout];
       const untold: Array<HelperQuestionEntry & WaitingQuestion> = [];
       let unsure = false;
       for (const question of waiting) {
@@ -654,14 +654,14 @@ export function createFolderlessHelperQuestionDeliveryPort(input: {
   readonly readThread: (
     threadId: ReturnType<typeof decodeThreadId>,
   ) => ThreadWithoutFolder | undefined;
-  readonly chat: Pick<FolderlessThreadService, "read" | "execute">;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "read" | "execute">;
 }): HelperQuestionDeliveryModePort {
   const told = (parentThreadId: string, requestIds: ReadonlyArray<string>) =>
     toldIn(() => {
       const id = decodeThreadId(parentThreadId);
       const thread = input.readThread(id);
       if (thread === undefined || thread.toolsOff === true) return undefined;
-      return input.chat.read(id).turns.map((turn) => turn.delivery);
+      return input[THREAD_ROUTE.text].read(id).turns.map((turn) => turn.delivery);
     }, requestIds);
   return {
     alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]) === true,
@@ -683,8 +683,8 @@ export function createFolderlessHelperQuestionDeliveryPort(input: {
       if (parent.completedAt !== undefined)
         return { kind: "held", detail: "The parent thread is marked Done." };
       try {
-        const thread = input.chat.read(threadId).thread;
-        const result = await input.chat.execute({
+        const thread = input[THREAD_ROUTE.text].read(threadId).thread;
+        const result = await input[THREAD_ROUTE.text].execute({
           kind: THREAD_COMMAND.text.deliverHelperQuestion,
           threadId: thread.id,
           expectedVersion: thread.version,

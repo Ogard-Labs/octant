@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeThreadId,
@@ -70,7 +71,7 @@ export interface NavigatorAssistantServiceDependencies {
   /** The persisted Navigator settings section, read fresh on every request. */
   readonly readSettings: () => NavigatorAssistantSettings;
   readonly bindings: NavigatorAssistantBindingStore;
-  readonly chat: NavigatorAssistantChatPort;
+  readonly [THREAD_ROUTE.text]: NavigatorAssistantChatPort;
   /**
    * The host's observed facts for one model, or `undefined` when the model has
    * not been observed. Unobserved normalizes to `unknown`, never to supported.
@@ -182,7 +183,8 @@ export class NavigatorAssistantService {
     const defaultProvider = settings.defaultProvider;
     // Reading the bound conversation is a state read, so a poll still cannot
     // mint one: a claim whose thread was never created simply reads as empty.
-    const conversation = threadId === null ? undefined : this.#deps.chat.read(threadId);
+    const conversation =
+      threadId === null ? undefined : this.#deps[THREAD_ROUTE.text].read(threadId);
     return decodeNavigatorAssistantSnapshot({
       status: defaultProvider === undefined ? "unconfigured" : "ready",
       settingsTarget: NAVIGATOR_ASSISTANT_DEFAULT_MODEL_TARGET,
@@ -275,7 +277,7 @@ export class NavigatorAssistantService {
     const bound = this.#deps.bindings.read();
     // A binding whose thread is missing is a claim that was never finished, so
     // it falls through to the opening path rather than being served as ready.
-    const open = bound === undefined ? undefined : this.#deps.chat.read(bound);
+    const open = bound === undefined ? undefined : this.#deps[THREAD_ROUTE.text].read(bound);
     if (open !== undefined && open.lifecycle !== "archived") return this.#requireActive(open);
     const key = String(this.#deps.localHostId);
     const joined = this.#creating.get(key);
@@ -293,7 +295,10 @@ export class NavigatorAssistantService {
   // open restores it, through Chat's versioned command, never a snapshot poll.
   async #restoreConversation(thread: NavigatorAssistantThreadFacts): Promise<ThreadId> {
     try {
-      await this.#deps.chat.restore({ threadId: thread.threadId, expectedVersion: thread.version });
+      await this.#deps[THREAD_ROUTE.text].restore({
+        threadId: thread.threadId,
+        expectedVersion: thread.version,
+      });
     } catch {
       throw new NavigatorAssistantServiceError(
         "unavailable",
@@ -321,16 +326,16 @@ export class NavigatorAssistantService {
    */
   async #openConversation(): Promise<ThreadId> {
     const claimed = this.#claimConversation();
-    if (this.#deps.chat.read(claimed) !== undefined) return claimed;
+    if (this.#deps[THREAD_ROUTE.text].read(claimed) !== undefined) return claimed;
     try {
-      await this.#deps.chat.create({
+      await this.#deps[THREAD_ROUTE.text].create({
         threadId: claimed,
         title: NAVIGATOR_ASSISTANT_THREAD_TITLE,
       });
     } catch {
       // A create that lost to another writer of the same claim is not a
       // second conversation: the claim names one thread, so adopt it.
-      if (this.#deps.chat.read(claimed) === undefined) {
+      if (this.#deps[THREAD_ROUTE.text].read(claimed) === undefined) {
         throw new NavigatorAssistantServiceError(
           "unavailable",
           "The Navigator conversation could not be created.",
@@ -373,7 +378,7 @@ export class NavigatorAssistantService {
   ): Promise<NavigatorAssistantThreadFacts> {
     if (matchesModel(thread, defaultProvider)) return thread;
     try {
-      await this.#deps.chat.selectModel({
+      await this.#deps[THREAD_ROUTE.text].selectModel({
         threadId: thread.threadId,
         expectedVersion: thread.version,
         providerInstanceId: defaultProvider.providerInstanceId,
@@ -398,7 +403,7 @@ export class NavigatorAssistantService {
   }
 
   #readActiveThread(threadId: ThreadId): NavigatorAssistantThreadFacts {
-    return this.#requireActive(this.#deps.chat.read(threadId));
+    return this.#requireActive(this.#deps[THREAD_ROUTE.text].read(threadId));
   }
 
   #requireActive(thread: NavigatorAssistantThreadFacts | undefined): NavigatorAssistantThreadFacts {

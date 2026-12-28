@@ -100,13 +100,13 @@ export function resolveProviderNativeSetup(
   const fullAccess = input.mode !== THREAD_ROUTE.text && input.executionPolicy === "full-access";
   const plan = input.executionPolicy === "plan";
   if (!accountAllows && !projectTrusts && !fullAccess) return undefined;
-  const chat = input.mode === THREAD_ROUTE.text;
+  const isFolderless = input.mode === THREAD_ROUTE.text;
   return {
     subagents: true,
     webTools: input.accountAllows,
     skills: true,
     toolServers: !plan,
-    hooks: !plan && !chat,
+    hooks: !plan && !isFolderless,
     projectCode: projectCodeTrusted && !plan,
   };
 }

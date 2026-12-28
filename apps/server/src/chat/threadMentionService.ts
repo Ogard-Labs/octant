@@ -12,7 +12,7 @@ import {
   decodeMentionableThreadId,
   decodeThreadMentionCommand,
   decodeThreadMentionCommandResult,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   MAX_THREAD_MENTION_CANDIDATES,
   MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_ENTRIES,
   MAX_SIDE_CHAT_SOURCE_VERSION_FACTS,
@@ -750,7 +750,8 @@ export function codeMentionWithinReach(input: {
   readonly readerCheckoutProjectId: ProjectId | undefined;
   readonly mentionedProjectId: ProjectId;
 }): boolean {
-  const reach = input.readerCheckoutProjectId ?? input.workspace.contextByMode.code.projectId;
+  const reach =
+    input.readerCheckoutProjectId ?? input.workspace.contextByMode[THREAD_ROUTE.checkout].projectId;
   return reach !== null && String(reach) === String(input.mentionedProjectId);
 }
 
@@ -770,7 +771,7 @@ export function folderlessMentionWithinReach(input: {
 }): boolean {
   const reach =
     input.readerMemoryProjectId === undefined
-      ? input.workspace.contextByMode.chat.projectId
+      ? input.workspace.contextByMode[THREAD_ROUTE.text].projectId
       : input.readerMemoryProjectId;
   return String(reach) === String(input.mentionedProjectId);
 }
@@ -1337,7 +1338,12 @@ export async function walkCodeConversation<Turn>(
     let pages = 0;
     const collected: Turn[] = [];
     for (;;) {
-      const page = await conversation(windowId, threadId, cursor, MAX_CODE_CONVERSATION_PAGE_SIZE);
+      const page = await conversation(
+        windowId,
+        threadId,
+        cursor,
+        MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
+      );
       collected.push(...page.turns);
       if (!page.hasMore) return collected;
       pages += 1;

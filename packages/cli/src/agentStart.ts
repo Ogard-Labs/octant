@@ -332,9 +332,9 @@ async function readAnyAgentThread(
   threadId: string,
 ): Promise<(AgentLifecycleThread & { readonly lifecycle: string }) | undefined> {
   const id = encodeURIComponent(threadId);
-  const code = await session.send({ path: `/api/code/threads/${id}`, method: "GET" });
-  if (code.status === 200) {
-    const { thread } = decodeHostAnswer(CheckoutThreadView)(code.body);
+  const checkoutResponse = await session.send({ path: `/api/code/threads/${id}`, method: "GET" });
+  if (checkoutResponse.status === 200) {
+    const { thread } = decodeHostAnswer(CheckoutThreadView)(checkoutResponse.body);
     return {
       id: threadId,
       mode: THREAD_ROUTE.checkout,
@@ -342,9 +342,9 @@ async function readAnyAgentThread(
       lifecycle: thread.lifecycle,
     };
   }
-  const work = await session.send({ path: `/api/work/threads/${id}`, method: "GET" });
-  if (work.status === 200) {
-    const { thread } = decodeHostAnswer(FolderThreadView)(work.body);
+  const folderResponse = await session.send({ path: `/api/work/threads/${id}`, method: "GET" });
+  if (folderResponse.status === 200) {
+    const { thread } = decodeHostAnswer(FolderThreadView)(folderResponse.body);
     return {
       id: threadId,
       mode: THREAD_ROUTE.folder,
@@ -352,9 +352,9 @@ async function readAnyAgentThread(
       lifecycle: thread.lifecycle,
     };
   }
-  const chat = await session.send({ path: `/api/chat/threads/${id}`, method: "GET" });
-  if (chat.status === 200) {
-    const { thread } = decodeHostAnswer(FolderlessThreadView)(chat.body);
+  const textResponse = await session.send({ path: `/api/chat/threads/${id}`, method: "GET" });
+  if (textResponse.status === 200) {
+    const { thread } = decodeHostAnswer(FolderlessThreadView)(textResponse.body);
     return {
       id: threadId,
       mode: THREAD_ROUTE.text,

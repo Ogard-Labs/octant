@@ -21,8 +21,8 @@ import { TaskAccessDetails, useTaskAccessFacts } from "./TaskAccessDetails";
  * alone.
  */
 export interface GuardrailDefaults {
-  readonly code: PermissionMode;
-  readonly work: PermissionMode | undefined;
+  readonly [THREAD_ROUTE.checkout]: PermissionMode;
+  readonly [THREAD_ROUTE.folder]: PermissionMode | undefined;
   readonly projectModes: ReadonlyMap<string, PermissionMode | undefined>;
   /** The highest level a Project allows, for the Projects that set one. */
   readonly projectLimits?: ReadonlyMap<string, ProjectAccessLimit>;

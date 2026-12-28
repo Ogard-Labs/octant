@@ -39,9 +39,9 @@ export interface OwedSideTaskReport {
 }
 
 export interface SideTaskReportDeliveryPorts {
-  readonly chat: SideTaskReportDeliveryModePort;
-  readonly work: SideTaskReportDeliveryModePort;
-  readonly code: SideTaskReportDeliveryModePort;
+  readonly [THREAD_ROUTE.text]: SideTaskReportDeliveryModePort;
+  readonly [THREAD_ROUTE.folder]: SideTaskReportDeliveryModePort;
+  readonly [THREAD_ROUTE.checkout]: SideTaskReportDeliveryModePort;
 }
 
 export type SideTaskReportDeliveryTimerHandle = unknown;
@@ -89,11 +89,11 @@ const portFor = (
 ): SideTaskReportDeliveryModePort => {
   switch (mode) {
     case THREAD_ROUTE.text:
-      return ports.chat;
+      return ports[THREAD_ROUTE.text];
     case THREAD_ROUTE.folder:
-      return ports.work;
+      return ports[THREAD_ROUTE.folder];
     case THREAD_ROUTE.checkout:
-      return ports.code;
+      return ports[THREAD_ROUTE.checkout];
   }
 };
 

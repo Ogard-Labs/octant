@@ -189,14 +189,14 @@ export async function loadMobileCitedFilePreview(input: {
   readonly path: string;
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileFilePreviewRead> {
-  const code = createCheckoutThreadClient({
+  const checkoutClient = createCheckoutThreadClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     fetch: createMobileProductFetch(input.transport),
     windowCapability: "",
   });
   let result: CodeCitedFileResult | undefined;
   try {
-    result = await code.openCitedFile?.(
+    result = await checkoutClient.openCitedFile?.(
       decodeThreadId(input.threadId),
       decodeCodeCheckoutId(input.checkoutId),
       input.path,
@@ -232,7 +232,7 @@ export async function loadMobileCitedFilePreview(input: {
       fileName: basenameOf(result.path),
       mediaType:
         result.status === "host-image" ? result.mediaType : guessMediaTypeForPath(result.path),
-      bytes: await code.content(result.content.contentId),
+      bytes: await checkoutClient.content(result.content.contentId),
     };
   } catch (cause) {
     return citedFileFailure(cause);
@@ -329,17 +329,17 @@ export async function loadMobileFolderlessCitedFilePreview(input: {
   readonly threadId: string;
   readonly path: string;
 }): Promise<MobileFilePreviewRead> {
-  const chat = createFolderlessThreadClient({
+  const textClient = createFolderlessThreadClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     fetch: createMobileProductFetch(input.transport),
     windowCapability: "",
   });
-  if (chat.openCitedFile === undefined || chat.citedFileContent === undefined) {
+  if (textClient.openCitedFile === undefined || textClient.citedFileContent === undefined) {
     return { status: "unavailable", message: "The file could not be read from this computer." };
   }
   let result: FolderlessCitedFileResult;
   try {
-    result = await chat.openCitedFile(decodeThreadId(input.threadId), input.path);
+    result = await textClient.openCitedFile(decodeThreadId(input.threadId), input.path);
   } catch (cause) {
     return citedFileFailure(cause);
   }
@@ -359,7 +359,7 @@ export async function loadMobileFolderlessCitedFilePreview(input: {
       fileName: basenameOf(result.path),
       mediaType:
         result.status === "host-image" ? result.mediaType : guessMediaTypeForPath(result.path),
-      bytes: await chat.citedFileContent(result.content.contentId),
+      bytes: await textClient.citedFileContent(result.content.contentId),
     };
   } catch (cause) {
     return citedFileFailure(cause);

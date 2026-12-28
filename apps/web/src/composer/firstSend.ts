@@ -35,10 +35,10 @@ export type FirstSendReceipt = FirstSendIdentity & {
 
 export interface FirstSendClients {
   readonly host: () => Promise<string>;
-  readonly chat: Pick<FolderlessThreadClient, "thread"> | undefined;
-  readonly work: Pick<FolderThreadClient, "thread" | "bootstrap">;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadClient, "thread"> | undefined;
+  readonly [THREAD_ROUTE.folder]: Pick<FolderThreadClient, "thread" | "bootstrap">;
   readonly turns: Pick<FolderTurnClient, "lookupFirstTurn">;
-  readonly code: Pick<CheckoutThreadClient, "thread" | "conversationWindow">;
+  readonly [THREAD_ROUTE.checkout]: Pick<CheckoutThreadClient, "thread" | "conversationWindow">;
 }
 
 export type FirstSendOutcome =
@@ -112,7 +112,7 @@ export async function checkFirstSend(
     };
     switch (receipt.mode) {
       case THREAD_ROUTE.text: {
-        const view = await clients.chat?.thread(decodeThreadId(threadId));
+        const view = await clients[THREAD_ROUTE.text]?.thread(decodeThreadId(threadId));
         if (view === undefined || view.thread.toolsOff === true) return unknown;
         if (
           phase === "sending" &&
@@ -124,7 +124,7 @@ export async function checkFirstSend(
         return existing(view.thread);
       }
       case THREAD_ROUTE.folder: {
-        const thread = await findThreadWithFolderGrant(clients.work, threadId);
+        const thread = await findThreadWithFolderGrant(clients[THREAD_ROUTE.folder], threadId);
         if (thread === undefined || thread.id !== threadId) return unknown;
         if (phase === "sending") {
           const result = await clients.turns.lookupFirstTurn(
@@ -146,11 +146,12 @@ export async function checkFirstSend(
       }
       case THREAD_ROUTE.checkout: {
         const id = decodeThreadId(threadId);
-        const { thread, checkout } = await clients.code.thread(id);
+        const checkoutClient = clients[THREAD_ROUTE.checkout];
+        const { thread, checkout } = await checkoutClient.thread(id);
         if (thread.id !== id || thread.checkoutId !== checkout.id) return unknown;
         if (phase === "sending") {
-          if (!clients.code.conversationWindow) return unknown;
-          const page = await clients.code.conversationWindow(id, {
+          if (!checkoutClient.conversationWindow) return unknown;
+          const page = await checkoutClient.conversationWindow(id, {
             limit: 1,
             through: decodeCodeOperationId(receipt.operationId),
           });

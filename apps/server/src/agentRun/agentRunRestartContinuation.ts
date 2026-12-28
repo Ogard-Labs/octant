@@ -14,6 +14,7 @@
  * parent thread, and the resume refuses a run that is no longer Interrupted,
  * so a run never has two executions at once.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRun, AgentRunCommandResult, HostRestartRecovery } from "@octant/contracts";
 import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
@@ -61,9 +62,12 @@ const HOLD_DETAIL = {
 } as const;
 
 const MODE_OFF_DETAIL = {
-  chat: "Text conversations are turned off on this host, so this subagent is waiting for you.",
-  work: "Folder threads are turned off on this host, so this subagent is waiting for you.",
-  code: "General threads are turned off on this host, so this subagent is waiting for you.",
+  [THREAD_ROUTE.text]:
+    "Text conversations are turned off on this host, so this subagent is waiting for you.",
+  [THREAD_ROUTE.folder]:
+    "Folder threads are turned off on this host, so this subagent is waiting for you.",
+  [THREAD_ROUTE.checkout]:
+    "General threads are turned off on this host, so this subagent is waiting for you.",
 } as const;
 
 /** The crash-loop count's key: one row per run, beside the thread rows. */

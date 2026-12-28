@@ -577,14 +577,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           (candidate) => String(candidate.id) === projectId && isScratchProject(candidate),
         ),
     };
-    const code: ThreadRowActions = {
+    const checkoutActions: ThreadRowActions = {
       ...promotion,
       ...shareThreadFromRow(THREAD_ROUTE.checkout),
       ...leaveNoTraceFromRow(THREAD_ROUTE.checkout),
       ...(exportCheckoutThread === undefined ? {} : { onExportThread: exportCheckoutThread }),
       ...(handOffCheckoutThread === undefined ? {} : { onHandOffThread: handOffCheckoutThread }),
       // Archive is a row change with Undo, as are pin, settle and snooze.
-      ...rest.code,
+      ...rest[THREAD_ROUTE.checkout],
       onCompleteFollowUp: (threadId) => void actions.completeCodeFollowUp(decodeThreadId(threadId)),
       onMarkFollowUp: (threadId) => void actions.markCodeFollowUp(decodeThreadId(threadId)),
       onMarkThreadRead: (threadId) => actions.markCheckoutThreadRead(decodeThreadId(threadId)),
@@ -611,14 +611,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // Chat and Work rows pin and archive as Code rows do, each through its
     // own mode's command. A row has nowhere of its own to report a refusal,
     // so one the host refuses reads where thread notices appear.
-    const chat: ThreadRowActions = {
+    const textActions: ThreadRowActions = {
       ...shareThreadFromRow(THREAD_ROUTE.text),
       ...leaveNoTraceFromRow(THREAD_ROUTE.text),
       ...(exportFolderlessThread === undefined ? {} : { onExportThread: exportFolderlessThread }),
       ...(handOffFolderlessThread === undefined
         ? {}
         : { onHandOffThread: handOffFolderlessThread }),
-      ...rest.chat,
+      ...rest[THREAD_ROUTE.text],
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions
           .setFolderlessThreadAutoSettle(decodeThreadId(threadId), autoSettle)
@@ -637,13 +637,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     // Work has no controller of its own for thread metadata: a rest command
     // goes straight to the client with the version the sidebar last saw.
-    const work: ThreadRowActions = {
+    const folderActions: ThreadRowActions = {
       ...promotion,
       ...shareThreadFromRow(THREAD_ROUTE.folder),
       ...leaveNoTraceFromRow(THREAD_ROUTE.folder),
       ...(exportFolderThread === undefined ? {} : { onExportThread: exportFolderThread }),
       ...(handOffFolderThread === undefined ? {} : { onHandOffThread: handOffFolderThread }),
-      ...rest.work,
+      ...rest[THREAD_ROUTE.folder],
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions.runWorkRestCommand(threadId, AUTO_SETTLE_ACT, (expectedVersion) => ({
           kind: THREAD_COMMAND.folder.setAutoSettle,
@@ -683,7 +683,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           setMoveRequest({ mode: THREAD_ROUTE.folder, threadId, title, projectId });
       },
     };
-    return { byMode: { chat, code, work } };
+    return {
+      byMode: {
+        [THREAD_ROUTE.text]: textActions,
+        [THREAD_ROUTE.checkout]: checkoutActions,
+        [THREAD_ROUTE.folder]: folderActions,
+      },
+    };
   }, [
     actions,
     folderlessThreadReadCursorStore,

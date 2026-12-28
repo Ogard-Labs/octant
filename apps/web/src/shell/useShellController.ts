@@ -708,7 +708,7 @@ export function useShellController(options: ShellControllerOptions) {
       },
     });
     if (!committed) return;
-    const layout = committedShell.current?.workspace.layouts.code;
+    const layout = committedShell.current?.workspace.layouts[THREAD_ROUTE.checkout];
     const opened = layout && findVisibleSurfacePane(layout, surface);
     if (opened !== undefined)
       requestAnimationFrame(() => {
@@ -1443,7 +1443,8 @@ export function useShellController(options: ShellControllerOptions) {
     activatePane,
     announcement: announcementEvent.message,
     // The host reads a window's checkout threads only in this Project.
-    boundCheckoutProjectId: authoritative?.workspace.contextByMode.code.projectId ?? undefined,
+    boundCheckoutProjectId:
+      authoritative?.workspace.contextByMode[THREAD_ROUTE.checkout].projectId ?? undefined,
     announcementSequence: announcementEvent.sequence,
     availableSurfaces,
     clearFocus,
@@ -1569,7 +1570,7 @@ function createWorkspaceMutation(
       if (
         mode === THREAD_ROUTE.text &&
         intent.unfiled === true &&
-        latest.workspace.contextByMode.chat.projectId !== null
+        latest.workspace.contextByMode[THREAD_ROUTE.text].projectId !== null
       ) {
         return {
           operation: { kind: "switch-project-surface", mode, surface, alone: true },
@@ -1621,7 +1622,7 @@ function createWorkspaceMutation(
         (isDifferentProject(latest.workspace, mode, projectId) ||
           (mode === THREAD_ROUTE.text &&
             (projectId === undefined
-              ? latest.workspace.contextByMode.chat.projectId !== null
+              ? latest.workspace.contextByMode[THREAD_ROUTE.text].projectId !== null
               : latest.workspace.stowedLayouts.some(
                   (stowed) =>
                     stowed.context.mode === THREAD_ROUTE.text &&

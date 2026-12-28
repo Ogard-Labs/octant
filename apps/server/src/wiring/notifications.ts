@@ -117,69 +117,76 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const filters = settings.mobileThreadViews?.filters ?? [];
       const needsCoordinator = filters.some((filter) => filter.mode === "coordinators");
       const folderlessThreadId = decoded(decodeThreadId, threadId);
-      const chat =
+      const textThread =
         folderlessThreadId === undefined
           ? undefined
           : persistence.readThreadWithoutFolder(folderlessThreadId);
-      if (chat !== undefined) {
+      if (textThread !== undefined) {
         if (
-          chat.toolsOff === true ||
+          textThread.toolsOff === true ||
           !modes.includes(THREAD_ROUTE.text) ||
           folderlessThreadHiddenThreadIds().has(threadId)
         )
           return undefined;
-        if (chat.lifecycle === "deleting" || chat.lifecycle === "deleted") return undefined;
+        if (textThread.lifecycle === "deleting" || textThread.lifecycle === "deleted")
+          return undefined;
         const projectName = projectNameFor(
-          chat.projectId === undefined ? undefined : String(chat.projectId),
+          textThread.projectId === undefined ? undefined : String(textThread.projectId),
         );
         return {
           mode: THREAD_ROUTE.text,
-          title: chat.title,
+          title: textThread.title,
           filters,
-          ...(chat.projectId === undefined ? {} : { projectId: String(chat.projectId) }),
+          ...(textThread.projectId === undefined
+            ? {}
+            : { projectId: String(textThread.projectId) }),
           ...(projectName === undefined ? {} : { projectName }),
         };
       }
       const workId = decoded(decodeThreadId, threadId);
-      const work = workId === undefined ? undefined : folderThreadProjection.read(workId);
-      if (work !== undefined) {
+      const folderThread = workId === undefined ? undefined : folderThreadProjection.read(workId);
+      if (folderThread !== undefined) {
         if (!modes.includes(THREAD_ROUTE.folder)) return undefined;
-        if (work.lifecycle === "deleting" || work.lifecycle === "deleted") return undefined;
-        const projectName = projectNameFor(String(work.projectId));
+        if (folderThread.lifecycle === "deleting" || folderThread.lifecycle === "deleted")
+          return undefined;
+        const projectName = projectNameFor(String(folderThread.projectId));
         const designation = needsCoordinator
-          ? workCoordinatorProjection.readDesignation(work.projectId)
+          ? workCoordinatorProjection.readDesignation(folderThread.projectId)
           : undefined;
         return {
           mode: THREAD_ROUTE.folder,
-          title: work.title,
+          title: folderThread.title,
           filters,
-          projectId: String(work.projectId),
+          projectId: String(folderThread.projectId),
           coordinator:
             needsCoordinator &&
-            ((work.lifecycle === "active" &&
-              work.coordinatorThreadId === undefined &&
-              folderThreadProjection.projectConversationId(work.projectId) === work.id) ||
+            ((folderThread.lifecycle === "active" &&
+              folderThread.coordinatorThreadId === undefined &&
+              folderThreadProjection.projectConversationId(folderThread.projectId) ===
+                folderThread.id) ||
               (designation?.kind === "designated" &&
                 String(designation.coordinatorThreadId) === threadId)),
           ...(projectName === undefined ? {} : { projectName }),
         };
       }
       const codeId = decoded(decodeThreadId, threadId);
-      const code = codeId === undefined ? undefined : persistence.readThreadWithCheckout(codeId);
-      if (code !== undefined && modes.includes(THREAD_ROUTE.checkout)) {
-        const projectName = projectNameFor(String(code.projectId));
+      const checkoutThread =
+        codeId === undefined ? undefined : persistence.readThreadWithCheckout(codeId);
+      if (checkoutThread !== undefined && modes.includes(THREAD_ROUTE.checkout)) {
+        const projectName = projectNameFor(String(checkoutThread.projectId));
         return {
           mode: THREAD_ROUTE.checkout,
-          title: code.title,
+          title: checkoutThread.title,
           filters,
-          projectId: String(code.projectId),
+          projectId: String(checkoutThread.projectId),
           coordinator:
-            code.coordinator === true ||
+            checkoutThread.coordinator === true ||
             (needsCoordinator &&
-              (String(persistence.readCodePlannerThreadId(code.projectId)) === threadId ||
-                (code.lifecycle === "active" &&
-                  code.coordinatorThreadId === undefined &&
-                  projectConversationId(persistence.journal, code.projectId) === code.id))),
+              (String(persistence.readCodePlannerThreadId(checkoutThread.projectId)) === threadId ||
+                (checkoutThread.lifecycle === "active" &&
+                  checkoutThread.coordinatorThreadId === undefined &&
+                  projectConversationId(persistence.journal, checkoutThread.projectId) ===
+                    checkoutThread.id))),
           ...(projectName === undefined ? {} : { projectName }),
         };
       }

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { anthropicOwnSearchOrigin } from "@octant/domain";
 import {
   decodeProviderFailure,
@@ -86,7 +87,11 @@ const initialCapabilities: ProviderCapabilities = {
   // Octant Harness keeps a Code session's transcript and compacts it. Chat and
   // Work continue their journaled session too, but the host plans and compacts
   // their history and rebuilds a fresh session from it after a compaction.
-  sessionCompaction: { chat: "unsupported", work: "unsupported", code: "supported" },
+  sessionCompaction: {
+    [THREAD_ROUTE.text]: "unsupported",
+    [THREAD_ROUTE.folder]: "unsupported",
+    [THREAD_ROUTE.checkout]: "supported",
+  },
   // Code runs on Octant Harness, which summarizes earlier turns once a step
   // passes the point.
   compactionPoint: "supported",

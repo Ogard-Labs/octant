@@ -4859,9 +4859,9 @@ function visitWorkspacePanes(
     visit(layout.first);
     visit(layout.second);
   };
-  visit(workspace.layouts.chat);
-  visit(workspace.layouts.work);
-  visit(workspace.layouts.code);
+  visit(workspace.layouts[THREAD_ROUTE.text]);
+  visit(workspace.layouts[THREAD_ROUTE.folder]);
+  visit(workspace.layouts[THREAD_ROUTE.checkout]);
 }
 
 function findWorkspacePane(

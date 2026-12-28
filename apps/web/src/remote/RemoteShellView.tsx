@@ -551,7 +551,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         computerName={remoteHostName}
         agentGrants={agentGrants}
         currentDeviceId={session?.deviceId}
-        checkoutThreadClient={clients.code}
+        checkoutThreadClient={clients[THREAD_ROUTE.checkout]}
         {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
         diagnosticsClient={diagnosticsClient}
         {...(discoveryClient === undefined ? {} : { discoveryClient })}
@@ -562,9 +562,9 @@ export function RemoteShellView(props: RemoteShellViewProps) {
         pairedDevices={pairedDevices}
         projectClient={clients.project}
         providerClient={clients.provider}
-        {...(clients.code.providerCloudSessions === undefined
+        {...(clients[THREAD_ROUTE.checkout].providerCloudSessions === undefined
           ? {}
-          : { providerCloudSessionClient: clients.code.providerCloudSessions })}
+          : { providerCloudSessionClient: clients[THREAD_ROUTE.checkout].providerCloudSessions })}
         {...(providerDeviceSignIn === undefined ? {} : { providerDeviceSignIn })}
         providerKeys={providerKeys}
         {...(personPort === undefined ? {} : { personPort })}

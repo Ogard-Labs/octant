@@ -114,7 +114,7 @@ export interface ThreadListSources<
   Navigation extends CheckoutThreadNavigationRead = CheckoutThreadNavigationRead,
 > {
   readonly now: () => number;
-  readonly chat: {
+  readonly [THREAD_ROUTE.text]: {
     /** Active and archived Chats in navigation order, without hidden sidecars. */
     readonly listSearchableThreads: () => ReadonlyArray<ListedThread>;
     readonly navigation: () => { readonly threads: ReadonlyArray<FolderlessThreadRuntime> };
@@ -125,14 +125,14 @@ export interface ThreadListSources<
      */
     readonly navigationRows: () => ReadonlyArray<FolderlessThreadRuntime>;
   };
-  readonly work: FolderThreadListSource & {
+  readonly [THREAD_ROUTE.folder]: FolderThreadListSource & {
     readonly navigation: (windowId: WindowId) => Promise<{
       readonly threads: ReadonlyArray<ListedThread>;
       readonly runtime: ReadonlyArray<ThreadRuntime>;
       readonly coordinatorThreadIds?: ReadonlyArray<string> | undefined;
     }>;
   };
-  readonly code: FolderThreadListSource & {
+  readonly [THREAD_ROUTE.checkout]: FolderThreadListSource & {
     readonly navigation: (windowId: WindowId) => Promise<Navigation> | Navigation;
     readonly queryThreadListBoard?:
       | ((windowId: WindowId, navigation: Navigation) => Promise<ReadonlyArray<BoardCard>>)
@@ -333,7 +333,7 @@ export class ThreadListService<
   }
 
   async #board(windowId: WindowId, navigation: Navigation): Promise<BoardFacts | undefined> {
-    const { queryBoard, queryThreadListBoard } = this.#sources.code;
+    const { queryBoard, queryThreadListBoard } = this.#sources[THREAD_ROUTE.checkout];
     try {
       const cards =
         queryThreadListBoard === undefined
@@ -365,8 +365,8 @@ export class ThreadListService<
       }
     }
     if (mode === THREAD_ROUTE.text) {
-      const chat = this.#sources.chat;
-      const visible = chat.listSearchableThreads();
+      const textSource = this.#sources[THREAD_ROUTE.text];
+      const visible = textSource.listSearchableThreads();
       if (shelf === "archived") {
         return visible.flatMap((thread) =>
           thread.lifecycle === "archived" ? candidate(mode, thread, undefined, now, {}) : [],
@@ -381,7 +381,7 @@ export class ThreadListService<
       const expanded = active.some(
         (thread, index) => index >= MAX_FOLDERLESS_NAVIGATION_THREADS && needsRuntime(thread),
       );
-      const rows = expanded ? chat.navigationRows() : chat.navigation().threads;
+      const rows = expanded ? textSource.navigationRows() : textSource.navigation().threads;
       const navigation = new Map(rows.map((row) => [String(row.id), row]));
       return active.flatMap((thread, index) => {
         const row =
@@ -392,10 +392,12 @@ export class ThreadListService<
       });
     }
     if (mode === THREAD_ROUTE.folder) {
-      const work = await this.#sources.work.navigation(windowId);
-      const reports = new Map(work.runtime.map((row) => [String(row.threadId), row] as const));
-      const coordinators = new Set((work.coordinatorThreadIds ?? []).map(String));
-      return work.threads.flatMap((thread) =>
+      const folderNavigation = await this.#sources[THREAD_ROUTE.folder].navigation(windowId);
+      const reports = new Map(
+        folderNavigation.runtime.map((row) => [String(row.threadId), row] as const),
+      );
+      const coordinators = new Set((folderNavigation.coordinatorThreadIds ?? []).map(String));
+      return folderNavigation.threads.flatMap((thread) =>
         candidate(
           THREAD_ROUTE.folder,
           thread,
@@ -405,12 +407,14 @@ export class ThreadListService<
         ),
       );
     }
-    const code = await this.#sources.code.navigation(windowId);
-    const board = shelf === "current" ? await this.#board(windowId, code) : undefined;
-    const reports = new Map(code.runtime.map((row) => [String(row.threadId), row] as const));
-    const activity = new Map(code.activity.map((row) => [String(row.threadId), row]));
-    const planners = new Set((code.plannerThreadIds ?? []).map(String));
-    return code.threads.flatMap((thread) => {
+    const checkoutNavigation = await this.#sources[THREAD_ROUTE.checkout].navigation(windowId);
+    const board = shelf === "current" ? await this.#board(windowId, checkoutNavigation) : undefined;
+    const reports = new Map(
+      checkoutNavigation.runtime.map((row) => [String(row.threadId), row] as const),
+    );
+    const activity = new Map(checkoutNavigation.activity.map((row) => [String(row.threadId), row]));
+    const planners = new Set((checkoutNavigation.plannerThreadIds ?? []).map(String));
+    return checkoutNavigation.threads.flatMap((thread) => {
       const report = reports.get(String(thread.id));
       const moved = activity.get(String(thread.id));
       const lastSequence = moved?.lastSequence;

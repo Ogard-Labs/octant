@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ExtensionActivationState,
   ExtensionComponent,
@@ -10,7 +11,7 @@ const rendererKinds = ["ui-surface", "appearance-pack", "preview-viewer"] as con
 const desktopProviderKind = ["desktop-provider"] as const;
 
 const modeKinds: Readonly<Record<ThreadRoute, ReadonlySet<ExtensionComponent["kind"]>>> = {
-  chat: new Set([
+  [THREAD_ROUTE.text]: new Set([
     "skill-instructions",
     "mcp-server",
     "mcp-tool",
@@ -19,7 +20,7 @@ const modeKinds: Readonly<Record<ThreadRoute, ReadonlySet<ExtensionComponent["ki
     "provider-driver",
     ...rendererKinds,
   ]),
-  work: new Set([
+  [THREAD_ROUTE.folder]: new Set([
     "skill-instructions",
     "mcp-server",
     "mcp-tool",
@@ -29,7 +30,7 @@ const modeKinds: Readonly<Record<ThreadRoute, ReadonlySet<ExtensionComponent["ki
     ...rendererKinds,
     ...desktopProviderKind,
   ]),
-  code: new Set([
+  [THREAD_ROUTE.checkout]: new Set([
     "skill-instructions",
     "mcp-server",
     "mcp-tool",
@@ -52,7 +53,7 @@ const modeKinds: Readonly<Record<ThreadRoute, ReadonlySet<ExtensionComponent["ki
 const modeProhibitedCapabilities: Readonly<
   Record<ThreadRoute, ReadonlySet<ExtensionComponent["declaredCapabilities"][number]>>
 > = {
-  chat: new Set([
+  [THREAD_ROUTE.text]: new Set([
     "filesystem",
     "shell",
     "credentials",
@@ -62,8 +63,8 @@ const modeProhibitedCapabilities: Readonly<
     "agents",
     "apple-development",
   ]),
-  work: new Set(["shell", "hooks", "agents", "apple-development"]),
-  code: new Set(),
+  [THREAD_ROUTE.folder]: new Set(["shell", "hooks", "agents", "apple-development"]),
+  [THREAD_ROUTE.checkout]: new Set(),
 };
 
 export function isExtensionComponentModeSafe(

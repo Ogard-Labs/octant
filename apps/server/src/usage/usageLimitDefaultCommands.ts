@@ -25,20 +25,20 @@ export interface UsageLimitDefaultCommandPorts {
   readonly hostScope: WindowId;
   /** The thread aggregate's current version, read when the command is built. */
   readonly readVersion: (aggregateType: ThreadStream, threadId: string) => number;
-  readonly chat: {
+  readonly [THREAD_ROUTE.text]: {
     readonly execute: (
       input: unknown,
       context?: FolderlessThreadServiceExecutionContext,
     ) => Promise<unknown>;
   };
-  readonly work: {
+  readonly [THREAD_ROUTE.folder]: {
     readonly execute: (
       windowId: WindowId,
       input: unknown,
       context?: FolderThreadExecutionContext,
     ) => Promise<unknown>;
   };
-  readonly code: {
+  readonly [THREAD_ROUTE.checkout]: {
     readonly execute: (
       windowId: WindowId,
       input: never,
@@ -60,7 +60,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
       const expectedVersion = version(stop);
       const context = { usageResumeOrigin: "default" as const, actor: hostActor };
       if (stop.mode === THREAD_ROUTE.text) {
-        await ports.chat.execute(
+        await ports[THREAD_ROUTE.text].execute(
           {
             kind: THREAD_COMMAND.text.scheduleUsageResume,
             threadId: stop.threadId,
@@ -71,7 +71,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           context,
         );
       } else if (stop.mode === THREAD_ROUTE.folder) {
-        await ports.work.execute(
+        await ports[THREAD_ROUTE.folder].execute(
           ports.hostScope,
           {
             kind: THREAD_COMMAND.folder.scheduleUsageResume,
@@ -82,7 +82,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           context,
         );
       } else {
-        await ports.code.execute(
+        await ports[THREAD_ROUTE.checkout].execute(
           ports.hostScope,
           {
             kind: THREAD_COMMAND.checkout.scheduleUsageResume,
@@ -99,7 +99,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
       const expectedVersion = version(stop);
       const context = { actor: hostActor };
       if (stop.mode === THREAD_ROUTE.text) {
-        await ports.chat.execute(
+        await ports[THREAD_ROUTE.text].execute(
           {
             kind: THREAD_COMMAND.text.snoozeAtUsageReset,
             threadId: stop.threadId,
@@ -108,7 +108,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           context,
         );
       } else if (stop.mode === THREAD_ROUTE.folder) {
-        await ports.work.execute(
+        await ports[THREAD_ROUTE.folder].execute(
           ports.hostScope,
           {
             kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
@@ -118,7 +118,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           context,
         );
       } else {
-        await ports.code.execute(
+        await ports[THREAD_ROUTE.checkout].execute(
           ports.hostScope,
           {
             kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,

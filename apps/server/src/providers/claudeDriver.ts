@@ -1193,7 +1193,7 @@ export async function claudeSessionInstructions(input: {
   readonly onDiagnostic: (message: string) => void;
 }): Promise<string | undefined> {
   if (input.singleUse) return undefined;
-  const chat = input.mode === THREAD_ROUTE.text;
+  const isFolderless = input.mode === THREAD_ROUTE.text;
   const sources = claudeNativeQueryOptions(input.nativeSetup).settingSources;
   const ownAccountPaths = claudeOwnAccountPaths(input.environment);
   const accountDir = ownAccountPaths[0];
@@ -1204,7 +1204,7 @@ export async function claudeSessionInstructions(input: {
     // account's folder, so that folder stays an import root.
     ...(accountDir === undefined || sources.includes("user") ? {} : { configDir: accountDir }),
     ...(accountDir === undefined ? {} : { importRoots: [accountDir] }),
-    ...(chat || sources.includes("project") ? {} : { projectRoot: input.projectRoot }),
+    ...(isFolderless || sources.includes("project") ? {} : { projectRoot: input.projectRoot }),
     refuses: (path) =>
       isClaudeAccountCredentialFile(path, input.environment) ||
       (guarded &&

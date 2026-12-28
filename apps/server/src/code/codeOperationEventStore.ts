@@ -3,7 +3,7 @@ import {
   ActorId,
   AggregateId,
   AggregateVersion,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_CONVERSATION_TURN_STEPS,
   MAX_CHECKOUT_TURN_STEPS_READ,
@@ -1875,7 +1875,7 @@ export class CodeOperationEventStore {
         input.afterCursor < 0 ||
         !Number.isSafeInteger(input.limit) ||
         input.limit < 1 ||
-        input.limit > MAX_CODE_CONVERSATION_PAGE_SIZE
+        input.limit > MAX_CHECKOUT_CONVERSATION_PAGE_SIZE
       ) {
         throw new Error("invalid cursor");
       }

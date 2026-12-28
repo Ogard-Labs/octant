@@ -48,7 +48,7 @@ const WORK_AND_CODE_TARGETS: ReadonlyArray<PreviewTargetKind> = [
   "validation-evidence",
 ];
 
-const CHAT_TARGETS: ReadonlyArray<PreviewTargetKind> = ["attachment", "artifact-version"];
+const FOLDERLESS_TARGETS: ReadonlyArray<PreviewTargetKind> = ["attachment", "artifact-version"];
 
 /**
  * Decide whether the active mode, host, and Project may request a preview for
@@ -73,7 +73,7 @@ export function authorizePreviewTarget(input: PreviewAuthorityInput): PreviewAut
     }
   }
   if (input.mode === THREAD_ROUTE.text) {
-    return CHAT_TARGETS.includes(input.target.kind) ? "allow" : "deny";
+    return FOLDERLESS_TARGETS.includes(input.target.kind) ? "allow" : "deny";
   }
   return WORK_AND_CODE_TARGETS.includes(input.target.kind) ? "allow" : "deny";
 }

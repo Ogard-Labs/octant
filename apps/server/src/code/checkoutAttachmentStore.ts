@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_SCOPE_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import {
   MAX_CHECKOUT_ATTACHMENT_BYTES,
@@ -51,7 +52,7 @@ export class CheckoutAttachmentStore extends TurnAttachmentStore<
 > {
   constructor(dataDirectory: string) {
     super(dataDirectory, {
-      scopesDirectory: THREAD_SCOPE_DIRECTORIES.code,
+      scopesDirectory: THREAD_SCOPE_DIRECTORIES[THREAD_ROUTE.checkout],
       maxBytes: MAX_CHECKOUT_ATTACHMENT_BYTES,
       maxTurnAttachments: MAX_CHECKOUT_TURN_ATTACHMENTS,
       decodeThreadId,

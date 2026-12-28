@@ -99,7 +99,7 @@ type ConversationState = ReturnType<typeof useFolderlessThread>;
 export interface ThreadTranscriptProps {
   readonly folderTurns: ReadonlyArray<FolderTurnState> | undefined;
   readonly codeConversation: MobileCodeConversation | undefined;
-  readonly chat: ConversationState;
+  readonly [THREAD_ROUTE.text]: ConversationState;
   /** A list row can identify a Tools off conversation before the view arrives. */
   readonly toolsOff?: boolean;
   readonly onContinueOnDesktop?:

@@ -176,7 +176,10 @@ export interface ThreadWakeupServiceOptions {
   readonly journal: Pick<Journal, "append" | "replayAggregateType">;
   readonly clock: () => Date;
   readonly uuid: () => string;
-  readonly ports: { readonly work: ThreadWakeupModePort; readonly code: ThreadWakeupModePort };
+  readonly ports: {
+    readonly [THREAD_ROUTE.folder]: ThreadWakeupModePort;
+    readonly [THREAD_ROUTE.checkout]: ThreadWakeupModePort;
+  };
   /** When this host process started: a wake-up due before it was missed. */
   readonly hostStartedAt?: Date;
   /** Injectable so tests drive due times by hand. */
@@ -968,7 +971,9 @@ export class ThreadWakeupService {
   }
 
   #portFor(mode: ThreadWakeupMode): ThreadWakeupModePort {
-    return mode === THREAD_ROUTE.folder ? this.#options.ports.work : this.#options.ports.code;
+    return mode === THREAD_ROUTE.folder
+      ? this.#options.ports[THREAD_ROUTE.folder]
+      : this.#options.ports[THREAD_ROUTE.checkout];
   }
 }
 

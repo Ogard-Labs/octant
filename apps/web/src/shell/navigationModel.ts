@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AggregateVersion,
   CoordinatorWorkerChoice,
@@ -710,9 +711,9 @@ export interface DrawnThread {
 /** Keyboard navigation uses the row's own route, just like a click. */
 export function drawnThreadToOpen(
   lists: {
-    readonly chat: ReadonlyArray<DrawnThread>;
-    readonly work: ReadonlyArray<DrawnThread>;
-    readonly code: ReadonlyArray<DrawnThread>;
+    readonly [THREAD_ROUTE.text]: ReadonlyArray<DrawnThread>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<DrawnThread>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<DrawnThread>;
   },
   { mode, threadId }: SidebarThreadTarget,
 ):

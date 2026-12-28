@@ -64,9 +64,9 @@ export interface ScriptedWorkflowHost {
   readonly journal: Journal;
   readonly projection: ScriptedWorkflowProjection;
   readonly structuredOutputs: StructuredOutputStore;
-  readonly work: ScriptedWorkflowWorkReceiver;
+  readonly [THREAD_ROUTE.folder]: ScriptedWorkflowWorkReceiver;
   /** Code as the host itself; absent on a host with no Code service, where Code steps refuse. */
-  readonly code?: ScriptedWorkflowCodeReceiver;
+  readonly [THREAD_ROUTE.checkout]?: ScriptedWorkflowCodeReceiver;
   readonly pullRequests?: ScriptedWorkflowPullRequestPort;
 }
 

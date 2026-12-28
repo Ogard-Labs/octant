@@ -190,13 +190,16 @@ function sanitizePersistedWorkspaceEvent(value: unknown): unknown {
 function sanitizePersistedWorkspace(value: unknown): unknown {
   if (!isRecord(value) || !isRecord(value.layouts)) return value;
   const layouts = {
-    [THREAD_ROUTE.text]: sanitizeLayout(value.layouts.chat, THREAD_ROUTE.text),
+    [THREAD_ROUTE.text]: sanitizeLayout(value.layouts[THREAD_ROUTE.text], THREAD_ROUTE.text),
     [THREAD_ROUTE.folder]: sanitizeLayout(value.layouts.work, THREAD_ROUTE.folder),
     [THREAD_ROUTE.checkout]: sanitizeLayout(value.layouts.code, THREAD_ROUTE.checkout),
   };
   const contextByMode = isRecord(value.contextByMode)
     ? {
-        [THREAD_ROUTE.text]: sanitizeContextKey(value.contextByMode.chat, THREAD_ROUTE.text),
+        [THREAD_ROUTE.text]: sanitizeContextKey(
+          value.contextByMode[THREAD_ROUTE.text],
+          THREAD_ROUTE.text,
+        ),
         [THREAD_ROUTE.folder]: sanitizeContextKey(value.contextByMode.work, THREAD_ROUTE.folder),
         [THREAD_ROUTE.checkout]: sanitizeContextKey(
           value.contextByMode.code,
@@ -218,9 +221,9 @@ function sanitizePersistedWorkspace(value: unknown): unknown {
     contextByMode,
     activePaneIds: value.activePaneIds ??
       value.activeGroupIds ?? {
-        [THREAD_ROUTE.text]: firstPersistedPaneId(layouts.chat),
-        [THREAD_ROUTE.folder]: firstPersistedPaneId(layouts.work),
-        [THREAD_ROUTE.checkout]: firstPersistedPaneId(layouts.code),
+        [THREAD_ROUTE.text]: firstPersistedPaneId(layouts[THREAD_ROUTE.text]),
+        [THREAD_ROUTE.folder]: firstPersistedPaneId(layouts[THREAD_ROUTE.folder]),
+        [THREAD_ROUTE.checkout]: firstPersistedPaneId(layouts[THREAD_ROUTE.checkout]),
       },
     version: value.version,
   };

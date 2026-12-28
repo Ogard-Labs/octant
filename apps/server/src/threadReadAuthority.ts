@@ -47,9 +47,9 @@ type BoundRead = (
 ) => Promise<{ readonly projectId: ProjectId } | undefined>;
 
 export interface ThreadReadPorts {
-  readonly chat: (threadId: ThreadId) => Pick<Thread, "projectId" | "toolsOff">;
-  readonly work: BoundRead;
-  readonly code: BoundRead;
+  readonly [THREAD_ROUTE.text]: (threadId: ThreadId) => Pick<Thread, "projectId" | "toolsOff">;
+  readonly [THREAD_ROUTE.folder]: BoundRead;
+  readonly [THREAD_ROUTE.checkout]: BoundRead;
 }
 
 export function createThreadReadAuthority(ports: ThreadReadPorts): ThreadReadAuthority {
@@ -57,7 +57,7 @@ export function createThreadReadAuthority(ports: ThreadReadPorts): ThreadReadAut
     try {
       const id = decodeThreadId(thread.threadId);
       if (thread.mode === THREAD_ROUTE.text) {
-        const read = ports.chat(id);
+        const read = ports[THREAD_ROUTE.text](id);
         if (read.toolsOff === true) return { kind: "refused" };
         return { kind: "readable", projectId: read.projectId ?? null };
       }

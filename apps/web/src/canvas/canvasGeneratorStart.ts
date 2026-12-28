@@ -1,5 +1,5 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { AggregateVersion } from "@octant/contracts/events";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import { decodeFolderlessAttachmentId } from "@octant/contracts/folderless-threads";
@@ -15,7 +15,7 @@ import type { CanvasGeneratorRequest } from "./CanvasGeneratorDialog";
 
 /** What starting the generator's thread needs from the window. */
 export interface CanvasGeneratorStartPort {
-  readonly chat: Pick<
+  readonly [THREAD_ROUTE.text]: Pick<
     FolderlessThreadController,
     "execute" | "lastExecuteError" | "reportError" | "upload" | "discard"
   >;
@@ -147,7 +147,7 @@ export async function startCanvasGeneratorThread(
 }
 
 async function uploadPictures(
-  chat: CanvasGeneratorStartPort["chat"],
+  textClient: CanvasGeneratorStartPort[typeof THREAD_ROUTE.text],
   threadId: ThreadId,
   pictures: ReadonlyArray<File>,
 ): Promise<ReadonlyArray<ReturnType<typeof decodeFolderlessAttachmentId>> | undefined> {
@@ -155,7 +155,7 @@ async function uploadPictures(
   try {
     for (const picture of pictures) {
       const attachmentId = decodeFolderlessAttachmentId(globalThis.crypto.randomUUID());
-      await chat.upload({
+      await textClient.upload({
         threadId,
         attachmentId,
         displayName: picture.name,
@@ -168,7 +168,7 @@ async function uploadPictures(
     // Half a set of references would mislead the agent; none are kept.
     await Promise.all(
       uploaded.map((attachmentId) =>
-        chat.discard({ threadId, attachmentId }).catch(() => undefined),
+        textClient.discard({ threadId, attachmentId }).catch(() => undefined),
       ),
     );
     return undefined;

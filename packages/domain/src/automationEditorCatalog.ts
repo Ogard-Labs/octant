@@ -90,8 +90,8 @@ export interface BuildAutomationEditorCatalogInput {
    * catalog, so a restricted device passes none and sees none here.
    */
   readonly serverProjects?: {
-    readonly code: ReadonlyArray<AutomationServerCodeProject>;
-    readonly work: ReadonlyArray<AutomationServerWorkProject>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<AutomationServerCodeProject>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<AutomationServerWorkProject>;
   };
   /**
    * The models a server Project's turn may run on. Its turns run on the
@@ -134,9 +134,9 @@ export function automationThreadOptions(threads: {
         : [{ threadId: row.threadId, projectId: row.projectId, mode, title: row.title }],
     );
   return [
-    ...open(THREAD_ROUTE.text, threads.chat ?? []),
-    ...open(THREAD_ROUTE.folder, threads.work),
-    ...open(THREAD_ROUTE.checkout, threads.code),
+    ...open(THREAD_ROUTE.text, threads[THREAD_ROUTE.text] ?? []),
+    ...open(THREAD_ROUTE.folder, threads[THREAD_ROUTE.folder]),
+    ...open(THREAD_ROUTE.checkout, threads[THREAD_ROUTE.checkout]),
   ];
 }
 
@@ -165,7 +165,10 @@ export function automationServerProviderChoices(
         providerInstanceId: String(choice.instanceId),
         modelId: String(choice.modelId),
       }));
-  return { work: onHarness(choicesByMode.work), code: onHarness(choicesByMode.code) };
+  return {
+    [THREAD_ROUTE.folder]: onHarness(choicesByMode.work),
+    [THREAD_ROUTE.checkout]: onHarness(choicesByMode.code),
+  };
 }
 
 /**
@@ -201,10 +204,10 @@ export function buildAutomationEditorCatalog(
         // Skip Projects whose binding facts cannot be decoded honestly.
       }
     }
-    for (const project of input.serverProjects?.work ?? []) {
+    for (const project of input.serverProjects?.[THREAD_ROUTE.folder] ?? []) {
       projects.push(serverFolderProjectOption(input.hostId, project));
     }
-    for (const project of input.serverProjects?.code ?? []) {
+    for (const project of input.serverProjects?.[THREAD_ROUTE.checkout] ?? []) {
       const option = serverCheckoutProjectOption(input.hostId, project);
       if (option !== undefined) projects.push(option);
     }

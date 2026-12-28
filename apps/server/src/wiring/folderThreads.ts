@@ -2922,7 +2922,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         read: (mode, threadId, turnId) =>
           readThreadToolCallRecords(persistence.connection, { mode, threadId, turnId }),
       },
-      chat: {
+      [THREAD_ROUTE.text]: {
         read: (threadId) => {
           try {
             return readToolEnabledTextView(
@@ -2935,7 +2935,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           }
         },
       },
-      work: {
+      [THREAD_ROUTE.folder]: {
         read: async (windowId, threadId) => {
           try {
             const id = decodeThreadId(threadId);
@@ -2950,7 +2950,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           }
         },
       },
-      code: {
+      [THREAD_ROUTE.checkout]: {
         readThread: async (windowId, threadId) => {
           try {
             const view = await routeCheckoutThreadService.read(windowId, decodeThreadId(threadId));
@@ -3797,9 +3797,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         launchHost: crossProjectLaunchHost,
       };
     followUpCreation.current = {
-      chat: folderlessThreadService,
-      work: folderThreadServiceWithWorkflows,
-      code: checkoutThreadService,
+      [THREAD_ROUTE.text]: folderlessThreadService,
+      [THREAD_ROUTE.folder]: folderThreadServiceWithWorkflows,
+      [THREAD_ROUTE.checkout]: checkoutThreadService,
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
       isMarkedWithOutsideContent: (threadId) =>
@@ -3910,14 +3910,14 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       persistence,
       cleanedUpWorktree: cleanedUpWorktreeOf((id) => managedWorktreeReceipts.load(id)),
       journal: persistence.journal,
-      chat: folderlessThreadService,
-      work: {
+      [THREAD_ROUTE.text]: folderlessThreadService,
+      [THREAD_ROUTE.folder]: {
         readThread: (id) => folderThreadProjection.read(id),
         listTurns: (id) => folderTurnProjection.listForThread(id),
         startFirstTurn: (windowId, command, admissionOptions) =>
           folderTurnService.startFirstTurn(windowId, command, admissionOptions),
       },
-      code: routeCheckoutThreadService,
+      [THREAD_ROUTE.checkout]: routeCheckoutThreadService,
       turnUnderWay: ({ mode, threadId }) => {
         switch (mode) {
           case THREAD_ROUTE.text:
@@ -3998,8 +3998,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             const turn = codeActiveTurns.get(String(scope.threadId));
             const thread = persistence.readThreadWithCheckout(decodeThreadId(scope.threadId));
             if (turn === undefined || thread === undefined) return undefined;
-            const levelOf = (code: ThreadWithCheckout) =>
-              folderAccessOfMode(permissionModeOf(code));
+            const levelOf = (checkoutSource: ThreadWithCheckout) =>
+              folderAccessOfMode(permissionModeOf(checkoutSource));
             return {
               // As the turn runs: with its own window's session grant.
               running: levelOf(
@@ -4100,13 +4100,13 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         const readFolderlessThread = async () => folderlessThreadService.navigation();
         const readWork = async () => folderThreadServiceWithWorkflows.navigation(window);
         const readCode = async () => routeCheckoutThreadService.navigation(window);
-        let chat: ReturnType<typeof readFolderlessThread> | undefined;
-        let work: ReturnType<typeof readWork> | undefined;
-        let code: ReturnType<typeof readCode> | undefined;
+        let textThread: ReturnType<typeof readFolderlessThread> | undefined;
+        let folderSource: ReturnType<typeof readWork> | undefined;
+        let checkoutSource: ReturnType<typeof readCode> | undefined;
         return async ({ mode, threadId }) => {
           try {
             if (mode === THREAD_ROUTE.text) {
-              const navigation = await (chat ??= readFolderlessThread());
+              const navigation = await (textThread ??= readFolderlessThread());
               const thread = navigation.threads.find((t) => String(t.id) === threadId);
               if (thread === undefined) return undefined;
               return sideTaskChildState({
@@ -4116,7 +4116,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               });
             }
             if (mode === THREAD_ROUTE.folder) {
-              const navigation = await (work ??= readWork());
+              const navigation = await (folderSource ??= readWork());
               const thread = navigation.threads.find((t) => String(t.id) === threadId);
               const runtime = navigation.runtime.find(
                 (entry) => String(entry.threadId) === threadId,
@@ -4132,7 +4132,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                   observeFolderThreadRuntime(decodeThreadId(threadId)).awaitingInput === true,
               });
             }
-            const navigation = await (code ??= readCode());
+            const navigation = await (checkoutSource ??= readCode());
             const thread = navigation.threads.find((t) => String(t.id) === threadId);
             const runtime = navigation.runtime.find((entry) => String(entry.threadId) === threadId);
             if (thread === undefined || runtime === undefined) return undefined;

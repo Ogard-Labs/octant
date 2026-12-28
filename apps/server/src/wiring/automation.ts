@@ -1137,7 +1137,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     uuid: randomUUID,
   });
   const automationFolderlessDispatch = createAutomationFolderlessDispatchPort({
-    chat: {
+    [THREAD_ROUTE.text]: {
       toolsOff: (threadId) => persistence.readThreadWithoutFolder(threadId)?.toolsOff === true,
       read: (threadId) => folderlessThreadService.read(threadId),
       execute: async (command, context) => folderlessThreadService.execute(command, context),
@@ -1651,9 +1651,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     store: automationEventStore,
     refusesNewRuns: () => hostDrain.refusal() !== undefined,
     projection: persistence.automationProjection,
-    code: automationCodeDispatch,
-    work: automationWorkDispatch,
-    chat: automationFolderlessDispatch,
+    [THREAD_ROUTE.checkout]: automationCodeDispatch,
+    [THREAD_ROUTE.folder]: automationWorkDispatch,
+    [THREAD_ROUTE.text]: automationFolderlessDispatch,
     capacity: createAutomationCapacityAdmission({
       scheduler: capacityScheduler,
       newReservationId: randomUUID,

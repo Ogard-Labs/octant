@@ -23,7 +23,7 @@ import { LinkedThreadService } from "./linkedThreadService";
 
 export interface LinkedThreadRuntimeOptions {
   readonly actor: EventActor;
-  readonly chat: Pick<FolderlessThreadService, "execute">;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "execute">;
   /**
    * Read the authoritative Chat view so linked-thread provenance compares
    * against the aggregate-head version exposed to the renderer, not the raw
@@ -108,7 +108,7 @@ export function createLinkedThreadRuntime(
         for (const target of targets) {
           let createdThreadId: LinkedThreadTargetThreadId | undefined;
           try {
-            const created = await options.chat.execute({
+            const created = await options[THREAD_ROUTE.text].execute({
               kind: THREAD_COMMAND.text.create,
               threadId: decodeThreadId(target.threadId),
               hostId: preview.targetScope.hostId,
@@ -122,7 +122,7 @@ export function createLinkedThreadRuntime(
               thread.providerInstanceId !== preview.routingReceipt.selectedProviderInstanceId ||
               thread.modelId !== preview.routingReceipt.selectedModelId
             ) {
-              const changed = await options.chat.execute({
+              const changed = await options[THREAD_ROUTE.text].execute({
                 kind: THREAD_COMMAND.text.changeProvider,
                 threadId: thread.id,
                 expectedVersion: thread.version,
@@ -132,7 +132,7 @@ export function createLinkedThreadRuntime(
               if (changed.kind !== "thread-updated") throw new Error("provider selection failed");
               thread = changed.thread;
             }
-            await options.chat.execute(
+            await options[THREAD_ROUTE.text].execute(
               {
                 kind: THREAD_COMMAND.text.sendTurn,
                 threadId: thread.id,

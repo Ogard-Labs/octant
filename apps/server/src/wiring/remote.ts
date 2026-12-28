@@ -2341,8 +2341,8 @@ export function wireRemote(deps: RemoteDependencies) {
       readThreadWithFolderGrant: (threadId) =>
         folderThreadProjection.read(decodeThreadId(threadId)),
       journal: peerThreadActionsJournal,
-      code: () => deps.checkoutThreadActionsFor,
-      work: () => deps.folderThreadActionsSlot?.current,
+      [THREAD_ROUTE.checkout]: () => deps.checkoutThreadActionsFor,
+      [THREAD_ROUTE.folder]: () => deps.folderThreadActionsSlot?.current,
       // A launch reads the target Project's own Strict, as a launch from a
       // turn here does; an action on a thread reads that thread's.
       strict: (target) =>
@@ -2843,14 +2843,14 @@ export function wireRemote(deps: RemoteDependencies) {
       readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
       readProjects: () => persistence.readProjects(),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-      code:
+      [THREAD_ROUTE.checkout]:
         deps.checkoutThreadService instanceof CheckoutThreadService
           ? deps.checkoutThreadService
           : undefined,
       projects: deps.projectService,
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
-      work: {
+      [THREAD_ROUTE.folder]: {
         readThreads: () => folderThreadProjection.list(),
         readThread: (threadId) => folderThreadProjection.read(threadId),
         changeAccess: (input) => folderThreadService.changeOwnerAccess(input),

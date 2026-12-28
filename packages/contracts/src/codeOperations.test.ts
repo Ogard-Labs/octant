@@ -15,7 +15,7 @@ import {
   decodeCheckoutConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   MAX_CHECKOUT_TURN_CHANGED_PATHS,
   decodeCodeOperationCommand,
   decodeCodeEvidenceBatchRequest,
@@ -1383,13 +1383,13 @@ describe("Code operation contracts", () => {
     expect(decodeCodeConversationWindowRequest({ limit: 20 })).toEqual({ limit: 20 });
     expect(
       decodeCodeConversationWindowRequest({
-        limit: MAX_CODE_CONVERSATION_PAGE_SIZE,
+        limit: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
         through: ids.operation,
       }).through,
     ).toBe(ids.operation);
     for (const invalid of [
       { limit: 0 },
-      { limit: MAX_CODE_CONVERSATION_PAGE_SIZE + 1 },
+      { limit: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE + 1 },
       { limit: 2.5 },
       { limit: 20, before: "not-an-operation" },
       { limit: 20, before: ids.operation, through: ids.operation },

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_SCOPE_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import {
   MAX_FOLDER_ATTACHMENT_BYTES,
@@ -51,7 +52,7 @@ export class FolderAttachmentStore extends TurnAttachmentStore<
 > {
   constructor(dataDirectory: string) {
     super(dataDirectory, {
-      scopesDirectory: THREAD_SCOPE_DIRECTORIES.work,
+      scopesDirectory: THREAD_SCOPE_DIRECTORIES[THREAD_ROUTE.folder],
       maxBytes: MAX_FOLDER_ATTACHMENT_BYTES,
       maxTurnAttachments: MAX_FOLDER_TURN_ATTACHMENTS,
       decodeThreadId,

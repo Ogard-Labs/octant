@@ -358,7 +358,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     }): boolean => {
       const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
-      const context = workspace.contextByMode.work;
+      const context = workspace.contextByMode[THREAD_ROUTE.folder];
       if (context.mode !== THREAD_ROUTE.folder) return false;
       let thread;
       try {
@@ -382,7 +382,8 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const windowHoldsCodeProject = (windowId: WindowId, projectId: ProjectId): boolean => {
       const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
-      if (workspace.contextByMode.code.mode !== THREAD_ROUTE.checkout) return false;
+      if (workspace.contextByMode[THREAD_ROUTE.checkout].mode !== THREAD_ROUTE.checkout)
+        return false;
       return windowAdmitsProject(workspace, THREAD_ROUTE.checkout, projectId);
     };
     const authorizeCheckoutThreadForWindow = ({

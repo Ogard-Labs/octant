@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createThreadReadPositionClient,
   type ThreadReadPositionClient,
@@ -310,12 +311,12 @@ export interface RemoteProductClients {
   readonly serviceOffers?: ServiceOfferClient;
   readonly imageResults?: ThreadImageResults;
   readonly videoResults?: ThreadVideoResults;
-  readonly chat: FolderlessThreadClient;
+  readonly [THREAD_ROUTE.text]: FolderlessThreadClient;
   /** Carries this browser's reads to the host that keeps them for its person. */
   readonly threadReadPositionClient?: ThreadReadPositionClient;
   readonly canvas: CanvasClient;
   readonly desktop?: DesktopPaneClient;
-  readonly code: CheckoutThreadClient;
+  readonly [THREAD_ROUTE.checkout]: CheckoutThreadClient;
   /** Coordinator playbooks read and control over a paired host-person session. */
   readonly playbooks?: Pick<PlaybookClient, "read" | "execute">;
   readonly harnessQuestions?: Pick<NativeHarnessClient, "session" | "answerQuestion">;
@@ -648,7 +649,7 @@ export function createRemoteProductClients(
     serviceOffers: createServiceOfferClient(port),
     imageResults: createThreadImageResults(port),
     videoResults: createThreadVideoResults(port),
-    chat: createFolderlessThreadClient(port),
+    [THREAD_ROUTE.text]: createFolderlessThreadClient(port),
     threadReadPositionClient: createThreadReadPositionClient(port),
     // Reading a Canvas never grants a paired browser the host's export,
     // credential, editing or share-management authority.
@@ -665,7 +666,7 @@ export function createRemoteProductClients(
     },
     // A host may ask this paired browser's merge for an owner unlock first;
     // the browser gives it with its passkey if it is an owner of that host.
-    code: createCheckoutThreadClient({
+    [THREAD_ROUTE.checkout]: createCheckoutThreadClient({
       ...port,
       ...(options.threadEvents === undefined ? {} : { threadEvents: options.threadEvents }),
       ownerMergeUnlock: browserOwnerMergeUnlock({

@@ -150,7 +150,14 @@ export function useInlineReferenceSearch(
         title: canvasFileReferenceName(path),
         meta: path,
       }));
-      const rows = threads === undefined ? [] : [...threads.chat, ...threads.work, ...threads.code];
+      const rows =
+        threads === undefined
+          ? []
+          : [
+              ...threads[THREAD_ROUTE.text],
+              ...threads[THREAD_ROUTE.folder],
+              ...threads[THREAD_ROUTE.checkout],
+            ];
       const named = rows
         .filter(
           (thread) =>

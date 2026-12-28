@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   THREAD_STREAM_BY_ROUTE,
   isThreadStream,
@@ -57,9 +58,9 @@ export interface AgentResultDeliveryModePort {
 }
 
 export interface AgentResultDeliveryPorts {
-  readonly chat: AgentResultDeliveryModePort;
-  readonly work: AgentResultDeliveryModePort;
-  readonly code: AgentResultDeliveryModePort;
+  readonly [THREAD_ROUTE.text]: AgentResultDeliveryModePort;
+  readonly [THREAD_ROUTE.folder]: AgentResultDeliveryModePort;
+  readonly [THREAD_ROUTE.checkout]: AgentResultDeliveryModePort;
 }
 
 export type AgentResultDeliveryTimerHandle = unknown;
@@ -449,11 +450,11 @@ export class AgentResultDeliveryService {
   #portFor(aggregateType: ThreadStream): AgentResultDeliveryModePort {
     switch (aggregateType) {
       case "thread.text":
-        return this.#options.ports.chat;
+        return this.#options.ports[THREAD_ROUTE.text];
       case "thread.folder":
-        return this.#options.ports.work;
+        return this.#options.ports[THREAD_ROUTE.folder];
       case "thread.checkout":
-        return this.#options.ports.code;
+        return this.#options.ports[THREAD_ROUTE.checkout];
     }
   }
 }

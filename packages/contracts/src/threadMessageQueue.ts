@@ -40,34 +40,34 @@ export type ThreadMessageQueueScope = typeof ThreadMessageQueueScope.Type;
 export const ThreadMessageQueuePrompt = Schema.String.check(
   Schema.isMaxLength(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS),
 );
-const chat = SendFolderlessTurnCommand.fields;
-const work = StartFolderThreadTurnCommand.fields;
+const textFields = SendFolderlessTurnCommand.fields;
+const folderFields = StartFolderThreadTurnCommand.fields;
 export const ThreadMessageQueuePayload = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal(THREAD_ROUTE.text),
-    contextInputPolicy: chat.contextInputPolicy,
+    contextInputPolicy: textFields.contextInputPolicy,
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
-    attachmentIds: chat.attachmentIds,
-    previewSelections: chat.previewSelections,
-    canvasSelections: chat.canvasSelections,
-    extensionSelections: chat.extensionSelections,
-    threadMentionIds: chat.threadMentionIds,
-    sideChatReturns: chat.sideChatReturns,
+    attachmentIds: textFields.attachmentIds,
+    previewSelections: textFields.previewSelections,
+    canvasSelections: textFields.canvasSelections,
+    extensionSelections: textFields.extensionSelections,
+    threadMentionIds: textFields.threadMentionIds,
+    sideChatReturns: textFields.sideChatReturns,
   }),
   Schema.Struct({
     mode: Schema.Literal(THREAD_ROUTE.folder),
-    contextInputPolicy: work.contextInputPolicy,
+    contextInputPolicy: folderFields.contextInputPolicy,
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
-    attachmentIds: work.attachmentIds,
-    extensionSelections: work.extensionSelections,
-    computerUseSelection: work.computerUseSelection,
-    computerUseDestination: work.computerUseDestination,
-    threadMentionIds: work.threadMentionIds,
-    sideChatReturns: work.sideChatReturns,
-    fileMentionPaths: work.fileMentionPaths,
-    canvasSelections: work.canvasSelections,
+    attachmentIds: folderFields.attachmentIds,
+    extensionSelections: folderFields.extensionSelections,
+    computerUseSelection: folderFields.computerUseSelection,
+    computerUseDestination: folderFields.computerUseDestination,
+    threadMentionIds: folderFields.threadMentionIds,
+    sideChatReturns: folderFields.sideChatReturns,
+    fileMentionPaths: folderFields.fileMentionPaths,
+    canvasSelections: folderFields.canvasSelections,
   }),
   Schema.Struct({
     mode: Schema.Literal(THREAD_ROUTE.checkout),

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ClaudeAuthentication,
   ProviderCapabilities,
@@ -24,9 +25,9 @@ export function claudeNativeArtifactsSupport(input: {
           : undefined;
   const support = reason === undefined ? "supported" : "unsupported";
   return {
-    chat: "unsupported",
-    work: support,
-    code: support,
+    [THREAD_ROUTE.text]: "unsupported",
+    [THREAD_ROUTE.folder]: support,
+    [THREAD_ROUTE.checkout]: support,
     ...(reason === undefined ? {} : { unsupportedReason: reason }),
   };
 }

@@ -45,9 +45,11 @@ export interface ThreadSearchSources {
    * absent, and a mode whose listing fails is reported unavailable; neither
    * stops the others from being searched.
    */
-  readonly chat?: (windowId: WindowId) => ReadonlyArray<SearchableThread>;
-  readonly work?: (windowId: WindowId) => ReadonlyArray<SearchableThread>;
-  readonly code?: (windowId: WindowId) => Promise<ReadonlyArray<SearchableThread>>;
+  readonly [THREAD_ROUTE.text]?: (windowId: WindowId) => ReadonlyArray<SearchableThread>;
+  readonly [THREAD_ROUTE.folder]?: (windowId: WindowId) => ReadonlyArray<SearchableThread>;
+  readonly [THREAD_ROUTE.checkout]?: (
+    windowId: WindowId,
+  ) => Promise<ReadonlyArray<SearchableThread>>;
 }
 
 export interface ThreadSearchRouteDependencies {
@@ -109,7 +111,7 @@ export function createThreadSearchRouteHandler(dependencies: ThreadSearchRouteDe
         ? dependencies.sources
         : {
             ...dependencies.sources,
-            chat: (id: WindowId) => chat(id).filter((thread) => !thread.toolsOff),
+            [THREAD_ROUTE.text]: (id: WindowId) => chat(id).filter((thread) => !thread.toolsOff),
           };
     if (parsed.thread !== undefined) {
       const found = await findInThread(sources, windowId, parsed, parsed.thread);
@@ -326,9 +328,9 @@ async function listMode(
   windowId: WindowId,
 ): Promise<ReadonlyArray<SearchableThread> | undefined> {
   try {
-    if (mode === THREAD_ROUTE.text) return sources.chat?.(windowId);
-    if (mode === THREAD_ROUTE.folder) return sources.work?.(windowId);
-    return await sources.code?.(windowId);
+    if (mode === THREAD_ROUTE.text) return sources[THREAD_ROUTE.text]?.(windowId);
+    if (mode === THREAD_ROUTE.folder) return sources[THREAD_ROUTE.folder]?.(windowId);
+    return await sources[THREAD_ROUTE.checkout]?.(windowId);
   } catch {
     // A mode that cannot list for this caller (not ready, or refused) is
     // reported unavailable rather than failing the search of the others.

@@ -88,7 +88,10 @@ export function RemoteTodoDraft(props: {
   const mode = props.project?.type ?? props.thread?.mode ?? THREAD_ROUTE.text;
   const providers = useProviderController({ client: clients.provider });
   const projects = useProjectController({ activeMode: mode, client: clients.project });
-  const code = useCheckoutThreadController({ client: clients.code, navigationRefreshMs: 0 });
+  const code = useCheckoutThreadController({
+    client: clients[THREAD_ROUTE.checkout],
+    navigationRefreshMs: 0,
+  });
   const groups = useMemo(
     () =>
       buildModelPickerGroups({
@@ -206,7 +209,7 @@ export function RemoteTodoDraft(props: {
       const attachmentIds = [];
       for (const file of input.images ?? []) {
         const attachmentId = decodeCheckoutAttachmentId(crypto.randomUUID());
-        await clients.code.putAttachment({
+        await clients[THREAD_ROUTE.checkout].putAttachment({
           threadId: created.thread.id,
           attachmentId,
           displayName: file.name,
@@ -279,7 +282,7 @@ export function RemoteTodoDraft(props: {
     setError(undefined);
     try {
       if (mode === THREAD_ROUTE.text) {
-        const created = await clients.chat.execute({
+        const created = await clients[THREAD_ROUTE.text].execute({
           kind: THREAD_COMMAND.text.create,
           title: pairedTodoThreadTitle(prompt),
           ...(selectedProject === undefined ? {} : { projectId: selectedProject.id }),
@@ -288,7 +291,7 @@ export function RemoteTodoDraft(props: {
           return refuseCreate("That computer refused to create the thread.");
         await link(String(created.thread.id));
         try {
-          const selected = await clients.chat.execute({
+          const selected = await clients[THREAD_ROUTE.text].execute({
             kind: THREAD_COMMAND.text.changeProvider,
             threadId: created.thread.id,
             expectedVersion: created.thread.version,
@@ -302,7 +305,7 @@ export function RemoteTodoDraft(props: {
           }
           const attachmentIds = [];
           for (const file of images ?? []) {
-            const attachment = await clients.chat.upload({
+            const attachment = await clients[THREAD_ROUTE.text].upload({
               threadId: created.thread.id,
               attachmentId: decodeFolderlessAttachmentId(crypto.randomUUID()),
               displayName: file.name,
@@ -314,10 +317,10 @@ export function RemoteTodoDraft(props: {
           const currentVersion =
             attachmentIds.length === 0
               ? selected.thread.version
-              : (await clients.chat.thread(selected.thread.id)).thread.version;
+              : (await clients[THREAD_ROUTE.text].thread(selected.thread.id)).thread.version;
           const submissionId = decodeFolderlessSubmissionId(crypto.randomUUID());
           try {
-            const sent = await clients.chat.execute({
+            const sent = await clients[THREAD_ROUTE.text].execute({
               kind: THREAD_COMMAND.text.sendTurn,
               threadId: selected.thread.id,
               expectedVersion: currentVersion,
@@ -327,7 +330,7 @@ export function RemoteTodoDraft(props: {
             });
             if (sent.kind !== "turn-created") keepUnsentPrompt(prompt);
           } catch {
-            const confirmed = await clients.chat
+            const confirmed = await clients[THREAD_ROUTE.text]
               .thread(created.thread.id)
               .then((view) =>
                 view.turns.some(

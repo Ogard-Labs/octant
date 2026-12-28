@@ -440,7 +440,7 @@ export function createPersonMemorySweep(input: {
   // instead of scanning it again for every thread.
   const listedFolderlessThread = new Map<string, ThreadWithoutFolder>();
   const listedCode = new Map<string, ThreadWithCheckout>();
-  const chat: PersonMemoryThreadSource = {
+  const textSource: PersonMemoryThreadSource = {
     mode: THREAD_ROUTE.text,
     // A Chat being deleted is on its way out; learning from it now would
     // spend a call on a thread whose memory the delete then erases.
@@ -499,7 +499,7 @@ export function createPersonMemorySweep(input: {
     },
   };
   const listedWork = new Map<string, FolderThreadFacts>();
-  const work: PersonMemoryThreadSource = {
+  const folderSource: PersonMemoryThreadSource = {
     mode: THREAD_ROUTE.folder,
     threads: () => {
       const threads = input.folderThreads.list();
@@ -536,7 +536,7 @@ export function createPersonMemorySweep(input: {
       };
     },
   };
-  const code: PersonMemoryThreadSource = {
+  const checkoutSource: PersonMemoryThreadSource = {
     mode: THREAD_ROUTE.checkout,
     threads: () => {
       const threads = persistence.readThreadsWithCheckout();
@@ -580,7 +580,7 @@ export function createPersonMemorySweep(input: {
   };
   return new PersonMemorySweep({
     store: input.store,
-    sources: [chat, work, code],
+    sources: [textSource, folderSource, checkoutSource],
     namesProtectedPath: (text) => namesProtectedPath(text, input.protectedSecretPath),
     model: {
       projectAllows: ({ projectId, model }) => {

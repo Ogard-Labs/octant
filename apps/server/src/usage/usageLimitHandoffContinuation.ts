@@ -17,8 +17,8 @@ import {
 } from "@octant/contracts";
 import {
   resendFolderlessStoppedAttempt,
-  resendCodeStoppedTurn,
-  resendWorkStoppedTurn,
+  resendCheckoutStoppedTurn,
+  resendFolderStoppedTurn,
   type StoppedTurnResend,
   type UsageResumePortDependencies,
 } from "./usageResumePorts";
@@ -116,8 +116,8 @@ export class UsageLimitHandoffContinuation {
       stop.mode === THREAD_ROUTE.text
         ? await this.#resendFolderlessTurn(stop)
         : stop.mode === THREAD_ROUTE.folder
-          ? await resendWorkStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId })
-          : await resendCodeStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId });
+          ? await resendFolderStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId })
+          : await resendCheckoutStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId });
     return resend.kind === "dispatched" ? { kind: "continued" } : notContinued(resend.detail);
   }
 
@@ -131,36 +131,38 @@ export class UsageLimitHandoffContinuation {
     const replaced = notContinued("A newer message took the thread's next turn.");
     if (stop.mode === THREAD_ROUTE.text) {
       const threadId = decodeThreadId(stop.threadId);
-      const thread = deps.chat.readThread(threadId);
+      const thread = deps[THREAD_ROUTE.text].readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return notContinued("The thread is no longer active.");
       }
       const moved = movedAgain(String(thread.providerInstanceId));
       if (moved !== undefined) return moved;
-      const tail = activeFolderlessTurns(deps.chat.readThreadView(threadId)?.turns ?? []).at(-1);
+      const tail = activeFolderlessTurns(
+        deps[THREAD_ROUTE.text].readThreadView(threadId)?.turns ?? [],
+      ).at(-1);
       return String(tail?.attempts.at(-1)?.id) === stop.stopId ? undefined : replaced;
     }
     if (stop.mode === THREAD_ROUTE.folder) {
       const threadId = decodeThreadId(stop.threadId);
-      const thread = deps.work.readThread(threadId);
+      const thread = deps[THREAD_ROUTE.folder].readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return notContinued("The thread is no longer active.");
       }
       if (thread.completionConfirmed === true) return notContinued("The thread was marked Done.");
       const moved = movedAgain(String(thread.providerInstanceId));
       if (moved !== undefined) return moved;
-      return String(deps.work.listTurns(threadId).at(-1)?.turnId) === stop.stopId
+      return String(deps[THREAD_ROUTE.folder].listTurns(threadId).at(-1)?.turnId) === stop.stopId
         ? undefined
         : replaced;
     }
     const threadId = decodeThreadId(stop.threadId);
-    const thread = deps.code.readThread(threadId);
+    const thread = deps[THREAD_ROUTE.checkout].readThread(threadId);
     if (thread === undefined || thread.lifecycle !== "active") {
       return notContinued("The thread is no longer active.");
     }
     const moved = movedAgain(String(thread.providerInstanceId));
     if (moved !== undefined) return moved;
-    const latest = deps.code
+    const latest = deps[THREAD_ROUTE.checkout]
       .readRuntimeWorks(threadId)
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);

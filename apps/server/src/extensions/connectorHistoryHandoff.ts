@@ -105,13 +105,13 @@ export interface ConnectorHistoryPolicy {
 }
 
 interface ConnectorHistoryThreadReaders {
-  readonly chat: (
+  readonly [THREAD_ROUTE.text]: (
     id: ReturnType<typeof decodeThreadId>,
   ) => { readonly branchedFrom?: ConversationBranchOrigin | undefined } | undefined;
-  readonly code: (
+  readonly [THREAD_ROUTE.checkout]: (
     id: ReturnType<typeof decodeThreadId>,
   ) => { readonly forkedFrom?: CheckoutForkOrigin | undefined } | undefined;
-  readonly work: (
+  readonly [THREAD_ROUTE.folder]: (
     id: ReturnType<typeof decodeThreadId>,
   ) => { readonly forkedFrom?: FolderForkOrigin | undefined } | undefined;
 }
@@ -120,20 +120,20 @@ export function connectorHistoryAncestor(
   readers: ConnectorHistoryThreadReaders,
   threadId: string,
 ): HistoryAncestor | undefined {
-  const branch = readers.chat(decodeThreadId(threadId))?.branchedFrom;
+  const branch = readers[THREAD_ROUTE.text](decodeThreadId(threadId))?.branchedFrom;
   if (branch !== undefined)
     return {
       threadId: branch.threadId,
       through: { mode: THREAD_ROUTE.text, id: branch.turnId, sourceVersion: branch.sourceVersion },
       copiedTurnCount: branch.carriedTurnCount,
     };
-  const code = readers.code(decodeThreadId(threadId))?.forkedFrom;
+  const code = readers[THREAD_ROUTE.checkout](decodeThreadId(threadId))?.forkedFrom;
   if (code !== undefined)
     return {
       threadId: code.threadId,
       through: { mode: THREAD_ROUTE.checkout, id: code.throughOperationId },
     };
-  const work = readers.work(decodeThreadId(threadId))?.forkedFrom;
+  const work = readers[THREAD_ROUTE.folder](decodeThreadId(threadId))?.forkedFrom;
   if (work !== undefined)
     return {
       threadId: work.threadId,

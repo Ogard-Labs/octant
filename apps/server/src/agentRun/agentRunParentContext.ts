@@ -11,7 +11,7 @@ import {
 import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   type CodeConversationPage,
   type CodeEvidenceReference,
   type ThreadWithCheckout,
@@ -887,7 +887,7 @@ function scanCodeConversation(
     const page = input.conversation({
       threadId: read.threadId,
       afterCursor: cursor,
-      limit: MAX_CODE_CONVERSATION_PAGE_SIZE,
+      limit: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
     });
     if (String(page.threadId) !== String(read.threadId))
       return { status: "unavailable", reason: "foreign-thread" };

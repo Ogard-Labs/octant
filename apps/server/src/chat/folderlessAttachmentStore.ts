@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_SCOPE_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import {
   decodeFolderlessAttachmentId,
@@ -73,7 +74,7 @@ export interface FolderlessAttachmentRecoveryOptions {
 
 function folderlessManagedStore(dataDirectory: string): ManagedAttachmentStore {
   return new ManagedAttachmentStore(dataDirectory, {
-    scopesDirectory: THREAD_SCOPE_DIRECTORIES.chat,
+    scopesDirectory: THREAD_SCOPE_DIRECTORIES[THREAD_ROUTE.text],
     maxBytes: MAX_FOLDERLESS_ATTACHMENT_BYTES,
     decodeScopeId: (value) => String(decodeThreadId(value)),
     decodeAttachmentId: (value) => String(decodeFolderlessAttachmentId(value)),

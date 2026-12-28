@@ -69,9 +69,11 @@ export function conversationInputSource(
   persistence: PersistenceService,
   folderThreads: FolderThreadProjection,
 ) {
-  const chat = new FolderlessAttachmentStore(textStorageDirectory(persistence.dataDirectory));
-  const work = new FolderAttachmentStore(persistence.dataDirectory);
-  const code = new CheckoutAttachmentStore(persistence.dataDirectory);
+  const textAttachments = new FolderlessAttachmentStore(
+    textStorageDirectory(persistence.dataDirectory),
+  );
+  const folderAttachments = new FolderAttachmentStore(persistence.dataDirectory);
+  const checkoutAttachments = new CheckoutAttachmentStore(persistence.dataDirectory);
   const ownerCurrent = (source: {
     readonly mode: ThreadRoute;
     readonly threadId: string;
@@ -132,7 +134,7 @@ export function conversationInputSource(
         const threadId = decodeThreadId(source.threadId);
         const attachment = folderlessAttachmentOf(reference);
         if (attachment === undefined) return undefined;
-        return chat.read({
+        return textAttachments.read({
           folderlessThreadId: threadId,
           folderlessAttachmentId: decodeFolderlessAttachmentId(source.attachmentId),
           displayName: attachment.displayName,
@@ -142,12 +144,12 @@ export function conversationInputSource(
         });
       }
       return source.mode === THREAD_ROUTE.folder
-        ? work.read(decodeThreadId(source.threadId), {
+        ? folderAttachments.read(decodeThreadId(source.threadId), {
             attachmentId: decodeFolderAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,
             digest: reference.digest,
           })
-        : code.read(decodeThreadId(source.threadId), {
+        : checkoutAttachments.read(decodeThreadId(source.threadId), {
             attachmentId: decodeCheckoutAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,
             digest: reference.digest,

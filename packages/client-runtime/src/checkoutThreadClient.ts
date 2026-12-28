@@ -122,7 +122,7 @@ import {
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
   MAX_CHECKOUT_ATTACHMENT_BYTES,
   MAX_CODE_OPERATION_TEXT_BYTES,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   CodeCheckoutIdentity,
   CodeFileOpenResultEnvelope,
   CodeCitedFileResultEnvelope,
@@ -1239,7 +1239,7 @@ export function createCheckoutThreadClient(
           afterCursor < 0 ||
           !Number.isSafeInteger(limit) ||
           limit < 1 ||
-          limit > MAX_CODE_CONVERSATION_PAGE_SIZE
+          limit > MAX_CHECKOUT_CONVERSATION_PAGE_SIZE
         ) {
           throw new Error("invalid page");
         }

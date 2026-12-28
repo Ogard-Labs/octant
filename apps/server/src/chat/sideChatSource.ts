@@ -201,7 +201,7 @@ export interface SideChatSubagentSummary {
  * this window may Open.
  */
 export interface SideChatSourceStatePorts {
-  readonly code?: {
+  readonly [THREAD_ROUTE.checkout]?: {
     readonly readThread: (
       windowId: WindowId,
       threadId: ThreadId,
@@ -244,7 +244,7 @@ export interface SideChatSourceStatePorts {
       readonly hasMore: boolean;
     }>;
   };
-  readonly work?: {
+  readonly [THREAD_ROUTE.folder]?: {
     readonly readFolder: (
       windowId: WindowId,
       threadId: ThreadId,

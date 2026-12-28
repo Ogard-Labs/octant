@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
-import { MAX_CODE_CONVERSATION_PAGE_SIZE, type CodeBoardCard } from "@octant/contracts";
+import { MAX_CHECKOUT_CONVERSATION_PAGE_SIZE, type CodeBoardCard } from "@octant/contracts";
 import { codeReviewFacts, createReviewSource, type ReviewSourceClients } from "./reviewSource";
 import type { ReviewEntry } from "./reviewModel";
 
@@ -148,7 +148,7 @@ describe("review source", () => {
   }
 
   it("reads the last turn of a thread longer than one forward page from the newest window alone", async () => {
-    const count = MAX_CODE_CONVERSATION_PAGE_SIZE * 2 + 50;
+    const count = MAX_CHECKOUT_CONVERSATION_PAGE_SIZE * 2 + 50;
     const windowed = longThread(count);
     const walked = longThread(count);
     const signal = new AbortController().signal;
@@ -176,7 +176,7 @@ describe("review source", () => {
   });
 
   it("asks an older host for the window once however many threads it reads, then walks the forward pages", async () => {
-    const thread = longThread(MAX_CODE_CONVERSATION_PAGE_SIZE + 1);
+    const thread = longThread(MAX_CHECKOUT_CONVERSATION_PAGE_SIZE + 1);
     thread.conversationWindow.mockRejectedValue(
       new CheckoutThreadClientFailure({ category: "unsupported", message: "No window." }, 404),
     );
@@ -195,7 +195,7 @@ describe("review source", () => {
     );
 
     expect(first.get(`code:${codeEntry.threadId}`)?.finishedAt).toBe(
-      new Date(Date.UTC(2026, 9, 6, 0, 0, MAX_CODE_CONVERSATION_PAGE_SIZE)).toISOString(),
+      new Date(Date.UTC(2026, 9, 6, 0, 0, MAX_CHECKOUT_CONVERSATION_PAGE_SIZE)).toISOString(),
     );
     // The refusal is asked once per client, not once per thread.
     expect(thread.conversationWindow).toHaveBeenCalledOnce();

@@ -108,9 +108,13 @@ export interface FleetActivitySources {
     principal?: ClientPrincipal,
   ) => Promise<PendingRequestList>;
   /** Running threads from each mode's own navigation read, under that read's access check. */
-  readonly chat: () => ReadonlyArray<FleetRunningThread>;
-  readonly work: (windowId: WindowId) => Promise<ReadonlyArray<FleetRunningThread>>;
-  readonly code: (windowId: WindowId) => Promise<ReadonlyArray<FleetRunningThread>>;
+  readonly [THREAD_ROUTE.text]: () => ReadonlyArray<FleetRunningThread>;
+  readonly [THREAD_ROUTE.folder]: (
+    windowId: WindowId,
+  ) => Promise<ReadonlyArray<FleetRunningThread>>;
+  readonly [THREAD_ROUTE.checkout]: (
+    windowId: WindowId,
+  ) => Promise<ReadonlyArray<FleetRunningThread>>;
   /**
    * Optional single snapshot of persisted local window workspaces shared across
    * `boundCodeWindows`, `boundProjectWindows`, and `offerWindows` within one
@@ -203,10 +207,10 @@ export class FleetActivityService {
               ),
           )
         : [],
-      modes.includes(THREAD_ROUTE.folder) ? this.#sources.work(windowId) : [],
-      this.#sources.code(windowId),
+      modes.includes(THREAD_ROUTE.folder) ? this.#sources[THREAD_ROUTE.folder](windowId) : [],
+      this.#sources[THREAD_ROUTE.checkout](windowId),
     ]);
-    const chat = modes.includes(THREAD_ROUTE.text) ? this.#sources.chat() : [];
+    const textRows = modes.includes(THREAD_ROUTE.text) ? this.#sources[THREAD_ROUTE.text]() : [];
 
     // Each source can have its own oldest wait. Keep the kind, source and time
     // of the same request even when a second window lists this thread too.
@@ -275,7 +279,7 @@ export class FleetActivityService {
     }
     const working: FleetRow[] = [];
     for (const [mode, threads] of [
-      [THREAD_ROUTE.text, chat],
+      [THREAD_ROUTE.text, textRows],
       [THREAD_ROUTE.folder, work],
       [THREAD_ROUTE.checkout, code],
     ] as const) {

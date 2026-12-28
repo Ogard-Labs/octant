@@ -173,7 +173,7 @@ export function useArchivedThreads(
   readonly loadingMore: boolean;
   readonly loadOlder: () => void;
 } {
-  const chat = useArchivePages(readers.folderlessThreadClient, revision, (thread) => ({
+  const textPages = useArchivePages(readers.folderlessThreadClient, revision, (thread) => ({
     mode: THREAD_ROUTE.text,
     threadId: String(thread.id),
     title: thread.title,
@@ -181,7 +181,7 @@ export function useArchivedThreads(
     updatedAt: thread.updatedAt,
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
-  const code = useArchivePages(readers.checkoutThreadClient, revision, (thread) => ({
+  const checkoutPages = useArchivePages(readers.checkoutThreadClient, revision, (thread) => ({
     mode: THREAD_ROUTE.checkout,
     threadId: String(thread.id),
     title: thread.title,
@@ -189,7 +189,7 @@ export function useArchivedThreads(
     updatedAt: thread.updatedAt,
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
-  const work = useArchivePages(readers.folderArchiveClient, revision, (thread) => ({
+  const folderPages = useArchivePages(readers.folderArchiveClient, revision, (thread) => ({
     mode: THREAD_ROUTE.folder,
     threadId: String(thread.id),
     title: thread.title,
@@ -198,14 +198,14 @@ export function useArchivedThreads(
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
     ...(thread.completionConfirmed === true ? { workDone: true } : {}),
   }));
-  const sources = [code, work, chat];
+  const sources = [checkoutPages, folderPages, textPages];
   const horizon = loadedHorizon(sources.map(({ pages }) => pages));
   const rows = useMemo(
     () =>
-      [...code.pages.entries, ...work.pages.entries, ...chat.pages.entries]
+      [...checkoutPages.pages.entries, ...folderPages.pages.entries, ...textPages.pages.entries]
         .filter((row) => horizon === undefined || compareArchiveRows(row, horizon) <= 0)
         .sort(compareArchiveRows),
-    [chat.pages.entries, code.pages.entries, horizon, work.pages.entries],
+    [textPages.pages.entries, checkoutPages.pages.entries, horizon, folderPages.pages.entries],
   );
   return {
     rows,

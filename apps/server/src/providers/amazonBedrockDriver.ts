@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProviderFailure,
   decodeProviderObservedState,
@@ -68,7 +69,11 @@ const initialCapabilities: ProviderCapabilities = {
   harnessAutoReview: "unsupported",
   // Tools follow a person's per-model Verify tools result, as on every other
   // direct endpoint: one model's tool call proves only that model.
-  sessionCompaction: { chat: "unsupported", work: "unsupported", code: "supported" },
+  sessionCompaction: {
+    [THREAD_ROUTE.text]: "unsupported",
+    [THREAD_ROUTE.folder]: "unsupported",
+    [THREAD_ROUTE.checkout]: "supported",
+  },
   // Code runs on Octant Harness, which summarizes earlier turns once a step
   // passes the point.
   compactionPoint: "supported",

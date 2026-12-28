@@ -70,10 +70,10 @@ export interface AutomationDispatchServiceOptions {
     definition: AutomationWorkflowDefinition,
     run: AutomationRun,
   ) => Promise<AutomationWorkflowHandoffPreparation>;
-  readonly code: AutomationCheckoutDispatchPort;
-  readonly work: AutomationFolderDispatchPort;
+  readonly [THREAD_ROUTE.checkout]: AutomationCheckoutDispatchPort;
+  readonly [THREAD_ROUTE.folder]: AutomationFolderDispatchPort;
   /** Absent, a Chat routine is refused as `unsupported-mode`. */
-  readonly chat?: AutomationFolderlessDispatchPort;
+  readonly [THREAD_ROUTE.text]?: AutomationFolderlessDispatchPort;
   readonly capacity: AutomationCapacityAdmissionPort;
   /**
    * True while the host drains before an update. A run then waits without a
@@ -157,9 +157,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #store: AutomationDispatchServiceOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #prepareWorkflow: AutomationDispatchServiceOptions["prepareWorkflow"];
-  readonly #code: AutomationCheckoutDispatchPort;
-  readonly #work: AutomationFolderDispatchPort;
-  readonly #chat: AutomationFolderlessDispatchPort | undefined;
+  readonly #checkoutPort: AutomationCheckoutDispatchPort;
+  readonly #folderPort: AutomationFolderDispatchPort;
+  readonly #textPort: AutomationFolderlessDispatchPort | undefined;
   readonly #capacity: AutomationCapacityAdmissionPort;
   readonly #refusesNewRuns: (() => boolean) | undefined;
   readonly #resolveFacts: AutomationDispatchServiceOptions["resolveFacts"];
@@ -195,9 +195,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#store = options.store;
     this.#projection = options.projection;
     this.#prepareWorkflow = options.prepareWorkflow;
-    this.#code = options.code;
-    this.#work = options.work;
-    this.#chat = options.chat;
+    this.#checkoutPort = options[THREAD_ROUTE.checkout];
+    this.#folderPort = options[THREAD_ROUTE.folder];
+    this.#textPort = options[THREAD_ROUTE.text];
     this.#capacity = options.capacity;
     this.#refusesNewRuns = options.refusesNewRuns;
     this.#resolveFacts = options.resolveFacts;
@@ -383,16 +383,17 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         );
         return;
       }
-      if (run.definitionSnapshot.mode === THREAD_ROUTE.folder && !this.#work.available) {
+      if (run.definitionSnapshot.mode === THREAD_ROUTE.folder && !this.#folderPort.available) {
         this.#refuse(
           definition,
           run,
           "unsupported-mode",
-          this.#work.unavailableReason ?? "This host cannot start the automation’s first turn.",
+          this.#folderPort.unavailableReason ??
+            "This host cannot start the automation’s first turn.",
         );
         return;
       }
-      if (run.definitionSnapshot.mode === THREAD_ROUTE.text && this.#chat === undefined) {
+      if (run.definitionSnapshot.mode === THREAD_ROUTE.text && this.#textPort === undefined) {
         this.#refuse(
           definition,
           run,
@@ -816,19 +817,19 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     const mode = run.definitionSnapshot.mode;
     const outcome =
       mode === THREAD_ROUTE.checkout
-        ? await this.#code.createApprovalGatedThread({
+        ? await this.#checkoutPort.createApprovalGatedThread({
             run,
             threadId,
             title,
             scopeId: ROUTINE_HOST_SCOPE_ID,
           })
-        : mode === THREAD_ROUTE.text && this.#chat !== undefined
-          ? await this.#chat.createThread({
+        : mode === THREAD_ROUTE.text && this.#textPort !== undefined
+          ? await this.#textPort.createThread({
               run,
               threadId,
               title,
             })
-          : await this.#work.createThread({
+          : await this.#folderPort.createThread({
               run,
               threadId,
               title,
@@ -938,7 +939,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
     const threadId = decodeThreadId(intent.threadId);
     if (run.definitionSnapshot.mode === THREAD_ROUTE.checkout) {
-      return this.#code.startOrRecoverFirstTurn({
+      return this.#checkoutPort.startOrRecoverFirstTurn({
         run,
         threadId,
         firstTurnRequestId: run.firstTurnRequestId,
@@ -946,8 +947,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         scopeId: turnScopeId ?? ROUTINE_HOST_SCOPE_ID,
       });
     }
-    if (run.definitionSnapshot.mode === THREAD_ROUTE.text && this.#chat !== undefined) {
-      return this.#chat.startOrRecoverFirstTurn({
+    if (run.definitionSnapshot.mode === THREAD_ROUTE.text && this.#textPort !== undefined) {
+      return this.#textPort.startOrRecoverFirstTurn({
         run,
         threadId,
         firstTurnRequestId: run.firstTurnRequestId,
@@ -955,7 +956,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         ...(turnScopeId === undefined ? {} : { windowId: turnScopeId }),
       });
     }
-    return this.#work.startOrRecoverFirstTurn({
+    return this.#folderPort.startOrRecoverFirstTurn({
       run,
       threadId,
       firstTurnRequestId: run.firstTurnRequestId,

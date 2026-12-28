@@ -34,9 +34,9 @@ export interface PeerThreadActionsHostDependencies {
   readonly readThreadWithFolderGrant: (threadId: string) => ThreadWithFolderGrant | undefined;
   readonly journal: Pick<PeerThreadActionsJournal, "startedBy" | "recordReceived">;
   /** Code's thread actions, bound once the Code runtime has wired. */
-  readonly code: () => ThreadActionsForCaller | undefined;
+  readonly [THREAD_ROUTE.checkout]: () => ThreadActionsForCaller | undefined;
   /** Work's thread actions and launch host, bound once Work has wired. */
-  readonly work: () =>
+  readonly [THREAD_ROUTE.folder]: () =>
     | {
         readonly actions: ThreadActionsForOutsideCaller;
         readonly launchHost: CrossProjectLaunchHost;
@@ -126,7 +126,7 @@ export function createPeerThreadActionsHost(
       const ceiling = (): FolderThreadAccess => input.ceiling;
 
       if (input.operation === "launch") {
-        const launchHost = deps.work()?.launchHost;
+        const launchHost = deps[THREAD_ROUTE.folder]()?.launchHost;
         if (launchHost === undefined) return unavailable();
         const launch = createCrossProjectLaunch({
           uuid: deps.uuid,
@@ -171,8 +171,8 @@ export function createPeerThreadActionsHost(
       };
       const port =
         target.mode === THREAD_ROUTE.checkout
-          ? deps.code()?.(forCaller)
-          : deps.work()?.actions(forCaller);
+          ? deps[THREAD_ROUTE.checkout]()?.(forCaller)
+          : deps[THREAD_ROUTE.folder]()?.actions(forCaller);
       if (port === undefined) return unavailable();
       const reference = `${String(threadId)}@${String(input.projectId)}`;
 

@@ -248,8 +248,8 @@ function catalogModels(snapshot: ProviderRegistrySnapshot): ReadonlyArray<Mobile
 }
 
 function serverProjectsOf(entries: ReadonlyArray<ServerProjectEntry>): {
-  readonly code: ReadonlyArray<AutomationServerCodeProject>;
-  readonly work: ReadonlyArray<AutomationServerWorkProject>;
+  readonly [THREAD_ROUTE.checkout]: ReadonlyArray<AutomationServerCodeProject>;
+  readonly [THREAD_ROUTE.folder]: ReadonlyArray<AutomationServerWorkProject>;
 } {
   const entry = (project: ServerProjectEntry) => ({
     projectId: project.id as ProjectId,

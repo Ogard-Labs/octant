@@ -21,8 +21,8 @@ import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStor
 import type { TaskAccessSubjectFacts } from "./taskAccessFacts";
 
 export interface TaskAccessSubjectDependencies {
-  readonly code: (id: ThreadId) => ThreadWithCheckout | undefined;
-  readonly work: (id: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly [THREAD_ROUTE.checkout]: (id: ThreadId) => ThreadWithCheckout | undefined;
+  readonly [THREAD_ROUTE.folder]: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly project: (id: ProjectId) => Project | undefined;
   readonly checkoutSettings: () =>
     | Pick<CheckoutSettings, "defaultExecutionPolicy" | "defaultAutoApprove">

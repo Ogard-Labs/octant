@@ -416,8 +416,12 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       {...(serverProjectsClient === undefined ? {} : { serverProjectsClient })}
       agentGrantClient={agentGrantClient}
       {...(props.clients.serverUrl === undefined ? {} : { serverUrl: props.clients.serverUrl })}
-      checkoutProjectId={controller.workspace?.contextByMode.code.projectId ?? undefined}
-      folderProjectId={controller.workspace?.contextByMode.work.projectId ?? undefined}
+      checkoutProjectId={
+        controller.workspace?.contextByMode[THREAD_ROUTE.checkout].projectId ?? undefined
+      }
+      folderProjectId={
+        controller.workspace?.contextByMode[THREAD_ROUTE.folder].projectId ?? undefined
+      }
       {...(props.onOpenServerProject === undefined
         ? {}
         : { onOpenServerProject: props.onOpenServerProject })}

@@ -3,7 +3,7 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import {
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   type CodeConversationPage,
   type CodeOperationId,
 } from "@octant/contracts/code-operations";
@@ -142,7 +142,7 @@ export interface ThreadExportFolderPort {
  * Host-wide folder thread reader for local-owner host export only. Carries no
  * `windowId` so it can never be mistaken for a window-scoped route reader.
  */
-export interface ThreadExportHostWorkPort {
+export interface ThreadExportHostFolderPort {
   readonly read: (
     threadId: string,
   ) => Promise<
@@ -188,7 +188,7 @@ export interface ThreadExportCheckoutPort {
  * Host-wide checkout thread reader for local-owner host export only. Carries no
  * `windowId` so it can never be mistaken for a window-scoped route reader.
  */
-export interface ThreadExportHostCodePort {
+export interface ThreadExportHostCheckoutPort {
   readonly readThread: (threadId: string) => Promise<
     | {
         readonly threadId: string;
@@ -219,9 +219,9 @@ export interface ThreadExportHostCodePort {
 export interface ThreadExportServiceOptions {
   readonly hostId: HostId;
   readonly clock: () => string;
-  readonly chat: ThreadExportTextPort;
-  readonly work: ThreadExportFolderPort;
-  readonly code: ThreadExportCheckoutPort;
+  readonly [THREAD_ROUTE.text]: ThreadExportTextPort;
+  readonly [THREAD_ROUTE.folder]: ThreadExportFolderPort;
+  readonly [THREAD_ROUTE.checkout]: ThreadExportCheckoutPort;
   /**
    * Dedicated host-wide readers used only by `exportThreadForHostExport` for
    * local-owner host export (`GET /api/host-control/export`), never by ordinary
@@ -229,8 +229,8 @@ export interface ThreadExportServiceOptions {
    */
   readonly hostExport?: {
     readonly [THREAD_ROUTE.text]?: ThreadExportTextPort;
-    readonly [THREAD_ROUTE.folder]?: ThreadExportHostWorkPort;
-    readonly [THREAD_ROUTE.checkout]?: ThreadExportHostCodePort;
+    readonly [THREAD_ROUTE.folder]?: ThreadExportHostFolderPort;
+    readonly [THREAD_ROUTE.checkout]?: ThreadExportHostCheckoutPort;
   };
   readonly canvases: Pick<CanvasProjection, "byThread">;
   readonly generatedImages?: {
@@ -265,12 +265,12 @@ export interface ThreadExportServiceOptions {
 export class ThreadExportService {
   readonly #hostId: HostId;
   readonly #clock: () => string;
-  readonly #chat: ThreadExportTextPort;
-  readonly #work: ThreadExportFolderPort;
-  readonly #code: ThreadExportCheckoutPort;
-  readonly #hostExportFolderlessThread: ThreadExportTextPort | undefined;
-  readonly #hostExportWork: ThreadExportHostWorkPort | undefined;
-  readonly #hostExportCode: ThreadExportHostCodePort | undefined;
+  readonly #textPort: ThreadExportTextPort;
+  readonly #folderPort: ThreadExportFolderPort;
+  readonly #checkoutPort: ThreadExportCheckoutPort;
+  readonly #hostExportText: ThreadExportTextPort | undefined;
+  readonly #hostExportFolder: ThreadExportHostFolderPort | undefined;
+  readonly #hostExportCheckout: ThreadExportHostCheckoutPort | undefined;
   readonly #canvases: Pick<CanvasProjection, "byThread">;
   readonly #generatedImages: ThreadExportServiceOptions["generatedImages"];
   readonly #browserCaptures: ThreadExportServiceOptions["browserCaptures"];
@@ -279,12 +279,12 @@ export class ThreadExportService {
   constructor(options: ThreadExportServiceOptions) {
     this.#hostId = options.hostId;
     this.#clock = options.clock;
-    this.#chat = options.chat;
-    this.#work = options.work;
-    this.#code = options.code;
-    this.#hostExportFolderlessThread = options.hostExport?.chat;
-    this.#hostExportWork = options.hostExport?.work;
-    this.#hostExportCode = options.hostExport?.code;
+    this.#textPort = options[THREAD_ROUTE.text];
+    this.#folderPort = options[THREAD_ROUTE.folder];
+    this.#checkoutPort = options[THREAD_ROUTE.checkout];
+    this.#hostExportText = options.hostExport?.[THREAD_ROUTE.text];
+    this.#hostExportFolder = options.hostExport?.[THREAD_ROUTE.folder];
+    this.#hostExportCheckout = options.hostExport?.[THREAD_ROUTE.checkout];
     this.#canvases = options.canvases;
     this.#generatedImages = options.generatedImages;
     this.#browserCaptures = options.browserCaptures;
@@ -425,7 +425,7 @@ export class ThreadExportService {
     const readable =
       request.mode === THREAD_ROUTE.text
         ? this.#assembleChat(request.threadId as ThreadExportId, false) !== undefined
-        : (await this.#work.read(windowId, request.threadId)) !== undefined;
+        : (await this.#folderPort.read(windowId, request.threadId)) !== undefined;
     if (!readable) return notFound();
     return decodeThreadToolCallRecordsResult({
       kind: "records",
@@ -454,8 +454,8 @@ export class ThreadExportService {
     hostExportScope = false,
     write: WriteMessage = sentWords,
   ): ThreadExportSource | undefined {
-    const chat = hostExportScope ? (this.#hostExportFolderlessThread ?? this.#chat) : this.#chat;
-    const view = chat.read(threadId);
+    const textPort = hostExportScope ? (this.#hostExportText ?? this.#textPort) : this.#textPort;
+    const view = textPort.read(threadId);
     const access = decideThreadExportAccess({
       exists: view !== undefined && view.thread.lifecycle !== "deleted",
       readable:
@@ -571,9 +571,9 @@ export class ThreadExportService {
     write: WriteMessage,
   ): Promise<ThreadExportSource | undefined> {
     const read =
-      hostExportScope && this.#hostExportWork !== undefined
-        ? await this.#hostExportWork.read(threadId)
-        : await this.#work.read(windowId, threadId);
+      hostExportScope && this.#hostExportFolder !== undefined
+        ? await this.#hostExportFolder.read(threadId)
+        : await this.#folderPort.read(windowId, threadId);
     const access = decideThreadExportAccess({
       exists: read !== undefined,
       readable: read !== undefined,
@@ -659,11 +659,11 @@ export class ThreadExportService {
     changes?: string[],
     moveTurns?: Array<CodeConversationPage["turns"][number]>,
   ): Promise<ThreadExportSource | undefined> {
-    const hostCode = hostExportScope ? this.#hostExportCode : undefined;
+    const hostCheckout = hostExportScope ? this.#hostExportCheckout : undefined;
     const thread =
-      hostCode !== undefined
-        ? await hostCode.readThread(threadId)
-        : await this.#code.readThread(windowId, threadId);
+      hostCheckout !== undefined
+        ? await hostCheckout.readThread(threadId)
+        : await this.#checkoutPort.readThread(windowId, threadId);
     const access = decideThreadExportAccess({
       exists: thread !== undefined,
       readable: thread !== undefined,
@@ -672,7 +672,7 @@ export class ThreadExportService {
     const conversation = await this.#readCodeConversation(
       windowId,
       decodeThreadId(threadId),
-      hostCode,
+      hostCheckout,
       write,
       changes,
       moveTurns,
@@ -720,7 +720,7 @@ export class ThreadExportService {
   async #readCodeConversation(
     windowId: WindowId,
     threadId: ThreadId,
-    hostCode: ThreadExportHostCodePort | undefined,
+    hostCheckout: ThreadExportHostCheckoutPort | undefined,
     write: WriteMessage,
     changes?: string[],
     collected: Array<CodeConversationPage["turns"][number]> = [],
@@ -735,13 +735,13 @@ export class ThreadExportService {
     try {
       for (let pages = 0; pages < MAX_CODE_EXPORT_CONVERSATION_PAGES; pages += 1) {
         const page =
-          hostCode !== undefined
-            ? await hostCode.conversation(threadId, cursor, MAX_CODE_CONVERSATION_PAGE_SIZE)
-            : await this.#code.conversation(
+          hostCheckout !== undefined
+            ? await hostCheckout.conversation(threadId, cursor, MAX_CHECKOUT_CONVERSATION_PAGE_SIZE)
+            : await this.#checkoutPort.conversation(
                 windowId,
                 threadId,
                 cursor,
-                MAX_CODE_CONVERSATION_PAGE_SIZE,
+                MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
               );
         collected.push(...page.turns);
         if (!page.hasMore) break;
@@ -767,7 +767,7 @@ export class ThreadExportService {
         turn.operationId,
         [turn.prompt.contentId],
         decoder,
-        hostCode,
+        hostCheckout,
       );
       if (prompt === undefined) unreadable += 1;
       else {
@@ -786,7 +786,7 @@ export class ThreadExportService {
         turn.operationId,
         turn.assistant.map((reference) => reference.contentId),
         decoder,
-        hostCode,
+        hostCheckout,
       );
       if (response === undefined) unreadable += 1;
       else {
@@ -818,7 +818,7 @@ export class ThreadExportService {
           turn.operationId,
           [capture.diff.contentId],
           decoder,
-          hostCode,
+          hostCheckout,
         );
         const excerpt = redactHostSecretsInValue(
           [
@@ -847,15 +847,15 @@ export class ThreadExportService {
     operationId: CodeOperationId,
     contentIds: ReadonlyArray<string>,
     decoder: TextDecoder,
-    hostCode: ThreadExportHostCodePort | undefined,
+    hostCheckout: ThreadExportHostCheckoutPort | undefined,
   ): Promise<string | undefined> {
     let text = "";
     for (const contentId of contentIds) {
       try {
         const evidence =
-          hostCode !== undefined
-            ? await hostCode.readEvidence(threadId, operationId, contentId)
-            : await this.#code.readEvidence(windowId, threadId, operationId, contentId);
+          hostCheckout !== undefined
+            ? await hostCheckout.readEvidence(threadId, operationId, contentId)
+            : await this.#checkoutPort.readEvidence(windowId, threadId, operationId, contentId);
         text += decoder.decode(evidence.bytes);
       } catch {
         return undefined;

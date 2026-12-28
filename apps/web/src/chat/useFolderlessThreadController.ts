@@ -105,7 +105,7 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
 
 /** The first wait after a failed catch-up, before the delay starts doubling. */
 const MIN_RECONNECT_BACKOFF_MS = 100;
-const CHAT_UNAVAILABLE = "The thread service is unavailable.";
+const THREAD_SERVICE_UNAVAILABLE = "The thread service is unavailable.";
 const TOOLS_OFF_REFUSAL = "This action is unavailable with Tools off.";
 const MAX_RECENT_FOLDERLESS_THREADS = 8;
 
@@ -972,7 +972,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
     } catch (error) {
       if (!mounted.current || request !== bootstrapGeneration.current) return false;
       setStatus("disconnected");
-      setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
+      setErrorMessage(failureMessage(error, THREAD_SERVICE_UNAVAILABLE));
       return false;
     }
   }, [client, reconcileDrafts]);
@@ -1056,7 +1056,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
               }
               reconnectFailed = true;
               setStatus("disconnected");
-              setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
+              setErrorMessage(failureMessage(error, THREAD_SERVICE_UNAVAILABLE));
               await waitForReconnect(signal, reconnectBackoffMs);
               if (!mounted.current || request !== threadGeneration.current || signal.aborted) {
                 return "stop";
@@ -1138,7 +1138,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
       } catch (error) {
         if (!mounted.current || request !== threadGeneration.current) return;
         setStatus("disconnected");
-        setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
+        setErrorMessage(failureMessage(error, THREAD_SERVICE_UNAVAILABLE));
       }
     },
     [
@@ -1192,7 +1192,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
   const failSidebar = useEffectEvent((error: unknown) => {
     if (!navigationOnly || bootstrapped.current || sidebarThreads !== undefined) return;
     setStatus("disconnected");
-    setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
+    setErrorMessage(failureMessage(error, THREAD_SERVICE_UNAVAILABLE));
   });
 
   // Keep one subscription across a switch into Chat. The first navigation
@@ -1553,7 +1553,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
         return result;
       } catch (error) {
         if (!mounted.current) return undefined;
-        lastExecuteError.current = failureMessage(error, CHAT_UNAVAILABLE);
+        lastExecuteError.current = failureMessage(error, THREAD_SERVICE_UNAVAILABLE);
         if (error instanceof FolderlessThreadClientFailure)
           options?.onFailure?.(error.category, error.status);
         if (silent) return undefined;
@@ -1581,10 +1581,10 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
           if (currentThreadId !== undefined) void activateThread(currentThreadId);
           return undefined;
         }
-        setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
+        setErrorMessage(failureMessage(error, THREAD_SERVICE_UNAVAILABLE));
         setToolCatalogHandoffRequired(failureCategory(error) === "tools-changed");
         if (command.kind === THREAD_COMMAND.text.updateSettings)
-          setSettingsMessage(failureMessage(error, CHAT_UNAVAILABLE));
+          setSettingsMessage(failureMessage(error, THREAD_SERVICE_UNAVAILABLE));
         return undefined;
       }
     },
@@ -1649,7 +1649,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
       } catch (error) {
         if (!mounted.current) throw error;
         if (String(activeThreadIdRef.current ?? "") !== String(input.threadId)) throw error;
-        setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
+        setErrorMessage(failureMessage(error, THREAD_SERVICE_UNAVAILABLE));
         throw error;
       }
     },
@@ -1722,7 +1722,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
       } catch (error) {
         if (!mounted.current) throw error;
         if (String(activeThreadIdRef.current ?? "") !== String(input.threadId)) throw error;
-        setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
+        setErrorMessage(failureMessage(error, THREAD_SERVICE_UNAVAILABLE));
         throw error;
       }
     },

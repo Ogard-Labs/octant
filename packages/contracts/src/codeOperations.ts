@@ -2422,7 +2422,7 @@ export const CheckoutConversationTurnHandoff = Schema.Union([
 ]);
 export type CheckoutConversationTurnHandoff = typeof CheckoutConversationTurnHandoff.Type;
 
-export const MAX_CODE_CONVERSATION_PAGE_SIZE = 100;
+export const MAX_CHECKOUT_CONVERSATION_PAGE_SIZE = 100;
 export const MAX_CODE_CONVERSATION_ASSISTANT_PARTS = 256;
 /**
  * How much of a turn's work the durable conversation carries back.
@@ -2648,7 +2648,7 @@ export const CodeConversationPage = Schema.Struct({
   version: Schema.Literal(3),
   threadId: ThreadId,
   turns: Schema.Array(CheckoutConversationTurn).check(
-    Schema.makeFilter((turns) => turns.length <= MAX_CODE_CONVERSATION_PAGE_SIZE),
+    Schema.makeFilter((turns) => turns.length <= MAX_CHECKOUT_CONVERSATION_PAGE_SIZE),
   ),
   nextCursor: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   hasMore: Schema.Boolean,
@@ -2723,7 +2723,7 @@ export const CodeConversationWindow = Schema.Struct({
   version: Schema.Literal(1),
   threadId: ThreadId,
   turns: Schema.Array(CheckoutConversationTurn).check(
-    Schema.isMaxLength(MAX_CODE_CONVERSATION_PAGE_SIZE),
+    Schema.isMaxLength(MAX_CHECKOUT_CONVERSATION_PAGE_SIZE),
   ),
   ...ThreadWindowBoundsFields,
   earlierUsage: Schema.optional(CodeConversationUsageTotals),
@@ -2766,7 +2766,7 @@ export type CheckoutConversationTurnStepsRequest = typeof CheckoutConversationTu
 /** What a window read asks for: a page size and at most one anchor turn of the thread. */
 export const CodeConversationWindowRequest = Schema.Struct({
   limit: Schema.Int.check(
-    Schema.isBetween({ minimum: 1, maximum: MAX_CODE_CONVERSATION_PAGE_SIZE }),
+    Schema.isBetween({ minimum: 1, maximum: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE }),
   ),
   before: Schema.optional(CodeOperationId),
   through: Schema.optional(CodeOperationId),

@@ -1,4 +1,4 @@
-import { THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
 import {
   decodeDesktopAgentWorkSnapshot,
   type DesktopAgentWorkSnapshot,
@@ -52,27 +52,31 @@ function earliestRoutineDueAt(
 export function buildDesktopAgentWorkSnapshot(
   options: Omit<DesktopAgentWorkRouteOptions, "desktopBridgeSecret">,
 ): DesktopAgentWorkSnapshot {
-  let chat = 0;
-  let work = 0;
-  let code = 0;
+  let textCount = 0;
+  let folderCount = 0;
+  let checkoutCount = 0;
   let coordinatorWorkers = 0;
   for (const turn of options.activeTurns()) {
     if (turn.topic === THREAD_NAVIGATION_TOPIC.text) {
-      chat += 1;
+      textCount += 1;
     } else if (turn.topic === THREAD_NAVIGATION_TOPIC.folder) {
-      work += 1;
+      folderCount += 1;
     } else if (turn.topic === THREAD_NAVIGATION_TOPIC.checkout) {
       if (options.isCoordinatorWorker(turn.threadId)) {
         coordinatorWorkers += 1;
       } else {
-        code += 1;
+        checkoutCount += 1;
       }
     }
   }
   const now = (options.now ?? (() => new Date()))();
   return decodeDesktopAgentWorkSnapshot({
     keepAwake: options.keepAwakePolicy(),
-    turns: { chat, work, code },
+    turns: {
+      [THREAD_ROUTE.text]: textCount,
+      [THREAD_ROUTE.folder]: folderCount,
+      [THREAD_ROUTE.checkout]: checkoutCount,
+    },
     childRuns: Math.max(0, Math.floor(options.runningChildRuns())),
     coordinatorWorkers,
     nextRoutineDueAt: earliestRoutineDueAt(options.routines()),

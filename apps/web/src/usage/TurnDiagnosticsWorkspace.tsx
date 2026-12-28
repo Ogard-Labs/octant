@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
   Fragment,
@@ -182,9 +183,9 @@ const RETRY_WORDS = {
 } as const;
 
 const SUBJECT_TYPE: Readonly<Record<ThreadRoute, string>> = {
-  chat: "thread.text",
-  work: "thread.folder",
-  code: "thread.checkout",
+  [THREAD_ROUTE.text]: "thread.text",
+  [THREAD_ROUTE.folder]: "thread.folder",
+  [THREAD_ROUTE.checkout]: "thread.checkout",
 };
 
 type DiagnosticsRequest = Parameters<UsageClient["diagnostics"]>[0];

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type ThreadWithoutFolder } from "@octant/contracts";
 
 import { agentResultDeliveryReceipt } from "../agentRun/agentResultDeliveryBatch";
@@ -24,7 +24,7 @@ export function createFolderlessAgentResultDeliveryPort(input: {
   readonly readThread: (
     threadId: ReturnType<typeof decodeThreadId>,
   ) => ThreadWithoutFolder | undefined;
-  readonly chat: Pick<FolderlessThreadService, "read" | "execute">;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "read" | "execute">;
 }): AgentResultDeliveryModePort {
   return {
     inspect: async (run) =>
@@ -48,8 +48,8 @@ export function createFolderlessAgentResultDeliveryPort(input: {
         return { kind: "refused", detail: "The parent thread is gone." };
       }
       try {
-        const thread = input.chat.read(threadId).thread;
-        const result = await input.chat.execute({
+        const thread = input[THREAD_ROUTE.text].read(threadId).thread;
+        const result = await input[THREAD_ROUTE.text].execute({
           kind: THREAD_COMMAND.text.deliverAgentResult,
           threadId: thread.id,
           expectedVersion: thread.version,

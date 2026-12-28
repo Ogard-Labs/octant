@@ -3012,8 +3012,8 @@ export function startOctantServer(
         if (isPairedDeviceScope(windowId)) return !isRestrictedDeviceScope(windowId);
         return windowAuthorityStore.listWindowIds().includes(windowId);
       },
-      code: codeSiblingThreadEvidence,
-      work: {
+      [THREAD_ROUTE.checkout]: codeSiblingThreadEvidence,
+      [THREAD_ROUTE.folder]: {
         threads: () => folderThreadProjection.list(),
         thread: (threadId) => folderThreadProjection.read(threadId),
         activity: observeFolderThreadRuntime,

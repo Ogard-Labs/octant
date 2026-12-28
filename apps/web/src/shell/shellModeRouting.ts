@@ -135,51 +135,58 @@ export function projectThreadsAccessForMode(input: {
 }): ProjectThreadsAccess {
   if (input.activeMode === THREAD_ROUTE.text) {
     return {
-      ...(input.chat.status === "disconnected" && input.chat.errorMessage !== undefined
-        ? { errorMessage: input.chat.errorMessage }
+      ...(input[THREAD_ROUTE.text].status === "disconnected" &&
+      input[THREAD_ROUTE.text].errorMessage !== undefined
+        ? { errorMessage: input[THREAD_ROUTE.text].errorMessage }
         : {}),
-      onRetry: input.chat.onRetry,
-      onSelectThread: input.chat.onSelectThread,
-      ...(input.chat.onPinThread === undefined ? {} : { onPinThread: input.chat.onPinThread }),
+      onRetry: input[THREAD_ROUTE.text].onRetry,
+      onSelectThread: input[THREAD_ROUTE.text].onSelectThread,
+      ...(input[THREAD_ROUTE.text].onPinThread === undefined
+        ? {}
+        : { onPinThread: input[THREAD_ROUTE.text].onPinThread }),
       status:
-        input.chat.status === "ready"
+        input[THREAD_ROUTE.text].status === "ready"
           ? "ready"
-          : input.chat.status === "disconnected"
+          : input[THREAD_ROUTE.text].status === "disconnected"
             ? "unavailable"
             : "loading",
-      threads: input.chat.threads,
+      threads: input[THREAD_ROUTE.text].threads,
     };
   }
   if (input.activeMode === THREAD_ROUTE.checkout) {
     return {
-      ...(input.code.status === "disconnected" && input.code.errorMessage !== undefined
-        ? { errorMessage: input.code.errorMessage }
+      ...(input[THREAD_ROUTE.checkout].status === "disconnected" &&
+      input[THREAD_ROUTE.checkout].errorMessage !== undefined
+        ? { errorMessage: input[THREAD_ROUTE.checkout].errorMessage }
         : {}),
-      onRetry: input.code.onRetry,
-      onSelectThread: input.code.onSelectThread,
+      onRetry: input[THREAD_ROUTE.checkout].onRetry,
+      onSelectThread: input[THREAD_ROUTE.checkout].onSelectThread,
       status:
-        input.code.status === "disconnected"
+        input[THREAD_ROUTE.checkout].status === "disconnected"
           ? "unavailable"
-          : input.code.status === "ready"
+          : input[THREAD_ROUTE.checkout].status === "ready"
             ? "ready"
             : "loading",
-      threads: input.code.threads,
+      threads: input[THREAD_ROUTE.checkout].threads,
     };
   }
   return {
-    ...(input.work.status === "unavailable" && input.work.errorMessage !== undefined
-      ? { errorMessage: input.work.errorMessage }
+    ...(input[THREAD_ROUTE.folder].status === "unavailable" &&
+    input[THREAD_ROUTE.folder].errorMessage !== undefined
+      ? { errorMessage: input[THREAD_ROUTE.folder].errorMessage }
       : {}),
-    onRetry: input.work.onRetry,
-    onSelectThread: input.work.onSelectThread,
-    ...(input.work.onPinThread === undefined ? {} : { onPinThread: input.work.onPinThread }),
+    onRetry: input[THREAD_ROUTE.folder].onRetry,
+    onSelectThread: input[THREAD_ROUTE.folder].onSelectThread,
+    ...(input[THREAD_ROUTE.folder].onPinThread === undefined
+      ? {}
+      : { onPinThread: input[THREAD_ROUTE.folder].onPinThread }),
     status:
-      input.work.status === "unavailable"
+      input[THREAD_ROUTE.folder].status === "unavailable"
         ? "unavailable"
-        : input.work.status === "ready"
+        : input[THREAD_ROUTE.folder].status === "ready"
           ? "ready"
           : "loading",
-    threads: input.work.threads,
+    threads: input[THREAD_ROUTE.folder].threads,
   };
 }
 

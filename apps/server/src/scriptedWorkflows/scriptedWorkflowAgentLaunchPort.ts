@@ -798,8 +798,8 @@ function readThreadWaitFacts(
  * knows it, otherwise Work's. Thread waits read folder threads only.
  */
 export function createScriptedWorkflowLaunchPort(input: {
-  readonly work: ScriptedWorkflowAgentLaunchPort;
-  readonly code?: ScriptedWorkflowAgentLaunchPort;
+  readonly [THREAD_ROUTE.folder]: ScriptedWorkflowAgentLaunchPort;
+  readonly [THREAD_ROUTE.checkout]?: ScriptedWorkflowAgentLaunchPort;
   readonly modeOf: (projectId: string) => FolderBoundRoute | undefined;
 }): ScriptedWorkflowAgentLaunchPort {
   const { work, code } = input;

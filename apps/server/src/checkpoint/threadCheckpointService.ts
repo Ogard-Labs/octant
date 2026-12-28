@@ -99,9 +99,9 @@ export interface ThreadCheckpointServiceOptions {
     authenticatedWindowId: WindowId,
     projectId: string | undefined,
   ) => Promise<boolean>;
-  readonly chat: ThreadCheckpointTextPort;
+  readonly [THREAD_ROUTE.text]: ThreadCheckpointTextPort;
   /** Absent on a host assembled without Code, where a Code anchor names no thread. */
-  readonly code?: ThreadCheckpointCheckoutPort;
+  readonly [THREAD_ROUTE.checkout]?: ThreadCheckpointCheckoutPort;
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly actor: EventActorValue;
@@ -257,7 +257,7 @@ export class ThreadCheckpointService {
     // checkpoint claiming a thread nobody can open.
     let restore: ThreadCheckpointRestoreValue;
     if (current.anchor.mode === THREAD_ROUTE.text) {
-      const outcome = await this.#options.chat.branch({
+      const outcome = await this.#options[THREAD_ROUTE.text].branch({
         authenticatedWindowId,
         threadId: current.anchor.threadId,
         turnId: current.anchor.turnId,
@@ -267,7 +267,7 @@ export class ThreadCheckpointService {
         return { kind: "checkpoint-refused", reason: outcome.reason };
       restore = { mode: THREAD_ROUTE.text, threadId: outcome.threadId };
     } else {
-      const code = this.#options.code;
+      const code = this.#options[THREAD_ROUTE.checkout];
       if (code === undefined) return { kind: "checkpoint-refused", reason: "restore-unavailable" };
       const outcome = await code.restore({
         authenticatedWindowId,
@@ -299,8 +299,8 @@ export class ThreadCheckpointService {
 
   #facts(anchor: ThreadCheckpointAnchorLike): CheckpointThreadFacts | undefined {
     if (anchor.mode === THREAD_ROUTE.text)
-      return this.#options.chat.facts(anchor.threadId, anchor.turnId);
-    return this.#options.code?.facts(anchor.threadId, anchor.operationId);
+      return this.#options[THREAD_ROUTE.text].facts(anchor.threadId, anchor.turnId);
+    return this.#options[THREAD_ROUTE.checkout]?.facts(anchor.threadId, anchor.operationId);
   }
 
   #require(checkpointId: ThreadCheckpointId, expectedVersion: number): ThreadCheckpoint {

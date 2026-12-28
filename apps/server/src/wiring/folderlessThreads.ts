@@ -363,7 +363,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       };
     };
     const sideChatSourceState = createSideChatSourceStateReader({
-      code: {
+      [THREAD_ROUTE.checkout]: {
         readThread: async (windowId, threadId) =>
           (await routeCheckoutThreadService.read(windowId, threadId)).thread,
         observeCheckout: (windowId, projectId, threadId) =>
@@ -374,7 +374,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
           return await read(windowId, threadId, afterCursor, limit);
         },
       },
-      work: { readFolder: sideChatWorkFolder },
+      [THREAD_ROUTE.folder]: { readFolder: sideChatWorkFolder },
       subagents: (parentThreadId) =>
         agentRunPersistence.parentSummary(decodeAgentRunParentThreadId(parentThreadId)),
     });
@@ -552,7 +552,8 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       admitPrompt: createComposerPromptAdmission({
         canvases: persistence.canvasProjection,
         threadProjectId: composerThreadProjectId({
-          chat: (threadId) => persistence.readThreadWithoutFolder(decodeThreadId(threadId)),
+          [THREAD_ROUTE.text]: (threadId) =>
+            persistence.readThreadWithoutFolder(decodeThreadId(threadId)),
         }),
       }),
       conversationInputTransfer,
@@ -1223,7 +1224,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
     yield* Effect.promise(() => browserCaptures.recover());
     const linkedThreadService = createLinkedThreadRuntime({
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
-      chat: folderlessThreadService,
+      [THREAD_ROUTE.text]: folderlessThreadService,
       readFolderlessThreadView: readOrdinaryFolderlessThread,
     });
     const linkedThreadRoutes = createLinkedThreadRouteHandler({
@@ -1273,14 +1274,14 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
           return false;
         }
       },
-      chat: createCheckpointFolderlessPort({
+      [THREAD_ROUTE.text]: createCheckpointFolderlessPort({
         readThreadWithoutFolder: (threadId) =>
           readToolEnabledThreadWithoutFolder(persistence, threadId),
         readFolderlessThreadView: (threadId) => readToolEnabledTextView(persistence, threadId),
         readProject: (projectId) => persistence.readProject(projectId),
         execute: (command) => folderlessThreadService.execute(command),
       }),
-      code: createCheckpointCodePort({
+      [THREAD_ROUTE.checkout]: createCheckpointCodePort({
         readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
         readProject: (projectId) => persistence.readProject(projectId),
         readOperationStart: (operationId) =>
@@ -1316,7 +1317,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         // already has open rather than one the caller merely named.
         resolveTarget: async (windowId, threadId) => {
           const found = findWorkspacePresetTarget(
-            shellService.bootstrap(windowId).workspace.layouts.code,
+            shellService.bootstrap(windowId).workspace.layouts[THREAD_ROUTE.checkout],
             threadId,
           );
           return found === undefined

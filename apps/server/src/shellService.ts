@@ -1060,9 +1060,12 @@ function reconcileProjectTabs(
   return {
     ...workspace,
     layouts: {
-      [THREAD_ROUTE.text]: visit(workspace.layouts.chat, THREAD_ROUTE.text),
-      [THREAD_ROUTE.folder]: visit(workspace.layouts.work, THREAD_ROUTE.folder),
-      [THREAD_ROUTE.checkout]: visit(workspace.layouts.code, THREAD_ROUTE.checkout),
+      [THREAD_ROUTE.text]: visit(workspace.layouts[THREAD_ROUTE.text], THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: visit(workspace.layouts[THREAD_ROUTE.folder], THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: visit(
+        workspace.layouts[THREAD_ROUTE.checkout],
+        THREAD_ROUTE.checkout,
+      ),
     },
   };
 }
@@ -1119,19 +1122,19 @@ function reconcilePreviewTabs(
     ...workspace,
     layouts: {
       [THREAD_ROUTE.text]: visit(
-        workspace.layouts.chat,
+        workspace.layouts[THREAD_ROUTE.text],
         THREAD_ROUTE.text,
-        workspace.contextByMode.chat.projectId,
+        workspace.contextByMode[THREAD_ROUTE.text].projectId,
       ),
       [THREAD_ROUTE.folder]: visit(
-        workspace.layouts.work,
+        workspace.layouts[THREAD_ROUTE.folder],
         THREAD_ROUTE.folder,
-        workspace.contextByMode.work.projectId,
+        workspace.contextByMode[THREAD_ROUTE.folder].projectId,
       ),
       [THREAD_ROUTE.checkout]: visit(
-        workspace.layouts.code,
+        workspace.layouts[THREAD_ROUTE.checkout],
         THREAD_ROUTE.checkout,
-        workspace.contextByMode.code.projectId,
+        workspace.contextByMode[THREAD_ROUTE.checkout].projectId,
       ),
     },
   };
@@ -1189,19 +1192,19 @@ function reconcileCanvasTabs(
     ...workspace,
     layouts: {
       [THREAD_ROUTE.text]: visit(
-        workspace.layouts.chat,
+        workspace.layouts[THREAD_ROUTE.text],
         THREAD_ROUTE.text,
-        workspace.contextByMode.chat.projectId,
+        workspace.contextByMode[THREAD_ROUTE.text].projectId,
       ),
       [THREAD_ROUTE.folder]: visit(
-        workspace.layouts.work,
+        workspace.layouts[THREAD_ROUTE.folder],
         THREAD_ROUTE.folder,
-        workspace.contextByMode.work.projectId,
+        workspace.contextByMode[THREAD_ROUTE.folder].projectId,
       ),
       [THREAD_ROUTE.checkout]: visit(
-        workspace.layouts.code,
+        workspace.layouts[THREAD_ROUTE.checkout],
         THREAD_ROUTE.checkout,
-        workspace.contextByMode.code.projectId,
+        workspace.contextByMode[THREAD_ROUTE.checkout].projectId,
       ),
     },
   };
@@ -1303,32 +1306,32 @@ function reconcileContextWithProjects(
     }
     return { context, layout };
   };
-  const chat = reconcileMode(
-    workspace.contextByMode.chat,
+  const textLayout = reconcileMode(
+    workspace.contextByMode[THREAD_ROUTE.text],
     THREAD_ROUTE.text,
-    workspace.layouts.chat,
+    workspace.layouts[THREAD_ROUTE.text],
   );
-  const work = reconcileMode(
-    workspace.contextByMode.work,
+  const folderLayout = reconcileMode(
+    workspace.contextByMode[THREAD_ROUTE.folder],
     THREAD_ROUTE.folder,
-    workspace.layouts.work,
+    workspace.layouts[THREAD_ROUTE.folder],
   );
-  const code = reconcileMode(
-    workspace.contextByMode.code,
+  const checkoutLayout = reconcileMode(
+    workspace.contextByMode[THREAD_ROUTE.checkout],
     THREAD_ROUTE.checkout,
-    workspace.layouts.code,
+    workspace.layouts[THREAD_ROUTE.checkout],
   );
   return {
     ...workspace,
     contextByMode: {
-      [THREAD_ROUTE.text]: chat.context,
-      [THREAD_ROUTE.folder]: work.context,
-      [THREAD_ROUTE.checkout]: code.context,
+      [THREAD_ROUTE.text]: textLayout.context,
+      [THREAD_ROUTE.folder]: folderLayout.context,
+      [THREAD_ROUTE.checkout]: checkoutLayout.context,
     },
     layouts: {
-      [THREAD_ROUTE.text]: chat.layout,
-      [THREAD_ROUTE.folder]: work.layout,
-      [THREAD_ROUTE.checkout]: code.layout,
+      [THREAD_ROUTE.text]: textLayout.layout,
+      [THREAD_ROUTE.folder]: folderLayout.layout,
+      [THREAD_ROUTE.checkout]: checkoutLayout.layout,
     },
   };
 }
@@ -1374,9 +1377,12 @@ function reconcilePaneContexts(
   return {
     ...workspace,
     layouts: {
-      [THREAD_ROUTE.text]: visit(workspace.layouts.chat, THREAD_ROUTE.text),
-      [THREAD_ROUTE.folder]: visit(workspace.layouts.work, THREAD_ROUTE.folder),
-      [THREAD_ROUTE.checkout]: visit(workspace.layouts.code, THREAD_ROUTE.checkout),
+      [THREAD_ROUTE.text]: visit(workspace.layouts[THREAD_ROUTE.text], THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: visit(workspace.layouts[THREAD_ROUTE.folder], THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: visit(
+        workspace.layouts[THREAD_ROUTE.checkout],
+        THREAD_ROUTE.checkout,
+      ),
     },
     stowedLayouts: workspace.stowedLayouts.map((stowed) => ({
       ...stowed,
@@ -1436,24 +1442,32 @@ function inferContextFromProjectTabs(
       layout: quarantineExtraProjects(layout, mode, project.id),
     };
   };
-  const chat = inferMode(workspace.contextByMode.chat, THREAD_ROUTE.text, workspace.layouts.chat);
-  const work = inferMode(workspace.contextByMode.work, THREAD_ROUTE.folder, workspace.layouts.work);
-  const code = inferMode(
-    workspace.contextByMode.code,
+  const textLayout = inferMode(
+    workspace.contextByMode[THREAD_ROUTE.text],
+    THREAD_ROUTE.text,
+    workspace.layouts[THREAD_ROUTE.text],
+  );
+  const folderLayout = inferMode(
+    workspace.contextByMode[THREAD_ROUTE.folder],
+    THREAD_ROUTE.folder,
+    workspace.layouts[THREAD_ROUTE.folder],
+  );
+  const checkoutLayout = inferMode(
+    workspace.contextByMode[THREAD_ROUTE.checkout],
     THREAD_ROUTE.checkout,
-    workspace.layouts.code,
+    workspace.layouts[THREAD_ROUTE.checkout],
   );
   return {
     ...workspace,
     contextByMode: {
-      [THREAD_ROUTE.text]: chat.context,
-      [THREAD_ROUTE.folder]: work.context,
-      [THREAD_ROUTE.checkout]: code.context,
+      [THREAD_ROUTE.text]: textLayout.context,
+      [THREAD_ROUTE.folder]: folderLayout.context,
+      [THREAD_ROUTE.checkout]: checkoutLayout.context,
     },
     layouts: {
-      [THREAD_ROUTE.text]: chat.layout,
-      [THREAD_ROUTE.folder]: work.layout,
-      [THREAD_ROUTE.checkout]: code.layout,
+      [THREAD_ROUTE.text]: textLayout.layout,
+      [THREAD_ROUTE.folder]: folderLayout.layout,
+      [THREAD_ROUTE.checkout]: checkoutLayout.layout,
     },
   };
 }

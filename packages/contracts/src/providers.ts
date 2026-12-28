@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { OwnerApprovalAction } from "./providerApprovalAction";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
@@ -2022,10 +2023,10 @@ export const ProviderCapabilities = Schema.Struct({
    */
   turnModes: Schema.optional(
     Schema.Struct({
-      chat: ProviderCapabilitySupport,
+      [THREAD_ROUTE.text]: ProviderCapabilitySupport,
       plan: ProviderCapabilitySupport,
-      work: ProviderCapabilitySupport,
-      code: ProviderCapabilitySupport,
+      [THREAD_ROUTE.folder]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.checkout]: ProviderCapabilitySupport,
       unsupportedReason: Schema.optional(Schema.Literal("host-confinement")),
     }),
   ),
@@ -2054,9 +2055,9 @@ export const ProviderCapabilities = Schema.Struct({
    */
   sessionCompaction: Schema.optional(
     Schema.Struct({
-      chat: ProviderCapabilitySupport,
-      work: ProviderCapabilitySupport,
-      code: ProviderCapabilitySupport,
+      [THREAD_ROUTE.text]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.folder]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.checkout]: ProviderCapabilitySupport,
     }),
   ),
   /**
@@ -2098,9 +2099,9 @@ export const ProviderCapabilities = Schema.Struct({
    */
   nativeArtifacts: Schema.optional(
     Schema.Struct({
-      chat: ProviderCapabilitySupport,
-      work: ProviderCapabilitySupport,
-      code: ProviderCapabilitySupport,
+      [THREAD_ROUTE.text]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.folder]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.checkout]: ProviderCapabilitySupport,
       unsupportedReason: Schema.optional(ProviderNativeArtifactsUnsupportedReason),
     }),
   ),

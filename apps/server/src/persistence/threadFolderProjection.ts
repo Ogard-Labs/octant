@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId as AggregateIdSchema,
   AggregateVersion as AggregateVersionSchema,
@@ -25,9 +26,9 @@ export const THREAD_FOLDER_AGGREGATE_TYPE = "thread-folders";
 export const THREAD_FOLDER_STATE_REPLACED_EVENT = "thread-folders.state-replaced";
 
 const MODE_AGGREGATE_IDS: Readonly<Record<ThreadRoute, AggregateId>> = {
-  chat: decodeAggregateId("00000000-0000-4000-8000-0000000000c1"),
-  work: decodeAggregateId("00000000-0000-4000-8000-0000000000c2"),
-  code: decodeAggregateId("00000000-0000-4000-8000-0000000000c3"),
+  [THREAD_ROUTE.text]: decodeAggregateId("00000000-0000-4000-8000-0000000000c1"),
+  [THREAD_ROUTE.folder]: decodeAggregateId("00000000-0000-4000-8000-0000000000c2"),
+  [THREAD_ROUTE.checkout]: decodeAggregateId("00000000-0000-4000-8000-0000000000c3"),
 };
 
 export function threadFolderAggregateId(mode: ThreadRoute): AggregateId {

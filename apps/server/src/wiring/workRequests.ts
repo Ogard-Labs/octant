@@ -475,7 +475,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     reviews: decisionReviews,
     deferrals: attention,
     readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-    work: async (windowId, history) => [
+    [THREAD_ROUTE.folder]: async (windowId, history) => [
       ...(await workRequestApplication.listPendingForWindow(windowId)),
       ...(await listFolderTurnDecisions(
         {
@@ -490,12 +490,12 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         history,
       )),
     ],
-    code: async (windowId, history) => [
+    [THREAD_ROUTE.checkout]: async (windowId, history) => [
       ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
       ...(await listCodeWorkerRequests(windowId)),
       ...(await checkoutTurnDecisions.listForWindow(windowId, history)),
     ],
-    chat: () => folderlessThreadService.listPendingQuestions(),
+    [THREAD_ROUTE.text]: () => folderlessThreadService.listPendingQuestions(),
     folderlessSuggestions: (threadId) => folderlessDecisions.list(threadId),
     children: childPendingForReader,
     ...(scriptedWorkflowQuestions === undefined
@@ -577,7 +577,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           readWaitingAskThread,
         );
       },
-      chat: () =>
+      [THREAD_ROUTE.text]: () =>
         typeof folderlessThreadService.runningThreads === "function"
           ? folderlessThreadService.runningThreads()
           : folderlessThreadService
@@ -591,13 +591,13 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
                   ? {}
                   : { turnStartedAt: thread.turnStartedAt }),
               })),
-      work: async (windowId) =>
+      [THREAD_ROUTE.folder]: async (windowId) =>
         folderThreadServiceWithWorkflows.runningThreads !== undefined
           ? await folderThreadServiceWithWorkflows.runningThreads(windowId)
           : runningThreadsFromNavigation(
               await folderThreadServiceWithWorkflows.navigation(windowId),
             ),
-      code: async (windowId) =>
+      [THREAD_ROUTE.checkout]: async (windowId) =>
         typeof baseRouteCheckoutThreadService.runningThreads === "function"
           ? await baseRouteCheckoutThreadService.runningThreads(windowId)
           : runningThreadsFromNavigation(await baseRouteCheckoutThreadService.navigation(windowId)),
@@ -610,8 +610,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     sources: {
       search: (query, visible, limit, order) =>
         persistence.searchThreads(query, visible, limit, order),
-      chat: () => folderlessThreadService.listSearchableThreads(),
-      work: (windowId) => folderThreadService.listSearchableThreads(windowId),
+      [THREAD_ROUTE.text]: () => folderlessThreadService.listSearchableThreads(),
+      [THREAD_ROUTE.folder]: (windowId) => folderThreadService.listSearchableThreads(windowId),
       ...(listThreadsWithCheckout === undefined
         ? {}
         : { code: (windowId) => listThreadsWithCheckout(windowId) }),

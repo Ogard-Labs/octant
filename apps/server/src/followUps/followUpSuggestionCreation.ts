@@ -42,15 +42,15 @@ export type FollowUpOrigin = Pick<
 >;
 
 export interface FollowUpCreationDependencies {
-  readonly chat: Pick<FolderlessThreadService, "execute">;
-  readonly work: {
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "execute">;
+  readonly [THREAD_ROUTE.folder]: {
     readonly execute: (
       windowId: WindowId,
       input: unknown,
       executionContext?: { readonly inheritedMark?: InheritedExternalContentMark },
     ) => Promise<FolderThreadCommandResult> | FolderThreadCommandResult;
   };
-  readonly code:
+  readonly [THREAD_ROUTE.checkout]:
     | {
         readonly execute: (
           windowId: WindowId,
@@ -126,7 +126,7 @@ export async function createFollowUp(
           : undefined;
       if (binding === undefined) return refused("The Project is unavailable.");
       const threadId = dependencies.uuid();
-      const result = await dependencies.work.execute(
+      const result = await dependencies[THREAD_ROUTE.folder].execute(
         windowId,
         {
           kind: THREAD_COMMAND.folder.create,
@@ -146,7 +146,7 @@ export async function createFollowUp(
       return { kind: "created", created: { ...creation, threadId }, onSuggestingModel: true };
     }
     const threadId = dependencies.uuid();
-    const result = await dependencies.chat.execute(
+    const result = await dependencies[THREAD_ROUTE.text].execute(
       {
         kind: THREAD_COMMAND.text.create,
         hostId: dependencies.hostId,
@@ -164,7 +164,7 @@ export async function createFollowUp(
       String(result.thread.modelId) === String(lead.modelId);
     const onSuggestingModel =
       alreadyOnModel ||
-      (await dependencies.chat
+      (await dependencies[THREAD_ROUTE.text]
         .execute({
           kind: THREAD_COMMAND.text.changeProvider,
           threadId,
@@ -195,12 +195,13 @@ async function createCheckoutThread(
     readonly placement: "checkout" | "worktree";
   },
 ): Promise<FollowUpCreationOutcome> {
-  if (dependencies.code === undefined)
+  const checkoutThreads = dependencies[THREAD_ROUTE.checkout];
+  if (checkoutThreads === undefined)
     return refused("General threads are unavailable on this host.");
   const parent = dependencies.readThreadWithCheckout(decodeThreadId(input.view.threadId));
   if (parent === undefined) return refused("The thread this follow-up came from is unavailable.");
   const projectId = input.creation.projectId ?? parent.projectId;
-  const prepared = await dependencies.code.execute(
+  const prepared = await checkoutThreads.execute(
     input.windowId,
     decodeCheckoutThreadCommand({ kind: "prepare-code-project-checkout", projectId }),
   );
@@ -215,7 +216,7 @@ async function createCheckoutThread(
     // parent's branch is already checked out in the parent's worktree, and an
     // open outcome proposal belongs to the parent, not to this thread.
     const { proposedOutcome: _parentProposal, ...deliveryTarget } = parent.deliveryTarget;
-    const result = await dependencies.code.execute(
+    const result = await checkoutThreads.execute(
       input.windowId,
       decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.createManaged,
@@ -275,7 +276,7 @@ async function createCheckoutThread(
     createdAt: now,
     updatedAt: now,
   });
-  const result = await dependencies.code.execute(
+  const result = await checkoutThreads.execute(
     input.windowId,
     decodeCheckoutThreadCommand({ kind: THREAD_COMMAND.checkout.create, thread }),
     undefined,

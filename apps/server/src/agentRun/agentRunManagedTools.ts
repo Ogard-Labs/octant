@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
@@ -189,9 +190,11 @@ const WAITING_ON_PERSON_MESSAGE =
   "This helper waits on its person, who answers on the card in this thread. A question that is not a secret you may answer with answer when the task or the person's instructions settle it. Do not wait for it inside this turn: finish your turn or continue other work; the helper goes on once it is answered.";
 
 const HELPER_WORKSPACE: Readonly<Record<ThreadRoute, string>> = {
-  chat: "Helpers can only research. They have no folder or shell.",
-  work: "Helpers share this folder. Keep one writer per file. Plan stays read-only.",
-  code: "Each local helper has a separate worktree. Keep one writer per file. Request changed paths, any commit ID, checks and blockers. Plan stays read-only.",
+  [THREAD_ROUTE.text]: "Helpers can only research. They have no folder or shell.",
+  [THREAD_ROUTE.folder]:
+    "Helpers share this folder. Keep one writer per file. Plan stays read-only.",
+  [THREAD_ROUTE.checkout]:
+    "Each local helper has a separate worktree. Keep one writer per file. Request changed paths, any commit ID, checks and blockers. Plan stays read-only.",
 };
 
 export const agentsToolDefinition = (mode: ThreadRoute): ProviderToolDefinition => ({

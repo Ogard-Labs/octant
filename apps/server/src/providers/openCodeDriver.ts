@@ -2264,7 +2264,10 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
                   ...available,
                   sessionRollback: "unsupported",
                   backgroundCompaction: "unsupported",
-                  sessionCompaction: { ...available.sessionCompaction, chat: "unavailable" },
+                  sessionCompaction: {
+                    ...available.sessionCompaction,
+                    [THREAD_ROUTE.text]: "unavailable",
+                  },
                   turnModes: {
                     [THREAD_ROUTE.text]: "unsupported",
                     plan: "unsupported",

@@ -730,14 +730,14 @@ export function wireContext(deps: ContextDependencies) {
     );
   });
   const readBrowserAvailability = (windowId: WindowId, threadId: string) => {
-    const code = persistence.readThreadWithCheckout(decodeThreadId(threadId));
-    const work = folderThreadProjection.read(decodeThreadId(threadId));
-    const chat = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
-    const thread = code ?? work ?? chat;
+    const checkoutThread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
+    const folderThread = folderThreadProjection.read(decodeThreadId(threadId));
+    const textThread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
+    const thread = checkoutThread ?? folderThread ?? textThread;
     const mode =
-      code !== undefined
+      checkoutThread !== undefined
         ? THREAD_ROUTE.checkout
-        : work !== undefined
+        : folderThread !== undefined
           ? THREAD_ROUTE.folder
           : THREAD_ROUTE.text;
     if (
@@ -746,11 +746,11 @@ export function wireContext(deps: ContextDependencies) {
     )
       return { status: "unknown" as const };
     const effective =
-      code === undefined
+      checkoutThread === undefined
         ? undefined
         : (codeOperationRuntime?.threadWithActiveTurnPosture?.(
-            codeSessionAuthority.effectiveThread(windowId, code),
-          ) ?? codeSessionAuthority.effectiveThread(windowId, code));
+            codeSessionAuthority.effectiveThread(windowId, checkoutThread),
+          ) ?? codeSessionAuthority.effectiveThread(windowId, checkoutThread));
     const observed = providerRuntimeRegistry.observedState(
       effective?.providerInstanceId ?? thread.providerInstanceId,
     );
@@ -765,21 +765,26 @@ export function wireContext(deps: ContextDependencies) {
               effective,
               deps.resolveThreadStrict(String(effective.id)),
             )
-          : work !== undefined
-            ? appToolLevelForThread(persistence, work, deps.resolveThreadStrict(String(work.id)))
+          : folderThread !== undefined
+            ? appToolLevelForThread(
+                persistence,
+                folderThread,
+                deps.resolveThreadStrict(String(folderThread.id)),
+              )
             : undefined,
       ),
       hostLendsBrowser:
-        (code !== undefined && codeOperationRuntime !== undefined) || work !== undefined,
-      toolConstraints: effective?.toolConstraints ?? code?.toolConstraints ?? [],
-      readOnly: effective?.executionPolicy === "plan" || work?.access === "plan",
+        (checkoutThread !== undefined && codeOperationRuntime !== undefined) ||
+        folderThread !== undefined,
+      toolConstraints: effective?.toolConstraints ?? checkoutThread?.toolConstraints ?? [],
+      readOnly: effective?.executionPolicy === "plan" || folderThread?.access === "plan",
     });
   };
   const taskAccessFacts = createTaskAccessFacts({
     browser: (subject, windowId) => readBrowserAvailability(windowId, String(subject.aggregateId)),
     subject: createTaskAccessSubjectReader({
-      code: (id) => persistence.readThreadWithCheckout(id),
-      work: (id) => folderThreadProjection.read(id),
+      [THREAD_ROUTE.checkout]: (id) => persistence.readThreadWithCheckout(id),
+      [THREAD_ROUTE.folder]: (id) => folderThreadProjection.read(id),
       project: (id) => persistence.readProject(id),
       checkoutSettings: () =>
         persistence.readCheckoutSettings()?.settings ?? {
@@ -804,16 +809,18 @@ export function wireContext(deps: ContextDependencies) {
       const id = String(subject.aggregateId);
       const strict = deps.resolveThreadStrict(id);
       if (subject.aggregateType === "thread.checkout") {
-        const code = persistence.readThreadWithCheckout(decodeThreadId(id));
-        if (code === undefined) return false;
-        const active = codeOperationRuntime?.threadWithActiveTurnPosture?.(code) ?? code;
+        const checkoutThread = persistence.readThreadWithCheckout(decodeThreadId(id));
+        if (checkoutThread === undefined) return false;
+        const active =
+          codeOperationRuntime?.threadWithActiveTurnPosture?.(checkoutThread) ?? checkoutThread;
         return appToolLevelForThread(persistence, active, strict).projectCodeTrusted === true;
       }
       if (subject.aggregateType === "thread.folder") {
-        const work = folderThreadProjection.read(decodeThreadId(id));
-        if (work === undefined) return false;
+        const folderThread = folderThreadProjection.read(decodeThreadId(id));
+        if (folderThread === undefined) return false;
         const runningAccess = folderTurnService.runningTurnAccess(id);
-        const active = runningAccess === undefined ? work : { ...work, access: runningAccess };
+        const active =
+          runningAccess === undefined ? folderThread : { ...folderThread, access: runningAccess };
         return appToolLevelForThread(persistence, active, strict).projectCodeTrusted === true;
       }
       return false;
@@ -879,16 +886,16 @@ export function wireContext(deps: ContextDependencies) {
       return undefined;
     const authority = browserAuthority.resolve(task.threadId, task.mode);
     if (authority === undefined) return undefined;
-    const code =
+    const checkoutThread =
       task.mode === THREAD_ROUTE.checkout
         ? persistence.readThreadWithCheckout(decodeThreadId(String(task.threadId)))
         : undefined;
-    const work =
+    const folderThread =
       task.mode === THREAD_ROUTE.folder
         ? folderThreadProjection.read(decodeThreadId(String(task.threadId)))
         : undefined;
-    if (code !== undefined) {
-      const checkout = persistence.readCodeCheckout(code.checkoutId);
+    if (checkoutThread !== undefined) {
+      const checkout = persistence.readCodeCheckout(checkoutThread.checkoutId);
       if (
         checkout === undefined ||
         checkout.kind === "remote-root" ||
@@ -896,11 +903,12 @@ export function wireContext(deps: ContextDependencies) {
       )
         return undefined;
     }
-    if (work?.completionConfirmed === true) return undefined;
-    if (!isToolAllowedByAllowlist(code?.toolConstraints ?? [], BROWSER_TOOL_NAME)) return undefined;
+    if (folderThread?.completionConfirmed === true) return undefined;
+    if (!isToolAllowedByAllowlist(checkoutThread?.toolConstraints ?? [], BROWSER_TOOL_NAME))
+      return undefined;
     const policy =
-      code?.executionPolicy ??
-      folderAccessOf(work?.access ?? DEFAULT_FOLDER_THREAD_ACCESS).executionPolicy;
+      checkoutThread?.executionPolicy ??
+      folderAccessOf(folderThread?.access ?? DEFAULT_FOLDER_THREAD_ACCESS).executionPolicy;
     if (policy === "plan") return undefined;
     const inspectedContext = browserAutomationService.inspectThread(
       windowId,
@@ -923,7 +931,7 @@ export function wireContext(deps: ContextDependencies) {
       createHash("sha256").update(JSON.stringify(value)).digest("hex");
     const accessLabel = accessLevelName(
       policy,
-      code?.autoApprove === true || work?.access === "auto",
+      checkoutThread?.autoApprove === true || folderThread?.access === "auto",
     );
     const profileLabel =
       profile === "private"
@@ -939,7 +947,7 @@ export function wireContext(deps: ContextDependencies) {
       policy,
       accessLabel,
       profileLabel,
-      constraints: code?.toolConstraints,
+      constraints: checkoutThread?.toolConstraints,
       fingerprint: digest({
         authority,
         model: thread.modelId,

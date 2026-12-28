@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createRemoteProductFetch, type RemoteSessionBridge } from "@octant/client-runtime";
 import {
   createFolderlessThreadClient,
@@ -47,8 +48,8 @@ interface PairedNavigation {
   readonly port: Source["port"];
   readonly invalidate: () => void;
   readonly isCurrent: (slot: FederatedHostTransportSlot | undefined) => boolean;
-  readonly code: CheckoutThreadClient;
-  readonly chat: Pick<FolderlessThreadClient, "navigation">;
+  readonly [THREAD_ROUTE.checkout]: CheckoutThreadClient;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadClient, "navigation">;
   readonly folderThread: Pick<FolderThreadClient, "navigation">;
   readonly project: ProjectClient;
   readonly listProjects: ProjectClient["bootstrap"];
@@ -71,9 +72,9 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
   const session = bridge.connection()?.session();
   const existing = session && readers.get(session);
   if (existing) return existing;
-  let code: CheckoutThreadClient | undefined;
-  let chat: FolderlessThreadClient | undefined;
-  let work: FolderThreadClient | undefined;
+  let checkoutClient: CheckoutThreadClient | undefined;
+  let textClient: FolderlessThreadClient | undefined;
+  let folderClient: FolderThreadClient | undefined;
   let project: ProjectClient | undefined;
   let projectRead: ReturnType<ProjectClient["bootstrap"]> | undefined;
   // A read-only computer can list threads without sharing requests. A
@@ -109,7 +110,7 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
         return latest.read;
       }
     }
-    const read = reader.code.navigation();
+    const read = reader[THREAD_ROUTE.checkout].navigation();
     latest = { started: Date.now(), read, usedBy: new Set(consumer ? [consumer] : []) };
     void read.catch(() => {
       if (latest?.read === read) latest = undefined;
@@ -131,13 +132,13 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
       readers.get(session) === reader &&
       bridge.connection()?.session() === session,
     get code() {
-      return (code ??= createCheckoutThreadClient({ ...port, threadEvents: "poll" }));
+      return (checkoutClient ??= createCheckoutThreadClient({ ...port, threadEvents: "poll" }));
     },
     get chat() {
-      return (chat ??= createFolderlessThreadClient(port));
+      return (textClient ??= createFolderlessThreadClient(port));
     },
     get folderThread() {
-      return (work ??= createFolderThreadClient(port));
+      return (folderClient ??= createFolderThreadClient(port));
     },
     get project() {
       return (project ??= createProjectClient(port));

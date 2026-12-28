@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type WorkPromotionCommand,
   type WorkPromotionCommandResult,
@@ -50,7 +51,10 @@ export class WorkPromotionApplicationService {
 
   async list(windowId: WindowId, originProjectId?: ProjectId): Promise<WorkPromotionList> {
     const accessible = await loadAccessiblePromotionProjects(this.#projects, windowId);
-    if (originProjectId !== undefined && !projectIsAccessible(accessible.work, originProjectId)) {
+    if (
+      originProjectId !== undefined &&
+      !projectIsAccessible(accessible[THREAD_ROUTE.folder], originProjectId)
+    ) {
       throw new WorkPromotionApplicationError(
         "unauthorized",
         "Promotion list is unauthorized for this Project.",
@@ -65,8 +69,9 @@ export class WorkPromotionApplicationService {
       ) {
         continue;
       }
-      if (!projectIsAccessible(accessible.work, proposal.originProjectId)) continue;
-      if (!projectIsAccessible(accessible.code, proposal.targetCodeProjectId)) continue;
+      if (!projectIsAccessible(accessible[THREAD_ROUTE.folder], proposal.originProjectId)) continue;
+      if (!projectIsAccessible(accessible[THREAD_ROUTE.checkout], proposal.targetCodeProjectId))
+        continue;
       proposals.push(proposal);
     }
     proposals.sort((left, right) => right.proposedAt.localeCompare(left.proposedAt));
@@ -76,7 +81,7 @@ export class WorkPromotionApplicationService {
         : this.#projects.listArtifactRefs(originProjectId).slice(0, 32);
     const deliveryTargets = (
       await Promise.all(
-        [...accessible.code].map(async (projectId) => {
+        [...accessible[THREAD_ROUTE.checkout]].map(async (projectId) => {
           try {
             const decodedProjectId = decodeProjectId(projectId);
             const deliveryTarget = await this.#projects.resolveDeliveryTarget(decodedProjectId);
@@ -110,8 +115,8 @@ export class WorkPromotionApplicationService {
     const accessible = await loadAccessiblePromotionProjects(this.#projects, windowId);
     if (command.kind === "propose-work-promotion") {
       if (
-        !projectIsAccessible(accessible.work, command.originProjectId) ||
-        !projectIsAccessible(accessible.code, command.targetCodeProjectId)
+        !projectIsAccessible(accessible[THREAD_ROUTE.folder], command.originProjectId) ||
+        !projectIsAccessible(accessible[THREAD_ROUTE.checkout], command.targetCodeProjectId)
       ) {
         throw new WorkPromotionApplicationError(
           "unauthorized",
@@ -124,7 +129,7 @@ export class WorkPromotionApplicationService {
     if (entry === undefined) {
       throw new WorkPromotionApplicationError("not-found", "Promotion proposal was not found.");
     }
-    if (!projectIsAccessible(accessible.work, entry.proposal.originProjectId)) {
+    if (!projectIsAccessible(accessible[THREAD_ROUTE.folder], entry.proposal.originProjectId)) {
       throw new WorkPromotionApplicationError(
         "unauthorized",
         "Promotion command is unauthorized for this Project.",
@@ -132,7 +137,7 @@ export class WorkPromotionApplicationService {
     }
     if (
       command.kind === "approve-work-promotion" &&
-      !projectIsAccessible(accessible.code, entry.proposal.targetCodeProjectId)
+      !projectIsAccessible(accessible[THREAD_ROUTE.checkout], entry.proposal.targetCodeProjectId)
     ) {
       throw new WorkPromotionApplicationError(
         "unauthorized",

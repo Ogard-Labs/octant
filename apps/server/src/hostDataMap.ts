@@ -46,9 +46,18 @@ const CACHE_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relativ
   { name: "Provider plan usage", relative: "providers/plan-usage.json" },
   { name: "Provider usage readings", relative: "providers/usage-readings.json" },
   { name: "Scratch space for text conversations", relative: "chat/scratch" },
-  { name: "Attachments in text conversations", relative: THREAD_ATTACHMENT_DIRECTORIES.chat },
-  { name: "Attachments in folder threads", relative: THREAD_ATTACHMENT_DIRECTORIES.work },
-  { name: "Attachments in general threads", relative: THREAD_ATTACHMENT_DIRECTORIES.code },
+  {
+    name: "Attachments in text conversations",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.text],
+  },
+  {
+    name: "Attachments in folder threads",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.folder],
+  },
+  {
+    name: "Attachments in general threads",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.checkout],
+  },
   // V8 code the host and desktop compiled, reused so the next launch starts faster.
   { name: "Compiled code cache", relative: "compile-cache" },
   { name: "Generated images", relative: "generated-images" },

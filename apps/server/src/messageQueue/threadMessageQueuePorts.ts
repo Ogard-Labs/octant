@@ -60,14 +60,14 @@ export interface ThreadMessageQueuePortDependencies {
     | "readProviderInstance"
   >;
   readonly journal: Pick<Journal, "replayAggregate">;
-  readonly chat: {
+  readonly [THREAD_ROUTE.text]: {
     readonly read: FolderlessThreadService["read"];
     readonly execute: (
       command: unknown,
       context?: FolderlessThreadServiceExecutionContext,
     ) => Promise<unknown>;
   };
-  readonly work: {
+  readonly [THREAD_ROUTE.folder]: {
     readonly readThread: (id: ThreadId) => ThreadWithFolderGrant | undefined;
     readonly listTurns: (id: ThreadId) => ReadonlyArray<FolderTurnState>;
     readonly startFirstTurn: (
@@ -76,7 +76,10 @@ export interface ThreadMessageQueuePortDependencies {
       options?: { readonly admissionCurrent?: () => boolean; readonly sender?: MessageSender },
     ) => Promise<FolderTurnLookupResult>;
   };
-  readonly code: Pick<CheckoutThreadRouteService, "stageEvidence" | "executeOperation">;
+  readonly [THREAD_ROUTE.checkout]: Pick<
+    CheckoutThreadRouteService,
+    "stageEvidence" | "executeOperation"
+  >;
   /** A send can be preparing before its journal entry, or cleaning up after
    * its final one. Neither interval is free for another send. */
   readonly turnUnderWay: (scope: ThreadMessageQueueScope) => boolean;
@@ -304,9 +307,9 @@ function readFacts(
   }
   if (scope.mode === THREAD_ROUTE.folder) {
     const id = decodeThreadId(scope.threadId);
-    const thread = deps.work.readThread(id);
+    const thread = deps[THREAD_ROUTE.folder].readThread(id);
     if (thread === undefined) return undefined;
-    const turn = deps.work.listTurns(id).at(-1);
+    const turn = deps[THREAD_ROUTE.folder].listTurns(id).at(-1);
     return {
       thread,
       binding: {
@@ -452,9 +455,9 @@ export function createThreadMessageQueuePort(
     }
     if (scope.mode === THREAD_ROUTE.folder) {
       const id = decodeThreadId(scope.threadId);
-      const folderThread = deps.work.readThread(id);
+      const folderThread = deps[THREAD_ROUTE.folder].readThread(id);
       if (folderThread === undefined) return { status: "unknown" };
-      const turns = deps.work.listTurns(id);
+      const turns = deps[THREAD_ROUTE.folder].listTurns(id);
       const turn = turns.find((candidate) => String(candidate.requestId) === String(messageId));
       if (turn === undefined) return { status: "not-admitted" };
       // Resuming after a usage reset starts a new Work turn. The original
@@ -661,9 +664,9 @@ export function createThreadMessageQueuePort(
         const typed = input.payload.typedByPerson === true ? { typedByPerson: true as const } : {};
         const sentBy = input.sender === undefined ? {} : { sender: input.sender };
         if (input.scope.mode === THREAD_ROUTE.text) {
-          const { thread } = deps.chat.read(decodeThreadId(input.scope.threadId));
+          const { thread } = deps[THREAD_ROUTE.text].read(decodeThreadId(input.scope.threadId));
           return await new Promise((resolve) => {
-            deps.chat
+            deps[THREAD_ROUTE.text]
               .execute(
                 {
                   kind: THREAD_COMMAND.text.sendTurn,
@@ -700,10 +703,10 @@ export function createThreadMessageQueuePort(
           });
         }
         if (input.scope.mode === THREAD_ROUTE.folder) {
-          const thread = deps.work.readThread(decodeThreadId(input.scope.threadId));
+          const thread = deps[THREAD_ROUTE.folder].readThread(decodeThreadId(input.scope.threadId));
           if (thread?.bindingRevisionId === undefined)
             return { status: "refused", reason: "thread-unavailable" };
-          const result = await deps.work.startFirstTurn(
+          const result = await deps[THREAD_ROUTE.folder].startFirstTurn(
             input.windowId,
             {
               kind: THREAD_COMMAND.folder.startTurn,
@@ -733,13 +736,14 @@ export function createThreadMessageQueuePort(
         const thread = deps.persistence.readThreadWithCheckout(
           decodeThreadId(input.scope.threadId),
         );
+        const checkoutPort = deps[THREAD_ROUTE.checkout];
         if (
           thread === undefined ||
-          deps.code.stageEvidence === undefined ||
-          deps.code.executeOperation === undefined
+          checkoutPort.stageEvidence === undefined ||
+          checkoutPort.executeOperation === undefined
         )
           return { status: "refused", reason: "thread-unavailable" };
-        const prompt = await deps.code.stageEvidence(input.windowId, thread.id, message.prompt);
+        const prompt = await checkoutPort.stageEvidence(input.windowId, thread.id, message.prompt);
         const finalInspection = await inspect({
           scope: input.scope,
           windowId: input.windowId,
@@ -752,7 +756,7 @@ export function createThreadMessageQueuePort(
           return { status: "refused", reason: "binding-changed" };
         if (finalInspection.status === "busy")
           return { status: "refused", reason: "admission-refused" };
-        const result = await deps.code.executeOperation(
+        const result = await checkoutPort.executeOperation(
           input.windowId,
           decodeCodeOperationCommand({
             ...message,

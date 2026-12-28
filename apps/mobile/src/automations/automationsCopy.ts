@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationEventSourceCheckpoint } from "@octant/contracts";
 import { t, tShared } from "../language/translate";
 
@@ -78,7 +79,11 @@ export const AUTOMATIONS_COPY = {
   project: t("Project"),
   projectUnnamed: t("Project"),
   projectKind: t("Project type"),
-  projectKinds: { chat: t("Text"), work: t("Folder"), code: t("General") },
+  projectKinds: {
+    [THREAD_ROUTE.text]: t("Text"),
+    [THREAD_ROUTE.folder]: t("Folder"),
+    [THREAD_ROUTE.checkout]: t("General"),
+  },
   playbook: t("Playbook"),
   playbookStarts: (name: string) => t`Starts ${name} before each run`,
   model: t("Model"),
