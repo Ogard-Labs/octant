@@ -1389,8 +1389,15 @@ keeps the last valid palette and shows the failing pair in Settings.
 | Settings row minimum  | 52px        | 44px    | 60px     |
 | Settings row padding  | 12px        | 8px     | 16px     |
 | Settings fold, empty  | 44px        | 36px    | 52px     |
+| Page row, one line    | 48px        | 40px    | 56px     |
+| Page row padding      | 8px         | 4px     | 12px     |
 | Environment row       | 32px        | 28px    | 36px     |
 | `--oct-thread-gutter` | 40px        | 32px    | 48px     |
+
+The page rows are those on Home, Inbox, Agents, Automations and the other list pages.
+Each takes the same 8px step from its own height: 46 or 60px on Home, 52px in a table.
+Where a finger points, Compact leaves them at their Comfortable height (maintainer
+decision, 2026-12-28).
 
 Controls stay 20 / 24 / 28 / 32px and every type role keeps its size; a larger
 or smaller interface is the interface size, not density.

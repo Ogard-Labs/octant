@@ -2087,7 +2087,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   position: relative;
   display: grid;
   min-width: 0;
-  min-height: 46px;
+  min-height: calc(46px + var(--oct-list-row-step, 0px));
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-3);
@@ -2096,7 +2096,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* A row with something to press says what it is about on a second line. */
 .home-section__row[data-lines="two"] {
-  min-height: 60px;
+  min-height: calc(60px + var(--oct-list-row-step, 0px));
 }
 
 .home-section__row::after {

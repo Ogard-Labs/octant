@@ -144,7 +144,7 @@
 .page-row {
   display: flex;
   min-width: 0;
-  min-height: 48px;
+  min-height: calc(48px + var(--oct-list-row-step, 0px));
   align-items: center;
   gap: var(--oct-space-3);
 }
@@ -155,7 +155,7 @@
   display: flex;
   min-width: 0;
   height: auto;
-  min-height: 48px;
+  min-height: calc(48px + var(--oct-list-row-step, 0px));
   flex: 1 1 auto;
   align-items: center;
   justify-content: flex-start;
@@ -194,7 +194,7 @@
 
 /* A row of two lines keeps the room above and under them. */
 .page-row__open:has(> .page-row__title > .oct-meta) {
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-list-row-pad, var(--oct-space-2));
 }
 
 .page-row__meta {
@@ -298,7 +298,7 @@
   .page-row__open {
     flex-wrap: wrap;
     gap: 0 var(--oct-space-3);
-    padding-block: var(--oct-space-2);
+    padding-block: var(--oct-list-row-pad, var(--oct-space-2));
   }
 
   .page-row__title {

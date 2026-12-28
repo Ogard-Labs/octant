@@ -618,8 +618,8 @@ count stands at the line's end, and reads "5 of 8" when more rows
 exist than the five a section lists. A row leads with a 16px mark of its state,
 or of its Project where it has no state to show, and holds one line at 46px
 (the title, then its Project and its age or number at the end) or two at 60px
-where a line under the title says what is asked or what came of it. No row
-wears a chip. Home has no frosted or glass surface
+where a line under the title says what is asked or what came of it, both before
+Density's step. No row wears a chip. Home has no frosted or glass surface
 (maintainer decision, 2026-12-03).
 
 **When something is missing.**

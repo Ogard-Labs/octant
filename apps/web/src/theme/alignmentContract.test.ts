@@ -673,7 +673,9 @@ describe("the shell's edges and gaps", () => {
       /padding:\s*0 var\(--oct-space-4\) var\(--oct-space-2\) 0;/,
     );
     // What stands inside a row, or heads a group of them, adds no inset of its own.
-    expect(rule(inbox, ".inbox-view__row")).toMatch(/padding:\s*var\(--oct-space-2\) 0;/);
+    expect(rule(inbox, ".inbox-view__row")).toMatch(
+      /padding:\s*var\(--oct-list-row-pad, var\(--oct-space-2\)\) 0;/,
+    );
     expect(rule(inbox, ".inbox-group__head")).not.toContain("padding");
   });
 

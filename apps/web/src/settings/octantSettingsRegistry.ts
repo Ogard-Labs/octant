@@ -206,7 +206,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("appearance.density"),
           label: "Density",
           scope: "app",
-          keywords: "density compact comfortable rows spacing room tight",
+          keywords: "density compact comfortable spacious rows lists spacing room tight",
         },
         {
           id: settingId("appearance.depth"),
