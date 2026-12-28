@@ -58,7 +58,7 @@ describe("ProviderAdvancedSettings", () => {
     expect(select).toHaveTextContent(choice);
     const row = select.closest<HTMLElement>("[data-setting-id]");
     expect(row).toHaveTextContent(
-      "Whether you can approve something for the rest of a session, or one action at a time.",
+      "Whether you can approve something for the rest of a session or one action at a time.",
     );
     expect(row?.textContent).not.toMatch(/remember/i);
   });

@@ -75,7 +75,7 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
             <SettingsSection title="Defaults">
               <div className="setgroup">
                 <SettingRow
-                  description="Whether you can approve something for the rest of a session, or one action at a time."
+                  description="Whether you can approve something for the rest of a session or one action at a time."
                   more="With Up to the whole session, an approval card can also offer Allow for this session. This covers folder threads. General threads can offer it with either choice. With One action at a time, OpenCode running as itself still saves what you approve in its own settings, and the card says so."
                   label="How long approvals last"
                   scope="host"
