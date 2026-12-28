@@ -16,6 +16,7 @@ import {
   removeSidebarRowSpacer,
   resetSidebarRowLayout,
   resolveSidebarRowLayouts,
+  restingSidebarRowLayout,
   setSidebarRowHeightMode,
   setSidebarRowItemDisplay,
   setSidebarRowProviderVisibility,
@@ -365,6 +366,50 @@ describe("sidebarRowLayoutPolicy", () => {
     expect(projected.activity.branch).toBe(false);
     expect(projected.projects.branch).toBe(true);
     expect(projected.projects.project).toBe(false);
+  });
+
+  it("gives a thread at rest one line: its Project's mark, its title, its linked work and its time", () => {
+    for (const view of ["activity", "projects"] as const) {
+      for (const preset of ["default", "compact", "detailed"] as const) {
+        const resting = restingSidebarRowLayout(sidebarRowLayoutPreset(view, preset), view);
+        expect(resting.lines.top.slice(0, 3)).toEqual([
+          { kind: "field", field: "project-icon" },
+          { kind: "field", field: "title", display: "one-line" },
+          { kind: "spacer" },
+        ]);
+        // The labelled time alone on the second line folds onto the title's.
+        expect(resting.lines.middle).toEqual([
+          { kind: "field", field: "time-and-status", display: "with-label" },
+        ]);
+        expect(resting.lines.bottom).toEqual([]);
+        expect(resting.rowHeight).toBe("fit");
+      }
+    }
+    expect(
+      restingSidebarRowLayout(DEFAULT_SIDEBAR_ROW_LAYOUTS.activity, "activity").lines.top.slice(3),
+    ).toEqual([
+      { kind: "field", field: "pull-request", display: "icon-and-number" },
+      { kind: "field", field: "linked-issues" },
+    ]);
+  });
+
+  it("keeps the facts a person hid off a thread at rest, and one line under a taller row", () => {
+    const layout: SidebarRowLayout = {
+      lines: {
+        top: [{ kind: "field", field: "title", display: "two-lines" }],
+        middle: [{ kind: "field", field: "provider" }],
+        bottom: [{ kind: "field", field: "live-step" }],
+      },
+      rowHeight: "uniform",
+    };
+    expect(restingSidebarRowLayout(layout, "activity")).toEqual({
+      lines: {
+        top: [{ kind: "field", field: "title", display: "one-line" }, { kind: "spacer" }],
+        middle: [],
+        bottom: [],
+      },
+      rowHeight: "fit",
+    });
   });
 
   it("supports presets, copying across views, in-line shifting, draggable spacers, and display variants", () => {

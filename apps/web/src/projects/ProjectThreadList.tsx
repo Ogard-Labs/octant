@@ -783,7 +783,9 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const rowKey = projectThreadRowKey(props.thread);
   const projectName = props.projectNameForThread?.(props.thread);
   const rowProject =
-    rowLayout !== undefined && sidebarRowLayoutHasField(rowLayout, "project-name")
+    rowLayout !== undefined &&
+    (sidebarRowLayoutHasField(rowLayout, "project-icon") ||
+      sidebarRowLayoutHasField(rowLayout, "project-name"))
       ? (projectName ?? "No Project")
       : undefined;
   const hasMenu = !threadRowMenuIsEmpty(props.actions);
@@ -874,6 +876,10 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       ? { issueCount: rawCounts.issueCount }
       : {}),
   };
+  // The one line of a thread at rest has room for one mark of its linked work:
+  // its pull request, or without one its issue. The row's name says them all.
+  const drawnCounts =
+    rowLayout?.resting === true && rowPullRequest !== undefined ? NO_THREAD_ROW_COUNTS : rowCounts;
   const rowCheckout =
     showsBranch && props.hideCheckoutFact !== true ? props.thread.checkoutChip : undefined;
   const rowTerminalCount = showsTerminals ? props.thread.runningTerminalCount : undefined;
@@ -979,7 +985,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
           : { workerOf: props.thread.coordinatorTitle })}
         {...(props.thread.provider === undefined ? {} : { provider: props.thread.provider })}
         {...(rowPullRequest === undefined ? {} : { pullRequest: rowPullRequest, morePullRequests })}
-        {...rowCounts}
+        {...drawnCounts}
         {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}

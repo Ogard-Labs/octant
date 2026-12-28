@@ -9,6 +9,8 @@ import {
   SidebarRowLayoutEditor,
   type SidebarRowPreviewThread,
 } from "./SidebarRowLayoutDialog";
+import { SidebarRowDetailsSettings } from "./SidebarRowDetailsSettings";
+import { SidebarRowPreviewSourceContext } from "./sidebarRowPreviewSource";
 
 function ControlledDialog(props: {
   readonly initialView?: "activity" | "projects";
@@ -88,6 +90,29 @@ describe("SidebarRowLayoutDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Your threads" }));
     expect(previewRowTexts()).toEqual([expect.stringContaining("My actual sidebar thread")]);
+  });
+
+  it("previews no snoozed or settled thread, whose one line no choice here changes", async () => {
+    const user = userEvent.setup();
+    render(
+      <SidebarRowPreviewSourceContext.Provider
+        value={{
+          projectNames: new Map(),
+          threads: [
+            { threadId: "parked", title: "Parked until Monday", shelf: "snoozed" },
+            { threadId: "open", title: "Plan the release" },
+            { threadId: "done", title: "Shipped the fix", shelf: "completed" },
+          ],
+        }}
+      >
+        <SidebarRowDetailsSettings onChange={vi.fn()} value={DEFAULT_SIDEBAR_ROW_LAYOUTS} />
+      </SidebarRowPreviewSourceContext.Provider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Your threads" }));
+    expect(previewRowTexts()).toEqual([expect.stringContaining("Plan the release")]);
+    expect(
+      screen.getByText(/Snoozed, settled and archived threads take one line each\./),
+    ).toBeVisible();
   });
 
   it("names every row's Project and computer in the list, whatever the row height", async () => {

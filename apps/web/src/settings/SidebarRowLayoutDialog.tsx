@@ -1108,7 +1108,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
 
       <p className="sidebar-row-layout-note">
         A status such as Working or Input replaces the time; with the time hidden, it ends the top
-        line.
+        line. Snoozed, settled and archived threads take one line each.
       </p>
     </>
   );

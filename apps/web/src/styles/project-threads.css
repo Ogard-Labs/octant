@@ -550,8 +550,7 @@
 
 /* Working, Snoozed and Settled stay at the foot of the list while
    the list above scrolls. Their headings stand on the list's own ground with
-   no line over them: the room the list leaves sets the foot off, and its rows
-   are the list's rows. */
+   no line over them: the room the list leaves sets the foot off. */
 .sidebar-live-dock {
   flex: none;
   max-height: 50%;

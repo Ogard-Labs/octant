@@ -70,7 +70,7 @@ export function threadRest(
             thread.snooze.until === INDEFINITE_SNOOZE_UNTIL
               ? thread.checkWait?.outcome === "waiting"
                 ? "Checks"
-                : "Indefinitely"
+                : "∞"
               : snoozeWakeLabel(thread.snooze.until, signals.now),
         }
       : {}),
