@@ -168,6 +168,10 @@ describe("designating a planner thread", () => {
       message:
         "A Code Project may have at most 4 coordinators, the number set in Settings. The thread that surveys the board counts as one.",
     });
+    expect(designate({ coordinatorFacts: { ...facts, coordinatorLimit: 1 } })).toMatchObject({
+      message:
+        "A Code Project may have at most 1 coordinator, the number set in Settings. The thread that surveys the board counts as one.",
+    });
   });
 });
 

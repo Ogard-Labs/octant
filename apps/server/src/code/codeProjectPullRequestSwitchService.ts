@@ -2246,7 +2246,7 @@ export class CodeProjectPullRequestSwitchService
           "the feedback turn limit was reached. Review the remaining feedback before restarting.";
       if (decision.reason === "attempt-limit") {
         const { autoFixAttempts } = this.#limits();
-        notice = `Auto-fix stopped after ${autoFixAttempts} ${autoFixAttempts === 1 ? "attempt" : "attempts"} on the same failure.`;
+        notice = `Auto-fix stopped after ${autoFixAttempts} ${autoFixAttempts === 1 ? "try" : "tries"} on the same failure.`;
       }
       if (notice) {
         // One durable follow-up per thread. Keep each PR's most recent handoff until acknowledged.

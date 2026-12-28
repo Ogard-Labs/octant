@@ -1153,7 +1153,7 @@ describe("Auto-fix", () => {
     });
   });
 
-  it("says one attempt when the person allowed one", async () => {
+  it("says one try when the person allowed one", async () => {
     const f = fixture({ limits: () => ({ watchWakes: 10, watchDays: 3, autoFixAttempts: 1 }) });
     await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
     for (const head of ["a1", "a2"]) {
@@ -1162,7 +1162,7 @@ describe("Auto-fix", () => {
     }
     expect(f.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
       threadId,
-      expect.stringContaining("Auto-fix stopped after 1 attempt on the same failure."),
+      expect.stringContaining("Auto-fix stopped after 1 try on the same failure."),
     );
   });
 

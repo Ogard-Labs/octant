@@ -386,6 +386,37 @@ describe("CodeProjectPullRequests", () => {
     });
   });
 
+  it.each([
+    [1, "Stopped after 1 try on the same failure. Look at the thread, then turn it on again."],
+    [5, "Stopped after 5 tries on the same failure. Look at the thread, then turn it on again."],
+  ])(
+    "counts the tries Settings allows (%s) where a watch stopped on one failure",
+    async (autoFixAttempts, line) => {
+      const user = userEvent.setup();
+      const snapshot = view();
+      render(
+        <CodeProjectPullRequests
+          load={async () => snapshot}
+          refresh={async () => snapshot}
+          babysitClient={{
+            queryProjectPullRequestSwitches: vi.fn().mockResolvedValue({
+              autoFixAttempts,
+              autoFix: {
+                status: "stopped",
+                reason: "attempt-limit",
+                stoppedAt: generatedAt,
+                threadId,
+              },
+            }),
+            setProjectPullRequestAutoFix: vi.fn(),
+          }}
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Babysit octant/octant#12" }));
+      expect(await screen.findByText(line)).toBeVisible();
+    },
+  );
+
   it("renders both offers separately and dismisses only the Auto-fix line", async () => {
     const selected = view().rows[0]!.linkedThreads[0]!.threadId;
     const line = `octant/octant#12 ${AUTO_FIX_OFFER}`;

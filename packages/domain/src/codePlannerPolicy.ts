@@ -135,7 +135,7 @@ export function decideCodePlannerDesignation(input: {
   ) {
     return refusal(
       "coordinator-limit-reached",
-      `A Code Project may have at most ${String(coordinatorLimit)} coordinators, the number set in Settings. The thread that surveys the board counts as one.`,
+      `A Code Project may have at most ${coordinatorLimit === 1 ? "1 coordinator" : `${String(coordinatorLimit)} coordinators`}, the number set in Settings. The thread that surveys the board counts as one.`,
     );
   }
   return { status: "designate" };
