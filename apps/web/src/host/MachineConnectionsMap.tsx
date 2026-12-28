@@ -19,7 +19,15 @@ import {
   type MachineRoutesInput,
   type MachineRosterEntryInput,
 } from "@octant/domain";
-import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type FocusEvent,
+} from "react";
 import { failureMessage } from "../lib/failureMessage";
 import { SettingsEmptyRow, SettingsSection, SettingsState } from "../settings/primitives";
 import type {
@@ -197,6 +205,18 @@ const standbyWords = (node: MachineConnectionNode): string => {
     ? ""
     : ` · Standby: ${standby.map(({ path }) => machineConnectionPathLabel(path)).join(", ")}`;
 };
+
+/**
+ * Which of a computer's lines meets its card in the middle: the one in use,
+ * since it stands there alone at rest, else the middle of them all.
+ */
+function restingAt(ways: ReadonlyArray<MachineConnectionWay>): number {
+  const inUse = ways.findIndex(({ state }) => state === "in-use");
+  return inUse < 0 ? (ways.length - 1) / 2 : inUse;
+}
+
+/** What the map draws every path of: one computer, or one path to several. */
+type Traced = { readonly computer: string } | { readonly path: MachineConnectionPath };
 
 /** A short piece of the line that a state is drawn with. */
 function LineSample({ state }: { readonly state: MachineConnectionWayState }) {
@@ -429,7 +449,28 @@ export function MachineConnectionsMap({
     matchingPeers.some(({ ways }) => ways.some((way) => way.state === state)),
   );
   const [opened, setOpened] = useState<ReadonlyArray<string>>([]);
-  const [traced, setTraced] = useState<string>();
+  // At rest the map draws the connections in use alone. The other ways of a
+  // computer, or of a path, show while the pointer or the keyboard is on it.
+  const [pointed, setPointed] = useState<Traced>();
+  const [focused, setFocused] = useState<Traced>();
+  const traced = pointed ?? focused;
+  const traces = (node: MachineConnectionNode, way: MachineConnectionWay) =>
+    traced !== undefined &&
+    ("path" in traced ? traced.path === way.path : traced.computer === node.id);
+  /** A path is traced for its open or waiting ways; an offline one only shows it. */
+  const tracedOn = (path: MachineConnectionPath) =>
+    traced === undefined
+      ? []
+      : matchingPeers.flatMap((node) =>
+          node.ways.filter((way) => way.path === path && traces(node, way)),
+        );
+  const traceHandlers = (target: Traced | undefined) => ({
+    onPointerEnter: () => setPointed(target),
+    onPointerLeave: () => setPointed(undefined),
+    onFocus: (event: FocusEvent<HTMLElement>) =>
+      setFocused(event.target.matches(":focus-visible") ? target : undefined),
+    onBlur: () => setFocused(undefined),
+  });
   const detailsId = useId();
   const board = useConnectionLines(
     JSON.stringify([view, zoom, matchingPeers.map(({ id, ways }) => [id, ways])]),
@@ -550,8 +591,7 @@ export function MachineConnectionsMap({
           setDraggedId(node.id);
           event.dataTransfer?.setData("text/plain", node.id);
         }}
-        onPointerEnter={() => setTraced(node.kind === "remote" ? node.id : undefined)}
-        onPointerLeave={() => setTraced(undefined)}
+        {...traceHandlers(node.kind === "remote" ? { computer: node.id } : undefined)}
         onDrop={(event) => {
           event.preventDefault();
           const source = draggedId ?? event.dataTransfer?.getData("text/plain") ?? undefined;
@@ -745,13 +785,13 @@ export function MachineConnectionsMap({
                         <path
                           data-dim={
                             traced !== undefined &&
-                            nodeById
-                              .get(traced)
-                              ?.ways.some((way) => way.path === path && way.state !== "offline") !==
-                              true
+                            tracedOn(path).every(
+                              (way) => way.state === "offline" && state !== "offline",
+                            )
                           }
                           data-line="trunk"
                           data-path={path}
+                          data-shown={state === "in-use" || tracedOn(path).length > 0}
                           data-state={state}
                           key={path}
                         />
@@ -761,12 +801,12 @@ export function MachineConnectionsMap({
                         way.state !== state ? null : (
                           <path
                             data-computer={node.id}
-                            data-dim={traced !== undefined && traced !== node.id}
+                            data-dim={traced !== undefined && !traces(node, way)}
                             data-line="branch"
+                            data-offset={index - restingAt(node.ways)}
                             data-path={way.path}
+                            data-shown={state === "in-use" || traces(node, way)}
                             data-state={state}
-                            data-way={index}
-                            data-ways={node.ways.length}
                             key={`${way.path}:${node.id}`}
                           />
                         ),
@@ -779,16 +819,34 @@ export function MachineConnectionsMap({
                   <ul aria-label="Paths to your computers" className="connections-map__stops">
                     {paths.map((path) => {
                       const inUse = waysOn(path).filter(({ state }) => state === "in-use").length;
+                      const best = bestOf(waysOn(path));
                       return (
                         <li
+                          aria-label={`${machineConnectionPathLabel(path)}: ${matchingPeers
+                            .flatMap((node) =>
+                              node.ways
+                                .filter((way) => way.path === path)
+                                .map(
+                                  ({ state }) =>
+                                    `${hostName(node.id, node.displayName)} ${machineConnectionWayStateLabel(state).toLowerCase()}`,
+                                ),
+                            )
+                            .join(", ")}`}
                           className="connections-map__stop"
-                          data-state={bestOf(waysOn(path))}
+                          data-state={best}
                           data-stop={path}
                           key={path}
+                          tabIndex={0}
+                          {...traceHandlers({ path })}
                         >
                           <span>{machineConnectionPathLabel(path)}</span>
-                          {inUse > 1 ? (
-                            <span className="connections-map__node-meta">{inUse} in use</span>
+                          {/* With no line to it at rest, the stop says why. */}
+                          {inUse > 1 || best !== "in-use" ? (
+                            <span className="connections-map__node-meta">
+                              {best === "in-use"
+                                ? `${inUse} in use`
+                                : machineConnectionWayStateLabel(best)}
+                            </span>
                           ) : null}
                         </li>
                       );
@@ -810,6 +868,11 @@ export function MachineConnectionsMap({
                     : "No other computers"
                   : `${connected} of ${matchingPeers.length} connected`}
               </p>
+              {view === "map" && statesShown.some((state) => state !== "in-use") ? (
+                <p aria-hidden="true" className="connections-map__hint connections-map__trace-hint">
+                  Point at a computer to see its other paths
+                </p>
+              ) : null}
               {view === "map" ? (
                 <div className="connections-map__actions">
                   {statesShown.map((state) => (

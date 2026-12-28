@@ -922,7 +922,7 @@ describe("MachineConnectionsMap", () => {
       within(stops)
         .getAllByRole("listitem")
         .map((stop) => stop.textContent),
-    ).toEqual(["LAN", "Tailscale", "Octant Connect"]);
+    ).toEqual(["LAN", "TailscaleStandby", "Octant Connect"]);
     const lines = (kind: string) =>
       [...container.querySelectorAll<SVGPathElement>(`path[data-line="${kind}"]`)]
         .map(({ dataset }) =>
@@ -938,6 +938,32 @@ describe("MachineConnectionsMap", () => {
       "tailscale away offline",
       "tailscale home standby",
     ]);
+    // At rest only the lines in use are drawn; the rest wait for their card.
+    const drawn = () =>
+      [...container.querySelectorAll<SVGPathElement>('path[data-line][data-shown="true"]')]
+        .map(({ dataset }) => [dataset.path, dataset.computer ?? "trunk"].join(" "))
+        .toSorted();
+    const inUse = ["connect away", "connect trunk", "lan home", "lan trunk"];
+    expect(drawn()).toEqual(inUse);
+    const home = screen.getByLabelText("Home Mac map node");
+    fireEvent.pointerEnter(home);
+    expect(drawn()).toEqual(
+      [...inUse, "connect home", "tailscale home", "tailscale trunk"].toSorted(),
+    );
+    expect(
+      container.querySelector('path[data-computer="away"][data-path="connect"]'),
+    ).toHaveAttribute("data-dim", "true");
+    fireEvent.pointerLeave(home);
+    expect(drawn()).toEqual(inUse);
+    const tailscale = within(stops).getByRole("listitem", {
+      name: "Tailscale: Home Mac standby, Away Mac offline",
+    });
+    act(() => tailscale.focus());
+    expect(drawn()).toEqual(
+      [...inUse, "tailscale away", "tailscale home", "tailscale trunk"].toSorted(),
+    );
+    act(() => tailscale.blur());
+    expect(drawn()).toEqual(inUse);
     const away = screen.getByLabelText("Away Mac map node");
     expect(away).toHaveTextContent("Connected through Octant Connect");
     fireEvent.click(within(away).getByRole("button", { name: "Show details of Away Mac" }));

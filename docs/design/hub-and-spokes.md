@@ -835,7 +835,12 @@ otherwise.
     stands by only beside one, unless it failed when last dialled. Octant
     Connect stands by while the computer is online there and may be reached
     through it. Computers on the same path are listed together, and those not
-    connected come last. Resting on a computer dims the lines of the others.
+    connected come last. At rest only the lines in use are drawn, each meeting
+    the middle of its card, and a path none is on says **Standby** or
+    **Offline** at its stop. Pointing at a computer or a stop, or reaching it
+    with the keyboard, draws every line of it and dims the others, and a line
+    under the map says so. All drawn at once, the standby and offline lines
+    shared lanes and could not be followed (2026-12-28).
   - A computer's card names it and says the way it is reached now. Its details
     open on the card: every path with its state, why it is trusted, its
     address, **Review link** and **Disconnect**. A map too narrow for lines
