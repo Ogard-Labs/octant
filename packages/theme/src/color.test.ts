@@ -43,6 +43,13 @@ describe("oklch to hex", () => {
     expect(hex).toMatch(/^#[0-9a-f]{6}$/);
     expect(relativeLuminance(parseHexColor(hex))).toBeGreaterThan(0.55);
   });
+
+  it("preserves subtle chroma near white instead of snapping to neutral grey", () => {
+    for (const hue of [18, 54, 246, 262, 292, 350]) {
+      const hex = oklchToHex({ l: 0.99, c: 0.005, h: hue });
+      expect(hexToOklch(hex).c, `hue ${String(hue)} -> ${hex}`).toBeGreaterThan(0.001);
+    }
+  });
 });
 
 describe("hex to oklch", () => {

@@ -1219,12 +1219,17 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
 
 let cachedDarwinHostUuid: string | undefined;
 
+/**
+ * The Mac's own id, the same across restarts and macOS updates. `kern.uuid`
+ * names the kernel build instead, which other Macs share.
+ */
 function readCachedDarwinHostUuid(): string {
   if (cachedDarwinHostUuid !== undefined) return cachedDarwinHostUuid;
-  const value = execFileSync("/usr/sbin/sysctl", ["-n", "kern.hostuuid"], {
+  const device = execFileSync("/usr/sbin/ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"], {
     encoding: "utf8",
     timeout: 2000,
-  }).trim();
+  });
+  const value = /"IOPlatformUUID" = "([0-9A-F-]{36})"/u.exec(device)?.[1] ?? "";
   if (value.length > 0) cachedDarwinHostUuid = value;
   return value;
 }

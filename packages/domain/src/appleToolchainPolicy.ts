@@ -33,6 +33,12 @@ export interface AppleExecutionScope {
    * and rotating a Simulator need no one-use approval at any level but Plan.
    */
   readonly outsideStrict?: boolean;
+  /**
+   * The host settled this effect without a card: a person did it in their own
+   * pane, the thread is on Auto, or a person allowed device actions on this
+   * thread for the session. Never set in Strict, and never in Plan's favour.
+   */
+  readonly settled?: boolean;
 }
 
 const LIFECYCLE_KINDS: ReadonlySet<string> = new Set([
@@ -40,11 +46,13 @@ const LIFECYCLE_KINDS: ReadonlySet<string> = new Set([
   "shutdown",
   "start-recording",
   "rotate",
+  "fold",
+  "set-appearance",
 ]);
 
 /**
- * Whether a device effect only starts, stops, records or turns a Simulator
- * or emulator. Outside Strict these show no card at any level but Plan:
+ * Whether a device effect only starts, stops, records, turns, folds or restyles
+ * a Simulator or emulator. Outside Strict these show no card at any level but Plan:
  * they change no file and run none of the project's code, and Octant's own
  * tools show no card outside Strict. What builds, installs, runs or types
  * into the device still follows the thread's level, as a shell command does
@@ -56,7 +64,50 @@ export function isDeviceLifecycleKind(kind: string): boolean {
 
 // Repair input rides the same grant as a tap: it is input to the device a
 // person already allowed, whoever sends it.
-const SIMULATOR_INPUT_KINDS = new Set(["tap", "swipe", "type-text", "key-press", "repair-input"]);
+const SIMULATOR_INPUT_KINDS = new Set([
+  "tap",
+  "long-press",
+  "swipe",
+  "pinch",
+  "type-text",
+  "key-press",
+  "repair-input",
+]);
+
+/**
+ * Device effects that destroy something no later action brings back: an app's
+ * data goes with it. Auto still asks before one of these.
+ */
+export function isDestructiveDeviceKind(kind: string): boolean {
+  return kind === "uninstall";
+}
+
+/**
+ * Whether the host settles a device effect without a card.
+ *
+ * Octant adds no question of its own outside Strict: a person's click in their
+ * own pane is the decision itself, Auto runs what a person would otherwise
+ * approve one by one, and a session answer already covers the thread. No
+ * reviewer reads an effect that Auto runs, so Auto stops at the ones that
+ * destroy data. Plan is not decided here; the policy refuses it first.
+ */
+export function deviceEffectIsSettled(input: {
+  readonly kind: string;
+  readonly strict: boolean;
+  readonly origin: "person" | "agent";
+  readonly autoApprove: boolean;
+  readonly allowedForSession: boolean;
+}): boolean {
+  if (input.strict) return false;
+  if (input.origin === "person" || input.allowedForSession) return true;
+  return input.autoApprove && !isDestructiveDeviceKind(input.kind);
+}
+
+/** How long a long press is held when nobody says: past every iOS hold gesture's own wait. */
+export const DEFAULT_LONG_PRESS_MS = 800;
+
+/** How long a pinch takes when nobody says. */
+export const DEFAULT_PINCH_MS = 400;
 
 /**
  * How long one approved Allow input keeps a Simulator open to further input
@@ -103,7 +154,7 @@ export function evaluateAppleBuildRequest(
   scope: AppleExecutionScope,
   simulators: ReadonlyArray<AppleSimulatorRecord> = [],
 ): AppleToolchainPolicyDecision {
-  const scoped = evaluateScope(request, scope, true);
+  const scoped = evaluateScope(request, scope, true, scope.settled === true);
   if (scoped.kind === "denied") return scoped;
   if (!toolchain.available) {
     return { kind: "denied", reason: "toolchain-unavailable" };
@@ -131,6 +182,33 @@ export function isPersonOrAgent(actor: AppleSimulatorRequest["requestedBy"]): bo
   return actor?.kind === "local-user" || actor?.kind === "remote-device" || actor?.kind === "agent";
 }
 
+const APP_MANAGEMENT_KINDS: ReadonlySet<string> = new Set([
+  "install",
+  "uninstall",
+  "launch",
+  "push",
+  "set-permission",
+  "set-appearance",
+  "set-location",
+]);
+
+/** Whether an action manages an app on a Simulator, or the Simulator's own settings. */
+export function isAppleAppManagementKind(
+  kind: AppleSimulatorRequest["kind"] | AppleBuildEvidence["kind"],
+): boolean {
+  return APP_MANAGEMENT_KINDS.has(kind);
+}
+
+/** Effects outside the device's own input, which someone in the thread must have asked for. */
+const PETITIONED_KINDS: ReadonlySet<string> = new Set([
+  "open-url",
+  "rotate",
+  "fold",
+  "start-recording",
+  "stop-recording",
+  ...APP_MANAGEMENT_KINDS,
+]);
+
 export function isAppleScreenRecordingKind(kind: AppleSimulatorRequest["kind"]): boolean {
   return kind === "start-recording" || kind === "stop-recording";
 }
@@ -150,36 +228,32 @@ export function evaluateAppleSimulatorRequest(
     request.kind === "describe-ui" ||
     request.kind === "logs" ||
     request.kind === "screenshot" ||
+    request.kind === "list-apps" ||
     request.kind === "stop-recording";
   const scoped = evaluateScope(
     request,
     scope,
     !readOnly,
     (isAppleSimulatorInputKind(request.kind) && scope.inputGranted === true) ||
-      (isDeviceLifecycleKind(request.kind) && scope.outsideStrict === true),
+      (isDeviceLifecycleKind(request.kind) && scope.outsideStrict === true) ||
+      scope.settled === true,
   );
   if (scoped.kind === "denied") return scoped;
   if (
     (isAppleSimulatorInputKind(request.kind) ||
       isAppleSimulatorOpenInputKind(request.kind) ||
-      request.kind === "open-url" ||
-      request.kind === "rotate" ||
-      isAppleScreenRecordingKind(request.kind)) &&
+      PETITIONED_KINDS.has(request.kind)) &&
     request.requestedBy === undefined
   ) {
     return { kind: "denied", reason: "actor-required" };
   }
-  // Open URL, Rotate and screen recording act outside the device's own input.
+  // These act outside the device's own input: Open URL, Rotate, Fold, screen
+  // recording, and managing an app or the Simulator's settings.
   // A person or the thread's agent may ask for any of them, under the posture
   // and approval checked above; the host never starts one on its own, because
   // nobody in the thread asked for it. Repair input is not among them: it is
   // input, so the Allow input grant or an approval decides it, as for a tap.
-  if (
-    (request.kind === "open-url" ||
-      request.kind === "rotate" ||
-      isAppleScreenRecordingKind(request.kind)) &&
-    !isPersonOrAgent(request.requestedBy)
-  ) {
+  if (PETITIONED_KINDS.has(request.kind) && !isPersonOrAgent(request.requestedBy)) {
     return { kind: "denied", reason: "person-or-agent-required" };
   }
   if (request.kind === "open-url" && request.url === undefined) {
@@ -202,6 +276,9 @@ export function evaluateAppleSimulatorRequest(
       request.kind === "open-url" ||
       request.kind === "start-recording" ||
       request.kind === "rotate" ||
+      request.kind === "fold" ||
+      request.kind === "list-apps" ||
+      isAppleAppManagementKind(request.kind) ||
       isAppleSimulatorInputKind(request.kind) ||
       isAppleSimulatorOpenInputKind(request.kind)) &&
     simulator.state !== "booted"
@@ -264,8 +341,23 @@ export function isCoreAppleCapability(): boolean {
  * evidence still shows that an input ran; the characters do not.
  */
 export function redactedAppleInputDiagnostic(
-  request: Pick<AppleSimulatorRequest, "kind" | "text" | "key" | "target" | "point" | "toPoint">,
+  request: Pick<
+    AppleSimulatorRequest,
+    "kind" | "text" | "key" | "target" | "point" | "toPoint" | "scale" | "durationMs"
+  >,
 ): { readonly severity: "note"; readonly message: string } {
+  if (request.kind === "pinch" && request.point !== undefined) {
+    return {
+      severity: "note",
+      message: `pinch completed (x=${request.point.x}, y=${request.point.y}, scale=${request.scale ?? 1})`,
+    };
+  }
+  if (request.kind === "long-press") {
+    const target = request.target === undefined ? "" : `target=${request.target}, `;
+    const at = request.point === undefined ? "" : `x=${request.point.x}, y=${request.point.y}, `;
+    const held = request.durationMs ?? DEFAULT_LONG_PRESS_MS;
+    return { severity: "note", message: `long-press completed (${target}${at}held=${held} ms)` };
+  }
   if (request.kind === "swipe" && request.point !== undefined && request.toPoint !== undefined) {
     return {
       severity: "note",
@@ -301,6 +393,55 @@ export function redactedAppleInputDiagnostic(
     };
   }
   return { severity: "note", message: `${request.kind} completed` };
+}
+
+/**
+ * Evidence for the actions that manage an app or a Simulator's settings. A push
+ * payload and a place on the map can be personal, so neither is recorded.
+ */
+export function redactedAppleManagementDiagnostic(
+  request: Pick<
+    AppleSimulatorRequest,
+    | "kind"
+    | "appearance"
+    | "appPath"
+    | "bundleIdentifier"
+    | "degrees"
+    | "location"
+    | "payload"
+    | "permission"
+    | "permissionChange"
+    | "textSize"
+  >,
+): { readonly severity: "note"; readonly message: string } {
+  return { severity: "note", message: `${request.kind} completed (${managementDetail(request)})` };
+}
+
+function managementDetail(
+  request: Parameters<typeof redactedAppleManagementDiagnostic>[0],
+): string {
+  const app = request.bundleIdentifier ?? "unknown app";
+  switch (request.kind) {
+    case "install":
+      return request.appPath ?? "unknown bundle";
+    case "push":
+      return `${app}; payload not recorded`;
+    case "set-permission":
+      return `${request.permissionChange ?? "changed"} ${request.permission ?? "permission"} for ${app}`;
+    case "set-appearance":
+      return [
+        request.appearance === undefined ? undefined : `appearance=${request.appearance}`,
+        request.textSize === undefined ? undefined : `text size=${request.textSize}`,
+      ]
+        .filter((part) => part !== undefined)
+        .join(", ");
+    case "set-location":
+      return request.location === "none" ? "override cleared" : "place not recorded";
+    case "fold":
+      return `${request.degrees ?? 0} degrees`;
+    default:
+      return app;
+  }
 }
 
 /**

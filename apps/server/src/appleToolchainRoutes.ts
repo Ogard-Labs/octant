@@ -1,4 +1,5 @@
 import {
+  APPLE_ORIGINAL_ACTION_KINDS,
   decodeAppleActionRequest,
   decodeAppleArtifactRequest,
   decodeAppleRpcEnvelope,
@@ -10,6 +11,7 @@ import {
   type AppleAuthorityScopeRequest,
   type AppleBuildEvidence,
   type AppleRpcEnvelope,
+  type AppleRuntimeSnapshot,
   type WindowId,
 } from "@octant/contracts";
 import type { AppleExecutionContext, AppleToolchainService } from "./apple/appleToolchainService";
@@ -216,7 +218,11 @@ export function createAppleToolchainRouteHandler(dependencies: AppleToolchainRou
           );
         case "apple-snapshot-request": {
           const inputGrants = dependencies.inputGrants?.(windowId, context.threadId) ?? [];
-          const snapshot = await dependencies.service.refreshedSnapshot(context);
+          const snapshot = snapshotForReader(
+            await dependencies.service.refreshedSnapshot(context),
+            context,
+            principal,
+          );
           return encoded(
             {
               kind: "apple-runtime-snapshot",
@@ -237,6 +243,31 @@ export function createAppleToolchainRouteHandler(dependencies: AppleToolchainRou
     } catch {
       return failure("unavailable", "Apple toolchain service is unavailable.", 503, origin);
     }
+  };
+}
+
+/**
+ * What the host's own state looks like to who is asking. Their pane stops
+ * asking when the host already lets them act, and a paired device is not told
+ * of the action kinds an app released before them cannot read: one of those in
+ * the list would make it refuse the whole snapshot.
+ */
+function snapshotForReader(
+  snapshot: AppleRuntimeSnapshot,
+  context: AppleExecutionContext,
+  principal: ClientPrincipal,
+): AppleRuntimeSnapshot {
+  const read =
+    context.settled === true
+      ? { ...snapshot, capabilities: { ...snapshot.capabilities, actsWithoutAsking: true } }
+      : snapshot;
+  if (principal.kind !== "remote-device") return read;
+  return {
+    ...read,
+    active: read.active.filter((action) => APPLE_ORIGINAL_ACTION_KINDS.has(action.kind)),
+    recentEvidence: read.recentEvidence.filter((evidence) =>
+      APPLE_ORIGINAL_ACTION_KINDS.has(evidence.kind),
+    ),
   };
 }
 

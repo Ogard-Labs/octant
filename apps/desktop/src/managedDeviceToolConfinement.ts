@@ -101,6 +101,7 @@ export function confineManagedDeviceTool(input: {
         ...readRoots,
         state,
       ];
+      env.PATH = reachableSearchPath(env.PATH, reads);
       const profile = [
         "(version 1)",
         "(deny default)",
@@ -121,6 +122,9 @@ export function confineManagedDeviceTool(input: {
         '(allow file-write* (literal "/dev/null"))',
         ...(input.tool === "serve-sim"
           ? [
+              // A Simulator hands its screen over as an IOSurface. Refused this,
+              // serve-sim starts and then crashes at the first picture.
+              '(allow iokit-open-user-client (iokit-user-client-class "IOSurfaceRootUserClient"))',
               '(allow mach-lookup (global-name-prefix "com.apple.CoreSimulator."))',
               '(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))',
               '(allow file-read* (subpath "/private/var/run/com.apple.CoreSimulator"))',
@@ -239,4 +243,24 @@ function canonical(path: string): string {
   } catch {
     return path;
   }
+}
+
+/** Where macOS keeps the programs the device tools call, such as `xcrun`. */
+const SYSTEM_PROGRAM_FOLDERS = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+
+/**
+ * The person's search path without the folders this sandbox refuses. A lookup
+ * passes over a refused folder, but one reached through a link stops it with
+ * "not permitted": with a linked `~/.bun` in the path the tool never found
+ * `xcrun`, and its stream never started.
+ */
+function reachableSearchPath(searchPath: string | undefined, reads: ReadonlyArray<string>): string {
+  const reachable = (searchPath ?? "")
+    .split(":")
+    .filter((folder) => isAbsolute(folder))
+    .map(canonical)
+    .filter((folder) =>
+      reads.some((root) => folder === root || folder.startsWith(`${root}${sep}`)),
+    );
+  return [...new Set([...reachable, ...SYSTEM_PROGRAM_FOLDERS])].join(":");
 }

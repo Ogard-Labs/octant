@@ -2614,6 +2614,9 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       }),
     });
     launch.acquired({ managedTools: nextManagedToolService });
+    // A fatal error ends the app without closing the launch, and a device stream
+    // left running would hold its Simulator.
+    process.once("exit", () => nextManagedToolService.terminateTrackedProcesses());
     // Simulators exist on macOS only. The broker still starts when the native
     // helper binary is missing, so a managed serve-sim stream can drive the
     // pane. Without either, input is reported unavailable.

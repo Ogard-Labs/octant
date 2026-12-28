@@ -14,7 +14,7 @@ import { AppleSimulatorLiveFrameView } from "./AppleSimulatorLiveFrame";
 import type { AppleSimulatorLiveScreen } from "./useAppleSimulatorLiveScreen";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { deviceFailureSentence, type DeviceActionFailure } from "../device/deviceModel";
-import { AppleDevicePane } from "./AppleDevicePane";
+import { AppleDevicePane, appleInputIntent } from "./AppleDevicePane";
 
 export type AppleWorkbenchStatus =
   | "loading"
@@ -58,6 +58,20 @@ export type AppleWorkbenchIntent =
       readonly toPoint: { readonly x: number; readonly y: number };
       readonly durationMs: number;
     }
+  | {
+      readonly kind: "long-press";
+      readonly simulatorId: AppleSimulatorId;
+      readonly point: { readonly x: number; readonly y: number };
+      readonly durationMs: number;
+    }
+  | {
+      readonly kind: "pinch";
+      readonly simulatorId: AppleSimulatorId;
+      readonly point: { readonly x: number; readonly y: number };
+      readonly scale: number;
+      readonly durationMs: number;
+    }
+  | { readonly kind: "fold"; readonly simulatorId: AppleSimulatorId; readonly degrees: number }
   | {
       readonly kind: "type-text";
       readonly simulatorId: AppleSimulatorId;
@@ -204,40 +218,7 @@ function LiveFrame(
       {...(props.onRun === undefined || frame.status !== "live"
         ? {}
         : {
-            onInput: (intent) => {
-              if (frame.status !== "live") return;
-              if (intent.kind === "tap") {
-                props.onRun!({
-                  kind: "tap",
-                  simulatorId: frame.simulatorId,
-                  point: intent.point,
-                });
-                return;
-              }
-              if (intent.kind === "swipe") {
-                props.onRun!({
-                  kind: "swipe",
-                  simulatorId: frame.simulatorId,
-                  point: intent.from,
-                  toPoint: intent.to,
-                  durationMs: intent.durationMs,
-                });
-                return;
-              }
-              if (intent.kind === "type-text") {
-                props.onRun!({
-                  kind: "type-text",
-                  simulatorId: frame.simulatorId,
-                  text: intent.text,
-                });
-                return;
-              }
-              props.onRun!({
-                kind: "key-press",
-                simulatorId: frame.simulatorId,
-                key: intent.key,
-              });
-            },
+            onInput: (intent) => props.onRun?.(appleInputIntent(frame.simulatorId, intent)),
           })}
       {...(props.screenUrl === undefined ? {} : { screenUrl: props.screenUrl })}
       {...(props.liveScreen === undefined ? {} : { liveScreen: props.liveScreen })}

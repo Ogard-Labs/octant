@@ -812,7 +812,11 @@ export function AppleWorkbenchSurface(props: {
   useEffect(() => setChosenSimulatorId(undefined), [paneOpenRequestId]);
   const [liveViewStopped, setLiveViewStopped] = useState(false);
   const [liveViewAttempt, setLiveViewAttempt] = useState(0);
-  const approvalGated = decidesCodeEffectsByApproval(props.thread.executionPolicy);
+  // The host says when this person's own clicks run without a card. It decides
+  // every request again, so a pane that stops asking only spares a question.
+  const approvalGated =
+    decidesCodeEffectsByApproval(props.thread.executionPolicy) &&
+    controller.runtime?.capabilities?.actsWithoutAsking !== true;
   const simulators = controller.discovery?.simulators ?? [];
   // More than one Simulator runs and nobody said which to show: the pane asks,
   // and nothing streams from one that may belong to another task meanwhile.
@@ -1235,6 +1239,36 @@ function appleActionRequest(input: {
         point: intent.point,
         toPoint: intent.toPoint,
         durationMs: intent.durationMs,
+        timeoutMs: 30_000,
+      };
+    case "long-press":
+      return {
+        ...base,
+        kind: "long-press",
+        simulatorId: intent.simulatorId,
+        requestedBy: localUserActor(),
+        point: intent.point,
+        durationMs: intent.durationMs,
+        timeoutMs: 30_000,
+      };
+    case "pinch":
+      return {
+        ...base,
+        kind: "pinch",
+        simulatorId: intent.simulatorId,
+        requestedBy: localUserActor(),
+        point: intent.point,
+        scale: intent.scale,
+        durationMs: intent.durationMs,
+        timeoutMs: 30_000,
+      };
+    case "fold":
+      return {
+        ...base,
+        kind: "fold",
+        simulatorId: intent.simulatorId,
+        requestedBy: localUserActor(),
+        degrees: intent.degrees,
         timeoutMs: 30_000,
       };
     case "type-text":

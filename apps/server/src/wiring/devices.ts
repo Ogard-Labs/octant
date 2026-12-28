@@ -4,6 +4,7 @@ import {
   type AppleActionRequest,
   type AppleRpcEnvelope,
   type AppleSimulatorId,
+  type CodeThreadId,
   decodeCodeCheckoutId,
   decodeCodeRelativePath,
   decodeCodeThreadId,
@@ -26,7 +27,10 @@ import {
   AppleToolchainService,
 } from "../apple/appleToolchainService";
 import { createDesktopSimulatorDevicePort } from "../apple/desktopSimulatorDevicePort";
-import { simulatorInputThroughDesktop } from "../apple/simulatorInputThroughDesktop";
+import {
+  simulatorFoldThroughDesktop,
+  simulatorInputThroughDesktop,
+} from "../apple/simulatorInputThroughDesktop";
 import { createSimulatorOrientationFollower } from "../apple/simulatorOrientationFollower";
 import { createAppleToolchainRouteHandler } from "../appleToolchainRoutes";
 import {
@@ -44,6 +48,7 @@ import {
   androidActionOpensInputGrant,
   appleActionOpensInputGrant,
   decidesCodeEffectsByApproval,
+  deviceEffectIsSettled,
   isAndroidEmulatorInputKind,
   isAppleSimulatorInputKind,
   isDeviceLifecycleKind,
@@ -54,7 +59,7 @@ import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceipt
 import type { ManagedWorktreeSetReceiptStore } from "../code/managedWorktreeSetReceiptStore";
 import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
-import type { AuthorityWiring } from "./authority";
+import { scopeActsAsPerson, type AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { FoundationsWiring } from "./foundations";
 import type { WorkspaceWiring } from "./workspace";
@@ -134,10 +139,19 @@ async function appleRestartContext(
 }
 
 /**
+ * Who sent a device request: a client through the workbench route, or the
+ * thread's agent through its tool. The host knows which path it came in on; the
+ * request's own `requestedBy` is a claim and decides nothing.
+ */
+type DeviceRequestOrigin = "pane" | "agent";
+
+/**
  * The Code runtime's check of a device action's one-use approval. Undefined
  * when the host has no runtime, which refuses the approval.
  */
 export interface DeviceApprovalChecks {
+  /** Whether the thread's agent may run a device effect of this kind with no card now. */
+  readonly settledForAgent: (windowId: WindowId, threadId: CodeThreadId, kind: string) => boolean;
   readonly validateAppleApproval: (
     windowId: WindowId,
     request: AppleActionRequest,
@@ -151,7 +165,12 @@ export interface DeviceApprovalChecks {
 export type DevicesDependencies = Pick<ServerStart, "persistence"> &
   Pick<
     AuthorityWiring,
-    "androidInputGrants" | "codeSessionAuthority" | "simulatorInputGrants" | "windowAuthorityStore"
+    | "androidInputGrants"
+    | "codeSessionAuthority"
+    | "isPairedDeviceScope"
+    | "isRestrictedDeviceScope"
+    | "simulatorInputGrants"
+    | "windowAuthorityStore"
   > &
   Pick<AgentRunsWiring, "managedWorktreeReceipts" | "managedWorktreeSetReceipts"> &
   Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees"> &
@@ -206,7 +225,10 @@ export function wireDevices(deps: DevicesDependencies) {
       execute: (input, signal) => appleProcess.execute(input, signal),
       ...(simulatorDevice === undefined
         ? {}
-        : { injectSimulatorInput: simulatorInputThroughDesktop(simulatorDevice) }),
+        : {
+            injectSimulatorInput: simulatorInputThroughDesktop(simulatorDevice),
+            readSimulatorFold: simulatorFoldThroughDesktop(simulatorDevice),
+          }),
       observeSimulators: (simulators) => simulatorInputGrants.closeUnlessBooted(simulators),
       captureDirectory: appleCaptureDirectory,
       isolatedRoots: leftoverPrivateDirectories,
@@ -368,6 +390,31 @@ export function wireDevices(deps: DevicesDependencies) {
           sourceRevision: checkout.head.oid,
         };
       };
+      /**
+       * Whether a device request runs without a card. From the workbench route a
+       * person's own click is the decision; from the agent's tool, the thread's
+       * Auto or a session answer is. A read has no kind: it answers what a
+       * person's pane may do on the thread, so the pane stops asking.
+       */
+      const deviceRequestIsSettled = (
+        windowId: WindowId,
+        threadId: CodeThreadId,
+        kind: string | undefined,
+        origin: DeviceRequestOrigin,
+      ): boolean => {
+        if (origin === "agent")
+          return kind !== undefined && approvals.settledForAgent(windowId, threadId, kind);
+        return (
+          scopeActsAsPerson(deps, windowId) &&
+          deviceEffectIsSettled({
+            kind: kind ?? "read",
+            strict: resolveThreadStrict(String(threadId)),
+            origin: "person",
+            autoApprove: false,
+            allowedForSession: false,
+          })
+        );
+      };
       const resolveAppleContext = async (
         windowId: WindowId,
         scope: {
@@ -376,6 +423,7 @@ export function wireDevices(deps: DevicesDependencies) {
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
         envelope: AppleRpcEnvelope,
+        origin: DeviceRequestOrigin = "agent",
       ): Promise<AppleExecutionContext | undefined> => {
         const resolved = await resolveAppleThread(windowId, scope);
         if (resolved === undefined) return undefined;
@@ -399,11 +447,14 @@ export function wireDevices(deps: DevicesDependencies) {
           isDeviceLifecycleKind(action.kind) &&
           decidesCodeEffectsByApproval(effectiveThread.executionPolicy) &&
           !resolveThreadStrict(String(thread.id));
+        const settled =
+          decidesCodeEffectsByApproval(effectiveThread.executionPolicy) &&
+          deviceRequestIsSettled(windowId, thread.id, action?.kind, origin);
         if (action === undefined || effectiveThread.executionPolicy === "full-access") {
           approvalValid = true;
         } else if (!decidesCodeEffectsByApproval(effectiveThread.executionPolicy)) {
           approvalValid = false;
-        } else if (lifecycleOutsideStrict) {
+        } else if (lifecycleOutsideStrict || settled) {
           approvalValid = true;
         } else if (
           inputSimulatorId !== undefined &&
@@ -440,12 +491,14 @@ export function wireDevices(deps: DevicesDependencies) {
           approvalValid,
           ...(inputGranted ? { inputGranted } : {}),
           ...(lifecycleOutsideStrict ? { outsideStrict: true } : {}),
+          ...(settled ? { settled } : {}),
         };
       };
       const appleToolchainRoutes = createAppleToolchainRouteHandler({
         windowAuthorityStore,
         service: appleToolchainService,
-        resolveContext: resolveAppleContext,
+        resolveContext: (windowId, scope, envelope) =>
+          resolveAppleContext(windowId, scope, envelope, "pane"),
         afterAction: (windowId, request, evidence, context) => {
           simulatorInputGrants.settle(String(windowId), request, evidence, context);
           if ("simulatorId" in request && request.simulatorId !== undefined) {
@@ -491,6 +544,7 @@ export function wireDevices(deps: DevicesDependencies) {
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
         envelope: AndroidRpcEnvelope,
+        origin: DeviceRequestOrigin = "agent",
       ): Promise<AndroidExecutionContext | undefined> => {
         const thread = persistence.readCodeThread(scope.threadId);
         const checkout = persistence.readCodeCheckout(scope.checkoutId);
@@ -544,11 +598,14 @@ export function wireDevices(deps: DevicesDependencies) {
           isDeviceLifecycleKind(action.kind) &&
           decidesCodeEffectsByApproval(effectiveThread.executionPolicy) &&
           !resolveThreadStrict(String(thread.id));
+        const settled =
+          decidesCodeEffectsByApproval(effectiveThread.executionPolicy) &&
+          deviceRequestIsSettled(windowId, thread.id, action?.kind, origin);
         if (action === undefined || effectiveThread.executionPolicy === "full-access") {
           approvalValid = true;
         } else if (!decidesCodeEffectsByApproval(effectiveThread.executionPolicy)) {
           approvalValid = false;
-        } else if (lifecycleOutsideStrict) {
+        } else if (lifecycleOutsideStrict || settled) {
           approvalValid = true;
         } else if (
           inputEmulatorId !== undefined &&
@@ -580,12 +637,14 @@ export function wireDevices(deps: DevicesDependencies) {
           approvalValid,
           ...(inputGranted ? { inputGranted } : {}),
           ...(lifecycleOutsideStrict ? { outsideStrict: true } : {}),
+          ...(settled ? { settled } : {}),
         };
       };
       const androidToolchainRoutes = createAndroidToolchainRouteHandler({
         windowAuthorityStore,
         service: androidToolchainService,
-        resolveContext: resolveAndroidContext,
+        resolveContext: (windowId, scope, envelope) =>
+          resolveAndroidContext(windowId, scope, envelope, "pane"),
         afterAction: (windowId, request, evidence, context) => {
           if (isReplayedAndroidEvidence(evidence)) return;
           androidInputGrants.settle(

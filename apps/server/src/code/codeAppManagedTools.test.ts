@@ -3171,6 +3171,7 @@ describe("the Apple capability as an agent tool", () => {
     threadOverrides: Partial<CodeThread> = {},
     deviceApproval?: Parameters<typeof createCodeAppManagedTools>[0]["deviceApproval"],
     strict?: boolean,
+    deviceEffectSettled?: (kind: string) => boolean,
   ) {
     const execute = vi.fn(async (..._args: ReadonlyArray<unknown>) => appleEvidence());
     const snapshot = vi.fn(async () => appleSnapshot());
@@ -3201,6 +3202,7 @@ describe("the Apple capability as an agent tool", () => {
         apple: port,
         ...(deviceApproval === undefined ? {} : { deviceApproval }),
         ...(strict === undefined ? {} : { strict: () => strict }),
+        ...(deviceEffectSettled === undefined ? {} : { deviceEffectSettled }),
       }),
     };
   }
@@ -3863,6 +3865,138 @@ describe("the Apple capability as an agent tool", () => {
       ...asked,
       approval: { kind: "approved", approvalId },
     });
+  });
+
+  it.each([
+    [
+      "long-press",
+      { x: 10, y: 20, durationMs: 900.4 },
+      { point: { x: 10, y: 20 }, durationMs: 900 },
+    ],
+    ["long-press", { target: "Photo" }, { target: "Photo" }],
+    ["pinch", { x: 10, y: 20, scale: 0.5 }, { point: { x: 10, y: 20 }, scale: 0.5 }],
+    ["fold", { degrees: 180 }, { degrees: 180 }],
+    ["install", { appPath: "build/App.app" }, { appPath: "build/App.app" }],
+    ["uninstall", { bundleIdentifier: "com.example" }, { bundleIdentifier: "com.example" }],
+    ["launch", { bundleIdentifier: "com.example" }, { bundleIdentifier: "com.example" }],
+    ["terminate", { bundleIdentifier: "com.example" }, { bundleIdentifier: "com.example" }],
+    [
+      "push",
+      { bundleIdentifier: "com.example", payload: '{"aps":{}}' },
+      { bundleIdentifier: "com.example", payload: '{"aps":{}}' },
+    ],
+    [
+      "set-permission",
+      { bundleIdentifier: "com.example", permission: "photos", change: "revoke" },
+      { bundleIdentifier: "com.example", permission: "photos", permissionChange: "revoke" },
+    ],
+    ["set-appearance", { appearance: "dark" }, { appearance: "dark" }],
+    [
+      "set-location",
+      { latitude: 59.9, longitude: 10.7 },
+      { location: { latitude: 59.9, longitude: 10.7 } },
+    ],
+    ["set-location", {}, { location: "none" }],
+  ])(
+    "sends %s to the Simulator as the agent's own request",
+    async (operation, fields, expected) => {
+      const { execute, tools } = appleTools({}, { executionPolicy: "full-access" } as never);
+      const outcome = await tools.execute({
+        name: "octant_apple",
+        inputJson: JSON.stringify({ operation, simulatorId, ...fields }),
+      });
+      expect(outcome.isError).toBe(false);
+      expect(execute.mock.calls[0]?.[1]).toMatchObject({
+        kind: operation,
+        simulatorId,
+        requestedBy: { kind: "agent" },
+        ...expected,
+      });
+    },
+  );
+
+  it.each([
+    ["a hold with neither a point nor a target", "long-press", {}],
+    ["a hold with half a point", "long-press", { x: 5, target: "Photo" }],
+    ["a pinch with no scale", "pinch", { x: 5, y: 5 }],
+    ["a pinch past its limit", "pinch", { x: 5, y: 5, scale: 40 }],
+    ["a fold past flat", "fold", { degrees: 200 }],
+    ["an app outside the checkout", "install", { appPath: "../Other.app" }],
+    ["something that is no app", "install", { appPath: "build/App.ipa" }],
+    ["a payload with no aps", "push", { bundleIdentifier: "com.example", payload: "{}" }],
+    ["half a place", "set-location", { latitude: 59.9 }],
+    [
+      "a permission iOS does not have",
+      "set-permission",
+      { bundleIdentifier: "com.example", permission: "wallet", change: "grant" },
+    ],
+  ])("refuses %s before the host is reached", async (_name, operation, fields) => {
+    const request = vi.fn();
+    const { execute, tools } = appleTools({}, { executionPolicy: "approval-gated" } as never, {
+      request,
+    });
+    const outcome = await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation, simulatorId, ...fields }),
+    });
+    expect(outcome.isError).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("reads the installed apps in Plan and refuses to change one there", async () => {
+    const execute = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
+      ...(appleEvidence() as unknown as Record<string, unknown>),
+      kind: "list-apps",
+      artifacts: [{ kind: "log", reference: "apple-log-apps-1" }],
+    }));
+    const plan = appleTools(
+      { execute, readLog: async () => "com.example  Example  (installed)\n" } as never,
+      { executionPolicy: "plan" } as never,
+    );
+    const call = (operation: string) => ({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation, simulatorId, bundleIdentifier: "com.example" }),
+    });
+    const listed = await plan.tools.execute(call("list-apps"));
+    expect(listed.isError).toBe(false);
+    expect(JSON.stringify(listed.result)).toContain("com.example  Example  (installed)");
+    expect(await plan.tools.execute(call("launch"))).toMatchObject({
+      isError: true,
+      result: { error: "plan-mode-read-only" },
+    });
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
+  it("asks about nothing the host has settled for the thread, and about everything else", async () => {
+    const request = vi.fn(async (_effect: unknown) => ({ status: "denied" as const }));
+    const settled = vi.fn((kind: string) => kind !== "uninstall");
+    const { execute, tools } = appleTools(
+      {},
+      { executionPolicy: "approval-gated" } as never,
+      { request },
+      false,
+      settled,
+    );
+    const call = (operation: string, fields = {}) =>
+      tools.execute({
+        name: "octant_apple",
+        inputJson: JSON.stringify({ operation, simulatorId, ...fields }),
+      });
+
+    await call("tap", { x: 10, y: 20 });
+    await call("open-url", { url: "https://example.com" });
+    await call("run", { projectPath: "App.xcodeproj", scheme: "App" });
+    expect(request).not.toHaveBeenCalled();
+    expect(execute.mock.calls.map(([, sent]) => sent)).toEqual([
+      expect.objectContaining({ kind: "tap", approval: { kind: "not-required" } }),
+      expect.objectContaining({ kind: "open-url", approval: { kind: "not-required" } }),
+      expect.objectContaining({ kind: "run", approval: { kind: "not-required" } }),
+    ]);
+
+    await call("uninstall", { bundleIdentifier: "com.example" });
+    expect(request).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledTimes(3);
   });
 
   it("sends an approval-gated agent's tap on a live Allow input grant without asking again", async () => {
@@ -5099,7 +5233,11 @@ describe("Code tool families", () => {
     // select/port/script options added about 305 bytes; their usage is in help.
     // The Browser type-secret operation, handle argument, and login-page
     // guidance added about 230 bytes; full usage is in help.
-    expect(JSON.stringify(families).length).toBeLessThanOrEqual(7_650);
+    // The Simulator operations an agent may now request (long-press, pinch,
+    // fold, install, uninstall, launch, list-apps, push, and the permission,
+    // appearance, and location settings) added their names and arguments,
+    // about 350 bytes; their usage and value lists are in help.
+    expect(JSON.stringify(families).length).toBeLessThanOrEqual(8_000);
   });
 
   it.each([

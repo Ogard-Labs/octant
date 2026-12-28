@@ -122,17 +122,20 @@ describe.skipIf(!shouldBuildDeviceHelper())("device helper protocol", () => {
       { op: "describe-ui", maxElements: 301 },
       { op: "describe-ui", maxElements: true },
       { op: "describe-ui", timeoutMs: 500 },
+      { op: "describe-ui", screen: { width: 2007 } },
+      { op: "facing", screen: "inner" },
+      { op: "tap", x: 0.5, y: 0.5, screen: { width: 2007.5, height: 2853 } },
     ];
     for (const [index, request] of malformed.entries()) {
       child.stdin.write(frame({ id: 100 + index, ...request }));
       expect(await read()).toMatchObject({ id: 100 + index, ok: false, code: "malformed" });
     }
 
-    child.stdin.write(frame({ id: 2, op: "text", text: "a@b" }));
+    child.stdin.write(frame({ id: 2, op: "text", text: "a日b" }));
     const refusedText = await read();
     expect(refusedText).toMatchObject({ id: 2, ok: false, code: "unsupported-character" });
     // Typed text never reaches a log, so a refusal must not quote it.
-    expect(JSON.stringify(refusedText)).not.toContain("a@b");
+    expect(JSON.stringify(refusedText)).not.toContain("日");
 
     // Key positions are letters only on a QWERTY Simulator keyboard.
     const typed = async (id: number, identifier: string) => {
@@ -149,6 +152,23 @@ describe.skipIf(!shouldBuildDeviceHelper())("device helper protocol", () => {
     // A record with nothing before its settings has no language to judge by.
     expect(await typed(17, "@")).toBe(false);
     expect(await typed(18, "@sw=QWERTY;hw=Automatic")).toBe(false);
+
+    // Symbols and accents have known keys on a US keyboard only.
+    const keys = async (id: number, identifier: string, text: string) => {
+      child.stdin.write(frame({ id, op: "keyboard", identifier, text }));
+      return (await read()).keys;
+    };
+    const us = "en_US@sw=QWERTY;hw=Automatic";
+    expect(await keys(20, us, "https://a.example/?q=1&b=2 (ok) #3")).toBe(34);
+    expect(await keys(21, "en-US", "Æøå «hei»")).toBe(9);
+    // An accent is two keys, whichever way the text spells the letter.
+    expect(await keys(22, us, "\u00e9")).toBe(2);
+    expect(await keys(23, us, "e\u0301")).toBe(2);
+    expect(await keys(24, us, "hei 👋")).toBeUndefined();
+    for (const [index, elsewhere] of ["en_GB@sw=QWERTY;hw=Automatic", "nb-NO", "en-NO"].entries()) {
+      expect(await keys(30 + index, elsewhere, "abc 1")).toBe(5);
+      expect(await keys(40 + index, elsewhere, "a.b")).toBeUndefined();
+    }
 
     child.stdin.write(frame({ id: 3, op: "key", key: "nope" }));
     expect(await read()).toMatchObject({ id: 3, ok: false, code: "unsupported-key" });

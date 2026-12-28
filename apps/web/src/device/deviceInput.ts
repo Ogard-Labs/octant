@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /**
- * What a person does to a device, in the device's own pixels. The iOS
- * Simulator and the Android emulator take the same four kinds; each pane
- * names the device it is for when it hands the intent on.
+ * What a person does to a device, in the device's own pixels. Each pane names
+ * the device it is for when it hands the intent on. A hold and a pinch are
+ * sent only where the host says the device takes them.
  */
 export type DeviceInputIntent =
   | { readonly kind: "tap"; readonly point: { readonly x: number; readonly y: number } }
@@ -11,6 +11,18 @@ export type DeviceInputIntent =
       readonly kind: "swipe";
       readonly from: { readonly x: number; readonly y: number };
       readonly to: { readonly x: number; readonly y: number };
+      readonly durationMs: number;
+    }
+  | {
+      readonly kind: "long-press";
+      readonly point: { readonly x: number; readonly y: number };
+      readonly durationMs: number;
+    }
+  | {
+      readonly kind: "pinch";
+      readonly center: { readonly x: number; readonly y: number };
+      /** Below 1 the fingers come together, above 1 they spread. */
+      readonly scale: number;
       readonly durationMs: number;
     }
   | { readonly kind: "type-text"; readonly text: string }

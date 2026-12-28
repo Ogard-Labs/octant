@@ -159,6 +159,12 @@ describe("AppearanceStore", () => {
       parseAppearancePreferences(JSON.stringify({ themePresetId: "norway" })).themePresetId,
     ).toBeUndefined();
     expect(
+      parseAppearancePreferences(JSON.stringify({ themePresetId: "titanium" })).themePresetId,
+    ).toBeUndefined();
+    expect(
+      parseAppearancePreferences(JSON.stringify({ themePresetId: "violet" })).themePresetId,
+    ).toBeUndefined();
+    expect(
       parseAppearancePreferences(JSON.stringify({ themePresetId: "dark" })).themePresetId,
     ).toBeUndefined();
   });

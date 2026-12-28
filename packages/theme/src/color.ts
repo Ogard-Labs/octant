@@ -121,11 +121,22 @@ function inGamut(rgb: readonly [number, number, number]): boolean {
  * instead.
  */
 export function oklchToHex(color: OklchColor): string {
-  let chroma = Math.max(0, color.c);
-  let rgb = oklchToLinearRgb({ ...color, c: chroma });
-  while (!inGamut(rgb) && chroma > 0.0005) {
-    chroma = Math.max(0, chroma - 0.004);
-    rgb = oklchToLinearRgb({ ...color, c: chroma });
+  const requested = Math.max(0, color.c);
+  let rgb = oklchToLinearRgb({ ...color, c: requested });
+  if (!inGamut(rgb) && requested > 0) {
+    let low = 0;
+    let high = requested;
+    for (let step = 0; step < 16; step += 1) {
+      const mid = (low + high) / 2;
+      const candidate = oklchToLinearRgb({ ...color, c: mid });
+      if (inGamut(candidate)) {
+        low = mid;
+        rgb = candidate;
+      } else {
+        high = mid;
+      }
+    }
+    if (!inGamut(rgb)) rgb = oklchToLinearRgb({ ...color, c: low });
   }
   const hex = (channel: number) => linearToSrgbChannel(channel).toString(16).padStart(2, "0");
   return `#${hex(rgb[0])}${hex(rgb[1])}${hex(rgb[2])}`;

@@ -56,21 +56,23 @@ function deepenedInLight(lightFill: string, darkFill: string, ink: string = DARK
  */
 export const ACCENT_SWATCHES = [
   { id: "theme", label: "Theme accent" },
-  { id: "sky", label: "Sky", ...deepenedInLight("#0094c9", "#38b2e8") },
-  { id: "teal", label: "Teal", ...deepenedInLight("#009b8c", "#2fb5a5") },
-  { id: "green", label: "Green", ...deepenedInLight("#1a9f36", "#3fb950") },
-  { id: "lime", label: "Lime", ...deepenedInLight("#639900", "#8fc93a") },
-  { id: "amber", label: "Amber", ...deepenedInLight("#bb7e00", "#e3a33a") },
-  { id: "orange", label: "Orange", ...deepenedInLight("#d26f17", "#f08a3c") },
+  { id: "crimson", label: "Crimson", ...deepenedInLight("#b61537", "#cf354b", LIGHT_INK) },
   { id: "clay", label: "Clay", ...deepenedInLight("#d06f4f", "#d97757") },
-  { id: "rose", label: "Rose", ...deepenedInLight("#e05c8c", "#f06a99") },
-  { id: "pink", label: "Pink", ...deepenedInLight("#cc63be", "#e57ad6") },
-  { id: "purple", label: "Purple", ...deepenedInLight("#9b74e7", "#a37cf0") },
+  { id: "orange", label: "Orange", ...deepenedInLight("#d26f17", "#f08a3c") },
+  { id: "amber", label: "Amber", ...deepenedInLight("#bb7e00", "#e3a33a") },
+  { id: "lime", label: "Lime", ...deepenedInLight("#639900", "#8fc93a") },
+  { id: "green", label: "Green", ...deepenedInLight("#1a9f36", "#3fb950") },
+  { id: "teal", label: "Teal", ...deepenedInLight("#009b8c", "#2fb5a5") },
+  { id: "sky", label: "Sky", ...deepenedInLight("#0094c9", "#38b2e8") },
+  { id: "cobalt", label: "Cobalt", ...deepenedInLight("#1b56ca", "#326ceb", LIGHT_INK) },
   { id: "indigo", label: "Indigo", ...deepenedInLight("#7581e9", "#7f8cf5") },
+  { id: "purple", label: "Purple", ...deepenedInLight("#9b74e7", "#a37cf0") },
+  { id: "pink", label: "Pink", ...deepenedInLight("#cc63be", "#e57ad6") },
+  { id: "rose", label: "Rose", ...deepenedInLight("#e05c8c", "#f06a99") },
   { id: "steel", label: "Steel", ...deepenedInLight("#778ca4", "#7d93ab") },
   { id: "slate", label: "Slate", ...both("#64748b", LIGHT_INK) },
   { id: "silver", label: "Silver", ...deepenedInLight("#89898e", "#8e8e93") },
-  { id: "graphite", label: "Graphite", ...both("#636366", LIGHT_INK) },
+  { id: "graphite", label: "Graphite", ...deepenedInLight("#636366", "#6f6f75", LIGHT_INK) },
   {
     id: "carbon",
     label: "Carbon",
@@ -130,15 +132,20 @@ export function upgradeLegacyAccent(overrides: ThemeSemanticOverrides): ThemeSem
         entry.role === "primary-foreground"),
   );
   if (scopedToMode) return overrides;
-  const swatch = SWATCHES.find(
-    (candidate) =>
-      candidate.light !== undefined &&
-      candidate.dark !== undefined &&
-      candidate.light.fill !== candidate.dark.fill &&
-      candidate.dark.fill.toLowerCase() === accent.color.toLowerCase() &&
-      legacy("accent-foreground")?.color.toLowerCase() === candidate.dark.ink.toLowerCase() &&
-      legacy("primary-foreground")?.color.toLowerCase() === candidate.dark.ink.toLowerCase(),
-  );
+  const swatch = SWATCHES.find((candidate) => {
+    if (
+      candidate.light === undefined ||
+      candidate.dark === undefined ||
+      candidate.light.fill === candidate.dark.fill
+    ) {
+      return false;
+    }
+    const matchesPaint = (paint: AccentPaint) =>
+      paint.fill.toLowerCase() === accent.color.toLowerCase() &&
+      legacy("accent-foreground")?.color.toLowerCase() === paint.ink.toLowerCase() &&
+      legacy("primary-foreground")?.color.toLowerCase() === paint.ink.toLowerCase();
+    return matchesPaint(candidate.dark) || matchesPaint(candidate.light);
+  });
   if (swatch?.light === undefined || swatch.dark === undefined) return overrides;
   const kept = overrides.filter(
     (entry) =>

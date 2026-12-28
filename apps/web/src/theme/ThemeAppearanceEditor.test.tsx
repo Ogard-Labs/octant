@@ -139,7 +139,7 @@ describe("ThemeAppearanceEditor", () => {
     };
     render(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />);
     const swatch = screen.getByRole("radio", { name: "Theme accent" });
-    expect(swatch.style.getPropertyValue("--settings-accent-swatch")).toBe("#d9a441");
+    expect(swatch.style.getPropertyValue("--settings-accent-swatch")).toBe("#966912");
     await userEvent.setup().click(swatch);
     expect(theme.applyPatch).toHaveBeenCalledWith({ style: "default", semanticOverrides: [] });
   });
@@ -439,9 +439,24 @@ describe("ThemeAppearanceEditor", () => {
     expect(light).toHaveTextContent("System");
     await user.click(light);
     expect(await screen.findByRole("option", { name: "Brass" })).toBeVisible();
-    expect(screen.getByRole("option", { name: "Moss" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Monolith" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Carbon" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Crimson" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Cobalt" })).toBeVisible();
     expect(screen.queryByRole("option", { name: "Pride" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Norway" })).not.toBeInTheDocument();
+    const labels = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(labels.slice(0, 9)).toEqual([
+      "System",
+      "Light",
+      "Monolith",
+      "Ink",
+      "Obsidian",
+      "Onyx",
+      "Carbon",
+      "Slate",
+      "Ash",
+    ]);
   });
 
   it("omits the Octant appearance pack when that plugin is not effective", async () => {

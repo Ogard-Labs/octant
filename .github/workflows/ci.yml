@@ -1136,6 +1136,7 @@ jobs:
           src/process/sessionEscapeProcess.test.ts
           src/process/secretGuard.test.ts
           src/secretStores/confinedCommandCredentialProcess.test.ts
+          src/sandboxRestrictionsService.test.ts
 
   # Required check name preserved for branch rulesets. Evaluates all three
   # parallel macOS sub-jobs when `desktop` is in scope, and skips when `desktop`

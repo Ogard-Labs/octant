@@ -1448,6 +1448,8 @@ export function startOctantServer(
       roots,
       simulatorInputGrants,
       windowAuthorityStore,
+      isPairedDeviceScope,
+      isRestrictedDeviceScope,
       resolveThreadStrict,
     });
     let threadWaitsService: ThreadWaitsService | undefined;

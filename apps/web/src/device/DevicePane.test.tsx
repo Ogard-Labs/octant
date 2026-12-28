@@ -246,6 +246,121 @@ describe("DevicePane", () => {
     expect(onInput).toHaveBeenCalledWith({ kind: "tap", point: { x: 600, y: 1200 } });
   });
 
+  describe("a press that rests", () => {
+    const press = (at: { clientX: number; clientY: number }) => {
+      const screenControl = screen.getByRole("button", { name: /iPhone 17 screen/ });
+      fireEvent.pointerDown(screenControl, { button: 0, isPrimary: true, pointerId: 1, ...at });
+      return screenControl;
+    };
+    const at = { clientX: 100, clientY: 200 };
+
+    it("is a hold on the device while the finger still rests, and no tap when it lifts", () => {
+      vi.useFakeTimers();
+      const { onInput } = pane({ canHold: true });
+      placeCanvas();
+      const screenControl = press(at);
+      act(() => void vi.advanceTimersByTime(499));
+      expect(onInput).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1));
+      expect(onInput).toHaveBeenCalledWith({
+        kind: "long-press",
+        point: { x: 600, y: 1200 },
+        durationMs: 800,
+      });
+      fireEvent.pointerUp(screenControl, { pointerId: 1, ...at });
+      expect(onInput).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays a swipe once it has moved, and a tap when it lifts in time", () => {
+      vi.useFakeTimers();
+      const { onInput } = pane({ canHold: true });
+      placeCanvas();
+      const screenControl = press(at);
+      fireEvent.pointerMove(screenControl, { pointerId: 1, clientX: 100, clientY: 150 });
+      act(() => void vi.advanceTimersByTime(900));
+      expect(onInput).not.toHaveBeenCalled();
+      fireEvent.pointerUp(screenControl, { pointerId: 1, clientX: 100, clientY: 100 });
+      expect(onInput).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "swipe" }));
+
+      press(at);
+      fireEvent.pointerUp(screenControl, { pointerId: 1, ...at });
+      act(() => void vi.advanceTimersByTime(900));
+      expect(onInput.mock.calls.map(([intent]) => intent.kind)).not.toContain("long-press");
+    });
+
+    it("stays a tap on a host that holds no finger down, and goes nowhere once the pane has closed", () => {
+      vi.useFakeTimers();
+      const plain = pane();
+      placeCanvas();
+      const screenControl = press(at);
+      act(() => void vi.advanceTimersByTime(900));
+      fireEvent.pointerUp(screenControl, { pointerId: 1, ...at });
+      expect(plain.onInput.mock.calls).toEqual([[{ kind: "tap", point: { x: 600, y: 1200 } }]]);
+      cleanup();
+
+      const closed = pane({ canHold: true });
+      placeCanvas();
+      press(at);
+      closed.unmount();
+      vi.advanceTimersByTime(900);
+      expect(closed.onInput).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a trackpad pinch", () => {
+    const pinch = (deltaY: number) =>
+      fireEvent.wheel(screen.getByRole("button", { name: /iPhone 17 screen/ }), {
+        ctrlKey: true,
+        deltaY,
+        clientX: 100,
+        clientY: 200,
+      });
+
+    it("is one pinch on the device once the fingers rest, and never zooms Octant's own page", () => {
+      vi.useFakeTimers();
+      const { onInput } = pane({ canPinch: true });
+      placeCanvas();
+      // `fireEvent` answers whether the browser may still act on the event.
+      expect(pinch(-40)).toBe(false);
+      pinch(-60);
+      act(() => void vi.advanceTimersByTime(159));
+      expect(onInput).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1));
+      expect(onInput.mock.calls).toEqual([
+        [{ kind: "pinch", center: { x: 600, y: 1200 }, scale: 2.72, durationMs: 400 }],
+      ]);
+    });
+
+    it("sends no pinch to a host that does not take one", () => {
+      vi.useFakeTimers();
+      const { onInput } = pane();
+      placeCanvas();
+      pinch(-100);
+      act(() => void vi.advanceTimersByTime(1_000));
+      expect(onInput.mock.calls.map(([intent]) => intent.kind)).not.toContain("pinch");
+    });
+  });
+
+  it("offers the three ways a foldable is held in More, and only for a device with a hinge", async () => {
+    const user = userEvent.setup();
+    const { onAction, unmount } = pane({ canFold: true });
+    for (const [name, degrees] of [
+      ["Fold shut", 0],
+      ["Fold half open", 130],
+      ["Open flat", 180],
+    ] as const) {
+      await user.click(screen.getByRole("button", { name: "More" }));
+      await user.click(await screen.findByRole("menuitem", { name }));
+      expect(onAction).toHaveBeenLastCalledWith({ kind: "fold", degrees });
+    }
+    unmount();
+
+    pane();
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await screen.findAllByRole("menuitem");
+    expect(screen.queryByRole("menuitem", { name: /Fold|Open flat/ })).not.toBeInTheDocument();
+  });
+
   it("lists only what the host supports in More, and Shut down asks to shut down", async () => {
     const user = userEvent.setup();
     const { onAction } = pane();
