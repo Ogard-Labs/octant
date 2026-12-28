@@ -643,7 +643,10 @@ export function runMovingPrint(
       ? undefined
       : new MutationObserver(() => {
           if (!begun || stopped) return;
+          const wasDark = isDarkPage(ink);
           if (!readTheme()) return;
+          // A flip between a dark and a pale page changes how far the column calms.
+          if (isDarkPage(ink) !== wasDark) fit();
           draw(performance.now());
         });
   themeObserver?.observe(document.documentElement, {

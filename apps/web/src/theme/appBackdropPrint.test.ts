@@ -234,6 +234,45 @@ describe("the pixel ground's lifecycle", () => {
     expect(zen.sky).toBeGreaterThan(0);
   });
 
+  it.each([
+    ["light", "white", "black"],
+    ["dark", "black", "white"],
+  ])("draws what a fresh start draws once the window has turned %s", async (mode, was, now) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { canvas, putImageData } = stubCanvas();
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ width: 1200, height: 720 }),
+    );
+    const start = () => {
+      const stop = runMovingPrint(
+        canvas,
+        { scene: "ridges" },
+        { kind: "dither", cell: 4, levels: 8 },
+        false,
+      );
+      vi.advanceTimersByTime(600);
+      return stop;
+    };
+    /** A few rows through the crests, from edge to edge. */
+    const drawn = () => {
+      const image = putImageData.mock.calls.at(-1)?.[0];
+      return image?.data.slice(110 * image.width * 4, 114 * image.width * 4);
+    };
+    canvas.style.color = now;
+    start()();
+    const fresh = drawn();
+    canvas.style.color = was;
+    const stop = start();
+    expect(drawn()).not.toEqual(fresh);
+    canvas.style.color = now;
+    document.documentElement.dataset["octantThemeMode"] = mode;
+    await Promise.resolve();
+    // The page's own calm is part of it: a fifth of the ink on a dark page, a sixth on a light one.
+    expect(drawn()).toEqual(fresh);
+    stop();
+    delete document.documentElement.dataset["octantThemeMode"];
+  });
+
   it("holds one frame and keeps no timer when motion is off", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const { draws, canvas } = stubCanvas();
