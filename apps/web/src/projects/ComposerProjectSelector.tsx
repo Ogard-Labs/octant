@@ -91,6 +91,14 @@ export interface ComposerProjectSelectorProps {
   readonly onOpenCodeSettings?: () => void;
   readonly github?: ComposerProjectGithubSource;
   readonly disabled?: boolean;
+  /**
+   * "line" is the quiet control among where a thread starts. "question" is the
+   * chosen Project's name standing in the start screen's own sentence, in its
+   * type and without a mark.
+   */
+  readonly presentation?: "line" | "question";
+  /** Told when the menu opens and when it has closed. */
+  readonly onOpenChange?: (open: boolean) => void;
 }
 
 type MenuEntry = ComposerProjectEntry | { readonly kind: "add-github" };
@@ -117,11 +125,16 @@ const NO_PROJECT_LABEL = "No Project";
  */
 export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
   const [open, setOpen] = useState(false);
-  const place = useRef<HTMLDivElement>(null);
+  const inQuestion = props.presentation === "question";
+  const place = useRef<HTMLSpanElement>(null);
   // A place chosen is a step on the way to writing, so the keyboard goes back
   // to the prompt and not to this button. A finger keeps the button: focus in
   // the prompt would bring up the phone's own keyboard.
   const prompt = useRef<HTMLElement | null>(null);
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    props.onOpenChange?.(next);
+  };
   const selectionLabel =
     props.selection?.displayName ??
     (props.entries.some((entry) => entry.kind === "unfiled" || entry.kind === "scratch-folder")
@@ -129,13 +142,13 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
       : "Choose a Project");
 
   return (
-    <div className="composer-folder-selector" ref={place}>
+    <span className="composer-folder-selector" ref={place}>
       <OctantPopover
-        align="start"
+        align={inQuestion ? "center" : "start"}
         className="composer-folder-selector__menu"
         onOpenChange={(next) => {
           if (next) prompt.current = null;
-          setOpen(next);
+          changeOpen(next);
         }}
         open={open}
         returnFocus={prompt}
@@ -145,40 +158,48 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
         side="bottom"
         title="Choose a Project"
         trigger={
-          // The same quiet control as "where this thread works" beside it: a
-          // mark and a name.
-          <>
-            <ProjectMark
-              name={selectionLabel}
-              {...(props.selection === undefined
-                ? {}
-                : { projectId: String(props.selection.projectId) })}
-            />
-            <span className="composer-folder-selector__label">{selectionLabel}</span>
-          </>
+          inQuestion ? (
+            <span className="welcome__project" title={selectionLabel}>
+              {selectionLabel}
+            </span>
+          ) : (
+            // The same quiet control as "where this thread works" beside it: a
+            // mark and a name.
+            <>
+              <ProjectMark
+                name={selectionLabel}
+                {...(props.selection === undefined
+                  ? {}
+                  : { projectId: String(props.selection.projectId) })}
+              />
+              <span className="composer-folder-selector__label">{selectionLabel}</span>
+            </>
+          )
         }
-        triggerClassName="composer-folder-selector__trigger"
+        triggerClassName={
+          inQuestion ? "welcome__project-trigger" : "composer-folder-selector__trigger"
+        }
         triggerLabel={`Project: ${selectionLabel}`}
         // The one thing left to choose before sending takes the primary ink.
         {...(props.emphasize === true ? { triggerDataAttributes: { "data-needed": true } } : {})}
-        triggerVariant="ghost"
+        {...(inQuestion ? {} : { triggerVariant: "ghost" as const })}
         {...(props.disabled === undefined ? {} : { triggerDisabled: props.disabled })}
       >
         <ProjectMenu
           {...props}
-          close={() => setOpen(false)}
+          close={() => changeOpen(false)}
           onSelect={(entry) => {
             if (window.matchMedia?.("(pointer: coarse)").matches !== true) {
               prompt.current =
                 place.current
-                  ?.closest(".composer")
+                  ?.closest(".welcome, .composer")
                   ?.querySelector<HTMLElement>(".composer-input") ?? null;
             }
             props.onSelect(entry);
           }}
         />
       </OctantPopover>
-    </div>
+    </span>
   );
 }
 

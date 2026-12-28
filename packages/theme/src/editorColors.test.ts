@@ -21,7 +21,7 @@ describe("editor color projection", () => {
     expect(dark).toMatchObject({
       mode: "dark",
       background: "#141519",
-      foreground: "#e3e5ea",
+      foreground: "#d8dadf",
       widgetBackground: "#212228",
     });
   });

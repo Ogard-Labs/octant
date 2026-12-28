@@ -32,7 +32,7 @@ const NARROW_COMPOSER = 440;
 
 /**
  * Everything a composer has to say about its thread or about sending, as one
- * line in one place: 8px above the box, or under it on a start screen. It
+ * line in one place: 8px above the box, or under a start screen's line. It
  * shows the most serious message (why Send is held before any other), counts
  * the ones behind it, and offers at most one safe action. Every message stands
  * in full in its popover, with all it offers; nothing opens in place, so the

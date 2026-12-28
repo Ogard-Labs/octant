@@ -1,4 +1,3 @@
-import type { HomeThreadCounts } from "../home/homeCounts";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
@@ -94,7 +93,6 @@ import { THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
 import { threadRestRowActions, type ThreadRestShellActions } from "./threadRestRowActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
-import type { WorkingNowThread } from "../home/workingNow";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
 type ShellController = ReturnType<typeof useShellController>;
@@ -152,7 +150,6 @@ export interface ThreadPaneContainerProps {
       | "openDraftInProject"
       | "requestMoveToProject"
       | "requestPromoteScratchProject"
-      | "openHome"
       | "openSettings"
       | "openSideChat"
       | "openSurface"
@@ -186,6 +183,7 @@ export interface ThreadPaneContainerProps {
       | "setDraftProjectSelection"
       | "setDraftProviderInstanceId"
       | "setPendingDraftBranch"
+      | "coordinateDraft"
       | "cancelCoordinatorDraft"
       | "setCoordinatorDraftChoices"
       | "setPendingDraftPrompt"
@@ -275,10 +273,6 @@ export interface ThreadPaneContainerProps {
   readonly hidden: boolean;
   /** A page, Settings or Zen covers the panes: nobody is looking at their threads. */
   readonly threadsCovered: boolean;
-  /** The Inbox count and the working count the rail shows, for New thread's foot line. */
-  readonly threadCounts: HomeThreadCounts;
-  /** What the sidebar lists as Finished; New thread's foot line offers the newest. */
-  readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly hostBridge?: OctantHostBridge;
   /** Opens worktree setup for one Code thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
@@ -297,10 +291,10 @@ export interface ThreadPaneContainerProps {
   readonly pendingDraftBranch?: string;
   /** Set by "New task on another branch…": that Project's draft opens with its branch choice shown. */
   readonly draftStartFrom?: { readonly projectId: string } | undefined;
-  /** The Project whose draft New coordinator opened. */
+  /** The Project the open Code draft's thread will coordinate in. */
   readonly pendingDraftCoordinator?: ProjectId;
   /** The workers' level and bounds the person chose in that draft. */
-  readonly pendingDraftCoordinatorChoices: import("../shell/DraftThreadWorkspace").CoordinatorDraftChoices;
+  readonly pendingDraftCoordinatorChoices: import("../shell/CoordinatorOption").CoordinatorDraftChoices;
   readonly pendingDraftPrompt?: string;
   readonly draftTodoSource?: NonNullable<WorkspaceViewProps["draftTodoSource"]>;
   readonly pendingIssue?: RepositoryIssueRow;
@@ -399,8 +393,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     pendingRequestSettingsKey,
     pendingRequestWorkspaceKey,
     memoryRevision,
-    threadCounts,
-    finishedThreads,
     navigation,
     pendingDraftBranch,
     pendingDraftCoordinator,
@@ -463,7 +455,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     openCrossContextInNewWindow,
     openDraftInProject,
     openDraftThread,
-    openHome,
     openLinkInApp,
     openProjectCreate,
     openRoutine,
@@ -497,6 +488,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setDraftProjectSelection,
     setDraftProviderInstanceId,
     setPendingDraftBranch,
+    coordinateDraft,
     cancelCoordinatorDraft,
     setCoordinatorDraftChoices,
     setPendingDraftPrompt,
@@ -531,32 +523,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     touchMemoryRevision,
     viewAllChatProjectThreads,
   } = actions;
-  // One object while the counts hold, so a quiet parent render leaves the
-  // pane's inputs as they were.
-  const newThreadFoot = useMemo(() => {
-    const [newest] = finishedThreads.toSorted((left, right) =>
-      (right.thread.updatedAt ?? "").localeCompare(left.thread.updatedAt ?? ""),
-    );
-    return {
-      needYou: threadCounts.needYou,
-      ...(threadCounts.includesNonThreads === true ? { includesNonThreads: true } : {}),
-      working: threadCounts.working,
-      onOpenHome: openHome,
-      ...(newest === undefined
-        ? {}
-        : {
-            finished: {
-              title: newest.thread.title,
-              onOpen: () => {
-                const { threadId } = newest.thread;
-                if (newest.mode === "chat") actions.selectChatThread(threadId);
-                else if (newest.mode === "work") actions.selectWorkThread(threadId);
-                else actions.selectCodeThread(threadId);
-              },
-            },
-          }),
-    };
-  }, [actions, finishedThreads, threadCounts, openHome]);
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
@@ -1023,6 +989,14 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                               // A branch handed in by Start a fix names a
                               // branch of the Project it came from.
                               setPendingDraftBranch(undefined);
+                              // A coordinator is a choice about the thread, so
+                              // it follows the draft; a server's Project
+                              // cannot hold one.
+                              if (pendingDraftCoordinator !== undefined) {
+                                if (allProjects.some((project) => project.id === projectId))
+                                  coordinateDraft(projectId);
+                                else cancelCoordinatorDraft();
+                              }
                             }
                             setDraftProjectSelection((current) => ({
                               ...current,
@@ -1046,16 +1020,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           if (accepted) {
                             if (mode === "code") {
                               setPendingDraftBranch(undefined);
+                              cancelCoordinatorDraft();
                             }
                             setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
                           }
                         });
                         draftProjectBinding.current = binding;
                         void binding.catch(() => undefined);
-                      }}
-                      onOpenNewThread={() => {
-                        closeWorkspaceReaders();
-                        void openDraftThread("code");
                       }}
                       onOpenCodeWorkerBeside={actions.openCodeWorkerBeside}
                       onOpenProjectDestination={actions.openSelectedProject}
@@ -1438,6 +1409,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                               },
                             },
                           })}
+                      onDraftCoordinate={coordinateDraft}
                       {...(effectiveDraftProviderInstanceId === undefined
                         ? {}
                         : { draftSelectedProviderInstanceId: effectiveDraftProviderInstanceId })}
@@ -1462,7 +1434,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         firstPartyPluginsEffective.get("github-integration") === true
                       }
                       linearClient={linearClient}
-                      newThreadFoot={newThreadFoot}
                       codeHome={{
                         ...(pendingIssue === undefined ? {} : { pendingIssue }),
                         onPendingIssueConsumed: () => setPendingIssue(undefined),

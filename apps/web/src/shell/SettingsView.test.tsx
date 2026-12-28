@@ -2296,10 +2296,20 @@ describe("SettingsView", () => {
     expect(rule).not.toMatch(/overflow|ellipsis/);
   });
 
-  it("keeps the page and its list on the opaque workspace base, including under Glass", () => {
+  it("keeps the page and its list on the workspace base, and goes clear with every other page under Glass", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8").replace(
       /\s+/g,
       " ",
+    );
+    const shell = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ");
+    const clear =
+      /\.shell-frame > \.workspace-layer :is\( ([^)]*\.inbox-layer[^)]*) \) \{ background: transparent; \}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(clear.split(", ")).toEqual(
+      expect.arrayContaining([".settings-layer", ".settings-view"]),
     );
     expect(styles).toMatch(
       /\.settings-view \{[^}]*background: var\(--octant-panel-opaque, var\(--octant-app-background\)\);/,

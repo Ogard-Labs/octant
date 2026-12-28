@@ -80,10 +80,6 @@ describe("native titlebar hit-test boundary", () => {
     expect(cssRule(styles, ".shell-frame.shell--sidebar-collapsed")).toContain(
       "--window-actions: calc(4 * var(--oct-rail-button-h));",
     );
-    // New coordinator adds one button's width where it is offered.
-    expect(
-      cssRule(styles, '.shell-frame:has(> .window-controls[data-coordinator="true"])'),
-    ).toContain("--window-actions: calc(5 * var(--oct-rail-button-h));");
     const header = cssRule(
       styles,
       '.shell-frame.shell--sidebar-collapsed .primary-workspace-layer .workspace-pane[data-top-left-pane="true"] > .workspace-pane__header:not([data-header-kind="tools"])',

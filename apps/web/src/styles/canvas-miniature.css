@@ -149,7 +149,7 @@
   overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-snug);
   text-overflow: ellipsis;
   white-space: nowrap;

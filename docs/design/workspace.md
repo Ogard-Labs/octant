@@ -211,7 +211,7 @@ when the rail is hidden. Home and Mod+Shift+H open the same
 front. The window's Back returns to the workspace with an unsent draft intact.
 
 **A new thread takes the whole window.** Started while the window shows a split,
-New thread (the sidebar header's or the window controls' button, the key, the palette, a Project's own
+New thread (the sidebar header's or the window controls' button, Home's, the key, the palette, a Project's own
 New thread) leaves its draft as the mode's only pane: the other panes close in
 the same server step, so nothing is drawn in between, and their threads stay
 in the list. A zoom on one pane ends with the split. Opened into one half, the
@@ -921,27 +921,25 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
-- **New coordinator.** In Code, **New thread** always starts or resumes an
-  ordinary draft. **New coordinator** has its own button beside it, in the
-  sidebar's head and, with the sidebar hidden, among the window's controls.
-  The palette and `Mod+Alt+C` also open the picker. Choose or add a Code Project. Escape
-  cancels the coordinator picker. A Project’s own **New coordinator** menu
-  item skips the picker. Each route opens the Code draft under a "New coordinator" heading and makes the
+- **New coordinator.** There is one way to start a thread, **New thread**, and
+  **Coordinator** is an option on the page it opens
+  ([Start screen: The Coordinator option](start-screen.md#the-coordinator-option);
+  maintainer decision, 2026-12-27). The palette's **New coordinator**, `Mod+Alt+C`
+  and a Code Project’s own **New coordinator** menu item open that page with the
+  option on. The first two ask for the Project, where one can be added, and
+  Escape cancels; the third has it. The host makes the
   thread a coordinator once its creation is confirmed, before the first
-  message is sent. The heading says in one line what a coordinator does, with
-  **Start an ordinary thread instead** on its own line, and the composer comes
-  next. Directly under the composer, before the start screen's suggestions
-  and cards, one line states the coordinator's settings with
-  their defaults filled in (the workers' level, check-ins an hour,
-  back-and-forths, new workers an hour) and **Change…** opens **Coordinator
-  settings**: **Workers start at** (this thread's level or lower, or always at
-  one named level, Full access included) and a stepper per bound, each named
+  message is sent. **Limits** beside the option opens the settings with
+  their defaults filled in: **Workers start at** (this thread's level or lower, or always at
+  one named level, Full access included) and a stepper per bound (check-ins an
+  hour, back-and-forths, new workers an hour), each named
   with what it limits and its default
-  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). The draft
-  also shows the default worker model choice. Without a configured Builder,
-  workers default to the coordinator’s model. With roles, the draft names the
+  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). The dialog
+  also says which models the workers run on. Without a configured Builder,
+  workers default to the coordinator’s model. With roles, it names the
   preferred Builder and any Project overrides. **Edit model routing** opens
-  Settings and **Project overview → Models** reaches overrides. Unavailable
+  Settings and **Project overview → Models** reaches overrides; both keep what
+  was set in the dialog. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
 - **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Settle (Un-settle once settled, or Reopen for a historical mark), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Pin to sidebar (Unpin from sidebar once pinned) and Archive are on a Chat, a Work and a Code row alike (maintainer request, 2026-12-19). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Settle files a thread under Settled. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
@@ -1055,8 +1053,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
 - **Worker cards.** In the coordinator's transcript, each worker it started
-  has a small card (title, model with that note, live state in the panel's words) at the end of the turn that was running when the host created the
-  worker, from host facts, never agent text. Clicking a card opens the worker.
+  has a small card (title, model with that note, live state in the panel's
+  words) at the end of the turn that was running when the host created the
+  worker, from host facts, never agent text. A card is as wide as its words and
+  never as wide as the composer. Clicking a card opens the worker.
   A worker the transcript cannot place (created before the first turn, or turns
   not loaded yet) is listed at the end of the transcript. A worker started from
   an approved proposal is placed by when the host created it, which is the
@@ -3113,18 +3113,15 @@ a cited file outside it.
 
 ## New thread and Home
 
-The desktop has one starting point: Home, with the composer at its top (maintainer
-decision, 2026-12-26; New thread and Home were two pages with one composer between
-them). [Start screen](start-screen.md)
+The desktop has two pages to begin from, and each does one thing: **New thread** is
+blank and written on, **Home** is read (maintainer decision, 2026-12-27).
+[Start screen](start-screen.md)
 specifies each widget's rows, wording and reads.
 
-- **New thread** opens Home with the draft in its composer, or puts the keyboard
-  there when Home is showing. A draft keeps a start screen of its own in its pane
-  beside another pane, on a paired computer, for a coordinator, for work a row or an
-  issue hands over and while the host has no thread. That screen holds the question,
-  composer, a row of suggestions
-  and a foot line ("2 threads need you · 3 working · Home"). No list, card,
-  tile or activity panel stands on it. The column starts a fixed distance below
+- **New thread** opens a page with the question, the composer and one line under
+  it that says where and how the thread runs. No list, card, suggestion or count
+  stands on it, in any mode, Project or pane. The page is the draft and becomes the
+  thread when its first message is sent. The column starts a fixed distance below
   the stage's top, so nothing under it can move it, and while the composer loads
   New thread draws its own outline. See
   [Start screen: New thread](start-screen.md#new-thread).
@@ -3133,13 +3130,14 @@ specifies each widget's rows, wording and reads.
   An active folder opens its existing adapter. **No Project** opens an
   unbound Code draft. **New coordinator** asks for a Code Project.
   Draft selection and saved views are independent. Changing a folder resets
-  its branch and worktree choices, preserving the prompt and explicit access
-  choice. A coordinator designation stays with the open draft only.
+  its branch and worktree choices, preserving the prompt, the explicit access
+  choice and, between Code Projects of this computer, that the thread will be a
+  coordinator. That choice stays with the open draft only.
 - **Drafts.** An unsent [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
   draft stays in the window and cannot be saved as an ordinary draft.
   An ordinary draft with words is kept on this client until it is sent
   or discarded, survives a restart, and is listed in the sidebar's **Saved drafts**.
-  **Save draft** beside Send, Mod+S in the draft or **New draft** in the
+  **Save draft** in the plus menu, Mod+S in the draft or **New draft** in the
   collapsible heading keeps the current draft before starting another.
   **Discard draft** is in a row's menu and the draft's own menu. Nothing
   reaches the host before Send. See
@@ -3173,10 +3171,11 @@ specifies each widget's rows, wording and reads.
   prompt link and Copy prompt link with Project and model sit in every
   composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
-  Home, New thread, the sidebar's head, Mod+Shift+H, the palette and a start screen's
-  foot line open it,
-  and the window's Back returns to the workspace. Chat, Work and Code open the
-  same page. Its composer holds the same draft as the start screen in the pane. Needs you, Working, Finished since you looked and Recent work use the enabled
+  Home, the sidebar's head, Mod+Shift+H and the palette open it,
+  and the window's Back returns to the workspace. There is one Home: Chat, Work
+  and Code open the same page in the same arrangement, and the open Project
+  changes nothing on it. It has no composer; **New thread** at its title opens the
+  page above. Needs you, Working, Finished since you looked and Recent work use the enabled
   conversations this window may read, independent of the open pane and saved
   view. Match a thread by its kind and id on its own computer. A request on
   another computer opens there. See [Home](start-screen.md#home).
@@ -3184,12 +3183,13 @@ specifies each widget's rows, wording and reads.
   the host has threads and New thread when it has none; a restored thread or
   page, and first-run setup, stay as they are. A person who presses or types
   while the thread lists still load keeps what they are using.
-- **The page's order.** The composer, then Needs you, Working and Finished since
+- **The page's order.** Needs you, Working and Finished since
   you looked ([what Finished means](#what-finished-means)), each only while it
   has rows, with the plan's limits, the person's pull requests
   and the week's numbers in the side column. Nothing is shown at zero or as a
   dash (maintainer decision, 2026-12-23). A window with nothing waiting, working
-  or finished shows the title, the composer and the drawn ground.
+  or finished shows the title and the drawn ground, and says once what the page is
+  for when nothing else has data either.
 - **States.** A section with nothing in it is not drawn. A read that failed is
   one line that says why with one button, where its section would stand, and is
   never drawn as empty. The opening outline holds places only for the work the
@@ -4279,7 +4279,7 @@ At the top of the Thread info panel of every thread, in Chat, Work, and Code and
 provider, a compact block of figures states what the thread used: its turns, input and output
 tokens, thinking tokens when reported, the cache hit, output speed, time to first token, and
 cost. They are not in the composer, and neither are the provider's account limit windows:
-Environment's Usage and a start screen's pills show those
+Environment's Usage and Home's Plan limits show those
 ([Thread view](thread-view.md#turn-figures-and-plan-usage)). A provider that reported no
 usage shows no figures. In a split workspace the block shows in the active pane only: the
 figures and limits come from one shell-wide scope, so an inactive pane shows no figures rather

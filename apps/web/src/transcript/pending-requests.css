@@ -3,8 +3,8 @@
    stack scrolls, so it cuts what its card casts at its own edge: the padding
    is the shadow's room, 16px at each side, or what the pane leaves beside the
    composer when that is less. Where the composer fills the pane there is none,
-   and a fixed inset took its width from a card meant to be as wide as it is.
-   The width gives the same room back, so it never moves the card. */
+   and a fixed inset would take its width from the card a second time. The width
+   gives the same room back, so it never moves the card. */
 .ask-stack.thread-pending-requests {
   display: grid;
   align-content: start;

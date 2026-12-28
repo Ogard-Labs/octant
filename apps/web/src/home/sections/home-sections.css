@@ -15,8 +15,8 @@
   align-items: center;
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-snug);
 }
 
@@ -132,9 +132,9 @@
 .home-section__row-title {
   overflow: hidden;
   min-width: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -208,7 +208,7 @@
 }
 
 .home-section__row-meta.oct-meta {
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   line-height: var(--oct-line-meta);
 }
 
@@ -412,8 +412,8 @@
 /* The bare button's clear edge set a request's title 1px inside its line. */
 .home-section .pending-request__title {
   border: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
 }
 
 .pending-request__slot-line {
@@ -474,7 +474,7 @@
   margin: 0;
   padding: var(--oct-space-3) 0 0;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   list-style: none;
 }
 
@@ -485,7 +485,7 @@
 .home-figure__value {
   color: var(--oct-fg-strong);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* A count with records behind it is one button, the whole line. */
@@ -554,16 +554,16 @@
   overflow: hidden;
   min-width: 0;
   margin-inline-end: auto;
-  color: var(--oct-fg-strong);
+  color: var(--oct-fg);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .home-meter__standing {
   flex: none;
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }
@@ -717,8 +717,8 @@
   border-color: transparent;
   background: transparent;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
   text-transform: lowercase;
 }
 

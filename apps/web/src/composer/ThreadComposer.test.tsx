@@ -1,17 +1,14 @@
 import type { ContextClient } from "@octant/client-runtime/context-client";
-import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
-import { decodeProviderUsageLimitsSnapshot } from "@octant/contracts";
 import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OutsideContentProvider } from "./OutsideContentNotice";
 import { PermissionModePicker } from "../code/PermissionModePicker";
-import { ComposerOnHomeContext } from "../home/homeComposerSlot";
 import { PaneDockToolsContext, type PaneDockTools } from "../shell/PaneDockTools";
-import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { FrozenBarScope } from "./frozenBarScope";
 import { ComposerAttachButton } from "./ComposerAttachButton";
+import type { ComposerNoticeItem } from "./ComposerNotice";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { ComposerPlace } from "./ComposerPlace";
 import { ThreadComposer } from "./ThreadComposer";
@@ -207,87 +204,55 @@ describe("ThreadComposer", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
-  it("draws plan usage pills below a start screen's box and leads its strip with where the thread will run", async () => {
-    const providerInstanceId = "10000000-0000-4000-8000-000000000001";
-    const observedAt = "2026-10-20T12:00:00.000Z";
-    const window = (id: string, utilization: number) => ({
-      window: id,
-      status: "allowed",
-      utilization,
-      observedAt,
-    });
-    const snapshot = decodeProviderUsageLimitsSnapshot({
-      version: 1,
-      refreshedAt: observedAt,
-      entries: [
-        {
-          providerInstanceId,
-          status: "available",
-          source: "provider-runtime",
-          observedAt,
-          limits: {
-            providerInstanceId,
-            scope: "account",
-            requests: { status: "unavailable" },
-            tokens: { status: "unavailable" },
-            concurrency: { status: "unavailable" },
-            retry: { status: "inactive" },
-            quota: "available",
-            source: "observed-evidence",
-            confidence: "high",
-            updatedAt: observedAt,
-            rateLimitWindows: [window("five_hour", 0.15), window("seven_day", 0.57)],
-          },
-        },
-      ],
-    });
-    const client = { list: vi.fn(async () => snapshot) } as unknown as ProviderUsageLimitsClient;
+  it("keeps the model with the message on a start screen, and says where and how the thread runs on one line under the box", () => {
     const { container } = render(
-      <PlanUsageProvider client={client}>
-        <ThreadComposer
-          input={<textarea aria-label="Message" className="composer-input" />}
-          planUsage={{ providerInstanceId }}
-          row={{
-            actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } },
-          }}
-          startContext={<button type="button">Project</button>}
-        />
-      </PlanUsageProvider>,
+      <ThreadComposer
+        input={<textarea aria-label="Message" className="composer-input" />}
+        row={{
+          attach: <button type="button">Attach</button>,
+          extras: <button type="button">Studio desktop</button>,
+          model: <button type="button">Model name</button>,
+          startOptions: <button type="button">Coordinator</button>,
+          access: <button type="button">Access: Ask first</button>,
+          actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } },
+        }}
+        startContext={<button type="button">Computer</button>}
+      />,
     );
-
-    const meters = await screen.findByRole("group", { name: "Plan usage left" });
-    const usageStrip = container.querySelector(".composer-start");
-    const surface = container.querySelector(".thread-composer__surface");
-    expect(usageStrip).toContainElement(meters);
-    expect(
-      surface!.compareDocumentPosition(usageStrip!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).not.toBe(0);
-    expect(
-      within(meters)
-        .getAllByRole("img")
-        .map((pill) => pill.textContent),
-    ).toEqual(["5h · 85% left", "Week · 43% left"]);
-    // The message comes first; where the thread will run leads the strip under it.
-    const strip = within(surface as HTMLElement).getByRole("group", {
-      name: "Where and how the thread runs",
-    });
-    expect(within(strip).getByRole("button", { name: "Project" })).toBeVisible();
-    expect(container.querySelector(".composer-field")?.nextElementSibling).toBe(strip);
+    const names = (part: Element) =>
+      within(part as HTMLElement)
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+    const surface = container.querySelector<HTMLElement>(".thread-composer__surface")!;
+    // The box keeps what the message needs, under it the choices about the thread.
+    expect(names(within(surface).getByRole("group", { name: "Model and tools" }))).toEqual([
+      "Studio desktop",
+      "Model name",
+    ]);
+    const line = screen.getByRole("group", { name: "Where and how the thread runs" });
+    expect(surface.nextElementSibling).toBe(line);
+    const [where, how] = [...line.children] as [HTMLElement, HTMLElement];
+    expect(names(where)).toEqual(["Computer"]);
+    expect(names(how)).toEqual(["Coordinator", "Access: Ask first"]);
   });
 
-  it("leaves no empty line under the composer on Home, which shows the plan's limits itself", () => {
-    const { container } = render(
-      <ComposerOnHomeContext value>
-        <ThreadComposer
-          input={<textarea aria-label="Message" className="composer-input" />}
-          planUsage={{ providerInstanceId: "p1" }}
-          row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
-          startContext={<button type="button">Project</button>}
-        />
-      </ComposerOnHomeContext>,
+  it("says a start screen's notice under that line, so neither the box nor the line moves", () => {
+    const composer = (notices: ReadonlyArray<ComposerNoticeItem>) => (
+      <ThreadComposer
+        input={<textarea aria-label="Message" className="composer-input" />}
+        notices={notices}
+        row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
+        startContext={<button type="button">Computer</button>}
+      />
     );
-    expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
-    expect(container.querySelector(".composer-start")).toBeNull();
+    const { container, rerender } = render(composer([]));
+    const line = screen.getByRole("group", { name: "Where and how the thread runs" });
+    const slot = container.querySelector(".composer-notices");
+    expect(line.nextElementSibling).toBe(slot);
+    expect(slot).toBeEmptyDOMElement();
+    rerender(composer([{ key: "refused", tone: "danger", text: "The thread was not created." }]));
+    expect(container.querySelector(".composer-notices")).toBe(slot);
+    expect(slot).toHaveTextContent("The thread was not created.");
   });
 
   it("says a notice in a card above the box and keeps where the thread runs in the box's strip", () => {
@@ -376,20 +341,6 @@ describe("ThreadComposer", () => {
     );
     expect(container.querySelector(".thread-pill")).toHaveTextContent(long);
     expect(container.querySelector(".composer-progress__line")).toBeNull();
-  });
-
-  it("puts the pill under a start screen's box, and nothing between the page and the box", () => {
-    const { container } = render(
-      <ThreadComposer
-        input={<textarea aria-label="Message" className="composer-input" />}
-        notices={[{ key: "one", tone: "danger", text: "Choose a Project first." }]}
-        row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
-        startContext={<span>Project</span>}
-      />,
-    );
-    const surface = container.querySelector(".thread-composer__surface");
-    expect(surface?.nextElementSibling).toBe(container.querySelector(".composer-notices"));
-    expect(surface?.nextElementSibling).toHaveTextContent("Choose a Project first.");
   });
 
   it("draws a note that stays beside a subagents tray, where the quiet line is not drawn", () => {

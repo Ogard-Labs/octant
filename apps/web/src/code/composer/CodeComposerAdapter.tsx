@@ -36,7 +36,6 @@ import {
   useComposerAtMenu,
   useThreadProviderMentions,
 } from "../../composer/useComposerAtMenu";
-import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
 import { ProjectMark } from "../../projects/ProjectMark";
 import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
@@ -86,7 +85,7 @@ import {
   type WorktreeRemoteFacts,
   type WorktreeSourceResolution,
 } from "@octant/domain/code-worktree-source-policy";
-import { X, type IconComponent } from "../../ui/icons";
+import { X } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
   rememberPlacementNotice,
@@ -119,12 +118,10 @@ import { providerFamilyForThread } from "../../providers/providerFamily";
 import { ComposerServerPlace } from "../../composer/ComposerPlace";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
-import { useStartPlaceholder } from "../../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { CodeDraftComputerContext } from "../../projects/addRepositoryToComputerContext";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { StartSuggestionChip } from "../../composer/StartSuggestionChip";
 import { CodeBranchSelector } from "./CodeBranchSelector";
 import { clampToProjectLimit, threadAccessOf } from "@octant/domain/guardrail-policy";
 import { useProjectAccessLimit } from "../GuardrailLevelIndicator";
@@ -240,6 +237,17 @@ export interface CodeComposerAdapterProps {
    * today?" above a fixed proposal reads as an invitation to write one.
    */
   readonly heading?: ReactNode;
+  /**
+   * The Project picker, standing in the question in the Project's name's
+   * place. Absent, the question names a Project the surface has fixed.
+   */
+  readonly projectQuestion?: ReactNode;
+  /** One line under the question about the thread that starts here, such as a coordinator's. */
+  readonly headingNote?: string;
+  /** What the prompt asks for, in place of the mode's own words. */
+  readonly placeholder?: string;
+  /** Choices about the thread itself, ahead of its access level on the line under the box. */
+  readonly startOptions?: ReactNode;
   readonly createLabel?: string;
   readonly createDisabledReason?: string;
   readonly onCancelFirstTurn?: () => void;
@@ -257,19 +265,10 @@ export interface CodeComposerAdapterProps {
    * Host, Octant Project, and GitHub repository stay distinct visible selections.
    */
   readonly createFromControl?: ReactNode;
-  /** Ready-made prompts shown under the composer; choosing one fills the prompt. */
-  readonly suggestions?: ReadonlyArray<CodeComposerSuggestion>;
-  /**
-   * Settings for what this composer starts, directly under it and ahead of
-   * the suggestions and `beneath` (the New coordinator draft's settings line).
-   */
-  readonly afterComposer?: ReactNode;
-  /** Content shown under the composer (what is waiting, what to continue). */
-  readonly beneath?: ReactNode;
-  /** The line at the column's foot: New thread's counts and the way Home. */
+  /** What stands at the column's foot, such as the way to the tour. */
   readonly foot?: ReactNode;
   /**
-   * A prompt handed in from beneath the composer, such as an assigned issue
+   * A prompt handed in from outside the composer, such as an assigned issue
    * chosen from "Up next". Each new revision replaces the draft and focuses
    * the prompt; the same revision is never applied twice.
    */
@@ -306,16 +305,6 @@ export interface CodeComposerAdapterProps {
     /** `alias:folder`, as the server Project names it. */
     readonly location: string;
   };
-}
-
-export interface CodeComposerSuggestion {
-  readonly id: string;
-  /** The chip's words. */
-  readonly label: string;
-  /** What choosing it writes in the box; the chip's description says it too. */
-  readonly prompt: string;
-  /** The chip's leading 16px mark, as Chat's starter ideas carry one. */
-  readonly icon?: IconComponent;
 }
 
 export interface CodeComposerSubmitInput {
@@ -538,10 +527,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     setPrompt(promptRequest.text);
     textareaRef.current?.focus();
   }, [promptRequest]);
-  const applySuggestion = (suggestion: CodeComposerSuggestion) => {
-    setPrompt(suggestion.prompt);
-    textareaRef.current?.focus();
-  };
   const serverCodeProject = serverCodeProjectFor(useServerCodeProjects().projects, props.projectId);
   const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverCodeProject });
   const mentionListId = useId();
@@ -1551,9 +1536,11 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   }
 
   const hasProject = props.projectId !== undefined;
+  // The question names the Project. Under a heading of the caller's own, which
+  // does not, the line says it.
   const projectControl =
     props.folderControl ??
-    (props.projectName === undefined ? null : (
+    (props.projectName === undefined || props.heading === undefined ? null : (
       <span className="composer-place" title={props.projectRoot}>
         <ProjectMark
           name={props.projectName}
@@ -1668,8 +1655,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             (props.creating === true ? launch.blocked !== true : launch.blocked === true),
         );
   const computers = useContext(CodeDraftComputerContext);
-  const { suggestions } = props;
-  const placeholder = useStartPlaceholder(draftThreadModePresentation("code").composerPlaceholder);
   const environmentControl = (
     <HostSelector
       presentation="environment"
@@ -1690,11 +1675,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         <div className="welcome__heading">
           {props.heading ?? (
             <WelcomeHeading
-              {...(props.folderControl === undefined &&
-              props.projectId !== undefined &&
-              props.projectName !== undefined
-                ? { projectName: props.projectName }
-                : {})}
+              note={props.headingNote}
+              project={props.projectQuestion}
+              projectName={hasProject ? props.projectName : undefined}
             />
           )}
         </div>
@@ -1898,10 +1881,10 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                 : []),
             ]}
             {...(threadDropKey === undefined ? {} : { threadDropKey })}
+            startAccount={props.selectedProviderInstanceId}
             startContext={
               <>
                 {projectControl}
-                {branchControl}
                 {computers && props.draftProject !== undefined ? (
                   <Suspense fallback={environmentControl}>
                     <CodeDraftComputer
@@ -1919,6 +1902,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                 ) : (
                   environmentControl
                 )}
+                {branchControl}
               </>
             }
             chips={
@@ -2002,7 +1986,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   if (props.creating === true) return;
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
-                placeholder={placeholder}
+                placeholder={
+                  props.placeholder ?? draftThreadModePresentation("code").composerPlaceholder
+                }
                 ref={textareaRef}
                 value={prompt}
               />
@@ -2121,6 +2107,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                     {...(props.creating === true ? { disabled: true } : {})}
                   />
                 ),
+              startOptions: props.startOptions,
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating === true || props.fixedPrompt !== undefined}
@@ -2156,49 +2143,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
           </p>
         )}
 
-        {/* Settings for what the composer starts (a new coordinator's) belong
-            to the box itself, so they come before the suggestions. */}
-        {props.afterComposer}
-        {/* The prompts sit directly under the composer they fill in, as the
-            plain chips every start screen offers, on one row. As cards, each
-            with a glyph and a line on what it does, they were four more boxes
-            under the box (maintainer request, 2026-12-03: "too much noise on
-            new thread"); what a chip writes is its description. A draft of
-            only spaces is empty to submit, so it is empty here too. Once the
-            person has typed, the chips step out of sight and out of reach but
-            keep their place: removed, everything under them jumped up on the
-            first keystroke. */}
-        {suggestions === undefined || suggestions.length === 0 ? null : (
-          <div
-            aria-hidden={trimmed === "" ? undefined : true}
-            aria-label="Suggested prompts"
-            className="start-suggestions"
-            data-away={trimmed === "" ? undefined : "true"}
-            role="group"
-          >
-            {suggestions.map((suggestion) => (
-              <StartSuggestionChip
-                disabled={props.creating === true || trimmed !== ""}
-                key={suggestion.id}
-                onClick={() => applySuggestion(suggestion)}
-                title={suggestion.prompt}
-              >
-                {suggestion.icon === undefined ? null : (
-                  <suggestion.icon aria-hidden="true" size={16} />
-                )}
-                {suggestion.label}
-              </StartSuggestionChip>
-            ))}
-          </div>
-        )}
-        <StartPlanUsageStrip
-          providerInstanceId={
-            props.selectedProviderInstanceId === undefined
-              ? undefined
-              : String(props.selectedProviderInstanceId)
-          }
-        />
-        {props.beneath}
         {props.foot}
       </div>
     </section>

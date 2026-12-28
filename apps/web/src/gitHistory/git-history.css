@@ -183,7 +183,7 @@
 .git-history__commit-subject {
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: 18px;
 }
 .git-history__meta {

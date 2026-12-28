@@ -630,8 +630,6 @@ export const MOBILE_COPY = {
   harnessAdvisor: (said: string): string => t`Advisor: ${said}`,
   followUpHere: t("Do it here"),
   followUpNewThread: t("New thread"),
-  followUpNewChat: t("New chat"),
-  followUpNewWorktree: t("New worktree"),
   followUpCancel: t("Cancel"),
   followUpRunsHere: t("Continues in this thread."),
   followUpStartsThread: t("Starts a new thread."),

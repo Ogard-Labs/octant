@@ -98,6 +98,7 @@ import {
   hash16,
   history16,
   home16,
+  home24,
   hourglass16,
   idBadge16,
   image16,
@@ -371,7 +372,7 @@ export const GraduationCap = /* @__PURE__ */ makeIcon("graduation-cap", { 16: mo
 export const GripVertical = /* @__PURE__ */ makeIcon("grip-vertical", { 16: grabber16 });
 export const Hash = /* @__PURE__ */ makeIcon("hash", { 16: hash16 });
 export const History = /* @__PURE__ */ makeIcon("history", { 16: history16 });
-export const House = /* @__PURE__ */ makeIcon("house", { 12: home16, 16: home16 });
+export const House = /* @__PURE__ */ makeIcon("house", { 12: home16, 16: home16, 24: home24 });
 export const Image = /* @__PURE__ */ makeIcon("image", { 16: image16 });
 export const Images = /* @__PURE__ */ makeIcon("images", { 16: images16, 24: images24 });
 export const Inbox = /* @__PURE__ */ makeIcon("inbox", { 16: inbox16, 24: inbox24 });

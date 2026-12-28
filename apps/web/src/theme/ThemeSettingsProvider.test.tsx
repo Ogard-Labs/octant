@@ -213,7 +213,7 @@ describe("ThemeSettingsProvider", () => {
         "control-pressed": "#393b44",
         border: "#2a2b32",
         "border-strong": "#44464f",
-        "text-muted": "#8d919c",
+        "text-muted": "#868a94",
       },
       light: {
         floating: "#ffffff",

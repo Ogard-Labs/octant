@@ -51,17 +51,6 @@ afterEach(() => {
 const wide = shellStyles.slice(shellStyles.indexOf("--octant-stage-edge-ink: 9%;"));
 
 describe("WindowControls", () => {
-  it("offers coordinator creation from the keyboard with the sidebar hidden", async () => {
-    const user = userEvent.setup();
-    const onNewCoordinator = vi.fn();
-    const hidden = controls({ sidebarHidden: true, onNewCoordinator });
-    render(hidden.element);
-    screen.getByRole("button", { name: "New coordinator" }).focus();
-    await user.keyboard("{Enter}");
-    expect(onNewCoordinator).toHaveBeenCalledOnce();
-    expect(hidden.props.onNewThread).not.toHaveBeenCalled();
-  });
-
   it("keeps Hide sidebar, Back and Forward at one place in the window whether the sidebar is open or hidden", async () => {
     const user = userEvent.setup();
     const open = controls();

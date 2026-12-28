@@ -233,15 +233,20 @@ describe("packaged Browser owner native smoke", () => {
     expect(endpointNextReady("AXButton | Continue |  |  | readiness:true")).toBe(false);
   });
 
-  it("waits for a single No Project picker after Chat's starter ideas leave", () => {
+  it("waits for Code's single No Project picker, which Chat's start has without an access level", () => {
+    const access = "AXPopUpButton |  | Access: Ask first | ";
     for (const row of [
       "AXPopUpButton |  | Project: No Project | ",
       "AXPopUpButton | Project: No Project | Project: No Project | ",
     ]) {
-      expect(noProjectPickerReady(`${row}\nAXButton | Write |  | `)).toBe(false);
-      expect(noProjectPickerReady(`${row}\nAXButton | Create thread |  | `)).toBe(true);
-      expect(noProjectPickerReady(`${row}\n${row}`)).toBe(false);
-      expect(noProjectPickerReady(`${row}\nAXPopUpButton |  | Project: Alpha | `)).toBe(false);
+      expect(noProjectPickerReady(`${row}\nAXButton | Create thread |  | `)).toBe(false);
+      expect(noProjectPickerReady(`${row}\nAXButton |  | Access: Ask first | `)).toBe(false);
+      expect(noProjectPickerReady(`${row}\n${access}`)).toBe(true);
+      expect(noProjectPickerReady(`${row}\n${access}\n${access}`)).toBe(false);
+      expect(noProjectPickerReady(`${row}\n${row}\n${access}`)).toBe(false);
+      expect(noProjectPickerReady(`${row}\n${access}\nAXPopUpButton |  | Project: Alpha | `)).toBe(
+        false,
+      );
     }
   });
 
@@ -254,7 +259,7 @@ describe("packaged Browser owner native smoke", () => {
       "AXButton | Project: No Project | Project: No Project | ",
       "AXPopUpButton | Project | Project: No Project | ",
     ])
-      expect(noProjectPickerReady(row)).toBe(false);
+      expect(noProjectPickerReady(`${row}\nAXPopUpButton |  | Access: Ask first | `)).toBe(false);
   });
 
   it("sees the Project menu's create row as a menu item on Electron 43 and as static text on Electron 45", () => {

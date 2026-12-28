@@ -32,24 +32,22 @@ import type {
   ProviderModelOptionValues,
 } from "@octant/contracts/providers";
 import {
+  draftThreadModePresentation,
   type CreateHostViewScope,
   type ModelPickerSelection,
   type PickerGroup,
 } from "@octant/domain";
 import { OctantButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
-import { ChatStarterIdeas } from "./ChatStarterIdeas";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { AttachmentStrip } from "../composer/AttachmentStrip";
 import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { useDraftAgentsChoice } from "../providers/agentsModelSettings";
-import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
-import { useStartPlaceholder } from "../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
-import { NewThreadFoot, type NewThreadFootProps } from "../shell/NewThreadFoot";
+import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
 import { MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
@@ -65,11 +63,6 @@ import type { DraftStartStay } from "../composer/draftStartStay";
 import { useDraftStayStarts } from "../composer/useDraftStayStarts";
 
 export interface ChatWelcomeProps {
-  /**
-   * The line at the column's foot: how many threads need the person, how many
-   * are working, and the way to Home, where Chat's threads are listed.
-   */
-  readonly foot?: NewThreadFootProps;
   readonly creating?: boolean;
   readonly errorMessage?: string;
   readonly hosts?: ReadonlyArray<HostIdentity>;
@@ -107,7 +100,6 @@ export interface ChatWelcomeProps {
 
 export function ChatWelcome(props: ChatWelcomeProps) {
   const ready = props.status === undefined || props.status === "ready";
-  const placeholder = useStartPlaceholder("Ask anything, or pick a Project to begin…");
   // The thread about to start may choose its agents' model, as an open one does.
   const agentsChoice = useDraftAgentsChoice("chat-welcome");
   const [prompt, setPrompt] = useNewTaskPrompt();
@@ -432,6 +424,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                     },
                   ]),
             ]}
+            startAccount={props.selectedProviderInstanceId}
             startContext={
               <HostSelector
                 presentation="environment"
@@ -481,7 +474,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                   atMenu.sync(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder={placeholder}
+                placeholder={draftThreadModePresentation("chat").composerPlaceholder}
                 ref={textareaRef}
                 value={prompt}
               />
@@ -577,21 +570,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
             }}
           />
         </div>
-        <ChatStarterIdeas
-          disabled={!ready || props.creating === true}
-          onChoose={(idea) => {
-            setPrompt(idea);
-            textareaRef.current?.focus();
-          }}
-        />
-        <StartPlanUsageStrip
-          providerInstanceId={
-            props.selectedProviderInstanceId === undefined
-              ? undefined
-              : String(props.selectedProviderInstanceId)
-          }
-        />
-        {props.foot === undefined ? null : <NewThreadFoot {...props.foot} />}
+        <NewThreadFoot />
       </div>
     </section>
   );

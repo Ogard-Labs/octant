@@ -468,6 +468,7 @@
   border-bottom: 1px solid var(--oct-border-soft);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-meta);
 }
 
 .code-block__language {

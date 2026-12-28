@@ -6162,7 +6162,7 @@
 .canvas-version-history__label {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* Canvas typed actions (D3). Availability and state are conveyed with text and
@@ -8545,7 +8545,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

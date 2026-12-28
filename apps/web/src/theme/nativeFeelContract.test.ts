@@ -193,16 +193,23 @@ describe("native feel", () => {
     );
   });
 
-  it("draws a line of chrome at the native 16px, and keeps reading text airier", () => {
-    expect(octant).toMatch(/--oct-line-chrome:\s*round\(calc\(1\.23 \* 1em\), 1px\);/);
-    expect(octant).toMatch(/--oct-line-chrome-sm:\s*round\(calc\(1\.2 \* 1em\), 1px\);/);
+  it("draws a line of chrome at the native height in even pixels, and keeps reading text airier", () => {
+    // Rows and controls are an even number of pixels tall. An odd line in one
+    // left half a pixel over, and its words were drawn a pixel low on some rows.
+    expect(octant).toMatch(/--oct-line-chrome:\s*round\(calc\(1\.23 \* 1em\), 2px\);/);
+    expect(octant).toMatch(/--oct-line-chrome-sm:\s*round\(calc\(1\.2 \* 1em\), 2px\);/);
     for (const role of [".oct-nav-name", ".oct-menu-option", ".oct-row-label"]) {
       expect(rule(surface, role)).toContain("line-height: var(--oct-line-chrome);");
     }
     expect(rule(surface, ".oct-nav-group")).toContain("line-height: var(--oct-line-chrome-sm);");
     expect(octant).toMatch(
-      /:where\(button, \[role="button"\], \[role="menuitem"\], \[role="option"\], \[role="tab"\]\) \{\s*line-height: var\(--oct-line-chrome\);/,
+      /:where\(\[role="button"\], \[role="menuitem"\], \[role="option"\], \[role="tab"\]\),\s*\.octant-control-line \{\s*line-height: var\(--oct-line-chrome\);/,
     );
+    // `button { font: inherit }` outranks the rule for bare elements, so every
+    // recipe for one line of words names the class itself.
+    for (const recipe of ["button", "select", "tabs", "toggle-group", "radio-group"]) {
+      expect(read(`ui/shadcn/${recipe}.tsx`), recipe).toContain("octant-control-line");
+    }
     expect(octant).toMatch(/--oct-leading-reading:\s*1\.6;/);
     expect(octant).toContain(
       "--oct-line-reading: round(calc(var(--oct-leading-reading) * 1em), 1px);",
