@@ -1,11 +1,11 @@
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 
 /** A mixed list can contain the same thread id in more than one kind. */
 export function sidebarThreadKey(mode: string | undefined, threadId: string): string {
   return mode === undefined ? threadId : `${mode}:${threadId}`;
 }
 
-export function projectThreadRowKey(thread: ChatThreadNavigationItem): string {
+export function projectThreadRowKey(thread: ThreadNavigationItem): string {
   return sidebarThreadKey(thread.mode, thread.navigationId ?? thread.threadId);
 }
 
@@ -18,18 +18,18 @@ export function projectThreadRowKey(thread: ChatThreadNavigationItem): string {
  * `projectId` names a Project the mode cannot see.
  */
 export interface ProjectThreadGrouping {
-  readonly byProjectId: ReadonlyMap<string, ReadonlyArray<ChatThreadNavigationItem>>;
+  readonly byProjectId: ReadonlyMap<string, ReadonlyArray<ThreadNavigationItem>>;
   /** Threads with no Project, or whose Project this mode does not list. */
-  readonly unfiled: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly unfiled: ReadonlyArray<ThreadNavigationItem>;
 }
 
 export function groupThreadsByProject(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
   projects: ReadonlyArray<{ readonly id: string }>,
 ): ProjectThreadGrouping {
   const known = new Set(projects.map((project) => String(project.id)));
-  const byProjectId = new Map<string, ChatThreadNavigationItem[]>();
-  const unfiled: ChatThreadNavigationItem[] = [];
+  const byProjectId = new Map<string, ThreadNavigationItem[]>();
+  const unfiled: ThreadNavigationItem[] = [];
   for (const thread of threads) {
     const projectId = thread.projectId;
     if (projectId === undefined || !known.has(projectId)) {
@@ -48,9 +48,9 @@ export function groupThreadsByProject(
 
 /** The threads the sidebar nests under one Project, by the same rule. */
 export function threadsInProject(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
   projectId: string,
-): ReadonlyArray<ChatThreadNavigationItem> {
+): ReadonlyArray<ThreadNavigationItem> {
   const id = String(projectId);
   return groupThreadsByProject(threads, [{ id }]).byProjectId.get(id) ?? [];
 }
@@ -68,7 +68,7 @@ export interface CheckoutThreadGroup {
   readonly key: string;
   readonly kind: "primary" | "worktree";
   readonly branch?: string;
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }
 
 /**
@@ -82,11 +82,11 @@ export interface CheckoutThreadGroup {
  * decides which thread leads.
  */
 export function groupThreadsByCheckout(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
 ): ReadonlyArray<CheckoutThreadGroup> | undefined {
   const byKey = new Map<
     string,
-    { readonly group: CheckoutThreadGroup; readonly members: ChatThreadNavigationItem[] }
+    { readonly group: CheckoutThreadGroup; readonly members: ThreadNavigationItem[] }
   >();
   for (const thread of threads) {
     const chip = thread.checkoutChip;
@@ -122,8 +122,8 @@ export function groupThreadsByCheckout(
  * the host did not send.
  */
 export function orderThreadsByRecency(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
-): ReadonlyArray<ChatThreadNavigationItem> {
+  threads: ReadonlyArray<ThreadNavigationItem>,
+): ReadonlyArray<ThreadNavigationItem> {
   return [...threads].sort((left, right) => {
     const leftUpdatedAt = left.updatedAt ?? "";
     const rightUpdatedAt = right.updatedAt ?? "";
@@ -140,16 +140,16 @@ export function orderThreadsByRecency(
  * children, keeping a worktree child under its primary-checkout parent.
  */
 export function nestFollowUpThreads(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
   parentOf: ReadonlyMap<string, string>,
 ): {
-  readonly topLevel: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly topLevel: ReadonlyArray<ThreadNavigationItem>;
   readonly expand: (
-    list: ReadonlyArray<ChatThreadNavigationItem>,
-  ) => ReadonlyArray<ChatThreadNavigationItem>;
+    list: ReadonlyArray<ThreadNavigationItem>,
+  ) => ReadonlyArray<ThreadNavigationItem>;
 } {
   const present = new Set(threads.map((thread) => sidebarThreadKey(thread.mode, thread.threadId)));
-  const childrenOf = new Map<string, ChatThreadNavigationItem[]>();
+  const childrenOf = new Map<string, ThreadNavigationItem[]>();
   const nested = new Set<string>();
   for (const thread of threads) {
     const parent = parentOf.get(thread.threadId);
@@ -163,10 +163,10 @@ export function nestFollowUpThreads(
   }
   // Each row is emitted once, so a cycle of links cannot repeat it. Rows are
   // keyed as the list keys them so different hosts or kinds keep their own rows.
-  const expand = (list: ReadonlyArray<ChatThreadNavigationItem>) => {
-    const out: ChatThreadNavigationItem[] = [];
+  const expand = (list: ReadonlyArray<ThreadNavigationItem>) => {
+    const out: ThreadNavigationItem[] = [];
     const emitted = new Set<string>();
-    const visit = (thread: ChatThreadNavigationItem) => {
+    const visit = (thread: ThreadNavigationItem) => {
       const key = projectThreadRowKey(thread);
       if (emitted.has(key)) return;
       emitted.add(key);
@@ -187,8 +187,8 @@ export function nestFollowUpThreads(
 
 /** One coordinator and the open workers the tree folds under it. */
 export interface CoordinatorThreadGroup {
-  readonly coordinator: ChatThreadNavigationItem;
-  readonly workers: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly coordinator: ThreadNavigationItem;
+  readonly workers: ReadonlyArray<ThreadNavigationItem>;
 }
 
 /**
@@ -198,15 +198,15 @@ export interface CoordinatorThreadGroup {
  * here (stopped coordinating, archived, put away, or filtered out) stays an
  * ordinary row, so no thread disappears because its coordinator did.
  */
-export function groupCoordinatorThreads(threads: ReadonlyArray<ChatThreadNavigationItem>): {
+export function groupCoordinatorThreads(threads: ReadonlyArray<ThreadNavigationItem>): {
   readonly coordinators: ReadonlyArray<CoordinatorThreadGroup>;
-  readonly others: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly others: ReadonlyArray<ThreadNavigationItem>;
 } {
   const coordinatorRows = threads.filter((thread) => thread.coordinator === true);
   if (coordinatorRows.length === 0) return { coordinators: [], others: threads };
   const coordinatorIds = new Set(coordinatorRows.map((thread) => thread.threadId));
-  const workersOf = new Map<string, ChatThreadNavigationItem[]>();
-  const others: ChatThreadNavigationItem[] = [];
+  const workersOf = new Map<string, ThreadNavigationItem[]>();
+  const others: ThreadNavigationItem[] = [];
   for (const thread of threads) {
     if (thread.coordinator === true) continue;
     const coordinatorId = thread.coordinatorThreadId;

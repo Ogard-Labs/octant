@@ -3,10 +3,9 @@ import type {
   PersonalMoveCommand as MoveCommand,
   PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
-import { useEffect, useId, useRef, useState } from "react";
-import type { CodeThreadNavigationItem } from "../../code/useCodeController";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { WorkingNowThread } from "../../home/workingNow";
 import type { CommandThread } from "../../palette/buildOctantCommands";
-import type { ChatThreadNavigationItem } from "../../shell/navigationModel";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantDialog } from "../../ui/base/OctantDialog";
@@ -18,9 +17,7 @@ import "../../styles/project-folder-fields.css";
 import "./prepare-shutdown.css";
 
 interface PrepareShutdownProps {
-  readonly chat: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly work: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly code: ReadonlyArray<CodeThreadNavigationItem>;
+  readonly threads: ReadonlyArray<WorkingNowThread>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly baseUrl: string;
   readonly windowCapability: string;
@@ -42,60 +39,59 @@ function editable(result: Outcome) {
   return !unresolved(result) && result?.status !== "complete";
 }
 
-function candidates({ chat, code, work }: PrepareShutdownProps) {
-  const threads = new Map<
-    string,
-    { thread: CommandThread; blocked: string | undefined; activity: number }
-  >();
-  function add(
-    mode: CommandThread["mode"],
-    row: ChatThreadNavigationItem | CodeThreadNavigationItem,
-    running?: boolean,
-    waiting?: boolean,
-  ) {
-    if (row.completedAt || row.snooze || row.markedDone) return;
-    const threadId = String(row.threadId);
-    const thread = {
-      mode,
-      threadId,
-      title: row.title,
-      ...(row.projectId ? { projectId: String(row.projectId) } : {}),
-    };
-    const blocked = row.runningTerminalCount
-      ? "Terminal running on this computer"
-      : row.runningSubagentCount
-        ? "Agents running on this computer"
-        : waiting
-          ? "Waiting for your answer"
-          : running
-            ? "Running on this computer"
-            : undefined;
-    const activity = Date.parse(row.updatedAt ?? row.createdAt ?? "") || 0;
-    threads.set(threadId, { thread, blocked, activity });
+interface ShutdownRow {
+  readonly key: string;
+  readonly thread: CommandThread;
+  readonly blocked: string | undefined;
+  readonly unavailable: boolean;
+  readonly activity: number;
+}
+
+function moveBlockReason(row: WorkingNowThread["thread"], sharedId: boolean) {
+  if (sharedId)
+    return "More than one saved thread has this ID. Octant can’t tell which one to move.";
+  if (row.toolsOff) return "Threads with tools off stay on this computer.";
+  if (row.runningTerminalCount) return "Terminal running on this computer";
+  if (row.runningSubagentCount) return "Agents running on this computer";
+  if (row.awaitingInput ?? row.activity === "attention") return "Waiting for your answer";
+  return row.activity === "working" ? "Running on this computer" : undefined;
+}
+
+function candidates(threads: ReadonlyArray<WorkingNowThread>) {
+  // Saved links can still open either history. A move addresses just the ID.
+  const routes = new Map<string, CommandThread["mode"] | null>();
+  for (const { mode, thread } of threads) {
+    const previous = routes.get(thread.threadId);
+    routes.set(thread.threadId, previous === undefined || previous === mode ? mode : null);
   }
-  for (const row of chat) {
-    if (!row.shelf) add("chat", row, row.activity === "working", row.activity === "attention");
-  }
-  for (const row of work) {
+  const rows = new Map<string, ShutdownRow>();
+  for (const { mode, thread: row } of threads) {
     if (
-      !row.shelf &&
-      !row.workDone &&
-      !row.coordinator &&
-      !row.coordinatorThreadId &&
-      !row.messageWake
+      row.archived ||
+      row.shelf ||
+      row.completedAt ||
+      row.snooze ||
+      row.markedDone ||
+      row.workDone ||
+      row.projectConversation ||
+      row.coordinator ||
+      row.coordinatorThreadId ||
+      (mode === "work" && row.messageWake) ||
+      (mode === "code" && row.lifecycle !== "active")
     )
-      add("work", row, row.activity === "working", row.activity === "attention");
+      continue;
+    const { threadId, title, projectId } = row;
+    const key = mode + ":" + threadId;
+    const sharedId = routes.get(threadId) === null;
+    rows.set(key, {
+      key,
+      thread: { mode, threadId, title, ...(projectId ? { projectId } : {}) },
+      blocked: moveBlockReason(row, sharedId),
+      unavailable: sharedId || row.toolsOff === true,
+      activity: Date.parse(row.updatedAt ?? row.createdAt ?? "") || 0,
+    });
   }
-  for (const row of code) {
-    if (
-      row.lifecycle === "active" &&
-      !row.projectConversation &&
-      !row.coordinator &&
-      !row.coordinatorThreadId
-    )
-      add("code", row, row.executing, row.awaitingInput);
-  }
-  return threads;
+  return rows;
 }
 
 type PersonalMoveCommand = Extract<MoveCommand, { threadId: string }>;
@@ -105,7 +101,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
   const { baseUrl, windowCapability, hold, onClose } = props;
   const heading = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
-  const live = candidates(props);
+  const live = useMemo(() => candidates(props.threads), [props.threads]);
   // Keep rows in place as a running thread finishes or its move is confirmed.
   const [initial] = useState(() =>
     Array.from(live.values()).sort(
@@ -117,12 +113,23 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
   const [selected, setSelected] = useState<ReadonlyMap<string, Outcome>>(() => new Map());
   const threads = initial
     .map((original) => {
-      const id = original.thread.threadId;
-      return live.get(id) ?? (selected.has(id) ? original : undefined);
+      const latest = live.get(original.key);
+      // A row keeps its own history for the whole review, even if a second
+      // history with the same ID appears or disappears while the dialog is open.
+      if (latest) return original.unavailable ? original : latest;
+      if (original.unavailable || !selected.has(original.thread.threadId)) return undefined;
+      return {
+        ...original,
+        unavailable: true,
+        blocked: "This thread is no longer available to move.",
+      };
     })
     .filter((row) => row !== undefined);
-  const running = threads.filter(
-    (row) => row.blocked && editable(selected.get(row.thread.threadId)),
+  const blockedIds = new Set(
+    threads.filter((row) => row.blocked).map((row) => row.thread.threadId),
+  );
+  const running = threads.some(
+    (row) => row.blocked && !row.unavailable && editable(selected.get(row.thread.threadId)),
   );
   const [computers, setComputers] = useState<Computers>();
   const [defaultComputer, setDefaultComputer] = useState("");
@@ -148,7 +155,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
     const destination = destinations.get(threadId) ?? defaultComputer;
     if (unresolved(result)) pending = true;
     else if (result?.status === "complete") moved++;
-    else if (live.get(threadId)?.blocked) continue;
+    else if (blockedIds.has(threadId)) continue;
     else if (!options.some((option) => option.id === destination)) missingDestination ??= threadId;
     else if (result?.status === "preview" && result.destination === destination) {
       if (result.phoneRequired && !result.phoneRequestId) continue;
@@ -266,7 +273,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           : "No open threads on this computer need moving, so there is nothing to prepare."}{" "}
         Octant won’t shut down your computer.
       </p>
-      {running.length ? (
+      {running ? (
         <p>
           Wait for active work to finish, open a thread to stop it, or leave it here. Running
           threads become selectable when idle.
@@ -308,7 +315,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
       ) : null}
       {threads.length ? (
         <ul className="move-thread__list" aria-label="Threads on this computer" aria-busy={busy}>
-          {threads.map(({ thread, blocked }) => {
+          {threads.map(({ key, thread, blocked }) => {
             const { threadId, title } = thread;
             const project = thread.projectId && props.projectNames.get(thread.projectId);
             const label = project ? title + " · " + project : title;
@@ -321,7 +328,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
             const result = selected.get(threadId);
             if (blocked && editable(result) && current?.threadId !== threadId)
               return (
-                <li className="move-thread__choice" key={threadId}>
+                <li className="move-thread__choice" key={key}>
                   {identity}
                   <span role="status">{blocked}</span>
                   {selected.has(threadId) ? (
@@ -334,7 +341,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                       Leave here
                     </OctantButton>
                   ) : null}
-                  {props.onOpen ? (
+                  {props.onOpen && live.has(key) ? (
                     <OctantButton
                       variant="outline"
                       size="sm"
@@ -352,7 +359,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                 </li>
               );
             return (
-              <li className="move-thread__choice" key={threadId}>
+              <li className="move-thread__choice" key={key}>
                 <label className="move-thread__title">
                   <OctantCheckbox
                     aria-label={"Select " + label}

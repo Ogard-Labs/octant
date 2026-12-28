@@ -1,6 +1,6 @@
 import type { BindingRevisionId, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { describe, expect, it } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { sidebarProjects, sidebarSearchRows, sidebarThreads } from "./sidebarThreads";
 
 const chat = { id: "chat", type: "chat", lifecycle: "active" } as ProjectSummary;
@@ -30,7 +30,7 @@ const input: Parameters<typeof sidebarThreads>[0] = {
       { threadId: "build", title: "Build", projectId: serverProject.projectId },
       { threadId: "worker", title: "Child", projectId: code.id, coordinatorThreadId: "parent" },
     ],
-    withProviderMark: (row: ChatThreadNavigationItem) => ({ ...row, providerInstanceId: "agent" }),
+    withProviderMark: (row: ThreadNavigationItem) => ({ ...row, providerInstanceId: "agent" }),
   },
 };
 

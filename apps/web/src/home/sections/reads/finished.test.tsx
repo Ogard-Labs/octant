@@ -22,7 +22,7 @@ import {
   FINISHED_GROUP_ID,
   PINNED_GROUP_ID,
 } from "../../../shell/activityViewModel";
-import type { ChatThreadNavigationItem } from "../../../shell/navigationModel";
+import type { ThreadNavigationItem } from "../../../shell/navigationModel";
 import { sidebarFinishedThreads } from "../../../shell/runningNow";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
 import type { WorkingNowThread } from "../../workingNow";
@@ -47,7 +47,7 @@ const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOSt
 /** The window's row of a board card's thread, unopened since its turn ended. */
 function unopened(
   card: BoardEntry["card"],
-  overrides: Partial<ChatThreadNavigationItem> = {},
+  overrides: Partial<ThreadNavigationItem> = {},
 ): WorkingNowThread {
   return {
     mode: "binding" in card ? "work" : "code",
@@ -201,7 +201,7 @@ describe("Finished since you looked", () => {
 });
 
 describe("Finished on Home and in the sidebar", () => {
-  const FACTS: ReadonlyArray<Partial<ChatThreadNavigationItem>> = [
+  const FACTS: ReadonlyArray<Partial<ThreadNavigationItem>> = [
     { unread: true },
     { unread: true, waitingSince: minutesAgo(4) },
     { unread: true, activity: "working" },
@@ -215,7 +215,7 @@ describe("Finished on Home and in the sidebar", () => {
     { activity: "idle" },
   ];
   const window = (["chat", "work", "code"] as const).map((mode) =>
-    FACTS.map((facts, index): ChatThreadNavigationItem => ({
+    FACTS.map((facts, index): ThreadNavigationItem => ({
       threadId: `${mode}-${String(index)}`,
       title: `${mode} ${String(index)}`,
       updatedAt: minutesAgo(index),
@@ -226,7 +226,7 @@ describe("Finished on Home and in the sidebar", () => {
   const hiddenWorker = { threadId: "worker", title: "A worker", unread: true };
 
   /** What the sidebar draws of these rows, and what Home is handed of the same ones. */
-  function bothLists(codeSidebarThreads: ReadonlyArray<ChatThreadNavigationItem>) {
+  function bothLists(codeSidebarThreads: ReadonlyArray<ThreadNavigationItem>) {
     const { local } = sidebarThreads({
       allProjects: [],
       readyModes: ["chat", "work", "code"],

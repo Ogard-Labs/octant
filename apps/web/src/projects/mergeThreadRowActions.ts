@@ -1,5 +1,5 @@
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadGroupsController } from "./threadGroupStore";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 
@@ -18,7 +18,7 @@ const NONE: ThreadRowActions = {};
  * list. A Tools off conversation opens without ordinary row commands.
  */
 export function mergeThreadRowActions(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   list: ThreadListActions,
 ): ThreadRowActions {
   if (thread.toolsOff === true) return NONE;
@@ -40,7 +40,7 @@ export function mergeThreadRowActions(
 export type SelectSidebarThread = (threadId: string, mode?: OctantMode) => void;
 
 export function selectThreadFromRow(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   select: SelectSidebarThread,
 ): void {
   if (thread.mode === undefined) select(thread.navigationId ?? thread.threadId);

@@ -1,13 +1,13 @@
 import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { ThreadReferenceChip, type ThreadReferenceChipProps } from "./ThreadReferenceChip";
 import { listsOf } from "./threadReferenceLists.test-support";
 import { ThreadReferencesContext, useThreadReferenceLists } from "./ThreadReferences";
 import { useThreadReferences } from "./useThreadReferences";
 
-const thread: ChatThreadNavigationItem = {
+const thread: ThreadNavigationItem = {
   threadId: "thread-1",
   title: "Investigate stalled issues",
   projectId: "project-1",

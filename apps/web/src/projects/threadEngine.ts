@@ -1,7 +1,7 @@
 import { readableModelId } from "../providers/providerModelLabel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 
-type EngineFacts = Pick<ChatThreadNavigationItem, "modelId" | "provider">;
+type EngineFacts = Pick<ThreadNavigationItem, "modelId" | "provider">;
 
 /**
  * The model a thread runs, without its provider's name in front: a row or card

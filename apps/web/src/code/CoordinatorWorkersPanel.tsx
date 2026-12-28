@@ -3,7 +3,7 @@ import { ChevronDown, Network } from "../ui/icons";
 import { Suspense, useRef, useState } from "react";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { coordinatorMenuChoices, type ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   OctantMenuItem,
@@ -201,7 +201,7 @@ export type CoordinatorModelRoutingSource = Omit<
  * again.
  */
 export function CoordinatorMenu(props: {
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly actions: ThreadCoordinatorActions;
   readonly doneWhenCount?: number;
   /** Read when the dialog opens, so a closed menu costs the pane nothing. */

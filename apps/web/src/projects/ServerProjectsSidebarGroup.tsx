@@ -1,6 +1,6 @@
 import { Monitor, SquarePen } from "../ui/icons";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { SidebarFoldRow } from "../shell/SidebarGroup";
 import { useListFolds } from "../shell/sidebarFolds";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -19,7 +19,7 @@ import type { ServerCodeProject } from "./serverProjectEntries";
 export function ServerProjectsSidebarGroup(props: {
   readonly projects: ReadonlyArray<ServerCodeProject>;
   /** Server threads in this window; only those in a listed Project appear here. */
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;

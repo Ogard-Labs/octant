@@ -60,7 +60,7 @@ import { replyBeatDelay } from "../transcript/replyBeat";
 import {
   buildChatThreadNavigation,
   sameLiveTurn,
-  type ChatThreadNavigationItem,
+  type ThreadNavigationItem,
   type LiveTurnFacts,
 } from "../shell/navigationModel";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -1285,7 +1285,7 @@ export function useChatController(options: ChatControllerOptions) {
     void activateThread(options.activeThreadId);
   }, [activateThread, applyWindowState, cancelReplyBeat, client, options.activeThreadId]);
 
-  const navigation = useMemo((): ReadonlyArray<ChatThreadNavigationItem> => {
+  const navigation = useMemo((): ReadonlyArray<ThreadNavigationItem> => {
     const items = [];
     for (const thread of bootstrap?.threads ?? sidebarThreads ?? []) {
       if (!("lifecycle" in thread) || thread.lifecycle === "active") {

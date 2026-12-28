@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import { CoordinatorWorkerCards } from "../code/CoordinatorWorkersPanel";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import { ProjectOverviewInspector } from "../projects/ProjectOverviewInspector";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -44,7 +44,7 @@ export interface WorkProjectCoordinatorProps {
   readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
   readonly hostId?: HostId;
   readonly threads: ReadonlyArray<WorkThread>;
-  readonly navigationRows?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly navigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   readonly changeRevision?: number;
   readonly onOpenThread: (threadId: WorkThreadId, title?: string) => void;
@@ -107,7 +107,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
       : projectThreads.find((thread) => String(thread.id) === String(activeCoordinatorId));
 
   const groups = props.providerGroups ?? [];
-  const workerNavRows: ReadonlyArray<ChatThreadNavigationItem> =
+  const workerNavRows: ReadonlyArray<ThreadNavigationItem> =
     props.navigationRows !== undefined
       ? props.navigationRows
       : projectThreads.map((thread) => ({

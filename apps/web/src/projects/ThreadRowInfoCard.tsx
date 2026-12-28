@@ -21,7 +21,7 @@ import {
 } from "../environment/touchedIssues";
 import { liveStepLine } from "../home/liveStepLine";
 import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
-import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import { threadRowActivity, type ThreadNavigationItem } from "../shell/navigationModel";
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -59,7 +59,7 @@ import {
  * phrase. A turn that ended unread is not among them: it is the thread's
  * state, drawn as its row draws it (`threadStateFact`).
  */
-function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string> {
+function threadRowStates(thread: ThreadNavigationItem): ReadonlyArray<string> {
   const states: string[] = [];
   if (thread.followUp === true) states.push("Follow-up");
   if (thread.pinned === true) states.push("Pinned");
@@ -94,7 +94,7 @@ interface ThreadRowFact {
  * that ended unread. A failure or a usage limit carries the same mark as on
  * the row. A snooze's end is a marker of its own above.
  */
-function threadStateFact(thread: ChatThreadNavigationItem):
+function threadStateFact(thread: ThreadNavigationItem):
   | {
       readonly mark: ReactNode;
       readonly status: "working" | "attention" | "unread" | "failed" | "limited";
@@ -151,7 +151,7 @@ function threadStateFact(thread: ChatThreadNavigationItem):
 function threadRowFacts(props: {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
 }): ReadonlyArray<ThreadRowFact> {
   const facts: ThreadRowFact[] = [];
   if (props.projectName !== undefined) {
@@ -237,7 +237,7 @@ function checksMark(summary: ThreadRowPullRequestSummary): string | undefined {
 function ThreadRowPullRequests(props: {
   readonly actions: ThreadRowActions;
   readonly summaries: ThreadBoardPullRequestSummaries;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
   const pullRequestActions = usePullRequestActions();
@@ -501,7 +501,7 @@ export function ThreadRowInfoCard(props: {
   readonly actions: ThreadRowActions;
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
   const live = threadStateFact(props.thread);

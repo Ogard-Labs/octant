@@ -1,6 +1,6 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
 import { decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
@@ -51,7 +51,7 @@ export type ThreadRestOutcome =
 
 /** The row a change was made from, read before the change is sent. */
 export type ThreadRestRow = Pick<
-  ChatThreadNavigationItem,
+  ThreadNavigationItem,
   | "title"
   | "markedDone"
   | "workDone"

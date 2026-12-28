@@ -1,16 +1,16 @@
 import type { ProjectId } from "@octant/contracts";
 import { listedWorkerStanding } from "../agents/coordinatorWorkers";
 import type { CoordinatorWorkerRow } from "../code/coordinatorWorkerPanel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 
 /**
  * The Work coordinator's workers from the window's Work thread list, newest
  * change first. Only workers visible to this window are listed.
  */
 export function workCoordinatorWorkerRows(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
   coordinatorThreadId: string,
-  modelLabel: (thread: ChatThreadNavigationItem) => string,
+  modelLabel: (thread: ThreadNavigationItem) => string,
 ): ReadonlyArray<CoordinatorWorkerRow> {
   return threads
     .filter(

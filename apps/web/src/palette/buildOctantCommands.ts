@@ -4,7 +4,7 @@ import type { DockBarItem } from "../shell/dockBarControls";
 import type { ThreadRestRowActions } from "../app/threadRestRowActions";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { SnoozeRequest } from "../projects/ThreadSnooze";
 import { threadSnoozeChoices } from "@octant/domain";
 import { interfaceLocale } from "../theme/interfaceLocale";
@@ -137,7 +137,7 @@ export interface CommandDockTool {
 
 export interface CommandFrontThread {
   readonly thread: Pick<
-    ChatThreadNavigationItem,
+    ThreadNavigationItem,
     | "threadId"
     | "navigationId"
     | "codeVersion"

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { ProjectSidebarSection } from "./ProjectSidebarSection";
 
 const projectA = {
@@ -22,8 +22,8 @@ const projectB = {
 const inA = (
   threadId: string,
   title: string,
-  rest: Partial<ChatThreadNavigationItem> = {},
-): ChatThreadNavigationItem => ({
+  rest: Partial<ThreadNavigationItem> = {},
+): ThreadNavigationItem => ({
   projectId: String(projectA.id),
   threadId,
   title,
@@ -32,7 +32,7 @@ const inA = (
 });
 
 /** Two threads in every group the list can have, so each heading's count is its own. */
-const everyGroup: ReadonlyArray<ChatThreadNavigationItem> = [
+const everyGroup: ReadonlyArray<ThreadNavigationItem> = [
   inA("pinned-1", "Keep the plan", { pinned: true }),
   inA("pinned-2", "Keep the notes", { pinned: true }),
   inA("needs-1", "Approve the migration", { activity: "attention" }),
@@ -324,7 +324,7 @@ describe("folding the groups of the thread list", () => {
 });
 
 describe("folding the groups of the Project tree", () => {
-  const threads: ReadonlyArray<ChatThreadNavigationItem> = [
+  const threads: ReadonlyArray<ThreadNavigationItem> = [
     inA("a-1", "Approve the migration", { activity: "attention" }),
     inA("a-2", "Round the prices", { activity: "working" }),
     inA("a-3", "Fix the footer", { unread: true }),

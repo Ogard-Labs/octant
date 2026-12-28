@@ -6,7 +6,7 @@ import {
   type ArchivedThreadEntry,
   type ArchiveReaders,
 } from "../shell/archivedThreads";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { SidebarGroup } from "../shell/SidebarGroup";
 import { ARCHIVED_THREADS_GROUP_ID, type SidebarFolds } from "../shell/sidebarFolds";
 import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
@@ -33,11 +33,11 @@ export function ArchivedThreadsGroup(props: {
   readonly onOpenArchive?: () => void;
   readonly folds: SidebarFolds;
   /** Every thread the sidebar lists. One that leaves it may have been archived, so the read follows it. */
-  readonly listedThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly listedThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly collapsedLimit: number;
-  readonly projectNameForThread: (thread: ChatThreadNavigationItem) => string | undefined;
+  readonly projectNameForThread: (thread: ThreadNavigationItem) => string | undefined;
 }) {
   const { source } = props;
   const listed = useMemo(
@@ -57,7 +57,7 @@ export function ArchivedThreadsGroup(props: {
   );
   const threads = useMemo(
     () =>
-      [...entries.values()].map((entry): ChatThreadNavigationItem => ({
+      [...entries.values()].map((entry): ThreadNavigationItem => ({
         mode: entry.mode,
         threadId: entry.threadId,
         title: entry.title,

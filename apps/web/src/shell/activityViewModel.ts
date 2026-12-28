@@ -2,7 +2,7 @@ import { resolveSidebarThreadStatus } from "@octant/domain/sidebar-thread-status
 import type { ThreadBoardPullRequestSummaries } from "@octant/contracts";
 import {
   threadRowActivity,
-  type ChatThreadNavigationItem,
+  type ThreadNavigationItem,
   type ThreadCheckoutChip,
   type ThreadRowActivity,
   threadRowStatusInput,
@@ -46,7 +46,7 @@ export interface SidebarActivityProject {
   readonly name: string;
 }
 
-export interface SidebarActivityThread extends ChatThreadNavigationItem {
+export interface SidebarActivityThread extends ThreadNavigationItem {
   readonly activity: ThreadRowActivity;
   /**
    * The row properties the list can show beside the Project name.
@@ -284,7 +284,7 @@ export const EARLIER_GROUP_ID = "idle";
 export function buildSidebarFolderView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
   readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
   const rows = input.threads
@@ -327,7 +327,7 @@ export function buildSidebarFolderView(input: {
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
   readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
   const rows = input.threads
@@ -394,7 +394,7 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
 }
 
 function toActivityThread(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   projectNames: ReadonlyMap<string, string>,
   unfiledLabel: "No Project" | "Recents" | "Chats",
 ): SidebarActivityThread {
@@ -422,7 +422,7 @@ function toActivityThread(
   };
 }
 
-function activityAttention(thread: ChatThreadNavigationItem): SidebarActivityAttention {
+function activityAttention(thread: ThreadNavigationItem): SidebarActivityAttention {
   if (thread.unread === true) return "unread";
   if (thread.followUp === true) return "follow-up";
   if (thread.meta === "waiting" || thread.meta === "interrupted") return "live";

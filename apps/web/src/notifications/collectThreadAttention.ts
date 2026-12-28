@@ -1,8 +1,8 @@
 import { hasTurnStop, threadLimitHolds } from "@octant/domain/sidebar-thread-status-policy";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
 import { limitResetsInWords } from "../projects/threadRowState";
-import { codeThreadActivity, threadRest } from "../shell/shellModeRouting";
+import { threadRest } from "../shell/shellModeRouting";
 import { approvalAsk } from "../transcript/approvalAsk";
 import type { FailedWaitingThread } from "./nextWaitingThread";
 import {
@@ -12,8 +12,8 @@ import {
 } from "./threadAttention";
 
 export interface ThreadAttentionSources {
-  readonly chatThreads: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly workThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly chatThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly workThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly codeThreads: ReadonlyArray<CodeThreadNavigationItem>;
   /** Live provider requests keyed by Code thread id for every open thread. */
   readonly codeProviderRequestsByThreadId?: Readonly<
@@ -22,7 +22,7 @@ export interface ThreadAttentionSources {
 }
 
 interface AttentionRow {
-  readonly thread: ChatThreadNavigationItem | CodeThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly source: ThreadAttentionSignal["source"];
   readonly asking: boolean;
   readonly working: boolean;
@@ -36,7 +36,7 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
   const wakeTimes: string[] = [];
   const requests = sources.codeProviderRequestsByThreadId;
   function collect(
-    thread: ChatThreadNavigationItem | CodeThreadNavigationItem,
+    thread: ThreadNavigationItem,
     source: ThreadAttentionSignal["source"],
     asking: boolean,
     working: boolean,
@@ -44,7 +44,7 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
     if (thread.snooze !== undefined) wakeTimes.push(thread.snooze.until);
     if (thread.limited?.resetsAt !== undefined) wakeTimes.push(thread.limited.resetsAt);
     const providerRequests = source === "code" ? requests?.[thread.threadId] : undefined;
-    const due = source === "work" && "followUpDue" in thread ? thread.followUpDue : undefined;
+    const due = source === "work" ? thread.followUpDue : undefined;
     if (
       !asking &&
       !due &&
@@ -88,7 +88,7 @@ export function collectThreadAttention(
 
   for (const { thread, source, asking, working } of rows) {
     const providerRequests = source === "code" ? requests?.[thread.threadId] : undefined;
-    const due = source === "work" && "followUpDue" in thread ? thread.followUpDue : undefined;
+    const due = source === "work" ? thread.followUpDue : undefined;
     const shared = {
       threadId: thread.threadId,
       title: thread.title,
@@ -139,7 +139,8 @@ export function collectThreadAttention(
       !providerRequests?.length &&
       // A stored Code wait can outlive the live request. It still outranks
       // unread activity, but cannot supply an approval or wake a snooze.
-      (!("lifecycle" in thread) || codeThreadActivity(thread) === "unread") &&
+      thread.lifecycle !== "waiting" &&
+      thread.lifecycle !== "interrupted" &&
       !resting
     ) {
       signals.push({ ...shared, reason: "turn-finished" });

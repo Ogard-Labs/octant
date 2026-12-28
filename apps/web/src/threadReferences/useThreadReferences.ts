@@ -1,12 +1,12 @@
 import { useContext } from "react";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { ThreadReferencesContext, type ThreadReferenceLists } from "./ThreadReferences";
 
 /** A thread this window lists, as any surface that names it can show it. */
 export interface ThreadReference {
   readonly mode: OctantMode;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly projectName?: string;
   /** The listed thread this one was forked from. */
   readonly lineageParentTitle?: string;
@@ -52,7 +52,7 @@ function threadReferenceDirectory(lists: ThreadReferenceLists): ThreadReferences
   const projectNames = new Map(lists.projects.map((project) => [String(project.id), project.name]));
   const rows = new Map<
     string,
-    { readonly mode: OctantMode; readonly thread: ChatThreadNavigationItem }
+    { readonly mode: OctantMode; readonly thread: ThreadNavigationItem }
   >();
   for (const mode of ["chat", "work", "code"] as const) {
     for (const thread of lists[mode]) rows.set(thread.threadId, { mode, thread });

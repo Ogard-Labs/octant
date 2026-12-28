@@ -3,11 +3,11 @@ import type { ProjectSummary } from "@octant/contracts/projects";
 import { coordinatorThreads } from "../code/coordinatorWorkerListing";
 import { isScratchProject } from "../projects/scratchProject";
 import type { ServerCodeProjects } from "../projects/serverProjectEntries";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadSearchThread } from "../shell/threadSearchViewModel";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
-type SidebarThread = ChatThreadNavigationItem & { readonly mode: OctantMode };
+type SidebarThread = ThreadNavigationItem & { readonly mode: OctantMode };
 
 /** Keep the host binding of scratch threads, but never offer their folders as Projects. */
 export function sidebarProjects(

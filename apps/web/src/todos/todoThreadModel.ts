@@ -6,7 +6,7 @@ import {
   THREAD_STATUS_PRESENTATION,
   type StatusPresentation,
 } from "@octant/theme/status-presentation";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 
 /** What a to-do row says about the newest thread started from it. */
 export type TodoThreadPhase = "running" | "waiting" | "pull-request" | "done" | "started";
@@ -32,7 +32,7 @@ export function todoThreadKey(link: {
  * already-authorized paired hosts. Live activity outranks a legacy mark so
  * a thread waiting on the person cannot be mistaken for a settled one.
  */
-export function todoThreadState(row: ChatThreadNavigationItem): TodoThreadState {
+export function todoThreadState(row: ThreadNavigationItem): TodoThreadState {
   const title = row.title;
   if (row.activity === "attention" || row.awaitingKind !== undefined) {
     const { label, ...mark } = NEEDS_YOU_PRESENTATION[row.awaitingKind ?? "approval"];
@@ -64,7 +64,7 @@ export function todoThreadStates(
   rows: ReadonlyArray<{
     readonly mode: OctantMode;
     readonly hostId?: string;
-    readonly rows: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly rows: ReadonlyArray<ThreadNavigationItem>;
   }>,
 ): ReadonlyMap<string, TodoThreadState> {
   const states = new Map<string, TodoThreadState>();

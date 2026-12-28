@@ -2972,8 +2972,12 @@ See [personal thread ownership](journal-and-replay.md#personal-thread-ownership)
 
 **Prepare to shut down** in the desktop command palette and computer
 settings lets the person select idle local threads and review the moves
-together. **Threads on this computer** is one list. Show the Project beside
-the title when available, including in the row's accessible labels. Show live
+together. **Threads on this computer** uses the same authorized local threads
+as Home. A saved filter cannot narrow it. If two older histories share an ID,
+show both and explain why neither can move. A selection never follows an ID
+to another history during review. Tools off threads stay local.
+Show the Project beside the title when available, including in the row's
+accessible labels. Show live
 turns, waiting questions, agents and terminals first, then idle threads. Within each set,
 show the most recent activity first. Keep rows in place while the dialog
 is open so that live updates do not move choices under the pointer.

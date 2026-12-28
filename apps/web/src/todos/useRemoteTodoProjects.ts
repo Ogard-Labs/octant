@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { pairedComputerNavigation } from "../host/pairedComputerNavigation";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import { newestTodoThread } from "./todoThreadModel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { buildChatThreadNavigation } from "../shell/navigationModel";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
@@ -22,9 +22,9 @@ export interface RemoteTodoProject {
 interface RemoteTodoThreadRows {
   readonly hostId: string;
   readonly bridge: RemoteSessionBridge;
-  readonly chat: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly code: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly work: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly chat: ReadonlyArray<ThreadNavigationItem>;
+  readonly code: ReadonlyArray<ThreadNavigationItem>;
+  readonly work: ReadonlyArray<ThreadNavigationItem>;
 }
 
 interface RemoteTodoProjects {
@@ -35,7 +35,7 @@ interface RemoteTodoProjects {
 function codeTodoThreadRows(
   navigation: CodeNavigation,
   ids: ReadonlySet<string>,
-): ReadonlyArray<ChatThreadNavigationItem> {
+): ReadonlyArray<ThreadNavigationItem> {
   const runtimeByThread = new Map(
     navigation.runtime.map((entry) => [String(entry.threadId), entry] as const),
   );
@@ -69,7 +69,7 @@ async function linkedRows(
   mode: TodoThreadLink["mode"],
   links: ThreadLinks,
   signal: AbortSignal,
-): Promise<readonly ChatThreadNavigationItem[]> {
+): Promise<readonly ThreadNavigationItem[]> {
   const ids = links[mode];
   if (ids.size === 0) return [];
   switch (mode) {

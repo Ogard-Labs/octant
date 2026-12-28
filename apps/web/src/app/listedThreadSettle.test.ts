@@ -2,7 +2,7 @@ import { decodeAggregateVersion } from "@octant/contracts";
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { couldNot } from "../shell/windowNotice";
 import { listedThreadSettle } from "./listedThreadSettle";
 import type { ThreadRestShellActions } from "./threadRestRowActions";
@@ -19,7 +19,7 @@ const codeRow = (row: Partial<CodeThreadNavigationItem> = {}) =>
     title: "Fix the parser",
     ...row,
   }) as CodeThreadNavigationItem;
-const workRow = (row: Partial<ChatThreadNavigationItem> = {}): ChatThreadNavigationItem => ({
+const workRow = (row: Partial<ThreadNavigationItem> = {}): ThreadNavigationItem => ({
   threadId: WORK,
   title: "Quarterly brief",
   ...row,
@@ -68,7 +68,7 @@ describe("Settle on a page that lists finished threads", () => {
     expect(settle({ mode: "code", threadId: CODE })).toBeUndefined();
   });
 
-  it.each<[string, Partial<ChatThreadNavigationItem>]>([
+  it.each<[string, Partial<ThreadNavigationItem>]>([
     ["is working", { activity: "working" }],
     ["waits for the person", { activity: "attention" }],
     ["is settled", { completedAt: "2026-07-22T10:00:00.000Z" }],

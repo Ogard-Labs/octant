@@ -16,7 +16,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SharedProjectViews } from "../code/codeProjectViewModel";
 import { HostNetworkNameContext } from "../platform";
 import { writeShowsArchivedThreads } from "../shell/activityViewModel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { readSidebarThreadOrder } from "../shell/sidebarThreadOrder";
 import {
   SidebarThreadDragContext,
@@ -1244,7 +1244,7 @@ describe("ProjectSidebarSection activity view", () => {
 
   function renderCodeStatus(
     drag: SidebarThreadDragTargets,
-    threads: ReadonlyArray<ChatThreadNavigationItem>,
+    threads: ReadonlyArray<ThreadNavigationItem>,
     onSelectThread = vi.fn(),
     statusHeadings = false,
   ) {
@@ -1312,7 +1312,7 @@ describe("ProjectSidebarSection activity view", () => {
   it("starts the drag of a row under Pinned as leaving Pinned, with status headings or without, and offers a Pinned slot when nothing is pinned", () => {
     window.localStorage.clear();
     const drag = sidebarDrag();
-    const pinnedAndLoose: ReadonlyArray<ChatThreadNavigationItem> = [
+    const pinnedAndLoose: ReadonlyArray<ThreadNavigationItem> = [
       {
         projectId: String(chatProjectA.id),
         threadId: "thread-pinned",
@@ -1463,7 +1463,7 @@ describe("ProjectSidebarSection activity view", () => {
       "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread"
     >;
     readonly onSelectThread?: (threadId: string) => void;
-    readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly threads: ReadonlyArray<ThreadNavigationItem>;
     readonly statusHeadings?: boolean;
   }) {
     const rows = useRef(new Map<string, SidebarThreadDragRow>());
@@ -4745,7 +4745,7 @@ describe("ProjectSidebarSection folded Project status", () => {
   });
 
   function renderProject(
-    threads: ReadonlyArray<Omit<ChatThreadNavigationItem, "projectId">>,
+    threads: ReadonlyArray<Omit<ThreadNavigationItem, "projectId">>,
     rowProperties?: SidebarRowProperties,
   ) {
     return render(
@@ -5079,7 +5079,7 @@ describe("ProjectSidebarSection selecting several threads", () => {
     chooseProjectTree();
   });
 
-  const threads: ReadonlyArray<ChatThreadNavigationItem> = [
+  const threads: ReadonlyArray<ThreadNavigationItem> = [
     "One",
     "Two",
     "Three",
@@ -5328,7 +5328,7 @@ describe("ProjectSidebarSection long Status list", () => {
   const VIEWPORT = 160;
   const ROW = 32;
 
-  function manyThreads(count: number): ReadonlyArray<ChatThreadNavigationItem> {
+  function manyThreads(count: number): ReadonlyArray<ThreadNavigationItem> {
     const newest = Date.parse("2026-08-14T14:00:00.000Z");
     return Array.from({ length: count }, (_, index) => ({
       projectId: String(chatProjectA.id),
@@ -5340,10 +5340,7 @@ describe("ProjectSidebarSection long Status list", () => {
 
   // The sidebar's scroller is 160px tall and each drawn row 32px; jsdom lays
   // nothing out, so the sizes are given.
-  function renderInViewport(
-    threads: ReadonlyArray<ChatThreadNavigationItem>,
-    statusHeadings = true,
-  ) {
+  function renderInViewport(threads: ReadonlyArray<ThreadNavigationItem>, statusHeadings = true) {
     window.localStorage.clear();
     const viewport = document.createElement("div");
     viewport.style.overflowY = "auto";

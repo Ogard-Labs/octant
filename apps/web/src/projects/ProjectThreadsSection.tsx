@@ -1,6 +1,6 @@
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { orderThreadsByRecency, threadsInProject } from "./projectThreadGrouping";
 import { ProjectThreadList, type ProjectThreadListStatus } from "./ProjectThreadList";
 
@@ -26,7 +26,7 @@ export interface ProjectThreadsAccess {
   readonly onPinThread?: (threadId: string, pinned: boolean) => void;
   readonly status: ProjectThreadListStatus;
   /** Every thread the mode navigates, unfiltered; this section groups it. */
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }
 
 const ProjectThreadsContext = createContext<ProjectThreadsAccess | undefined>(undefined);

@@ -29,7 +29,7 @@ import {
 } from "@octant/domain/automation-editor-catalog";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type { CodeBootstrap } from "@octant/contracts/code";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
 import type { ServerCodeProject, ServerWorkProject } from "../projects/serverProjectEntries";
 import type { WindowId } from "@octant/contracts/shell";
@@ -87,7 +87,7 @@ export interface AutomationCatalogSource {
   readonly codeBootstrap?: CodeBootstrap;
   readonly serverCodeProjects: ReadonlyArray<ServerCodeProject>;
   readonly serverWorkProjects: ReadonlyArray<ServerWorkProject>;
-  readonly chatNavigationRows: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly chatNavigationRows: ReadonlyArray<ThreadNavigationItem>;
 }
 
 export interface ReaderPagesContainerProps {
@@ -188,7 +188,7 @@ export interface ReaderPagesContainerProps {
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
   /** The Chat sidebar's rows, so the Projects page counts a Chat Project's threads too. */
-  readonly chatThreadRows?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly chatThreadRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: import("@octant/client-runtime/github-client").GithubClient;
   /** The signed-in GitHub login; the pull-request list's Involvement choices need it. */

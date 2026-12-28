@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { readThrough } from "../threads/readCursorStore";
 import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
 import type { WorkReadCursorStore } from "./workReadCursors";
@@ -63,7 +63,7 @@ export function buildWorkThreadNavigation(
    */
   unreadAt?: (threadId: string, lastSequence: number) => boolean,
   projectConversationIds: ReadonlyArray<WorkThread["id"]> = [],
-): ReadonlyArray<ChatThreadNavigationItem> {
+): ReadonlyArray<ThreadNavigationItem> {
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
   const coordinatorSet = new Set(coordinatorThreadIds.map(String));
   const projectConversationSet = new Set(projectConversationIds.map(String));

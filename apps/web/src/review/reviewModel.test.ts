@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { isWaitingForReview } from "../shell/runningNow";
 import { buildReviewEntries, orderReviewEntries, reviewEntryKey } from "./reviewModel";
 
-const thread = (overrides: Partial<ChatThreadNavigationItem>): ChatThreadNavigationItem => ({
+const thread = (overrides: Partial<ThreadNavigationItem>): ThreadNavigationItem => ({
   threadId: overrides.threadId ?? "thread",
   title: overrides.title ?? "Thread",
   ...overrides,

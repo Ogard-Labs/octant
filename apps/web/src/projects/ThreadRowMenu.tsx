@@ -2,7 +2,7 @@ import type { CoordinatorWorkerLevel, ThreadBoardPullRequestIdentity } from "@oc
 import type { ThreadRowGrouping } from "./threadGroupStore";
 import type { SnoozeTarget } from "./ThreadSnooze";
 import { COORDINATOR_WORKER_LEVELS } from "./coordinatorChoices";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   BellRing,
   ClipboardCheck,
@@ -48,7 +48,7 @@ export interface ThreadRowActions {
   readonly onSnoozeThread?: (
     threadId: string,
     until: string,
-    expectedVersion?: ChatThreadNavigationItem["codeVersion"],
+    expectedVersion?: ThreadNavigationItem["codeVersion"],
   ) => void;
   readonly onWakeThread?: (threadId: string) => void;
   /**
@@ -220,7 +220,7 @@ export type ThreadCoordinatorActions = Pick<
  * from the Project overview, so the role item would do nothing there.
  */
 export function coordinatorMenuChoices(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">,
 ) {
   const worker = thread.coordinatorThreadId !== undefined;
@@ -243,7 +243,7 @@ export function coordinatorMenuChoices(
 }
 
 export function threadCoordinatorMenuOffers(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">,
 ): boolean {
   const choices = coordinatorMenuChoices(thread, actions);
@@ -258,7 +258,7 @@ export function threadCoordinatorMenuOffers(
 }
 
 export function ThreadCoordinatorMenuItems(props: {
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">;
 }) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;

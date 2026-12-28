@@ -1,12 +1,12 @@
 import { buildFederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import { decodeHostId } from "@octant/contracts";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadReferenceLists } from "./ThreadReferences";
 
 /** A window that lists these threads, in a Project named octant. */
 export function listsOf(
-  lists: Partial<Record<"chat" | "work" | "code", ReadonlyArray<ChatThreadNavigationItem>>>,
+  lists: Partial<Record<"chat" | "work" | "code", ReadonlyArray<ThreadNavigationItem>>>,
   onOpen: ThreadReferenceLists["onOpen"] = () => undefined,
 ): ThreadReferenceLists {
   return {

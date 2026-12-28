@@ -1,6 +1,7 @@
 import type {
   AggregateVersion,
   CoordinatorWorkerChoice,
+  Thread,
   ThreadBoardPullRequestSummaries,
   ThreadLinkedIssue,
   ThreadLiveStep,
@@ -137,7 +138,7 @@ export interface ChatThreadNavigationSource {
   readonly updatedAt?: string;
   /** Completed and snoozed rest carried from the host's thread record. */
   readonly completedAt?: string | undefined;
-  readonly snooze?: ChatThreadNavigationItem["snooze"] | undefined;
+  readonly snooze?: ThreadNavigationItem["snooze"] | undefined;
   /** The person pinned the thread to the sidebar; absent when not, and from an older host. */
   readonly pinned?: boolean | undefined;
   /** A person turned off Continue after restart for this thread. */
@@ -181,10 +182,13 @@ export interface ThreadCheckoutChip {
   readonly label: string;
 }
 
-export interface ChatThreadNavigationItem {
+export interface ThreadNavigationItem {
   /** The owning mode when rows from different lists are shown together. */
   readonly mode?: OctantMode;
   readonly toolsOff?: true;
+  /** Preserve live state when a checkout's attention dot can also mean a follow-up. */
+  readonly lifecycle?: Thread["lifecycle"];
+  readonly awaitingInput?: boolean;
   /** A row read from the host's archive, which can be opened or restored and nothing else. */
   readonly archived?: true;
   /** Absent leaves the row's dot idle rather than inventing a state. */
@@ -343,7 +347,7 @@ export interface ChatThreadNavigationItem {
 }
 
 /** The same activity precedence applies in the Project tree and Activity view. */
-export function threadRowActivity(thread: ChatThreadNavigationItem): ThreadRowActivity {
+export function threadRowActivity(thread: ThreadNavigationItem): ThreadRowActivity {
   const activity =
     thread.activity ??
     (thread.followUp === true ? "attention" : thread.unread === true ? "unread" : "idle");
@@ -363,7 +367,7 @@ export function sidebarThreadStatusInput(row: {
   readonly unread: boolean;
   readonly woke: boolean;
   readonly limited?: ThreadUsageLimited | undefined;
-  readonly shelf?: ChatThreadNavigationItem["shelf"] | undefined;
+  readonly shelf?: ThreadNavigationItem["shelf"] | undefined;
   readonly now?: number | undefined;
   readonly waitingSince?: string | undefined;
   /** The host's own report that the latest turn failed; never inferred. */
@@ -387,7 +391,7 @@ export function sidebarThreadStatusInput(row: {
 
 /** The same facts for a navigation item the sidebar has not drawn yet. */
 export function threadRowStatusInput(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   now: number = Date.now(),
 ): SidebarThreadStatusInput {
   return sidebarThreadStatusInput({
@@ -404,7 +408,7 @@ export function threadRowStatusInput(
 
 export function buildChatThreadNavigation(
   threads: ReadonlyArray<ChatThreadNavigationSource>,
-): ReadonlyArray<ChatThreadNavigationItem> {
+): ReadonlyArray<ThreadNavigationItem> {
   return threads.map((thread) => ({
     ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...(thread.awaitingInput === true

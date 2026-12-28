@@ -1,4 +1,3 @@
-import { decodeCodeThreadId, decodeProjectId, decodeProviderInstanceId } from "@octant/contracts";
 import {
   decodePersonalMoveCommand,
   type PersonalMoveCommand as MoveCommand,
@@ -86,30 +85,31 @@ function open(
   render(
     <PrepareShutdown
       projectNames={new Map()}
-      chat={[
-        { threadId: chat, title: "Trip", updatedAt: "2026-01-02T10:00:00.000Z" },
-        { threadId: destination, title: "Active", activity: "working" },
-      ]}
-      work={[
+      threads={[
         {
-          threadId: "44444444-4444-4444-8444-444444444444",
-          title: "Outline",
-          updatedAt: "2026-01-03T10:00:00.000Z",
+          mode: "chat",
+          thread: { threadId: chat, title: "Trip", updatedAt: "2026-01-02T10:00:00.000Z" },
+        },
+        { mode: "chat", thread: { threadId: destination, title: "Active", activity: "working" } },
+        {
+          mode: "work",
+          thread: {
+            threadId: "44444444-4444-4444-8444-444444444444",
+            title: "Outline",
+            updatedAt: "2026-01-03T10:00:00.000Z",
+          },
         },
         {
-          threadId: "55555555-5555-4555-8555-555555555555",
-          title: "Live terminal",
-          runningTerminalCount: 1,
+          mode: "work",
+          thread: {
+            threadId: "55555555-5555-4555-8555-555555555555",
+            title: "Live terminal",
+            runningTerminalCount: 1,
+          },
         },
-      ]}
-      code={[
         {
-          threadId: decodeCodeThreadId(code),
-          title: "Fix",
-          lifecycle: "active",
-          executionPolicy: "plan",
-          projectId: decodeProjectId(chat),
-          providerInstanceId: decodeProviderInstanceId(destination),
+          mode: "code",
+          thread: { threadId: code, title: "Fix", lifecycle: "active", projectId: chat },
         },
       ]}
       baseUrl="http://localhost:4545"
@@ -143,6 +143,107 @@ it("shows one list with blocked threads first and the latest idle threads togeth
   ]);
 });
 
+const dialogProps = {
+  projectNames: new Map<string, string>(),
+  baseUrl: "http://localhost:4545",
+  windowCapability: "window",
+  onClose: () => {},
+};
+
+it("keeps both histories visible but never offers to send an ambiguous ID", () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <PrepareShutdown
+      {...dialogProps}
+      hold={{ current: false }}
+      threads={[
+        { mode: "chat", thread: { threadId: chat, title: "Planning" } },
+        { mode: "work", thread: { threadId: chat, title: "Report" } },
+      ]}
+    />,
+  );
+  expect(screen.getByText("Planning")).toBeVisible();
+  expect(screen.getByText("Report")).toBeVisible();
+  expect(screen.getAllByText(/more than one saved thread/i)).toHaveLength(2);
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("never transfers a selection to a different history on a live update", async () => {
+  const user = userEvent.setup();
+  const fetch = vi.fn(async () =>
+    Response.json({
+      status: "available",
+      computers: [{ memberId: destination, name: "Devbox" }],
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const hold = { current: false };
+  const view = render(
+    <PrepareShutdown
+      {...dialogProps}
+      hold={hold}
+      threads={[{ mode: "work", thread: { threadId: chat, title: "Outline" } }]}
+    />,
+  );
+  await user.click(screen.getByRole("checkbox", { name: "Select Outline" }));
+  expect(await screen.findByRole("button", { name: "Review moves" })).toBeEnabled();
+  view.rerender(
+    <PrepareShutdown
+      {...dialogProps}
+      hold={hold}
+      threads={[{ mode: "chat", thread: { threadId: chat, title: "Another thread" } }]}
+    />,
+  );
+  expect(screen.getByText("Outline")).toBeVisible();
+  expect(screen.queryByText("Another thread")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review moves" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Leave here" })).toBeEnabled();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("keeps checkout follow-ups distinct from live questions and excludes ineligible rows", () => {
+  render(
+    <PrepareShutdown
+      {...dialogProps}
+      hold={{ current: false }}
+      threads={[
+        {
+          mode: "code",
+          thread: {
+            threadId: chat,
+            title: "Follow up",
+            lifecycle: "active",
+            activity: "attention",
+            awaitingInput: false,
+          },
+        },
+        {
+          mode: "code",
+          thread: {
+            threadId: code,
+            title: "Question",
+            lifecycle: "active",
+            activity: "attention",
+            awaitingInput: true,
+          },
+        },
+        {
+          mode: "code",
+          thread: { threadId: studio, title: "Interrupted", lifecycle: "interrupted" },
+        },
+        { mode: "chat", thread: { threadId: destination, title: "Private", toolsOff: true } },
+      ]}
+    />,
+  );
+  expect(screen.getByRole("checkbox", { name: "Select Follow up" })).toBeEnabled();
+  expect(screen.getByText("Waiting for your answer")).toBeVisible();
+  expect(screen.getByText(/threads with tools off stay/i)).toBeVisible();
+  expect(screen.queryByText("Interrupted")).toBeNull();
+  expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+});
+
 it("distinguishes equal titles by Project and keeps rows in place as a turn finishes", () => {
   const projectNames = new Map([
     [studio, "Journal"],
@@ -152,23 +253,26 @@ it("distinguishes equal titles by Project and keeps rows in place as a turn fini
     return (
       <PrepareShutdown
         projectNames={projectNames}
-        chat={[
+        threads={[
           {
-            threadId: chat,
-            title: "Notes",
-            projectId: studio,
-            updatedAt: "2026-01-03T10:00:00.000Z",
+            mode: "chat",
+            thread: {
+              threadId: chat,
+              title: "Notes",
+              projectId: studio,
+              updatedAt: "2026-01-03T10:00:00.000Z",
+            },
+          },
+          {
+            mode: "work",
+            thread: {
+              threadId: code,
+              title: "Notes",
+              projectId: destination,
+              activity: running ? "working" : "idle",
+            },
           },
         ]}
-        work={[
-          {
-            threadId: code,
-            title: "Notes",
-            projectId: destination,
-            activity: running ? "working" : "idle",
-          },
-        ]}
-        code={[]}
         baseUrl="http://localhost:4545"
         windowCapability="window"
         hold={{ current: false }}
@@ -196,9 +300,7 @@ it("shows what is running, lets the person open the right Project, and offers re
     return (
       <PrepareShutdown
         projectNames={new Map()}
-        chat={[]}
-        work={[{ ...thread, ...(working ? { activity: "working" as const } : {}) }]}
-        code={[]}
+        threads={[{ mode: "work", thread: { ...thread, activity: working ? "working" : "idle" } }]}
         baseUrl="http://localhost:4545"
         windowCapability="window"
         hold={{ current: false }}

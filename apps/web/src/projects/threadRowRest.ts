@@ -1,5 +1,5 @@
 import type { ThreadRowActions } from "./ThreadRowMenu";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 
 /**
  * What a thread's rest and pin choices read from its row. The row menu and the
@@ -10,7 +10,7 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
  */
 export function threadRowRestState(
   thread: Pick<
-    ChatThreadNavigationItem,
+    ThreadNavigationItem,
     "pinned" | "completedAt" | "markedDone" | "workDone" | "shelf" | "archived"
   >,
 ): {
@@ -38,7 +38,7 @@ export function threadRowRestState(
 }
 
 export function snoozeRow(
-  thread: Pick<ChatThreadNavigationItem, "threadId" | "navigationId" | "codeVersion">,
+  thread: Pick<ThreadNavigationItem, "threadId" | "navigationId" | "codeVersion">,
   actions: Pick<ThreadRowActions, "onSnoozeThread">,
   until: string,
 ) {

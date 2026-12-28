@@ -809,7 +809,7 @@ import { resolveThreadExportClient } from "./thread/threadExport";
 import {
   drawnThreadToOpen,
   sidebarDestinationVisibility,
-  type ChatThreadNavigationItem,
+  type ThreadNavigationItem,
   type SidebarNavigationDescriptorId,
   type ThreadProviderIdentity,
 } from "./shell/navigationModel";
@@ -7714,7 +7714,7 @@ function LaunchedShell(
     );
     const workerLineage = (
       coordinatorThreadId: CodeThreadId | undefined,
-    ): Pick<ChatThreadNavigationItem, "coordinatorThreadId" | "coordinatorTitle"> => {
+    ): Pick<ThreadNavigationItem, "coordinatorThreadId" | "coordinatorTitle"> => {
       if (coordinatorThreadId === undefined) return {};
       const coordinatorTitle = codeCoordinatorTitles.get(String(coordinatorThreadId));
       return {
@@ -7722,7 +7722,7 @@ function LaunchedShell(
         ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
       };
     };
-    const codeProjectThreads: ReadonlyArray<ChatThreadNavigationItem> =
+    const codeProjectThreads: ReadonlyArray<ThreadNavigationItem> =
       codeController.status === "ready"
         ? listedCodeThreads.map((thread) => ({
             threadId: String(thread.threadId),
@@ -7734,6 +7734,8 @@ function LaunchedShell(
             // The lifecycle used to ride along as a badge on every row, which
             // said "active" beside almost every thread and told the reader
             // nothing. The status dot carries it instead.
+            lifecycle: thread.lifecycle,
+            awaitingInput: thread.awaitingInput === true,
             activity: codeThreadActivity(thread),
             ...(thread.awaitingKind === undefined ? {} : { awaitingKind: thread.awaitingKind }),
             ...(thread.turnStartedAt === undefined ? {} : { turnStartedAt: thread.turnStartedAt }),
@@ -7787,7 +7789,7 @@ function LaunchedShell(
     // Work rows rest the same way Code rows do; the host's runtime says when a
     // thread waits on the person, which the builder already turned into
     // "attention".
-    const restingWorkThread = (thread: ChatThreadNavigationItem): ChatThreadNavigationItem => ({
+    const restingWorkThread = (thread: ThreadNavigationItem): ThreadNavigationItem => ({
       ...thread,
       ...threadRest(thread, {
         now: snoozeClockNow,
@@ -7820,7 +7822,7 @@ function LaunchedShell(
         { displayName: instance.displayName, driverKind: instance.driverKind },
       ]),
     );
-    const withProviderMark = (thread: ChatThreadNavigationItem): ChatThreadNavigationItem => {
+    const withProviderMark = (thread: ThreadNavigationItem): ThreadNavigationItem => {
       const provider =
         thread.providerInstanceId === undefined
           ? undefined
@@ -7831,7 +7833,7 @@ function LaunchedShell(
     // An open pane keeps the title its thread had when it opened, so the live
     // title comes from the same rows the sidebar draws.
     const liveThreadTitles = new Map<string, string>();
-    const rememberThreadProvider = (thread: ChatThreadNavigationItem): void => {
+    const rememberThreadProvider = (thread: ThreadNavigationItem): void => {
       liveThreadTitles.set(thread.threadId, thread.title);
       if (thread.provider === undefined) return;
       providerByThreadId.set(thread.threadId, thread.provider);
@@ -7873,7 +7875,7 @@ function LaunchedShell(
     // or Permission, as its sidebar row does.
     const needsPersonByThreadId = new Map<
       string,
-      NonNullable<ChatThreadNavigationItem["awaitingKind"]>
+      NonNullable<ThreadNavigationItem["awaitingKind"]>
     >();
     for (const rows of [codeProjectThreads, workPaneThreads, markedChatNavigation]) {
       for (const thread of rows) {
@@ -7991,7 +7993,7 @@ function LaunchedShell(
     externalHost: props.hostBridge,
   });
 
-  // Home, the status line and To review share one authorized list, regardless
+  // Home, shutdown, the status line and To review share one authorized list, regardless
   // of which thread was open underneath. A saved view never narrows these reads.
   const workingNowThreads = useMemo<ReadonlyArray<WorkingNowThread>>(
     () => [
@@ -9612,7 +9614,7 @@ function LaunchedShell(
       };
     }
   }
-  function threadRestRow(mode: OctantMode, threadId: string): ChatThreadNavigationItem | undefined {
+  function threadRestRow(mode: OctantMode, threadId: string): ThreadNavigationItem | undefined {
     const rows =
       mode === "code"
         ? navigationModel.codeProjectThreads
@@ -13677,9 +13679,7 @@ function LaunchedShell(
         {preparingShutdown ? (
           <Suspense fallback={null}>
             <PrepareShutdown
-              chat={chatController.navigation}
-              work={workNavigation.navigation}
-              code={codeController.navigation}
+              threads={workingNowThreads}
               projectNames={workingNowProjectNames}
               baseUrl={props.launch.serverUrl}
               windowCapability={props.projectWindowCapability}

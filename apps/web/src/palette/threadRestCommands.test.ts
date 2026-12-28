@@ -2,7 +2,7 @@ import { threadSnoozeChoices } from "@octant/domain";
 import { couldNot } from "../shell/windowNotice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadRestRowActions } from "../app/threadRestRowActions";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { threadRest } from "../shell/shellModeRouting";
 import { buildOctantCommands, type OctantCommandSources } from "./buildOctantCommands";
 import type { OctantCommand } from "./commandModel";
@@ -63,7 +63,7 @@ function sources(overrides: Partial<OctantCommandSources> = {}): OctantCommandSo
 
 function frontCommands(
   mode: Mode,
-  state: Partial<ChatThreadNavigationItem> = {},
+  state: Partial<ThreadNavigationItem> = {},
   shell = shellActions(),
 ): ReadonlyArray<OctantCommand> {
   const thread = { threadId: IDS[mode], title: "Controller foundation", ...state };

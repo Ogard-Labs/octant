@@ -3,10 +3,10 @@ import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-
 import type { ConnectedGitHubRepository, ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import { createContext, useMemo, useRef } from "react";
 import type { CommandThread } from "../palette/buildOctantCommands";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 
-type Rows = ReadonlyArray<ChatThreadNavigationItem>;
+type Rows = ReadonlyArray<ThreadNavigationItem>;
 
 /**
  * The window's full thread lists, and how it opens one. Only the context and
@@ -17,7 +17,7 @@ export interface ThreadReferenceLists {
   readonly chat: Rows;
   readonly work: Rows;
   readonly code: Rows;
-  readonly withProviderMark: (thread: ChatThreadNavigationItem) => ChatThreadNavigationItem;
+  readonly withProviderMark: (thread: ThreadNavigationItem) => ThreadNavigationItem;
   /** Every Project the window lists; a Code one carries the repository the host observed. */
   readonly projects: ReadonlyArray<{
     readonly id: unknown;

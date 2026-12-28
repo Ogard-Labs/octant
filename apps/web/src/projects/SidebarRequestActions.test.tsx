@@ -13,7 +13,7 @@ import {
   workRequest,
 } from "../threadBoard/boardPendingRequests.test-fixtures";
 import { DEFAULT_SIDEBAR_ROW_PROPERTIES } from "@octant/contracts/shell";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { useMemo } from "react";
 import { usePendingRequests } from "../pendingRequests/usePendingRequests";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -24,7 +24,7 @@ import {
   type SidebarPendingRequestSource,
 } from "./sidebarPendingRequests";
 
-const waiting: ChatThreadNavigationItem = {
+const waiting: ThreadNavigationItem = {
   threadId: "thread-waiting",
   title: "Rotate the dev API keys",
   activity: "attention",
@@ -68,7 +68,7 @@ function Sidebar(props: {
   /** The threads whose panes are on screen; defaults to every open one. */
   readonly shownThreadIds?: ReadonlyArray<string>;
   readonly onSelectThread?: (threadId: string) => void;
-  readonly thread?: ChatThreadNavigationItem;
+  readonly thread?: ThreadNavigationItem;
   /** False while the sidebar is collapsed: the window's read goes on without it. */
   readonly sidebarShown?: boolean;
   /** The row properties the person chose for the Activity and Status views. */

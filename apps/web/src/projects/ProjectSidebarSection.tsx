@@ -152,7 +152,7 @@ import {
   useSidebarFolds,
   type SidebarFolds,
 } from "../shell/sidebarFolds";
-import { threadRowStatusInput, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import { threadRowStatusInput, type ThreadNavigationItem } from "../shell/navigationModel";
 import {
   describeSidebarProjectStatus,
   describeSidebarStatusCount,
@@ -238,7 +238,7 @@ import {
 import { createPortal } from "react-dom";
 import { SidebarScopeSlotContext } from "../shell/sidebarScopeSlot";
 
-const EMPTY_LINEAGE_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
+const EMPTY_LINEAGE_THREADS: ReadonlyArray<ThreadNavigationItem> = [];
 /** Asks this list has met. The window keeps its last one, and a list drawn again would obey it twice. */
 const ANSWERED_ASKS = new WeakSet<object>();
 const EMPTY_THREAD_ACTIONS: ThreadRowActions = {};
@@ -381,7 +381,7 @@ const PROJECT_SORT_ITEMS: ReadonlyArray<OctantMenuItem> = [
 export interface ProjectSidebarSectionProps {
   readonly hiddenProjectWorkers?: ReadonlyMap<
     string,
-    NonNullable<ChatThreadNavigationItem["hiddenWorkers"]>
+    NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
@@ -430,8 +430,8 @@ export interface ProjectSidebarSectionProps {
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
-  readonly threads?: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly threadGroups?: Readonly<Record<ThreadGroupId, ReadonlyArray<ChatThreadNavigationItem>>>;
+  readonly threads?: ReadonlyArray<ThreadNavigationItem>;
+  readonly threadGroups?: Readonly<Record<ThreadGroupId, ReadonlyArray<ThreadNavigationItem>>>;
   /** Ready sources stay visible while the other lists load or offer a retry. */
   readonly threadsPending?: boolean;
   readonly threadNotices?: ReactNode;
@@ -647,7 +647,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     [listedActiveProjects, listedArchivedProjects],
   );
   /** Resolves the Project name shown in a thread row's hover info card. */
-  const projectNameForThread = (thread: ChatThreadNavigationItem): string =>
+  const projectNameForThread = (thread: ThreadNavigationItem): string =>
     thread.projectId === undefined
       ? unfiledLabel
       : (projectNames.get(thread.projectId) ?? unfiledLabel);
@@ -1196,7 +1196,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   }
 
   /** The rows a group draws: all of them, or folded, the one the window has open. */
-  function shownThreads<Thread extends ChatThreadNavigationItem>(
+  function shownThreads<Thread extends ThreadNavigationItem>(
     threads: ReadonlyArray<Thread>,
     folded: boolean,
   ): ReadonlyArray<Thread> {
@@ -1742,7 +1742,7 @@ function ProjectGroup(props: {
   readonly allProjects: ReadonlyArray<ProjectSummary>;
   readonly hiddenProjectWorkers?: ReadonlyMap<
     string,
-    NonNullable<ChatThreadNavigationItem["hiddenWorkers"]>
+    NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
@@ -1777,10 +1777,10 @@ function ProjectGroup(props: {
   readonly onSelectThread?: SelectSidebarThread;
   readonly threadActions?: ThreadListActions;
   readonly onRenameThread?: (threadId: string, title: string) => void;
-  readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
+  readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly sort?: ProjectSort;
-  readonly threadsByProjectId?: ReadonlyMap<string, ReadonlyArray<ChatThreadNavigationItem>>;
+  readonly threadsByProjectId?: ReadonlyMap<string, ReadonlyArray<ThreadNavigationItem>>;
 }) {
   if (props.projects.length === 0 && (props.label !== "Projects" || props.hideWhenEmpty === true)) {
     return null;
@@ -2012,7 +2012,7 @@ function ProjectGroup(props: {
 export function ProjectStatusMarks(props: {
   /** Absent inside a heading, which has just said its own name. */
   readonly projectName?: string;
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }) {
   const shows = useSidebarRowProperties();
   const now = useMinuteClock();
@@ -2222,7 +2222,7 @@ function ThreadListViewMenu(props: {
 }
 
 function ActivityThreadList(props: {
-  readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly lineageThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly actions: ThreadListActions;
   readonly onRenameThread: ProjectSidebarSectionProps["onRenameThread"];
   readonly activeThreadId?: string;
@@ -2356,7 +2356,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   /** The row sits in the Pinned group, so dragging it out unpins it. */
   readonly inPinnedGroup?: boolean;
   readonly isOpen: boolean;
-  readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly lineageThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly actions: ThreadRowActions;
   readonly selected: boolean;
   readonly onSelectThread: SelectSidebarThread;

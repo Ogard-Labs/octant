@@ -54,7 +54,7 @@ import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
 import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { buildSidebarSearchResults, type ThreadSearchThread } from "../shell/threadSearchViewModel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { threadRowState } from "../projects/threadRowState";
 import {
   SidebarRowLayoutContext,
@@ -685,7 +685,7 @@ function shellSearch(query: string): SidebarThreadSearchModel {
     onShowAll: noop,
     now: SEARCH_NOW,
     stateOf: (row) => {
-      const thread: ChatThreadNavigationItem | undefined = SHELL_THREADS.find(
+      const thread: ThreadNavigationItem | undefined = SHELL_THREADS.find(
         (each) => each.threadId === row.threadId,
       );
       if (thread === undefined) return undefined;

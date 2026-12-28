@@ -2,7 +2,7 @@ import type { AgentRunCenterSummary, CodeBoardCard, OctantMode } from "@octant/c
 import { isAgentRunActiveStatus } from "@octant/domain";
 import { isLoopbackHostname } from "../shell/capabilityTransport";
 import { liveStepLine } from "./liveStepLine";
-import type { ChatThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
+import type { ThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
 import { isRunningThread } from "../shell/runningNow";
 import { homeRowProject, type HomeRowProject } from "./homeListModel";
 
@@ -84,7 +84,7 @@ export function boardFactsByThread(
 
 export interface WorkingNowThread {
   readonly mode: OctantMode;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
 }
 
 export interface WorkingNowInput {
@@ -101,7 +101,7 @@ export interface WorkingNowInput {
 
 /** The provider a thread row runs on: the mark the shell attached, else its instance looked up. */
 export function threadProvider(
-  thread: Pick<ChatThreadNavigationItem, "provider" | "providerInstanceId">,
+  thread: Pick<ThreadNavigationItem, "provider" | "providerInstanceId">,
   providers: ReadonlyMap<string, ThreadProviderIdentity>,
 ): ThreadProviderIdentity | undefined {
   return (

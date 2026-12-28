@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { sidebarSelectionOffers } from "./sidebarSelection";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { openThreadGroups } from "./threadGroups.test-fixture";
 
 function entry(
-  thread: Partial<ChatThreadNavigationItem>,
+  thread: Partial<ThreadNavigationItem>,
   actions: ThreadRowActions,
-): { thread: ChatThreadNavigationItem; actions: ThreadRowActions } {
+): { thread: ThreadNavigationItem; actions: ThreadRowActions } {
   return {
     thread: {
       threadId: "t",
       title: "T",
       updatedAt: "2026-08-14T10:00:00.000Z",
       ...thread,
-    } as ChatThreadNavigationItem,
+    } as ThreadNavigationItem,
     actions,
   };
 }

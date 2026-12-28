@@ -15,7 +15,7 @@ import {
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   finishWorkCoordinatorAttempt,
   reserveWorkCoordinatorAttempt,
@@ -125,7 +125,7 @@ describe("WorkProjectCoordinator", () => {
       };
     });
     const onOpenThread = vi.fn();
-    const navigationRows: ReadonlyArray<ChatThreadNavigationItem> = [
+    const navigationRows: ReadonlyArray<ThreadNavigationItem> = [
       {
         threadId: String(coordinatorId),
         title: coordinatorThread.title,

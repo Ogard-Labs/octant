@@ -220,7 +220,7 @@ import {
 } from "../code/CoordinatorWorkersPanel";
 import { coordinatorWorkerRows } from "../code/coordinatorWorkerPanel";
 import { workCoordinatorWorkerRows } from "../work/workCoordinatorWorkerPanel";
-import type { ChatThreadNavigationItem } from "./navigationModel";
+import type { ThreadNavigationItem } from "./navigationModel";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import type {
   CoordinatorWorker,
@@ -451,7 +451,7 @@ export interface WorkspaceViewProps {
   readonly workThreadClient?: WorkThreadClient;
   readonly workThreads?: ReadonlyArray<WorkThread>;
   readonly workProjectConversationIds?: ReadonlyArray<WorkThreadId>;
-  readonly workNavigationRows?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly workNavigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly onRefreshWorkThreads?: () => void;
   readonly workTurnClient?: WorkTurnClient;
   readonly workChangeRevision?: number;
@@ -4798,7 +4798,7 @@ function WorkProjectOverviewSlot(props: {
   readonly threadClient?: WorkThreadClient;
   readonly turnClient?: WorkTurnClient;
   readonly threads?: ReadonlyArray<WorkThread>;
-  readonly navigationRows?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly navigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly changeRevision?: number;
   readonly hostId?: import("@octant/contracts/host").HostId;
   readonly onRefreshThreads?: () => void;

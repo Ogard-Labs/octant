@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { coordinatorChoiceNote, coordinatorWorkersOf } from "./coordinatorWorkers";
 
-const coordinator: ChatThreadNavigationItem = {
+const coordinator: ThreadNavigationItem = {
   threadId: "coordinator",
   title: "Backlog",
   coordinator: true,
 };
 
-function worker(
-  threadId: string,
-  more: Partial<ChatThreadNavigationItem> = {},
-): ChatThreadNavigationItem {
+function worker(threadId: string, more: Partial<ThreadNavigationItem> = {}): ThreadNavigationItem {
   return { threadId, title: `Worker ${threadId}`, coordinatorThreadId: "coordinator", ...more };
 }
 

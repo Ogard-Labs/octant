@@ -2,7 +2,7 @@ import type {
   CoordinatorWorkerListing,
   CoordinatorWorkerListingByProject,
 } from "@octant/contracts";
-import { threadRowStatusInput, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import { threadRowStatusInput, type ThreadNavigationItem } from "../shell/navigationModel";
 
 /** Both off: a coordinator's workers live inside the coordinator's own thread. */
 export const WORKERS_UNLISTED: CoordinatorWorkerListing = { sidebar: false, board: false };
@@ -42,14 +42,14 @@ export function workerListingFor(
  * search read the full list, never this one.
  */
 export function sidebarThreadsWithWorkers(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
   settings: Parameters<typeof workerListingFor>[0],
   projectConversationIds: ReadonlyArray<string> = [],
 ): {
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
   readonly hiddenProjectWorkers: ReadonlyMap<
     string,
-    NonNullable<ChatThreadNavigationItem["hiddenWorkers"]>
+    NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
 } {
   // Only a coordinator the Project tree lists can hold its workers: a put-away
@@ -65,7 +65,7 @@ export function sidebarThreadsWithWorkers(
   const hiddenProjectWorkers = new Map<string, { working: number; attention: number }>();
   if (coordinatorIds.size === 0) return { threads, hiddenProjectWorkers };
   const hidden = new Map<string, { working: number; attention: number }>();
-  const listed: ChatThreadNavigationItem[] = [];
+  const listed: ThreadNavigationItem[] = [];
   for (const thread of threads) {
     const coordinatorId = thread.coordinatorThreadId;
     if (
@@ -106,8 +106,8 @@ export function sidebarThreadsWithWorkers(
  * this, so a hidden worker still counts on its coordinator's row.
  */
 export function coordinatorThreads(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
-): ReadonlyArray<ChatThreadNavigationItem> {
+  threads: ReadonlyArray<ThreadNavigationItem>,
+): ReadonlyArray<ThreadNavigationItem> {
   return threads.filter(
     (thread) => thread.coordinator === true || thread.coordinatorThreadId !== undefined,
   );

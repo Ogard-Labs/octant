@@ -13,7 +13,7 @@ import {
   PINNED_GROUP_ID,
   type SidebarActivityThread,
 } from "../shell/activityViewModel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { SidebarFoldRow, SidebarGroup } from "../shell/SidebarGroup";
 import { UNFILED_GROUP_ID, useListFolds } from "../shell/sidebarFolds";
 import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
@@ -67,7 +67,7 @@ export interface ThreadFolderListProps {
   readonly groups: ThreadGroupsController;
   /** Every open thread the sidebar lists, pinned and working ones too. */
   readonly threads: ReadonlyArray<SidebarActivityThread>;
-  readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly lineageThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly projects: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly collapsedLimit: number;
   readonly activeThreadId?: string;
@@ -87,7 +87,7 @@ interface GroupCommand {
 }
 
 /** The thread as a group holds it; a Tools off conversation is in none. */
-function groupThread(thread: ChatThreadNavigationItem): GroupThread | undefined {
+function groupThread(thread: ThreadNavigationItem): GroupThread | undefined {
   const { mode, threadId, toolsOff } = thread;
   return mode === undefined || toolsOff === true ? undefined : { mode, threadId };
 }
@@ -96,7 +96,7 @@ function groupThread(thread: ChatThreadNavigationItem): GroupThread | undefined 
 const titleKey = ({ mode, threadId }: GroupThread) => `${threadFolderList(mode)}:${threadId}`;
 
 /** The titles of the threads a group can hold. */
-function useThreadTitles(threads: ReadonlyArray<ChatThreadNavigationItem>) {
+function useThreadTitles(threads: ReadonlyArray<ThreadNavigationItem>) {
   const titles = useMemo(
     () =>
       new Map(
@@ -160,7 +160,7 @@ function ThreadGroups(props: ThreadFolderListProps) {
   }, [groups, props.threads]);
 
   const projectNameForThread = useCallback(
-    (thread: ChatThreadNavigationItem) =>
+    (thread: ThreadNavigationItem) =>
       projects.find((project) => project.id === thread.projectId)?.name,
     [projects],
   );
@@ -512,7 +512,7 @@ function ThreadGroups(props: ThreadFolderListProps) {
 export function ThreadGroupProposals(props: {
   readonly groups: ThreadGroupsController;
   /** Every thread the sidebar knows, for the titles. */
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }) {
   const { groups } = props;
   const titleOf = useThreadTitles(props.threads);

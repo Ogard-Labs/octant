@@ -3,7 +3,7 @@ import {
   type SidebarRowLayoutDialogProps,
   type SidebarRowPreviewThread,
 } from "../settings/SidebarRowLayoutDialog";
-import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import { threadRowActivity, type ThreadNavigationItem } from "../shell/navigationModel";
 import { useHostNetworkName } from "../platform";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { projectThreadRowKey } from "./projectThreadGrouping";
@@ -14,10 +14,10 @@ import { morePullRequestsThanTheFirst, threadRowCounts } from "./threadRowPullRe
 import { threadRowState, threadRowTime } from "./threadRowState";
 
 type SidebarRowCustomizerProps = Omit<SidebarRowLayoutDialogProps, "previewThreads"> & {
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
   readonly now: number;
   readonly activeThreadId: string | undefined;
-  readonly projectNameForThread: (thread: ChatThreadNavigationItem) => string;
+  readonly projectNameForThread: (thread: ThreadNavigationItem) => string;
 };
 
 export function SidebarRowCustomizer({
@@ -42,10 +42,10 @@ export function SidebarRowCustomizer({
  * here, so Your threads shows the same rows in both.
  */
 export function useSidebarRowPreviewThreads(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
   now: number,
   activeThreadId: string | undefined,
-  projectNameForThread: (thread: ChatThreadNavigationItem) => string,
+  projectNameForThread: (thread: ThreadNavigationItem) => string,
 ): ReadonlyArray<SidebarRowPreviewThread> {
   const serverProjects = useServerCodeProjects();
   const clockFormat = useTimestampFormat();

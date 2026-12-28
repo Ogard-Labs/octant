@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   coordinatorThreads,
   sidebarThreadsWithWorkers,
@@ -9,35 +9,35 @@ import {
 const PROJECT = "10000000-0000-4000-8000-000000000001";
 const OTHER = "10000000-0000-4000-8000-000000000002";
 
-const coordinator: ChatThreadNavigationItem = {
+const coordinator: ThreadNavigationItem = {
   threadId: "coordinator",
   title: "Backlog",
   projectId: PROJECT,
   coordinator: true,
 };
-const working: ChatThreadNavigationItem = {
+const working: ThreadNavigationItem = {
   threadId: "w1",
   title: "Fix the flaky test",
   projectId: PROJECT,
   coordinatorThreadId: "coordinator",
   activity: "working",
 };
-const asking: ChatThreadNavigationItem = {
+const asking: ThreadNavigationItem = {
   threadId: "w2",
   title: "Bump the parser",
   projectId: PROJECT,
   coordinatorThreadId: "coordinator",
   activity: "attention",
 };
-const orphan: ChatThreadNavigationItem = {
+const orphan: ThreadNavigationItem = {
   threadId: "w3",
   title: "Old worker",
   projectId: PROJECT,
   coordinatorThreadId: "gone",
 };
-const ordinary: ChatThreadNavigationItem = { threadId: "t", title: "Docs", projectId: PROJECT };
+const ordinary: ThreadNavigationItem = { threadId: "t", title: "Docs", projectId: PROJECT };
 const threads = [ordinary, coordinator, working, asking, orphan];
-const ids = (rows: ReadonlyArray<ChatThreadNavigationItem>) => rows.map((row) => row.threadId);
+const ids = (rows: ReadonlyArray<ThreadNavigationItem>) => rows.map((row) => row.threadId);
 
 describe("where a coordinator's workers are listed", () => {
   it("lists no worker in the sidebar by default, and the coordinator row still counts every request", () => {
@@ -64,7 +64,7 @@ describe("where a coordinator's workers are listed", () => {
   });
 
   it("keeps a put-away coordinator's workers as ordinary Project rows", () => {
-    const putAway: ChatThreadNavigationItem = { ...coordinator, shelf: "completed" };
+    const putAway: ThreadNavigationItem = { ...coordinator, shelf: "completed" };
     const { threads: rows } = sidebarThreadsWithWorkers(
       [ordinary, putAway, working, asking],
       undefined,

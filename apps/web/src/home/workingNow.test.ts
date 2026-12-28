@@ -1,9 +1,9 @@
 import type { AgentRunCenterSummary, CodeBoardCard } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { boardFactsByThread, buildWorkingNowRows, remoteHostLabel } from "./workingNow";
 
-function thread(overrides: Partial<ChatThreadNavigationItem>): ChatThreadNavigationItem {
+function thread(overrides: Partial<ThreadNavigationItem>): ThreadNavigationItem {
   return { threadId: "thread", title: "Thread", activity: "working", ...overrides };
 }
 

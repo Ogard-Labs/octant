@@ -1,7 +1,7 @@
 import { INDEFINITE_SNOOZE_UNTIL, snoozeWakeLabel, threadShelf, threadWoke } from "@octant/domain";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectThreadsAccess } from "../projects/ProjectThreadsSection";
-import type { ChatThreadNavigationItem, ThreadRowActivity } from "./navigationModel";
+import type { ThreadNavigationItem, ThreadRowActivity } from "./navigationModel";
 import type { ThreadSearchListingStatus } from "./ThreadSearchOverlay";
 
 /**
@@ -45,7 +45,7 @@ export function codeThreadActivity(thread: {
 export function threadRest(
   thread: {
     readonly completedAt?: string | undefined;
-    readonly checkWait?: ChatThreadNavigationItem["checkWait"];
+    readonly checkWait?: ThreadNavigationItem["checkWait"];
     readonly snooze?:
       | { readonly until: string; readonly at: string; readonly duringTurn?: boolean | undefined }
       | undefined;
@@ -54,7 +54,7 @@ export function threadRest(
     readonly activity?: ThreadRowActivity | undefined;
   },
   input: { readonly now: Date; readonly awaitingInput: boolean },
-): Pick<ChatThreadNavigationItem, "shelf" | "woke" | "wakeLabel"> {
+): Pick<ThreadNavigationItem, "shelf" | "woke" | "wakeLabel"> {
   const signals = {
     now: input.now.toISOString(),
     executing: thread.executing === true || thread.activity === "working",
@@ -113,14 +113,14 @@ export function projectThreadsAccessForMode(input: {
     readonly onSelectThread: (threadId: string) => void;
     /** The sidebar row's own pin, for the Chat Project page's rows. */
     readonly onPinThread?: (threadId: string, pinned: boolean) => void;
-    readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
   readonly code: {
     readonly status: string;
     readonly errorMessage?: string;
     readonly onRetry: () => void;
     readonly onSelectThread: (navigationId: string) => void;
-    readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
   readonly work: {
     readonly status: string;
@@ -129,7 +129,7 @@ export function projectThreadsAccessForMode(input: {
     readonly onSelectThread: (navigationId: string) => void;
     /** The sidebar row's own pin; the Work Project page lists its threads with the shared section. */
     readonly onPinThread?: (threadId: string, pinned: boolean) => void;
-    readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly threads: ReadonlyArray<ThreadNavigationItem>;
   };
 }): ProjectThreadsAccess {
   if (input.activeMode === "chat") {
@@ -184,13 +184,13 @@ export function projectThreadsAccessForMode(input: {
 
 export function sidebarThreadGroupsForMode(input: {
   readonly activeMode: OctantMode;
-  readonly codeThreads: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly workThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly codeThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly workThreads: ReadonlyArray<ThreadNavigationItem>;
 }):
   | {
-      readonly recents: ReadonlyArray<ChatThreadNavigationItem>;
-      readonly all: ReadonlyArray<ChatThreadNavigationItem>;
-      readonly unfiled: ReadonlyArray<ChatThreadNavigationItem>;
+      readonly recents: ReadonlyArray<ThreadNavigationItem>;
+      readonly all: ReadonlyArray<ThreadNavigationItem>;
+      readonly unfiled: ReadonlyArray<ThreadNavigationItem>;
     }
   | undefined {
   if (input.activeMode === "code") {

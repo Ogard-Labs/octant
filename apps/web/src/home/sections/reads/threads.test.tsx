@@ -5,7 +5,7 @@ import type { HomeSections } from "@octant/contracts/shell";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../../../shell/navigationModel";
+import type { ThreadNavigationItem } from "../../../shell/navigationModel";
 import { HomeSectionsView } from "../HomeSectionsView";
 import { codeBoardCard, workBoardCard } from "../../../threadBoard/boardCards.test-fixtures";
 import {
@@ -17,7 +17,7 @@ import {
 } from "../HomeSectionsView.test-fixtures";
 import type { HomeReadSources } from "./sources";
 
-function thread(index: number, overrides: Partial<ChatThreadNavigationItem> = {}) {
+function thread(index: number, overrides: Partial<ThreadNavigationItem> = {}) {
   return {
     mode: "code" as const,
     thread: {
@@ -115,7 +115,7 @@ describe("Recent work on Home", () => {
 
   it("leaves out threads that run or wait, and those put away", async () => {
     const base = homeSources();
-    const chat = (index: number, overrides: Partial<ChatThreadNavigationItem>) => ({
+    const chat = (index: number, overrides: Partial<ThreadNavigationItem>) => ({
       mode: "chat" as const,
       thread: thread(index, { activity: "idle", ...overrides }).thread,
     });
