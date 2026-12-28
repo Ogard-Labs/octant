@@ -321,7 +321,7 @@ function stateUnderHeading(
   return state;
 }
 
-/** Thread rows a Project or the Chats group shows before folding behind Show more. */
+/** Thread rows a Project or the Unfiled group shows before folding behind Show more. */
 const SIDEBAR_THREAD_LIMIT = 8;
 type ProjectSort = "manual" | "updated" | "name";
 
@@ -408,10 +408,8 @@ export interface ProjectSidebarSectionProps {
   /** Absent when the host cannot accept a colour change, which hides the Colour choice. */
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => void;
   readonly onMove: (projectId: ProjectId, pinned: boolean) => void;
-  readonly onNewChatInProject?: (projectId: ProjectId) => void;
-  readonly newThreadVerb?: "thread";
   readonly onNewThreadInProject?: (projectId: ProjectId) => void;
-  /** New coordinator in a Code Project's menu; absent outside Code. */
+  /** Only available when the Project supports coordinators. */
   readonly onNewCoordinatorInProject?: (projectId: ProjectId) => void;
   readonly onReorder: (
     projectId: ProjectId,
@@ -430,7 +428,7 @@ export interface ProjectSidebarSectionProps {
   /** Absent when the host cannot accept a thread rename, which hides the affordance. */
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
-  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
+  readonly unfiledLabel?: "No Project" | "Recents";
   readonly threads?: ReadonlyArray<ThreadNavigationItem>;
   readonly threadGroups?: Readonly<Record<ThreadGroupId, ReadonlyArray<ThreadNavigationItem>>>;
   /** Ready sources stay visible while the other lists load or offer a retry. */
@@ -773,8 +771,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
           : searchScopeKey.split(","),
     );
   }, [onSearchScopeChange, searchScopeKey]);
-  const onNewThread = props.onNewThreadInProject ?? props.onNewChatInProject;
-  const newThreadLabel = `New ${props.newThreadVerb ?? "thread"}`;
   const nestThreads = threads !== undefined && props.onSelectThread !== undefined;
   // With neither Projects nor threads, the arrangement switch has nothing to
   // arrange and floated alone at the row's far edge (seen in Work before its
@@ -792,7 +788,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       ? groupThreadsByProject(threads, listedActiveProjects)
       : undefined;
   const unfiled = threadsByProject?.unfiled ?? [];
-  // Unfiled Chat threads skip ProjectThreadList, so they take the same
+  // Unfiled threads skip ProjectThreadList, so they take the same
   // follow-up nesting here: a thread started from a suggestion sits under it.
   const followUpParents = useContext(FollowUpLineageContext);
   const unfiledRows = useMemo(() => {
@@ -998,8 +994,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         onMove={props.onMove}
         {...(props.railPins === undefined ? {} : { railPins: props.railPins })}
         onRestore={props.onRestore}
-        newThreadLabel={newThreadLabel}
-        {...(onNewThread === undefined ? {} : { onNewThreadInProject: onNewThread })}
+        {...(props.onNewThreadInProject === undefined
+          ? {}
+          : { onNewThreadInProject: props.onNewThreadInProject })}
         {...(props.onNewCoordinatorInProject === undefined
           ? {}
           : { onNewCoordinatorInProject: props.onNewCoordinatorInProject })}
@@ -1773,7 +1770,6 @@ function ProjectGroup(props: {
   readonly onMove: (projectId: ProjectId, pinned: boolean) => void;
   readonly railPins?: ProjectSidebarSectionProps["railPins"];
   readonly onRestore: (projectId: ProjectId) => void;
-  readonly newThreadLabel: string;
   readonly onNewThreadInProject?: (projectId: ProjectId) => void;
   readonly onNewCoordinatorInProject?: (projectId: ProjectId) => void;
   readonly onReorder: (
@@ -1940,11 +1936,11 @@ function ProjectGroup(props: {
             />
             {props.onNewThreadInProject === undefined ? null : (
               <OctantButton
-                aria-label={`${props.newThreadLabel} in ${project.name}`}
+                aria-label={`New thread in ${project.name}`}
                 className="project-row__action project-row__action--icon project-row__new-thread window-no-drag"
                 onClick={() => props.onNewThreadInProject!(project.id)}
                 size="icon-sm"
-                title={props.newThreadLabel}
+                title="New thread"
                 type="button"
                 variant="ghost"
               >

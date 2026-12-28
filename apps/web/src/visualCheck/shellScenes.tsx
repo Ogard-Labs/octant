@@ -720,7 +720,7 @@ function shellSearch(query: string): SidebarThreadSearchModel {
 
 const PROJECT_NAMES = new Map(SHELL_PROJECTS.map((each) => [String(each.id), each.name] as const));
 
-/** Whether the dock could show a tool for the open Code thread. */
+/** Whether the dock could show a tool for the open thread with a checkout. */
 const resolveTool = (surface: unknown) =>
   resolveRightUtilityDockSurface({
     activeMode: "code",
@@ -730,7 +730,7 @@ const resolveTool = (surface: unknown) =>
     savedSurface: surface,
   });
 
-/** The tools a Code thread with no plan, delivery or document of its own can use. */
+/** Tools for a thread with a checkout and no plan, delivery or document of its own. */
 const THREAD_TOOLS = RIGHT_UTILITY_DOCK_SURFACES.filter(
   (surface) =>
     resolveTool(surface.id).kind === "surface" &&
@@ -856,7 +856,6 @@ function ThreadList(props: {
             activityMode="code"
             archivedProjects={[]}
             availabilityByProject={new Map()}
-            newThreadVerb="thread"
             now={new Date(VISUAL_NOW)}
             onAddProject={noop}
             onArchive={noop}

@@ -283,7 +283,7 @@ export const EARLIER_GROUP_ID = "idle";
  */
 export function buildSidebarFolderView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
-  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
+  readonly unfiledLabel?: "No Project" | "Recents";
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
@@ -326,7 +326,7 @@ export function buildSidebarFolderView(input: {
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
-  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
+  readonly unfiledLabel?: "No Project" | "Recents";
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
@@ -396,7 +396,7 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
 function toActivityThread(
   thread: ThreadNavigationItem,
   projectNames: ReadonlyMap<string, string>,
-  unfiledLabel: "No Project" | "Recents" | "Chats",
+  unfiledLabel: "No Project" | "Recents",
 ): SidebarActivityThread {
   const projectName =
     thread.projectId === undefined

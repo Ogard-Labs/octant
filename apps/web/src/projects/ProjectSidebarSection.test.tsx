@@ -101,7 +101,7 @@ async function findThreadDetails(): Promise<HTMLElement> {
   return card;
 }
 
-describe("ProjectSidebarSection chat thread nesting", () => {
+describe("ProjectSidebarSection thread nesting", () => {
   beforeEach(() => {
     window.localStorage.clear();
     chooseProjectTree();
@@ -271,10 +271,10 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     expect(within(projects).getByRole("button")).toHaveAccessibleName("Project organization");
   });
 
-  it("nests chat threads under their Project and keeps Unfiled for threads with none", async () => {
+  it("nests threads under their Project and keeps Unfiled for threads with none", async () => {
     const user = userEvent.setup();
     const onSelectThread = vi.fn();
-    const onNewChatInProject = vi.fn();
+    const onNewThreadInProject = vi.fn();
     const onProjectOpen = vi.fn();
 
     render(
@@ -284,7 +284,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         availabilityByProject={new Map()}
         onArchive={vi.fn()}
         onMove={vi.fn()}
-        onNewChatInProject={onNewChatInProject}
+        onNewThreadInProject={onNewThreadInProject}
         onProjectOpen={onProjectOpen}
         onReorder={vi.fn()}
         onRestore={vi.fn()}
@@ -349,19 +349,23 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Open Project" }));
     expect(onProjectOpen).toHaveBeenCalledWith(chatProjectA);
 
-    const newChat = screen.getByRole("button", { name: "New thread in Test" });
-    expect(newChat).toHaveAttribute("title", "New thread");
-    expect(newChat).toHaveClass("project-row__new-thread");
-    expect(newChat.closest(".project-row")).not.toBeNull();
-    expect(newChat.closest(".project-threads")).toBeNull();
-    expect(newChat).not.toHaveTextContent("New thread in Test");
-    await user.click(newChat);
-    expect(onNewChatInProject).toHaveBeenCalledWith(chatProjectA.id);
+    const newThread = screen.getByRole("button", { name: "New thread in Test" });
+    expect(newThread).toHaveAttribute("title", "New thread");
+    expect(newThread).toHaveClass("project-row__new-thread");
+    expect(newThread.closest(".project-row")).not.toBeNull();
+    expect(newThread.closest(".project-threads")).toBeNull();
+    expect(newThread).not.toHaveTextContent("New thread in Test");
+    await user.click(newThread);
+    expect(onNewThreadInProject).toHaveBeenCalledExactlyOnceWith(chatProjectA.id);
+    newThread.focus();
+    await user.keyboard("{Enter}");
+    expect(onNewThreadInProject).toHaveBeenCalledTimes(2);
+    expect(onNewThreadInProject).toHaveBeenLastCalledWith(chatProjectA.id);
     await user.click(screen.getByRole("button", { name: /Planning/i }));
     expect(onSelectThread).toHaveBeenCalledWith("thread-a");
   });
 
-  it("lists Projects with their threads first and unfiled chats after them as one flat Chats group", () => {
+  it("lists threads without a Project under No Project after the Project rows", () => {
     render(
       <ProjectSidebarSection
         archivedProjects={[]}
@@ -375,16 +379,14 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         projects={[chatProjectA]}
         threads={[
           { projectId: String(chatProjectA.id), threadId: "thread-a", title: "Planning" },
-          { threadId: "thread-loose", title: "Loose chat", unread: true },
+          { threadId: "thread-loose", title: "Loose thread", unread: true },
         ]}
-        unfiledLabel="Chats"
       />,
     );
-    expect(screen.getByRole("button", { name: "Collapse Chats" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Collapse No Project" })).toBeNull();
-    const chats = screen.getByRole("region", { name: "Chats" });
-    expect(within(chats).getByRole("button", { name: /Loose chat/ })).toBeVisible();
-    expect(within(chats).getByTitle("Finished")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Collapse No Project" })).toBeVisible();
+    const unfiled = screen.getByRole("region", { name: "No Project" });
+    expect(within(unfiled).getByRole("button", { name: /Loose thread/ })).toBeVisible();
+    expect(within(unfiled).getByTitle("Finished")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Projects" })).getByRole("button", {
         name: /Planning/,
@@ -1540,7 +1542,7 @@ describe("ProjectSidebarSection activity view", () => {
     fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: y });
   }
 
-  it("pins a Code thread dropped on Pinned and unpins one dragged out from under the Pinned heading, with status headings or without", () => {
+  it("pins a thread with a checkout dropped on Pinned and unpins one dragged out from under the Pinned heading, with status headings or without", () => {
     window.localStorage.clear();
     const layout = layOutDropZones();
     const handlers = {

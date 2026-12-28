@@ -239,7 +239,7 @@ export interface SidebarContainerProps {
   readonly workErrorMessage?: string | undefined;
   readonly contextHealthByProject: ReadonlyMap<ProjectId, ContextHealth>;
   readonly environmentSelection: EnvironmentSelection;
-  /** Code threads on the person's other computers, each opened there. */
+  /** Threads with checkouts on the person's other computers, each opened there. */
   readonly pairedComputerThreads?: ReadonlyArray<FederatedReadItem<PairedComputerThreadPayload>>;
   readonly onOpenPairedComputerThread?: (hostId: string, threadId: string) => void;
   readonly federatedHostStates: NonNullable<ShellSidebarProps["environments"]>["hostStates"];
@@ -405,7 +405,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     const resolved: Record<string, () => void> = {};
     // Every contributed place, whichever kind of thread is in front, so the
-    // rail stays as it is when a Chat or Work thread opens.
+    // rail stays as it is when a thread without a checkout opens.
     for (const contribution of resolveSidebarDestinationContributions(
       "code",
       firstPartyPluginsEffective,
@@ -492,7 +492,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       mode: OctantMode,
     ): ((threadId: string, title: string, projectId: string | undefined) => void) | undefined => {
       if (threadHandOffClient === undefined) return undefined;
-      // A Chat thread can stand outside a Project, and the dialog says so
+      // A text conversation can stand outside a Project, and the dialog says so
       // before anything is written, as the thread's own menu does. A Code or
       // Work row is taken as filed; a refusal from the host reads in the dialog.
       return (threadId, _title, projectId) =>
@@ -1173,7 +1173,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       void actions.setProjectColor(projectId, color);
                     }}
                     onMove={(projectId, pinned) => void actions.moveProject(projectId, pinned)}
-                    newThreadVerb="thread"
                     onNewThreadInProject={(projectId) => void openDraftInProject(projectId)}
                     onNewCoordinatorInProject={(projectId) =>
                       void actions.openCoordinatorDraftInProject(projectId)
