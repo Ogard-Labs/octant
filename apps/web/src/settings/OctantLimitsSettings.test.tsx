@@ -55,6 +55,29 @@ describe("Octant's own limits in Settings", () => {
     expect(limitLine("tool-steps-per-turn-full-access")).toHaveTextContent("0 is no limit");
   });
 
+  it("says when too many steps stop a turn, and that a spend ceiling waits for the next one", async () => {
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={vi.fn()}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const user = userEvent.setup();
+    const below = limitLine("tool-steps-per-turn");
+    await user.click(within(below).getByRole("button", { name: "Tool steps kept per turn" }));
+    expect(
+      within(below).getByText(/With Strict on, and in text conversations, a turn stops/),
+    ).toBeVisible();
+    const full = limitLine("tool-steps-per-turn-full-access");
+    await user.click(
+      within(full).getByRole("button", { name: "Tool steps kept per turn at Full access" }),
+    );
+    expect(
+      within(full).getByText(/A spend ceiling, if you set one, refuses the next turn/),
+    ).toBeVisible();
+  });
+
   it("leaves what belongs to agents, coordinators and the Browser to their own pages", () => {
     render(
       <OctantLimitsSettings

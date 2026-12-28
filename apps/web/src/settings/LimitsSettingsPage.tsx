@@ -215,7 +215,7 @@ function AgentsAndSpending(props: {
         )}
         {props.spending ? (
           <LimitLine
-            description="The most one thread or Project may spend. You set it on the thread or Project itself."
+            description="A budget for one thread or Project. A turn already running can go over it."
             focusedSetting={props.focusedSetting}
             id="limits-spend-ceiling"
             label="Spend ceiling"

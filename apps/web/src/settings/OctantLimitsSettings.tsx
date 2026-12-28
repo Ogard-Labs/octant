@@ -139,7 +139,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           label: "Tool steps kept per turn",
           description:
             "How many tool steps Octant shows and saves for each turn, below Full access.",
-          more: `A turn that takes more steps still runs, but the later ones are not shown. It stops only if its provider sends more than ${String(RUNTIME_EVENTS_PER_TOOL_STEP)} updates for each step kept.`,
+          more: `A turn that takes more steps still runs, but the later ones are not shown. With Strict on, and in text conversations, a turn stops once its provider has sent more than ${String(RUNTIME_EVENTS_PER_TOOL_STEP)} updates for each step kept.`,
           defaultValue: DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
           max: MAX_THREAD_TOOL_STEPS_SETTING,
         },
@@ -148,7 +148,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "tool-steps-per-turn-full-access",
           label: "Tool steps kept per turn at Full access",
           description: "The same number for threads at Full access, where 0 keeps every step.",
-          more: "With no limit, the number of steps never stops the turn. A spend ceiling still does.",
+          more: "With no limit, the number of steps never stops the turn. A spend ceiling, if you set one, refuses the next turn once it is used up.",
           defaultValue: 0,
           zeroMeans: "no limit",
           min: 0,

@@ -146,6 +146,8 @@ describe("Settings › Limits", () => {
     const { onApplyDeepLink, user } = page({});
     expect(screen.queryByRole("spinbutton", { name: "Agents at once" })).toBeNull();
     expect(screen.getByText("Set on a thread or a Project")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Spend ceiling" }));
+    expect(screen.getByText(/A turn already running can go over it/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Open Usage" }));
     expect(onApplyDeepLink).toHaveBeenCalledWith({
       section: "usage",
