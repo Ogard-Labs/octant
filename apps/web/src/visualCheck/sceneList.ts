@@ -182,6 +182,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // A Word paragraph edited beside its thread, refused because the file changed.
   { id: "office-preview", waitFor: '.preview-document [data-selected="true"]' },
   { id: "office-edit-conflict", narrow: true, waitFor: ".octant-form-dialog .callout" },
+  { id: "office-edit-reloaded", waitFor: '.octant-form-dialog .callout[data-tone="neutral"]' },
   // A coordinator's pane header (Workers and the Coordinator menu) over its Workers
   // panel, and the Playbooks dialog with one run waiting at its second step.
   { id: "coordinator-header-workers" },

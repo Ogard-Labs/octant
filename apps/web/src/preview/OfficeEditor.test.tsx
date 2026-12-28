@@ -197,7 +197,7 @@ it("retains the proposal beside current text after a conflict and never overwrit
   expect(await screen.findByRole("region", { name: "Current file" })).toHaveTextContent(
     "Changed elsewhere",
   );
-  expect(screen.getByText(/Copy your proposal/).closest(".callout")).toHaveAttribute(
+  expect(screen.getByText(/The file changed\. Reload it/).closest(".callout")).toHaveAttribute(
     "data-tone",
     "warning",
   );
@@ -472,6 +472,103 @@ inBothModes("%s edits one PowerPoint line and preserves the title and notes", as
       text: "# Plan\n- Before\n> Private note\n---\n# Plan\n- Before today\n> Private note",
     },
   });
+});
+
+/** Another app's version of the Word file, in the preview and in the reader. */
+function changeWordFile(
+  { client }: Pick<ReturnType<typeof fixture>, "client">,
+  words: readonly string[],
+  digit = "9",
+) {
+  const fileKey = digit.repeat(64);
+  const sourceVersion = { ...word.sourceVersion, contentSha256: fileKey };
+  const manifest = { ...word, sourceVersion };
+  client.open.mockResolvedValue({ kind: "limited-fidelity", manifest });
+  client.refresh.mockResolvedValue({ kind: "limited-fidelity", manifest });
+  client.readChunks.mockResolvedValue({
+    kind: "chunks",
+    chunks: words.map((line, index) => ({
+      ...buildChunk({
+        kind: "document",
+        sequence: index,
+        descriptor: { kind: "document", blockIndex: index },
+        payload: { kind: "document", text: line },
+        isFinal: index === words.length - 1,
+      }),
+      sourceVersion,
+    })),
+  });
+  return { ...ready, fileKey, revision: digit.repeat(64), text: words.join("\n") };
+}
+
+it("reloads a changed file under the proposed text, and saves only when asked", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  const newer = changeWordFile(view, ["Changed elsewhere", "Notes"]);
+  text.mockResolvedValueOnce({ kind: "conflict" }).mockResolvedValue(newer);
+  await user.click(button("Save"));
+  await user.click(await screen.findByRole("button", { name: "Reload file" }));
+
+  expect(await edit()).toHaveValue("Draft proposal");
+  expect(screen.getByRole("region", { name: "Original" })).toHaveTextContent("Draft");
+  expect(screen.getByRole("region", { name: "Current file" })).toHaveTextContent(
+    "Changed elsewhere",
+  );
+  await waitFor(() => expect(button("Save")).toBeEnabled());
+  expect(screen.getByText(/The file is reloaded\. Compare your change/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Reload file" })).toBeNull();
+  const saves = () => text.mock.calls.filter(([request]) => request.change !== undefined);
+  expect(saves()).toHaveLength(1);
+
+  text.mockResolvedValueOnce({ ...saved, text: "Draft proposal\nNotes" });
+  await user.click(button("Save"));
+  expect(saves()[1]?.[0].change).toEqual({
+    revision: newer.revision,
+    text: "Draft proposal\nNotes",
+  });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("follows a paragraph that moved, and keeps the proposal when its place is gone", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  text
+    .mockResolvedValueOnce({ kind: "conflict" })
+    .mockResolvedValue(changeWordFile(view, ["New first line", "Draft", "Notes"]));
+  await user.click(button("Save"));
+  await user.click(await screen.findByRole("button", { name: "Reload file" }));
+  expect(await screen.findByRole("dialog", { name: "Edit paragraph 2" })).toBeVisible();
+  await waitFor(() => expect(button("Save")).toBeEnabled());
+
+  text.mockResolvedValueOnce({ kind: "conflict" }).mockResolvedValue({ ...ready, text: "Other" });
+  await user.click(button("Save"));
+  await user.click(await screen.findByRole("button", { name: "Reload file" }));
+  expect(await screen.findByText(/no longer has this place/)).toBeVisible();
+  expect(await edit()).toHaveValue("Draft proposal");
+  expect(button("Save")).toBeDisabled();
+});
+
+it("shows after a reload that an unconfirmed save had reached the file", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  text.mockRejectedValueOnce(new Error("Disconnected"));
+  await user.click(button("Save"));
+  expect(await screen.findByText(/confirm the save/)).toBeVisible();
+  text.mockRejectedValueOnce(new Error("Disconnected"));
+  await user.click(button("Reload file"));
+  expect(await screen.findByText(/Couldn't reload the file/)).toBeVisible();
+  expect(await edit()).toHaveValue("Draft proposal");
+
+  text.mockResolvedValue(changeWordFile(view, ["Draft proposal", "Notes"]));
+  await user.click(button("Reload file"));
+  expect(await screen.findByText(/already has this text/)).toBeVisible();
+  expect(button("Save")).toBeDisabled();
 });
 
 it("keeps the proposal during refresh, blocks changed bytes and clears it on a thread switch", async () => {

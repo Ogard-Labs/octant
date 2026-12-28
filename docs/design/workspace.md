@@ -2699,6 +2699,13 @@ dialog after a retryable failure. Leaving the file or thread or losing edit
 access clears the proposal. Switching to Plan still allows quoting.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
+**Reload file** reads the file again and keeps the proposal, beside the words as
+they opened and as they are now. It is offered after a conflict, after a save
+that could not be confirmed, and when the preview shows a newer file. A
+paragraph that moved whole is followed to its new number; a place that is gone
+leaves the proposal to copy. Reload saves nothing: the person compares and
+presses **Save**, which waits until the preview shows the reloaded version
+(2026-12-28).
 
 The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by

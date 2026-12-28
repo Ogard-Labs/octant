@@ -26,7 +26,7 @@ export function selectionLabel(selection: OfficeSelection): string {
   }
 }
 
-interface Field {
+export interface Field {
   readonly label: string;
   readonly identity?: string;
   readonly tableCell?: { readonly table: number; readonly row: number; readonly column: number };
@@ -141,6 +141,32 @@ export function officeFields(source: string, selection: OfficeSelection): Field[
     start = end + 1;
   }
   return [];
+}
+
+/**
+ * The same place in a newer copy of the file, or undefined when it is gone. A
+ * paragraph goes by its number, and one that still stands, whole and once, at
+ * another number is followed there: a line added above it moved it. A slide's
+ * box or table cell also goes by the identity the host gave it.
+ */
+export function officeFieldAgain(
+  source: string,
+  selection: OfficeSelection,
+  field: Field,
+): { readonly selection: OfficeSelection; readonly field: Field } | undefined {
+  const [same] = officeFields(source, selection).filter(
+    (item) => item.label === field.label && item.identity === field.identity,
+  );
+  if (selection.kind === "document" && same?.value !== field.value && field.value.trim() !== "") {
+    const lines = source.split("\n");
+    const index = lines.indexOf(field.value);
+    if (index >= 0 && lines.lastIndexOf(field.value) === index) {
+      const moved = { ...selection, index };
+      const [there] = officeFields(source, moved);
+      if (there !== undefined) return { selection: moved, field: there };
+    }
+  }
+  return same === undefined ? undefined : { selection, field: same };
 }
 
 export function replaceOfficeField(

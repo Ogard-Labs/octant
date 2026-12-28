@@ -19,6 +19,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
   matchesSlideCell,
+  officeFieldAgain,
   officeFields,
   replaceOfficeField,
   selectionLabel,
@@ -35,7 +36,11 @@ interface Notice {
 }
 const warning = (text: string): Notice => ({ tone: "warning", text });
 const unconfirmed = warning(
-  "Couldn't confirm the save. Copy your change and check the file before trying again.",
+  "Couldn't confirm the save. Reload the file to see whether it holds your change.",
+);
+const unreadable = warning("Couldn't reload the file. Your proposed change is still here.");
+const placeGone = warning(
+  "The file no longer has this place. Copy your proposed change, then cancel.",
 );
 const EditContext = createContext<((edit: Edit) => void) | undefined>(undefined);
 const extensions = { document: /\.docx$/i, workbook: /\.xlsx$/i, slides: /\.pptx$/i };
@@ -144,8 +149,8 @@ export function OfficeEditorScope(props: {
             text={text}
             close={close}
             reconnecting={reconnecting}
-            changed={manifest?.sourceVersion.contentSha256 !== source.fileKey}
-            waiting={!manifest}
+            shown={manifest?.sourceVersion.contentSha256}
+            refresh={() => activeRefresh.current?.()}
             retry={props.canRetry && !reconnecting ? refresh : undefined}
             saved={() => {
               close();
@@ -206,11 +211,11 @@ function FileText(props: { readonly label: string; readonly text: string }) {
 
 function ReviewOfficeEdit({
   manifest,
-  selection,
-  source,
+  selection: opened,
+  source: first,
   text,
-  changed,
-  waiting,
+  shown,
+  refresh,
   retry,
   reconnecting,
   close,
@@ -218,8 +223,9 @@ function ReviewOfficeEdit({
 }: Edit & {
   readonly source: Source;
   readonly text: Read;
-  readonly changed: boolean;
-  readonly waiting: boolean;
+  /** The version the preview behind the dialog shows, once it has loaded. */
+  readonly shown: string | undefined;
+  readonly refresh: () => void;
   readonly retry: (() => void) | undefined;
   readonly reconnecting: boolean;
   readonly close: () => void;
@@ -230,9 +236,20 @@ function ReviewOfficeEdit({
   const partId = useId();
   const display = useFileDisplay();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const [fields] = useState(() =>
-    officeFields(source.text, selection).filter((entry) => matchesSlideCell(selection, entry)),
-  );
+  // What the change is made against: the file as it opened, or as last reloaded.
+  const [base, setBase] = useState(() => ({
+    source: first,
+    selection: opened,
+    fields: officeFields(first.text, opened).filter((entry) => matchesSlideCell(opened, entry)),
+    /** The words this place had when it opened, once the file was reloaded. */
+    earlier: undefined as string | undefined,
+    /** The version the preview showed at the reload. */
+    before: undefined as string | undefined,
+  }));
+  const { source, selection, fields } = base;
+  // A refresh the reload asked for may show the version before it a while.
+  const waiting = shown === undefined || (shown === base.before && shown !== source.fileKey);
+  const changed = shown !== source.fileKey;
   const [index, setIndex] = useState(0);
   const field = fields[index];
   const [draft, setDraft] = useState(field?.value ?? "");
@@ -240,6 +257,7 @@ function ReviewOfficeEdit({
   const [conflict, setConflict] = useState(false);
   const [latest, setLatest] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const live = useRef(true);
   useLayoutEffect(() => {
     live.current = true;
@@ -250,10 +268,12 @@ function ReviewOfficeEdit({
   // Keep the proposal in memory, with no editable or hidden source in the DOM.
   if (display.enabled) return null;
   const dirty = field !== undefined && draft !== field.value;
+  // A reloaded file is compared by the person, and the host checks its place.
   const matches =
     field &&
-    (selection.kind !== "document" || field.value === selection.text) &&
-    (selection.kind !== "slides" || !field.speakerNotes || field.value === selection.notes);
+    (base.earlier !== undefined ||
+      ((selection.kind !== "document" || field.value === selection.text) &&
+        (selection.kind !== "slides" || !field.speakerNotes || field.value === selection.notes)));
   const multiline =
     selection.kind !== "workbook" &&
     !field?.speakerNotes &&
@@ -264,6 +284,7 @@ function ReviewOfficeEdit({
     !matches ||
     !dirty ||
     saving ||
+    reloading ||
     conflict ||
     changed ||
     reconnecting ||
@@ -275,6 +296,40 @@ function ReviewOfficeEdit({
     if (saving) return;
     if (!dirty) close();
     else setNotice(warning("Choose Cancel to discard your proposed change."));
+  };
+  /** Reads the file again under the proposed change. Nothing is saved: Save is the person's. */
+  const reload = async () => {
+    if (!field || saving || reloading || reconnecting) return;
+    setReloading(true);
+    setNotice(undefined);
+    const answer = await text(sourceRequest(manifest.target, selection)).catch(() => undefined);
+    if (!live.current) return;
+    setReloading(false);
+    if (answer?.kind !== "ready") {
+      setConflict(true);
+      setNotice(unreadable);
+      return;
+    }
+    const again = officeFieldAgain(answer.text, selection, field);
+    if (again === undefined) {
+      setConflict(true);
+      setLatest(undefined);
+      setNotice(placeGone);
+      return;
+    }
+    setBase({
+      source: answer,
+      selection: again.selection,
+      fields: [again.field],
+      earlier: base.earlier ?? field.value,
+      before: shown,
+    });
+    setIndex(0);
+    setConflict(false);
+    setLatest(undefined);
+    fieldRef.current?.focus();
+    // Save waits until the preview behind the dialog shows this version too.
+    if (shown !== answer.fileKey) refresh();
   };
   const save = async () => {
     if (!field || blocked) return;
@@ -297,11 +352,7 @@ function ReviewOfficeEdit({
         setConflict(true);
         const current = await text(request).catch(() => undefined);
         if (live.current && current?.kind === "ready")
-          setLatest(
-            officeFields(current.text, selection).find(
-              (item) => item.label === field.label && item.identity === field.identity,
-            )?.value,
-          );
+          setLatest(officeFieldAgain(current.text, selection, field)?.field.value);
       } else if (answer.kind === "unsupported") {
         setNotice({
           tone: "danger",
@@ -322,7 +373,8 @@ function ReviewOfficeEdit({
       if (live.current) setSaving(false);
     }
   };
-  const standing =
+  const current = latest ?? (base.earlier === undefined ? undefined : field?.value);
+  const standing: Notice | undefined =
     notice ??
     (reconnecting
       ? warning("Reconnecting to the thread. Save is unavailable.")
@@ -333,7 +385,7 @@ function ReviewOfficeEdit({
               : "Save is unavailable until the preview is ready.",
           )
         : changed || conflict
-          ? warning("The file changed. Copy your proposal, then cancel and refresh the preview.")
+          ? warning("The file changed. Reload it to compare your change with it and save again.")
           : blankLine
             ? warning("Remove blank lines from speaker notes.")
             : emptyLine
@@ -344,7 +396,14 @@ function ReviewOfficeEdit({
                 )
               : multiline
                 ? warning("Keep the text on one line.")
-                : undefined);
+                : base.earlier === undefined
+                  ? undefined
+                  : {
+                      tone: "neutral",
+                      text: dirty
+                        ? "The file is reloaded. Compare your change with it, then save."
+                        : "The file already has this text. There is nothing to save.",
+                    });
   return (
     <OctantDialog
       className="octant-form-dialog"
@@ -381,8 +440,8 @@ function ReviewOfficeEdit({
                 />
               </OctantField>
             )}
-            <FileText label="Original" text={field.value} />
-            {latest !== undefined && <FileText label="Current file" text={latest} />}
+            <FileText label="Original" text={base.earlier ?? field.value} />
+            {current !== undefined && <FileText label="Current file" text={current} />}
             <OctantField>
               <OctantFieldLabel htmlFor={fieldId}>Proposed change</OctantFieldLabel>
               <OctantTextarea
@@ -428,6 +487,16 @@ function ReviewOfficeEdit({
         {waiting && retry && !conflict && (
           <OctantButton type="button" variant="secondary" disabled={saving} onClick={retry}>
             Retry preview
+          </OctantButton>
+        )}
+        {field && (conflict || (changed && shown !== undefined) || reloading) && (
+          <OctantButton
+            type="button"
+            variant="secondary"
+            disabled={saving || reloading || reconnecting}
+            onClick={() => void reload()}
+          >
+            {reloading ? "Reloading…" : "Reload file"}
           </OctantButton>
         )}
         <OctantButton type="button" variant="outline" disabled={saving} onClick={close}>

@@ -36,8 +36,14 @@ const SUBJECT = {
 
 /** A file another app saves between the first read and Save. */
 function changedFileClient(): PreviewClient {
-  const outcome = { kind: "limited-fidelity", manifest: MANIFEST } as const;
   let changed = false;
+  /** The version the preview reads: the newer one once the file has changed. */
+  const outcome = () => {
+    const sourceVersion = changed
+      ? { ...MANIFEST.sourceVersion, contentSha256: "9".repeat(64) }
+      : MANIFEST.sourceVersion;
+    return { kind: "limited-fidelity", manifest: { ...MANIFEST, sourceVersion } } as const;
+  };
   const file = (first: string, fileKey: string) => ({
     kind: "ready" as const,
     text: [first, ...PARAGRAPHS.slice(1)].join("\n"),
@@ -45,20 +51,21 @@ function changedFileClient(): PreviewClient {
     fileKey,
   });
   return {
-    open: async () => outcome,
+    open: async () => outcome(),
     readChunks: async () => ({
       kind: "chunks",
-      chunks: PARAGRAPHS.map((text, at) =>
-        buildChunk({
+      chunks: PARAGRAPHS.map((text, at) => ({
+        ...buildChunk({
           kind: "document",
           sequence: at,
           descriptor: { kind: "document", blockIndex: at },
-          payload: { kind: "document", text },
+          payload: { kind: "document", text: changed && at === 0 ? CHANGED : text },
           isFinal: at === PARAGRAPHS.length - 1,
         }),
-      ),
+        sourceVersion: outcome().manifest.sourceVersion,
+      })),
     }),
-    refresh: async () => outcome,
+    refresh: async () => outcome(),
     cancel: async () => ({ kind: "cancelled" }),
     handoff: async () => ({ kind: "unauthorized", targetId: MANIFEST.target.targetId }),
     text: async ({ change }) => {
@@ -88,10 +95,14 @@ function Composer() {
   return null;
 }
 
-/** Edits the first paragraph and presses Save, as a person would. */
-function useRefusedSave(): void {
+/**
+ * Edits the first paragraph and presses Save, as a person would, and then
+ * Reload file, where the scene is of what that leaves.
+ */
+function useRefusedSave(reload: boolean): void {
   useEffect(() => {
     let typed = false;
+    let saved = false;
     let frame = requestAnimationFrame(function step() {
       const field = document.querySelector<HTMLTextAreaElement>(".octant-form-dialog textarea");
       const named = (name: string) =>
@@ -108,16 +119,17 @@ function useRefusedSave(): void {
         );
         field.dispatchEvent(new Event("input", { bubbles: true }));
       } else {
-        const save = named("Save");
-        if (save?.disabled === false) {
-          save.click();
-          return;
+        const next = named(saved ? "Reload file" : "Save");
+        if (next instanceof HTMLButtonElement && !next.disabled) {
+          next.click();
+          if (saved || !reload) return;
+          saved = true;
         }
       }
       frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [reload]);
 }
 
 /** The same file at rest: its name and actions on one row over its paragraphs. */
@@ -126,9 +138,9 @@ function OfficePreviewScene() {
   return <OfficeDocument client={client} />;
 }
 
-function OfficeEditConflictScene() {
+function OfficeEditConflictScene(props: { readonly reload?: boolean }) {
   const [client] = useState(changedFileClient);
-  useRefusedSave();
+  useRefusedSave(props.reload === true);
   return <OfficeDocument client={client} />;
 }
 
@@ -162,5 +174,10 @@ export const OFFICE_EDIT_RENDERERS = [
     id: "office-edit-conflict",
     render: () => <OfficeEditConflictScene />,
     settled: drawn(".octant-form-dialog .callout"),
+  },
+  {
+    id: "office-edit-reloaded",
+    render: () => <OfficeEditConflictScene reload />,
+    settled: drawn('.octant-form-dialog .callout[data-tone="neutral"]'),
   },
 ];
