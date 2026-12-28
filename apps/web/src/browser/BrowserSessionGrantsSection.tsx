@@ -183,7 +183,7 @@ export function BrowserSessionGrantsSection(props: {
       settingId="browser-session-permissions"
       key={grant.grantId}
       label={`${grant.target.label} · ${grant.profileLabel}`}
-      description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : " · Requires an open local window"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
+      description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : " · Needs a window on this computer with this Project open"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
       scope="host"
     >
       <OctantButton
@@ -249,7 +249,7 @@ export function BrowserSessionGrantsSection(props: {
                 <p>
                   {review.grant.continuesWithoutWindow === true
                     ? "This permission keeps working after the last window closes. Turning off Keep Browser available without windows ends it."
-                    : "This permission needs an open window on this computer. Turning on Keep Browser available without windows later does not change that."}
+                    : "This permission needs a window on this computer with this Project open. Turning on Keep Browser available without windows later does not change that."}
                 </p>
               )}
               {review === undefined ? (

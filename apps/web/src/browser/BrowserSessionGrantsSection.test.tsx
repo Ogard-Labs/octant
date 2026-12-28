@@ -92,7 +92,7 @@ it.each(["child", "routine"] as const)(
       screen.getByText(
         kind === "routine"
           ? `This permission keeps working after the last window closes. Turning off ${withoutWindows} ends it.`
-          : `This permission needs an open window on this computer. Turning on ${withoutWindows} later does not change that.`,
+          : `This permission needs a window on this computer with this Project open. Turning on ${withoutWindows} later does not change that.`,
       ),
     ).toBeVisible();
     expect(
@@ -102,7 +102,13 @@ it.each(["child", "routine"] as const)(
       false,
     );
     await user.click(screen.getByRole("button", { name: "Grant session permission" }));
-    expect(await screen.findByText(/Kept across restarts/)).toBeVisible();
+    const granted = await screen.findByText(/Kept across restarts/);
+    expect(granted).toBeVisible();
+    expect(granted).toHaveTextContent(
+      kind === "routine"
+        ? "Continues when windows close"
+        : "Needs a window on this computer with this Project open",
+    );
     const revoke = await screen.findByRole("button", {
       name: "Revoke permission for Read the daily report",
     });
