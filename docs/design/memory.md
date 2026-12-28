@@ -396,7 +396,10 @@ default and can be shared among the person's own computers.
   remembers**, every note with its kind and where it came from, since what is
   kept is what a person comes to see, change or delete; with
   nothing stored it is one grey line, **Nothing is
-  remembered yet.** Then **Across threads**: one switch for all of it, on by default:
+  remembered yet.** Its note says what the notes are and where they are saved.
+  Whether Octant learns, and which threads are told, is said at the switch that
+  decides it, so the note holds whatever is switched off (2026-12-28).
+  Then **Across threads**: one switch for all of it, on by default:
   off stops writing, the block, and the tool, and keeps what is stored until
   the person forgets it. A second switch for searching past threads. Per
   Project, Keep a Project out: that Project's threads are not distilled,
