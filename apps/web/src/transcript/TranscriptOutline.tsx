@@ -1,6 +1,6 @@
 import { messageSenderFrom } from "@octant/client-runtime/message-sender-words";
 import type { MessageSender } from "@octant/contracts/message-sender";
-import { markdownWords } from "@octant/domain/markdown-words";
+import { MARKDOWN_TARGET, markdownWords } from "@octant/domain/markdown-words";
 import {
   useEffect,
   useId,
@@ -238,6 +238,8 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
   );
 }
 
+const PICTURE = new RegExp(String.raw`!\[[^\]]*\]${MARKDOWN_TARGET}`, "g");
+
 /**
  * Plain text for a preview: a reply's Markdown reads as words, not syntax.
  * Code blocks and images are dropped as well, since neither says much in two
@@ -249,7 +251,7 @@ export function outlineExcerpt(text: string, limit: number): string {
     text
       .slice(0, limit * 8)
       .replace(/```[\s\S]*?(```|$)/g, "\n")
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, " "),
+      .replace(PICTURE, " "),
   );
   return plain.length <= limit ? plain : `${plain.slice(0, limit - 1).trimEnd()}…`;
 }

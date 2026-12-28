@@ -28,6 +28,10 @@ describe("a message's words without its Markdown marks", () => {
       '![A map](maps/(old)/a_(1).png "Old (1)") of [f(x)](https://x.test/f_(x)_(y) "One")',
       "A map of f(x)",
     ],
+    [
+      "Read [notes](My Files/notes (old).md), [plan](<My Files/plan.md>) and [log](log.md 'Log')",
+      "Read notes, plan and log",
+    ],
     ["<https://x.test/a_b_> or **https://x.test/a**", "https://x.test/a_b_ or https://x.test/a"],
     ["Title\n===\nText\n\n---\n\nMore", "Title Text More"],
     [

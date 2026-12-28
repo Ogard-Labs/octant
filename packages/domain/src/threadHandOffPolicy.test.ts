@@ -146,9 +146,9 @@ describe("handing off a thread", () => {
         "## Objective",
         "Ship **the transcript** first, see [the plan](https://example.com/plan).",
         "",
-        "## What is left",
+        "## What is left in [the page](app/(auth)/page.tsx)",
         "- Evidence `bundle`",
-        "- Provenance",
+        "- Provenance, as in ![the map](maps/(old)/a_(1).png)",
         "",
         "```",
         "a fence the provider was told not to write",
@@ -167,7 +167,8 @@ describe("handing off a thread", () => {
     // Emphasis and code marks stay, since a rich-text block renders Markdown; a
     // link keeps its words and loses its address.
     expect(blocks[1]).toMatchObject({ text: "Ship **the transcript** first, see the plan." });
-    expect(blocks[3]).toMatchObject({ text: "- Evidence `bundle`\n- Provenance" });
+    expect(blocks[2]).toMatchObject({ text: "What is left in the page" });
+    expect(blocks[3]).toMatchObject({ text: "- Evidence `bundle`\n- Provenance, as in the map" });
     expect(blocks[4]).toMatchObject({
       language: "text",
       code: "a fence the provider was told not to write",

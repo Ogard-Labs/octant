@@ -31,10 +31,13 @@ const UNDERSCORES = [1, 2, 3].map(
 );
 const STRIKE = /(?<!~)~~(?=[^\s~])([^~]+?)(?<=\S)~~(?!~)/g;
 
-/** Where a link or a picture points. The address may hold parentheses in pairs: `Foo_(bar)`. */
-const TARGET = String.raw`\((?:[^\s()]|\([^\s()]*\))+(?:\s+"[^"\n]*")?\)`;
-const PICTURE = new RegExp(String.raw`!\[([^\]\n]*)\]${TARGET}`, "g");
-const LINK = new RegExp(String.raw`(?<![\p{L}\p{N}\])])\[([^[\]\n]+)\]${TARGET}`, "gu");
+/**
+ * Where a link or a picture points, as every place that keeps only its words
+ * reads it. The address may hold spaces, and parentheses in pairs: `Foo_(bar)`.
+ */
+export const MARKDOWN_TARGET = String.raw`\((?:[^()\n]|\([^()\n]*\))*\)`;
+const PICTURE = new RegExp(String.raw`!\[([^\]\n]*)\]${MARKDOWN_TARGET}`, "g");
+const LINK = new RegExp(String.raw`(?<![\p{L}\p{N}\])])\[([^[\]\n]+)\]${MARKDOWN_TARGET}`, "gu");
 
 /** One line without the marks that say what kind of line it is. A list's numbers are words. */
 function lineWords(line: string): string {
