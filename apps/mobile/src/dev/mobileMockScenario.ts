@@ -1,5 +1,9 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  readThreadCommandKind,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { getDefaultToken } from "@octant/theme/tokens";
 import {
@@ -209,6 +213,7 @@ const capabilities = {
  * updated thread, so the phone's shelves can be seen working in the preview.
  */
 function applyMockRest<T extends { readonly id: unknown; readonly version: number }>(
+  commands: (typeof THREAD_COMMAND)[keyof typeof THREAD_COMMAND],
   threads: T[],
   command: {
     readonly kind?: string;
@@ -222,11 +227,7 @@ function applyMockRest<T extends { readonly id: unknown; readonly version: numbe
   at: string,
 ): T | undefined {
   // The Never choice is a standing choice, not a rest: only it changes.
-  if (
-    command.kind !== undefined &&
-    /^set-(chat|work|code)-thread-auto-settle$/.test(command.kind) &&
-    command.threadId !== undefined
-  ) {
+  if (command.kind === commands.setAutoSettle && command.threadId !== undefined) {
     const index = threads.findIndex((thread) => String(thread.id) === command.threadId);
     const current = threads[index];
     if (current === undefined) return undefined;
@@ -241,11 +242,7 @@ function applyMockRest<T extends { readonly id: unknown; readonly version: numbe
     threads[index] = next;
     return next;
   }
-  if (
-    command.kind !== undefined &&
-    /^change-(chat|work|code)-thread-lifecycle$/.test(command.kind) &&
-    command.lifecycle !== undefined
-  ) {
+  if (command.kind === commands.changeLifecycle && command.lifecycle !== undefined) {
     const index = threads.findIndex((thread) => String(thread.id) === command.threadId);
     const current = threads[index];
     if (current === undefined) return undefined;
@@ -253,9 +250,9 @@ function applyMockRest<T extends { readonly id: unknown; readonly version: numbe
     threads[index] = next;
     return next;
   }
-  const verb = command.kind?.match(
-    /^(snooze|wake|complete|reopen|pin)-(chat|work|code)-thread$/,
-  )?.[1];
+  const verb = (["snooze", "wake", "complete", "reopen", "pin"] as const).find(
+    (action) => commands[action] === command.kind,
+  );
   if (verb === undefined || command.threadId === undefined) return undefined;
   const index = threads.findIndex((thread) => String(thread.id) === command.threadId);
   const current = threads[index];
@@ -1982,7 +1979,7 @@ function createMockTransport(input: {
           ],
         });
       }
-      if (request.method === "POST" && request.path === "/api/work/turns") {
+      if (request.method === "POST" && request.path === THREAD_COMMAND_PATH.startFolderTurn) {
         const command = JSON.parse(String(request.body ?? "{}")) as {
           readonly threadId?: string;
           readonly requestId?: string;
@@ -2138,8 +2135,8 @@ function createMockTransport(input: {
         const git = codeGit.answer(request.path, String(request.body ?? "{}"));
         if (git !== undefined) return mockJsonResponse(git);
       }
-      if (request.method === "POST" && request.path === "/api/code/commands") {
-        const command = JSON.parse(String(request.body ?? "{}")) as {
+      if (request.method === "POST" && request.path === THREAD_COMMAND_PATH.checkout) {
+        const received = JSON.parse(String(request.body ?? "{}")) as {
           readonly kind?: string;
           readonly diffPaths?: ReadonlyArray<string>;
           readonly gitOperationId?: string;
@@ -2163,7 +2160,12 @@ function createMockTransport(input: {
             readonly deliveryTarget?: ThreadWithCheckout["deliveryTarget"];
           };
         };
+        const command =
+          received.kind === undefined
+            ? received
+            : { ...received, kind: readThreadCommandKind(received.kind) };
         const restedCode = applyMockRest(
+          THREAD_COMMAND.checkout,
           checkoutThreads,
           command,
           decodeThreadWithCheckout,
@@ -2465,8 +2467,8 @@ function createMockTransport(input: {
         );
         return mockJsonResponse({ query: needle, hits, truncated: false });
       }
-      if (request.method === "POST" && request.path === "/api/chat/commands") {
-        const command = JSON.parse(String(request.body ?? "{}")) as {
+      if (request.method === "POST" && request.path === THREAD_COMMAND_PATH.text) {
+        const received = JSON.parse(String(request.body ?? "{}")) as {
           readonly kind?: string;
           readonly title?: string;
           readonly threadId?: string;
@@ -2475,7 +2477,12 @@ function createMockTransport(input: {
           readonly modelId?: string;
           readonly modelOptionValues?: unknown;
         };
+        const command =
+          received.kind === undefined
+            ? received
+            : { ...received, kind: readThreadCommandKind(received.kind) };
         const restedFolderlessThread = applyMockRest(
+          THREAD_COMMAND.text,
           folderlessThreads,
           command,
           decodeThreadWithoutFolder,
@@ -2545,8 +2552,8 @@ function createMockTransport(input: {
         }
         return mockJsonResponse({ kind: "command-accepted" });
       }
-      if (request.method === "POST" && request.path === "/api/work/threads/commands") {
-        const command = JSON.parse(String(request.body ?? "{}")) as {
+      if (request.method === "POST" && request.path === THREAD_COMMAND_PATH.folder) {
+        const received = JSON.parse(String(request.body ?? "{}")) as {
           readonly kind?: string;
           readonly threadId?: string;
           readonly projectId?: string;
@@ -2554,7 +2561,12 @@ function createMockTransport(input: {
           readonly providerInstanceId?: string;
           readonly modelId?: string;
         };
+        const command =
+          received.kind === undefined
+            ? received
+            : { ...received, kind: readThreadCommandKind(received.kind) };
         const restedWork = applyMockRest(
+          THREAD_COMMAND.folder,
           folderThreads,
           command,
           decodeThreadWithFolderGrant,

@@ -1,4 +1,5 @@
-import { THREAD_COMMAND, THREAD_PROTOCOL } from "./threadProtocol";
+import { threadCommandDecoder, threadCommandKind } from "./threadCommandSchema";
+import { encodeThreadApproval, THREAD_COMMAND, THREAD_PROTOCOL } from "./threadProtocol";
 import { MAX_REPO_LESSON_CORRECTION } from "./repoLessons";
 import {
   GuidString,
@@ -1120,7 +1121,7 @@ const PreviewCodeRewind = Schema.Struct({
  * the record that removes them from the thread.
  */
 const RewindCheckoutThread = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.checkout.rewind),
+  kind: threadCommandKind(THREAD_COMMAND.checkout.rewind),
   ...OperationScope,
   fromOperationId: CodeOperationId,
   scope: CodeRewindScope,
@@ -3038,7 +3039,7 @@ export type CheckoutThreadFollowUp = typeof CheckoutThreadFollowUp.Type;
  * acknowledged marker exactly once.
  */
 export const OpenCodeFollowUpCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.checkout.openFollowUp),
+  kind: threadCommandKind(THREAD_COMMAND.checkout.openFollowUp),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   reason: NonEmptyTrimmedString,
@@ -3053,7 +3054,7 @@ export type OpenCodeFollowUpCommand = typeof OpenCodeFollowUpCommand.Type;
  * reopen it, but a previously acknowledged sequence never does.
  */
 export const CompleteCodeFollowUpCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.checkout.completeFollowUp),
+  kind: threadCommandKind(THREAD_COMMAND.checkout.completeFollowUp),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   acknowledgedThroughSequence: NonNegativeInt,
@@ -3412,10 +3413,7 @@ export const decodeCodeCitedFileResultEnvelope = Schema.decodeUnknownSync(
   CodeCitedFileResultEnvelope,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeOperationCommand = Schema.decodeUnknownSync(
-  CodeOperationCommand,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeCodeOperationCommand = threadCommandDecoder(CodeOperationCommand);
 export const decodeCodeRunOutcome = Schema.decodeUnknownSync(CodeRunOutcome, STRICT_DECODE_OPTIONS);
 export const decodeCodeOperationResult = Schema.decodeUnknownSync(
   CodeOperationResult,
@@ -3461,9 +3459,9 @@ export const decodeCodeEvidenceBatchResponse = Schema.decodeUnknownSync(
   CodeEvidenceBatchResponse,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeOperationApprovalRequest = Schema.decodeUnknownSync(
+export const decodeCodeOperationApprovalRequest = threadCommandDecoder(
   CodeOperationApprovalRequest,
-  STRICT_DECODE_OPTIONS,
+  encodeThreadApproval,
 );
 export const decodeCodeOperationApprovalReceipt = Schema.decodeUnknownSync(
   CodeOperationApprovalReceipt,
@@ -3520,10 +3518,7 @@ export const decodeCheckoutThreadFollowUp = Schema.decodeUnknownSync(
   CheckoutThreadFollowUp,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeFollowUpCommand = Schema.decodeUnknownSync(
-  CodeFollowUpCommand,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeCodeFollowUpCommand = threadCommandDecoder(CodeFollowUpCommand);
 export const decodeCheckoutThreadFollowUpUpdated = Schema.decodeUnknownSync(
   CheckoutThreadFollowUpUpdated,
   STRICT_DECODE_OPTIONS,

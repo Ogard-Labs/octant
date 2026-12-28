@@ -1,5 +1,10 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import { postWithTypedClaim } from "./typedClaim";
@@ -1363,8 +1368,8 @@ export async function createMobileFolderlessThread(input: {
   }
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/chat/commands",
-    body: JSON.stringify({
+    path: THREAD_COMMAND_PATH.text,
+    body: serializeThreadCommand({
       kind: THREAD_COMMAND.text.create,
       threadId: input.threadId ?? globalThis.crypto.randomUUID(),
       title,
@@ -1408,8 +1413,8 @@ export async function changeMobileChatProvider(input: {
 }): Promise<ThreadWithoutFolder> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/chat/commands",
-    body: JSON.stringify({
+    path: THREAD_COMMAND_PATH.text,
+    body: serializeThreadCommand({
       kind: THREAD_COMMAND.text.changeProvider,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
@@ -1569,8 +1574,8 @@ export async function sendMobileFolderlessTurn(input: {
     (body) =>
       input.transport.authenticatedFetch({
         method: "POST",
-        path: "/api/chat/commands",
-        body: JSON.stringify(body),
+        path: THREAD_COMMAND_PATH.text,
+        body: serializeThreadCommand(body),
         headers: ANSWER_AT_ACCEPTANCE,
       }),
   );
@@ -1610,8 +1615,8 @@ async function postFolderlessThreadCommand(input: {
 }): Promise<void> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/chat/commands",
-    body: JSON.stringify(input.body),
+    path: THREAD_COMMAND_PATH.text,
+    body: serializeThreadCommand(input.body),
     ...(input.headers === undefined ? {} : { headers: input.headers }),
   });
   if (!response.ok) {

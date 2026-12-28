@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { decodeCodeDeliveryTarget } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -72,7 +72,7 @@ function computer(options: { readonly projects?: ReadonlyArray<unknown> } = {}) 
           projectId,
           facts: { remotes: ["origin"], defaultRemote: "origin" },
         });
-      if (body.kind === THREAD_COMMAND.checkout.create) {
+      if (body.kind === WIRE_THREAD_COMMAND.checkout.create) {
         if (state.conflict !== undefined)
           return Response.json(
             { category: "conflict", message: state.conflict, retryable: true },
@@ -131,14 +131,16 @@ const thread: MobileWaitingThread = {
   modelId: "m1",
 };
 const kinds = (commands: ReadonlyArray<Record<string, unknown>>) =>
-  commands.map((command) => command.kind).filter((kind) => kind === THREAD_COMMAND.checkout.create);
+  commands
+    .map((command) => command.kind)
+    .filter((kind) => kind === WIRE_THREAD_COMMAND.checkout.create);
 
 describe("a thread that waited to be made", () => {
   it("is made once however often it is asked for, and starts no turn", async () => {
     const at = computer();
     const open = () =>
       openMobileWaitingThread({ transport: at.transport, thread, prompt: "Fix it" });
-    at.state.loses = THREAD_COMMAND.checkout.create;
+    at.state.loses = WIRE_THREAD_COMMAND.checkout.create;
     expect(await open()).toEqual({ status: "unreachable" });
     at.state.loses = undefined;
     expect(await open()).toEqual({ status: "open", mode: "code" });
@@ -146,7 +148,7 @@ describe("a thread that waited to be made", () => {
     expect(kinds(at.commands)).toHaveLength(1);
     expect(at.commands.some((command) => command.kind === "start-provider-turn")).toBe(false);
     expect(
-      at.commands.find((command) => command.kind === THREAD_COMMAND.checkout.create),
+      at.commands.find((command) => command.kind === WIRE_THREAD_COMMAND.checkout.create),
     ).toMatchObject({
       thread: { id: threadId },
     });

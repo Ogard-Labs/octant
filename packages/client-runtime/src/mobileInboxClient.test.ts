@@ -1,4 +1,5 @@
-import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeFolderlessThreadBootstrap,
@@ -772,7 +773,7 @@ describe("mobileInboxClient", () => {
       expect.objectContaining({
         method: "POST",
         path: "/api/chat/commands",
-        body: expect.stringContaining(THREAD_COMMAND.text.sendTurn),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.sendTurn),
         // The phone reads the reply from the thread, so it does not wait for it here.
         headers: { prefer: "respond-async" },
       }),
@@ -964,12 +965,14 @@ describe("mobileInboxClient", () => {
     });
     expect(fetch).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ body: expect.stringContaining(THREAD_COMMAND.text.interruptTurn) }),
+      expect.objectContaining({
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.interruptTurn),
+      }),
     );
     expect(fetch).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        body: expect.stringContaining(THREAD_COMMAND.text.retryTurn),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.retryTurn),
         headers: { prefer: "respond-async" },
       }),
     );
@@ -1099,19 +1102,19 @@ describe("mobileInboxClient", () => {
     expect(fetch).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        body: expect.stringContaining(THREAD_COMMAND.text.completeWorkItem),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.completeWorkItem),
       }),
     );
     expect(fetch).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        body: expect.stringContaining(THREAD_COMMAND.text.cancelWorkItem),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.cancelWorkItem),
       }),
     );
     expect(fetch).toHaveBeenNthCalledWith(
       3,
       expect.objectContaining({
-        body: expect.stringContaining(THREAD_COMMAND.text.completeFollowUp),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.completeFollowUp),
       }),
     );
   });
@@ -1137,7 +1140,7 @@ describe("mobileInboxClient", () => {
     const fetch = vi.fn(async ({ body }: { body?: string }) => {
       const payload = JSON.parse(body ?? "{}") as { kind?: string };
       bodies.push(payload);
-      if (payload.kind === THREAD_COMMAND.text.changeProvider) {
+      if (payload.kind === WIRE_THREAD_COMMAND.text.changeProvider) {
         return Response.json({
           kind: "thread-updated",
           thread: { ...folderlessThread, version: 2 },
@@ -1159,8 +1162,8 @@ describe("mobileInboxClient", () => {
       modelOptionValues: { effort: "high" },
     });
     expect(bodies.map((body) => body.kind)).toEqual([
-      THREAD_COMMAND.text.changeProvider,
-      THREAD_COMMAND.text.sendTurn,
+      WIRE_THREAD_COMMAND.text.changeProvider,
+      WIRE_THREAD_COMMAND.text.sendTurn,
     ]);
     expect(bodies[0]?.modelOptionValues).toEqual({ effort: "high" });
   });
@@ -1185,8 +1188,8 @@ describe("mobileInboxClient", () => {
       async ({ method, path, body }: { method: string; path: string; body?: string }) => {
         if (method === "POST" && path === "/api/chat/commands") {
           const payload = JSON.parse(body ?? "{}") as { kind?: string };
-          if (payload.kind === THREAD_COMMAND.text.create) return Response.json(created);
-          if (payload.kind === THREAD_COMMAND.text.sendTurn) {
+          if (payload.kind === WIRE_THREAD_COMMAND.text.create) return Response.json(created);
+          if (payload.kind === WIRE_THREAD_COMMAND.text.sendTurn) {
             return new Response(null, { status: 200 });
           }
         }
@@ -1214,13 +1217,13 @@ describe("mobileInboxClient", () => {
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "POST",
-        body: expect.stringContaining(THREAD_COMMAND.text.create),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.create),
       }),
     );
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "POST",
-        body: expect.stringContaining(THREAD_COMMAND.text.sendTurn),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.sendTurn),
       }),
     );
 
@@ -1250,9 +1253,9 @@ describe("mobileInboxClient", () => {
       async ({ method, path, body }: { method: string; path: string; body?: string }) => {
         if (method === "POST" && path === "/api/chat/commands") {
           const payload = JSON.parse(body ?? "{}") as { kind?: string };
-          if (payload.kind === THREAD_COMMAND.text.create)
+          if (payload.kind === WIRE_THREAD_COMMAND.text.create)
             return Response.json({ kind: "thread-created", thread });
-          if (payload.kind === THREAD_COMMAND.text.sendTurn) {
+          if (payload.kind === WIRE_THREAD_COMMAND.text.sendTurn) {
             sent.push(payload);
             return new Response(null, { status: 200 });
           }
@@ -1320,14 +1323,14 @@ describe("mobileInboxClient", () => {
             modelOptionValues?: Record<string, string>;
           };
           kinds.push(payload.kind ?? "");
-          if (payload.kind === THREAD_COMMAND.text.create) return Response.json(created);
-          if (payload.kind === THREAD_COMMAND.text.changeProvider) {
+          if (payload.kind === WIRE_THREAD_COMMAND.text.create) return Response.json(created);
+          if (payload.kind === WIRE_THREAD_COMMAND.text.changeProvider) {
             expect(payload.modelId).toBe("model-b");
             expect(payload.modelOptionValues).toEqual({ effort: "high" });
             expect(payload.expectedVersion).toBe(1);
             return Response.json(updated);
           }
-          if (payload.kind === THREAD_COMMAND.text.sendTurn) {
+          if (payload.kind === WIRE_THREAD_COMMAND.text.sendTurn) {
             expect(payload.expectedVersion).toBe(2);
             return new Response(null, { status: 200 });
           }
@@ -1351,9 +1354,9 @@ describe("mobileInboxClient", () => {
       modelOptionValues: { effort: "high" },
     });
     expect(kinds).toEqual([
-      THREAD_COMMAND.text.create,
-      THREAD_COMMAND.text.changeProvider,
-      THREAD_COMMAND.text.sendTurn,
+      WIRE_THREAD_COMMAND.text.create,
+      WIRE_THREAD_COMMAND.text.changeProvider,
+      WIRE_THREAD_COMMAND.text.sendTurn,
     ]);
 
     const changed = await changeMobileChatProvider({

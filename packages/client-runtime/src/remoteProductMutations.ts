@@ -1,5 +1,10 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { RemoteConnectionError } from "./remoteConnection";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
 import { canExecuteRemoteProductMutation } from "./remoteShellHealth";
@@ -117,8 +122,8 @@ export async function exerciseRemoteFolderlessMutation(input: {
   const settings = bootstrap.settings;
   const response = await connection.authenticatedFetch({
     method: "POST",
-    path: "/api/chat/commands",
-    body: JSON.stringify({
+    path: THREAD_COMMAND_PATH.text,
+    body: serializeThreadCommand({
       kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: settings.version,
       ...(settings.defaultProviderInstanceId === undefined
@@ -181,8 +186,8 @@ export async function exerciseRemoteWorkMutation(input: {
   }
   const response = await connection.authenticatedFetch({
     method: "POST",
-    path: "/api/work/threads/commands",
-    body: JSON.stringify({
+    path: THREAD_COMMAND_PATH.folder,
+    body: serializeThreadCommand({
       kind: THREAD_COMMAND.folder.rename,
       threadId: thread.id,
       expectedVersion: thread.version,
@@ -229,8 +234,8 @@ export async function exerciseRemoteCodeMutation(input: {
   const settings = bootstrap.settings;
   const response = await connection.authenticatedFetch({
     method: "POST",
-    path: "/api/code/commands",
-    body: JSON.stringify({
+    path: THREAD_COMMAND_PATH.checkout,
+    body: serializeThreadCommand({
       kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: settings.version,
       defaultExecutionPolicy: settings.defaultExecutionPolicy,

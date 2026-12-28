@@ -1,3 +1,4 @@
+import { encodeThreadApproval } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationApprovalChallenge,
   decodeCodeOperationApprovalReceipt,
@@ -91,7 +92,7 @@ export async function prepareCodeOperationApprovalChallengeFromServer(options: {
     {
       method: "POST",
       headers: approvalHeaders(options),
-      body: JSON.stringify(request),
+      body: JSON.stringify(encodeThreadApproval(request)),
     },
   );
   if (!challengeResponse.ok) throwApprovalResponseFailure(challengeResponse);

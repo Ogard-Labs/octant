@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it } from "vitest";
 import {
   decodeFolderlessThreadBootstrap,
@@ -237,7 +237,7 @@ describe("mobile mock scenarios", () => {
           method: "POST",
           path: "/api/code/commands",
           body: JSON.stringify({
-            kind: THREAD_COMMAND.checkout.setAutoSettle,
+            kind: WIRE_THREAD_COMMAND.checkout.setAutoSettle,
             threadId: thread.id,
             expectedVersion,
             autoSettle,

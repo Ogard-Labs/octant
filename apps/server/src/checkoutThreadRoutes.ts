@@ -1,4 +1,5 @@
 import {
+  THREAD_COMMAND_PATH,
   THREAD_ROUTE,
   THREAD_COMMAND,
   THREAD_HEADERS,
@@ -4062,7 +4063,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/toolchains") return { kind: "toolchains" };
   if (pathname === "/api/code/archived") return { kind: "archived" };
   if (pathname === "/api/code/transcript-search") return { kind: "transcript-search" };
-  if (pathname === "/api/code/commands") return { kind: "commands" };
+  if (pathname === THREAD_COMMAND_PATH.checkout) return { kind: "commands" };
   if (pathname === "/api/code/terminals/inspect") return { kind: "terminal-inspection" };
   if (pathname === "/api/code/terminals/live") return { kind: "terminal-live" };
   if (pathname === "/api/code/project-terminals") return { kind: "project-terminals" };

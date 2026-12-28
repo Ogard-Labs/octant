@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 import * as tui from "@opentui/core";
 import { createTestRenderer } from "@opentui/core/testing";
 import { mountAgentScreen } from "../packages/cli/src/agentTui";
@@ -408,7 +409,7 @@ const codeSession = {
         },
       };
     }
-    if (request.path === "/api/code/commands") {
+    if (request.path === THREAD_COMMAND_PATH.checkout) {
       const body = request.body as {
         kind?: string;
         operationId?: string;
@@ -677,7 +678,7 @@ const followUpSession = {
       return { status: 200, body: { view: followUpThreadSession } };
     if (request.path.startsWith("/api/goals?"))
       return { status: 200, body: { goal: followUpGoal, history: [] } };
-    if (request.path === "/api/chat/commands") {
+    if (request.path === THREAD_COMMAND_PATH.text) {
       const body = request.body as { readonly threadId?: unknown; readonly prompt?: unknown };
       sentChatPrompts.push({ threadId: body.threadId, prompt: body.prompt });
       return { status: 200, body: { kind: "chat-turn-accepted" } };

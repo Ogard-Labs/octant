@@ -1,4 +1,9 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -437,7 +442,7 @@ async function main(): Promise<void> {
 }
 
 async function createFolderlessThread(capability: string): Promise<string> {
-  const result = await chatRequest("/api/chat/commands", capability, {
+  const result = await chatRequest(THREAD_COMMAND_PATH.text, capability, {
     kind: THREAD_COMMAND.text.create,
     title: "Packaged Chat smoke",
   });
@@ -472,7 +477,7 @@ async function initializeFolderlessSettings(
   capability: string,
   providerInstanceId: string,
 ): Promise<void> {
-  const result = await chatRequest("/api/chat/commands", capability, {
+  const result = await chatRequest(THREAD_COMMAND_PATH.text, capability, {
     kind: THREAD_COMMAND.text.updateSettings,
     expectedVersion: 0,
     defaultProviderInstanceId: providerInstanceId,
@@ -496,7 +501,7 @@ async function smokeFolderlessTurn(
   if (thread === undefined || typeof thread.version !== "number") {
     throw new Error("Packaged text thread version evidence is invalid.");
   }
-  const result = await chatRequest("/api/chat/commands", capability, {
+  const result = await chatRequest(THREAD_COMMAND_PATH.text, capability, {
     kind: THREAD_COMMAND.text.sendTurn,
     threadId,
     expectedVersion: thread.version,
@@ -628,7 +633,7 @@ async function chatRequest(path: string, capability: string, body: unknown): Pro
       "content-type": "application/json",
       "x-octant-window-capability": capability,
     },
-    body: JSON.stringify(body),
+    body: serializeThreadCommand(body),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw await describeFailedResponse(response, "Packaged Chat request");

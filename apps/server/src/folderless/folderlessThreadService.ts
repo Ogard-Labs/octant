@@ -2547,9 +2547,6 @@ export class FolderlessThreadService {
       this.#assertTextThreadsEnabled();
       const named = threadIdNamedBy(input);
       if (named !== undefined) this.#assertNotMoving(named);
-      if (this.#isThreadWorkCommand(input)) {
-        return await this.#threadWork.execute(input);
-      }
       const command = decodeFolderlessThreadCommand(input);
       if ("threadId" in command && command.threadId !== undefined) {
         assertOrdinaryFolderless(this.#persistence.readThreadWithoutFolder(command.threadId));
@@ -2564,6 +2561,15 @@ export class FolderlessThreadService {
       )
         this.#refuseUnattendedTurn(command.threadId, executionContext);
       switch (command.kind) {
+        case THREAD_COMMAND.text.addWorkItem:
+        case THREAD_COMMAND.text.editWorkItem:
+        case THREAD_COMMAND.text.cancelWorkItem:
+        case THREAD_COMMAND.text.completeWorkItem:
+        case THREAD_COMMAND.text.reopenWorkItem:
+        case THREAD_COMMAND.text.reorderWorkItems:
+        case THREAD_COMMAND.text.openFollowUp:
+        case THREAD_COMMAND.text.completeFollowUp:
+          return await this.#threadWork.execute(command);
         case THREAD_COMMAND.text.create:
           // A thread starts at Use Settings unless the person chose otherwise.
           if (command.helperModel !== undefined)
@@ -10688,19 +10694,6 @@ export class FolderlessThreadService {
         message: "Text conversations are turned off.",
       });
     }
-  }
-
-  #isThreadWorkCommand(input: unknown): boolean {
-    return (
-      typeof input === "object" &&
-      input !== null &&
-      "kind" in input &&
-      typeof input.kind === "string" &&
-      (input.kind.endsWith("-chat-work-item") ||
-        input.kind === THREAD_COMMAND.text.reorderWorkItems ||
-        input.kind === THREAD_COMMAND.text.openFollowUp ||
-        input.kind === THREAD_COMMAND.text.completeFollowUp)
-    );
   }
 
   #pending(

@@ -1,4 +1,4 @@
-import { PREVIOUS_THREAD_KEY, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { PREVIOUS_THREAD_KEY, THREAD_ROUTE } from "@octant/contracts/thread-wire";
 
 const previousPreviewThreadKey = "boundCodeThreadId";
 const previousCheckoutTabKind = "code-overview";

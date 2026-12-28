@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
+import { encodeThreadCommand, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeFolderlessRouteCommand } from "@octant/contracts/folderless-threads";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -57,7 +58,9 @@ describe("chat client", () => {
           headers: expect.objectContaining({ "x-octant-window-capability": capability }),
         }),
       );
-      expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual(command);
+      expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual(
+        encodeThreadCommand(command),
+      );
     }
     if (
       create.kind !== THREAD_COMMAND.text.createToolsOff ||
@@ -106,6 +109,7 @@ describe("chat client", () => {
     ]);
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
       ...command,
+      kind: WIRE_THREAD_COMMAND.text.answerTurnQuestion,
       attachments: [file],
     });
   });
@@ -237,7 +241,7 @@ describe("chat client", () => {
     });
 
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({
-      kind: THREAD_COMMAND.text.sendTurn,
+      kind: WIRE_THREAD_COMMAND.text.sendTurn,
       extensionSelections: [extensionSelection],
     });
   });

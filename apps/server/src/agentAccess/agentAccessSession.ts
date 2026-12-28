@@ -1,4 +1,10 @@
-import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  readThreadCommandKind,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import {
   AGENT_GRANT_LEVELS,
@@ -404,8 +410,8 @@ export function guardAgentRequest(input: {
     }
     return prompt(decodeURIComponent(question[1] ?? ""));
   }
-  const kind = body["kind"];
-  if (path === "/api/chat/commands") {
+  const kind = typeof body["kind"] === "string" ? readThreadCommandKind(body["kind"]) : undefined;
+  if (path === THREAD_COMMAND_PATH.text) {
     if (kind === THREAD_COMMAND.text.create) {
       if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
       if (!scope.modes.includes(THREAD_ROUTE.text))
@@ -450,7 +456,7 @@ export function guardAgentRequest(input: {
     if (kind === THREAD_COMMAND.text.changeLifecycle) return archive(body);
     return refused("This agent may not do that.");
   }
-  if (path === "/api/work/threads/commands") {
+  if (path === THREAD_COMMAND_PATH.folder) {
     if (kind === THREAD_COMMAND.folder.create) {
       if (body["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
@@ -496,11 +502,11 @@ export function guardAgentRequest(input: {
     }
     return refused("This agent may not do that.");
   }
-  if (path === "/api/work/turns" && kind === THREAD_COMMAND.folder.startTurn)
+  if (path === THREAD_COMMAND_PATH.startFolderTurn && kind === THREAD_COMMAND.folder.startTurn)
     return prompt(body["threadId"], body["turnId"] ?? null);
-  if (path === "/api/work/turns/cancel" && kind === THREAD_COMMAND.folder.cancelTurn)
+  if (path === THREAD_COMMAND_PATH.cancelFolderTurn && kind === THREAD_COMMAND.folder.cancelTurn)
     return thread(body["threadId"]);
-  if (path === "/api/code/commands") {
+  if (path === THREAD_COMMAND_PATH.checkout) {
     if (kind === "prepare-code-project-checkout") {
       if (!scope.modes.includes(THREAD_ROUTE.checkout))
         return refused("This agent cannot access general threads.");
@@ -599,7 +605,7 @@ function guardStopRequest(input: {
   if (
     request.method === "POST" &&
     typeof body["kind"] === "string" &&
-    CANCEL_KINDS.includes(body["kind"]) &&
+    CANCEL_KINDS.includes(readThreadCommandKind(body["kind"])) &&
     own(body["threadId"])
   ) {
     return { kind: "allowed" };

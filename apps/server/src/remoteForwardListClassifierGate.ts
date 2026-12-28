@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 import { PROJECT_HOOK_RESULTS_PATH, RUN_PROJECT_HOOK_PATH } from "@octant/contracts";
 import { PERSONAL_MOVE_COMMAND_PATH } from "@octant/contracts/thread-move-requests";
 import {
@@ -60,7 +61,7 @@ const PRODUCT_PROBES = [
   { path: "/api/agent-grants/threads", method: "GET" },
   { path: "/api/agent-grants/revoke", method: "POST" },
   { path: "/api/chat/bootstrap", method: "GET" },
-  { path: "/api/chat/commands", method: "POST" },
+  { path: THREAD_COMMAND_PATH.text, method: "POST" },
   { path: "/api/chat/attachments", method: "POST" },
   // The smaller picture of an attachment, which a phone's transcript draws.
   {

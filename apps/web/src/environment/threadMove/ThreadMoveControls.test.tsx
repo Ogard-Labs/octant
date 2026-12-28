@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
   AddRepositoryToComputerContext,
@@ -1136,7 +1136,7 @@ it.each([
         expect(JSON.parse(request.body)).toEqual(
           mode === "work"
             ? {
-                kind: THREAD_COMMAND.folder.startTurn,
+                kind: WIRE_THREAD_COMMAND.folder.startTurn,
                 threadId: destinationThreadId,
                 requestId: next.submissionId,
                 turnId: next.submissionId,
@@ -1157,7 +1157,7 @@ it.each([
                 },
               }
             : {
-                kind: THREAD_COMMAND.text.sendTurn,
+                kind: WIRE_THREAD_COMMAND.text.sendTurn,
                 threadId: destinationThreadId,
                 ...next,
                 prompt: "Review the draft",

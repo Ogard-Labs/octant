@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { AggregateId, decodeHostAnswer } from "@octant/contracts";
@@ -364,7 +365,7 @@ describe("remote product fetch", () => {
     }
     expect(seen[1]?.headers.get("content-type")).toBe("application/json");
     expect(seen[1]?.headers.get("x-octant-command-id")).toMatch(/^[0-9a-f-]{36}$/);
-    expect(seen[1]?.body).toMatchObject({ kind: THREAD_COMMAND.text.create });
+    expect(seen[1]?.body).toMatchObject({ kind: WIRE_THREAD_COMMAND.text.create });
   });
 
   it("sends to the paired host whatever base URL the client was built with, and only its API", async () => {

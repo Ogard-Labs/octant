@@ -1,4 +1,8 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { ThreadRoute } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
@@ -181,7 +185,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
     const isNavigation = url.pathname === "/api/work/navigation";
     const isArchived = url.pathname === "/api/work/threads/archived";
     const isSettings = url.pathname === "/api/work/settings";
-    const isCommands = url.pathname === "/api/work/threads/commands";
+    const isCommands = url.pathname === THREAD_COMMAND_PATH.folder;
     const threadMatch =
       /^\/api\/work\/threads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
         url.pathname,

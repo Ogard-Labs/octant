@@ -1,4 +1,4 @@
-import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND_PATH, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
   MAX_FOLDER_ATTACHMENT_BYTES,
   FolderTurnFailure as FolderTurnFailureSchema,
@@ -276,7 +276,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (
-      !url.pathname.startsWith("/api/work/turns") &&
+      !url.pathname.startsWith(THREAD_COMMAND_PATH.startFolderTurn) &&
       url.pathname !== "/api/work/attachments" &&
       url.pathname !== "/api/work/attachments/picture" &&
       url.pathname !== "/api/work/attachments/file"
@@ -305,9 +305,12 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
     const isAttachment = url.pathname === "/api/work/attachments";
     const isAttachmentPicture = url.pathname === "/api/work/attachments/picture";
     const isAttachmentFile = url.pathname === "/api/work/attachments/file";
-    const isStart = url.pathname === "/api/work/turns" && request.method === "POST";
-    const isCancel = url.pathname === "/api/work/turns/cancel" && request.method === "POST";
-    const isRewind = url.pathname === "/api/work/turns/rewind" && request.method === "POST";
+    const isStart =
+      url.pathname === THREAD_COMMAND_PATH.startFolderTurn && request.method === "POST";
+    const isCancel =
+      url.pathname === THREAD_COMMAND_PATH.cancelFolderTurn && request.method === "POST";
+    const isRewind =
+      url.pathname === THREAD_COMMAND_PATH.rewindFolderTurn && request.method === "POST";
     const lookupMatch = url.pathname.match(/^\/api\/work\/turns\/([^/]+)$/);
     const isLookup = lookupMatch !== null && request.method === "GET";
     const transcriptMatch = url.pathname.match(/^\/api\/work\/turns\/transcript\/([^/]+)$/);

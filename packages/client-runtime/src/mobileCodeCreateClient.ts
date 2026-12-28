@@ -1,4 +1,10 @@
-import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { postWithTypedClaim } from "./typedClaim";
 import { stagedCheckoutAttachmentIds } from "./stagedCheckoutAttachmentIds";
 import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
@@ -224,8 +230,8 @@ async function executeCheckoutThreadCommand(
   return requireJson(
     await transport.authenticatedFetch({
       method: "POST",
-      path: "/api/code/commands",
-      body: JSON.stringify(command),
+      path: THREAD_COMMAND_PATH.checkout,
+      body: serializeThreadCommand(command),
     }),
     decodeHostAnswer(CheckoutThreadCommandResult),
     "Could not create the thread on the host.",
@@ -765,7 +771,7 @@ export async function createMobileCodeFromPrompt(input: {
         (body) =>
           input.transport.authenticatedFetch({
             method: "POST",
-            path: "/api/code/commands",
+            path: THREAD_COMMAND_PATH.checkout,
             body: JSON.stringify(body),
           }),
       ),

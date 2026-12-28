@@ -24,7 +24,7 @@
 // when the direct connection failed before sending anything. Main runs the relay and its TLS, held to the same pin; the window
 // signs the relay's admission, and nothing else, with its device key.
 
-import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND_PATH, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import type { KeptListenerConnections } from "@octant/client-runtime/kept-listener-connections";
 import type { ListenerConnection } from "@octant/client-runtime/pinned-listener-exchange";
 import {
@@ -182,13 +182,13 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     "/api/work/attachments",
   ].map((path) => ({ method: "GET" as const, path })),
   ...[
-    "/api/chat/commands",
-    "/api/work/threads/commands",
+    THREAD_COMMAND_PATH.text,
+    THREAD_COMMAND_PATH.folder,
     "/api/work/coordinator/commands",
     "/api/work/coordinator/proposals/commands",
-    "/api/work/turns",
-    "/api/work/turns/cancel",
-    "/api/work/turns/rewind",
+    THREAD_COMMAND_PATH.startFolderTurn,
+    THREAD_COMMAND_PATH.cancelFolderTurn,
+    THREAD_COMMAND_PATH.rewindFolderTurn,
     "/api/work/mutations",
     "/api/work/requests/commands",
   ].map((path) => ({ method: "POST" as const, path })),
@@ -223,7 +223,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "GET", path: "/api/code/threads/:id/operations/:id/events" },
   { method: "GET", path: "/api/code/threads/:id/operations/:id/steps" },
   { method: "GET", path: "/api/code/threads/:id/operations/:id/evidence/:id" },
-  { method: "POST", path: "/api/code/commands" },
+  { method: "POST", path: THREAD_COMMAND_PATH.checkout },
   { method: "POST", path: "/api/code/evidence/batch" },
   { method: "PUT", path: "/api/code/evidence" },
   // Restoring a cleaned-up worktree before the next turn on a paired Code

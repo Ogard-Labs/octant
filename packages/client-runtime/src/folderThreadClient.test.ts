@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -248,7 +249,7 @@ describe("createFolderThreadClient", () => {
           "content-type": "application/json",
           "x-octant-window-capability": capability,
         }),
-        body: JSON.stringify(validCommand()),
+        body: JSON.stringify({ ...validCommand(), kind: WIRE_THREAD_COMMAND.folder.create }),
       }),
     );
   });

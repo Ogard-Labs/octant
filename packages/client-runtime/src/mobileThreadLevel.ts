@@ -1,5 +1,10 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import {
   decodeHostAnswer,
   ProjectBootstrap,
@@ -101,7 +106,7 @@ export async function changeMobileThreadLevel(input: {
   let command: Record<string, unknown>;
   if (subject.mode === THREAD_ROUTE.folder) {
     const access = folderAccessOfMode(input.level);
-    path = "/api/work/threads/commands";
+    path = THREAD_COMMAND_PATH.folder;
     command = {
       kind: THREAD_COMMAND.folder.changeAccess,
       threadId: subject.thread.id,
@@ -110,7 +115,7 @@ export async function changeMobileThreadLevel(input: {
     };
   } else {
     const access = threadAccessOf(input.level);
-    path = "/api/code/commands";
+    path = THREAD_COMMAND_PATH.checkout;
     command = {
       kind: THREAD_COMMAND.checkout.changeAccess,
       threadId: subject.thread.id,
@@ -147,7 +152,7 @@ async function sendLevelCommand(
     const response = await transport.authenticatedFetch({
       method: "POST",
       path,
-      body: JSON.stringify(command),
+      body: serializeThreadCommand(command),
     });
     if (!response.ok) return hostRefusal(await response.json(), refused);
     const answer: unknown = await response.json();
@@ -242,7 +247,7 @@ export async function changeMobileDefaultLevel(input: {
     const { settings } = subject;
     return sendLevelCommand(
       input.transport,
-      "/api/work/threads/commands",
+      THREAD_COMMAND_PATH.folder,
       {
         kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: settings.version,
@@ -263,7 +268,7 @@ export async function changeMobileDefaultLevel(input: {
   const access = threadAccessOf(input.level);
   return sendLevelCommand(
     input.transport,
-    "/api/code/commands",
+    THREAD_COMMAND_PATH.checkout,
     {
       kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: subject.settings.version,

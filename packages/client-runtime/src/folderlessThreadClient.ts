@@ -1,4 +1,9 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { sendWithTypedClaim } from "./typedClaim";
 import { threadFailureWords } from "./threadFailureWords";
 import {
@@ -250,13 +255,13 @@ export function createFolderlessThreadClient(
             new URL(
               sent.kind === THREAD_COMMAND.text.answerTurnQuestion && sent.attachments !== undefined
                 ? "/api/chat/question-files"
-                : "/api/chat/commands",
+                : THREAD_COMMAND_PATH.text,
               options.baseUrl,
             ).toString(),
             {
               method: "POST",
               headers: { ...questionHeaders, "content-type": "application/json" },
-              body: JSON.stringify(sent),
+              body: serializeThreadCommand(sent),
             },
             decodeHostAnswer(FolderlessThreadCommandResult),
           ),

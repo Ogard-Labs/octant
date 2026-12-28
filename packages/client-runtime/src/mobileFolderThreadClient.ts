@@ -1,4 +1,9 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import type { MobileCheckoutProjectOption } from "./mobileCodeCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
@@ -755,8 +760,8 @@ export async function sendMobileFolderTurn(input: {
   const response = await postWithTypedClaim(command, (body) =>
     input.transport.authenticatedFetch({
       method: "POST",
-      path: "/api/work/turns",
-      body: JSON.stringify(body),
+      path: THREAD_COMMAND_PATH.startFolderTurn,
+      body: serializeThreadCommand(body),
     }),
   );
   if (!response.ok) {
@@ -823,8 +828,8 @@ async function createFolderThreadOnHost(input: {
   const threadId = input.threadId ?? globalThis.crypto.randomUUID();
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/work/threads/commands",
-    body: JSON.stringify({
+    path: THREAD_COMMAND_PATH.folder,
+    body: serializeThreadCommand({
       kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId: input.projectId,
@@ -1252,7 +1257,7 @@ export async function approveMobileWorkCoordinatorProposal(input: {
       await input.transport.authenticatedFetch({
         method: "POST",
         path: "/api/work/coordinator/proposals/commands",
-        body: JSON.stringify(command),
+        body: serializeThreadCommand(command),
         contentType: "application/json",
       }),
       decodeHostAnswer(WorkCoordinatorProposalOutcomeSchema),
@@ -1313,7 +1318,7 @@ export async function declineMobileWorkCoordinatorProposal(input: {
       await input.transport.authenticatedFetch({
         method: "POST",
         path: "/api/work/coordinator/proposals/commands",
-        body: JSON.stringify(command),
+        body: serializeThreadCommand(command),
         contentType: "application/json",
       }),
       decodeHostAnswer(WorkCoordinatorProposalOutcomeSchema),

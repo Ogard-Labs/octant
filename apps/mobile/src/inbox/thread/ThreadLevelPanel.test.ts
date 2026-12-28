@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -107,7 +107,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
 
     expect(sent).toEqual([
       expect.objectContaining({
-        kind: THREAD_COMMAND.checkout.changeAccess,
+        kind: WIRE_THREAD_COMMAND.checkout.changeAccess,
         executionPolicy: "full-access",
         expectedVersion: 6,
       }),
@@ -163,7 +163,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
 
     await press("Plan");
     expect(sent).toEqual([
-      expect.objectContaining({ kind: THREAD_COMMAND.folder.changeAccess, access: "plan" }),
+      expect.objectContaining({ kind: WIRE_THREAD_COMMAND.folder.changeAccess, access: "plan" }),
     ]);
     expect(onChanged).toHaveBeenCalledTimes(1);
   });

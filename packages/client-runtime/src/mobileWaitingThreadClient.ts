@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND_PATH, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { NewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import { fetchMobileCheckoutProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
@@ -59,7 +59,7 @@ export async function openMobileWaitingThread(input: {
     authenticatedFetch: async (request) => {
       try {
         const response = await input.transport.authenticatedFetch(request);
-        if (response.status === 409 && request.path === "/api/code/commands")
+        if (response.status === 409 && request.path === THREAD_COMMAND_PATH.checkout)
           beingMade = await saysBeingMade(response.clone());
         return response;
       } catch (cause) {

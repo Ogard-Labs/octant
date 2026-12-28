@@ -1,3 +1,4 @@
+import { threadCommandDecoder, threadCommandKind } from "./threadCommandSchema";
 import { THREAD_COMMAND } from "./threadProtocol";
 import { ThreadFields, ThreadWorkspaceFields } from "./threadFields";
 import { ThreadId } from "./threadId";
@@ -1069,7 +1070,7 @@ export const ManagedThreadRepositorySelection = Schema.Struct({
 export type ManagedThreadRepositorySelection = typeof ManagedThreadRepositorySelection.Type;
 
 export const CreateManagedCheckoutThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.checkout.createManaged),
+  kind: threadCommandKind(THREAD_COMMAND.checkout.createManaged),
   threadId: ThreadId,
   projectId: ProjectId,
   bindingRevisionId: BindingRevisionId,
@@ -1147,7 +1148,7 @@ export type CreateManagedCheckoutThreadCommand = typeof CreateManagedCheckoutThr
  * {@link CreateManagedCheckoutThreadCommand}.
  */
 export const CreateCheckoutThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.checkout.create),
+  kind: threadCommandKind(THREAD_COMMAND.checkout.create),
   thread: ThreadWithCheckout,
   approvalId: Schema.optional(CodeApprovalId),
   issueContext: Schema.optional(GithubIssueContextRequest),
@@ -1167,7 +1168,7 @@ export type CreateCheckoutThreadCommand = typeof CreateCheckoutThreadCommand.Typ
  * work never committed, on a new branch, and the source is never touched.
  */
 export const ForkCheckoutThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.checkout.fork),
+  kind: threadCommandKind(THREAD_COMMAND.checkout.fork),
   threadId: ThreadId,
   sourceThreadId: ThreadId,
   throughOperationId: GuidString,
@@ -1183,7 +1184,7 @@ export type ForkCheckoutThreadCommand = typeof ForkCheckoutThreadCommand.Type;
  * and the fork's file changes still reach the source only through Git review.
  */
 export const MergeCodeForkContextCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.checkout.mergeForkContext),
+  kind: threadCommandKind(THREAD_COMMAND.checkout.mergeForkContext),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   /** The fork. */
   threadId: ThreadId,
@@ -1268,48 +1269,48 @@ const RepositoryFileText = Schema.String.check(
 
 export const ThreadRepositoryCommand = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.readRepositories),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.readRepositories),
     ...CheckoutThreadCommandFields,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.selectRepository),
-    ...CheckoutThreadCommandFields,
-    expectedSelectionVersion: AggregateVersion,
-    receiptId: BindingReceiptId,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.selectFolder),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.selectRepository),
     ...CheckoutThreadCommandFields,
     expectedSelectionVersion: AggregateVersion,
     receiptId: BindingReceiptId,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.removeRepository),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.selectFolder),
+    ...CheckoutThreadCommandFields,
+    expectedSelectionVersion: AggregateVersion,
+    receiptId: BindingReceiptId,
+  }),
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.removeRepository),
     ...RepositoryRequestFields,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setRepositoryAccess),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setRepositoryAccess),
     ...RepositoryRequestFields,
     fileAccess: RepositoryFileAccess,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setRepositoryAgentAccess),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setRepositoryAgentAccess),
     ...RepositoryRequestFields,
     agentAccess: RepositoryAgentAccess,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.updateRepositoryIndex),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.updateRepositoryIndex),
     ...RepositoryRequestFields,
     scope: RepositoryDiffScope,
     indexReceipt: BindingReceiptId,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.openRepositoryFile),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.openRepositoryFile),
     ...RepositoryRequestFields,
     relativePath: CodeRelativePath,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.saveRepositoryFile),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.saveRepositoryFile),
     ...RepositoryRequestFields,
     relativePath: CodeRelativePath,
     expectedIdentity: Schema.Struct({ device: FileIdentityNumber, inode: FileIdentityNumber }),
@@ -1317,7 +1318,7 @@ export const ThreadRepositoryCommand = Schema.Union([
     text: RepositoryFileText,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.readRepositoryDiff),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.readRepositoryDiff),
     ...RepositoryRequestFields,
     scope: RepositoryDiffScope,
   }),
@@ -1332,7 +1333,7 @@ export const CheckoutThreadCommand = Schema.Union([
     before: Schema.optional(CodeProjectReportCursor),
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.openProjectConversation),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.openProjectConversation),
     projectId: ProjectId,
     model: Schema.optional(CheckoutDefaultModel),
   }),
@@ -1389,7 +1390,7 @@ export const CheckoutThreadCommand = Schema.Union([
   ForkCheckoutThreadCommand,
   MergeCodeForkContextCommand,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.updateSettings),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.updateSettings),
     defaultModel: Schema.optional(Schema.NullOr(CheckoutDefaultModel)),
     expectedVersion: AggregateVersion,
     defaultExecutionPolicy: ProviderExecutionPolicy,
@@ -1439,12 +1440,12 @@ export const CheckoutThreadCommand = Schema.Union([
   }),
   CreateCheckoutThreadCommand,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.changeLifecycle),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.changeLifecycle),
     ...CheckoutThreadCommandFields,
     lifecycle: Schema.Literals(["active", "archived"]),
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.rename),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.rename),
     ...CheckoutThreadCommandFields,
     title: Schema.Trimmed.check(
       Schema.isNonEmpty(),
@@ -1452,12 +1453,12 @@ export const CheckoutThreadCommand = Schema.Union([
     ),
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.pin),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.pin),
     ...CheckoutThreadCommandFields,
     pinned: Schema.Boolean,
   }) /** Make Coordinator and Stop coordinating; only a person at a local window. */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setCoordinator),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setCoordinator),
     ...CheckoutThreadCommandFields,
     coordinator: Schema.Boolean,
     /** Fixes every worker's level; accepted only while making the coordinator. */
@@ -1468,7 +1469,7 @@ export const CheckoutThreadCommand = Schema.Union([
    * to its default.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setCoordinatorBounds),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setCoordinatorBounds),
     ...CheckoutThreadCommandFields,
     bounds: CoordinatorBounds,
   }) /**
@@ -1479,7 +1480,7 @@ export const CheckoutThreadCommand = Schema.Union([
    * conversation and on a designated planner, which keep none.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setCoordinatorChoices),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setCoordinatorChoices),
     ...CheckoutThreadCommandFields,
     choices: CoordinatorChoices,
   }) /**
@@ -1488,22 +1489,22 @@ export const CheckoutThreadCommand = Schema.Union([
    * `doneWhen` out clears the condition.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setCoordinatorDoneWhen),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setCoordinatorDoneWhen),
     ...CheckoutThreadCommandFields,
     doneWhen: Schema.optional(CoordinatorDoneWhen),
   }) /** The Wake when a message arrives switch; only a person at a local window. */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setMessageWake),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setMessageWake),
     ...CheckoutThreadCommandFields,
     wake: Schema.Boolean,
   }) /** A worker's Wake for coordinator switch; only a person at a local window. */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setCoordinatorWake),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setCoordinatorWake),
     ...CheckoutThreadCommandFields,
     wake: Schema.Boolean,
   }) /** The thread's Continue after restart switch; only a person at a local window. */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setRestartContinuation),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setRestartContinuation),
     ...CheckoutThreadCommandFields,
     continueAfterRestart: Schema.Boolean,
   }) /**
@@ -1513,7 +1514,7 @@ export const CheckoutThreadCommand = Schema.Union([
    * coordinator and on a worker.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setHelperModel),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setHelperModel),
     ...CheckoutThreadCommandFields,
     helperModel: Schema.optional(ThreadHelperModel),
   }) /**
@@ -1522,16 +1523,16 @@ export const CheckoutThreadCommand = Schema.Union([
    * disappears with work in flight.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.complete),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.complete),
     ...CheckoutThreadCommandFields,
   }) /** Choose whether the host may settle this thread on its own. `default` lifts Never. */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setAutoSettle),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setAutoSettle),
     ...CheckoutThreadCommandFields,
     autoSettle: Schema.Literals(["default", "never"]),
   }) /** Brings a put-away thread back, and clears a person's Done mark. */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.reopen),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.reopen),
     ...CheckoutThreadCommandFields,
     /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
     ...ThreadReopenFields,
@@ -1541,7 +1542,7 @@ export const CheckoutThreadCommand = Schema.Union([
    * else acting as the host, and no provider tool can send it.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.markDone),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.markDone),
     ...CheckoutThreadCommandFields,
   }) /**
    * A person unlinks one pull request from the thread: the thread stops
@@ -1549,7 +1550,7 @@ export const CheckoutThreadCommand = Schema.Union([
    * touches it again. Only a person may send it, as with Mark Done.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.unlinkPullRequest),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.unlinkPullRequest),
     ...CheckoutThreadCommandFields,
     owner: GithubRepositoryOwner,
     repository: GithubRepositoryName,
@@ -1559,17 +1560,17 @@ export const CheckoutThreadCommand = Schema.Union([
    * condition; the host refuses one that is not in the future.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.snooze),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.snooze),
     ...CheckoutThreadCommandFields,
     until: UtcTimestamp,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.snoozeUntilChecks),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.snoozeUntilChecks),
     ...CheckoutThreadCommandFields,
     target: CodeCheckTarget,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.wake),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.wake),
     ...CheckoutThreadCommandFields,
   }) /**
    * Hide the thread until the current usage-limited stop's declared reset.
@@ -1579,7 +1580,7 @@ export const CheckoutThreadCommand = Schema.Union([
    * supplies it.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.snoozeAtUsageReset),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.snoozeAtUsageReset),
     ...CheckoutThreadCommandFields,
   }) /**
    * Move a thread onto the checkout its Project binds now.
@@ -1598,17 +1599,17 @@ export const CheckoutThreadCommand = Schema.Union([
    * thread version is expected.
    */
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.linkIssue),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.linkIssue),
     threadId: ThreadId,
     reference: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.unlinkIssue),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.unlinkIssue),
     threadId: ThreadId,
     issue: LinkedIssueRef,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.rebindCheckout),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.rebindCheckout),
     ...CheckoutThreadCommandFields,
   }) /**
    * Move a thread off a checkout it shares onto a managed worktree of its own,
@@ -1618,12 +1619,12 @@ export const CheckoutThreadCommand = Schema.Union([
    * branch as it does for a fork.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.moveToWorktree),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.moveToWorktree),
     ...CheckoutThreadCommandFields,
     branchName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.changeAccess),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.changeAccess),
     ...CheckoutThreadCommandFields,
     executionPolicy: ProviderExecutionPolicy,
     permissionPersistence: PermissionPersistence,
@@ -1652,7 +1653,7 @@ export const CheckoutThreadCommand = Schema.Union([
    * account with the disclosed conversation handoff.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.moveAccount),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.moveAccount),
     ...CheckoutThreadCommandFields,
     providerInstanceId: ProviderInstanceId,
   }) /**
@@ -1660,14 +1661,14 @@ export const CheckoutThreadCommand = Schema.Union([
    * choice for the thread. Absent `providerInstanceId` turns it off.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.setUsageLimitHandoff),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setUsageLimitHandoff),
     ...CheckoutThreadCommandFields,
     providerInstanceId: Schema.optional(ProviderInstanceId),
     /** "And continue there"; `false` clears it, absent keeps it for the same account. */
     continuesTurn: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.changeProvider),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.changeProvider),
     ...CheckoutThreadCommandFields,
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
@@ -1679,12 +1680,12 @@ export const CheckoutThreadCommand = Schema.Union([
    * choose Canvas.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.changeBrowserProfile),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.changeBrowserProfile),
     ...CheckoutThreadCommandFields,
     browserTaskProfile: BrowserProfileChoice,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.changeDocumentDelivery),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.changeDocumentDelivery),
     ...CheckoutThreadCommandFields,
     documentDelivery: ThreadDocumentDelivery,
   }) /**
@@ -1694,12 +1695,12 @@ export const CheckoutThreadCommand = Schema.Union([
    * refuses any Project under which the checkout would not stay valid.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.move),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.move),
     ...CheckoutThreadCommandFields,
     projectId: ProjectId,
   }),
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.changeWorkingDirectory),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.changeWorkingDirectory),
     ...CheckoutThreadCommandFields,
     workingDirectory: ThreadWorkingDirectory,
     workingFolderId: Schema.optional(ProjectWorkingFolderId),
@@ -1713,14 +1714,14 @@ export const CheckoutThreadCommand = Schema.Union([
    * way round.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.scheduleUsageResume),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.scheduleUsageResume),
     ...CheckoutThreadCommandFields,
     operationId: GuidString,
   }) /**
    * Withdraws the thread's pending usage-resume opt-in before it fires.
    */,
   Schema.Struct({
-    kind: Schema.Literal(THREAD_COMMAND.checkout.cancelUsageResume),
+    kind: threadCommandKind(THREAD_COMMAND.checkout.cancelUsageResume),
     ...CheckoutThreadCommandFields,
   }),
 ]);
@@ -2752,10 +2753,7 @@ export const decodeCheckoutSettings = Schema.decodeUnknownSync(
   CheckoutSettings,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCheckoutThreadCommand = Schema.decodeUnknownSync(
-  CheckoutThreadCommand,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeCheckoutThreadCommand = threadCommandDecoder(CheckoutThreadCommand);
 export const decodeCheckoutThreadCommandResult = Schema.decodeUnknownSync(
   CheckoutThreadCommandResult,
   STRICT_DECODE_OPTIONS,

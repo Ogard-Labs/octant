@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import {
   CodeOperationId,
   CodeRewindFilesUnavailableReason,
@@ -254,7 +254,7 @@ describe("mobile fork and rewind", () => {
     const request = authenticatedFetch.mock.calls[0]?.[0];
     expect(request?.path).toBe("/api/chat/commands");
     expect(JSON.parse(String(request?.body))).toEqual({
-      kind: THREAD_COMMAND.text.rewind,
+      kind: WIRE_THREAD_COMMAND.text.rewind,
       threadId: uuid(900),
       expectedVersion: 7,
       turnId: uuid(2),
@@ -292,7 +292,7 @@ describe("mobile fork and rewind", () => {
     const request = authenticatedFetch.mock.calls[0]?.[0];
     expect(request?.path).toBe("/api/work/turns/rewind");
     expect(JSON.parse(String(request?.body))).toMatchObject({
-      kind: THREAD_COMMAND.folder.rewind,
+      kind: WIRE_THREAD_COMMAND.folder.rewind,
       threadId: uuid(800),
       fromRequestId: uuid(2),
     });
@@ -310,7 +310,7 @@ describe("mobile fork and rewind", () => {
     ).rejects.toThrow();
     const body = JSON.parse(String(authenticatedFetch.mock.calls[0]?.[0].body));
     expect(body).toMatchObject({
-      kind: THREAD_COMMAND.checkout.fork,
+      kind: WIRE_THREAD_COMMAND.checkout.fork,
       sourceThreadId: uuid(700),
       throughOperationId: uuid(5),
       title: "Fix login (fork)",

@@ -1,3 +1,4 @@
+import { threadCommandDecoder, threadCommandKind } from "./threadCommandSchema";
 import { THREAD_COMMAND, THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -328,7 +329,7 @@ export type ThreadPullRequestWaits = typeof ThreadPullRequestWaits.Type;
 
 /** The person stops one of a thread's own waits. Babysitting stops as Auto-fix. */
 export const StopThreadPullRequestWait = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.checkout.stopPullRequestWait),
+  kind: threadCommandKind(THREAD_COMMAND.checkout.stopPullRequestWait),
   threadId: ThreadId,
   wait: Schema.Literals(["watch", "auto-fix"]),
   target: CodeProjectPullRequestForgeTarget,
@@ -347,10 +348,7 @@ export const decodeThreadPullRequestWaits = Schema.decodeUnknownSync(
   ThreadPullRequestWaits,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeStopThreadPullRequestWait = Schema.decodeUnknownSync(
-  StopThreadPullRequestWait,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeStopThreadPullRequestWait = threadCommandDecoder(StopThreadPullRequestWait);
 
 export const CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED =
   "code.project-pull-request-merge-when-ready-recorded@1";

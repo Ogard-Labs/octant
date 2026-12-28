@@ -1,4 +1,9 @@
-import { THREAD_ROUTE, THREAD_COMMAND_BY_ROUTE } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH_BY_ROUTE,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND_BY_ROUTE,
+} from "@octant/contracts/thread-protocol";
 import {
   FolderlessThreadCommandResult,
   CheckoutThreadCommandResult,
@@ -42,12 +47,6 @@ export type MobileThreadRestResult =
       readonly settledFrom?: NonNullable<MobileInboxRow["settledFrom"]>;
     }
   | { readonly status: "refused"; readonly message: string };
-
-const PATHS: Readonly<Record<MobileInboxRow["mode"], string>> = {
-  [THREAD_ROUTE.text]: "/api/chat/commands",
-  [THREAD_ROUTE.folder]: "/api/work/threads/commands",
-  [THREAD_ROUTE.checkout]: "/api/code/commands",
-};
 
 function commandKind(
   action: MobileThreadRestAction,
@@ -199,9 +198,13 @@ async function postThreadCommand(
   }
   const response = await transport.authenticatedFetch({
     method: "POST",
-    path: PATHS[row.mode],
+    path: THREAD_COMMAND_PATH_BY_ROUTE[row.mode],
     contentType: "application/json",
-    body: JSON.stringify({ ...fields, threadId: row.threadId, expectedVersion: row.version }),
+    body: serializeThreadCommand({
+      ...fields,
+      threadId: row.threadId,
+      expectedVersion: row.version,
+    }),
   });
   if (response.status === 409) {
     return { status: "refused", message: "The thread changed on the host. Refresh and try again." };

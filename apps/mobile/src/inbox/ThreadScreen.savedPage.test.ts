@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type {
@@ -670,7 +670,7 @@ it("lets a person reopen an old Work mark missing from the list after a live rea
     await reach("ready");
     await act(async () => reopen()?.onPress());
     expect(commands).toEqual([
-      { kind: THREAD_COMMAND.folder.reopen, threadId, expectedVersion: 1 },
+      { kind: WIRE_THREAD_COMMAND.folder.reopen, threadId, expectedVersion: 1 },
     ]);
     expect(reopen()).toBeUndefined();
   } finally {

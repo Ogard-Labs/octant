@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ThreadNotesProvider } from "../threadNotes/ThreadNotes";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
 import { decodeThreadNotesResult } from "@octant/contracts";
@@ -3763,7 +3764,7 @@ describe("FolderlessWorkspace", () => {
   it("preserves the result source when a thread note is inserted below the quote", async () => {
     const user = userEvent.setup();
     const view = viewWithQuotableReplies();
-    const scope = `chat:${view.thread.id}`;
+    const scope = threadDraftScope(THREAD_ROUTE.text, String(view.thread.id));
     const quote = { source: "a subagent result", text: "Kept finding.", comment: "" };
     const initial = appendComposerQuote("", quote, {
       threadId: scope,

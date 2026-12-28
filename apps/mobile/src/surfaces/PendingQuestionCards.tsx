@@ -1,4 +1,10 @@
-import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo } from "react";
 import { executeMobileCodeOperation, type MobileRemoteTransport } from "@octant/client-runtime";
 import {
@@ -154,8 +160,8 @@ async function answerThreadQuestion(
       path:
         answer.kind === "questionnaire" && answer.attachments?.length
           ? "/api/chat/question-files"
-          : "/api/chat/commands",
-      body: JSON.stringify({
+          : THREAD_COMMAND_PATH.text,
+      body: serializeThreadCommand({
         kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId: request.answer.threadId,
         expectedVersion: request.answer.expectedVersion,

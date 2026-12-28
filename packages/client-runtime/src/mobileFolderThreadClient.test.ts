@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeSideChatDraftReturnReference,
@@ -363,7 +363,7 @@ describe("mobile work create", () => {
             title?: string;
             modelOptionValues?: Record<string, string>;
           };
-          expect(payload.kind).toBe(THREAD_COMMAND.folder.create);
+          expect(payload.kind).toBe(WIRE_THREAD_COMMAND.folder.create);
           expect(payload.modelOptionValues).toEqual({ effort: "high" });
           expect(payload.hostId).toBe("local");
           expect(payload.title).toBe("Ship work");
@@ -412,7 +412,7 @@ describe("mobile work create", () => {
     });
     expect(startedTurns).toEqual([
       expect.objectContaining({
-        kind: THREAD_COMMAND.folder.startTurn,
+        kind: WIRE_THREAD_COMMAND.folder.startTurn,
         threadId,
         prompt: "Ship work",
         authority: expect.objectContaining({
@@ -814,7 +814,7 @@ describe("mobile work follow-through", () => {
     expect(turn.prompt).toBe("Now ship it");
     expect(started).toEqual([
       expect.objectContaining({
-        kind: THREAD_COMMAND.folder.startTurn,
+        kind: WIRE_THREAD_COMMAND.folder.startTurn,
         threadId,
         prompt: "Now ship it",
         authority: {

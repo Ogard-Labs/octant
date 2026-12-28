@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_PATH, serializeThreadCommand } from "@octant/contracts/thread-protocol";
 import {
   decodeProjectId,
   decodeWorkBoardQuery,
@@ -230,13 +231,13 @@ export function createFolderThreadClient(options: FolderThreadClientOptions): Fo
 
       let response: Response;
       try {
-        response = await fetch(new URL("/api/work/threads/commands", options.baseUrl).toString(), {
+        response = await fetch(new URL(THREAD_COMMAND_PATH.folder, options.baseUrl).toString(), {
           method: "POST",
           headers: {
             "content-type": "application/json",
             "x-octant-window-capability": options.windowCapability,
           },
-          body: JSON.stringify(validated),
+          body: serializeThreadCommand(validated),
         });
       } catch {
         throw new FolderThreadClientFailure("Thread service is unavailable.", 0);
@@ -431,7 +432,7 @@ export function createFolderThreadClient(options: FolderThreadClientOptions): Fo
               "content-type": "application/json",
               "x-octant-window-capability": options.windowCapability,
             },
-            body: JSON.stringify(validated),
+            body: serializeThreadCommand(validated),
           },
         );
       } catch {

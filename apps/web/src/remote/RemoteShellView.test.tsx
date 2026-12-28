@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -175,7 +175,7 @@ function answerProduct(
     }
     if (withBoundProjects && method === "POST" && path === "/api/work/threads/commands") {
       const command = body as Record<string, unknown>;
-      if (command.kind === THREAD_COMMAND.folder.create) {
+      if (command.kind === WIRE_THREAD_COMMAND.folder.create) {
         const thread = {
           id: command.threadId,
           projectId: command.projectId,
@@ -208,7 +208,7 @@ function answerProduct(
           checkout: preparedCheckout,
         });
       }
-      if (command.kind === THREAD_COMMAND.checkout.create) {
+      if (command.kind === WIRE_THREAD_COMMAND.checkout.create) {
         return Response.json({ kind: "thread-created", thread: command.thread });
       }
     }
@@ -380,7 +380,7 @@ function answerProduct(
     }
     if (method === "POST" && path === "/api/chat/commands") {
       const command = body as { readonly kind?: string };
-      if (command.kind === THREAD_COMMAND.text.sendTurn) {
+      if (command.kind === WIRE_THREAD_COMMAND.text.sendTurn) {
         return Response.json({
           kind: "turn-created",
           turn: {
@@ -887,7 +887,7 @@ describe("RemoteShellView", () => {
           (request) =>
             request.method === "POST" &&
             request.path === "/api/chat/commands" &&
-            (request.body as { kind?: string }).kind === THREAD_COMMAND.text.sendTurn,
+            (request.body as { kind?: string }).kind === WIRE_THREAD_COMMAND.text.sendTurn,
         ),
       ).toBe(true);
     });
@@ -1303,7 +1303,8 @@ describe("RemoteShellView", () => {
       expect(
         seen.some(
           (request) =>
-            (request.body as { kind?: string } | undefined)?.kind === THREAD_COMMAND.folder.create,
+            (request.body as { kind?: string } | undefined)?.kind ===
+            WIRE_THREAD_COMMAND.folder.create,
         ),
       ).toBe(false);
 
@@ -1372,7 +1373,7 @@ describe("RemoteShellView", () => {
           .map((request) => request.body),
       ).toContainEqual(
         expect.objectContaining({
-          kind: THREAD_COMMAND.folder.create,
+          kind: WIRE_THREAD_COMMAND.folder.create,
           projectId: folderProjectId,
           bindingRevisionId,
           providerInstanceId,
@@ -1409,7 +1410,7 @@ describe("RemoteShellView", () => {
           .map((request) => request.body),
       ).toContainEqual(
         expect.objectContaining({
-          kind: THREAD_COMMAND.checkout.create,
+          kind: WIRE_THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({
             projectId: checkoutProjectId,
             checkoutId: preparedCheckout.id,
@@ -1457,7 +1458,7 @@ describe("RemoteShellView", () => {
         seen.some(
           (request) =>
             (request.body as { kind?: string } | undefined)?.kind ===
-            THREAD_COMMAND.checkout.create,
+            WIRE_THREAD_COMMAND.checkout.create,
         ),
       ).toBe(false);
     } finally {

@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { THREAD_PROTOCOL, THREAD_ROUTE, PREVIOUS_THREAD_KEY } from "./threadProtocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, PREVIOUS_THREAD_KEY } from "./threadWire";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { THREAD_STREAM_BY_ROUTE, ThreadRoute } from "./threadRoute";

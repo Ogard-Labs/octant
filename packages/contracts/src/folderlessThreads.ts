@@ -1,3 +1,4 @@
+import { threadCommandDecoder, threadCommandKind } from "./threadCommandSchema";
 import { THREAD_COMMAND } from "./threadProtocol";
 import { ThreadFields, ThreadLifecycleWithoutCheckout } from "./threadFields";
 import { ThreadId } from "./threadId";
@@ -732,7 +733,7 @@ export const decodeToolsOffMessage = Schema.decodeUnknownSync(
 );
 
 export const CreateFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.create),
+  kind: threadCommandKind(THREAD_COMMAND.text.create),
   threadId: Schema.optional(ThreadId),
   title: NonEmptyTrimmedString,
   // The authenticated transport owns host identity. Keep this optional for
@@ -751,26 +752,26 @@ export const CreateFolderlessThreadCommand = Schema.Struct({
 export const MAX_FOLDERLESS_NDJSON_LINE_BYTES = 1_048_576;
 
 export const RenameFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.rename),
+  kind: threadCommandKind(THREAD_COMMAND.text.rename),
   ...FolderlessThreadCommandFields,
   title: NonEmptyTrimmedString,
 });
 
 export const MoveFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.move),
+  kind: threadCommandKind(THREAD_COMMAND.text.move),
   ...FolderlessThreadCommandFields,
   projectId: Schema.optional(ProjectId),
 });
 
 export const ChangeFolderlessThreadLifecycleCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.changeLifecycle),
+  kind: threadCommandKind(THREAD_COMMAND.text.changeLifecycle),
   ...FolderlessThreadCommandFields,
   lifecycle: Schema.Literals(["active", "archived"]),
 });
 
 /** Pin the thread to the top of the sidebar, or unpin it. */
 export const PinFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.pin),
+  kind: threadCommandKind(THREAD_COMMAND.text.pin),
   ...FolderlessThreadCommandFields,
   pinned: Schema.Boolean,
 });
@@ -781,29 +782,29 @@ export const PinFolderlessThreadCommand = Schema.Struct({
  * disappears with work in flight.
  */
 export const CompleteFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.complete),
+  kind: threadCommandKind(THREAD_COMMAND.text.complete),
   ...FolderlessThreadCommandFields,
 });
 /** Choose whether the host may settle this thread on its own. `default` lifts Never. */
 export const SetFolderlessThreadAutoSettleCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.setAutoSettle),
+  kind: threadCommandKind(THREAD_COMMAND.text.setAutoSettle),
   ...FolderlessThreadCommandFields,
   autoSettle: Schema.Literals(["default", "never"]),
 });
 export const ReopenFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.reopen),
+  kind: threadCommandKind(THREAD_COMMAND.text.reopen),
   ...FolderlessThreadCommandFields,
   /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
   ...ThreadReopenFields,
 });
 /** Hide the thread until `until`; the host refuses a wake time that is not ahead. */
 export const SnoozeFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.snooze),
+  kind: threadCommandKind(THREAD_COMMAND.text.snooze),
   ...FolderlessThreadCommandFields,
   until: UtcTimestamp,
 });
 export const WakeFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.wake),
+  kind: threadCommandKind(THREAD_COMMAND.text.wake),
   ...FolderlessThreadCommandFields,
 });
 /**
@@ -813,7 +814,7 @@ export const WakeFolderlessThreadCommand = Schema.Struct({
  * unknown or already past. Carries no `until`: the client never supplies it.
  */
 export const SnoozeFolderlessThreadAtUsageResetCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.snoozeAtUsageReset),
+  kind: threadCommandKind(THREAD_COMMAND.text.snoozeAtUsageReset),
   ...FolderlessThreadCommandFields,
 });
 
@@ -825,7 +826,7 @@ export const SnoozeFolderlessThreadAtUsageResetCommand = Schema.Struct({
  * selected model and drops the rest.
  */
 export const ChangeFolderlessProviderCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.changeProvider),
+  kind: threadCommandKind(THREAD_COMMAND.text.changeProvider),
   ...FolderlessThreadCommandFields,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
@@ -839,7 +840,7 @@ export const ChangeFolderlessProviderCommand = Schema.Struct({
  * next turn starts on the new account with the disclosed conversation handoff.
  */
 export const MoveFolderlessThreadAccountCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.moveAccount),
+  kind: threadCommandKind(THREAD_COMMAND.text.moveAccount),
   ...FolderlessThreadCommandFields,
   providerInstanceId: ProviderInstanceId,
 });
@@ -850,7 +851,7 @@ export const MoveFolderlessThreadAccountCommand = Schema.Struct({
  * thread's model pool is on, since the pool names the current account.
  */
 export const SetFolderlessThreadUsageLimitHandoffCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.setUsageLimitHandoff),
+  kind: threadCommandKind(THREAD_COMMAND.text.setUsageLimitHandoff),
   ...FolderlessThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
   /** "And continue there"; `false` clears it, absent keeps it for the same account. */
@@ -864,27 +865,27 @@ export const SetFolderlessThreadUsageLimitHandoffCommand = Schema.Struct({
  * single-model routing via the thread's providerInstanceId/modelId.
  */
 export const SelectFolderlessMultiModelPoolCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.selectMultiModelPool),
+  kind: threadCommandKind(THREAD_COMMAND.text.selectMultiModelPool),
   ...FolderlessThreadCommandFields,
   pool: Schema.optional(MultiModelPool),
 });
 
 export const ChangeFolderlessResearchCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.changeResearch),
+  kind: threadCommandKind(THREAD_COMMAND.text.changeResearch),
   ...FolderlessThreadCommandFields,
   researchEnabled: Schema.Boolean,
   researchRouting: FolderlessResearchRouting,
 });
 
 export const ChangeFolderlessInstructionsCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.changeInstructions),
+  kind: threadCommandKind(THREAD_COMMAND.text.changeInstructions),
   ...FolderlessThreadCommandFields,
   personalityInstructions: NonEmptyTrimmedString,
 });
 
 /** The thread's Continue after restart switch; only a person at a local window. */
 export const SetFolderlessThreadRestartContinuationCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.setRestartContinuation),
+  kind: threadCommandKind(THREAD_COMMAND.text.setRestartContinuation),
   ...FolderlessThreadCommandFields,
   continueAfterRestart: Schema.Boolean,
 });
@@ -895,13 +896,13 @@ export const SetFolderlessThreadRestartContinuationCommand = Schema.Struct({
  * at a window or on a device they paired; no agent does.
  */
 export const SetFolderlessThreadHelperModelCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.setHelperModel),
+  kind: threadCommandKind(THREAD_COMMAND.text.setHelperModel),
   ...FolderlessThreadCommandFields,
   helperModel: Schema.optional(ThreadHelperModel),
 });
 
 export const SendFolderlessTurnCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.sendTurn),
+  kind: threadCommandKind(THREAD_COMMAND.text.sendTurn),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
   /**
@@ -962,7 +963,7 @@ export const SendFolderlessTurnCommand = Schema.Struct({
  * refused rather than applied.
  */
 export const RewindFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.rewind),
+  kind: threadCommandKind(THREAD_COMMAND.text.rewind),
   ...FolderlessThreadCommandFields,
   /** The first turn the rewind removes; every later turn goes with it. */
   turnId: FolderlessTurnId,
@@ -976,7 +977,7 @@ export const RewindFolderlessThreadCommand = Schema.Struct({
  * revision the branch is taken from.
  */
 export const BranchFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.branch),
+  kind: threadCommandKind(THREAD_COMMAND.text.branch),
   ...FolderlessThreadCommandFields,
   turnId: FolderlessTurnId,
   title: NonEmptyTrimmedString,
@@ -985,7 +986,7 @@ export const BranchFolderlessThreadCommand = Schema.Struct({
 });
 
 export const RetryFolderlessTurnCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.retryTurn),
+  kind: threadCommandKind(THREAD_COMMAND.text.retryTurn),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   ...FolderlessThreadCommandFields,
   turnId: FolderlessTurnId,
@@ -993,7 +994,7 @@ export const RetryFolderlessTurnCommand = Schema.Struct({
 });
 
 export const ResumeFolderlessTurnCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.resumeTurn),
+  kind: threadCommandKind(THREAD_COMMAND.text.resumeTurn),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   ...FolderlessThreadCommandFields,
   turnId: FolderlessTurnId,
@@ -1001,7 +1002,7 @@ export const ResumeFolderlessTurnCommand = Schema.Struct({
 });
 
 export const InterruptFolderlessTurnCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.interruptTurn),
+  kind: threadCommandKind(THREAD_COMMAND.text.interruptTurn),
   ...FolderlessThreadCommandFields,
   turnId: FolderlessTurnId,
   attemptId: FolderlessAttemptId,
@@ -1013,7 +1014,7 @@ export const InterruptFolderlessTurnCommand = Schema.Struct({
  * stays usable and its session can be resumed.
  */
 export const ForceStopFolderlessTurnCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.forceStopTurn),
+  kind: threadCommandKind(THREAD_COMMAND.text.forceStopTurn),
   ...FolderlessThreadCommandFields,
   turnId: FolderlessTurnId,
   attemptId: FolderlessAttemptId,
@@ -1026,7 +1027,7 @@ export const ForceStopFolderlessTurnCommand = Schema.Struct({
  * on the thread's stream so every client and the host scheduler see it.
  */
 export const ScheduleFolderlessUsageResumeCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.scheduleUsageResume),
+  kind: threadCommandKind(THREAD_COMMAND.text.scheduleUsageResume),
   ...FolderlessThreadCommandFields,
   turnId: FolderlessTurnId,
   attemptId: FolderlessAttemptId,
@@ -1036,7 +1037,7 @@ export const ScheduleFolderlessUsageResumeCommand = Schema.Struct({
  * Withdraws the thread's pending usage-resume opt-in before it fires.
  */
 export const CancelFolderlessUsageResumeCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.cancelUsageResume),
+  kind: threadCommandKind(THREAD_COMMAND.text.cancelUsageResume),
   ...FolderlessThreadCommandFields,
 });
 
@@ -1047,7 +1048,7 @@ export const CancelFolderlessUsageResumeCommand = Schema.Struct({
  * answer was accepted, not the resumed turn that follows.
  */
 export const AnswerFolderlessTurnQuestionCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.answerTurnQuestion),
+  kind: threadCommandKind(THREAD_COMMAND.text.answerTurnQuestion),
   attachments: Schema.optional(
     Schema.Array(HarnessQuestionFile).check(
       Schema.isMinLength(1),
@@ -1070,7 +1071,7 @@ export const AnswerFolderlessTurnQuestionCommand = Schema.Struct({
 });
 
 export const DeleteFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.delete),
+  kind: threadCommandKind(THREAD_COMMAND.text.delete),
   ...FolderlessThreadCommandFields,
 });
 
@@ -1082,7 +1083,7 @@ export const DeleteFolderlessThreadCommand = Schema.Struct({
  * one for the same run.
  */
 export const DeliverFolderlessAgentResultCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.deliverAgentResult),
+  kind: threadCommandKind(THREAD_COMMAND.text.deliverAgentResult),
   ...FolderlessThreadCommandFields,
   runId: AgentRunId,
   runIds: Schema.optional(AgentRunResultDeliveryRunIds),
@@ -1113,7 +1114,7 @@ export const DeliverFolderlessAgentResultCommand = Schema.Struct({
  * the same reports.
  */
 export const DeliverFolderlessSideTaskReportCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.deliverSideTaskReport),
+  kind: threadCommandKind(THREAD_COMMAND.text.deliverSideTaskReport),
   ...FolderlessThreadCommandFields,
   reportIds: Schema.Array(GuidString).check(
     Schema.isMinLength(1),
@@ -1128,13 +1129,13 @@ export const DeliverFolderlessSideTaskReportCommand = Schema.Struct({
  * marks the turn so no question wakes the thread twice.
  */
 export const DeliverFolderlessHelperQuestionCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.deliverHelperQuestion),
+  kind: threadCommandKind(THREAD_COMMAND.text.deliverHelperQuestion),
   ...FolderlessThreadCommandFields,
   requests: HelperQuestionRequests,
 });
 
 export const UpdateFolderlessSettingsCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.updateSettings),
+  kind: threadCommandKind(THREAD_COMMAND.text.updateSettings),
   expectedVersion: AggregateVersion,
   defaultProviderInstanceId: Schema.optional(ProviderInstanceId),
   defaultModelId: Schema.optional(ProviderModelId),
@@ -1156,7 +1157,7 @@ export const UpdateFolderlessSettingsCommand = Schema.Struct({
   );
 
 export const AddThreadWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.addWorkItem),
+  kind: threadCommandKind(THREAD_COMMAND.text.addWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
@@ -1168,7 +1169,7 @@ export const AddThreadWorkItemCommand = Schema.Struct({
 });
 
 export const EditThreadWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.editWorkItem),
+  kind: threadCommandKind(THREAD_COMMAND.text.editWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
@@ -1178,28 +1179,28 @@ export const EditThreadWorkItemCommand = Schema.Struct({
 });
 
 export const CompleteThreadWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.completeWorkItem),
+  kind: threadCommandKind(THREAD_COMMAND.text.completeWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const CancelThreadWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.cancelWorkItem),
+  kind: threadCommandKind(THREAD_COMMAND.text.cancelWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const ReopenThreadWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.reopenWorkItem),
+  kind: threadCommandKind(THREAD_COMMAND.text.reopenWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const ReorderThreadWorkItemsCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.reorderWorkItems),
+  kind: threadCommandKind(THREAD_COMMAND.text.reorderWorkItems),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemIds: Schema.Array(ThreadWorkItemId).check(
@@ -1208,7 +1209,7 @@ export const ReorderThreadWorkItemsCommand = Schema.Struct({
 });
 
 export const OpenFolderlessFollowUpCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.openFollowUp),
+  kind: threadCommandKind(THREAD_COMMAND.text.openFollowUp),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   reason: NonEmptyTrimmedString,
@@ -1217,7 +1218,7 @@ export const OpenFolderlessFollowUpCommand = Schema.Struct({
 });
 
 export const CompleteFolderlessFollowUpCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.text.completeFollowUp),
+  kind: threadCommandKind(THREAD_COMMAND.text.completeFollowUp),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   acknowledgedThroughSequence: NonNegativeInt,
@@ -1281,19 +1282,18 @@ export type FolderlessThreadCommand = typeof FolderlessThreadCommand.Type;
 
 // Only the authenticated route accepts the extra kinds. Internal senders
 // (routines, agents, retries) keep the ordinary FolderlessThreadCommand decoder.
-export const decodeFolderlessRouteCommand = Schema.decodeUnknownSync(
+export const decodeFolderlessRouteCommand = threadCommandDecoder(
   Schema.Union([
     FolderlessThreadCommand,
     Schema.Struct({
-      kind: Schema.Literal(THREAD_COMMAND.text.createToolsOff),
+      kind: threadCommandKind(THREAD_COMMAND.text.createToolsOff),
       ...ToolsOffThreadCreation.fields,
     }),
     Schema.Struct({
-      kind: Schema.Literal(THREAD_COMMAND.text.sendToolsOffTurn),
+      kind: threadCommandKind(THREAD_COMMAND.text.sendToolsOffTurn),
       ...ToolsOffMessage.fields,
     }),
   ]),
-  STRICT_DECODE_OPTIONS,
 );
 
 export const FolderlessThreadFailureCategory = Schema.Literals([
@@ -1983,10 +1983,10 @@ export const decodeFolderlessSettings = Schema.decodeUnknownSync(
   FolderlessSettings,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeFolderlessThreadCommand = Schema.decodeUnknownSync(
-  FolderlessThreadCommand,
-  STRICT_DECODE_OPTIONS,
+export const decodeThreadWorkRequest = threadCommandDecoder(
+  Schema.Union([ThreadWorkCommand, ThreadFollowUpCommand]),
 );
+export const decodeFolderlessThreadCommand = threadCommandDecoder(FolderlessThreadCommand);
 export const decodeFolderlessThreadFailure = Schema.decodeUnknownSync(
   FolderlessThreadFailure,
   STRICT_DECODE_OPTIONS,

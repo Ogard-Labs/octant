@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   CodeEvidenceBatchResponse,
@@ -63,7 +64,7 @@ export async function readAgentDiff(
   try {
     const operationId = randomUUID();
     const response = await session.send({
-      path: "/api/code/commands",
+      path: THREAD_COMMAND_PATH.checkout,
       method: "POST",
       body: {
         kind: "observe-git",

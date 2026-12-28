@@ -1,3 +1,4 @@
+import { threadCommandDecoder } from "./threadCommandSchema";
 import { Schema } from "effect";
 import { personDecides } from "./hostAnswer";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -291,9 +292,8 @@ export const decodeWorkCoordinatorCommandOutcome = Schema.decodeUnknownSync(
   WorkCoordinatorCommandOutcome,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkCoordinatorProposalCommand = Schema.decodeUnknownSync(
+export const decodeWorkCoordinatorProposalCommand = threadCommandDecoder(
   WorkCoordinatorProposalCommand,
-  STRICT_DECODE_OPTIONS,
 );
 export const decodeWorkCoordinatorProposalOutcome = Schema.decodeUnknownSync(
   WorkCoordinatorProposalOutcome,

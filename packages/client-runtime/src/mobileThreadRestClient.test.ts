@@ -1,5 +1,5 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
@@ -67,7 +67,7 @@ describe("changing a thread's place in the list from the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: THREAD_COMMAND.folder.snooze,
+          kind: WIRE_THREAD_COMMAND.folder.snooze,
           threadId,
           expectedVersion: 7,
           until: "2026-11-15T09:00:00.000Z",
@@ -97,11 +97,11 @@ describe("changing a thread's place in the list from the phone", () => {
     expect(sent).toEqual([
       {
         path: "/api/chat/commands",
-        body: { kind: THREAD_COMMAND.text.pin, pinned: true, threadId, expectedVersion: 1 },
+        body: { kind: WIRE_THREAD_COMMAND.text.pin, pinned: true, threadId, expectedVersion: 1 },
       },
       {
         path: "/api/work/threads/commands",
-        body: { kind: THREAD_COMMAND.folder.pin, pinned: false, threadId, expectedVersion: 2 },
+        body: { kind: WIRE_THREAD_COMMAND.folder.pin, pinned: false, threadId, expectedVersion: 2 },
       },
     ]);
     expect(chat).toEqual({
@@ -132,9 +132,14 @@ describe("changing a thread's place in the list from the phone", () => {
       action: { kind: "reopen" },
     });
     expect(sent.map((entry) => entry.body)).toEqual([
-      { kind: THREAD_COMMAND.checkout.reopen, undoesSettle: true, threadId, expectedVersion: 3 },
-      { kind: THREAD_COMMAND.folder.reopen, threadId, expectedVersion: 4 },
-      { kind: THREAD_COMMAND.text.reopen, threadId, expectedVersion: 1 },
+      {
+        kind: WIRE_THREAD_COMMAND.checkout.reopen,
+        undoesSettle: true,
+        threadId,
+        expectedVersion: 3,
+      },
+      { kind: WIRE_THREAD_COMMAND.folder.reopen, threadId, expectedVersion: 4 },
+      { kind: WIRE_THREAD_COMMAND.text.reopen, threadId, expectedVersion: 1 },
     ]);
     // A refused Undo shows the computer's own words and is not sent again.
     expect(marked).toEqual({ status: "refused", message: "This thread is archived." });
@@ -188,13 +193,13 @@ describe("changing a thread's place in the list from the phone", () => {
     });
     expect(sent.map((entry) => entry.body)).toEqual([
       {
-        kind: THREAD_COMMAND.checkout.scheduleUsageResume,
+        kind: WIRE_THREAD_COMMAND.checkout.scheduleUsageResume,
         operationId: "op-1",
         threadId,
         expectedVersion: 2,
       },
       {
-        kind: THREAD_COMMAND.folder.scheduleUsageResume,
+        kind: WIRE_THREAD_COMMAND.folder.scheduleUsageResume,
         turnId: "turn-1",
         threadId,
         expectedVersion: 4,
@@ -214,12 +219,12 @@ describe("changing a thread's place in the list from the phone", () => {
     expect(sent.map((entry) => [entry.path, entry.body])).toEqual([
       [
         "/api/chat/commands",
-        { kind: THREAD_COMMAND.text.rename, title: "New name", threadId, expectedVersion: 5 },
+        { kind: WIRE_THREAD_COMMAND.text.rename, title: "New name", threadId, expectedVersion: 5 },
       ],
       [
         "/api/work/threads/commands",
         {
-          kind: THREAD_COMMAND.folder.changeLifecycle,
+          kind: WIRE_THREAD_COMMAND.folder.changeLifecycle,
           lifecycle: "archived",
           threadId,
           expectedVersion: 5,
@@ -228,7 +233,7 @@ describe("changing a thread's place in the list from the phone", () => {
       [
         "/api/code/commands",
         {
-          kind: THREAD_COMMAND.checkout.changeLifecycle,
+          kind: WIRE_THREAD_COMMAND.checkout.changeLifecycle,
           lifecycle: "active",
           threadId,
           expectedVersion: 5,
@@ -287,7 +292,7 @@ describe("changing a thread's place in the list from the phone", () => {
     });
     expect(sent.map((entry) => entry.body)).toEqual([
       {
-        kind: THREAD_COMMAND.checkout.changeLifecycle,
+        kind: WIRE_THREAD_COMMAND.checkout.changeLifecycle,
         lifecycle: "active",
         threadId,
         expectedVersion: 9,
@@ -314,7 +319,7 @@ describe("changing a thread's place in the list from the phone", () => {
     });
     expect(sent.map((entry) => entry.body)).toEqual([
       {
-        kind: THREAD_COMMAND.checkout.changeLifecycle,
+        kind: WIRE_THREAD_COMMAND.checkout.changeLifecycle,
         lifecycle: "active",
         threadId,
         expectedVersion: 12,

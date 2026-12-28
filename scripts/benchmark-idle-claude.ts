@@ -1,4 +1,8 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -193,7 +197,7 @@ try {
       if (!stored.ok) throw new Error(`The prompt was not stored (${await stored.text()}).`);
       const operationId = randomUUID();
       const started = await window.send(
-        "/api/code/commands",
+        THREAD_COMMAND_PATH.checkout,
         {
           kind: "start-provider-turn",
           operationId,
@@ -224,7 +228,7 @@ try {
       const threadId = randomUUID();
       const now = new Date().toISOString();
       await window.send(
-        "/api/code/commands",
+        THREAD_COMMAND_PATH.checkout,
         {
           kind: THREAD_COMMAND.checkout.create,
           thread: {

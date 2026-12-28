@@ -1,4 +1,5 @@
-import { THREAD_COMMAND } from "./threadProtocol";
+import { threadCommandDecoder, threadCommandKind } from "./threadCommandSchema";
+import { threadWireKind, THREAD_COMMAND } from "./threadProtocol";
 import { AnyAttachmentMediaType, NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES } from "./attachmentMediaType";
 import {
   NonEmptyTrimmedString,
@@ -401,7 +402,7 @@ export const FolderTurnState = Schema.Struct({
 export type FolderTurnState = typeof FolderTurnState.Type;
 
 export const StartFolderThreadTurnCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.folder.startTurn),
+  kind: threadCommandKind(THREAD_COMMAND.folder.startTurn),
   /** Send only as the first turn on the reviewed thread, Project and provider. */
   expectedFirstTurn: Schema.optional(
     Schema.Struct({
@@ -481,7 +482,10 @@ export const StartFolderThreadTurnCommand = Schema.Struct({
 export type StartFolderThreadTurnCommand = typeof StartFolderThreadTurnCommand.Type;
 
 export const CancelFolderTurnCommand = Schema.Struct({
-  kind: Schema.Literals([THREAD_COMMAND.folder.cancelTurn, THREAD_COMMAND.folder.forceStopTurn]),
+  kind: Schema.Literals([
+    threadWireKind(THREAD_COMMAND.folder.cancelTurn),
+    threadWireKind(THREAD_COMMAND.folder.forceStopTurn),
+  ]).transform([THREAD_COMMAND.folder.cancelTurn, THREAD_COMMAND.folder.forceStopTurn]),
   requestId: FolderTurnRequestId,
   threadId: ThreadId,
   turnId: FolderTurnId,
@@ -747,7 +751,7 @@ export type FolderTurnUpdated = typeof FolderTurnUpdated.Type;
  * they are. `rewindId` names the journaled removal, so a retry answers from it.
  */
 export const RewindFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal(THREAD_COMMAND.folder.rewind),
+  kind: threadCommandKind(THREAD_COMMAND.folder.rewind),
   rewindId: FolderTurnRequestId,
   threadId: ThreadId,
   /** The first turn the rewind removes; every later turn goes with it. */
@@ -878,14 +882,10 @@ export const decodeFolderTurnState = Schema.decodeUnknownSync(
   FolderTurnState,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeStartFolderThreadTurnCommand = Schema.decodeUnknownSync(
+export const decodeStartFolderThreadTurnCommand = threadCommandDecoder(
   StartFolderThreadTurnCommand,
-  STRICT_DECODE_OPTIONS,
 );
-export const decodeCancelFolderTurnCommand = Schema.decodeUnknownSync(
-  CancelFolderTurnCommand,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeCancelFolderTurnCommand = threadCommandDecoder(CancelFolderTurnCommand);
 export const decodeFolderTurnLookupResult = Schema.decodeUnknownSync(
   FolderTurnLookupResult,
   STRICT_DECODE_OPTIONS,
@@ -930,10 +930,7 @@ export const decodeFolderTurnStallNoticed = Schema.decodeUnknownSync(
   FolderTurnStallNoticed,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeRewindFolderThreadCommand = Schema.decodeUnknownSync(
-  RewindFolderThreadCommand,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeRewindFolderThreadCommand = threadCommandDecoder(RewindFolderThreadCommand);
 export const decodeFolderThreadRewound = Schema.decodeUnknownSync(
   FolderThreadRewound,
   STRICT_DECODE_OPTIONS,

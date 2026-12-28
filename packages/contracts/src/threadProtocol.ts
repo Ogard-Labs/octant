@@ -1,196 +1,119 @@
-/**
- * Released identifiers shared with installed hosts and paired devices. New
- * code selects a resource and operation here. The spelling on the wire is
- * independent of the shared Thread model and never grants access.
- */
-export const THREAD_ROUTE = {
-  text: "chat",
-  folder: "work",
-  checkout: "code",
-} as const;
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_PROTOCOL,
+  THREAD_ROUTE,
+  WIRE_THREAD_COMMAND,
+} from "./threadWire";
 
-export const THREAD_ROUTES = [
-  THREAD_ROUTE.text,
-  THREAD_ROUTE.folder,
-  THREAD_ROUTE.checkout,
-] as const;
-
-export const THREAD_NAVIGATION_TOPIC = {
-  text: "chat-navigation",
-  folder: "work-navigation",
-  checkout: "code-navigation",
-} as const;
+export {
+  THREAD_ROUTE,
+  THREAD_ROUTES,
+  THREAD_COMMAND_PATH,
+  THREAD_COMMAND_PATH_BY_ROUTE,
+  THREAD_NAVIGATION_TOPIC,
+  THREAD_HEADERS,
+  THREAD_HEADERS_BY_ROUTE,
+  THREAD_PROTOCOL,
+} from "./threadWire";
 
 export type MoveContinuationField = "continueText" | "continueFolder" | "continueCheckout";
 
-// Earlier workspace tabs and signed source receipts retain these exact keys.
-export const PREVIOUS_THREAD_KEY = {
-  text: "chat-thread",
-  folder: "work-thread",
-  checkout: "code-thread",
-} as const;
+const toWire = new Map<string, string>();
+const fromWire = new Map<string, string>();
 
-const { text, folder, checkout } = PREVIOUS_THREAD_KEY;
-
-function threadCommands<const Key extends string, const Route extends string>(
-  key: Key,
-  route: Route,
+// A command is identified by its binding and operation. Derive the mapping
+// once so an added operation cannot silently miss one direction of the codec.
+function commands<const B extends string, const T extends Readonly<Record<string, string>>>(
+  binding: B,
+  wire: T,
 ) {
-  return {
-    scheduleUsageResume: `schedule-${route}-usage-resume`,
-    cancelUsageResume: `cancel-${route}-usage-resume`,
-    updateSettings: `update-${route}-settings`,
-    create: `create-${key}`,
-    rename: `rename-${key}`,
-    changeLifecycle: `change-${key}-lifecycle`,
-    pin: `pin-${key}`,
-    complete: `complete-${key}`,
-    setAutoSettle: `set-${key}-auto-settle`,
-    reopen: `reopen-${key}`,
-    snooze: `snooze-${key}`,
-    snoozeAtUsageReset: `snooze-${key}-at-usage-reset`,
-    wake: `wake-${key}`,
-    move: `move-${key}`,
-    moveAccount: `move-${key}-account`,
-    rewind: `rewind-${key}`,
-    setHelperModel: `set-${key}-helper-model`,
-    setRestartContinuation: `set-${key}-restart-continuation`,
-    setUsageLimitHandoff: `set-${key}-usage-limit-handoff`,
-  } as const;
-}
-
-function workspaceCommands<const Key extends string, const Route extends string>(
-  key: Key,
-  route: Route,
-) {
-  return {
-    ...threadCommands(key, route),
-    openProjectConversation: `open-${route}-project-conversation`,
-    fork: `fork-${key}`,
-    changeAccess: `change-${key}-access`,
-    changeBrowserProfile: `change-${key}-browser-profile`,
-    changeDocumentDelivery: `change-${key}-document-delivery`,
-    changeProvider: `change-${key}-provider`,
-    changeWorkingDirectory: `change-${key}-working-directory`,
-    setMessageWake: `set-${key}-message-wake`,
-    setCoordinatorWake: `set-${key}-coordinator-wake`,
-  } as const;
+  const entries = Object.entries(wire).map(([action, published]) => {
+    const kind = `thread.${binding}.${action}`;
+    toWire.set(kind, published);
+    fromWire.set(published, kind);
+    return [action, kind] as const;
+  });
+  return Object.fromEntries(entries) as {
+    readonly [K in keyof T & string]: `thread.${B}.${K}`;
+  };
 }
 
 export const THREAD_COMMAND = {
-  text: {
-    ...threadCommands(text, THREAD_ROUTE.text),
-    sendTurn: "send-chat-turn",
-    sendToolsOffTurn: "send-tools-off-chat-turn",
-    retryTurn: "retry-chat-turn",
-    resumeTurn: "resume-chat-turn",
-    interruptTurn: "interrupt-chat-turn",
-    forceStopTurn: "force-stop-chat-turn",
-    answerTurnQuestion: "answer-chat-turn-question",
-    changeProvider: "change-chat-provider",
-    changeResearch: "change-chat-research",
-    changeInstructions: "change-chat-instructions",
-    selectMultiModelPool: "select-chat-multi-model-pool",
-    deliverAgentResult: "deliver-chat-agent-result",
-    deliverHelperQuestion: "deliver-chat-helper-question",
-    deliverSideTaskReport: "deliver-chat-side-task-report",
-    addWorkItem: "add-chat-work-item",
-    editWorkItem: "edit-chat-work-item",
-    completeWorkItem: "complete-chat-work-item",
-    cancelWorkItem: "cancel-chat-work-item",
-    reopenWorkItem: "reopen-chat-work-item",
-    reorderWorkItems: "reorder-chat-work-items",
-    openFollowUp: "open-chat-follow-up",
-    completeFollowUp: "complete-chat-follow-up",
-    branch: `branch-${text}`,
-    createToolsOff: `create-tools-off-${text}`,
-    delete: `delete-${text}`,
-  },
-  folder: {
-    ...workspaceCommands(folder, THREAD_ROUTE.folder),
-    cancelTurn: "cancel-work-turn",
-    forceStopTurn: "force-stop-work-turn",
-    confirmCompletion: `confirm-${folder}-completion`,
-    startTurn: `start-${folder}-turn`,
-  },
-  checkout: {
-    ...workspaceCommands(checkout, THREAD_ROUTE.checkout),
-    mergeForkContext: "merge-code-fork-context",
-    openFollowUp: "open-code-follow-up",
-    completeFollowUp: "complete-code-follow-up",
-    createManaged: `create-managed-${checkout}`,
-    markDone: `mark-${checkout}-done`,
-    moveToWorktree: `move-${checkout}-to-worktree`,
-    rebindCheckout: `rebind-${checkout}-checkout`,
-    snoozeUntilChecks: `snooze-${checkout}-until-checks`,
-    linkIssue: `link-${checkout}-issue`,
-    unlinkIssue: `unlink-${checkout}-issue`,
-    unlinkPullRequest: `unlink-${checkout}-pull-request`,
-    stopPullRequestWait: `stop-${checkout}-pull-request-wait`,
-    setCoordinator: `set-${checkout}-coordinator`,
-    setCoordinatorBounds: `set-${checkout}-coordinator-bounds`,
-    setCoordinatorChoices: `set-${checkout}-coordinator-choices`,
-    setCoordinatorDoneWhen: `set-${checkout}-coordinator-done-when`,
-    selectFolder: `select-${checkout}-folder`,
-    readRepositories: `read-${checkout}-repositories`,
-    selectRepository: `select-${checkout}-repository`,
-    removeRepository: `remove-${checkout}-repository`,
-    setRepositoryAccess: `set-${checkout}-repository-access`,
-    setRepositoryAgentAccess: `set-${checkout}-repository-agent-access`,
-    updateRepositoryIndex: `update-${checkout}-repository-index`,
-    openRepositoryFile: `open-${checkout}-repository-file`,
-    saveRepositoryFile: `save-${checkout}-repository-file`,
-    readRepositoryDiff: `read-${checkout}-repository-diff`,
-  },
+  text: commands("text", WIRE_THREAD_COMMAND.text),
+  folder: commands("folder", WIRE_THREAD_COMMAND.folder),
+  checkout: commands("checkout", WIRE_THREAD_COMMAND.checkout),
 } as const;
 
-const waitsSegment = `${checkout}-waits` as const;
-const waits = `/api/${waitsSegment}` as const;
-const ownerWake = `/api/hub/owner/${checkout}s/wake` as const;
-
-/** Choose the exact operation for a thread that already has a route. */
 export const THREAD_COMMAND_BY_ROUTE = {
   [THREAD_ROUTE.text]: THREAD_COMMAND.text,
   [THREAD_ROUTE.folder]: THREAD_COMMAND.folder,
   [THREAD_ROUTE.checkout]: THREAD_COMMAND.checkout,
 } as const;
 
-function headers<const Route extends string>(route: Route) {
-  return {
-    threadId: `x-octant-${route}-thread-id`,
-    attachmentId: `x-octant-${route}-attachment-id`,
-    displayName: `x-octant-${route}-display-name`,
-  } as const;
+export function readThreadCommandKind(kind: string): string {
+  return fromWire.get(kind) ?? kind;
 }
 
-export const THREAD_HEADERS = {
-  text: headers(THREAD_ROUTE.text),
-  folder: headers(THREAD_ROUTE.folder),
-  checkout: headers(THREAD_ROUTE.checkout),
-} as const;
+type WireCommands = typeof WIRE_THREAD_COMMAND;
+type WireKind<K extends string> =
+  K extends `thread.${infer B extends keyof WireCommands}.${infer A}`
+    ? A extends keyof WireCommands[B]
+      ? WireCommands[B][A] & string
+      : K
+    : K;
 
-export const THREAD_HEADERS_BY_ROUTE = {
-  [THREAD_ROUTE.text]: THREAD_HEADERS.text,
-  [THREAD_ROUTE.folder]: THREAD_HEADERS.folder,
-  [THREAD_ROUTE.checkout]: THREAD_HEADERS.checkout,
-} as const;
+export function threadWireKind<const K extends string>(kind: K): WireKind<K>;
+export function threadWireKind(kind: string): string {
+  return toWire.get(kind) ?? kind;
+}
 
-export const THREAD_PROTOCOL = {
-  // Draft mentions, provider requests and journal events can predate a host upgrade.
-  folderDraft: `${THREAD_ROUTE.folder}-draft`,
-  checkoutDraft: `${THREAD_ROUTE.checkout}-draft`,
-  textTurn: `${THREAD_ROUTE.text}-turn`,
-  folderTurn: `${THREAD_ROUTE.folder}-turn`,
-  checkoutOperation: `${THREAD_ROUTE.checkout}-operation`,
-  checkoutRuntime: `${THREAD_ROUTE.checkout}-runtime`,
-  waitsSegment,
-  waits,
-  stopWait: `${waits}/stop`,
-  ownerWakeRead: `${ownerWake}/read`,
-  ownerWakeChange: `${ownerWake}/change`,
-  pullRequestThread: `/api/code/project-pull-requests/${folder}`,
-  pullRequestWaitStopped: `${checkout}-pull-request-wait-stopped`,
-  everyCheckoutThread: `every-${checkout}`,
-  checkoutRequired: `not-a-${checkout}`,
-  managedFullAccess: `create-managed-${checkout}-full-access`,
-} as const;
+/** Translate a command's discriminator only. Command bodies can include
+ * typed text, content and provider data that must pass through untouched. */
+function wireAction(value: unknown): unknown {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("kind" in value) ||
+    typeof value.kind !== "string"
+  )
+    return value;
+  const kind = toWire.get(value.kind);
+  return kind === undefined ? value : { ...value, kind };
+}
+
+export function encodeThreadCommand(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  if (
+    "kind" in value &&
+    (value.kind === "confirm-planner-work-proposal" ||
+      value.kind === "confirm-work-coordinator-proposal") &&
+    "creation" in value
+  )
+    return { ...value, creation: wireAction(value.creation) };
+  return wireAction(value);
+}
+
+export function encodeThreadApproval(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || !("effect" in value)) return value;
+  const effect = value.effect;
+  if (
+    typeof effect !== "object" ||
+    effect === null ||
+    !("kind" in effect) ||
+    (effect.kind !== "operation" && effect.kind !== THREAD_PROTOCOL.managedFullAccess) ||
+    !("command" in effect)
+  )
+    return value;
+  return { ...value, effect: { ...effect, command: wireAction(effect.command) } };
+}
+
+const commandPaths: ReadonlySet<string> = new Set(Object.values(THREAD_COMMAND_PATH));
+
+/** For clients with a shared request writer. Never rewrite another resource's body. */
+export function encodeThreadCommandAtPath(path: string, body: unknown): unknown {
+  return commandPaths.has(path) ? encodeThreadCommand(body) : body;
+}
+
+export function serializeThreadCommand(value: unknown): string {
+  return JSON.stringify(encodeThreadCommand(value));
+}

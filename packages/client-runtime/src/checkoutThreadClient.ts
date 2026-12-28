@@ -1,4 +1,9 @@
-import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import type {
   CodeBranchConflictQuery,
   CodeBranchConflicts,
@@ -703,7 +708,7 @@ export function createCheckoutThreadClient(
         progress === undefined ? undefined : (await import("./codeWorktreeCreationStream")).default;
       const response = await requestRaw(
         fetch,
-        new URL("/api/code/commands", options.baseUrl).toString(),
+        new URL(THREAD_COMMAND_PATH.checkout, options.baseUrl).toString(),
         {
           method: "POST",
           headers: {
@@ -711,7 +716,7 @@ export function createCheckoutThreadClient(
             "content-type": "application/json",
             ...(progress === undefined ? {} : { accept: "application/x-ndjson" }),
           },
-          body: JSON.stringify(validated),
+          body: serializeThreadCommand(validated),
           ...(signal === undefined ? {} : { signal }),
         },
       );
@@ -747,11 +752,11 @@ export function createCheckoutThreadClient(
         (sent) =>
           request(
             fetch,
-            new URL("/api/code/commands", options.baseUrl).toString(),
+            new URL(THREAD_COMMAND_PATH.checkout, options.baseUrl).toString(),
             {
               method: "POST",
               headers: { ...headers, "content-type": "application/json" },
-              body: JSON.stringify(sent),
+              body: serializeThreadCommand(sent),
               ...(signal === undefined ? {} : { signal }),
             },
             (value) => {
@@ -1173,7 +1178,7 @@ export function createCheckoutThreadClient(
         {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify(validated),
+          body: serializeThreadCommand(validated),
         },
         decodeHostAnswer(CheckoutThreadFollowUpUpdated),
       );
@@ -1226,7 +1231,7 @@ export function createCheckoutThreadClient(
         {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify(validated),
+          body: serializeThreadCommand(validated),
         },
         decodeHostAnswer(CodePlannerProposalOutcome),
       );

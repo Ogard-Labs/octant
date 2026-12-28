@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND_PATH, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { type ThreadRoute, BrowserToolApprovalList, decodeHostAnswer } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
@@ -175,7 +175,7 @@ export async function decideSiteApproval(
     return { kind: "answered", decision };
   }
   const response = await session.send({
-    path: "/api/code/commands",
+    path: THREAD_COMMAND_PATH.checkout,
     method: "POST",
     body: {
       kind: "answer-provider-approval",

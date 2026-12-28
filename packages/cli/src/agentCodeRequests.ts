@@ -1,4 +1,8 @@
-import { THREAD_ROUTE, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_ROUTE,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { CodeEvidenceReference, decodeHostAnswer } from "@octant/contracts";
 import {
@@ -113,7 +117,7 @@ export async function answerCodeRequest(
       response: decodeHostAnswer(CodeEvidenceReference)(staged.body),
     };
   }
-  const response = await session.send({ path: "/api/code/commands", method: "POST", body });
+  const response = await session.send({ path: THREAD_COMMAND_PATH.checkout, method: "POST", body });
   const result =
     typeof response.body === "object" && response.body !== null ? response.body : undefined;
   const kind =

@@ -1,3 +1,4 @@
+import { threadCommandDecoder } from "./threadCommandSchema";
 import { personDecides } from "./hostAnswer";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
@@ -350,10 +351,7 @@ export const decodeCodePlannerCommandOutcome = Schema.decodeUnknownSync(
   CodePlannerCommandOutcome,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodePlannerProposalCommand = Schema.decodeUnknownSync(
-  CodePlannerProposalCommand,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeCodePlannerProposalCommand = threadCommandDecoder(CodePlannerProposalCommand);
 export const decodeCodePlannerProposalOutcome = Schema.decodeUnknownSync(
   CodePlannerProposalOutcome,
   STRICT_DECODE_OPTIONS,

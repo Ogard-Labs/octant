@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND_BY_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { sendSteeringFollowUp } from "./agentSteeringFollowUp";
 import { FOLDER_TURN_CAPABILITIES, decodeCancelFolderTurnCommand } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
@@ -1818,7 +1818,7 @@ describe("coding provider selection from the terminal", () => {
       expect(await changeAgentThreadModel(session, thread, choice)).toEqual({ kind: "changed" });
       expect(seen[0]).toMatchObject({
         path: mode === "code" ? "/api/code/commands" : "/api/work/threads/commands",
-        body: { kind: `change-${mode}-thread-provider`, expectedVersion: 3 },
+        body: { kind: THREAD_COMMAND_BY_ROUTE[mode].changeProvider, expectedVersion: 3 },
       });
       refuse = true;
       expect(await changeAgentThreadModel(session, thread, choice)).toEqual({

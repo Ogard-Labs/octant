@@ -1,5 +1,8 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
+  THREAD_COMMAND_PATH,
+  THREAD_COMMAND_PATH_BY_ROUTE,
+  THREAD_COMMAND_BY_ROUTE,
   THREAD_ROUTE,
   THREAD_COMMAND,
   THREAD_HEADERS_BY_ROUTE,
@@ -107,7 +110,7 @@ export async function sendAgentPrompt(
   } = {},
 ): Promise<HostRefusal | { readonly kind: "sent" }> {
   const sent = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
       kind: THREAD_COMMAND.text.sendTurn,
@@ -145,7 +148,7 @@ export async function answerAgentTurnQuestion(
   },
 ): Promise<HostRefusal | { readonly kind: "answered" }> {
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
       kind: THREAD_COMMAND.text.answerTurnQuestion,
@@ -268,7 +271,7 @@ export async function interruptAgentTurn(
     return { kind: "nothing-running" };
   }
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
       kind: THREAD_COMMAND.text.interruptTurn,
@@ -698,7 +701,7 @@ export async function changeAgentModel(
   },
 ): Promise<HostRefusal | { readonly kind: "changed" }> {
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
       kind: THREAD_COMMAND.text.changeProvider,
@@ -739,11 +742,10 @@ export async function changeAgentThreadModel(
       choice,
     );
   const response = await session.send({
-    path:
-      thread.mode === THREAD_ROUTE.checkout ? "/api/code/commands" : "/api/work/threads/commands",
+    path: THREAD_COMMAND_PATH_BY_ROUTE[thread.mode],
     method: "POST",
     body: {
-      kind: `change-${thread.mode}-thread-provider`,
+      kind: THREAD_COMMAND_BY_ROUTE[thread.mode].changeProvider,
       threadId: thread.id,
       expectedVersion: thread.version,
       providerInstanceId: choice.instanceId,
@@ -812,15 +814,10 @@ async function sendAgentThreadLifecycle(
   lifecycle: "archived" | "active",
 ) {
   const response = await session.send({
-    path:
-      thread.mode === THREAD_ROUTE.checkout
-        ? "/api/code/commands"
-        : thread.mode === THREAD_ROUTE.folder
-          ? "/api/work/threads/commands"
-          : "/api/chat/commands",
+    path: THREAD_COMMAND_PATH_BY_ROUTE[thread.mode],
     method: "POST",
     body: {
-      kind: `change-${thread.mode}-thread-lifecycle`,
+      kind: THREAD_COMMAND_BY_ROUTE[thread.mode].changeLifecycle,
       threadId: thread.id,
       expectedVersion: thread.version,
       lifecycle,

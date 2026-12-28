@@ -1,4 +1,8 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  encodeThreadCommandAtPath,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { randomBytes, randomUUID } from "node:crypto";
 
 /**
@@ -60,7 +64,7 @@ export async function registerWindowAuthority(
       const response = await fetch(`${serverUrl}${path}`, {
         method: "POST",
         headers,
-        body: JSON.stringify(body),
+        body: JSON.stringify(encodeThreadCommandAtPath(path, body)),
         ...(signal === undefined ? {} : { signal }),
       });
       if (!response.ok) {
@@ -136,7 +140,7 @@ export async function createCheckoutProject(input: {
   );
   await openCheckoutProject(window, projectId);
   const prepared = await window.send(
-    "/api/code/commands",
+    THREAD_COMMAND_PATH.checkout,
     { kind: "prepare-code-project-checkout", projectId },
     "prepare the checkout",
   );
@@ -187,7 +191,7 @@ export async function createUnusedProviderThread(input: {
   const threadId = randomUUID();
   const now = new Date().toISOString();
   const created = await window.send(
-    "/api/code/commands",
+    THREAD_COMMAND_PATH.checkout,
     {
       kind: THREAD_COMMAND.checkout.create,
       thread: {

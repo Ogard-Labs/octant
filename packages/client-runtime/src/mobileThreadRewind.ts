@@ -1,4 +1,9 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   decodeHostAnswer,
@@ -218,7 +223,7 @@ async function postJson<T>(input: {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
     path: input.path,
-    body: JSON.stringify(input.body),
+    body: serializeThreadCommand(input.body),
     contentType: "application/json",
   });
   if (!response.ok) {
@@ -254,7 +259,7 @@ export async function forkMobileFolderlessThread(input: {
 }): Promise<MobileInboxRow> {
   const result = await postJson({
     transport: input.transport,
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     body: {
       kind: THREAD_COMMAND.text.branch,
       threadId: input.thread.id,
@@ -287,7 +292,7 @@ export async function rewindMobileFolderlessThread(input: {
 }): Promise<void> {
   const result = await postJson({
     transport: input.transport,
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     body: {
       kind: THREAD_COMMAND.text.rewind,
       threadId: input.thread.id,
@@ -310,7 +315,7 @@ export async function forkMobileFolderThread(input: {
 }): Promise<MobileInboxRow> {
   const result = await postJson({
     transport: input.transport,
-    path: "/api/work/threads/commands",
+    path: THREAD_COMMAND_PATH.folder,
     body: {
       kind: THREAD_COMMAND.folder.fork,
       threadId: decodeThreadId(globalThis.crypto.randomUUID()),
@@ -345,7 +350,7 @@ export async function rewindMobileFolderThread(input: {
 }): Promise<FolderThreadRewindResult> {
   return postJson({
     transport: input.transport,
-    path: "/api/work/turns/rewind",
+    path: THREAD_COMMAND_PATH.rewindFolderTurn,
     body: {
       kind: THREAD_COMMAND.folder.rewind,
       rewindId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
@@ -443,7 +448,7 @@ export async function forkMobileCheckoutThread(input: {
 }): Promise<MobileInboxRow> {
   const result = await postJson({
     transport: input.transport,
-    path: "/api/code/commands",
+    path: THREAD_COMMAND_PATH.checkout,
     body: {
       kind: THREAD_COMMAND.checkout.fork,
       threadId: decodeThreadId(globalThis.crypto.randomUUID()),

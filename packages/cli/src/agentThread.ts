@@ -1,5 +1,10 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
@@ -414,7 +419,7 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
         return { kind: "refused", message: "The Project is unavailable." };
       }
       const response = await session.send({
-        path: "/api/work/turns",
+        path: THREAD_COMMAND_PATH.startFolderTurn,
         method: "POST",
         ...(extras?.waitForDispatch && session.workspace !== "none"
           ? { headers: { "x-octant-wait-for-dispatch": "1" } }
@@ -450,7 +455,7 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
       );
       if (running === undefined) return { kind: "nothing-running" };
       const response = await session.send({
-        path: "/api/work/turns/cancel",
+        path: THREAD_COMMAND_PATH.cancelFolderTurn,
         method: "POST",
         body: {
           kind: THREAD_COMMAND.folder.cancelTurn,
@@ -639,7 +644,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
         };
       }
       const response = await session.send({
-        path: "/api/code/commands",
+        path: THREAD_COMMAND_PATH.checkout,
         method: "POST",
         body: {
           kind: "start-provider-turn",
@@ -670,7 +675,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
       // Reusing the start ID replays its cached result instead of executing Stop.
       const operationId = randomUUID();
       const response = await session.send({
-        path: "/api/code/commands",
+        path: THREAD_COMMAND_PATH.checkout,
         method: "POST",
         body: {
           kind: "cancel-provider-turn",
@@ -812,7 +817,7 @@ export async function createAgentThread(
       };
     }
     const response = await session.send({
-      path: "/api/chat/commands",
+      path: THREAD_COMMAND_PATH.text,
       method: "POST",
       body: {
         kind: THREAD_COMMAND.text.create,
@@ -907,7 +912,7 @@ export async function createAgentThread(
     const runFlag = input.fullAccessScope === "run" && folderThreadAccess === "full-access";
     const threadId = randomUUID();
     const response = await session.send({
-      path: "/api/work/threads/commands",
+      path: THREAD_COMMAND_PATH.folder,
       method: "POST",
       body: {
         kind: THREAD_COMMAND.folder.create,
@@ -938,7 +943,7 @@ export async function createAgentThread(
     // Plan is entered by a change, which records the level it returns to.
     if (folderThreadAccess === "plan") {
       const changed = await session.send({
-        path: "/api/work/threads/commands",
+        path: THREAD_COMMAND_PATH.folder,
         method: "POST",
         body: {
           kind: THREAD_COMMAND.folder.changeAccess,
@@ -966,7 +971,7 @@ export async function createAgentThread(
       : { kind: "created", threadId, mode: THREAD_ROUTE.folder, projectName: project.name };
   }
   const prepared = await session.send({
-    path: "/api/code/commands",
+    path: THREAD_COMMAND_PATH.checkout,
     method: "POST",
     body: { kind: "prepare-code-project-checkout", projectId: String(project.id) },
   });
@@ -1032,7 +1037,7 @@ export async function createAgentThread(
   const now = new Date().toISOString();
   const threadId = randomUUID();
   const response = await session.send({
-    path: "/api/code/commands",
+    path: THREAD_COMMAND_PATH.checkout,
     method: "POST",
     body: {
       kind: THREAD_COMMAND.checkout.create,

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND_PATH, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { type PermissionMode } from "@octant/contracts";
 import { readHostCheckoutSettings, readHostFolderSettings } from "./hostSettings";
 import { threadAccessOf, folderThreadAccessOfPermissionMode } from "@octant/domain";
@@ -64,7 +64,7 @@ export async function runSettingsCliCommand(input: {
     }
     const access = threadAccessOf(command.mode);
     const executed = await session.send({
-      path: "/api/code/commands",
+      path: THREAD_COMMAND_PATH.checkout,
       method: "POST",
       body: {
         kind: THREAD_COMMAND.checkout.updateSettings,
@@ -94,7 +94,7 @@ export async function runSettingsCliCommand(input: {
   }
   const access = folderThreadAccessOfPermissionMode(command.mode);
   const executed = await session.send({
-    path: "/api/work/threads/commands",
+    path: THREAD_COMMAND_PATH.folder,
     method: "POST",
     body: {
       kind: THREAD_COMMAND.folder.updateSettings,
@@ -139,7 +139,7 @@ async function runSandboxDefault(
       return 1;
     }
     const executed = await session.send({
-      path: "/api/code/commands",
+      path: THREAD_COMMAND_PATH.checkout,
       method: "POST",
       body: {
         kind: THREAD_COMMAND.checkout.updateSettings,
@@ -162,7 +162,7 @@ async function runSandboxDefault(
     return 1;
   }
   const executed = await session.send({
-    path: "/api/work/threads/commands",
+    path: THREAD_COMMAND_PATH.folder,
     method: "POST",
     body: {
       kind: THREAD_COMMAND.folder.updateSettings,

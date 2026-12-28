@@ -1,4 +1,8 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   type ThreadRoute,
@@ -43,7 +47,7 @@ export async function forkAgentThread(
   const threadId = randomUUID();
   if (snapshot.mode === THREAD_ROUTE.checkout) {
     const response = await session.send({
-      path: "/api/code/commands",
+      path: THREAD_COMMAND_PATH.checkout,
       method: "POST",
       body: {
         kind: THREAD_COMMAND.checkout.fork,
@@ -59,7 +63,7 @@ export async function forkAgentThread(
   }
   if (snapshot.mode === THREAD_ROUTE.text) {
     const response = await session.send({
-      path: "/api/chat/commands",
+      path: THREAD_COMMAND_PATH.text,
       method: "POST",
       body: {
         kind: THREAD_COMMAND.text.branch,

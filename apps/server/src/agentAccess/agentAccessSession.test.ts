@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -160,50 +161,53 @@ describe("the agent grant guard", () => {
     ).toBe("refused");
   });
 
-  it("starts a checkout thread only in a granted Project and only at or below the grant's level", () => {
-    const create = (thread: Record<string, unknown>) =>
-      guard({
-        path: "/api/code/commands",
-        method: "POST",
-        body: { kind: THREAD_COMMAND.checkout.create, thread },
-      });
-    const base = {
-      id: "t",
-      projectId: granted,
-      modelId: "m",
-      permissionPersistence: "current-session",
-    };
-    expect(create({ ...base, executionPolicy: "approval-gated" })).toBe("allowed");
-    expect(create({ ...base, executionPolicy: "plan" })).toBe("allowed");
-    expect(create({ ...base, executionPolicy: "full-access" })).toBe("refused");
-    expect(create({ ...base, executionPolicy: "approval-gated", autoApprove: true })).toBe(
-      "refused",
-    );
-    expect(create({ ...base, executionPolicy: "auto-accept-edits" })).toBe("refused");
-    expect(
-      create({
-        ...base,
-        executionPolicy: "approval-gated",
-        permissionPersistence: "project-default",
-      }),
-    ).toBe("refused");
-    expect(create({ ...base, projectId: other, executionPolicy: "approval-gated" })).toBe(
-      "refused",
-    );
-    expect(
-      guard(
-        {
+  it.each([THREAD_COMMAND.checkout.create, WIRE_THREAD_COMMAND.checkout.create])(
+    "starts a checkout thread with %s only in a granted Project and only at or below the grant's level",
+    (kind) => {
+      const create = (thread: Record<string, unknown>) =>
+        guard({
           path: "/api/code/commands",
           method: "POST",
-          body: {
-            kind: THREAD_COMMAND.checkout.create,
-            thread: { ...base, executionPolicy: "approval-gated", autoApprove: true },
+          body: { kind, thread },
+        });
+      const base = {
+        id: "t",
+        projectId: granted,
+        modelId: "m",
+        permissionPersistence: "current-session",
+      };
+      expect(create({ ...base, executionPolicy: "approval-gated" })).toBe("allowed");
+      expect(create({ ...base, executionPolicy: "plan" })).toBe("allowed");
+      expect(create({ ...base, executionPolicy: "full-access" })).toBe("refused");
+      expect(create({ ...base, executionPolicy: "approval-gated", autoApprove: true })).toBe(
+        "refused",
+      );
+      expect(create({ ...base, executionPolicy: "auto-accept-edits" })).toBe("refused");
+      expect(
+        create({
+          ...base,
+          executionPolicy: "approval-gated",
+          permissionPersistence: "project-default",
+        }),
+      ).toBe("refused");
+      expect(create({ ...base, projectId: other, executionPolicy: "approval-gated" })).toBe(
+        "refused",
+      );
+      expect(
+        guard(
+          {
+            path: "/api/code/commands",
+            method: "POST",
+            body: {
+              kind,
+              thread: { ...base, executionPolicy: "approval-gated", autoApprove: true },
+            },
           },
-        },
-        { highestLevel: "auto" },
-      ),
-    ).toBe("allowed");
-  });
+          { highestLevel: "auto" },
+        ),
+      ).toBe("allowed");
+    },
+  );
 
   it("runs at Full access only when the person chose Full access for the grant, and never remembers it on a Project", () => {
     const thread = {

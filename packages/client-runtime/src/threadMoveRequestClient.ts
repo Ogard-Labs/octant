@@ -1,4 +1,10 @@
-import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import {
   CodeEvidenceReference,
   CodeOperationResult,
@@ -375,10 +381,10 @@ export async function sendMovedMessage(input: {
   const folder = preview.folder;
   const response = await transport.authenticatedFetch({
     method: "POST",
-    path: folder ? "/api/work/turns" : "/api/chat/commands",
+    path: folder ? THREAD_COMMAND_PATH.startFolderTurn : THREAD_COMMAND_PATH.text,
     signal,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(
+    body: serializeThreadCommand(
       folder
         ? {
             kind: THREAD_COMMAND.folder.startTurn,
@@ -473,9 +479,9 @@ export async function submitMovedCheckoutMessage(input: {
   if (signal.aborted || current?.hostId !== destination) return false;
   const response = await current.authenticatedFetch({
     method: "POST",
-    path: "/api/code/commands",
+    path: THREAD_COMMAND_PATH.checkout,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(command),
+    body: serializeThreadCommand(command),
     signal,
   });
   if (!response.ok) return false;

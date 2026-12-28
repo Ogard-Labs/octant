@@ -1,4 +1,5 @@
-import { THREAD_COMMAND, THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -402,7 +403,7 @@ describe("the thread wait client", () => {
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(url).toBe("http://127.0.0.1:1/api/code-thread-waits/stop");
     expect(JSON.parse(String(init?.body))).toEqual({
-      kind: THREAD_COMMAND.checkout.stopPullRequestWait,
+      kind: WIRE_THREAD_COMMAND.checkout.stopPullRequestWait,
       threadId,
       wait: "auto-fix",
       target,

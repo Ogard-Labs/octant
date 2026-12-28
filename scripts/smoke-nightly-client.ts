@@ -33,7 +33,11 @@
 // when no Electron is available. Every process it starts is tracked by PID and
 // verified gone before it exits; the throwaway folder is removed.
 
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  encodeThreadCommandAtPath,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer as createHttpServer, type Server } from "node:http";
@@ -522,7 +526,7 @@ async function hostRequest(
       });
       return { status: response.status, body: await response.json().catch(() => undefined) };
     },
-    { path, body },
+    { path, body: encodeThreadCommandAtPath(path, body) },
   );
 }
 
@@ -570,7 +574,7 @@ async function createFixtureThread(
     const version = record(record(bootstrap.body).settings).version;
     if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
       throw new Error("Bootstrap returned an invalid Chat settings version.");
-    const settings = await hostRequest(page, "/api/chat/commands", {
+    const settings = await hostRequest(page, THREAD_COMMAND_PATH.text, {
       kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: version,
       defaultProviderInstanceId: input.providerInstanceId,
@@ -584,7 +588,7 @@ async function createFixtureThread(
       continue;
     throw new Error(`Settings: ${JSON.stringify(settings)}`);
   }
-  const created = await hostRequest(page, "/api/chat/commands", {
+  const created = await hostRequest(page, THREAD_COMMAND_PATH.text, {
     kind: THREAD_COMMAND.text.create,
     title: input.title,
   });
@@ -782,7 +786,7 @@ try {
         });
         const view = await hostRequest(page, `/api/chat/threads/${threadId}`);
         const version = record(record(view.body).thread).version;
-        const turn = await hostRequest(page, "/api/chat/commands", {
+        const turn = await hostRequest(page, THREAD_COMMAND_PATH.text, {
           kind: THREAD_COMMAND.text.sendTurn,
           threadId,
           expectedVersion: version,
@@ -864,7 +868,7 @@ try {
         });
         if (held.status !== 200) throw new Error(`Open Code Project: ${JSON.stringify(held)}`);
         const prepared = await waitFor("A prepared checkout", 20_000, async () => {
-          const answer = await hostRequest(current, "/api/code/commands", {
+          const answer = await hostRequest(current, THREAD_COMMAND_PATH.checkout, {
             kind: "prepare-code-project-checkout",
             projectId,
           });
@@ -876,7 +880,7 @@ try {
         const checkout = record(prepared.checkout);
         const threadId = randomUUID();
         const now = new Date().toISOString();
-        const thread = await hostRequest(current, "/api/code/commands", {
+        const thread = await hostRequest(current, THREAD_COMMAND_PATH.checkout, {
           kind: THREAD_COMMAND.checkout.create,
           thread: {
             id: threadId,

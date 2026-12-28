@@ -1,4 +1,9 @@
-import { THREAD_ROUTE, THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import {
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_PROTOCOL,
+} from "@octant/contracts/thread-protocol";
 import { decodeHostAnswer, type ThreadId, type ThreadWakeupMode } from "@octant/contracts";
 import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type {
@@ -61,7 +66,7 @@ export function createThreadWaitClient(options: {
         await json(THREAD_PROTOCOL.stopWait, {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify({
+          body: serializeThreadCommand({
             kind: THREAD_COMMAND.checkout.stopPullRequestWait,
             threadId,
             wait: wait.kind === "watch" ? "watch" : "auto-fix",
@@ -134,7 +139,7 @@ export function createUnifiedThreadWaitsClient(options: {
       const res = await call(THREAD_PROTOCOL.stopWait, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify({
+        body: serializeThreadCommand({
           kind: THREAD_COMMAND.checkout.stopPullRequestWait,
           threadId: command.threadId,
           wait: command.wait,

@@ -1,4 +1,9 @@
-import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
@@ -233,7 +238,7 @@ export function createFolderlessThreadRouteHandler(
     const readsFiles =
       request.headers.get("accept") === HARNESS_QUESTION_FILES_MEDIA_TYPE &&
       boundPrincipalIsThePerson(request);
-    const isCommands = fileAnswer || url.pathname === "/api/chat/commands";
+    const isCommands = fileAnswer || url.pathname === THREAD_COMMAND_PATH.text;
     const isAttachments = url.pathname === "/api/chat/attachments";
     const isCitedFile = url.pathname === "/api/chat/cited-file";
     const citedFileContentMatch = /^\/api\/chat\/cited-file\/content\/([^/]+)$/.exec(url.pathname);

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 import {
   CheckoutThreadCommandResult,
   decodeCodeOperationCommand,
@@ -59,7 +60,7 @@ export async function loadMobileBranchChoices(
       readCheckout(transport, thread),
       transport.authenticatedFetch({
         method: "POST",
-        path: "/api/code/commands",
+        path: THREAD_COMMAND_PATH.checkout,
         body: JSON.stringify({ kind: "list-code-worktree-refs", projectId: thread.projectId }),
       }),
     ]);

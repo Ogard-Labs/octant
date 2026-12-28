@@ -1,4 +1,8 @@
-import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
 import {
@@ -125,7 +129,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
           postJson(
             fetch,
             options,
-            "/api/work/turns",
+            THREAD_COMMAND_PATH.startFolderTurn,
             sent,
             decodeHostAnswer(FolderTurnLookupResult),
             "Turn start failed.",
@@ -158,7 +162,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
       return postJson(
         fetch,
         options,
-        "/api/work/turns/cancel",
+        THREAD_COMMAND_PATH.cancelFolderTurn,
         validated,
         decodeHostAnswer(FolderTurnCancelResult),
         "Turn cancel failed.",
@@ -174,7 +178,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
       return postJson(
         fetch,
         options,
-        "/api/work/turns/rewind",
+        THREAD_COMMAND_PATH.rewindFolderTurn,
         validated,
         decodeHostAnswer(FolderThreadRewindResult),
         "Rewind failed.",
@@ -393,7 +397,7 @@ async function postJson<T>(
         "content-type": "application/json",
         "x-octant-window-capability": options.windowCapability,
       },
-      body: JSON.stringify(body),
+      body: serializeThreadCommand(body),
     });
   } catch {
     throw new FolderTurnClientFailure("Turn service is unavailable.", 0);

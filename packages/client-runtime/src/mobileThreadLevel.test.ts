@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it } from "vitest";
 import {
   changeMobileDefaultLevel,
@@ -82,7 +82,7 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/code/commands",
         body: {
-          kind: THREAD_COMMAND.checkout.changeAccess,
+          kind: WIRE_THREAD_COMMAND.checkout.changeAccess,
           threadId: checkoutThread.id,
           expectedVersion: 6,
           executionPolicy: "full-access",
@@ -105,7 +105,7 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: THREAD_COMMAND.folder.changeAccess,
+          kind: WIRE_THREAD_COMMAND.folder.changeAccess,
           threadId: folderThread.id,
           expectedVersion: 3,
           access: "full-access",
@@ -147,7 +147,7 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: THREAD_COMMAND.folder.changeAccess,
+          kind: WIRE_THREAD_COMMAND.folder.changeAccess,
           threadId: folderThread.id,
           expectedVersion: 3,
           access: "plan",
@@ -295,7 +295,7 @@ describe("the Project and default levels on the phone", () => {
       {
         path: "/api/code/commands",
         body: {
-          kind: THREAD_COMMAND.checkout.updateSettings,
+          kind: WIRE_THREAD_COMMAND.checkout.updateSettings,
           expectedVersion: 9,
           defaultExecutionPolicy: "full-access",
           defaultPermissionPersistence: "current-session",
@@ -317,7 +317,7 @@ describe("the Project and default levels on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: THREAD_COMMAND.folder.updateSettings,
+          kind: WIRE_THREAD_COMMAND.folder.updateSettings,
           expectedVersion: 5,
           defaultProviderInstanceId: folderSettings.defaultProviderInstanceId,
           defaultModelId: "model-a",
@@ -337,7 +337,7 @@ describe("the Project and default levels on the phone", () => {
       }),
     ).toEqual({ status: "changed" });
     expect(sent[0]?.body).toMatchObject({
-      kind: THREAD_COMMAND.folder.updateSettings,
+      kind: WIRE_THREAD_COMMAND.folder.updateSettings,
       defaultAccess: "plan",
     });
   });

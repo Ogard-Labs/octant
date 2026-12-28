@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
@@ -1114,7 +1115,7 @@ describe("code client", () => {
       expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({ "x-octant-window-capability": capability }),
-        body: JSON.stringify(command),
+        body: JSON.stringify({ ...command, kind: WIRE_THREAD_COMMAND.checkout.completeFollowUp }),
       }),
     );
   });

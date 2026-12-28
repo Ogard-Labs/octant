@@ -7,8 +7,9 @@ import {
   EventId,
   UtcTimestamp,
   decodeFolderlessThreadFailure,
-  ThreadFollowUpCommand as ThreadFollowUpCommandSchema,
-  ThreadWorkCommand as ThreadWorkCommandSchema,
+  decodeThreadWorkRequest,
+  type ThreadFollowUpCommand,
+  type ThreadWorkCommand,
   type FolderlessThreadFailure,
   type ThreadId,
   type ThreadFollowUp,
@@ -45,10 +46,6 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-const decodeThreadWorkCommand = Schema.decodeUnknownSync(ThreadWorkCommandSchema);
-const decodeThreadFollowUpCommand = Schema.decodeUnknownSync(ThreadFollowUpCommandSchema);
-type ThreadWorkCommand = ReturnType<typeof decodeThreadWorkCommand>;
-type ThreadFollowUpCommand = ReturnType<typeof decodeThreadFollowUpCommand>;
 
 export type ThreadWorkCommandResult = ThreadWorkUpdated | ThreadFollowUpUpdated;
 
@@ -94,10 +91,14 @@ export class ThreadWorkService {
   async execute(input: unknown): Promise<ThreadWorkCommandResult> {
     try {
       this.#assertTextThreadsEnabled();
-      if (this.#isFollowUpCommand(input)) {
-        return await this.#executeFollowUp(decodeThreadFollowUpCommand(input));
+      const command = decodeThreadWorkRequest(input);
+      if (
+        command.kind === THREAD_COMMAND.text.openFollowUp ||
+        command.kind === THREAD_COMMAND.text.completeFollowUp
+      ) {
+        return await this.#executeFollowUp(command);
       }
-      return await this.#executeWork(decodeThreadWorkCommand(input));
+      return await this.#executeWork(command);
     } catch (error) {
       throw this.#mapFailure(error);
     }
@@ -389,16 +390,6 @@ export class ThreadWorkService {
         }),
       );
     }
-  }
-
-  #isFollowUpCommand(input: unknown): input is ThreadFollowUpCommand {
-    return (
-      typeof input === "object" &&
-      input !== null &&
-      "kind" in input &&
-      (input.kind === THREAD_COMMAND.text.openFollowUp ||
-        input.kind === THREAD_COMMAND.text.completeFollowUp)
-    );
   }
 
   #mapFailure(error: unknown): ThreadWorkServiceError {

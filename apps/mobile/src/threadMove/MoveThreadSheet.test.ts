@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -297,7 +297,7 @@ describe("moving a thread from the phone", () => {
       await press("mobile-move-confirm");
       expect(sent.map((body) => JSON.parse(body))).toEqual([
         {
-          kind: THREAD_COMMAND.text.sendTurn,
+          kind: WIRE_THREAD_COMMAND.text.sendTurn,
           threadId: folderlessThread.threadId,
           ...next,
           prompt: via === "prompt" ? "Continue from where you left off." : "Carry on.",

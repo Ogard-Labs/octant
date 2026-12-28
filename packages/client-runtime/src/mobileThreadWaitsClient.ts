@@ -1,4 +1,9 @@
-import { THREAD_ROUTE, THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import {
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_PROTOCOL,
+} from "@octant/contracts/thread-protocol";
 import { decodeHostAnswer, type ThreadWakeupMode } from "@octant/contracts";
 import {
   ThreadPullRequestWaits,
@@ -144,7 +149,7 @@ async function executeLegacyWaitCommand(
       method: "POST",
       path: THREAD_PROTOCOL.stopWait,
       contentType: "application/json",
-      body: JSON.stringify({
+      body: serializeThreadCommand({
         kind: THREAD_COMMAND.checkout.stopPullRequestWait,
         threadId: command.threadId,
         wait: command.wait,

@@ -1,4 +1,9 @@
-import { THREAD_HEADERS, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_HEADERS,
+  THREAD_PROTOCOL,
+} from "@octant/contracts/thread-protocol";
 import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import { postWithTypedClaim } from "./typedClaim";
 import { stagedCheckoutAttachmentIds } from "./stagedCheckoutAttachmentIds";
@@ -150,8 +155,8 @@ export function mobileCoordinatorProposalPort(
       decodeJson(
         await transport.authenticatedFetch({
           method: "POST",
-          path: "/api/code/commands",
-          body: JSON.stringify(command),
+          path: THREAD_COMMAND_PATH.checkout,
+          body: serializeThreadCommand(command),
         }),
         decodeHostAnswer(CheckoutThreadCommandResult),
         "The host could not prepare the worker.",
@@ -161,7 +166,7 @@ export function mobileCoordinatorProposalPort(
         await transport.authenticatedFetch({
           method: "POST",
           path: "/api/code/planner/proposals/commands",
-          body: JSON.stringify(command),
+          body: serializeThreadCommand(command),
         }),
         decodeHostAnswer(CodePlannerProposalOutcome),
         "The proposal decision could not reach the host.",
@@ -201,8 +206,8 @@ export async function executeMobileCodeOperation(
   const response = await postWithTypedClaim(command, (body) =>
     transport.authenticatedFetch({
       method: "POST",
-      path: "/api/code/commands",
-      body: JSON.stringify(body),
+      path: THREAD_COMMAND_PATH.checkout,
+      body: serializeThreadCommand(body),
     }),
   );
   if (!response.ok) {

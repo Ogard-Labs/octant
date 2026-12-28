@@ -1,5 +1,10 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import {
   type CanvasContextSelection,
   type CodeOperationCommand,
@@ -59,8 +64,8 @@ export async function stopMobileFolderTurn(input: {
 }): Promise<MobileStopResult> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/work/turns/cancel",
-    body: JSON.stringify(
+    path: THREAD_COMMAND_PATH.cancelFolderTurn,
+    body: serializeThreadCommand(
       decodeCancelFolderTurnCommand({
         kind: THREAD_COMMAND.folder.cancelTurn,
         requestId: input.requestId,
