@@ -2728,9 +2728,11 @@ Octant does not follow words to a new number or know a row again by them. What
 names a place, such as a column heading, a label or a slide's title, can stand
 anywhere above it or beside it, and nobody would see a save land in the wrong
 row. The cost is a few clicks. After any change above the place, even one row put
-in, the dialog says that the file changed around it, or that the file no longer
-has it, and offers **Copy change**, so the person chooses the place again
-(2026-12-28).
+in, the dialog says that the file changed, or that the file no longer has the
+place, and offers **Copy change**, so the person chooses the place again
+(2026-12-28). Only the text the window gets is compared. Two slides that differ
+in a grouped shape alone, whose words that text leaves out, still count as the
+same slide when they change places.
 
 The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by
