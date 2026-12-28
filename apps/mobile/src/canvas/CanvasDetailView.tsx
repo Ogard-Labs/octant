@@ -1506,7 +1506,12 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
       </Text>
     );
   }
-  if (block.kind === "map" || block.kind === "diagram" || block.kind === "chart") {
+  if (
+    block.kind === "map" ||
+    block.kind === "diagram" ||
+    block.kind === "swimlane" ||
+    block.kind === "chart"
+  ) {
     return <CanvasVisual block={block} artifactTitle={props.artifactTitle} brand={props.brand} />;
   }
   if (block.kind === "whiteboard") {

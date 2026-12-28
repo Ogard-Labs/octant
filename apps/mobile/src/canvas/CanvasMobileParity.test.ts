@@ -11,10 +11,10 @@ import {
   decodeCanvasVersion,
   type CanvasPlanBlock,
 } from "@octant/contracts";
-import { onboardingWorkshopWhiteboardExample } from "@octant/domain";
+import { onboardingWorkshopWhiteboardExample, supportFlowBlock } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
 import { darkColors } from "../../design-system/tokens";
-import { canvasDrawing } from "./canvasDrawing";
+import { canvasDrawing, numberedStops } from "./canvasDrawing";
 import { readingAnchor } from "./canvasReadingPlace";
 import {
   addBoardCard,
@@ -608,12 +608,33 @@ describe("artifact reading on a paired phone", () => {
     expect(requests.some((path) => path.includes("example.test"))).toBe(false);
   });
 
+  it("matches numbered keys to clustered stops without putting names over one another", () => {
+    const markers = [
+      { markerId: "a", lat: 55, lng: 12, label: "Museum" },
+      { markerId: "b", lat: 55, lng: 12, label: "Square", order: 1 },
+      { markerId: "c", lat: 55, lng: 12, label: "Cafe" },
+    ];
+    const block = versionWith([{ kind: "map", blockId: "route", markers }]).definition.blocks[0];
+    if (block?.kind !== "map") throw new Error("Expected map");
+    expect(
+      numberedStops(block.markers).map(({ marker, number }) => [marker.label, number]),
+    ).toEqual([
+      ["Square", 1],
+      ["Museum", 2],
+      ["Cafe", 3],
+    ]);
+    const svg = decodeURIComponent(canvasDrawing(block, darkColors, "dark")?.uri ?? "");
+    const pins = [...svg.matchAll(/<circle cx="[^"]+" cy="[^"]+"/gu)];
+    expect(new Set(pins.map(([tag]) => tag)).size).toBe(3);
+  });
+
   it("offers each visual with its real data and draws local routes and labels as text", async () => {
     const version = versionWith([
       {
         kind: "chart",
         blockId: "chart",
         chartType: "line",
+        unit: "ms",
         series: [
           {
             seriesId: "units",
@@ -645,17 +666,28 @@ describe("artifact reading on a paired phone", () => {
         ],
         routes: [{ routeId: "r", markerIds: ["a", "b"] }],
       },
+      supportFlowBlock(),
     ]);
     const { open, requests } = reader(version);
     await open();
     for (const block of version.definition.blocks) {
-      if (block.kind !== "chart" && block.kind !== "diagram" && block.kind !== "map")
+      if (
+        block.kind !== "chart" &&
+        block.kind !== "diagram" &&
+        block.kind !== "map" &&
+        block.kind !== "swimlane"
+      )
         throw new Error("Expected visual");
       const picture = canvasDrawing(block, darkColors, "dark");
       const svg = decodeURIComponent(picture?.uri ?? "");
       expect(svg).toContain("data:image/svg+xml");
       if (block.kind === "chart") expect(svg).toContain("Mar");
       if (block.kind === "diagram") expect(svg).toContain("&lt;b&gt;A&lt;/b&gt;");
+      if (block.kind === "swimlane") {
+        expect(svg).toContain("Engineering");
+        expect(svg).toContain("Is it a defect?");
+        expect(svg).toContain("rotate(");
+      }
       if (block.kind === "map") {
         expect(svg).toContain("<polyline");
         expect(svg).toContain("Stockholm");
@@ -663,13 +695,33 @@ describe("artifact reading on a paired phone", () => {
       expect(svg).not.toContain("<b>");
       expect(byTestId("mobile-canvas-picture-" + block.blockId)).toBeTruthy();
     }
+    await press("mobile-canvas-picture-chart");
+    const chart = byTestId("mobile-canvas-full-view");
+    expect(chart.textContent).toContain("Output");
+    expect(chart.textContent).toContain("ms");
+    expect(chart.contains(byTestId("mobile-canvas-table-open-chart"))).toBe(true);
+    await press("mobile-canvas-table-open-chart");
+    const table = document.querySelectorAll<HTMLElement>(
+      '[data-testid="mobile-canvas-full-view"]',
+    )[1];
+    expect(table?.textContent).toContain("3.45678");
+    await act(async () =>
+      table?.querySelector<HTMLElement>('[data-testid="mobile-canvas-close-full"]')?.click(),
+    );
+    expect(byTestId("mobile-canvas-full-view")).toBe(chart);
+    await press("mobile-canvas-close-full");
+    await press("mobile-canvas-table-open-support-flow");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("Answer the question");
+    await press("mobile-canvas-close-full");
     await press("mobile-canvas-table-open-chart");
     expect(byTestId("mobile-canvas-full-view").textContent).toContain("3.45678");
     await press("mobile-canvas-close-full");
     await press("mobile-canvas-table-open-flow");
     expect(byTestId("mobile-canvas-full-view").textContent).toContain("Writes");
     await press("mobile-canvas-close-full");
+    expect(document.body.textContent).toContain("2. Stockholm");
     await press("mobile-canvas-picture-map");
+    expect(byTestId("mobile-canvas-full-view").textContent).toContain("1. Oslo");
     await press("mobile-canvas-zoom-in");
     expect(byTestId("mobile-canvas-full-view").textContent).toContain("200%");
     await press("mobile-canvas-close-full");

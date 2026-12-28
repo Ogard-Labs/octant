@@ -1,5 +1,5 @@
 import type { MobileRemoteTransport, MobileSendResult } from "@octant/client-runtime";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Pairing, WaitingMessage } from "./outbox";
 import { OutboxStore, type OutboxPorts } from "./outboxStore";
 
@@ -49,6 +49,51 @@ function phone(kept: string | null = null) {
 const queued = { status: "queued", snapshot: {} } as unknown as MobileSendResult;
 
 describe("the messages that wait", () => {
+  it("deletes from disk immediately and preserves order across a reconnect and Undo", async () => {
+    const at = phone();
+    const store = new OutboxStore(at.ports);
+    const close = store.attach();
+    await settle();
+    const first = message("A");
+    store.keep(first);
+    store.keep(message("B", { threadId: first.threadId }));
+    store.discard(first);
+    store.setTargets([target], () => undefined);
+    await settle();
+    expect(at.ids()).toEqual(["B"]);
+    expect(at.sent).toEqual([]);
+    expect(store.read().deleting?.has("A")).toBe(true);
+    expect(await store.takeBack("A")).toBeUndefined();
+    store.undoDiscard("A");
+    await settle();
+    expect(at.ids()).toEqual(["A", "B"]);
+    expect(at.sent).toEqual(["A"]);
+    store.discard(first);
+    expect(store.read().outbox.messages[0]?.attempted).toBe(true);
+    close();
+  });
+  it("expires Undo and releases the following message without sending the deletion", async () => {
+    const at = phone();
+    const store = new OutboxStore(at.ports);
+    const close = store.attach();
+    await settle();
+    vi.useFakeTimers();
+    try {
+      const first = message("A");
+      store.keep(first);
+      store.keep(message("B", { threadId: first.threadId }));
+      store.discard(first);
+      store.setTargets([target], () => undefined);
+      await vi.advanceTimersByTimeAsync(6100);
+      store.undoDiscard("A");
+      expect(at.ids()).toEqual(["B"]);
+      expect(at.sent).toEqual(["B"]);
+      expect(store.read().outbox.messages.map((m) => m.id)).toEqual(["B"]);
+    } finally {
+      close();
+      vi.useRealTimers();
+    }
+  });
   it("keeps what the person did while a send from before a lock was under way", async () => {
     const at = phone();
     const store = new OutboxStore(at.ports);

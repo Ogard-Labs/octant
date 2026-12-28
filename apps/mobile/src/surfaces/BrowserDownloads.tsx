@@ -1,11 +1,24 @@
-import type { MobileBrowserDownloadEntry } from "@octant/client-runtime";
+import type {
+  MobileBrowserDownloadEntry,
+  MobileMentionFileScope,
+  MobileRemoteTransport,
+} from "@octant/client-runtime";
 import type { BrowserDownloadRefusalReason } from "@octant/contracts";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { radii, useTheme } from "../../design-system";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { MOBILE_COPY } from "../copy";
+import { ImagePreviewModal } from "../ui/ImagePreviewModal";
+import { ToolButton } from "../ui/ToolButton";
+import { canPreviewDownload, readDownloadPreview } from "./browserDownloadPreview";
+import {
+  handleFilePreviewRead,
+  openCachedNativePreview,
+  type ImagePreviewModalState,
+} from "./presentFilePreview";
 import { Text } from "../ui/Text";
 import { MIN_TAP_TARGET } from "../ui/touchTarget";
 
@@ -21,17 +34,66 @@ const REFUSALS: Readonly<Record<BrowserDownloadRefusalReason, string>> = {
 };
 
 /**
- * The computer reports a receipt, not a file handle. Show the recorded
- * location inline without following paths or navigating the remote page.
+ * Location stays available even when the saved file cannot be read.
+ * Preview uses the same scoped file reads as the Files pane on an explicit tap.
  */
 export function BrowserDownloads({
   downloads,
+  scope,
+  transport,
 }: {
+  readonly scope: MobileMentionFileScope | undefined;
+  readonly transport: MobileRemoteTransport;
   readonly downloads: ReadonlyArray<MobileBrowserDownloadEntry>;
 }) {
   const { colors } = useTheme();
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<MobileBrowserDownloadEntry>();
+  const [opening, setOpening] = useState<MobileBrowserDownloadEntry>();
+  const [notice, setNotice] = useState<{ entry: MobileBrowserDownloadEntry; message: string }>();
+  const [image, setImage] = useState<{
+    entry: MobileBrowserDownloadEntry;
+    value: ImagePreviewModalState;
+  }>();
+  const request = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    setImage(undefined);
+    setOpening(undefined);
+    setNotice(undefined);
+    return () => {
+      request.current?.abort();
+      request.current = undefined;
+    };
+  }, [downloads, transport]);
+
+  const preview = async (entry: MobileBrowserDownloadEntry) => {
+    if (!scope || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    const failed = (message: string) => {
+      if (signal.aborted) return;
+      setOpen(entry);
+      setNotice({ entry, message });
+    };
+    setNotice(undefined);
+    setOpening(entry);
+    try {
+      const result = await readDownloadPreview(transport, scope, entry, signal);
+      if (!signal.aborted)
+        await handleFilePreviewRead(result, {
+          onImage: (value) => setImage({ entry, value }),
+          onError: failed,
+        });
+    } catch {
+      failed(MOBILE_COPY.filePreviewUnavailable);
+    } finally {
+      if (!signal.aborted) {
+        setOpening(undefined);
+        request.current = undefined;
+      }
+    }
+  };
   if (!downloads.length) return null;
   const text = [mobileTypography.caption, { color: colors.textPrimary }];
   const note = [mobileTypography.caption, { color: colors.textSecondary }];
@@ -61,23 +123,35 @@ export function BrowserDownloads({
         const name = path.split("/").at(-1) ?? path;
         return (
           <View key={index} style={style}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded }}
-              onPress={() => setOpen(expanded ? undefined : entry)}
-              style={styles.row}
-              testID={`mobile-browser-download-${index}`}
-            >
-              <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} ellipsizeMode="middle" style={text}>
-                  {name}
-                </Text>
-                <Text numberOfLines={1} style={note}>
-                  {t`${String(Math.max(1, Math.round(entry.sizeBytes / 1024)))} KB · ${entry.mediaType}`}
-                </Text>
-              </View>
-              <Text style={action}>{expanded ? t("Hide") : t("Location")}</Text>
-            </Pressable>
+            <View style={styles.row}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+                onPress={() => setOpen(expanded ? undefined : entry)}
+                style={[styles.row, { flex: 1 }]}
+                testID={`mobile-browser-download-${index}`}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} ellipsizeMode="middle" style={text}>
+                    {name}
+                  </Text>
+                  <Text numberOfLines={1} style={note}>
+                    {t`${String(Math.max(1, Math.round(entry.sizeBytes / 1024)))} KB · ${entry.mediaType}`}
+                  </Text>
+                </View>
+                <Text style={action}>{expanded ? t("Hide") : t("Location")}</Text>
+              </Pressable>
+              {scope && canPreviewDownload(entry, scope) && (
+                <ToolButton
+                  label={t("Preview")}
+                  accessibilityLabel={`${t("Preview")} · ${name}`}
+                  testID={`mobile-browser-download-preview-${index}`}
+                  busy={entry === opening}
+                  disabled={opening !== undefined}
+                  onPress={() => void preview(entry)}
+                />
+              )}
+            </View>
             {expanded ? (
               <View style={styles.group} testID={`mobile-browser-download-path-${index}`}>
                 <Text style={note}>
@@ -88,11 +162,31 @@ export function BrowserDownloads({
                 <Text selectable style={text}>
                   {path}
                 </Text>
+                {notice?.entry === entry && (
+                  <Text style={note} accessibilityLiveRegion="polite">
+                    {tShared(notice.message)}
+                  </Text>
+                )}
               </View>
             ) : null}
           </View>
         );
       })}
+      {image && (
+        <ImagePreviewModal
+          visible
+          uri={image.value.uri}
+          title={image.value.title}
+          onClose={() => setImage(undefined)}
+          onOpenNativeViewer={() =>
+            void openCachedNativePreview(image.value, (message) => {
+              setImage(undefined);
+              setOpen(image.entry);
+              setNotice({ entry: image.entry, message });
+            })
+          }
+        />
+      )}
       {downloads.length > 8 ? (
         <Pressable
           accessibilityRole="button"

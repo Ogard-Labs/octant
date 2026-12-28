@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from "react-native";
 import {
   copyMobileClaudeArtifactToCanvas,
   createMobileCanvas,
@@ -36,12 +36,20 @@ import { ArtifactRows } from "./ArtifactRows";
 import { artifactCount, type LibraryMedia } from "./artifactResults";
 import { ArtifactScroll, OnArtifactPage } from "./ArtifactScroll";
 import { LibraryMediaView } from "./LibraryMediaView";
+import { filterLine } from "../ui/filterLine";
 import { ChoicePill } from "../ui/ChoicePill";
 import { rememberImportReport } from "./canvasImportReport";
 import { CanvasDetailView } from "./CanvasDetailView";
 import { spokenLocale, t, tShared } from "../language/translate";
 
+export interface ArtifactHeaderState {
+  readonly query: string;
+  readonly setQuery: (text: string) => void;
+  readonly onBack: (() => void) | undefined;
+}
+
 export interface CanvasLibrarySheetProps {
+  readonly renderHeader?: (state: ArtifactHeaderState) => ReactNode;
   readonly offlineDemo?: boolean | undefined;
   readonly computerLabel?: string | undefined;
   readonly embedded?: boolean;
@@ -112,7 +120,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
   const thread = threadScope?.threadId;
   const mode = threadScope?.mode;
   const projectId = threadScope?.projectId;
-  const position = useRef(0);
+  const position = useRef<number | undefined>(undefined);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const restore = useRef(false);
   const [activeTag, setActiveTag] = useState<string>();
@@ -227,7 +235,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
 
   useEffect(() => {
     if (!visible || props.embedded) return;
-    position.current = 0;
+    position.current = undefined;
     setQuery("");
     setSource("all");
     setMedia(undefined);
@@ -292,7 +300,10 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
     source,
   ]);
 
+  const headerSearch = props.embedded && props.renderHeader !== undefined && Platform.OS !== "web";
   const backToList = () => {
+    // Restore only after the refreshed rows have been measured, not the spinner.
+    setLoading(true);
     restore.current = true;
     setSelected(undefined);
     setMedia(undefined);
@@ -364,59 +375,101 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         )}
         <ArtifactScroll
           testID="mobile-artifact-library-list"
+          contentInsetAdjustmentBehavior={headerSearch ? "automatic" : "never"}
+          keyboardDismissMode="on-drag"
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           ref={scroll}
           scrollEventThrottle={64}
           onScroll={(event) => {
-            if (!restore.current) position.current = Math.max(0, event.nativeEvent.contentOffset.y);
+            if (restore.current || loading) return;
+            const { contentOffset, contentInset } = event.nativeEvent;
+            // At rest the native search header owns the top inset. Let it settle again on return.
+            position.current =
+              contentOffset.y + (contentInset?.top ?? 0) > 1 ? contentOffset.y : undefined;
           }}
           onContentSizeChange={() => {
             if (loading || !restore.current) return;
-            scroll.current?.scrollTo({ y: position.current, animated: false });
+            if (position.current !== undefined)
+              scroll.current?.scrollTo({ y: position.current, animated: false });
             restore.current = false;
           }}
         >
           {tab === "library" ? (
-            <View style={styles.search}>
-              <TextInput
-                accessibilityLabel={t("Search artifacts")}
-                placeholder={t("Search artifacts")}
-                placeholderTextColor={colors.textTertiary}
-                autoCapitalize="none"
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-                maxLength={256}
-                onChangeText={setQuery}
-                returnKeyType="search"
-                style={[
-                  styles.input,
-                  {
-                    flex: 1,
-                    minWidth: 0,
-                    backgroundColor: colors.surface,
-                    color: colors.textPrimary,
-                    borderColor: colors.hairline,
-                  },
-                ]}
-                testID="mobile-artifact-search"
-                value={query}
-              />
-              <ChoicePill<ArtifactLibrarySource | "all">
-                selected={source}
-                neutral="all"
-                title={t("Artifact type")}
-                onSelect={setSource}
-                options={[
-                  { id: "all", label: t("All types") },
-                  { id: "canvas", label: t("Artifacts") },
-                  { id: "image", label: t("Images") },
-                  { id: "video", label: t("Videos") },
-                  { id: "claude", label: t("Claude pages") },
-                ]}
-                testID="mobile-artifact-source"
-              />
-            </View>
+            <>
+              {!headerSearch && (
+                <View style={styles.search}>
+                  <TextInput
+                    accessibilityLabel={t("Search artifacts")}
+                    placeholder={t("Search artifacts")}
+                    placeholderTextColor={colors.textTertiary}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    clearButtonMode="while-editing"
+                    maxLength={256}
+                    onChangeText={setQuery}
+                    returnKeyType="search"
+                    style={[
+                      styles.input,
+                      {
+                        flex: 1,
+                        minWidth: 0,
+                        backgroundColor: colors.surface,
+                        color: colors.textPrimary,
+                        borderColor: colors.hairline,
+                      },
+                    ]}
+                    testID="mobile-artifact-search"
+                    value={query}
+                  />
+                </View>
+              )}
+              <ScrollView
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={filterLine(false)}
+              >
+                {props.computerPicker}
+                <ChoicePill<ArtifactLibrarySource | "all">
+                  look="filter"
+                  selected={source}
+                  neutral="all"
+                  title={t("Artifact type")}
+                  onSelect={setSource}
+                  options={[
+                    { id: "all", label: t("All types") },
+                    { id: "canvas", label: t("Artifacts") },
+                    { id: "image", label: t("Images") },
+                    { id: "video", label: t("Videos") },
+                    { id: "claude", label: t("Claude pages") },
+                  ]}
+                  testID="mobile-artifact-source"
+                />
+                {(libraryTags.length > 0 || activeTag !== undefined) && (
+                  <ChoicePill
+                    look="filter"
+                    selected={activeTag === undefined ? "all" : `name-${activeTag}`}
+                    neutral="all"
+                    title={t("Tags")}
+                    onSelect={(id) =>
+                      setActiveTag(id === "all" ? undefined : id.slice("name-".length))
+                    }
+                    options={[
+                      { id: "all", label: t("All tags") },
+                      ...(activeTag && !libraryTags.some((tag) => tag.name === activeTag)
+                        ? [{ id: `name-${activeTag}`, label: formatScreenshotSafeLabel(activeTag) }]
+                        : []),
+                      ...libraryTags.map((tag) => ({
+                        id: `name-${tag.name}`,
+                        label: `${formatScreenshotSafeLabel(tag.name)} (${tag.artifactCount})`,
+                      })),
+                    ]}
+                    testID="mobile-canvas-filter-tag"
+                  />
+                )}
+              </ScrollView>
+            </>
           ) : null}
           {canMutate && creatableWorkspace !== undefined ? (
             <View style={styles.createArea}>
@@ -495,56 +548,6 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
               </Text>
             </View>
           )}
-          {tab === "library" && (libraryTags.length > 0 || activeTag !== undefined) ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.tagFilterRow}
-            >
-              {[undefined, ...libraryTags].map((tag) => {
-                const chosen = activeTag === tag?.name;
-                const label = tag ? formatScreenshotSafeLabel(tag.name) : t("All");
-                return (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: chosen }}
-                    key={tag ? `tag:${tag.name}` : "all"}
-                    onPress={() => setActiveTag(chosen ? undefined : tag?.name)}
-                    style={styles.tagTarget}
-                    testID={
-                      tag
-                        ? `mobile-canvas-filter-tag-name-${tag.name}`
-                        : "mobile-canvas-filter-tag-all"
-                    }
-                  >
-                    <View
-                      style={[
-                        styles.tagChip,
-                        {
-                          borderColor: chosen ? colors.accent : colors.hairlineStrong,
-                          backgroundColor: chosen ? colors.selection : "transparent",
-                        },
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.tagChipLabel,
-                          {
-                            color: chosen ? colors.accent : colors.textSecondary,
-                          },
-                        ]}
-                      >
-                        {tag ? `${label} (${tag.artifactCount})` : label}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : null}
-
           {tab === "library" && !loading && error === undefined && count?.limited ? (
             <ListSection>
               <ListNote
@@ -624,7 +627,12 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       key={item.attachmentId}
                       label={formatScreenshotSafeLabel(item.prompt ?? t("Generated image"))}
                       detail={formatScreenshotSafeLabel(
-                        [item.projectName, mediaDate(item.createdAt), item.mime]
+                        [
+                          item.threadKind === "image-library" && t("Open on computer"),
+                          item.projectName,
+                          mediaDate(item.createdAt),
+                          item.mime,
+                        ]
                           .filter(Boolean)
                           .join(" · "),
                       )}
@@ -674,7 +682,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       ? t("Copying into Artifacts…")
                       : `${entry.artifactType} · ${formatScreenshotSafeLabel(entry.projectName)}`
                   }
-                  icon="copy-outline"
+                  icon={canMutate ? "copy-outline" : "desktop-outline"}
                   key={`${entry.threadId}:${entry.toolCallId}`}
                   label={formatScreenshotSafeLabel(entry.title)}
                   last={index === claudeEntries.length - 1}
@@ -684,7 +692,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       : undefined
                   }
                   testID={`mobile-canvas-claude-${entry.toolCallId}`}
-                  {...(canMutate ? { value: t("Copy into Artifacts") } : {})}
+                  value={canMutate ? t("Copy into Artifacts") : t("Open on computer")}
                 />
               ))}
             </ListSection>
@@ -693,22 +701,23 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
       </View>
     );
   if (props.embedded) {
-    // The native Back button leaves this page. Keep the way back to the
-    // filtered library beside the computer, even deep in a document.
     const itemOpen = selected !== undefined || media !== undefined;
     return (
       <OnArtifactPage value>
-        {props.computerPicker || itemOpen ? (
+        {props.renderHeader?.({
+          query,
+          setQuery: (text) => setQuery(text.slice(0, 256)),
+          onBack: itemOpen ? backToList : undefined,
+        })}
+        {itemOpen ? (
           <View style={styles.libraryBar}>
             {props.computerPicker}
-            {itemOpen && (
-              <ToolButton
-                label={MOBILE_COPY.canvasesLibrary}
-                accessibilityLabel={t("Back to artifacts")}
-                onPress={backToList}
-                testID="mobile-canvas-back"
-              />
-            )}
+            <ToolButton
+              label={MOBILE_COPY.canvasesLibrary}
+              accessibilityLabel={t("Back to artifacts")}
+              onPress={backToList}
+              testID="mobile-canvas-back"
+            />
           </View>
         ) : null}
         {content}
@@ -753,26 +762,6 @@ const styles = StyleSheet.create({
   switcher: { paddingHorizontal: space.md, paddingBottom: space.md },
   body: { paddingBottom: space.lg },
   spinner: { marginVertical: space.lg },
-  tagFilterRow: {
-    flexDirection: "row",
-    gap: space.xs,
-    paddingHorizontal: space.md,
-    paddingBottom: space.sm,
-  },
-  tagTarget: {
-    minHeight: MIN_TAP_TARGET,
-    minWidth: MIN_TAP_TARGET,
-    maxWidth: 230,
-    justifyContent: "center",
-  },
-  tagChip: {
-    alignItems: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.pill,
-    paddingHorizontal: space.sm,
-    paddingVertical: 4,
-  },
-  tagChipLabel: { fontSize: typography.caption.fontSize, fontWeight: "500" },
   createArea: {
     paddingHorizontal: space.md,
     paddingBottom: space.sm,

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { Text } from "../ui/Text";
 import { MOBILE_COPY } from "../copy";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -19,6 +20,8 @@ export function WaitingMessages(props: {
   readonly messages: ReadonlyArray<WaitingMessage>;
   readonly unsaved: boolean;
   readonly onEdit?: ((message: WaitingMessage) => void) | undefined;
+  readonly deleting?: ReadonlySet<string> | undefined;
+  readonly onUndo?: (id: string) => void;
   readonly onDelete: (message: WaitingMessage) => void;
   readonly onRepair?: OutboxApi["repairFile"] | undefined;
   readonly onTryAgain: ((message: WaitingMessage) => void) | undefined;
@@ -48,9 +51,16 @@ export function WaitingMessages(props: {
           color: colors.textSecondary,
           fontSize: typography.meta.fontSize,
         },
+        target: {
+          minWidth: MIN_TAP_TARGET,
+          minHeight: MIN_TAP_TARGET,
+          justifyContent: "center",
+          alignItems: "center",
+          paddingHorizontal: space.sm,
+        },
         action: {
           color: colors.accent,
-          fontSize: typography.meta.fontSize,
+          fontSize: typography.detail.fontSize,
           fontWeight: "600",
           paddingVertical: 12,
         },
@@ -74,13 +84,27 @@ export function WaitingMessages(props: {
     const action = (id: string, label: string, onPress: () => void) => (
       <Pressable
         accessibilityRole="button"
-        hitSlop={6}
+        style={styles.target}
         testID={`mobile-outbox-${id}-${message.id}`}
         onPress={onPress}
       >
         <Text style={[styles.action, id === "delete" && { color: colors.danger }]}>{label}</Text>
       </Pressable>
     );
+    if (props.deleting?.has(message.id)) {
+      return (
+        <View
+          key={message.id}
+          style={[styles.line, { paddingHorizontal: space.md }]}
+          accessibilityLiveRegion="polite"
+        >
+          <Text style={styles.stateText}>
+            {props.unsaved ? MOBILE_COPY.outboxUnsaved : t("Message deleted")}
+          </Text>
+          {action("undo", t("Undo"), () => props.onUndo?.(message.id))}
+        </View>
+      );
+    }
     const remove = () => {
       if (!message.attempted) return onDelete(message);
       Alert.alert(MOBILE_COPY.outboxDeleteTitle, MOBILE_COPY.outboxDeleteSent, [

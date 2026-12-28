@@ -3841,7 +3841,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     unsaved={outbox.unsaved}
                     messages={waiting}
                     progress={outbox.progress}
-                    onDelete={(message) => outbox.remove(message.id)}
+                    deleting={outbox.deleting}
+                    onUndo={outbox.undoDiscard}
+                    onDelete={outbox.discard}
                     onEdit={
                       draftOpen
                         ? (message) => {
@@ -4228,6 +4230,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 activeSurface === "browser" &&
                 transport !== undefined ? (
                   <BrowserSurfacePanel
+                    downloadScope={
+                      citedFilesReady && !historyOnly && saved.shown === undefined
+                        ? selected.mode === "code" && codeCitedCheckoutId
+                          ? { mode: "code", checkoutId: codeCitedCheckoutId }
+                          : selected.mode === "work" && workCitedProjectId
+                            ? { mode: "work", projectId: workCitedProjectId }
+                            : undefined
+                        : undefined
+                    }
                     actsAsHostPerson={standing.actsAsHostPerson}
                     mode={selected.mode}
                     reach={browserReach}

@@ -48,6 +48,10 @@ export interface BrowserSurfacePanelProps {
   readonly threadId: string;
   readonly mode: MobileInboxMode;
   readonly reach: RemoteThreadSurfaceReach;
+  readonly downloadScope?:
+    | { readonly mode: "code"; readonly checkoutId: string }
+    | { readonly mode: "work"; readonly projectId: string }
+    | undefined;
   /** Person-paired devices can hold a live Browser page via touch and keyboard input. */
   readonly actsAsHostPerson?: boolean;
   /**
@@ -88,6 +92,12 @@ export function pairedControlEndedMessage(reason: PairedBrowserEndReason): strin
 
 export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const { colors } = useTheme();
+  const downloadScope =
+    props.actsAsHostPerson &&
+    props.reach === "interactive" &&
+    props.mode === props.downloadScope?.mode
+      ? { ...props.downloadScope, threadId: props.threadId }
+      : undefined;
   const [view, setView] = useState<MobileBrowserSurfaceView | undefined>();
   const [busy, setBusy] = useState(false);
   // A take-over waits for the agent's running step before the page is held.
@@ -898,7 +908,12 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       props.reach !== "unavailable" &&
       downloads?.transport === props.transport &&
       downloads.threadId === props.threadId ? (
-        <BrowserDownloads downloads={downloads.items} />
+        <BrowserDownloads
+          key={JSON.stringify([props.transport.hostId, props.threadId, downloadScope])}
+          downloads={downloads.items}
+          transport={props.transport}
+          scope={downloadScope}
+        />
       ) : null}
       <Pressable onPress={() => void refresh()} testID="mobile-browser-surface-refresh">
         <Text style={styles.refresh}>{t("Refresh")}</Text>

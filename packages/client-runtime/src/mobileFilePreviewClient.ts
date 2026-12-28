@@ -52,6 +52,12 @@ export interface MobileThreadImageArtifact {
   readonly createdAt: string;
 }
 
+/** The recorded source bytes, checked before fetching content or transformed preview chunks. */
+interface ExpectedFileVersion {
+  readonly sha256: string;
+  readonly sizeBytes: number;
+}
+
 const MAX_PREVIEW_CHUNK_PAGES = 16;
 
 function basenameOf(path: string): string {
@@ -101,6 +107,7 @@ export async function loadMobileCodeFilePreview(input: {
   readonly threadId: string;
   readonly checkoutId: string;
   readonly path: string;
+  readonly expectedVersion?: ExpectedFileVersion | undefined;
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileFilePreviewRead> {
   try {
@@ -145,6 +152,16 @@ export async function loadMobileCodeFilePreview(input: {
     if (result.status !== "editable" && result.status !== "image") {
       return { status: "unavailable", message: "This file changed while opening. Try again." };
     }
+    const expected = input.expectedVersion;
+    if (
+      expected &&
+      (result.metadata.digest !== expected.sha256 ||
+        result.metadata.byteLength !== expected.sizeBytes ||
+        result.content.digest !== expected.sha256 ||
+        result.content.byteLength !== expected.sizeBytes)
+    ) {
+      return { status: "unavailable", message: "This file changed while opening. Try again." };
+    }
     const contentResponse = await input.transport.authenticatedFetch({
       method: "GET",
       path: `/api/code/content/${encodeURIComponent(String(result.content.contentId))}`,
@@ -160,6 +177,9 @@ export async function loadMobileCodeFilePreview(input: {
       };
     }
     const bytes = new Uint8Array(await contentResponse.arrayBuffer());
+    if (expected && bytes.byteLength !== expected.sizeBytes) {
+      return { status: "unavailable", message: "This file changed while opening. Try again." };
+    }
     return {
       status: "ready-bytes",
       fileName: basenameOf(input.path),
@@ -452,6 +472,7 @@ export async function loadMobileWorkFilePreview(input: {
     readonly targetId: string;
     readonly opaqueRef: string;
   };
+  readonly expectedVersion?: ExpectedFileVersion | undefined;
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileFilePreviewRead> {
   const fileName = basenameOf(input.path);
@@ -491,6 +512,15 @@ export async function loadMobileWorkFilePreview(input: {
       return { status: "unavailable", message: "This file could not be previewed." };
     }
     const sourceVersion: PreviewSourceVersion = outcome.manifest.sourceVersion;
+    const expected = input.expectedVersion;
+    if (
+      expected &&
+      (outcome.manifest.target.targetId !== target.targetId ||
+        sourceVersion.contentSha256 !== expected.sha256 ||
+        sourceVersion.byteSize !== expected.sizeBytes)
+    ) {
+      return { status: "unavailable", message: "This file changed while opening. Try again." };
+    }
     const payloads: PreviewChunkPayload[] = [];
     let afterSequence = 0;
     for (let page = 0; page < MAX_PREVIEW_CHUNK_PAGES; page += 1) {
@@ -516,6 +546,14 @@ export async function loadMobileWorkFilePreview(input: {
         return { status: "unavailable", message: "The file preview could not be read." };
       }
       for (const chunk of reply.chunks) {
+        if (
+          expected &&
+          (chunk.targetId !== target.targetId ||
+            chunk.sourceVersion.contentSha256 !== expected.sha256 ||
+            chunk.sourceVersion.byteSize !== expected.sizeBytes)
+        ) {
+          return { status: "unavailable", message: "This file changed while opening. Try again." };
+        }
         payloads.push(chunk.payload);
         afterSequence = Math.max(afterSequence, chunk.sequence);
       }

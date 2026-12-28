@@ -23,6 +23,7 @@ export interface MobileMentionFileCandidate {
   readonly path: string;
   readonly kind: "file" | "directory";
   readonly byteLength?: number | undefined;
+  readonly unavailable?: boolean;
   readonly preview?:
     | {
         readonly hostId: string;
@@ -246,7 +247,12 @@ async function listCodeDirectory(
   const entries: MobileMentionFileCandidate[] = decoded.listing.entries.map((entry) =>
     entry.kind === "directory"
       ? { kind: "directory", path: String(entry.path) }
-      : { kind: "file", path: String(entry.path), byteLength: entry.byteLength },
+      : {
+          kind: "file",
+          path: String(entry.path),
+          byteLength: entry.byteLength,
+          ...(entry.availability.status === "available" ? {} : { unavailable: true }),
+        },
   );
   if (filesOnlyForMentions) {
     const sorted = sortByKindAndPath(entries.filter((entry) => entry.kind === "file"));
