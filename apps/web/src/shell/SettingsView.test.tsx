@@ -15,6 +15,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { settingsPastFirstRun } from "../App.test-fixtures";
 import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
+import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { settingsPageOf } from "../settings/settingsPages";
 import { HostPlatformContext } from "../platform";
 import { drawSettingsInOneColumn, oneColumnRules } from "./settingsColumns.test-support";
@@ -166,6 +167,16 @@ it("starts background Browser ownership off and saves only an explicit local cho
   await userEvent.setup().click(toggle);
   expect(props.onSettingsChange).toHaveBeenCalledWith({ persistentBrowserOwner: true });
 });
+
+/** The names in a page's scope line, without its count of the rest. */
+function namesInScopeLine(line: string): ReadonlyArray<string> {
+  const one = /, except (.+), which applies to /.exec(line)?.[1];
+  if (one !== undefined) return [one];
+  const several = /, except (.+) and (.+), which apply to /.exec(line);
+  return [...(several?.[1]?.split(", ") ?? []), several?.[2] ?? ""].filter(
+    (name) => name !== "" && !/^\d+ more$/.test(name),
+  );
+}
 
 /**
  * Rows whose one sentence may run past the length below, each with its
@@ -1540,9 +1551,13 @@ describe("SettingsView", () => {
   });
 
   it.each([
-    ["notifications", /Phone notifications|Automation notifications/],
+    ["notifications", /paired phones|automation updates/],
     ["editor", /Language servers|Debug adapters/],
     ["orchestration", /Agents|Coordinator playbooks/],
+    ["worktrees", /Worktree location/],
+    ["code", /Default model|folder threads/],
+    ["usage", /Show spend ceiling/],
+    ["sidebar", /suggest groups|into groups/],
   ] as const)(
     "leaves rows this window cannot draw out of the scope line on %s",
     (section, notDrawn) => {
@@ -1552,6 +1567,52 @@ describe("SettingsView", () => {
       expect(line?.textContent ?? "").not.toMatch(notDrawn);
     },
   );
+
+  // Every page with rows of both kinds, so a new one is held to it as well.
+  it.each(
+    octantSettingsRegistry.sections
+      .filter(({ settings }) =>
+        (["app", "host"] as const).every((scope) => settings.some((row) => row.scope === scope)),
+      )
+      .map(({ id }) => id),
+  )("names in the scope line of %s only what stands on the page", async (section) => {
+    const loaded: Partial<SettingsViewProps> = {
+      chatController: chatControllerFixture(),
+      codeController: codeControllerFixture(),
+      settings: { ...defaultShellSettings(), threadFoldersEnabled: true },
+      usageClient: { query: vi.fn(() => new Promise(() => {})) } as never,
+      workSettings: {
+        busy: false,
+        message: undefined,
+        settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
+        update: vi.fn(async () => true),
+      } as never,
+    };
+    for (const window of [{}, loaded]) {
+      const { unmount } = renderSettings({ ...window, initialDeepLink: { section } });
+      const main = within(screen.getByRole("main"));
+      const line = main.queryByText(/^Applies to/)?.textContent ?? "";
+      for (const name of namesInScopeLine(line)) {
+        expect(await main.findAllByText(name), `${name}, named in "${line}"`).not.toHaveLength(0);
+      }
+      unmount();
+    }
+  });
+
+  it("names the choices under Thread groups in the scope line once it is on", () => {
+    const { props, rerender } = renderSettings({ initialDeepLink: { section: "sidebar" } });
+    const line = () => within(screen.getByRole("main")).getByText(/^Applies to/).textContent;
+    expect(line()).toBe(
+      "Applies to this app, except Thread groups, which applies to this computer.",
+    );
+
+    rerender(
+      <SettingsView {...props} settings={{ ...props.settings, threadFoldersEnabled: true }} />,
+    );
+    expect(line()).toBe(
+      "Applies to this app, except Thread groups, Let agents suggest groups and Sort new threads into groups, which apply to this computer.",
+    );
+  });
 
   it("tells a screen reader the scope of a page whose settings all apply to one place", () => {
     renderSettings({ initialDeepLink: { section: "limits" } });
@@ -3071,13 +3132,20 @@ describe("SettingsView", () => {
     navigateTo("Usage");
 
     expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
+    // The page's scope line names one of them, so it goes with them.
+    const scopeLine = () => within(screen.getByRole("main")).queryByText(/^Applies to/);
+    expect(scopeLine()).toHaveTextContent(
+      "Applies to this computer, except Show spend ceiling, which applies to this app.",
+    );
     // Each tab draws the tabs in its own toolbar, so they are found afresh.
     const tab = (name: string) =>
       within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", { name });
     await user.click(tab("Requests"));
     expect(screen.queryByRole("switch", { name: "Show spend ceiling" })).not.toBeInTheDocument();
+    expect(scopeLine()).toBeNull();
     await user.click(tab("Spending"));
     expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
+    expect(scopeLine()).toBeVisible();
   });
 
   it("offers Turn health in Usage and leaves Settings for the thread of a failed turn", async () => {

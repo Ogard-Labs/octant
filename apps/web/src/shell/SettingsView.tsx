@@ -616,6 +616,8 @@ export function SettingsView(props: SettingsViewProps) {
   const [harnessEndpoint, setHarnessEndpoint] = useState<string>();
   // A Provider catalog entry's setup sub-page, which brings its own heading.
   const [catalogEntry, setCatalogEntry] = useState<string>();
+  // Usage draws its rows under one of its tabs alone.
+  const [usageRowsShown, setUsageRowsShown] = useState(true);
   const stackTransports = useHostFederationStack()?.transports;
   const federationTransports = props.hostFederationTransports ?? stackTransports;
   const { localLabel: localProviderComputerLabel, remoteSlots: remoteProviderComputers } =
@@ -890,7 +892,10 @@ export function SettingsView(props: SettingsViewProps) {
       : settingsPageScope({
           ...activeSectionEntry,
           settings: activeSectionEntry.settings.filter(
-            (row) => isSettingAvailable(row, capabilities) && isRowDrawnHere(row.id, props),
+            (row) =>
+              isSettingAvailable(row, capabilities) &&
+              isRowDrawnHere(row.id, props) &&
+              (usageRowsShown || !USAGE_PREFERENCE_IDS.has(row.id)),
           ),
         });
   const activeSectionScope = activePageScope?.scope;
@@ -1091,6 +1096,7 @@ export function SettingsView(props: SettingsViewProps) {
                               onApplyDeepLink={route.applyDeepLink}
                               onHarnessEndpointChange={setHarnessEndpoint}
                               onCatalogEntryChange={setCatalogEntry}
+                              onUsageRowsShownChange={setUsageRowsShown}
                               onSelectProviderHost={selectProviderHost}
                               harnessEndpointOpen={subPage !== undefined}
                               catalogEntryOpen={catalogEntry !== undefined}
@@ -1235,6 +1241,7 @@ interface ActiveSectionContentProps {
   readonly onApplyDeepLink: (link: SettingsDeepLink) => void;
   readonly onHarnessEndpointChange: (endpointName: string | undefined) => void;
   readonly onCatalogEntryChange: (entryName: string | undefined) => void;
+  readonly onUsageRowsShownChange: (shown: boolean) => void;
   readonly harnessEndpointOpen: boolean;
   /** A Provider catalog entry's setup is open; Model endpoints steps aside. */
   readonly catalogEntryOpen: boolean;
@@ -1254,6 +1261,7 @@ function ActiveSectionContent({
   onApplyDeepLink,
   onHarnessEndpointChange,
   onCatalogEntryChange,
+  onUsageRowsShownChange,
   harnessEndpointOpen,
   catalogEntryOpen,
   integrationEntryPoints,
@@ -1880,6 +1888,7 @@ function ActiveSectionContent({
           client={props.usageClient}
           focusedSetting={focusedSetting}
           onOpenProviders={openProviders}
+          onRowsShownChange={onUsageRowsShownChange}
           settings={props.settings}
           onSettingsChange={props.onSettingsChange}
           {...(props.localUsageHistoryClient === undefined
@@ -2237,24 +2246,50 @@ function ActiveSectionContent({
   }
 }
 
-/** Rows this window says are set up elsewhere, so the page's scope line does not name them. */
+/**
+ * Whether the page draws a row now. One that is set up on another computer, or
+ * comes with a switch that is off, is not there, so the page's scope line does
+ * not name it.
+ */
 function isRowDrawnHere(
   id: string,
   props: Pick<
     SettingsViewProps,
-    "agentRunSettingsClient" | "automationNotificationClient" | "codeController" | "hostBridge"
+    | "agentRunSettingsClient"
+    | "automationNotificationClient"
+    | "codeController"
+    | "hostBridge"
+    | "settings"
+    | "usageClient"
+    | "workSettings"
   >,
 ): boolean {
   if (id === "host-phone-notifications") return hubAdministrationOf(props.hostBridge) !== undefined;
   if (id === "host-automation-notifications") {
     return props.automationNotificationClient !== undefined;
   }
-  if (id === "code-default-model" || id.startsWith("code-toolchains-")) {
+  if (
+    id === "code-default-model" ||
+    id === "code-background-fetch" ||
+    id === "code-auto-pull-default-branch" ||
+    id.startsWith("code-worktree-")
+  ) {
     return props.codeController?.bootstrap !== undefined;
   }
+  if (id.startsWith("code-toolchains-")) {
+    return (
+      props.codeController?.bootstrap !== undefined &&
+      props.codeController.readCodeToolchains !== undefined
+    );
+  }
+  if (id.startsWith("work-default-") || id === "work-strict") {
+    return props.workSettings?.settings !== undefined;
+  }
+  if (id.startsWith("thread-folders-")) return props.settings.threadFoldersEnabled;
   if (id.startsWith("subagent-") || id.startsWith("playbook-")) {
     return props.agentRunSettingsClient !== undefined;
   }
+  if (USAGE_PREFERENCE_IDS.has(id)) return props.usageClient !== undefined;
   return true;
 }
 
@@ -3639,6 +3674,8 @@ function UsageSettingsSection(props: {
   readonly providers?: ReadonlyArray<ProviderInstance>;
   readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
   readonly onOpenProviders: () => void;
+  /** Whether the tab in front is the one with the preferences. */
+  readonly onRowsShownChange: (shown: boolean) => void;
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly settings: ShellSettings;
   readonly onSettingsChange: SettingsViewProps["onSettingsChange"];
@@ -3653,6 +3690,14 @@ function UsageSettingsSection(props: {
   useEffect(() => {
     if (focusedPreference) setSource(preferencesSource);
   }, [focusedPreference, preferencesSource]);
+  const { onRowsShownChange } = props;
+  const rowsShown = source === preferencesSource;
+  // Before the tab is painted, so the page's scope line never stands over a
+  // tab without the rows it names.
+  useLayoutEffect(() => {
+    onRowsShownChange(rowsShown);
+    return () => onRowsShownChange(true);
+  }, [onRowsShownChange, rowsShown]);
   // Diagnostics reads the same host as Octant records, so it is always offered.
   const sourceControl = (
     <OctantToggleGroup<"provider" | "octant" | "diagnostics">
@@ -3695,7 +3740,7 @@ function UsageSettingsSection(props: {
           {props.limits}
         </>
       )}
-      {source !== preferencesSource ? null : (
+      {!rowsShown ? null : (
         <SettingsSection ariaLabel="Usage preferences" title="Preferences">
           <div className="setgroup">
             <SettingRow

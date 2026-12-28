@@ -111,6 +111,10 @@ describe("settingsPageScope", () => {
     };
     expect(said("voice")).toEqual({ scope: "app" });
     expect(said("remote-access")).toEqual({ scope: "host" });
+    // The list of worktrees that cleanup removed is there only once one was.
+    expect(said("worktrees").line).toBe(
+      "Applies to this app, except Worktree location, Worktrees kept after archiving and Worktrees on this computer, which apply to this computer.",
+    );
   });
 
   it("names only rows the settings pages have", () => {
@@ -122,6 +126,7 @@ describe("settingsPageScope", () => {
       "providers-computer",
       "browser-computer-address",
       "paired-host-updates-select",
+      "cleaned-up-worktrees",
       "desktop-local-environment",
       "image-profile-full-access",
       "placement-enabled",
