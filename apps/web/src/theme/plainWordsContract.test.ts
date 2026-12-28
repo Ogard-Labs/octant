@@ -198,6 +198,11 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
   { where: /^settings\/ShieldServersSettings\.tsx:/, text: /\bhost alias\b/i },
   { where: /^settings\/RemoteSetupChecks\.tsx:/, text: /\bknown hosts\b/i },
   { where: /^settings\/RemoteSetupGuide\.tsx:/, text: /\bhost keys\b/i },
+  // The recorded sentence a paused run leaves out: matched, never shown.
+  {
+    where: /^automation\/workflows\/workflowPresentation\.ts:/,
+    text: /^A host restart cut off the step's turn;/,
+  },
   // S3 virtual-host bucket addressing and external web-search EU host.
   { where: /^settings\/SyncSettingsSection\.tsx:/, text: /\bvirtual-host\b/i },
   { where: /^settings\/WebSearchSettingsView\.tsx:/, text: /\bEU host\b/ },
