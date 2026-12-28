@@ -2373,7 +2373,8 @@ keeps its own theme preset and effect choice on the device; it never follows
 the desktop's effect.
 
 The `ios-acceptance` job in **Mobile CI** builds the offline app in Release
-with push off for changes to the app, lockfile or Simulator harness. It skips
+with push off for changes to the app, lockfile or Simulator harness, and to
+the shared files its Octant Connect sign-in is made of. It skips
 Android-only module sources, Markdown, unit tests and module test fixtures.
 It keeps scenario and cleanup results for seven days. Failed runs and manual
 dispatches also keep the full diagnostics,

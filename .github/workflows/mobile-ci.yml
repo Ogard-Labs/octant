@@ -12,6 +12,15 @@ on:
       - "!apps/mobile/**/*.md"
       - "!apps/mobile/modules/*/test/**"
       - scripts/mobile-ios-native/**
+      # The same list as phoneSignInPaths in scripts/ci-native-scope.ts.
+      - packages/client-runtime/src/connectComputers.ts
+      - packages/client-runtime/src/connectDevice.ts
+      - packages/client-runtime/src/connectDeviceCircle.ts
+      - packages/client-runtime/src/connectTunnel.ts
+      - packages/client-runtime/src/connectWords.ts
+      - packages/domain/src/octantConnectCircle.ts
+      - packages/domain/src/octantConnectPolicy.ts
+      - packages/domain/src/publicOctantConnect.ts
       - bun.lock
   workflow_dispatch:
     inputs:
