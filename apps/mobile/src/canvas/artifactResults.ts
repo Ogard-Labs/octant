@@ -42,6 +42,14 @@ const kinds: Record<ArtifactLibraryEntry["kind"], readonly [string, MobileIconNa
   mixed: [t("Artifact"), "layers-outline"],
 };
 
+const xmlEntities: Readonly<Record<string, string>> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&apos;": "'",
+};
+
 /** Keep a readable caption even when the thumbnail is unavailable. */
 export function artifactCaption(
   entry: Pick<ArtifactLibraryEntry, "kind" | "title" | "projectName" | "tags" | "preview">,
@@ -50,13 +58,10 @@ export function artifactCaption(
   const lines = (entry.preview?.markup ?? "").matchAll(/<text\b[^>]*>([^<]+)<\/text>/gu);
   let excerpt: string | undefined;
   for (const match of lines) {
+    // Decode only the entities in the original SVG text. A literal &lt; is written as &amp;lt;.
     const text = match[1]
       ?.trim()
-      .replaceAll("&amp;", "&")
-      .replaceAll("&lt;", "<")
-      .replaceAll("&gt;", ">")
-      .replaceAll("&quot;", '"')
-      .replaceAll("&apos;", "'");
+      .replace(/&(?:amp|lt|gt|quot|apos);/gu, (entity) => xmlEntities[entity] ?? entity);
     if (text && text !== entry.title && text.length > 2) {
       excerpt = text;
       break;

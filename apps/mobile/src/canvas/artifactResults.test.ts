@@ -67,4 +67,18 @@ describe("phone artifact discovery", () => {
       }),
     ).toEqual({ icon: "bar-chart-outline", detail: "Chart · Planner · Mon & Tue" });
   });
+
+  it("decodes preview text once, preserving literal entity names in titles and captions", () => {
+    const caption = artifactCaption({
+      title: "How &lt; works",
+      kind: "document",
+      preview: {
+        format: "svg",
+        markup:
+          "<svg><text>How &amp;lt; works</text>" +
+          "<text>&lt; &amp; &gt; &quot; &apos; · &amp;lt; &amp;gt; &amp;quot; &amp;apos; &amp;amp;</text></svg>",
+      },
+    });
+    expect(caption.detail).toBe(`Document · < & > " ' · &lt; &gt; &quot; &apos; &amp;`);
+  });
 });
