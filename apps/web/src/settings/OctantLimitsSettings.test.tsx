@@ -154,7 +154,17 @@ describe("Octant's own limits in Settings", () => {
         "Lets an automation an agent sets up by itself at Full access start right away.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Below Full access it waits for you either way\./)).toBeInTheDocument();
+    // Below Full access what it runs on decides, and Strict holds the rest back.
+    const more = screen.getByText(/^Off, it waits until you turn it on\./);
+    expect(more).toHaveTextContent(
+      "Below Full access, one on a schedule or a webhook waits either way, and one that follows new issues, pull requests or merge requests starts at once.",
+    );
+    expect(more).toHaveTextContent(
+      "A follow-up and a wait for another thread can start at once too.",
+    );
+    expect(more).toHaveTextContent(
+      "With Plan access or Strict on, none of these starts without you, except a schedule or a webhook at Full access with this switch on.",
+    );
   });
 
   it("shows the switch that makes an agent's in-thread routine wait for a card", async () => {

@@ -913,15 +913,20 @@ number fields they read as numbers held back; [Browser captures: Recordings](bro
 **Automations**, last on Orchestration, has the switch **Start
 agent-created automations active at Full access**, on. On, an automation an agent suggests while its thread runs at Full access starts
 enabled, with no card. Off, it is created paused and waits for the person to turn it
-on. An automation the person asked for starts enabled; under Strict or once its
-thread has read outside content, it starts paused unless its thread runs at
-Full access with this switch on. Outside Strict, one requested in a text
-conversation that has read outside content waits for a card. Below Full
-access a suggested one starts paused, or waits for a card under Strict. The row
-says what on does and keeps the rest behind its info mark. Next is the switch
-**Confirm automations an agent repeats in its own thread**, off: on, the person
-is asked first; off, the automation starts at once with that turn's access (at Full
-access the switch above decides whether it starts), except
+on. One on a schedule or a webhook that the person asked for starts enabled; under
+Strict or once its thread has read outside content, it starts paused unless its
+thread runs at Full access with this switch on. Outside Strict, one requested in a
+text conversation that has read outside content waits for a card. Below Full
+access a suggested one on a schedule or a webhook starts paused, or waits for a
+card under Strict. One that follows new issues, pull requests or merge requests
+starts enabled there and follows this switch at Full access, whoever asked for it.
+A follow-up and a wait for another thread start enabled at every level, but wait
+for a card in a text conversation. Under Strict all three wait for a card
+([Proposed from a thread](routines.md#routines-and-the-automation-center)). The row
+says what on does and keeps the rest behind its info mark (2026-12-28). Next is the
+switch **Confirm automations an agent repeats in its own thread**, off: on, the
+person is asked first; off, the automation starts at once with that turn's access
+(at Full access the switch above decides whether it starts), except
 under Strict, which asks either way. Plan never creates
 one, and under Strict it always waits for the card. Each change is the
 ordinary journaled settings replacement a local window or a device the host's

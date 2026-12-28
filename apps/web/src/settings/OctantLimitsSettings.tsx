@@ -667,7 +667,7 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
       <div className="setgroup">
         <SettingRow
           description="Lets an automation an agent sets up by itself at Full access start right away."
-          more="Off, it waits for you to turn it on. Below Full access it waits for you either way. One you asked for starts at once, unless its thread has Plan access, uses Strict or has read outside content. Then it counts as the agent's own. One that repeats in the agent's own thread has its own rule, in the switch below."
+          more="Off, it waits until you turn it on. Below Full access, one on a schedule or a webhook waits either way, and one that follows new issues, pull requests or merge requests starts at once. One on a schedule or a webhook that you asked for starts at once, unless its thread has read outside content. A follow-up and a wait for another thread can start at once too. With Plan access or Strict on, none of these starts without you, except a schedule or a webhook at Full access with this switch on. One that repeats in the agent's own thread has its own rule, in the switch below."
           focused={props.focusedSetting === settingId("agent-routines-start-active")}
           label="Start agent-created automations active at Full access"
           scope="host"
