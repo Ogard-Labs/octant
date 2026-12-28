@@ -69,12 +69,6 @@
   font-size: var(--oct-text-detail);
 }
 
-/* The status card leads the page: it is the one section read from the
-   folder itself rather than from what Octant recorded. */
-.work-status {
-  margin-inline: var(--oct-space-4);
-}
-
 .work-status__updated {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
@@ -115,7 +109,8 @@
   font-size: var(--oct-text-xs);
 }
 
-.work-overview__context-item span {
+/* The Project's name, not the letters of its mark. */
+.work-overview__context-item > span:not(.project-mark) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -125,10 +120,6 @@
    recipes; only their column placement is this surface's own. */
 .work-overview__composer button {
   align-self: flex-start;
-}
-
-.work-research {
-  margin-inline: var(--oct-space-4);
 }
 
 .work-research__new-brief {

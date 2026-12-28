@@ -12,6 +12,7 @@ import { ProjectOverview } from "../projects/ProjectOverview";
 import { buildWorkOverviewModel } from "../work/buildWorkOverviewModel";
 import { WorkOverview } from "../work/WorkOverview";
 import { WorkProjectCoordinator } from "../work/WorkProjectCoordinator";
+import { WorkResearchPanel } from "../work/WorkResearchPanel";
 import { codeProjectClient, RELEASE_NOTES, VISUAL_NOW } from "./fixtures";
 import { PROJECT_PAGE_AVAILABILITY } from "./projectPageFixtures";
 
@@ -20,7 +21,17 @@ const accepted = async () => true;
 const unanswered = async () => await new Promise<never>(() => {});
 const now = decodeUtcTimestamp(VISUAL_NOW);
 const CLIENT = codeProjectClient();
-const MODEL = buildWorkOverviewModel({});
+const MODEL = buildWorkOverviewModel({
+  status: {
+    projectId: RELEASE_NOTES.id,
+    hasStatusFile: true,
+    lastUpdatedOn: "2026-08-17",
+    stale: false,
+    currentStatus: "The notes are written. Two screenshots are missing.",
+    followUps: [{ date: "2026-08-20", text: "Ask design for the screenshots", state: "due-soon" }],
+    deadlines: [],
+  },
+});
 
 const COORDINATOR = decodeWorkThread({
   id: decodeWorkThreadId("22000000-0000-4000-8000-000000000001"),
@@ -79,6 +90,13 @@ export function FolderProjectScene() {
           onCreateThread={accepted}
           projectId={RELEASE_NOTES.id}
           projectName={RELEASE_NOTES.name}
+          research={
+            <WorkResearchPanel
+              briefs={[]}
+              onCreateBrief={async () => ({ kind: "accepted" })}
+              status="ready"
+            />
+          }
         />
       }
     />
