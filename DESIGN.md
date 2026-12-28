@@ -2131,11 +2131,15 @@ is costly to render mounts only while open.
 - **Tokens.** At most 640px tall (`--octant-dialog-height`), each side capped at
   the viewport less 48px; 20px content
   inset (`--oct-dialog-inset`); `--oct-radius-xl`; the float with no border, the strong hairline and
-  `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 38% light);
+  `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 18% light);
   viewport padding 24px; at `--oct-z-floating`.
 - **Backdrop.** Every dialog dims the page with its scrim, also when it opens
   over a sheet (which is a dialog itself; the library draws no backdrop for a
   nested dialog unless asked, so a dialog there once dimmed nothing). A dialog opened from another dialog adds no second scrim.
+  In a light theme it dims by 18%, not a third (2026-12-28): the page behind stays
+  readable and in place, and the shadow brings the dialog forward. The command
+  palette and the narrow window's drawer share it. Zen's dimmer is the person's own
+  setting and keeps its strength.
 - **States.** Leaving: backdrop and popup are `inert`. Glass: dense float.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus

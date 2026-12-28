@@ -471,7 +471,7 @@
   --oct-glass-thin: rgba(255, 255, 255, 0.28);
   --oct-scrim: color-mix(
     in srgb,
-    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 18%,
     transparent
   );
   --oct-sheen: rgba(27, 27, 27, 0.07);
@@ -569,7 +569,7 @@
     --oct-glass-thin: rgba(255, 255, 255, 0.28);
     --oct-scrim: color-mix(
       in srgb,
-      color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+      color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 18%,
       transparent
     );
     --oct-sheen: rgba(27, 27, 27, 0.07);

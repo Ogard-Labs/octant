@@ -12,12 +12,23 @@
    sits on its own themed surface (cards, bars, panels, docks), so no
    palette is pinned here. */
 .zen-surface {
+  /* The person's own dimming of their picture, and the lift of what stands on
+     it: not the wash behind a dialog, which is far lighter in a light window. */
+  --zen-dim: var(--oct-scrim);
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
   color: var(--oct-fg);
   outline: none;
+}
+
+html[data-octant-theme-mode="light"] .zen-surface {
+  --zen-dim: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+    transparent
+  );
 }
 
 /* Zen fills the window edge to edge, so the frameless host has no title bar
@@ -50,7 +61,7 @@
 .zen-surface__overlay {
   position: absolute;
   inset: 0;
-  background: var(--oct-scrim);
+  background: var(--zen-dim);
   pointer-events: none;
   z-index: 1;
 }
@@ -485,8 +496,8 @@ img.zen-appearance__thumb {
     transparent
   );
   --zen-glass-lift:
-    0 30px 72px -30px color-mix(in srgb, var(--oct-scrim) 78%, transparent),
-    0 6px 18px -8px color-mix(in srgb, var(--oct-scrim) 38%, transparent);
+    0 30px 72px -30px color-mix(in srgb, var(--zen-dim) 78%, transparent),
+    0 6px 18px -8px color-mix(in srgb, var(--zen-dim) 38%, transparent);
 }
 
 .zen-surface .zen-el,
@@ -520,8 +531,8 @@ img.zen-appearance__thumb {
    of its own. */
 .zen-surface .zen-el.zen-element--focused {
   box-shadow:
-    0 38px 88px -30px color-mix(in srgb, var(--oct-scrim) 90%, transparent),
-    0 8px 22px -8px color-mix(in srgb, var(--oct-scrim) 46%, transparent);
+    0 38px 88px -30px color-mix(in srgb, var(--zen-dim) 90%, transparent),
+    0 8px 22px -8px color-mix(in srgb, var(--zen-dim) 46%, transparent);
 }
 
 .zen-surface [data-slot="card"][data-variant="glass"],

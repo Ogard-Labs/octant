@@ -757,6 +757,23 @@ describe("window glass", () => {
     );
   });
 
+  it("dims the page by 18% behind a dialog in light, and leaves dark and Zen's dimmer alone", () => {
+    const bridge = read("styles/octant-bridge.css");
+    const scrims = [...bridge.matchAll(/--oct-scrim:([^;]*);/g)].map((match) =>
+      (match[1] ?? "").replace(/\s+/g, " ").trim(),
+    );
+    expect(scrims).toHaveLength(2);
+    expect(scrims[0]).toMatch(/var\(--octant-scrim\) 62%, transparent/);
+    expect(scrims[1]).toMatch(/var\(--oct-wash-ink\)\) 18%, transparent/);
+    // The dimmer over a person's own Zen picture is their setting, not a
+    // dialog's wash: it keeps its strength in a light window.
+    const zen = read("styles/zen.css");
+    expect(/\n\.zen-surface__overlay \{([^}]*)\}/.exec(zen)?.[1]).toContain("var(--zen-dim)");
+    expect(/\[data-octant-theme-mode="light"\] \.zen-surface \{([^}]*)\}/.exec(zen)?.[1]).toMatch(
+      /--zen-dim:[^;]*34%/,
+    );
+  });
+
   it("keeps the ground under every content layer, the sheet and its scrim, and out of a modal's text", () => {
     const surface = read("styles/surface.css");
     const shell = read("styles/shell.css");

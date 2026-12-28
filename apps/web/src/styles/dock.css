@@ -1807,7 +1807,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 /* A sheet is a surface as large as a page that floats over the window. Its
-   scrim is lighter than a dialog's: the window behind it stays in place and
+   scrim is its own, light in both themes: the window behind it stays in place and
    recognisable, dimmed enough that the sheet is the one thing in front. It
    has no padding of its own; what it holds lays itself out to the edges. */
 .octant-sheet__backdrop {

@@ -388,7 +388,7 @@
 
   /* the wash behind a modal. Dark needs more of it because the ground is
      already dark and a weak scrim leaves the page competing with the dialog. */
-  --oct-scrim: light-dark(rgba(27, 27, 27, 0.38), rgba(0, 0, 0, 0.64));
+  --oct-scrim: light-dark(rgba(27, 27, 27, 0.18), rgba(0, 0, 0, 0.64));
   /* the travelling highlight in a skeleton */
   --oct-sheen: light-dark(rgba(27, 27, 27, 0.07), rgba(240, 240, 240, 0.08));
   /* one indent step in a file tree */

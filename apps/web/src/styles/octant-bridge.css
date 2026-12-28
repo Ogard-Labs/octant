@@ -267,10 +267,11 @@ html[data-octant-theme-mode="light"] {
   --oct-tray-thumb: var(--octant-workspace-base);
   --oct-tray-thumb-shadow: 0 1px 2px color-mix(in srgb, var(--octant-text-strong) 16%, transparent);
   /* The dimming keeps the ink's hue too: black over a cool window turned
-     everything behind a dialog plain grey. */
+     everything behind a dialog plain grey. 18%, not a third: the page stays
+     readable and in place, and the float's shadow brings the dialog forward. */
   --oct-scrim: color-mix(
     in srgb,
-    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 18%,
     transparent
   );
 }
