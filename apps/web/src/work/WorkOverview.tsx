@@ -21,7 +21,7 @@ import type {
 } from "@octant/contracts";
 import type { WorkProjectStatus, WorkStatusDatedItem } from "@octant/contracts/work-project-status";
 import type { CreateHostViewScope, PickerGroup, ModelPickerSelection } from "@octant/domain";
-import { CalendarClock, ShieldCheck } from "../ui/icons";
+import { CalendarClock } from "../ui/icons";
 import {
   useContext,
   useRef,
@@ -271,10 +271,6 @@ export function WorkOverview(props: WorkOverviewProps) {
               <span>{props.projectName}</span>
             </span>
           )}
-          <span className="work-overview__context-item">
-            <ShieldCheck aria-hidden="true" size={16} />
-            <span>Confined to this Project</span>
-          </span>
           {props.onSelectProvider === undefined ? null : (
             <ComposerModelPicker
               ariaLabel="Provider and model"
@@ -436,7 +432,9 @@ export function WorkOverview(props: WorkOverviewProps) {
 /**
  * Where the work stands, from the folder's own STATUS.md: the current status
  * the agent or the person wrote, and every dated line that has passed or is
- * close. A Project without the file says so rather than showing nothing.
+ * close. A Project without the file says so rather than showing nothing. It
+ * leads the page, as the one section read from the folder itself rather than
+ * from what Octant recorded.
  */
 function WorkStatusCard({ status }: { readonly status: WorkProjectStatus }) {
   const due = [...status.deadlines, ...status.followUps]
