@@ -152,7 +152,8 @@ make changes itself.
   not write handed every small edit to a worker. Under the thread's Strict,
   read as each turn starts, it reads and its workers write: its own file,
   shell, and Git actions go through the same read-only gate Plan access
-  applies, at every level, Full access included (built). Reading the
+  applies, at every level, Full access included (built). Only then does its
+  roster call the turn read-only (built). Reading the
   checkout, GitHub reads, Canvas, `ask-user`, Project memory, and the
   coordinator operations below stay offered there, and child runs it
   delegates take the same read-only gate. At every level its guardrail level
