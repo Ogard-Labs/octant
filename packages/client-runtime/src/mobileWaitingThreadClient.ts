@@ -140,35 +140,37 @@ async function makeThread(
   if (projectId === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
   const options =
     thread.modelOptionValues === undefined ? {} : { modelOptionValues: thread.modelOptionValues };
-  const findCode = async () =>
+  const findCheckoutProject = async () =>
     (await fetchMobileCheckoutProjects(transport, undefined, { includeScratch: true })).find(
       (project) => project.projectId === projectId,
     );
-  const findWork = async () =>
+  const findFolderProject = async () =>
     (await fetchMobileFolderProjects(transport)).find((project) => project.projectId === projectId);
 
-  let code =
+  let checkoutProject =
     thread.mode === THREAD_ROUTE.checkout || thread.ownFolder === true
-      ? await findCode()
+      ? await findCheckoutProject()
       : undefined;
-  let work =
-    code === undefined && thread.mode === THREAD_ROUTE.folder ? await findWork() : undefined;
-  if (code === undefined && work === undefined && thread.ownFolder === true) {
+  let folderProject =
+    checkoutProject === undefined && thread.mode === THREAD_ROUTE.folder
+      ? await findFolderProject()
+      : undefined;
+  if (checkoutProject === undefined && folderProject === undefined && thread.ownFolder === true) {
     const made = await createMobileScratchProject(transport, {
       title: prompt,
       projectId,
       projectType: THREAD_ROUTE.checkout,
     });
     if (made.status === "refused") throw new MobileInboxFailure("rejected", made.message);
-    if ("root" in made.project) code = made.project;
-    else work = made.project;
+    if ("root" in made.project) checkoutProject = made.project;
+    else folderProject = made.project;
   }
-  if (code !== undefined) {
+  if (checkoutProject !== undefined) {
     await openMobileCheckoutThread({
       transport,
       threadId: thread.threadId,
       prompt,
-      project: code,
+      project: checkoutProject,
       providerInstanceId,
       modelId,
       ...options,
@@ -176,7 +178,7 @@ async function makeThread(
     });
     return THREAD_ROUTE.checkout;
   }
-  if (work === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
+  if (folderProject === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
   await createMobileFolderThread({
     transport,
     threadId: thread.threadId,
@@ -184,7 +186,7 @@ async function makeThread(
     title: threadTitle(prompt),
     providerInstanceId,
     modelId,
-    bindingRevisionId: work.bindingRevisionId,
+    bindingRevisionId: folderProject.bindingRevisionId,
     ...options,
   });
   return THREAD_ROUTE.folder;

@@ -245,7 +245,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     offers: serviceOffers,
     root: repoLessonRoots({
       persistence,
-      code: routeCheckoutThreadService,
+      checkoutThreads: routeCheckoutThreadService,
       codeSessions: deps.codeSessionAuthority,
       codeRoots: roots,
       folderThreads: folderThreadProjection,

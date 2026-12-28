@@ -38,7 +38,7 @@ export interface OwnerThreadWakeHost {
 export function createOwnerThreadWakeHost(options: {
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
-  readonly code: Pick<CheckoutThreadService, "changeOwnerWake"> | undefined;
+  readonly checkoutThreads: Pick<CheckoutThreadService, "changeOwnerWake"> | undefined;
 }): OwnerThreadWakeHost {
   const snapshot = (threadId: ThreadId): OwnerThreadWakeRead => {
     const thread = options.readThreadWithCheckout(threadId);
@@ -70,7 +70,7 @@ export function createOwnerThreadWakeHost(options: {
       // A wake switch lets other threads start turns here, so it is never
       // covered by an open administration session.
       if (!authority.fresh) return { status: "refused", kind: "refused" };
-      if (options.code === undefined) return { status: "refused", kind: "not-found" };
+      if (options.checkoutThreads === undefined) return { status: "refused", kind: "not-found" };
       const before = snapshot(request.threadId);
       if (before.status === "refused") return before;
       if (before.wake.version !== request.expectedVersion)
@@ -82,7 +82,7 @@ export function createOwnerThreadWakeHost(options: {
       try {
         // No await between the snapshot and the synchronous service
         // transaction: another command cannot change the thread here.
-        options.code.changeOwnerWake({
+        options.checkoutThreads.changeOwnerWake({
           threadId: current.id,
           expectedVersion: current.version,
           switch: request.switch,

@@ -317,12 +317,16 @@ async function readWorkingTreePatch(
   // The batch accepts 64 KiB per item, including on hosts predating diffPaths.
   // Larger patches use the same operation's verified, unbatched evidence.
   if (diff.byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
-    const code = createCheckoutThreadClient({
+    const checkoutClient = createCheckoutThreadClient({
       baseUrl: MOBILE_PRODUCT_BASE_URL,
       fetch: createMobileProductFetch(transport),
       windowCapability: "",
     });
-    const bytes = await code.operationContent(command.threadId, operationId, diff.contentId);
+    const bytes = await checkoutClient.operationContent(
+      command.threadId,
+      operationId,
+      diff.contentId,
+    );
     if (bytes.length !== diff.byteLength) return { status: "unavailable", message: failure };
     return { status: "ready", value: { observation, text: new TextDecoder().decode(bytes) } };
   }

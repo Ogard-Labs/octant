@@ -99,8 +99,8 @@ export interface BuildAutomationEditorCatalogInput {
    * offered no other runtime.
    */
   readonly serverProviderChoicesByMode?: {
-    readonly work: ReadonlyArray<AutomationProviderChoice>;
-    readonly code: ReadonlyArray<AutomationProviderChoice>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<AutomationProviderChoice>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<AutomationProviderChoice>;
   };
 }
 
@@ -147,10 +147,19 @@ export function automationThreadOptions(threads: {
 export function automationServerProviderChoices(
   groups: ReadonlyArray<{ readonly runtime: string; readonly instance: { readonly id: string } }>,
   choicesByMode: {
-    readonly work: ReadonlyArray<{ readonly instanceId: string; readonly modelId: string }>;
-    readonly code: ReadonlyArray<{ readonly instanceId: string; readonly modelId: string }>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<{
+      readonly instanceId: string;
+      readonly modelId: string;
+    }>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<{
+      readonly instanceId: string;
+      readonly modelId: string;
+    }>;
   },
-): { readonly work: AutomationProviderChoice[]; readonly code: AutomationProviderChoice[] } {
+): {
+  readonly [THREAD_ROUTE.folder]: AutomationProviderChoice[];
+  readonly [THREAD_ROUTE.checkout]: AutomationProviderChoice[];
+} {
   const harness = new Set(
     groups
       .filter((group) => group.runtime === "octant-harness")
@@ -166,8 +175,8 @@ export function automationServerProviderChoices(
         modelId: String(choice.modelId),
       }));
   return {
-    [THREAD_ROUTE.folder]: onHarness(choicesByMode.work),
-    [THREAD_ROUTE.checkout]: onHarness(choicesByMode.code),
+    [THREAD_ROUTE.folder]: onHarness(choicesByMode[THREAD_ROUTE.folder]),
+    [THREAD_ROUTE.checkout]: onHarness(choicesByMode[THREAD_ROUTE.checkout]),
   };
 }
 
@@ -230,7 +239,7 @@ export function buildAutomationEditorCatalog(
         // authority describes, so a Chat-compatible profile offers its own.
         if (profile.compatibleModes.includes(THREAD_ROUTE.text)) {
           const folderlessThreadAuthority = authorityOptionFromProfile(profile, THREAD_ROUTE.text);
-          const key = `${String(profile.id)}:chat`;
+          const key = `${String(profile.id)}:${THREAD_ROUTE.text}`;
           if (folderlessThreadAuthority !== undefined && !seenAuthority.has(key)) {
             seenAuthority.add(key);
             authorityProfiles.push(folderlessThreadAuthority);
@@ -533,10 +542,10 @@ function authorityOptionFromProfile(
   profile: AgentProfile,
   forMode?: typeof THREAD_ROUTE.text,
 ): AutomationAuthorityProfileOption | undefined {
-  const includesWork = profile.compatibleModes.includes(THREAD_ROUTE.folder);
+  const includesFolder = profile.compatibleModes.includes(THREAD_ROUTE.folder);
   const authority = authorityFromProfile(
     profile,
-    forMode ?? (includesWork ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout),
+    forMode ?? (includesFolder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout),
   );
   if (authority.executionPolicy === "full-access") return undefined;
   const digest = automationAuthorityDigest(authority);

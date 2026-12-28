@@ -1831,7 +1831,7 @@ function ActiveSectionContent({
                 {(remote) => (
                   <RemoteNavigatorSettings
                     port={remote.port}
-                    checkoutThreadClient={remote.code}
+                    checkoutThreadClient={remote.checkoutThreadClient}
                     providerController={remote.providerController}
                     focusedSetting={focusedSetting}
                     onOpenProviders={openModelEndpoints}
@@ -2243,7 +2243,7 @@ function hasModelEndpoint(instances: ProviderController["instances"]): boolean {
 /** The paired browser and both desktop modes share the same registry, setup
  * flow and runtime controls. No local desktop bridge is used for this target. */
 export function RemoteProviderSetup(
-  remote: Omit<RemoteProviderControllers, "code" | "providerCloudSessionClient"> & {
+  remote: Omit<RemoteProviderControllers, "checkoutThreadClient" | "providerCloudSessionClient"> & {
     readonly providerCloudSessionClient?: ProviderCloudSessionClient;
     readonly focusedSetting?: SettingsSettingId | undefined;
     readonly onHarnessEndpointChange?: (name: string | undefined) => void;

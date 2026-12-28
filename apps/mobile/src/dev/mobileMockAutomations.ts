@@ -206,7 +206,11 @@ export function createMockAutomations(hostId: string, ids: MockAutomationIds, cl
     actorId: ACTOR_ID,
     projects: ids.projects,
     profiles: [profile],
-    providerChoicesByMode: { chat: choices, work: choices, code: choices },
+    providerChoicesByMode: {
+      [THREAD_ROUTE.text]: choices,
+      [THREAD_ROUTE.folder]: choices,
+      [THREAD_ROUTE.checkout]: choices,
+    },
     preparedCodeCheckouts: ids.projects.flatMap((project) =>
       project.type === THREAD_ROUTE.checkout
         ? [

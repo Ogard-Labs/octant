@@ -178,21 +178,24 @@ function finishedWords(live: string): string {
   return (/^[\s\S]*\s/.exec(live)?.[0] ?? "").replace(TRAILING_SCHEME, "");
 }
 
-function readWork(work: FolderVisitorThreads | undefined, threadId: string): VisitorThreadRead {
-  if (work === undefined) return MISSING;
+function readFolderThread(
+  folderThreads: FolderVisitorThreads | undefined,
+  threadId: string,
+): VisitorThreadRead {
+  if (folderThreads === undefined) return MISSING;
   let id;
   try {
     id = decodeThreadId(threadId);
   } catch {
     return MISSING;
   }
-  const thread = work.thread(id);
+  const thread = folderThreads.thread(id);
   if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted") {
     return MISSING;
   }
-  const turns = work.turns(id);
+  const turns = folderThreads.turns(id);
   const messages: Message[] = turns.flatMap((turn) => {
-    const live = work.liveReplyText(turn.requestId);
+    const live = folderThreads.liveReplyText(turn.requestId);
     const transcript =
       live === undefined
         ? turn.transcript
@@ -214,7 +217,7 @@ function readWork(work: FolderVisitorThreads | undefined, threadId: string): Vis
     title: thread.title,
     archived: thread.lifecycle === "archived",
     state: workVisitorState(
-      work.activity(id),
+      folderThreads.activity(id),
       latest === undefined
         ? undefined
         : {
@@ -257,7 +260,7 @@ function codeMessagesSteered(
     .reverse();
 }
 
-function readCode(
+function readCheckoutThread(
   connection: SqliteConnection,
   activity: CheckoutTurnActivity,
   threadId: string,
@@ -415,14 +418,14 @@ function readFolderlessThread(connection: SqliteConnection, threadId: string): V
 export function visitorThreadSource(
   connection: () => SqliteConnection,
   checkoutActivity: CheckoutTurnActivity,
-  work?: FolderVisitorThreads,
+  folderThreads?: FolderVisitorThreads,
 ): VisitorThreadSource {
   return {
     read: (mode, threadId) =>
       mode === THREAD_ROUTE.checkout
-        ? readCode(connection(), checkoutActivity, threadId)
+        ? readCheckoutThread(connection(), checkoutActivity, threadId)
         : mode === THREAD_ROUTE.folder
-          ? readWork(work, threadId)
+          ? readFolderThread(folderThreads, threadId)
           : readFolderlessThread(connection(), threadId),
   };
 }

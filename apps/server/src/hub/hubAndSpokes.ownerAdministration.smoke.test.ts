@@ -1478,7 +1478,7 @@ describe("owner routes for a checkout thread's wake switches", () => {
             const host = createOwnerThreadWakeHost({
               readThreadWithCheckout: persistence.readThreadWithCheckout,
               readProject: persistence.readProject,
-              code,
+              checkoutThreads: code,
             });
             vi.spyOn(a.threadWakes, "read").mockImplementation(host.read);
             vi.spyOn(a.threadWakes, "change").mockImplementation(host.change);

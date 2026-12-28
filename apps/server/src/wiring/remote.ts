@@ -2859,7 +2859,7 @@ export function wireRemote(deps: RemoteDependencies) {
     threadWakes: createOwnerThreadWakeHost({
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
-      code:
+      checkoutThreads:
         deps.checkoutThreadService instanceof CheckoutThreadService
           ? deps.checkoutThreadService
           : undefined,

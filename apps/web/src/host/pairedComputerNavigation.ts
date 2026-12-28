@@ -131,10 +131,10 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
       session !== undefined &&
       readers.get(session) === reader &&
       bridge.connection()?.session() === session,
-    get code() {
+    get [THREAD_ROUTE.checkout]() {
       return (checkoutClient ??= createCheckoutThreadClient({ ...port, threadEvents: "poll" }));
     },
-    get chat() {
+    get [THREAD_ROUTE.text]() {
       return (textClient ??= createFolderlessThreadClient(port));
     },
     get folderThread() {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createDesktopPaneClient,
   type DesktopPaneClient,
@@ -34,7 +35,7 @@ import { pairedComputerNavigation } from "./pairedComputerNavigation";
 export interface PairedComputerCheckoutThreadClients {
   readonly browserAutomation: BrowserAutomationClient;
   readonly desktop: DesktopPaneClient;
-  readonly code: CheckoutThreadClient;
+  readonly [THREAD_ROUTE.checkout]: CheckoutThreadClient;
   readonly project: ProjectClient;
   readonly provider: ProviderClient;
   readonly videoResults: ThreadVideoResults;
@@ -66,11 +67,15 @@ export interface PairedComputerCheckoutThreadClients {
 export function createPairedComputerCheckoutThreadClients(
   bridge: RemoteSessionBridge,
 ): PairedComputerCheckoutThreadClients {
-  const { port, code, project } = pairedComputerNavigation(bridge);
+  const {
+    port,
+    [THREAD_ROUTE.checkout]: checkoutClient,
+    project,
+  } = pairedComputerNavigation(bridge);
   return {
     browserAutomation: createBrowserAutomationClient(port),
-    code: {
-      ...code,
+    [THREAD_ROUTE.checkout]: {
+      ...checkoutClient,
       // The surface outlives a reconnect. Resolve the current reader on each call.
       navigation: () => pairedComputerNavigation(bridge).refresh(),
     },

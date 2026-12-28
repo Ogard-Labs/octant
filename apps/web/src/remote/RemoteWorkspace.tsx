@@ -995,7 +995,7 @@ function RemoteFolderThreadWithTools(props: {
 export interface RemoteCheckoutSurfaceProps extends Omit<RemoteSurfaceProps, "clients"> {
   readonly worktreePort?: RemoteProductPort;
   /** Canvas is absent where its routes do not reach the host (a desktop window's paired computer). */
-  readonly clients: Pick<RemoteProductClients, "code" | "project"> & {
+  readonly clients: Pick<RemoteProductClients, typeof THREAD_ROUTE.checkout | "project"> & {
     readonly shareSnapshot?: RemoteProductClients["shareSnapshot"];
     readonly threadReadPositionClient?: RemoteProductClients["threadReadPositionClient"];
     readonly desktop?: RemoteProductClients["desktop"];
@@ -1131,7 +1131,7 @@ function useRemoteCheckoutThreadController(
     [readSync],
   );
   return useCheckoutThreadController({
-    client: props.clients.code,
+    client: props.clients[THREAD_ROUTE.checkout],
     ...(activeThreadId === undefined ? {} : { activeThreadId }),
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
     ...(props.machineChanges
@@ -1155,7 +1155,7 @@ function RemoteCodeStart(
   return (
     <RemoteCheckoutThreadStart
       actsAsHostPerson={props.actsAsHostPerson}
-      checkoutThreadClient={props.clients.code}
+      checkoutThreadClient={props.clients[THREAD_ROUTE.checkout]}
       connected={props.connected}
       controller={controller}
       {...(props.actsAsHostPerson && props.clients.folderBrowse !== undefined
@@ -1444,7 +1444,7 @@ function RemoteCheckoutConversation(
         {activeThread === undefined ? null : (
           <RemoteCoordinatorProposals
             actsAsHostPerson={props.actsAsHostPerson && !threadReadOnly}
-            client={props.clients.code}
+            client={props.clients[THREAD_ROUTE.checkout]}
             connected={props.connected}
             thread={activeThread}
           />

@@ -23,7 +23,7 @@ function sampleGoals(
   threads: { readonly folderThreadId: string; readonly checkoutThreadId: string },
   clock: SampleClock,
 ): Map<string, GoalAggregate> {
-  const work = decodeThreadGoal({
+  const folderGoal = decodeThreadGoal({
     id: "9a000000-0000-4000-8000-000000000001",
     threadId: threads.folderThreadId,
     revisionId: "9a000000-0000-4000-8000-000000000002",
@@ -51,7 +51,7 @@ function sampleGoals(
     updatedAt: clock.ago(20),
     version: 3,
   });
-  const code = decodeThreadGoal({
+  const checkoutGoal = decodeThreadGoal({
     id: "9b000000-0000-4000-8000-000000000001",
     threadId: threads.checkoutThreadId,
     revisionId: "9b000000-0000-4000-8000-000000000002",
@@ -91,8 +91,8 @@ function sampleGoals(
     ],
   });
   return new Map([
-    [threads.folderThreadId, begun(work)],
-    [threads.checkoutThreadId, begun(code)],
+    [threads.folderThreadId, begun(folderGoal)],
+    [threads.checkoutThreadId, begun(checkoutGoal)],
   ]);
 }
 

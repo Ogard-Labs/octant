@@ -72,35 +72,35 @@ export function createPeerThreadActionsHost(
 ): PeerThreadActionsHostPort {
   const readThread = (projectId: ProjectId, threadId: SiblingThreadId) => {
     const id = String(threadId);
-    let code: ThreadWithCheckout | undefined;
-    let work: ThreadWithFolderGrant | undefined;
+    let checkoutThread: ThreadWithCheckout | undefined;
+    let folderThread: ThreadWithFolderGrant | undefined;
     try {
-      code = deps.readThreadWithCheckout(String(decodeThreadId(id)));
+      checkoutThread = deps.readThreadWithCheckout(String(decodeThreadId(id)));
     } catch {
-      code = undefined;
+      checkoutThread = undefined;
     }
-    if (code === undefined) {
+    if (checkoutThread === undefined) {
       try {
-        work = deps.readThreadWithFolderGrant(String(decodeThreadId(id)));
+        folderThread = deps.readThreadWithFolderGrant(String(decodeThreadId(id)));
       } catch {
-        work = undefined;
+        folderThread = undefined;
       }
     }
-    if (code !== undefined) {
-      return String(code.projectId) === String(projectId)
+    if (checkoutThread !== undefined) {
+      return String(checkoutThread.projectId) === String(projectId)
         ? {
             mode: THREAD_ROUTE.checkout,
-            level: folderAccessOfMode(permissionModeOf(code)),
-            providerInstanceId: code.providerInstanceId,
+            level: folderAccessOfMode(permissionModeOf(checkoutThread)),
+            providerInstanceId: checkoutThread.providerInstanceId,
           }
         : undefined;
     }
-    if (work !== undefined) {
-      return String(work.projectId) === String(projectId)
+    if (folderThread !== undefined) {
+      return String(folderThread.projectId) === String(projectId)
         ? {
             mode: THREAD_ROUTE.folder,
-            level: work.access,
-            providerInstanceId: work.providerInstanceId,
+            level: folderThread.access,
+            providerInstanceId: folderThread.providerInstanceId,
           }
         : undefined;
     }

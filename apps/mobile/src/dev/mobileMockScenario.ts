@@ -2811,16 +2811,16 @@ export function createMobileMockScenario(
     updatedAt: hoursAgo(24 * 12),
     earlier: clock.earlier,
   });
-  const work = createFolderThread(clock, { updatedAt: hoursAgo(1) });
-  const weekWork = createFolderThread(clock, {
+  const folderThread = createFolderThread(clock, { updatedAt: hoursAgo(1) });
+  const weekFolderThread = createFolderThread(clock, {
     id: FOLDER_WEEK_ID,
     title: "Vendor contract review",
     updatedAt: hoursAgo(24 * 3),
   });
-  const code = createCheckoutThread(clock, id === "stale" ? "waiting" : "active", {
+  const checkoutThread = createCheckoutThread(clock, id === "stale" ? "waiting" : "active", {
     updatedAt: hoursAgo(0.5),
   });
-  const resumeCode = createCheckoutThread(clock, "waiting", {
+  const resumeCheckoutThread = createCheckoutThread(clock, "waiting", {
     id: CHECKOUT_RESUME_THREAD_ID,
     title: "Speed up the sync worker",
     updatedAt: hoursAgo(30),
@@ -2835,8 +2835,8 @@ export function createMobileMockScenario(
       createFolderlessView(waitingFolderlessThread, false, clock),
       createFolderlessView(earlierFolderlessThread, false, clock),
     ],
-    folderThreads: [work, weekWork],
-    checkoutThreads: [code, resumeCode],
+    folderThreads: [folderThread, weekFolderThread],
+    checkoutThreads: [checkoutThread, resumeCheckoutThread],
     usageResetsAt: hoursAgo(-2),
     clock,
   });

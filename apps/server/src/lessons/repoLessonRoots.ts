@@ -32,7 +32,7 @@ export function repoLessonRoots(deps: {
     | "readThreadWithCheckout"
     | "readCodeCheckout"
   >;
-  readonly code: Pick<CheckoutThreadRouteService, "read">;
+  readonly checkoutThreads: Pick<CheckoutThreadRouteService, "read">;
   readonly codeSessions: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly codeRoots: CodeFileRootAuthorityPort;
   readonly folderThreads: Pick<FolderThreadProjection, "read">;
@@ -85,7 +85,7 @@ export function repoLessonRoots(deps: {
         return;
       if (scope.threadKind === "thread.checkout") {
         const id = decodeThreadId(String(scope.scopeId));
-        const { checkout: primary, thread } = await deps.code.read(windowId, id);
+        const { checkout: primary, thread } = await deps.checkoutThreads.read(windowId, id);
         const linked = findingCheckout !== undefined && findingCheckout !== String(primary.id);
         const checkout = linked
           ? persistence.readCodeCheckout(decodeCodeCheckoutId(findingCheckout))

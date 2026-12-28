@@ -88,7 +88,7 @@ export function RemoteTodoDraft(props: {
   const mode = props.project?.type ?? props.thread?.mode ?? THREAD_ROUTE.text;
   const providers = useProviderController({ client: clients.provider });
   const projects = useProjectController({ activeMode: mode, client: clients.project });
-  const code = useCheckoutThreadController({
+  const checkoutThread = useCheckoutThreadController({
     client: clients[THREAD_ROUTE.checkout],
     navigationRefreshMs: 0,
   });
@@ -180,13 +180,14 @@ export function RemoteTodoDraft(props: {
     setError(undefined);
     let durable = false;
     try {
-      const prepared = await code.execute({
+      const prepared = await checkoutThread.execute({
         kind: "prepare-code-project-checkout",
         projectId: project.id,
       });
       if (prepared?.kind !== "checkout-prepared")
         return refuseCreate(
-          code.lastExecuteError.current?.message ?? "The Project's checkout could not be prepared.",
+          checkoutThread.lastExecuteError.current?.message ??
+            "The Project's checkout could not be prepared.",
         );
       const plan = planCheckoutThreadCreate({
         composer: input,
@@ -199,10 +200,11 @@ export function RemoteTodoDraft(props: {
         title: pairedTodoThreadTitle(input.prompt),
       });
       if (plan.kind === "rejected") return refuseCreate(plan.message);
-      const created = await code.execute(plan.command);
+      const created = await checkoutThread.execute(plan.command);
       if (created?.kind !== "thread-created" && created?.kind !== "managed-thread-created")
         return refuseCreate(
-          code.lastExecuteError.current?.message ?? "That computer refused to create the thread.",
+          checkoutThread.lastExecuteError.current?.message ??
+            "That computer refused to create the thread.",
         );
       durable = true;
       await link(String(created.thread.id));
@@ -218,7 +220,7 @@ export function RemoteTodoDraft(props: {
         });
         attachmentIds.push(attachmentId);
       }
-      const started = await code.startThreadTurn({
+      const started = await checkoutThread.startThreadTurn({
         threadId: created.thread.id,
         checkoutId:
           created.kind === "managed-thread-created"
@@ -470,8 +472,8 @@ export function RemoteTodoDraft(props: {
               onSelectProvider={select}
               onCreateThread={create}
               onCreateCheckoutThread={createCode}
-              codeExecute={code.execute}
-              checkoutSettings={code.bootstrap?.settings ?? null}
+              codeExecute={checkoutThread.execute}
+              checkoutSettings={checkoutThread.bootstrap?.settings ?? null}
               onCancel={props.onClose}
               creating={busy || !props.connected}
               {...(error === undefined ? {} : { errorMessage: error })}

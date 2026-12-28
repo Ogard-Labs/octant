@@ -4161,17 +4161,19 @@ export function startOctantServer(
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),
       personalMoveActivity: (threadId) => {
-        const code = persistence.readThreadWithCheckout(decodeThreadId(threadId));
-        const work = code ? undefined : folderThreadProjection.read(decodeThreadId(threadId));
-        const projectId = code?.projectId ?? work?.projectId;
-        const live = code
-          ? outlivingCodeSessions.liveTasks(codeSessionKey(code.id))
-          : work
-            ? outlivingWorkSessions.liveTasks(workSessionKey(work.id))
+        const checkoutThread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
+        const folderThread = checkoutThread
+          ? undefined
+          : folderThreadProjection.read(decodeThreadId(threadId));
+        const projectId = checkoutThread?.projectId ?? folderThread?.projectId;
+        const live = checkoutThread
+          ? outlivingCodeSessions.liveTasks(codeSessionKey(checkoutThread.id))
+          : folderThread
+            ? outlivingWorkSessions.liveTasks(workSessionKey(folderThread.id))
             : undefined;
-        const threadTerminal = code
+        const threadTerminal = checkoutThread
           ? codeOperationRuntime?.terminalRunning?.(threadId) === true
-          : work &&
+          : folderThread &&
             agentShellCommandRunning(
               codeOperationRuntime?.terminals,
               workAgentTerminalId(threadId),
@@ -4182,7 +4184,7 @@ export function startOctantServer(
           projectTerminalCount:
             projectId === undefined ? 0 : (projectTerminals?.runningCount(projectId) ?? 0),
           blocking:
-            code && debugService.hasSession(code.id)
+            checkoutThread && debugService.hasSession(checkoutThread.id)
               ? "debugger"
               : live?.turnRunning || live?.tasks.length
                 ? "provider"

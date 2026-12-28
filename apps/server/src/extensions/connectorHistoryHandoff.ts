@@ -1,9 +1,5 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import {
-  type FolderBoundRoute,
-  THREAD_STREAM_BY_ROUTE,
-  ThreadStream,
-} from "@octant/contracts/thread-route";
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
@@ -127,17 +123,17 @@ export function connectorHistoryAncestor(
       through: { mode: THREAD_ROUTE.text, id: branch.turnId, sourceVersion: branch.sourceVersion },
       copiedTurnCount: branch.carriedTurnCount,
     };
-  const code = readers[THREAD_ROUTE.checkout](decodeThreadId(threadId))?.forkedFrom;
-  if (code !== undefined)
+  const checkoutFork = readers[THREAD_ROUTE.checkout](decodeThreadId(threadId))?.forkedFrom;
+  if (checkoutFork !== undefined)
     return {
-      threadId: code.threadId,
-      through: { mode: THREAD_ROUTE.checkout, id: code.throughOperationId },
+      threadId: checkoutFork.threadId,
+      through: { mode: THREAD_ROUTE.checkout, id: checkoutFork.throughOperationId },
     };
-  const work = readers[THREAD_ROUTE.folder](decodeThreadId(threadId))?.forkedFrom;
-  if (work !== undefined)
+  const folderFork = readers[THREAD_ROUTE.folder](decodeThreadId(threadId))?.forkedFrom;
+  if (folderFork !== undefined)
     return {
-      threadId: work.threadId,
-      through: { mode: THREAD_ROUTE.folder, id: work.throughRequestId },
+      threadId: folderFork.threadId,
+      through: { mode: THREAD_ROUTE.folder, id: folderFork.throughRequestId },
     };
   return undefined;
 }
@@ -466,12 +462,18 @@ function deliveredSideChatSources(
       )
       SELECT source, sequence, EXISTS (
         SELECT 1 FROM event_journal
-        WHERE stream = CASE sources.mode WHEN 'chat' THEN ? WHEN 'work' THEN ? WHEN 'code' THEN ? END
+        WHERE stream = CASE sources.mode WHEN ? THEN ? WHEN ? THEN ? WHEN ? THEN ? END
           AND aggregate_id = sources.source
           AND aggregate_version = 1 AND global_sequence < sources.sequence
       ) AS readable FROM sources ORDER BY source, mode
     `)
-    .all(threadId, before, threadId, before, ...ThreadStream.literals);
+    .all(
+      threadId,
+      before,
+      threadId,
+      before,
+      ...THREAD_ROUTES.flatMap((route) => [route, THREAD_STREAM_BY_ROUTE[route]]),
+    );
   const sources: HistorySlice[] = [];
   for (const row of rows) {
     const sequence = journalSequence(row);

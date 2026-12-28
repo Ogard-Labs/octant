@@ -49,7 +49,7 @@ export interface PromptLinkHostProps {
     readonly title: string;
     readonly projectId?: string | undefined;
   }>;
-  readonly code: Pick<CheckoutThreadController, "bootstrap" | "navigation">;
+  readonly checkoutThreads: Pick<CheckoutThreadController, "bootstrap" | "navigation">;
   readonly groups: Readonly<Record<ThreadRoute, ReadonlyArray<PickerGroup>>>;
   /** A checkout Project's provider policy, applied to the Code groups. */
   readonly forProject: typeof providerGroupsForProject;
@@ -124,7 +124,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
   const [switchOffer, setSwitchOffer] = useState<SwitchOffer>();
   const latest = useRef(props);
   latest.current = props;
-  const { link, projects, threads, code } = props;
+  const { link, projects, threads, checkoutThreads } = props;
 
   const notify = (notice: Notice) =>
     setNotices((current) => [...current.filter((item) => item.key !== notice.key), notice]);
@@ -356,9 +356,9 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     );
     const lastUsed = (project: ProjectSummary) => {
       let latestSequence = -1;
-      for (const thread of code.bootstrap?.threads ?? []) {
+      for (const thread of checkoutThreads.bootstrap?.threads ?? []) {
         if (String(thread.projectId) !== String(project.id)) continue;
-        const activity = code.bootstrap?.activity.find(
+        const activity = checkoutThreads.bootstrap?.activity.find(
           (row) => String(row.threadId) === String(thread.id),
         );
         if (activity !== undefined) {
@@ -439,7 +439,11 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       return;
     }
     if (link.kind === "pull-request") {
-      const pullRequestThread = pullRequestThreadOf(code.navigation, link.repo, link.number);
+      const pullRequestThread = pullRequestThreadOf(
+        checkoutThreads.navigation,
+        link.repo,
+        link.number,
+      );
       if (pullRequestThread !== undefined) {
         const thread = threads.find(
           (candidate) =>
@@ -502,7 +506,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       return;
     }
     openIn(fill, matches);
-  }, [link, props.ready, projects, threads, code.bootstrap, code.navigation]);
+  }, [link, props.ready, projects, threads, checkoutThreads.bootstrap, checkoutThreads.navigation]);
 
   const repoLabel = held === undefined ? "" : `${held.repo.owner}/${held.repo.name}`;
   const switchChoices =

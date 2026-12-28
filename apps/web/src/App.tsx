@@ -14205,7 +14205,7 @@ function LaunchedShell(
             <Suspense fallback={null}>
               <PromptLinkHost
                 actions={actions}
-                code={checkoutThreadController}
+                checkoutThreads={checkoutThreadController}
                 draftProjects={draftProjectSelection}
                 forProject={providerGroupsForProject}
                 githubOn={githubPluginEffective}
@@ -14690,7 +14690,7 @@ function LaunchedShell(
                                                                 >
                                                                   {/* The floor for every rendered link: panes that can host a
                     Browser layer their in-app open over this, and surfaces that
-                    never can — dock tools, dialogs, Chat — still get the
+                    never can — dock tools, dialogs, threads without folders — still get the
                     external open and copy rather than a dead anchor. */}
                                                                   <MarkdownLinkActionsContext.Provider
                                                                     value={rootLinkActions}
