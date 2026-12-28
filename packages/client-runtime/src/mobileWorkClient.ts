@@ -1,4 +1,4 @@
-import { NEW_THREAD_TITLE } from "@octant/domain/thread-type-labels";
+import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import type { MobileCodeProjectOption } from "./mobileCodeCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
 import {

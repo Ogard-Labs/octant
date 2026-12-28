@@ -194,6 +194,7 @@ export * from "./scaffolds";
 export * from "./workspacePresets";
 export * from "./threadCheckpoints";
 export * from "./thread";
+export * from "./threadResponses";
 export * from "./threadCreation";
 export * from "./threadRetention";
 export * from "./threadRest";

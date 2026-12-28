@@ -24,7 +24,7 @@ import { formatCacheHit } from "@octant/domain";
 import { Copy, RefreshCw } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { THREAD_TYPE_FILTER_OPTIONS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_FILTER_OPTIONS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { DiagnosticsDashboardView } from "./DiagnosticsDashboardView";
@@ -401,13 +401,13 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span className="sr-only">Thread type</span>
+          <span className="sr-only">Thread scope</span>
           <OctantSelectField
-            aria-label="Filter diagnostics by thread type"
+            aria-label="Filter diagnostics by thread scope"
             onValueChange={(value) =>
               setFilter((previous) => withField(previous, "mode", value as OctantMode | ""))
             }
-            options={THREAD_TYPE_FILTER_OPTIONS}
+            options={THREAD_SCOPE_FILTER_OPTIONS}
             value={filter.mode ?? ""}
           />
         </label>

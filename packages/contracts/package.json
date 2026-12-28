@@ -203,6 +203,7 @@
     "./thread-checkpoints": "./src/threadCheckpoints.ts",
     "./thread": "./src/thread.ts",
     "./thread-id": "./src/threadId.ts",
+    "./thread-responses": "./src/threadResponses.ts",
     "./thread-creation": "./src/threadCreation.ts",
     "./thread-retention": "./src/threadRetention.ts",
     "./thread-helper-model": "./src/threadHelperModel.ts",

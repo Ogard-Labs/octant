@@ -4,7 +4,7 @@ import {
   type DeviceAccessLevel,
 } from "@octant/contracts";
 import { authorizePrincipalAction } from "@octant/domain";
-import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 
 /**
  * What the host says an authenticated session is. A session that acts as the
@@ -121,21 +121,21 @@ export interface RemoteShellSurfaceDescriptor {
 const REMOTE_SHELL_SURFACES: ReadonlyArray<RemoteShellSurfaceDescriptor> = [
   {
     id: "chat",
-    label: THREAD_TYPE_LABELS.chat,
+    label: THREAD_SCOPE_LABELS.chat,
     description: "Send messages and read the Project overview remotely.",
     availability: "remote",
     catalogAction: "chat.send-turn",
   },
   {
     id: "work",
-    label: THREAD_TYPE_LABELS.work,
+    label: THREAD_SCOPE_LABELS.work,
     description: "Use threads and the documents you have permission to edit remotely.",
     availability: "remote",
     catalogAction: "work.update-document",
   },
   {
     id: "code",
-    label: THREAD_TYPE_LABELS.code,
+    label: THREAD_SCOPE_LABELS.code,
     description: "Plan turns and read thread details remotely.",
     availability: "remote",
     catalogAction: "code.plan-turn",

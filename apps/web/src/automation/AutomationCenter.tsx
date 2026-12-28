@@ -1,4 +1,4 @@
-import { THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import "../styles/surface-table.css";
 import "../styles/automation.css";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -185,7 +185,7 @@ const SORT_OPTIONS = (["recent", "name"] as const satisfies ReadonlyArray<ListSo
 
 const FILTERS: readonly { readonly value: AutomationCenterFilter; readonly label: string }[] = [
   { value: "all", label: "All" },
-  ...THREAD_TYPE_OPTIONS.map(({ id, label }) => ({ value: id, label })),
+  ...THREAD_SCOPE_OPTIONS.map(({ id, label }) => ({ value: id, label })),
 ];
 
 export function AutomationCenter(props: AutomationCenterProps) {

@@ -10,7 +10,7 @@ import {
   WorkspaceLayoutReplaced,
 } from "@octant/contracts";
 import { copySidebarRowLayout, sidebarRowLayoutHasField } from "@octant/domain";
-import { NEW_THREAD_TITLE } from "@octant/domain/thread-type-labels";
+import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import { Schema, SchemaGetter } from "effect";
 
 const upcast = <S extends Schema.Top>(target: S, decode: (value: unknown) => unknown) =>

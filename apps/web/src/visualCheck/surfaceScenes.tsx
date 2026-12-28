@@ -281,7 +281,7 @@ function CodeTranscriptScene() {
   const startedAt = beforeNow(14);
   const liveCommand = runningCommand(RUNNING_ACTIVITY, startedAt);
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
           <UserTurn
@@ -421,7 +421,7 @@ function ReadingReferencesScene() {
       <ThreadReferencesContext value={REFERENCED_THREAD_LISTS}>
         <PullRequestCatalogContext value={REFERENCE_CATALOG}>
           <MarkdownFileActionsContext value={{ openCitedFile: noop }}>
-            <section aria-label="Code thread" className="code-thread-workspace">
+            <section aria-label="Thread conversation" className="code-thread-workspace">
               <div className="code-thread-workspace__conversation transcript-scroll">
                 <div className="code-thread-workspace__transcript thread-column">
                   <article
@@ -521,7 +521,7 @@ function ControlRecipesScene() {
         <OctantStatusChip tone="neutral">Draft</OctantStatusChip>
       </div>
       <OctantAlert title="This folder is not a repository" tone="warning">
-        Code threads need a Git repository. Choose another folder, or start one here.
+        Choose a folder with a Git repository or create one here.
       </OctantAlert>
       <OctantAlert tone="danger">The provider signed out. Sign in again to continue.</OctantAlert>
       <OctantCard>
@@ -552,7 +552,7 @@ function ControlRecipesScene() {
 
 function MessageQueueScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Why did the composer tests fail on main?" />
@@ -619,7 +619,7 @@ const QUEUED_MESSAGES: QueueState = {
 function ComposerPillsScene() {
   usePublishThreadTaskList(SURFACE_IDS.thread, PILL_TASKS);
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
@@ -702,7 +702,7 @@ const FOLLOW_UP_OFFERS: ComposerOffers = {
 /** A finished turn whose reply offered what to do next, as cards over the composer. */
 function FollowUpCardsScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
@@ -1657,7 +1657,7 @@ function ThreadAutoFixOfferScene() {
       }),
   }));
   return (
-    <section className="code-thread-workspace" aria-label="Code thread">
+    <section className="code-thread-workspace" aria-label="Thread conversation">
       <div className="thread-column">
         <ThreadWatchHandoff
           client={client}
@@ -1877,7 +1877,7 @@ const CONNECTOR_APP_TURN: ConnectorAppTurn = {
 /** A step whose connector answered with an app, running in the thread's own column. */
 function ConnectorAppScene() {
   return (
-    <section aria-label="Work thread" className="code-thread-workspace">
+    <section aria-label="Thread workspace" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
           <UserTurn at={beforeNow(180)} text="What is the weather in Oslo today?" />
@@ -2326,7 +2326,7 @@ function BrowserNewPageScene() {
 function BrowserCapturesScene() {
   const [client] = useState(browserCapturesClient);
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
           <BrowserCaptureList

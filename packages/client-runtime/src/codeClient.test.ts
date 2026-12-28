@@ -90,6 +90,19 @@ describe("code client", () => {
     });
   });
 
+  it("preserves a terminal ownership refusal and displays the current thread name", () => {
+    expect(
+      new CodeClientFailure(
+        { category: "unauthorized", message: "Terminal belongs to another code thread." },
+        403,
+      ),
+    ).toMatchObject({
+      category: "unauthorized",
+      status: 403,
+      message: "Terminal belongs to another thread.",
+    });
+  });
+
   it("sends only the selected Code message and bounds the returned comparison", async () => {
     const query = decodeCodeChangesSinceMessageQuery({
       threadId: ids.thread,

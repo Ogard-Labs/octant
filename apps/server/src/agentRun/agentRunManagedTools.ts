@@ -189,9 +189,9 @@ const WAITING_ON_PERSON_MESSAGE =
   "This helper waits on its person, who answers on the card in this thread. A question that is not a secret you may answer with answer when the task or the person's instructions settle it. Do not wait for it inside this turn: finish your turn or continue other work; the helper goes on once it is answered.";
 
 const HELPER_WORKSPACE: Readonly<Record<OctantMode, string>> = {
-  chat: "Chat helpers only research. They have no folder or shell.",
-  work: "Work shares a folder. Keep one writer per file. Plan stays read-only.",
-  code: "Each local Code helper has a separate worktree. Keep one writer per file. Request changed paths, any commit ID, checks and blockers. Plan stays read-only.",
+  chat: "Helpers can only research. They have no folder or shell.",
+  work: "Helpers share this folder. Keep one writer per file. Plan stays read-only.",
+  code: "Each local helper has a separate worktree. Keep one writer per file. Request changed paths, any commit ID, checks and blockers. Plan stays read-only.",
 };
 
 export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition => ({
@@ -277,7 +277,7 @@ export const agentsToolDefinition = (mode: OctantMode): ProviderToolDefinition =
       isolation: {
         type: "string",
         enum: ["worktree", "shared"],
-        description: "Checkout isolation for cross-computer Code delegate (default worktree).",
+        description: "Checkout isolation for a delegate on another computer (default worktree).",
       },
       after: {
         type: "array",

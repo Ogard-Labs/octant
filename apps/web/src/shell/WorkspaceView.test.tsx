@@ -234,7 +234,7 @@ describe("WorkspaceView welcome", () => {
         kind: "draft-thread",
         id,
         mode: "code",
-        title: "New Code thread",
+        title: "New thread",
         projectId: project.id,
       });
     const projects = [first, second];
@@ -289,7 +289,7 @@ describe("WorkspaceView welcome", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
       projectId: first.id,
     } as WorkspaceTab;
     render(
@@ -310,7 +310,7 @@ describe("WorkspaceView welcome", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
       projectId: first.id,
     } as WorkspaceTab;
     render(
@@ -330,14 +330,14 @@ describe("WorkspaceView welcome", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
       projectId: first.id,
     });
     const rightTab = {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(codeIds.thread),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
       projectId: first.id,
     } as WorkspaceTab;
     const split = {
@@ -388,7 +388,7 @@ describe("WorkspaceView welcome", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
     } as WorkspaceTab;
     const view = propsFor(tab);
     render(
@@ -416,7 +416,7 @@ describe("WorkspaceView welcome", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
     } as WorkspaceTab;
     const thread = {
       id: decodeWorkspaceTabId(ids.tab),
@@ -510,7 +510,7 @@ describe("WorkspaceView New thread", () => {
         id: decodeWorkspaceTabId(ids.tab),
         kind: "draft-thread",
         mode: "code",
-        title: "New Code thread",
+        title: "New thread",
       },
       {
         id: decodeWorkspaceTabId(ids.tab),
@@ -540,7 +540,7 @@ describe("WorkspaceView New thread", () => {
       kind: "draft-thread",
       id: decodeWorkspaceTabId(ids.tab),
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
     } as WorkspaceTab;
     const consumed = vi.fn();
     function Window() {
@@ -2593,7 +2593,7 @@ describe("WorkspaceView Code draft integrations", () => {
       id: ids.tab,
       kind: "draft-thread",
       mode: "code",
-      title: "New Code thread",
+      title: "New thread",
     } as WorkspaceTab;
     const githubClient = {
       authenticationSnapshot: vi.fn(),

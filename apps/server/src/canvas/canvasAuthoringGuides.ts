@@ -81,7 +81,7 @@ export function canvasLookAuthoringGuide() {
       bundled: CANVAS_BRAND_BUNDLED_FACES,
       also: "system faces such as Georgia, Helvetica, and Menlo, and the generic families serif, sans-serif, monospace, system-ui, ui-serif, ui-sans-serif, and ui-monospace",
       declared:
-        'A look may also declare faces as a design does, in fonts beside name and brand: { family, source: { kind: "google-font", weights } } for a Google font this host has downloaded (describe design lists the catalog), or { family, source: { kind: "project-file", path } } for a .woff2 file in a Work or Code Project. Its stacks may then name that family; quote a family whose name holds a digit, as in "\'Source Serif 4\', Georgia, serif". A face the host cannot draw falls back to the next in the stack, and a public link always does.',
+        'A look may also declare faces as a design does, in fonts beside name and brand: { family, source: { kind: "google-font", weights } } for a Google font this host has downloaded (describe design lists the catalog), or { family, source: { kind: "project-file", path } } for a .woff2 file in a Project with a folder. Its stacks may then name that family; quote a family whose name holds a digit, as in "\'Source Serif 4\', Georgia, serif". A face the host cannot draw falls back to the next in the stack, and a public link always does.',
     },
     presets: CANVAS_LOOKS.map((look) => ({
       look: look.id,
@@ -133,7 +133,7 @@ const DOCUMENT_CRAFT = [
   '4. Footnotes are GitHub footnotes inside a rich-text or callout block: "[^cost]" where it is cited and "[^cost]: The note." on its own line in the same block. The host numbers them across the document and sets them at its end, and as footnotes in Word.',
   "5. Keep one heading ladder without skipped levels, paragraphs under 150 words, tables that fit the page, and a description on every image. preview warns about each.",
   "6. For paper, set page: a cover puts the header alone on the first page; header and footer are short running text; pageNumbers prints page / pages. Figures, tables, callouts, and metric rows stay whole on a page, and a heading stays with what follows it.",
-  '7. Name another artifact or a thread inline with a link to it: "[Q3 plan](octant:canvas/<canvasId>)" or "[Pricing review](octant:thread/<threadId>)", with an id you were given. In a Work or Code artifact, name a file of its Project the same way, by its path relative to the Project\'s folder with each segment percent-encoded: "[Q3 report.xlsx](octant:file/finance/Q3%20report.xlsx)". A reader who may open it sees a reference; anyone else, and every share and export, reads the name. Any other octant: link is refused.',
+  '7. Name another artifact or a thread inline with a link to it: "[Q3 plan](octant:canvas/<canvasId>)" or "[Pricing review](octant:thread/<threadId>)", with an id you were given. If the artifact has a folder, name a Project file the same way, by its path relative to the Project\'s folder with each segment percent-encoded: "[Q3 report.xlsx](octant:file/finance/Q3%20report.xlsx)". A reader who may open it sees a reference; anyone else, and every share and export, reads the name. Any other octant: link is refused.',
 ].join("\n");
 
 /** The guide `describe` returns for guide "document". */

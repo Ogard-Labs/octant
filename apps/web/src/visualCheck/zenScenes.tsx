@@ -249,7 +249,7 @@ const TERMINAL = terminalClient(
 /** A thread as its card shows it: the end of the conversation over its composer. */
 function CardThread(props: { readonly children: ReactNode; readonly ask?: ReactNode }) {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">{props.children}</div>
       </div>

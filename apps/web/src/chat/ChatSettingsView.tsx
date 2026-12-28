@@ -37,8 +37,7 @@ export interface ChatSettingsViewProps {
 const characterCount = new Intl.NumberFormat("en-US");
 
 /**
- * What a new text conversation starts with, as one group of the fold that
- * keeps the earlier thread kinds on Settings › Threads.
+ * Defaults for text conversations in Settings › Threads.
  */
 export function ChatSettingsView(props: ChatSettingsViewProps) {
   const personalityId = useId();

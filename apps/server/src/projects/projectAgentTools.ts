@@ -124,7 +124,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
           return {
             status: "refused",
             error: "invalid-input",
-            message: "Chat projects do not bind a workspaceRoot folder.",
+            message: "A Project without a folder cannot use workspaceRoot.",
           };
         }
         try {
@@ -212,7 +212,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
         return {
           status: "refused",
           error: "invalid-input",
-          message: "defaultThreadEnvMode is only supported on Code projects.",
+          message: "defaultThreadEnvMode requires a Project that supports checkouts.",
         };
       }
       const trimmedTitle = title?.trim();

@@ -1328,9 +1328,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       text="Browser"
                     />
                   </div>
-                  {/* A terminal runs in a Code thread's checkout and a browser in
-                    a Work or Code thread's browsing context, under that thread's
-                    authority. The person picks which one here instead of first
+                  {/* A terminal runs in the chosen thread's checkout and a browser in
+                    its browsing context, under that thread's authority. The person picks which one here instead of first
                     having to focus a card they may not have pinned. */}
                   {toolTarget === null ? null : (
                     <div

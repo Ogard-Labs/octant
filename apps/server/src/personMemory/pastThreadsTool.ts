@@ -3,11 +3,10 @@ import {
   decodePastThreadsToolInput,
   PAST_THREADS_TOOL_DEFINITION,
 } from "@octant/contracts/person-memory";
+import { THREAD_BINDING_LABEL } from "@octant/domain/thread-scope-labels";
 import type { PastThreadHit } from "@octant/domain/person-memory-policy";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { PersonMemoryStore } from "./personMemoryStore";
-
-const MODE_LABEL: Record<OctantMode, string> = { chat: "Chat", work: "Work", code: "Code" };
 
 /**
  * `octant_past_threads` for one thread's turn, or `undefined` when the turn is
@@ -55,7 +54,7 @@ export function pastThreadsText(
         source.projectId === undefined
           ? "no Project"
           : (projectLabel(String(source.projectId)) ?? "a Project");
-      return `- "${source.title}" (${MODE_LABEL[source.mode]}, ${project}, ended ${source.endedAt.slice(0, 10)}): ${hit.excerpt}`;
+      return `- "${source.title}" (${THREAD_BINDING_LABEL[source.mode]}, ${project}, ended ${source.endedAt.slice(0, 10)}): ${hit.excerpt}`;
     }),
   ].join("\n");
 }

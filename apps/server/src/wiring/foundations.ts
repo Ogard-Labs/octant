@@ -93,7 +93,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
         }),
       projection: folderThreadProjection,
     }),
-    "Work thread",
+    "Thread folder grant",
   );
   const workCoordinatorProjection = new WorkCoordinatorProjection();
   requireJournalHydration(

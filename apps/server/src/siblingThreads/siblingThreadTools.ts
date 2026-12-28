@@ -109,7 +109,7 @@ import type {
 } from "../extensions/connectorHistoryHandoff";
 import {
   CODE_LAUNCH_LEVELS,
-  NOT_AVAILABLE_IN_WORK,
+  CHECKOUT_REQUIRED_MESSAGE,
   type CrossProjectLaunch,
   WORK_LAUNCH_LEVELS,
   type ThreadLaunchLevel,
@@ -1046,7 +1046,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   board:
     "board reads this Project's task board as its designated planner: each task's state, delivery evidence, checks, and helper-agent activity, at most 100 tasks with truncated stated. It changes nothing; offer new work with octant_offer_side_task and target board.",
   launch:
-    "launch creates and optionally starts 1 to 20 top-level threads in this Project, or in the Project projectId names (title, optional message, in Code workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access in Code, ask-first, auto-accept-edits, auto or full-access in Work; omitted, a thread starts at your level (in another Project, the lower of yours and a new thread's there), and one above yours asks the person first. With member and projectId it starts them on that computer. Use only when the person asks for new top-level threads.",
+    "launch creates and optionally starts 1 to 20 top-level threads in this Project, or in the Project projectId names (title, optional message, checkout-only workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access for a checkout, or ask-first, auto-accept-edits, auto or full-access for a folder grant. If omitted, a thread starts at your level (in another Project, the lower of yours and a new thread's there), and one above yours asks the person first. With member and projectId it starts them on that computer. Use only when the person asks for new top-level threads.",
   interrupt:
     "interrupt stops a top-level thread's active turn (optional reference, defaults to this thread, optional reason).",
   organize:
@@ -1074,7 +1074,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   escalate: `escalate asks for a decision you cannot make yourself, from a worker thread: kind (blocked, ambiguous, scope-change or needs-decision), summary (at most ${String(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH)} characters, written so it can be answered without reading this thread), and optional options (1–${String(MAX_COORDINATOR_ESCALATION_OPTIONS)} concise choices). Your coordinator is woken with it. The person is asked too: at once for blocked and needs-decision, and for the others when the coordinator does not answer. The answer arrives as a message in this thread, so end your turn when nothing is left to do without it. It grants nothing: an approval still waits for the person.`,
 };
 
-const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
+const WORKER_START_HELP_LINE = `start proposes or starts a worker thread in this Project with title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
 
 /**
  * How one thread's agent takes over what another holds, from the operations it
@@ -1123,7 +1123,7 @@ function helpLineFor(
   if (operation === "wait") return waitHelpLine(waitLimitMs);
   if (operation === "start")
     return [
-      mode === "work" ? WORK_START_HELP_LINE : HELP_LINES.start,
+      mode === "work" ? WORKER_START_HELP_LINE : HELP_LINES.start,
       "Linked start takes title, prompt, optional level and member + projectId or targets from list (members[].mayDo.workerProjects). Check capabilities for @computer(member, project=id) or a tag's member= and project=. Honor @model(profile/model) and reasoning, choose within @provider(profile), or use the destination default. Report unavailable choices. Read replies by reference.",
     ].join(" ");
   return HELP_LINES[operation];
@@ -1154,7 +1154,7 @@ export function threadsToolDefinition(
     ...(reading
       ? [
           view === "host"
-            ? "see the person's open Work and Code threads in every Project: what is running, what waits on them, and why"
+            ? "see the person's open threads with folders in every Project and what is running, what waits on them, and why"
             : "see this Project's other open threads",
         ]
       : []),
@@ -1303,7 +1303,7 @@ export function threadsToolDefinition(
                 workingDirectory: {
                   type: "string",
                   description:
-                    "For start: optional relative subfolder inside this Work Project's folder.",
+                    "For start: optional relative subfolder inside this Project's folder.",
                 },
                 providerInstanceId: {
                   type: "string",
@@ -2212,9 +2212,9 @@ export function createThreadsTools(input: {
       };
 
       if (operation === "worktree-status") {
-        if (input.mode === "work") return policy(NOT_AVAILABLE_IN_WORK);
+        if (input.mode === "work") return policy(CHECKOUT_REQUIRED_MESSAGE);
         if (input.mode !== "code" || lifecycle?.worktreeStatus === undefined) {
-          return policy("Worktree status is only available in Code mode.");
+          return policy("Worktree status requires a checkout.");
         }
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
@@ -2225,9 +2225,9 @@ export function createThreadsTools(input: {
       }
 
       if (operation === "worktree-list") {
-        if (input.mode === "work") return policy(NOT_AVAILABLE_IN_WORK);
+        if (input.mode === "work") return policy(CHECKOUT_REQUIRED_MESSAGE);
         if (input.mode !== "code" || lifecycle?.worktreeList === undefined) {
-          return policy("Worktree listing is only available in Code mode.");
+          return policy("Listing worktrees requires a checkout.");
         }
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);

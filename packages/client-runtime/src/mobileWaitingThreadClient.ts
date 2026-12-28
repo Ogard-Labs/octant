@@ -1,6 +1,6 @@
 import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import { fetchMobileCodeProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
-import { CHECKOUT_THREAD_ID_HELD } from "./threadFailureWords";
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   changeMobileChatProvider,
   createMobileFolderlessThread,
@@ -26,12 +26,12 @@ export interface MobileWaitingThread {
   readonly projectId?: string;
   /** A folder of the thread's own, made under `projectId` along with it. */
   readonly ownFolder?: true;
-  /** Where a Code thread starts; absent follows the Project's habit. */
+  /** Where a thread with a checkout starts; absent follows the Project's habit. */
   readonly workspace?: CodeNewThreadWorkspace;
 }
 
 export type MobileWaitingThreadResult =
-  /** The mode is the made thread's: an older computer gives an own folder as Work. */
+  /** Use the route returned by the host. An older host may return a folder grant. */
   | { readonly status: "open"; readonly mode: MobileWaitingThread["mode"] }
   | { readonly status: "refused"; readonly message: string }
   | { readonly status: "unreachable" };
@@ -95,7 +95,7 @@ async function saysBeingMade(response: Response): Promise<boolean> {
     typeof body === "object" &&
     body !== null &&
     "message" in body &&
-    body.message === CHECKOUT_THREAD_ID_HELD
+    body.message === THREAD_RESPONSE_MESSAGES.alreadyExists
   );
 }
 
@@ -196,7 +196,7 @@ async function modelFor(
   return first;
 }
 
-/** A Chat is made on the computer's default model; the one chosen is set before any turn. */
+/** A thread without a folder starts on the computer's default model. Set the chosen one before any turn. */
 async function chooseChatModel(
   transport: MobileRemoteTransport,
   wanted: MobileWaitingThread,

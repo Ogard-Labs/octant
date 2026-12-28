@@ -671,7 +671,7 @@ function buildDimensionSources(observed: {
       dimension: "mode",
       status: observed.sawModelessSubject ? "partial" : "recorded",
       detail:
-        "The host identifies the thread type from its own records. Usage outside threads has no thread type.",
+        "The host determines the thread scope from its records. Usage outside threads has no scope.",
     },
     {
       dimension: "project",

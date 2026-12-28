@@ -168,10 +168,10 @@ export const routineProposalDefinition: ProviderToolDefinition = {
 export const chatRoutineProposalDefinition: ProviderToolDefinition = {
   name: ROUTINE_PROPOSAL_TOOL_NAME,
   description: [
-    "Set up a routine that runs in this Chat thread with a fixed prompt; each run is a new turn here, with this conversation and Chat's access only.",
+    "Set up a routine with a fixed prompt. Each run is a new turn in this thread with its existing conversation and access.",
     '"interval" runs every `everyMinutes` (1–43200), first at `startAt` or one interval from now; "weekly" runs on `weekdays` (1=Mon…7=Sun) at `localTime` (HH:MM) in `timeZone` (IANA). Created at once outside Strict, unless the person\'s Settings ask for a card; freshSession: true starts each run on a clean session.',
     '"follow-up" proposes the prompt once at `at` (ISO time with Z or offset); it does not run if the thread is busy, archived, or changed by then.',
-    "On a card, only the person's confirmation creates it; the call waits and reports confirmed (with the routine id), declined, or why the host refused. Chat cannot start new threads per run.",
+    "On a card, only the person's confirmation creates it; the call waits and reports confirmed (with the routine id), declined, or why the host refused. Without a folder, a routine cannot start new threads per run.",
   ].join(" "),
   inputSchema: {
     type: "object",
@@ -350,7 +350,7 @@ export function createRoutineProposalTools(input: {
         if (mode === "chat") {
           return refused(
             "chat-in-thread-only",
-            "A Chat thread cannot create an event routine; use Work or Code mode.",
+            "An event routine requires a thread with a folder.",
           );
         }
         if (
@@ -459,7 +459,7 @@ export function createRoutineProposalTools(input: {
         if (mode === "chat") {
           return refused(
             "chat-in-thread-only",
-            "A Chat thread cannot create a webhook routine; use Work or Code mode.",
+            "A webhook routine requires a thread with a folder.",
           );
         }
         if (input.readPosture?.() === "plan") {
@@ -663,7 +663,7 @@ export function createRoutineProposalTools(input: {
         if (mode === "chat" && parsed.action !== "same-thread") {
           return refused(
             "chat-in-thread-only",
-            "A Chat thread can only propose a follow-up in this same thread.",
+            "A thread without a folder can only propose a follow-up in this same thread.",
           );
         }
         if (input.proposals.proposeFinishWait === undefined) {
@@ -787,7 +787,7 @@ export function createRoutineProposalTools(input: {
       if (mode === "chat" && !parsed.followUp && !parsed.inThread) {
         return refused(
           "chat-in-thread-only",
-          "A Chat thread can only set up a routine that runs in this same thread. Mention any other schedule in your reply instead.",
+          "A thread without a folder can only set up a routine that runs in this same thread. Mention any other schedule in your reply instead.",
         );
       }
       const runLevel = turnRunLevel();

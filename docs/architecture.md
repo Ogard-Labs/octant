@@ -1,7 +1,7 @@
 # Octant architecture
 
-Octant is an original, local-first desktop workspace for Chat, Work, and Code
-across many AI providers. The first stable release target is Apple Silicon
+Octant is a local-first desktop workspace for conversations, files and
+software development across many AI providers. The first stable release target is Apple Silicon
 macOS; Linux and Windows desktop are the same product, sequenced in the
 [Current Release Boundary](#current-release-boundary).
 
@@ -289,40 +289,39 @@ Creation, lifecycle edits and the [stored snapshot](design/journal-and-replay.md
 are shared. The host checks the actual Project, folder, checkout and tool
 grants whenever a thread opens, moves or resumes.
 
-Chat, Work and Code are names in existing commands, journal streams and
-saved references. The specifications use them as shorthand for the
-bindings those formats can represent.
+A thread's resources determine what the host can offer.
 
-- **Chat** has no bound folder, no shell, no Browser, and no board. Chat
-  routines are scheduled-only (`interval`, `weekly-local`, or one-time
-  follow-ups); file-arrival and integration-event routines do not exist in Chat
-  because Chat has no filesystem (maintainer decision, 2026-12-11).
-- **Work** binds a Project folder (or, for a thread started with **No Project**,
-  a host-created private scratch folder at
-  `~/.octant/scratch/<date>-<slug>-<id>` that can later be promoted in place)
-  and shares the same guardrail, tool, coordinator, and routine authority model
-  as Code without requiring Git.
-- **Code** binds a Git checkout (single-repository or multi-repository worktree
-  set), or a plain folder without Git features unless **Require a Git
-  repository** is on, with Git observation, diffs, managed worktrees, language services,
-  debugger (`launch` and `attach`), pull-request creation/review/merge, Ship
-  `git-branch` delivery, and Work/Code coordinator threads. Multi-repository
-  Projects list committed submodules read-only; committing, pushing, and file
-  rewinds inside submodules are out of scope (maintainer decision, 2026-12-11).
-- **Bots** are kept as an active planned track built on Work-thread authority
-  rather than a fourth mode (maintainer decision, 2026-12-11). Navigator is the
-  built-in lead bot today on the rail and thread dock; the full bot registry,
-  per-bot home Projects, unattended bot jobs, and channel bots are planned in
-  Linear ([Bots](design/bots.md)).
+- **No folder.** A thread can use Project memory and approved research
+  tools. It has no filesystem, shell, Browser or board. Scheduled routines
+  support intervals, weekly schedules and one-time follow-ups. File arrivals
+  and integration events cannot trigger them (maintainer decision, 2026-12-11).
+- **Folder grant.** The Project supplies a folder. With **No Project** the
+  host can create a private scratch folder at
+  `~/.octant/scratch/<date>-<slug>-<id>` and later promote it in place.
+  Threads with folders share the access, tool, coordinator and routine
+  policies. Git is optional.
+- **Checkout.** The host can bind a single repository, a multi-repository
+  worktree set or a plain folder unless **Require a Git repository** is on.
+  A checkout retains terminals, tests, language services and debugging
+  (`launch` and `attach`). Repository features include Git observation,
+  diffs, managed worktrees, pull request creation, review and merge, and
+  Ship `git-branch` delivery. A multi-repository Project lists committed
+  submodules read-only. Committing, pushing and rewinding files inside
+  submodules remain out of scope (maintainer decision, 2026-12-11).
+
+[Bots](design/bots.md) use folder authority (maintainer decision,
+2026-12-11). Navigator is the built-in lead bot on the rail and thread
+dock. The full registry, per-bot home Projects, unattended jobs and channel
+bots are planned in Linear.
 
 Owning topic specifications:
 
 - [Thread lifecycle and binding checks](design/thread-lifecycle.md#one-thread-and-its-bindings)
-- [Work driver posture](design/provider-runtimes.md#work-driver-posture)
+- [Provider behavior with a folder grant](design/provider-runtimes.md#work-driver-posture)
 - [Provider-owned memory](design/memory.md#provider-owned-memory)
 - [Default Projects and folders](design/workspace.md#default-projects-and-folders)
 - [Scratch folders](design/workspace.md#scratch-folders)
-- [Binding a Code Project to a server folder](design/server-projects.md#binding-a-code-project-to-a-server-folder)
+- [Binding a Project checkout to a server folder](design/server-projects.md#binding-a-code-project-to-a-server-folder)
 - [Repository identity](design/code-worktrees.md#repository-identity)
 - [Brand kits and design systems](design/design-systems.md#brand-kits-and-design-systems)
 - [Project status files](design/octant-instructions.md#project-status-files)

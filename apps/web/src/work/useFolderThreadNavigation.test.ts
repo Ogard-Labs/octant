@@ -247,7 +247,7 @@ describe("useFolderThreadNavigation", () => {
   it("reads the thread list again when a replacement client arrives after a refused first read", async () => {
     const accepted = vi.fn(async () => decodeFolderThreadBootstrap({ threads: [folderThread()] }));
     const refused = vi.fn((): ReturnType<typeof accepted> =>
-      Promise.reject(new Error("Work thread request is unauthorized.")),
+      Promise.reject(new Error("Thread request is unauthorized.")),
     );
     const navigation = vi.fn(async () => ({ threads: [folderThread()], runtime: [] }));
     const { result, rerender } = renderHook(
@@ -255,7 +255,7 @@ describe("useFolderThreadNavigation", () => {
       { initialProps: { bootstrap: refused } },
     );
     await waitFor(() => expect(result.current.status).toBe("unavailable"));
-    expect(result.current.errorMessage).toBe("Work thread request is unauthorized.");
+    expect(result.current.errorMessage).toBe("Thread request is unauthorized.");
 
     rerender({ bootstrap: accepted });
 

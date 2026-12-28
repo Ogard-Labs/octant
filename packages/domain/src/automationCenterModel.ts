@@ -35,7 +35,7 @@ import {
   weekdayList,
 } from "./routineSchedule";
 import { inEnglish, type LabelLanguage, type Say } from "./say";
-import { THREAD_TYPE_LABELS } from "./threadTypeLabels";
+import { THREAD_SCOPE_LABELS } from "./threadScopeLabels";
 
 /**
  * Pure presentation and form policy for the Automation Center. Everything the
@@ -109,7 +109,7 @@ export function automationRunResultLabel(outcome: AutomationRunResultOutcome): s
 }
 
 export function automationModeLabel(mode: AutomationMode): string {
-  return THREAD_TYPE_LABELS[mode];
+  return THREAD_SCOPE_LABELS[mode];
 }
 
 export function automationMissedRunPolicyLabel(policy: AutomationMissedRunPolicy): string {

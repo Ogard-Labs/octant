@@ -248,7 +248,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       throw new WorkCoordinatorServiceError(
         decodeFolderThreadFailure({
           category: "invalid",
-          message: "Work coordinator command is invalid.",
+          message: "Coordinator command is invalid.",
         }),
       );
     }
@@ -351,7 +351,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       throw new WorkCoordinatorServiceError(
         decodeFolderThreadFailure({
           category: "invalid",
-          message: "Work coordinator proposal command is invalid.",
+          message: "Coordinator proposal command is invalid.",
         }),
       );
     }
@@ -625,13 +625,13 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     const strict = this.#options.isStrict?.(String(coordinator.id)) !== false;
     const isProjectConv = this.#isProjectConversation(coordinator);
     return [
-      "Work coordinator roster, written by Octant from its own records (no agent wrote this).",
+      "Coordinator roster, written by Octant from its own records (no agent wrote this).",
       strict
-        ? "This turn is read-only under Strict: start Work workers with octant_threads start and message them with send."
-        : "You coordinate this Work Project: start sibling Work workers with octant_threads start and message them with send.",
+        ? "This turn is read-only under Strict. Start workers with octant_threads start and message them with send."
+        : "You coordinate this Project. Start worker threads with octant_threads start and message them with send.",
       ...(isProjectConv
         ? [
-            "This is the lasting Work Project conversation. Answer questions inline. Start separate Work workers for distinct tasks inside this Project's folders, and send revisions to the worker already assigned.",
+            "This is the lasting Project conversation. Answer questions inline. Start separate workers for distinct tasks inside this Project's folders, and send revisions to the worker already assigned.",
           ]
         : []),
       LINKED_WORKER_GUIDANCE,

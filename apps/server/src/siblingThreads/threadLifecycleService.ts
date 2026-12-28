@@ -584,7 +584,7 @@ export function createCheckoutThreadLifecyclePort(
         ) {
           return fail(
             "invalid-input",
-            "A Code thread's level is approval-gated, auto-accept-edits, or full-access.",
+            "With a checkout, level is approval-gated, auto-accept-edits, or full-access.",
           );
         }
         levels.push(level);
@@ -2091,7 +2091,7 @@ async function launchOneCheckoutThread(input: {
         status: "failed",
         error: "existing-worktree-unsupported",
         message:
-          'Launching a new Code thread on a secondary existing worktree path is not supported; use workspaceStrategy.type "root" for the Project checkout or "worktree" to create a managed worktree.',
+          'Launching a thread on a secondary existing worktree path is unsupported. Use workspaceStrategy.type "root" for the Project checkout or "worktree" to create a managed worktree.',
       };
     }
   }

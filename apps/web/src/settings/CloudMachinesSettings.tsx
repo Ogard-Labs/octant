@@ -12,7 +12,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_LABELS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SettingsEmptyRow, SettingsFold } from "./primitives";
@@ -468,8 +468,8 @@ export function CloudMachinesSettings(props: {
               id={`${fieldId}-mode`}
               onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
               options={[
-                { id: "code", label: THREAD_TYPE_LABELS.code },
-                { id: "work", label: THREAD_TYPE_LABELS.work },
+                { id: "code", label: THREAD_SCOPE_LABELS.code },
+                { id: "work", label: THREAD_SCOPE_LABELS.work },
               ]}
               value={mode}
             />

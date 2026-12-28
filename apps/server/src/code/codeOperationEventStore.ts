@@ -1879,7 +1879,7 @@ export class CodeOperationEventStore {
         throw new Error("invalid cursor");
       }
     } catch {
-      throw new CodeOperationEventStoreError("invalid", "Code conversation request is invalid.");
+      throw new CodeOperationEventStoreError("invalid", "Conversation request is invalid.");
     }
 
     const rewound = input.includeRewound === true ? () => false : this.#rewoundTurns(threadId);
@@ -2270,7 +2270,7 @@ export class CodeOperationEventStore {
         ...(input.through === undefined ? {} : { through: input.through }),
       });
     } catch {
-      throw new CodeOperationEventStoreError("invalid", "Code conversation request is invalid.");
+      throw new CodeOperationEventStoreError("invalid", "Conversation request is invalid.");
     }
     const decode = this.#boundedDecode(threadId);
 

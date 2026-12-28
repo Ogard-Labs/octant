@@ -598,7 +598,7 @@ describe("who person memory reaches", () => {
         inputJson: JSON.stringify({ query: "invoice" }),
       });
       expect(answer?.isError).toBeUndefined();
-      expect(JSON.stringify(answer?.result)).toContain('\\"Invoices\\" (Chat, no Project');
+      expect(JSON.stringify(answer?.result)).toContain('\\"Invoices\\" (no folder, no Project');
     }
 
     for (const windowId of [HUB_DEVICE, undefined]) {
@@ -680,7 +680,7 @@ describe("who person memory reaches", () => {
       inputJson: JSON.stringify({ query: "invoice" }),
     });
     expect(answer?.isError).toBeUndefined();
-    expect(JSON.stringify(answer?.result)).toContain('\\"Invoices\\" (Chat, Shop');
+    expect(JSON.stringify(answer?.result)).toContain('\\"Invoices\\" (no folder, Shop');
 
     // A child with tools disabled gets no search tool.
     expect(access.childToolsFor(lead, { tools: false })).toBeUndefined();

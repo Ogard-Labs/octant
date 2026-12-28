@@ -160,7 +160,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
       return failureResponse(
-        { category: "unsupported", message: "Work thread API requests must use loopback." },
+        { category: "unsupported", message: "Thread API requests must use loopback." },
         400,
         null,
       );
@@ -215,10 +215,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
     let authenticated: ReturnType<typeof authenticateRoutePrincipal>;
     try {
       if (url.searchParams.has("windowId")) {
-        throw new FolderThreadRouteRejected(
-          "Work thread requests cannot supply window identity.",
-          400,
-        );
+        throw new FolderThreadRouteRejected("Thread requests cannot supply window identity.", 400);
       }
       authenticated = authenticateRoutePrincipal({
         request,
@@ -228,13 +225,13 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failureResponse(
-          { category: "unauthorized", message: "Work thread request is unauthorized." },
+          { category: "unauthorized", message: "Thread request is unauthorized." },
           401,
           origin,
         );
       }
       return failureResponse(
-        { category: "invalid", message: "Work thread request is invalid." },
+        { category: "invalid", message: "Thread request is invalid." },
         400,
         origin,
       );
@@ -263,7 +260,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
     try {
       if (isBootstrap) {
         if (request.method !== "GET" || url.search !== "") {
-          throw new FolderThreadRouteRejected("Work thread request is invalid.", 400);
+          throw new FolderThreadRouteRejected("Thread request is invalid.", 400);
         }
         return jsonResponse(
           decodeFolderThreadBootstrap(
@@ -275,7 +272,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       }
       if (isSettings) {
         if (request.method !== "GET" || url.search !== "") {
-          throw new FolderThreadRouteRejected("Work thread request is invalid.", 400);
+          throw new FolderThreadRouteRejected("Thread request is invalid.", 400);
         }
         return jsonResponse(dependencies.service.settings(), 200, origin);
       }
@@ -284,12 +281,12 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
           request.method !== "GET" ||
           [...url.searchParams.keys()].some((key) => key !== "limit" && key !== "before")
         ) {
-          throw new FolderThreadRouteRejected("Work thread request is invalid.", 400);
+          throw new FolderThreadRouteRejected("Thread request is invalid.", 400);
         }
         const rawLimit = url.searchParams.get("limit");
         const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
         if (!/^\d*$/.test(rawLimit ?? "") || !isArchivedThreadsLimit(limit)) {
-          throw new FolderThreadRouteRejected("Work thread request is invalid.", 400);
+          throw new FolderThreadRouteRejected("Thread request is invalid.", 400);
         }
         if (dependencies.service.archivedThreads === undefined) {
           return failureResponse(
@@ -312,7 +309,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       }
       if (threadId !== undefined) {
         if (request.method !== "GET" || url.search !== "") {
-          throw new FolderThreadRouteRejected("Work thread request is invalid.", 400);
+          throw new FolderThreadRouteRejected("Thread request is invalid.", 400);
         }
         if (dependencies.service.thread === undefined) {
           return failureResponse(
@@ -336,7 +333,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
           query === "invalid" ||
           url.searchParams.size !== (query === undefined ? 0 : 1)
         ) {
-          throw new FolderThreadRouteRejected("Work thread request is invalid.", 400);
+          throw new FolderThreadRouteRejected("Thread request is invalid.", 400);
         }
         const value = withWorkReadState(
           await dependencies.service.navigation(authenticatedWindowId),
@@ -350,7 +347,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       }
       if (coordinatorProjectId !== undefined) {
         if (request.method !== "GET" || url.search !== "") {
-          throw new FolderThreadRouteRejected("Work coordinator request is invalid.", 400);
+          throw new FolderThreadRouteRejected("Coordinator request is invalid.", 400);
         }
         if (dependencies.service.readCoordinator === undefined) {
           return failureResponse(
@@ -369,7 +366,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       }
       if (isTranscriptSearch) {
         if (request.method !== "GET" || [...url.searchParams.keys()].some((key) => key !== "q")) {
-          throw new FolderThreadRouteRejected("Work thread request is invalid.", 400);
+          throw new FolderThreadRouteRejected("Thread request is invalid.", 400);
         }
         if (dependencies.service.searchTranscript === undefined) {
           return failureResponse(
@@ -390,16 +387,13 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         );
       }
       if (request.method !== "POST" || url.search !== "") {
-        throw new FolderThreadRouteRejected("Work thread request is invalid.", 400);
+        throw new FolderThreadRouteRejected("Thread request is invalid.", 400);
       }
       requireJsonContentType(request);
       const body = await readBoundedBytes(request, jsonLimit);
       const value = parseJson(body);
       if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-        throw new FolderThreadRouteRejected(
-          "Work thread requests cannot supply window identity.",
-          400,
-        );
+        throw new FolderThreadRouteRejected("Thread requests cannot supply window identity.", 400);
       }
       if (isCoordinatorCommands) {
         if (refusesWorkCoordinatorAction(request)) {
@@ -420,7 +414,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         try {
           coordinatorCommand = decodeWorkCoordinatorCommand(value);
         } catch {
-          throw new FolderThreadRouteRejected("Work coordinator command is invalid.", 400);
+          throw new FolderThreadRouteRejected("Coordinator command is invalid.", 400);
         }
         return jsonResponse(
           decodeWorkCoordinatorCommandOutcome(
@@ -453,7 +447,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         try {
           proposalCommand = decodeWorkCoordinatorProposalCommand(value);
         } catch {
-          throw new FolderThreadRouteRejected("Work coordinator proposal command is invalid.", 400);
+          throw new FolderThreadRouteRejected("Coordinator proposal command is invalid.", 400);
         }
         if (proposalCommand.kind === "confirm-work-coordinator-proposal") {
           if (refusesTerminalSessionImport(request, proposalCommand.creation)) {
@@ -770,7 +764,7 @@ function jsonResponse(body: unknown, status: number, origin: string | null): Res
 
 function requireJsonContentType(request: Request): void {
   if (request.headers.get("content-type")?.trim().toLowerCase() !== "application/json") {
-    throw new FolderThreadRouteRejected("Work thread command content type is invalid.", 400);
+    throw new FolderThreadRouteRejected("Thread command content type is invalid.", 400);
   }
 }
 
@@ -869,7 +863,7 @@ function raisesWorkToFullAccess(command: FolderThreadCommand): boolean {
 const WORK_STRICT_LOCAL_ONLY =
   "Strict is turned off in the Octant window on this host or on a device you paired.";
 
-/** Whether a command could turn Strict off for a Work thread or as Work's default. */
+/** Whether a command could turn Strict off for a Thread or as Work's default. */
 function loosensWorkStrict(command: FolderThreadCommand): boolean {
   switch (command.kind) {
     case "create-work-thread":

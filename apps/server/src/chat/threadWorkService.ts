@@ -1,3 +1,4 @@
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   ActorId,
   AggregateVersion,
@@ -336,7 +337,7 @@ export class ThreadWorkService {
     if (thread === undefined || thread.lifecycle === "deleted") {
       throw new ThreadWorkServiceError({
         category: "invalid",
-        message: "Chat thread was not found.",
+        message: THREAD_RESPONSE_MESSAGES.missing,
       });
     }
     if (String(thread.id) !== String(threadId)) {

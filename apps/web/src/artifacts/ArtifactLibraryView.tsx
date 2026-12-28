@@ -1,4 +1,4 @@
-import { THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import "../styles/artifacts.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
@@ -400,7 +400,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                 }
                 options={[
                   { value: ANY, label: "All threads" },
-                  ...THREAD_TYPE_OPTIONS.map(({ id, label }) => ({ value: id as string, label })),
+                  ...THREAD_SCOPE_OPTIONS.map(({ id, label }) => ({ value: id as string, label })),
                 ]}
                 separated
                 value={filters.mode ?? ANY}

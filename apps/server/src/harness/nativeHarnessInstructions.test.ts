@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { octantOrientation } from "../orientation/octantOrientation";
 import { appToolHostLines } from "../providers/appToolHostLines";
 import {
   nativeHarnessInstructions,
@@ -16,12 +17,31 @@ const chatText = () =>
 
 describe("native harness instructions", () => {
   it.each([
+    ["chat", "no folder", "no filesystem and no shell"],
+    ["work", "this thread's folder", "run commands with bash"],
+    ["code", "Project's checkout", "Run the repository's own checks"],
+  ] as const)(
+    "describes the available resources in the %s route",
+    (mode, resource, instruction) => {
+      const orientation = octantOrientation(mode).text;
+      const harness = nativeHarnessInstructions(mode)
+        .map((block) => block.text)
+        .join("\n");
+      expect(orientation).toContain(resource);
+      expect(harness).toContain(instruction);
+      for (const text of [orientation, harness]) {
+        expect(text).not.toMatch(/\b(Chat|Work|Code) (thread|task|Project)\b|Chat, Work/);
+      }
+    },
+  );
+
+  it.each([
     [undefined, /Windows PowerShell 5\.1/],
     ["powershell", /Windows PowerShell 5\.1/],
     ["pwsh", /PowerShell 7/],
     ["cmd", /Command Prompt batch script under cmd\.exe/],
   ] as const)(
-    "tells a Work or Code lead on a Windows host which shell runs its commands (%s)",
+    "tells a lead with a folder on a Windows host which shell runs its commands (%s)",
     (windowsShell, named) => {
       for (const mode of ["work", "code"] as const) {
         const texts = nativeHarnessInstructions(mode, { platform: "win32", windowsShell }).map(
@@ -33,7 +53,7 @@ describe("native harness instructions", () => {
     },
   );
 
-  it("says nothing of a Windows shell to a Chat lead or on another host", () => {
+  it("says nothing of a Windows shell to a lead without a folder or on another host", () => {
     const shellTexts = (["powershell", "pwsh", "cmd"] as const).map((shell) =>
       windowsShellInstruction(shell),
     );
@@ -44,13 +64,13 @@ describe("native harness instructions", () => {
       for (const block of blocks) expect(shellTexts).not.toContain(block.text);
   });
 
-  it("tells a Chat lead what the thread lacks and sends it to the tool list for what it has", () => {
+  it("tells a lead without a folder what the thread lacks and sends it to the tool list for what it has", () => {
     const text = chatText();
     expect(text).toContain("no filesystem and no shell");
     expect(text).toContain("exactly what you can call");
   });
 
-  it("does not promise helper agents in a Chat thread that was not offered the tool", () => {
+  it("does not promise helper agents in a thread that was not offered the tool", () => {
     expect(chatText()).not.toMatch(/octant_agents|child|helper agent/i);
     expect(guide("octant_canvas")).not.toContain("octant_agents");
     expect(guide()).toBeUndefined();
@@ -62,7 +82,7 @@ describe("native harness instructions", () => {
     const text = about("chat")?.text ?? "";
     expect(about("work")).toEqual(about("chat"));
     expect(about("code")).toEqual(about("chat"));
-    expect(nativeHarnessInstructions("code").at(-1)?.text).toContain("This is a Code thread");
+    expect(nativeHarnessInstructions("code").at(-1)?.text).toContain("This thread has a checkout.");
     expect(text).toContain("Keep work visible while it runs or needs input.");
     expect(text).toContain("A completed turn is not proof of delivery.");
     expect(text).not.toContain("confirmed delivery target");

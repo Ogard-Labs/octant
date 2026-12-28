@@ -103,7 +103,7 @@ export function createWorkflowPullRequestObservation(options: {
   }
 
   const noPullRequest = () =>
-    refused("no-pull-request: The Code thread has no pull request in this Project.");
+    refused("no-pull-request: The thread has no pull request in this Project.");
   return {
     threadInProject,
     pin: async (projectId, target) => {
@@ -135,7 +135,7 @@ export function createWorkflowPullRequestObservation(options: {
         }
         if (candidates.size > 1)
           return refused(
-            "ambiguous-pull-request: The Code thread links to more than one pull request in this Project.",
+            "ambiguous-pull-request: The thread links to more than one pull request in this Project.",
           );
         const candidate = candidates.values().next().value;
         if (candidate === undefined) return noPullRequest();

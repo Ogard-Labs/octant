@@ -539,7 +539,7 @@ describe("UsageDashboard", () => {
     expect(await screen.findByLabelText("Filter by provider instance id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by model id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by computer ID")).toBeInTheDocument();
-    expect(screen.getByLabelText("Filter by thread type")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter by thread scope")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by project id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by thread id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by request shape")).toBeInTheDocument();

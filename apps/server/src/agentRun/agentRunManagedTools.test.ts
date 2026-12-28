@@ -355,7 +355,7 @@ describe("agents managed tools", () => {
     const guide = set.definitions.find((tool) => tool.name === "octant_agents")?.description;
     expect(guide).toContain("separate worktree");
     expect(tool({ mode: "work" }).set.definitions[0]?.description).toContain(
-      "Work shares a folder",
+      "Helpers share this folder",
     );
     expect(guide).toContain("Plan stays read-only");
     expect(guide).toContain("replies, not files");

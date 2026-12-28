@@ -27,29 +27,46 @@ binding. Checkout operations also require a verified checkout. The
 or conflicting bindings. A saved layout cannot add access. Navigator's
 private conversation stays out of the list.
 
-The names Chat, Work and Code below identify existing API routes, saved
-settings and journal streams. The host still understands older clients,
-links and histories. Opening a row restores its history and layout and
-checks its current Project, files and permissions.
-
-New general-purpose threads use Code. An existing Project or a restored
-draft can still require its original route. On the [phone](mobile-maturity.md#the-phone-stays-a-remote-client)
+New general-purpose threads use the checkout route, which accepts a plain
+folder when Git is optional. An existing Project or a restored draft can
+still require its original route. On the [phone](mobile-maturity.md#the-phone-stays-a-remote-client)
 the first message can include files without changing the destination.
 The phone stages them against the confirmed thread before its first turn.
-Code remains available. Only when a setting, saved filter or permission
-must distinguish scopes, use **Text conversations**, **Folder threads**
-and **General threads**. Desktop Settings has switches for the first two.
-The host enforces each switch independently and keeps the data when a
-switch is off. **Side Chat** names a separate feature. Protocol values,
-command flags and provider names keep their original spelling.
 
-| Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                 | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with [document adapters](workspace.md#legacy-work-office-revisions) (docx, xlsx, pptx, pdf, image), research with citations, local tasks, and the optional Board. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                           |
-| **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Threads › Access; any thread switches level from its composer. Plan access is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts and managed worktrees. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
+Only when a setting, saved filter or permission must distinguish scopes,
+use **Text conversations**, **Folder threads** and **General threads**.
+Desktop Settings has independent visibility switches for the first two.
+Hiding either scope preserves its data. **Side Chat** names a separate feature.
 
-A Code thread with a plain-folder checkout can also have
+The API routes `chat`, `work` and `code` identify the existing formats for
+these bindings. Versioned commands, saved settings, journal streams and
+links keep their spelling. Opening a row restores its history and layout
+and checks its current Project, files and permissions.
+
+- **No folder.** A thread can belong to a memory-scoped Project or have
+  no Project. It has no filesystem or shell authority. Safe research tools
+  are optional. Scratch space is isolated per thread.
+- **Folder grant.** A thread uses a confined Project root or a
+  [scratch folder](workspace.md#scratch-folders) the host makes. It can
+  use document adapters for [office files](workspace.md#legacy-work-office-revisions),
+  PDFs and images, research with citations and an optional board. The
+  person can enable developer tools for the Project.
+- **Checkout.** A thread uses the current checkout or a managed worktree.
+  It retains Git, terminals, tests, pull requests, review and managed
+  subagents inside the bound root. The person can initialize Git at Project
+  creation. If initialization fails, the host refuses creation before
+  journaling the Project. A plain folder can also be bound without Git.
+
+Both a folder grant and a checkout can include
+[extra folders](workspace.md#projects-with-several-folders). The same
+[guardrail level](approvals.md#guardrail-levels-and-strict) governs file
+reads and writes, shell commands, Git, SSH to the person's machines,
+provider tools and subagents. First run offers Auto by default, or Ask
+first where the provider lacks Auto. The person can set a default for a
+Project or in **Settings › Threads › Access**, and change the current
+thread's level in its composer. Plan is always read-only.
+
+A thread with a plain-folder checkout can also have
 [separate folder and repository grants](code-worktrees.md#repository-identity).
 Each selection stays with the thread, its Project binding and primary
 checkout. Agent access starts off for each root and requires an explicit
@@ -58,55 +75,51 @@ a grant, the host isolates the provider session and checks the grant again
 throughout the turn. Revocation stops further access without erasing
 earlier messages.
 
-An ordinary Chat without a Project can be filed into a Chat Project from its thread menu
-(**Move to Project…**), picking one or creating it there. The move is the
-server's `move-chat-thread` command. It keeps the thread's history and
-settings, accepts only an active Chat Project, and adds no filesystem, shell, or
-network authority; the Project's memory applies from the thread's next message.
-A Chat already in a Project offers no move. A tool-extension selection resolved
-while the thread had no Project no longer matches its new scope and is refused
-until it is selected again.
+### Moving between Projects
 
-A Work or Code thread can be filed into another Project of its own mode from its
-row menu (**Move to Project…**) or, for Code, from the entry of the same name
-in its Environment's folder row. Both open the same dialog, and Environment
-offers it only while another active
-Code Project bound to the same repository folder could take the thread. The
-dialog lists the Projects as radio choices, each name over its folder, with
-**Move** in its footer; a Project the host would refuse is greyed with the
-reason under it, and the only Project that can take the thread starts chosen. When
-the thread's turn is still running the
-dialog offers Move after this turn, which queues an intent scoped to that
-thread and that turn and dispatches the move once when it settles (dismissing
-the dialog drops it; a newer turn ending it reports a refusal), or an explicit
-Stop and move now, which interrupts only the turn the window itself started
-and refuses — rather than stopping whichever turn happens to run — when that
-identity is not this window's. The server's `move-work-thread` and
-`move-code-thread` commands keep the thread's binding scope, history, and guardrail
-level, lowered with the move where the destination's
-[highest level](approvals.md#a-projects-highest-level) is below it, and add no
-filesystem reach: the pure `decideThreadMove` policy admits
-only an active Project of the same mode whose bound folder is the thread's
-folder or contains it, and refuses an archived thread, a running turn, a thread
-waiting on the person, the thread's own Project, and any other folder, each with
-a plain reason. A person makes the move; a routine acting as the host is
-refused. A Work thread takes the destination's binding revision and its working
-directory is rewritten to name the same place under the new root, so a
-containing folder changes the confinement root but not where the thread works.
-A Code thread also needs its checkout to stay valid: the destination's checkout
-must be the same repository at the same folder, so a Project that merely
-contains the thread's folder is refused. A checkout of the Project's folder is
-re-derived under the destination and journaled before the thread; a managed
-worktree keeps its own identity. A thread that lands on a re-derived checkout
-leaves its old one, so its shells there end, as
-[for a rebind](code-worktrees.md#rebinding-and-managing-worktrees); a managed
-worktree's shells keep running. A session grant of Full access is discarded on
-the move. The destination's provider policy still applies to the thread's
-provider and model. Each move is one journaled thread update by the local
-person with its time, and replays like any other thread update.
+A thread with no folder or Project can use **Move to Project…** in its
+thread menu to select or create an active, memory-only Project. The
+`move-chat-thread` command preserves history and settings and adds no
+filesystem, shell or network authority. Project memory applies from the
+next message. Once filed, the thread offers no further move. A tool
+extension selected outside a Project needs to be selected again.
 
-Chat, Work and Code share the rules for tracking starts and live turns.
-Each mode checks its own authority and journal before accepting a turn.
+For a thread with a folder, open **Move to Project…** from its row.
+For a checkout, the same dialog is available from the Environment folder
+row when another active Project uses the same repository folder.
+Each option shows a name and folder. Ineligible Projects show the reason
+and cannot be selected. The only eligible Project starts selected.
+
+During a turn, **Move after this turn** queues a single move for that
+thread and turn. Closing the dialog drops the request and a newer turn
+invalidates it. **Stop and move now** can interrupt only the exact turn
+this window started.
+
+The `move-work-thread` and `move-code-thread` commands preserve history
+and binding scope. The destination's [highest level](approvals.md#a-projects-highest-level)
+can lower the thread's access. The shared `decideThreadMove` policy admits
+only a different, active Project with a compatible binding. It rejects a
+routine acting for the person, an archived thread, a running turn or a
+thread waiting for input.
+
+- A folder grant takes the destination's binding revision. Its root must
+  match or contain the current folder. Recalculate the working directory
+  under that root so the thread continues in the same place.
+- A checkout requires the same repository at the same folder. A parent
+  folder alone is insufficient. Journal the new Project checkout before
+  updating the thread. Shells on the previous checkout end as
+  [for a rebind](code-worktrees.md#rebinding-and-managing-worktrees).
+  A managed worktree retains its identity and running shells.
+
+Discard any session grant of Full access and check the destination's
+provider policy against the provider and model. The local person's move
+is one timestamped thread update that replays like any other edit.
+
+### Starting and stopping turns
+
+All threads share the rules for tracking starts and live turns. Each route
+checks authority and journal history before accepting a turn.
+
 A preparing, running or finishing turn keeps its thread busy for queued
 messages. Only the owner of both the thread and the execution can release
 that turn. A late Stop or cleanup cannot take over its replacement.
@@ -114,18 +127,18 @@ The runner honors Stop even if it arrives before the turn starts listening.
 A provider's waiting result ends the current turn. The next message starts
 another turn, which may reuse the same session.
 
-Work rechecks admission after asynchronous preparation. An exact retry
+The folder route rechecks admission after asynchronous preparation. An exact retry
 returns the journaled turn. When a local scripted caller waits for dispatch,
 an identical retry during setup waits for the same send or an earlier stop.
 Neither caller needs to wait for the provider's reply. Two different starts
 cannot both run. A Stop accepted during setup remains effective through launch.
-Only the latest Work turn can keep host deliveries waiting for input after a
+Only the latest turn on that route can keep host deliveries waiting for input after a
 newer reply.
 When a continuation follows a usage limit, the original refusal remains
 in history. The queue releases that message and checks the current turn
 before sending the next one.
 
-A Code turn belongs to one thread and one operation. Check admission before
+A checkout turn belongs to one thread and one operation. Check admission before
 launch and keep the accepted command's options through handoff. A retry can
 neither launch a different operation on that thread nor release its resources.
 An unreadable start record prevents launch and releases the unstarted turn.
@@ -135,20 +148,20 @@ competing checkout or session changes.
 Stop asks the runtime to end a turn. When the runtime does not end it, a
 provider whose sessions each own a process (reported as the `forceStop`
 capability, Claude today) lets the person **Force stop** the turn ten seconds
-after pressing Stop in Chat, Work or Code. The server commands kill
+after pressing Stop in any thread. The server commands kill
 that attempt's own runtime process tree and nothing else, journals the attempt
 `cancelled`, and leaves the thread usable and its session resumable. A runtime
 that serves several threads from one process (Codex, OpenCode) reports
-`forceStop` unsupported: the command is refused and the UI never offers it. In
-Chat, its Stop still waits for the runtime to confirm the turn ended before the
+`forceStop` unsupported: the command is refused and the UI never offers it. For a thread
+without a folder, Stop still waits for the runtime to confirm the turn ended before the
 attempt reads `cancelled`; if no confirmation arrives within ten seconds, the
 attempt is recorded `interrupted` with `stop-unconfirmed` ("Stop was not
 confirmed. The provider may still be working."), which frees the
 thread without claiming the work stopped. While a Stop is unanswered the
 composer's Stop reads "Stopping response…" and cannot be pressed again. For a provider that supports it, a
 Stop keeps the attempt running until the runtime really ends it, so a Stop that
-did not take stays visible. A Code Stop waits at most ten seconds
-(`STOP_CONFIRMATION_MS`, shared with Chat) for the runtime to answer its interrupt, then
+did not take stays visible. A checkout Stop waits at most ten seconds
+(`STOP_CONFIRMATION_MS`, shared with the folderless route) for the runtime to answer its interrupt, then
 answers `interrupted` with "Stop was not confirmed. The provider may still be
 running this turn." The turn stays live and holds its thread until the
 runtime itself reports how it ended: its tool activity meanwhile is still
@@ -177,44 +190,32 @@ accepts a PID or kills a shared runtime; the provider owns process verification.
 The normal turn lifecycle records completion/cancellation, preserving queued
 messages and history. A kill failure leaves an explicit recovery error.
 
-**One authority model, two focuses** (maintainer decision, 2026-10-31: "Work
-and Code should essentially be able to do the same, but Work is more for
-non-technical users that do not need issue-tracker/Git tools etc. But for
-technical users it's a way to differentiate working with documents /
-artifacts, local tasks etc. vs coding."). Work and Code differ in what they
-show and which tools a thread starts with, never in what a thread may do:
+### Access and developer tools
 
-- **Authority is the level, in both modes.** The
-  [guardrail level](approvals.md#guardrail-levels-and-strict) in force (Guarded, Reviewed,
-  or Full access) decides who approves a shell command, a write, a
-  Git operation, an SSH connection, a native tool, a subagent, or a routine,
-  and what confines it, identically in Work and Code. Nothing about Work
-  lowers a ceiling: Work threads reach Full access as Code threads do, their writes follow the level rather than always asking, and
-  the [Git and pull requests](approvals.md#approval-policies) column of the level
-  table applies to both. The OS confinement for a Work launch is the one a
-  Code launch gets at the same level (the confinement matrix in
-  [Security and authority](../architecture.md#security-and-authority)), and a Work turn records
-  `shell` and `git` at the level it ran with.
-- **Focus is presentation and starting tool set.** Work shows documents,
-  artifacts, local tasks, and its board. It hides developer surfaces (Git
-  panels, pull request and review surfaces, issue-tracker integrations, and
-  the worktree and checkout pickers) until the person turns on **Developer
-  tools** for that Work Project; Code shows them. The switch is a person's,
-  journaled with who and when; an agent, a routine, or an import never sets
-  it, and it changes what a Work Project shows, not what its threads may do.
-  A Work thread can run `git` through its shell with the switch off; the
-  switch decides whether Octant's Git and pull request surfaces appear for
-  it. Both modes share the same controls for organizing a thread.
-- **Defaults may differ, authority may not.** Work may start with defaults
-  suited to people who are not developers, such as approval prompts that
-  describe a command in plain language before showing it, or a provider's
-  developer-only native tools listed under the Project's Developer tools
-  rather than in the composer. Every such default is presentation: a person
-  reaches the same capability in Work with the same or fewer steps.
+The person can choose a document-oriented workspace or developer tools
+without changing the access model (maintainer decision, 2026-10-31).
+
+- The [guardrail level](approvals.md#guardrail-levels-and-strict) determines
+  who approves shell commands, writes, Git operations, SSH connections,
+  native tools, subagents and routines. The [Git and pull requests](approvals.md#approval-policies)
+  rules and [OS confinement](../architecture.md#security-and-authority)
+  are the same at a given level for both folder grants and checkouts.
+  Both can reach Full access. Folder operations record `shell` and `git`
+  at the level used for the turn.
+- A Project with a folder grant shows documents, artifacts, local tasks and
+  its board. **Developer tools** reveals Git panels, pull requests, review,
+  issue trackers and the worktree and checkout pickers. A checkout already
+  shows these controls. Only the person can set this switch. The journal
+  records who did so and when. An agent, routine or import cannot set it.
+  A thread can still run `git` through its shell when the switch is off.
+- Both use the same controls to organize threads. Approval prompts can
+  explain a command in plain language before showing it. Provider tools
+  can appear under **Developer tools** or in the composer. Each capability
+  must remain as easy to reach in a folder as in a checkout.
 
 ## Suggesting a move
 
-A Work or Code turn with thread read permission may use `octant_threads`
+A turn with a folder and thread read permission may use `octant_threads`
 `move` to suggest moving its own thread. This includes Plan because the
 proposal changes no thread, makes no network request and starts no turn.
 Helpers, restricted devices and workers acting for another computer
@@ -238,7 +239,7 @@ durable move protocol starts only when the person confirms the review.
 
 ## Moving a thread without a folder
 
-An active, idle Chat without a Project may move to another approved computer.
+An active, idle thread without a folder or Project may move to another approved computer.
 A hidden thread, outstanding child, queued message, unfinished attempt,
 completion, snooze or usage recovery blocks the move to prevent competing
 writers or an unintended restart. The transfer carries the title and
@@ -261,7 +262,7 @@ or copy credentials. Refuse a missing reference, non-web URL or sensitive
 source even with Strict off to prevent loss or disclosure of private data.
 
 Review the name, byte count and turn of each sent attachment. Copy
-ordinary UTF-8 text, JSON, XML and YAML within Chat and signed transfer
+ordinary UTF-8 text, JSON, XML and YAML within attachment and signed transfer
 limits with exact bytes and ordering, including line endings and any byte
 order mark. For PNG, JPEG, WebP and GIF show that the copy excludes camera
 metadata. Apply the host's image metadata filter before calculating the
@@ -273,20 +274,20 @@ or a file excluded by a later text-only continuation. This prevents data
 loss or disclosure even with Strict off. Confirm destination support
 before sending any files. Recheck the reviewed digest before release.
 
-The destination journals new Chat turns with fresh local identifiers, marks
+The destination journals new turns with fresh local identifiers, marks
 the history as outside content and uses its own settings. No source account,
 session, approval, tool execution, ambient memory or process state moves.
 The next user message takes the normal bounded conversation handoff path.
-A Chat with files always pauses after the move. The normal next-turn
+A thread with files always pauses after the move. The normal next-turn
 check handles model input support and limits before any provider call.
 The ability to receive a file alone cannot authorize sending it to a model.
-With a ready direct pairing to the destination, a file-free Chat review offers
+With a ready direct pairing to the destination, the review for a thread without files offers
 **Move and pause** unless the person asked to continue. **Move and continue**
 requires a nonempty message and shows the destination, provider, model and
 possible charge.
 Only the window that confirmed a fresh activation may submit that message.
 The move protocol carries no prompt or authority to run a provider. The
-window uses its direct authenticated Chat command with the newly created
+window uses its direct authenticated turn command with the newly created
 thread version and the move id as its submission id. Changed state blocks
 submission and duplicates return the same turn. An interrupted confirmation
 or a failed submission leaves the move intact. Ask the person to check the
@@ -299,9 +300,9 @@ that same move. See [moving a personal conversation](hub-and-spokes.md#moving-a-
 
 ## Moving a thread with a folder
 
-An idle Work thread with completed text exchanges can move between two
-existing, named local Work Projects. Each must have one root outside Git.
-The destination must have an active Work Project with the same name. If
+An idle thread with a folder grant and completed text exchanges can move between two
+existing, named local Projects. Each must have one root outside Git.
+The destination must have an active Project with the same name and a compatible folder grant. If
 several qualify, the person chooses one by name and Project ID before
 review. The readiness check sends a digest of the name and binding, without
 a source folder path. The person reviews the destination Project, provider,
@@ -339,12 +340,12 @@ unsupported artifacts and unsupported history block the move even with Strict of
 prevent loss of work or disclosure of private material. Project files,
 source approvals and provider sessions stay on the source.
 
-Work and Code copy eligible attachments with completed messages under the
-[same file checks as Chat](#moving-a-personal-chat). A move with files
+Threads with a folder or checkout copy eligible attachments with completed
+messages under the [same file checks as threads without a folder](#moving-a-personal-chat). A move with files
 attached to messages always pauses. The receiving window lists each file
 beside its message, reads its bytes on demand under current local Project
 access, and keeps the file with that message on a subsequent move.
-The bounded provider context for Work and Code includes the
+The bounded provider context includes the
 [move note](hub-and-spokes.md#moving-a-personal-conversation) when
 available, followed by the recent conversation. The note has a separate
 32 KiB limit. The complete earlier messages and **Note for the agent**
@@ -361,7 +362,7 @@ With a ready direct pairing, **Move and pause** is the default unless the
 person asked to continue. For **Move and continue** the person reviews one
 message and confirms the provider, model and possible charge. Only a fresh
 activation receipt lets the window
-send that message through the destination's ordinary authenticated Work
+send that message through the destination's ordinary authenticated `work`
 turn route. The move carries neither the message nor permission to spend.
 The move id identifies both the request and the turn. To prevent an
 unintended provider run even with Strict off, the host rechecks access,
@@ -374,16 +375,15 @@ destination before sending again. Recovery never sends the message.
 
 ## Authority by binding
 
-SSH to the person's own machines goes through the thread's shell, in Work
-and Code alike: a thread runs `ssh`, `scp`, or `rsync` as ordinary commands.
+SSH to the person's own machines goes through the thread's shell. A thread runs `ssh`, `scp`, or `rsync` as ordinary commands.
 Octant carries no SSH protocol of its own; the commands use the person's own
 SSH agent, or for a server the person chose it for a key Octant made and
 keeps in the credential broker, and, at Full access, their own configuration. Below Full access a harness command reaches a registered
 server through relays and an agent socket the host opens for that one command,
 and a provider runtime's own commands through a folder and an agent socket
 the host opens for its launch
-([Octant Shield](shield.md#octant-shield-1), servers as built). No mode bans them: in
-Work as in Code they are commands at the thread's level. At Guarded, the
+([Octant Shield](shield.md#octant-shield-1), servers as built). For a folder or a checkout,
+these commands run at the thread's level. At Guarded, the
 first connection to each host in a thread asks the person, naming the host,
 even where a remembered approval would cover the command otherwise. Network egress for shell commands follows
 [Network limits](network-egress.md#provider-runtime-network), which ship off: with them on,
@@ -506,25 +506,24 @@ Tools off. A phone or browser cannot
 turn an ordinary draft into a Tools off conversation by choosing a model
 or leaving out a folder.
 
-## Integrations in Work
+<a id="integrations-in-work"></a>
 
-Work is not cut off from a person's integrations. Work is for files,
-browsers, and documents, and what separates it from Code is which developer
-surfaces it shows. A server the person adds, trusts and enables in Octant
-can be selected in Work and Code as in Chat. Octant runs the server in
-its own supervised session and applies the
+## Integrations and folders
+
+A server the person adds, trusts and enables in Octant can be selected
+with or without a folder. Octant runs the server in its own supervised
+session and applies the
 [MCP session and approval rules](connectors.md#mcp-session-policy).
 
-## Work-to-Code promotion
+<a id="work-to-code-promotion"></a>
 
-Work never silently becomes Code. When coding work is detected in a Work
-thread, the server records a **promotion proposal**: an offer to continue in
-Code's focus, with its checkouts, worktrees and developer
-surfaces. Only explicit user approval creates the linked Code thread. A
-promotion moves focus and tooling, not authority: both threads run under the
-shared guardrail levels, and the new thread takes the level of its own
-Project and scope as any new Code thread does, never a level carried over
-from the Work thread.
+## Continuing in a linked checkout
+
+When the host detects software work in a thread with a folder grant,
+it records a **promotion proposal**. Only the person's explicit approval
+creates a linked thread with checkout, worktree and developer tools.
+The original thread keeps its authority. The linked thread takes its own
+Project's access level and scope under the same rules as any new thread.
 
 ## Thread plans
 

@@ -1,3 +1,4 @@
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   CHECK_WAIT_STREAM,
   CHECK_WAIT_EVENT,
@@ -5031,7 +5032,7 @@ export class CodeService {
     if (!heldRatherThanRefused(authenticatedWindowId, executionContext))
       this.#requireWithinProjectLimit(command.projectId, command);
     if (this.#persistence.readThreadWithCheckout(command.threadId) !== undefined) {
-      throw this.#failure("conflict", "Code thread already exists.");
+      throw this.#failure("conflict", THREAD_RESPONSE_MESSAGES.alreadyExists);
     }
     this.#assertThreadIdFree(command.threadId);
     if (
@@ -5129,7 +5130,7 @@ export class CodeService {
       this.#creatingThreadIds.has(creatingThreadId) ||
       this.#persistence.readThreadWithCheckout(command.threadId) !== undefined
     ) {
-      throw this.#failure("conflict", "Code thread already exists.");
+      throw this.#failure("conflict", THREAD_RESPONSE_MESSAGES.alreadyExists);
     }
     this.#creatingThreadIds.add(creatingThreadId);
     try {
@@ -5441,7 +5442,7 @@ export class CodeService {
       );
     }
     if (this.#persistence.readThreadWithCheckout(command.thread.id) !== undefined) {
-      throw this.#failure("conflict", "Code thread already exists.");
+      throw this.#failure("conflict", THREAD_RESPONSE_MESSAGES.alreadyExists);
     }
     this.#requireHelperModel({
       authenticatedWindowId,

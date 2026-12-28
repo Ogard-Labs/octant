@@ -1,19 +1,17 @@
 import { CodeNavigation, decodeHostAnswer, FolderThreadBootstrap } from "@octant/contracts";
 import { Schema } from "effect";
 import type { MobileInboxMode, MobileRemoteTransport } from "./mobileInboxClient";
-import { FOLDERLESS_THREAD_DELETING, FOLDERLESS_THREAD_MISSING } from "./threadFailureWords";
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 
-const decodeWork = decodeHostAnswer(FolderThreadBootstrap);
-const decodeCode = decodeHostAnswer(CodeNavigation);
+const decodeFolder = decodeHostAnswer(FolderThreadBootstrap);
+const decodeCheckout = decodeHostAnswer(CodeNavigation);
 const decodeArchived = decodeHostAnswer(
   Schema.Struct({ archived: Schema.Array(Schema.Struct({ type: Schema.String })) }),
 );
-// The host answers a deleted or missing Chat thread with these words and no
-// code of its own (`assertReadableThreadWithoutFolder` in the server's chatService).
-// Other words leave the draft in place, so new wording only keeps drafts longer.
-const CHAT_GONE: ReadonlySet<unknown> = new Set([
-  FOLDERLESS_THREAD_MISSING,
-  FOLDERLESS_THREAD_DELETING,
+// Only these exact host replies prove a draft can be removed.
+const GONE_THREAD_REPLIES: ReadonlySet<unknown> = new Set([
+  THREAD_RESPONSE_MESSAGES.missing,
+  THREAD_RESPONSE_MESSAGES.deleting,
 ]);
 
 export interface MobileThreadRef {
@@ -32,15 +30,15 @@ export async function readMobileGoneThreads(
   const gone = new Set<string>();
   const get = (path: string, query?: string) =>
     transport.authenticatedFetch({ method: "GET", path, ...(query ? { query } : {}) });
-  // No Chat list holds archived Chats, so each is asked for by itself, one turn of it.
-  const chats = asked
+  // The folderless route has no archive list. Ask for one turn from each thread.
+  const folderless = asked
     .filter((thread) => thread.mode === "chat")
     .map(async ({ threadId }) => {
       const path = `/api/chat/threads/${encodeURIComponent(threadId)}/window`;
       const response = await get(path, "?limit=1");
       if (response.status !== 400) return;
       const body = (await response.json()) as { readonly message?: unknown };
-      if (CHAT_GONE.has(body.message)) gone.add(`chat:${threadId}`);
+      if (GONE_THREAD_REPLIES.has(body.message)) gone.add(`chat:${threadId}`);
     });
   const listed = (["work", "code"] as const).map(async (mode) => {
     const wanted = asked.filter((thread) => thread.mode === mode);
@@ -52,7 +50,7 @@ export async function readMobileGoneThreads(
     if (mode === "code" && response.status === 404) response = await get("/api/code/bootstrap");
     if (!response.ok) return;
     const body: unknown = await response.json();
-    const { threads } = mode === "work" ? decodeWork(body) : decodeCode(body);
+    const { threads } = mode === "work" ? decodeFolder(body) : decodeCheckout(body);
     const lifecycles = new Map(threads.map((thread) => [String(thread.id), thread.lifecycle]));
     let hidden: boolean | undefined;
     for (const { threadId } of wanted) {
@@ -67,6 +65,6 @@ export async function readMobileGoneThreads(
       gone.add(`${mode}:${threadId}`);
     }
   });
-  await Promise.allSettled([...chats, ...listed]);
+  await Promise.allSettled([...folderless, ...listed]);
   return gone;
 }

@@ -455,7 +455,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           threadId = decodeThreadId(decodeURIComponent(threadMatch![1] ?? ""));
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat thread ID is invalid." },
+            { category: "invalid", message: "Thread ID is invalid." },
             400,
             origin,
           );
@@ -479,7 +479,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           threadId = decodeThreadId(decodeURIComponent(windowMatch[1] ?? ""));
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat thread ID is invalid." },
+            { category: "invalid", message: "Thread ID is invalid." },
             400,
             origin,
           );
@@ -516,7 +516,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           threadId = decodeThreadId(decodeURIComponent(eventsMatch![1] ?? ""));
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat thread ID is invalid." },
+            { category: "invalid", message: "Thread ID is invalid." },
             400,
             origin,
           );

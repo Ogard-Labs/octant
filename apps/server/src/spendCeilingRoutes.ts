@@ -78,7 +78,7 @@ export function createSpendCeilingRouteHandler(dependencies: SpendCeilingRouteDe
         threadType =
           threadTypeParam === null ? undefined : decodeSpendCeilingThreadType(threadTypeParam);
       } catch {
-        return failure("Thread type is invalid.", 400, origin);
+        return failure("Thread scope is invalid.", 400, origin);
       }
       const snapshot = dependencies.service.snapshot({
         principalKind: principalAuthorityKind(principal),

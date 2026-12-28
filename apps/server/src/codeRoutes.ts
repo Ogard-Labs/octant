@@ -2975,10 +2975,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestImplementationThreadCommand(value);
           } catch {
-            throw new CodeRouteRejected(
-              "Code project pull-request work thread command is invalid.",
-              400,
-            );
+            throw new CodeRouteRejected("Project pull request thread command is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestImplementationThreadOutcome(
@@ -4138,7 +4135,7 @@ function decodePathThreadId(value: string): ThreadId {
   try {
     return decodeThreadId(decodeURIComponent(value));
   } catch {
-    throw new CodeRouteRejected("Code thread ID is invalid.", 400);
+    throw new CodeRouteRejected("Thread ID is invalid.", 400);
   }
 }
 
@@ -4218,7 +4215,7 @@ function decodeConversationPageQuery(url: URL): {
     !/^(?:0|[1-9]\d*)$/.test(after) ||
     !/^[1-9]\d*$/.test(requestedLimit)
   ) {
-    throw new CodeRouteRejected("Code conversation cursor is invalid.", 400);
+    throw new CodeRouteRejected("Conversation cursor is invalid.", 400);
   }
   const afterCursor = Number(after);
   const limit = Number(requestedLimit);
@@ -4227,7 +4224,7 @@ function decodeConversationPageQuery(url: URL): {
     !Number.isSafeInteger(limit) ||
     limit > MAX_CODE_CONVERSATION_PAGE_SIZE
   ) {
-    throw new CodeRouteRejected("Code conversation cursor is invalid.", 400);
+    throw new CodeRouteRejected("Conversation cursor is invalid.", 400);
   }
   return { afterCursor, limit };
 }
@@ -4271,7 +4268,7 @@ function decodeConversationWindowQuery(url: URL): CodeConversationWindowRequest 
     !/^[1-9][0-9]{0,2}$/.test(limit[0] ?? "") ||
     anchors.some((anchor) => url.searchParams.getAll(anchor).length > 1)
   ) {
-    throw new CodeRouteRejected("Code conversation window query is invalid.", 400);
+    throw new CodeRouteRejected("Conversation window query is invalid.", 400);
   }
   const before = url.searchParams.get("before");
   const through = url.searchParams.get("through");
@@ -4282,7 +4279,7 @@ function decodeConversationWindowQuery(url: URL): CodeConversationWindowRequest 
       ...(through === null ? {} : { through }),
     });
   } catch {
-    throw new CodeRouteRejected("Code conversation window query is invalid.", 400);
+    throw new CodeRouteRejected("Conversation window query is invalid.", 400);
   }
 }
 

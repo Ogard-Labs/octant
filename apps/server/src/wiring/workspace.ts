@@ -269,7 +269,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
           }),
         projection: folderThreadProjection,
       }),
-      "Work Project conversations",
+      "Project conversations",
     );
     const shellService = new ShellService({
       persistence,

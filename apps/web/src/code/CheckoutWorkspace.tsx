@@ -2685,8 +2685,8 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
           {/* In the pane's header where one is drawn; where none is (a Zen
-              card), the button keeps this row above the transcript, as a
-              Chat thread's does. */}
+              card), the button keeps this row above the transcript, as in a
+              thread without a folder. */}
           {readOnly ? null : (
             <div className="chat-workspace__thread-actions thread-column">
               <ThreadHeaderActionsMenu

@@ -365,11 +365,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           try {
             threadId = decodeThreadId(threadValue);
           } catch {
-            return response(
-              { category: "invalid", message: "Code thread ID is invalid." },
-              400,
-              origin,
-            );
+            return response({ category: "invalid", message: "Thread ID is invalid." }, 400, origin);
           }
           return response(
             await dependencies.environmentService.observeThread(

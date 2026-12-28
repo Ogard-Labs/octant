@@ -52,7 +52,7 @@ import type {
 import { createShellClient, type ShellClient } from "@octant/client-runtime/shell-client";
 import { confirmFilesClose, filesCloseScope, filesCloseTabScope } from "../code/filesCloseGuard";
 import type { OctantMode } from "@octant/contracts/modes";
-import { THREAD_TYPE_LABELS } from "./threadTypeLabels";
+import { THREAD_SCOPE_LABELS } from "./threadScopeLabels";
 import {
   ShellPolicyRejected,
   applyWorkspaceOperation,
@@ -1538,7 +1538,7 @@ function createWorkspaceMutation(
       if (!enabledModes(latest.settings).includes(intent.mode)) {
         throw {
           category: "unsupported",
-          message: `${THREAD_TYPE_LABELS[intent.mode]} are turned off in Settings.`,
+          message: `${THREAD_SCOPE_LABELS[intent.mode]} are turned off in Settings.`,
         };
       }
       return {

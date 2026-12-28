@@ -121,7 +121,8 @@ export async function reviewScriptedWorkflowCommands(
       }
     }
     if (entry.where === "agent-checkout") {
-      if (project.type !== "code") return problem("needs a Code Project for an agent checkout.");
+      if (project.type !== "code")
+        return problem("needs a Project with a checkout for this agent.");
     } else if (!checked.has(folder)) {
       if (!(await availableFolder(files, project.binding.canonicalRoot, folder))) {
         return problem("has an invalid folder in the Project.");

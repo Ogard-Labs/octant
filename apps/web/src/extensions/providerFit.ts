@@ -1,4 +1,4 @@
-import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import { ProviderDriverKind } from "@octant/contracts/providers";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { isExtensionComponentModeSafe } from "@octant/plugin-host";
@@ -31,15 +31,15 @@ export function providerFit(pkg: InstalledPackage): ProviderFit {
   for (const mode of modes) {
     const safe = components.filter((component) => isExtensionComponentModeSafe(mode, component));
     if (components.length === 0 || safe.length === components.length) {
-      full.push(THREAD_TYPE_LABELS[mode].toLowerCase());
+      full.push(THREAD_SCOPE_LABELS[mode].toLowerCase());
       continue;
     }
     if (safe.length === 0) {
-      limits.push(`No part of this package can run in ${THREAD_TYPE_LABELS[mode].toLowerCase()}.`);
+      limits.push(`No part of this package can run in ${THREAD_SCOPE_LABELS[mode].toLowerCase()}.`);
       continue;
     }
     const kept = describeKinds(safe.map((component) => component.kind));
-    partial.push({ mode: THREAD_TYPE_LABELS[mode].toLowerCase(), kept });
+    partial.push({ mode: THREAD_SCOPE_LABELS[mode].toLowerCase(), kept });
   }
   const providers =
     pkg.compatibility.providerFamilies.length === 0

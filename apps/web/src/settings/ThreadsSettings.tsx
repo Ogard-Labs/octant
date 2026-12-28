@@ -41,8 +41,7 @@ export interface ThreadsSettingsProps extends Pick<
 
 /**
  * Settings › Threads: how a new thread starts, what sending and answers do,
- * when a thread settles, and the two earlier kinds of thread in one closed
- * fold at the end, because most people never open them.
+ * when a thread settles, and visibility and defaults for optional scopes.
  */
 export function ThreadsSettings(props: ThreadsSettingsProps) {
   const { focusedSetting } = props;
@@ -108,17 +107,16 @@ export function ThreadsSettings(props: ThreadsSettingsProps) {
         </div>
       </SettingsSection>
       <SettledThreadSettings {...props} />
-      <EarlierThreadKindSettings {...props} />
+      <ThreadVisibilitySettings {...props} />
     </div>
   );
 }
 
 /**
- * Text conversations and folder threads, each with whether it shows and what
- * a new one starts with. The fold is always here: general threads replaced
- * both for new work, but neither kind is retired.
+ * Keep both visibility controls available even when both scopes are hidden.
+ * Changing a default never changes an existing thread's access.
  */
-function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
+function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
   const { focusedSetting, settings } = props;
   const showChat = (
     <SettingRow
@@ -169,10 +167,10 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
     </>
   );
   return (
-    <SettingsSection title="Earlier thread kinds">
+    <SettingsSection title="Visibility and defaults">
       <div className="setgroup">
         <SettingsFold
-          state={earlierKindsShown(settings)}
+          state={threadVisibilitySummary(settings)}
           title="Text conversations and folder threads"
         >
           {props.chatController?.bootstrap === undefined ? (
@@ -214,7 +212,9 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
   );
 }
 
-function earlierKindsShown(settings: Pick<ShellSettings, "chatEnabled" | "workEnabled">): string {
+function threadVisibilitySummary(
+  settings: Pick<ShellSettings, "chatEnabled" | "workEnabled">,
+): string {
   if (settings.chatEnabled && settings.workEnabled) return "Both shown";
   if (settings.chatEnabled) return "Folder threads hidden";
   return settings.workEnabled ? "Text conversations hidden" : "Both hidden";

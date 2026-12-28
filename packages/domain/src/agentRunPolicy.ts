@@ -557,14 +557,14 @@ export function validateWorkspaceReceipt(
     reject("invalid-workspace", "Workspace receipt mode must match routing mode.");
   }
   if (workspace.kind === "chat-virtual" && mode !== "chat") {
-    reject("invalid-workspace", "Chat virtual workspace is only valid for chat mode.");
+    reject("invalid-workspace", "A virtual workspace requires a thread without a folder.");
   }
   if (workspace.kind === "work-root" && mode !== "work") {
-    reject("invalid-workspace", "Work root workspace is only valid for work mode.");
+    reject("invalid-workspace", "A root workspace requires a folder grant.");
   }
   if (workspace.kind === "code-worktree") {
     if (mode !== "code") {
-      reject("invalid-workspace", "Code worktree workspace is only valid for code mode.");
+      reject("invalid-workspace", "A worktree requires a checkout.");
     }
     if (!workspace.verified) {
       reject("invalid-workspace", "Worktree must be verified before execution.");

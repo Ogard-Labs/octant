@@ -41,7 +41,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { getInjectedHostBridge } from "../shell/hostBridge";
-import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_LABELS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -283,7 +283,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   <li className="shield-servers__server" key={String(project.id)}>
                     <span className="shield-servers__name">{display.label(project.name)}</span>
                     <span className="shield-servers__login">
-                      {THREAD_TYPE_LABELS[project.mode ?? "code"]} ·{" "}
+                      {THREAD_SCOPE_LABELS[project.mode ?? "code"]} ·{" "}
                       {picker.serverName(project.serverId, aliasOf(String(project.serverId)))}:
                       {display.text(project.folder)}
                     </span>
@@ -519,8 +519,8 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                     id={`${fieldId}-mode`}
                     onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
                     options={[
-                      { id: "code", label: THREAD_TYPE_LABELS.code },
-                      { id: "work", label: THREAD_TYPE_LABELS.work },
+                      { id: "code", label: THREAD_SCOPE_LABELS.code },
+                      { id: "work", label: THREAD_SCOPE_LABELS.work },
                     ]}
                     value={mode}
                   />

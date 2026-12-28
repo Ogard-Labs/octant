@@ -353,7 +353,6 @@ import { createFocusedDockTool } from "./shell/dockBarControls";
 import { THREAD_MOVE_ASKED_EVENT } from "./shell/environmentCardHost";
 import { SettingsLoading } from "./shell/SettingsLoading";
 import { BehindSettings, SettingsStage } from "./shell/SettingsStage";
-import { visibleModeOf } from "./shell/workKind";
 import type { WindowPage, WindowPlace } from "./shell/windowHistory";
 import { InboxNavigationContext, useInboxNavigation } from "./inbox/inboxNavigation";
 import {

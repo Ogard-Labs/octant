@@ -433,7 +433,7 @@ export interface CanvasAuthoringThread {
 type CanvasToolOwner =
   | {
       readonly mode: "chat";
-      /** A Chat thread; `projectId` is absent when it is in no Chat Project. */
+      /** A thread without a folder may have a Project for memory. */
       readonly thread: Omit<CanvasAuthoringThread, "projectId"> & { readonly projectId?: string };
     }
   | { readonly mode: "work" | "code"; readonly thread: CanvasAuthoringThread };
@@ -466,8 +466,6 @@ type ResolvedCanvasTarget =
         | undefined;
     }
   | { readonly kind: "refused"; readonly error: string };
-
-const MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
 
 function describedExamples(kinds: ReadonlyArray<string>): ReadonlyArray<unknown> {
   const examples: unknown[] = [];
@@ -514,13 +512,10 @@ function describedExamples(kinds: ReadonlyArray<string>): ReadonlyArray<unknown>
 /**
  * Where a thread's Canvas belongs, decided by the host rather than the agent.
  *
- * A Chat Canvas is bounded by virtual memory, so the window's active Chat
- * Project determines it; a Chat thread in no Chat Project owns its Canvas
- * itself, with no Project to name. A Work or Code Canvas is bounded by the
- * confined root or worktree the thread is bound to now; the thread's own
- * Project and the host's resolution of that binding decide it, so a turn
- * running while the window shows another mode still writes into its own
- * scope and never into whatever the window happens to show.
+ * With no folder, the active memory Project owns the Canvas. Without a
+ * Project, the thread owns it directly. For a folder or checkout, the host
+ * resolves the thread's current binding. Switching the visible Project
+ * cannot redirect the writes of an ongoing turn.
  */
 async function resolveCanvasTarget(
   windowId: WindowId,
@@ -541,7 +536,7 @@ async function resolveCanvasTarget(
     if (active === undefined || active.projectId === null || active.mode !== "chat") {
       return {
         kind: "refused",
-        error: "This window has no Chat Project an artifact could belong to.",
+        error: "This window has no Project an artifact could belong to.",
       };
     }
     const project = await port.project(windowId, active.projectId);
@@ -567,7 +562,7 @@ async function resolveCanvasTarget(
   if (workspace === undefined || String(workspace.projectId) !== projectId) {
     return {
       kind: "refused",
-      error: `This ${MODE_NAMES[owner.mode]} thread's workspace is unavailable, so no artifact can be bound to it.`,
+      error: "This thread's workspace is unavailable, so no artifact can be bound to it.",
     };
   }
   return {
@@ -633,7 +628,7 @@ function designAssetGuidance(
 ): string {
   const sources =
     mode === "chat"
-      ? `Each asset is a generated image made in ${chatOwner === "thread" ? "this Chat thread" : "this Chat Project"}, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}; Chat has no folder, so a file path is refused.`
+      ? `Each asset is a generated image made in ${chatOwner === "thread" ? "this thread" : "this Project"}, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}. This thread has no folder, so a file path is refused.`
       : `Each asset is a generated image made in this Project, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}, a file in ${mode === "work" ? "this thread's folder" : "this thread's checkout"}, {"kind": "project-file", "path": "screens/home.png"} relative to its root (no .., no absolute path, no link that leaves it), or a screenshot this thread kept in its Browser, {"kind": "browser-capture", "captureId": "<captureId from the screenshot result>"}. To redesign an existing site, open it in the Browser, take a screenshot, declare the kept capture as an asset, show it in a before frame, and draw the after frame yourself in HTML and CSS; never copy the page's remote images, styles, or fonts into a frame. Only this thread's own captures resolve, the picture is the small one the Browser keeps (about 40 KB), and it is drawn in the preview but never carried in an export or share.`;
   return `To show a real screenshot, a generated image, or a Project image in a design, declare it in the design's assets as {"assetId": "home-shot", "source": ...} and name it in a frame or in styles as octant-asset:home-shot in src, srcset, url(), or image-set(), written exactly like that. ${sources} The host reads PNG, JPEG, GIF, or WebP (not SVG; draw vector art inline) up to ${String(CANVAS_DESIGN_ASSET_MAX_BYTES / (1024 * 1024))} MB each and ${String(CANVAS_DESIGN_ASSETS_MAX_BYTES / (1024 * 1024))} MB per design, at most ${String(CANVAS_MAX_DESIGN_ASSETS)} per design, and draws a placeholder for one it cannot read; preview names it. The frame itself still loads nothing.`;
 }
@@ -670,7 +665,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
       detail:
-        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project; in Work and Code also file, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. For file, Octant keeps a copy with the artifact when you create or revise it and the block then names that copy as keptImage, so the picture stays after the file is gone: copy screenshots taken elsewhere (another machine, a temporary folder) into the folder first, and delete the files once the artifact is written so they are never committed. Leave a keptImage you read back as it is. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, show the screenshots inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host says "Image unavailable" when it cannot draw a picture, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
+        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project. With a folder, you can also use file, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. For file, Octant keeps a copy with the artifact when you create or revise it and the block then names that copy as keptImage, so the picture stays after the file is gone: copy screenshots taken elsewhere (another machine, a temporary folder) into the folder first, and delete the files once the artifact is written so they are never committed. Leave a keptImage you read back as it is. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, show the screenshots inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host says "Image unavailable" when it cannot draw a picture, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
     },
     sequence: {
       use: "A login or request flow between participants.",
@@ -911,15 +906,15 @@ export function canvasToolDescription(
       ? scope === "run"
         ? "this run"
         : chatOwner === "thread"
-          ? "this Chat thread"
-          : "this Chat Project"
+          ? "this thread"
+          : "this Project"
       : mode === "work"
         ? scope === "run"
           ? "this run's folder"
-          : "this Work thread's folder"
+          : "this thread's folder"
         : scope === "run"
           ? "this run's checkout"
-          : "this Code thread's checkout";
+          : "this thread's checkout";
   return [
     `Create, read, or revise an Octant artifact: a structured, revisable document bound to ${where}.`,
     "Deliver work as an artifact rather than a long reply whenever the user will keep, share, present, or come back to it: a report, memo, plan, map, spec, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar artifact, reply in one or two sentences saying what it holds.",
@@ -1443,7 +1438,7 @@ async function keepNamedImageFiles(
   if (target.mode === "chat" || target.project === undefined) {
     return {
       error:
-        "A Chat artifact has no folder to keep a picture from; show a generated image with generatedImageId instead.",
+        "This artifact has no folder to keep a picture from. Show a generated image with generatedImageId instead.",
     };
   }
   const keep = options.port.keepImageFile;

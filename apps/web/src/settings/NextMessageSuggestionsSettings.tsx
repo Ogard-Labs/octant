@@ -37,8 +37,8 @@ const EVERY_MODE: NextMessageSuggestionsSetting = { enabled: true, modes: ALL_MO
 
 /**
  * Settings › Threads: the one choice of where suggestions come from, and
- * whether general threads offer them. The earlier thread kinds keep a switch
- * of their own beside their other defaults.
+ * whether general threads offer them. Each optional scope has its own
+ * switch beside its other defaults.
  */
 export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSettingsProps) {
   const setting = props.value ?? EVERY_MODE;

@@ -247,7 +247,7 @@ describe("the Diagnostics page", () => {
     await screen.findByRole("region", { name: "Headline figures" });
 
     await userEvent.click(
-      screen.getByRole("combobox", { name: "Filter diagnostics by thread type" }),
+      screen.getByRole("combobox", { name: "Filter diagnostics by thread scope" }),
     );
     await userEvent.click(await screen.findByRole("option", { name: "Folder threads" }));
 
@@ -356,7 +356,7 @@ describe("the Diagnostics report copy", () => {
     hold = true;
 
     await userEvent.click(
-      screen.getByRole("combobox", { name: "Filter diagnostics by thread type" }),
+      screen.getByRole("combobox", { name: "Filter diagnostics by thread scope" }),
     );
     await userEvent.click(await screen.findByRole("option", { name: "Folder threads" }));
 

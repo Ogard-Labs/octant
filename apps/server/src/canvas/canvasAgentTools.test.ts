@@ -252,7 +252,7 @@ describe("createCanvasAgentTools", () => {
     });
 
     expect(set.definitions.map((definition) => definition.name)).toEqual([CANVAS_TOOL_NAME]);
-    expect(set.definitions[0]?.description).toContain("bound to this Chat thread");
+    expect(set.definitions[0]?.description).toContain("bound to this thread");
 
     const created = await set.execute({
       name: CANVAS_TOOL_NAME,
@@ -2779,7 +2779,7 @@ describe("createCanvasAgentTools", () => {
       });
     }
 
-    it("refuses a Code thread whose checkout the host cannot resolve", async () => {
+    it("refuses a thread whose checkout the host cannot resolve", async () => {
       const { create, set } = boundTools("code", { resolveWorkspace: vi.fn(() => undefined) });
       const outcome = await set.execute({
         name: CANVAS_TOOL_NAME,
@@ -2788,7 +2788,7 @@ describe("createCanvasAgentTools", () => {
 
       expect(outcome.isError).toBe(true);
       expect(outcome.result).toEqual({
-        error: "This Code thread's workspace is unavailable, so no artifact can be bound to it.",
+        error: "This thread's workspace is unavailable, so no artifact can be bound to it.",
       });
       expect(create).not.toHaveBeenCalled();
     });
@@ -2893,7 +2893,7 @@ describe("createCanvasAgentTools", () => {
       expect(description).toContain(
         "revise the thread's existing artifact instead of creating another",
       );
-      expect(description).toContain("this Code thread's checkout");
+      expect(description).toContain("this thread's checkout");
       expect(description).toContain("grants no file, shell, Git, or network access");
     });
 

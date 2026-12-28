@@ -225,7 +225,7 @@ export function createFolderThreadClient(options: FolderThreadClientOptions): Fo
       try {
         validated = decodeFolderThreadCommand(command);
       } catch {
-        throw new FolderThreadClientFailure("Work thread command is invalid.", 0);
+        throw new FolderThreadClientFailure("Thread command is invalid.", 0);
       }
 
       let response: Response;
@@ -336,7 +336,7 @@ export function createFolderThreadClient(options: FolderThreadClientOptions): Fo
       try {
         validated = decodeProjectId(projectId);
       } catch {
-        throw new FolderThreadClientFailure("Work Project id is invalid.", 0);
+        throw new FolderThreadClientFailure("Project ID is invalid.", 0);
       }
 
       let response: Response;
@@ -476,10 +476,10 @@ function validateLoopbackBaseUrl(baseUrl: string): void {
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new FolderThreadClientFailure("Work thread base URL is invalid.", 0);
+    throw new FolderThreadClientFailure("Thread base URL is invalid.", 0);
   }
   if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost" && url.hostname !== "::1") {
-    throw new FolderThreadClientFailure("Work thread base URL must be loopback.", 0);
+    throw new FolderThreadClientFailure("Thread base URL must be loopback.", 0);
   }
 }
 

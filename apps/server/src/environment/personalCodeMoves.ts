@@ -57,7 +57,7 @@ export function managedMoveCommand(
   destinationThreadId: string,
   title: string,
 ) {
-  if (!move.code) throw new Error("Missing Code checkout.");
+  if (!move.code) throw new Error("Missing checkout.");
   const { project, checkout } = move.code;
   return decodeCodeCommand({
     kind: "create-managed-code-thread",
@@ -517,9 +517,10 @@ export function personalCodeMoves(options: {
       authorized: () => boolean,
       commit: (write: () => void) => void,
     ) {
-      if (!move.code || !current(move) || !authorized()) throw new Error("Code move changed.");
+      if (!move.code || !current(move) || !authorized())
+        throw new Error("The thread move changed.");
       const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
-      if (project?.type !== "code") throw new Error("Code move changed.");
+      if (project?.type !== "code") throw new Error("The thread move changed.");
       const expected = move.code.checkout;
       if (
         expected.commits &&
@@ -535,7 +536,7 @@ export function personalCodeMoves(options: {
           !current(move) ||
           !authorized())
       )
-        throw new Error("Code history changed.");
+        throw new Error("The thread history changed.");
       const movedFiles = conversation.files
         ? await moveFileTrees(
             project.binding.canonicalRoot,
@@ -543,7 +544,7 @@ export function personalCodeMoves(options: {
             conversation.files,
           )
         : undefined;
-      if (!current(move) || !authorized()) throw new Error("Code move changed.");
+      if (!current(move) || !authorized()) throw new Error("The thread move changed.");
       await service.execute(
         ROUTINE_HOST_SCOPE_ID,
         managedMoveCommand(move, destinationThreadId, conversation.title),
@@ -582,7 +583,7 @@ export function personalCodeMoves(options: {
             contentReference: "moved-thread-" + move.moveId,
           },
           onCreationBoundary: () => {
-            if (!current(move) || !authorized()) throw new Error("Code move changed.");
+            if (!current(move) || !authorized()) throw new Error("The thread move changed.");
           },
           commitPersonalMove: commit,
         },

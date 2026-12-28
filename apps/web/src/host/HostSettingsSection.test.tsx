@@ -541,7 +541,7 @@ describe("HostSettingsSection", () => {
     );
   });
 
-  it("offers only the declared thread retention scopes and thread types", async () => {
+  it("offers only the declared thread retention and thread scopes", async () => {
     const user = userEvent.setup();
     render(<HostDataSettingsSection client={makeClient()} />);
     await screen.findByText("Thread retention");
@@ -555,7 +555,7 @@ describe("HostSettingsSection", () => {
     expect(screen.getByRole("option", { name: "One thread" })).toBeVisible();
     await user.click(screen.getByRole("option", { name: "One thread" }));
 
-    const mode = screen.getByLabelText("Thread type");
+    const mode = screen.getByLabelText("Thread scope");
     expect(mode).toHaveTextContent("Text conversations");
     await user.click(mode);
     expect(await screen.findAllByRole("option")).toHaveLength(3);
@@ -616,7 +616,7 @@ describe("HostSettingsSection", () => {
     // A thread's own window is shown, also at a length the list does not offer;
     // a thread without one shows no choice, so any choice is a change to save.
     await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "One thread");
-    await chooseSelectFieldOption(user, screen.getByLabelText("Thread type"), "Folder threads");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Thread scope"), "Folder threads");
     await user.click(screen.getByRole("button", { name: "Dive plan (Folder threads)" }));
     expect(window).toHaveTextContent("14 days");
     await user.clear(screen.getByLabelText("Find a thread"));
@@ -940,7 +940,7 @@ describe("HostSettingsSection", () => {
     // A thread chosen above goes whatever its window is, and the question names it.
     await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "One thread");
     expect(purge).toBeDisabled();
-    await chooseSelectFieldOption(user, screen.getByLabelText("Thread type"), "Folder threads");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Thread scope"), "Folder threads");
     await user.click(screen.getByRole("button", { name: "Dive plan (Folder threads)" }));
     await user.click(purge);
     const thread = screen.getByRole("dialog", { name: "Purge Dive plan?" });
@@ -1215,7 +1215,7 @@ describe("HostSettingsSection", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByLabelText("Scope"));
     await user.click(await screen.findByRole("option", { name: "One thread" }));
-    await user.click(screen.getByLabelText("Thread type"));
+    await user.click(screen.getByLabelText("Thread scope"));
     await user.click(await screen.findByRole("option", { name: "Folder threads" }));
     await user.type(screen.getByLabelText("Find a thread"), "dive");
     expect(screen.getByLabelText("Retention window")).toBeDisabled();

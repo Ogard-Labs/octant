@@ -7,7 +7,7 @@ import type {
 import { MAX_ARTIFACT_BACKFILL_VERSIONS } from "@octant/contracts/artifact-library";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { artifactEditedAgo } from "@octant/domain";
-import { THREAD_LABEL } from "@octant/domain/thread-type-labels";
+import { THREAD_SCOPE_LABEL } from "@octant/domain/thread-scope-labels";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -264,8 +264,8 @@ function ThreadChoice(props: {
       <div className="synced-artifact__none">
         <p className="oct-row-detail">
           No thread on this computer can open this artifact. Start a{" "}
-          {THREAD_LABEL[props.mode].toLowerCase()} in an active Project, or keep the artifact in the
-          library.
+          {THREAD_SCOPE_LABEL[props.mode].toLowerCase()} in an active Project, or keep the artifact
+          in the library.
         </p>
         <div className="synced-artifact__row">
           {props.onCreate === undefined ? null : (

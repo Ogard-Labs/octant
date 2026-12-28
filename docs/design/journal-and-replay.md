@@ -119,6 +119,13 @@ indexed columns against that snapshot. The latest usage recovery event
 overrides any embedded copy. A command uses the live journal version when
 a turn or attachment has advanced the stream since the last snapshot.
 
+The host and clients use the same thread ID for every binding. A narrower
+reader checks for the required folder grant or checkout before exposing
+its fields. Versioned event tags and serialized reference keys retain
+their spelling. Older clients also match exact host replies to recognize
+thread deletion, retry creation safely and handle a terminal held elsewhere.
+Keep these values at the protocol boundary and translate them for display.
+
 Upgrading copies the existing snapshots and preserves the keys referenced
 by transcript rows. A checkpoint catches up folder snapshots from the
 journal on first open. Scoped SQL views keep the transcript and checkout

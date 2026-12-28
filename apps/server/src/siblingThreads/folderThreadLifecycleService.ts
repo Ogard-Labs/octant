@@ -44,14 +44,14 @@ import {
   pairLaunchModels,
 } from "./threadLifecycleService";
 import {
-  NOT_AVAILABLE_IN_WORK,
+  CHECKOUT_REQUIRED_MESSAGE,
   type ThreadLifecycleToolOutcome,
   type ThreadLifecycleToolPort,
   type ThreadReadToolPort,
   type OutsideCaller,
 } from "./threadLifecyclePort";
 
-export { NOT_AVAILABLE_IN_WORK };
+export { CHECKOUT_REQUIRED_MESSAGE };
 
 const decodeQueueMessageId = Schema.decodeUnknownSync(ThreadQueueMessageId);
 const decodeQueueRequestId = Schema.decodeUnknownSync(ThreadMessageQueueRequestId);
@@ -216,7 +216,7 @@ function fail(error: string, message?: string): ThreadLifecycleToolOutcome {
 }
 
 const notInWork = (): ThreadLifecycleToolOutcome =>
-  fail("not-available-in-work", NOT_AVAILABLE_IN_WORK);
+  fail("not-available-in-work", CHECKOUT_REQUIRED_MESSAGE);
 
 const referenceOf = (thread: ThreadWithFolderGrant) =>
   `${String(thread.id)}@${String(thread.projectId)}`;
@@ -255,7 +255,7 @@ const ATTACHMENT_MEDIA_TYPES: Readonly<Record<string, string>> = {
  * rule says so, mark the target before any text reaches it, frame that text
  * as data, then act through Work's own command as the turn's window. Actions
  * a Work thread has no state for (mark-unread, merge-back, the
- * worktree reads) refuse with {@link NOT_AVAILABLE_IN_WORK}.
+ * worktree reads) refuse with {@link CHECKOUT_REQUIRED_MESSAGE}.
  */
 export function createFolderThreadLifecyclePort(
   deps: FolderThreadLifecycleDeps,
@@ -543,10 +543,7 @@ export function createFolderThreadLifecyclePort(
       }> = [];
       for (const spec of threads) {
         if (spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined) {
-          return fail(
-            "invalid-input",
-            "workspaceStrategy and outputSchema are for Code threads; a Work thread takes neither.",
-          );
+          return fail("invalid-input", "workspaceStrategy and outputSchema require a checkout.");
         }
         const level = spec.level ?? callerAccess;
         if (
@@ -557,7 +554,7 @@ export function createFolderThreadLifecyclePort(
         ) {
           return fail(
             "invalid-input",
-            "A Work thread's level is ask-first, auto-accept-edits, auto, or full-access.",
+            "With a folder grant, level is ask-first, auto-accept-edits, auto, or full-access.",
           );
         }
         const targetProviderId = (spec.providerInstanceId ??
@@ -676,7 +673,7 @@ export function createFolderThreadLifecyclePort(
       if (input.freshContext === true || input.outputSchema !== undefined) {
         return fail(
           "not-available-in-work",
-          "freshContext and outputSchema are for Code threads; send the message alone.",
+          "freshContext and outputSchema require a checkout. Send the message alone.",
         );
       }
       const gate = await requireApproval(
@@ -891,10 +888,7 @@ export function createFolderThreadLifecyclePort(
         input.modelSelection.options !== undefined
       ) {
         if (deps.readModelOptions === undefined) {
-          return fail(
-            "reasoning-unsupported",
-            "A Work thread's reasoning is set in the thread, not by another agent.",
-          );
+          return fail("reasoning-unsupported", "Only the person can set reasoning in this thread.");
         }
         const sameModel =
           String(providerInstanceId) === String(target.providerInstanceId) &&

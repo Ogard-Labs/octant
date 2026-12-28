@@ -461,7 +461,7 @@ const DRAFT_LAYOUT = decodeWorkspaceLayoutNode({
     kind: "draft-thread",
     id: "00000000-0000-4000-8000-000000000623",
     mode: "code",
-    title: "New Code thread",
+    title: "New thread",
     projectId: String(CODE_PROJECT.id),
   },
 });
@@ -625,7 +625,7 @@ function ThreadScene(props: {
 }) {
   const brief = props.brief === true;
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
           {props.long === true

@@ -6,7 +6,7 @@ import type { OctantMode, ProviderContextBlock } from "@octant/contracts";
  * tools and refusals work, and how a reply's closing blocks appear. Runtimes
  * such as Codex and Claude Code bring their own prompt, written for a
  * terminal; without this, nothing told the model it was inside Octant, and
- * Chat said nothing at all.
+ * a thread without a folder had no orientation.
  *
  * It names no tool, folder, provider, date, or person, so the text is fixed per
  * mode: a session holds it once and it never changes a cached prompt prefix.
@@ -17,9 +17,9 @@ const RUNNING_IN_OCTANT =
   "You are running inside Octant, a desktop workspace where a person works with AI agents. The person reads your replies in Octant's window, rendered as Markdown, not in a terminal.";
 
 const MODE: Readonly<Record<OctantMode, string>> = {
-  chat: "This is a Chat thread: a conversation that is not tied to a folder.",
-  work: "This is a Work task: work on documents and files in the task's folder for the person.",
-  code: "This is a Code thread: software work in the Project's checkout.",
+  chat: "This thread has no folder.",
+  work: "Work on documents and files in this thread's folder.",
+  code: "Use the Project's checkout for software development in this thread.",
 };
 
 const TOOLS_AND_REFUSALS =

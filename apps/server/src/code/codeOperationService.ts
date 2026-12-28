@@ -1,3 +1,4 @@
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import {
   cleanedUpWorktreeSentence,
@@ -5910,7 +5911,7 @@ export class CodeOperationService {
           return this.#failed(
             command.operationId,
             "unauthorized",
-            "Terminal belongs to another code thread.",
+            THREAD_RESPONSE_MESSAGES.terminalElsewhere,
           );
         // Asking for a shell that was never started is a lookup, not a
         // failure: the surface gets the state it found, and `execute` writes
@@ -5943,7 +5944,7 @@ export class CodeOperationService {
           return this.#failed(
             command.operationId,
             "unauthorized",
-            "Terminal belongs to another code thread.",
+            THREAD_RESPONSE_MESSAGES.terminalElsewhere,
           );
         if (owner === "absent")
           return this.#failed(command.operationId, "unavailable", "Terminal is unavailable.");
@@ -6912,7 +6913,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        "Terminal belongs to another code thread.",
+        THREAD_RESPONSE_MESSAGES.terminalElsewhere,
       );
     if (owner === "absent")
       return this.#failed(command.operationId, "unavailable", "Terminal is unavailable.");

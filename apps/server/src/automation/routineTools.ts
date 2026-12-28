@@ -728,7 +728,11 @@ export function createRoutineTools(input: {
   if (mode === "chat") {
     return {
       definitions: [],
-      execute: async () => refused("chat-has-no-routines", "Chat threads have no routine tools."),
+      execute: async () =>
+        refused(
+          "chat-has-no-routines",
+          "Managing Project routines requires a thread with a folder.",
+        ),
     };
   }
   const turn = (): RoutineAgentTurn => ({

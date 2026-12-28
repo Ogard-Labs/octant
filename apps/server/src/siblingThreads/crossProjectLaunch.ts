@@ -180,10 +180,7 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         (spec) => spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined,
       )
     ) {
-      return fail(
-        "invalid-input",
-        "workspaceStrategy and outputSchema are for Code threads; a Work thread takes neither.",
-      );
+      return fail("invalid-input", "workspaceStrategy and outputSchema require a checkout.");
     }
     const outputs = deps.structuredOutputs;
     if (outputs === undefined && input.threads.some((spec) => spec.outputSchema !== undefined)) {
@@ -519,7 +516,8 @@ export function createCrossProjectLaunchHost(
       if (pair.status === "unnamed" && def === undefined) {
         return {
           status: "refused",
-          message: `No default ${project.type === "code" ? "Code" : "Work"} model is saved in Settings; name providerInstanceId and modelId.`,
+          message:
+            "No default model is saved for this Project in Settings. Specify providerInstanceId and modelId.",
         };
       }
       let modelOptionValues: ProviderModelOptionValues | undefined;

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { JournalGrowth } from "@octant/contracts";
-import { THREAD_LABEL } from "@octant/domain/thread-type-labels";
+import { THREAD_SCOPE_LABEL } from "@octant/domain/thread-scope-labels";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { SettingsFold } from "../settings/primitives";
 
@@ -147,8 +147,8 @@ function kindName(kind: string): string {
   for (const mode of ["chat", "work", "code"] as const) {
     if (!kind.startsWith(mode + "-")) continue;
     name = kind.slice(mode.length + 1);
-    if (name === "thread") return THREAD_LABEL[mode];
-    if (name === "settings") return THREAD_LABEL[mode] + " settings";
+    if (name === "thread") return THREAD_SCOPE_LABEL[mode];
+    if (name === "settings") return THREAD_SCOPE_LABEL[mode] + " settings";
     break;
   }
   const words = name.replace(/[-_.]+/g, " ").trim();

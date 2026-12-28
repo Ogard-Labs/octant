@@ -1,4 +1,4 @@
-import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -17,7 +17,7 @@ function filterScope(filter: SavedThreadFilter): string {
   const projects = filterProjects(filter);
   if (filter.mode === "all") return projects;
   const scope =
-    filter.mode === "coordinators" ? t("Coordinators") : tShared(THREAD_TYPE_LABELS[filter.mode]);
+    filter.mode === "coordinators" ? t("Coordinators") : tShared(THREAD_SCOPE_LABELS[filter.mode]);
   return `${projects} · ${scope}`;
 }
 

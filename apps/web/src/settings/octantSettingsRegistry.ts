@@ -880,7 +880,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.usage,
       keywords:
-        "usage operational dashboard provider model host thread type project thread request shape attribution filters totals daily weekly cumulative top consumers measurement quality exact estimated reconciled stale unavailable export reset retention purge spend ceiling token budget",
+        "usage operational dashboard provider model host thread scope project thread request shape attribution filters totals daily weekly cumulative top consumers measurement quality exact estimated reconciled stale unavailable export reset retention purge spend ceiling token budget",
       settings: [
         {
           id: settingId("spend-ceiling-shown"),
@@ -907,7 +907,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.code,
       keywords:
-        "threads defaults access approvals plan read-only full access permission persistence current session new threads default model continue restart suggestions composer steer queue replies streaming detail settle settled archive put away earlier thread kinds text conversations folder threads chat work",
+        "threads defaults access approvals plan read-only full access permission persistence current session new threads default model continue restart suggestions composer steer queue replies streaming detail settle settled archive put away visibility text conversations folder threads",
       settings: [
         {
           id: settingId("threads-computer"),
@@ -1029,7 +1029,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("chat-default-model"),
           label: "Default model for text conversations",
           scope: "app",
-          keywords: "default provider model new chat thread text conversations",
+          keywords: "default provider model new thread text conversations without folder chat",
         },
         {
           id: settingId("chat-fallback-model"),
@@ -1041,7 +1041,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("chat-personality"),
           label: "Instructions for text conversations",
           scope: "app",
-          keywords: "instructions personality custom system prompt new chat threads",
+          keywords: "instructions personality custom system prompt new threads without folder chat",
         },
         {
           id: settingId("chat-research-enabled"),
@@ -1195,7 +1195,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Use flows in",
           scope: "host",
           keywords:
-            "review flows flow review check stage use flows in coordinator threads every code thread which threads read flows",
+            "review flows flow review check stage use flows in coordinator threads every thread checkout which threads read flows code",
         },
         {
           id: settingId("review-flows-limits"),
@@ -3093,7 +3093,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("thread-retention"),
           label: "Thread retention",
           scope: "host",
-          keywords: "thread type retention window how long history is kept forever days expired",
+          keywords: "thread scope retention window how long history is kept forever days expired",
         },
         {
           id: settingId("thread-retention-purge"),

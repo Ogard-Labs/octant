@@ -413,7 +413,7 @@ async function executeHostImageSave(
   if (save === undefined || options.port.readArtifact === undefined) {
     return {
       status: "refused",
-      error: "This thread has no folder to save into. Chat images stay in the thread.",
+      error: "This thread has no folder to save into. Images stay in the thread.",
     };
   }
   const found = findCompletedJobArtifact(

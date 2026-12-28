@@ -180,7 +180,7 @@ export class UsageLimitHandoffContinuation {
           onTurnAccepted: () => resolve({ kind: "dispatched" }),
         },
       ).then(resolve, (error: unknown) => {
-        this.#options.onError?.("Continuing a Chat thread failed.", error);
+        this.#options.onError?.("Continuing a thread failed.", error);
         resolve({ kind: "refused", detail: "The thread could not continue on the new account." });
       });
     });

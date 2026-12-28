@@ -391,7 +391,7 @@ describe("UsageWorkspace", () => {
     await waitFor(() =>
       expect(screen.getByRole("table", { name: "Usage by provider instance" })).toBeInTheDocument(),
     );
-    const threads = screen.getByRole("table", { name: "Usage by thread type" });
+    const threads = screen.getByRole("table", { name: "Usage by thread scope" });
     expect(within(threads).getByRole("rowheader", { name: "Text conversations" })).toBeVisible();
     const projectTable = screen.getByRole("table", { name: "Usage by project" });
     expect(
@@ -575,7 +575,7 @@ describe("UsageWorkspace", () => {
       expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument(),
     );
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Filter usage by thread type" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Filter usage by thread scope" }));
     await userEvent.click(await screen.findByRole("option", { name: "Folder threads" }));
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("out of scope"));

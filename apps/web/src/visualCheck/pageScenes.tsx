@@ -26,7 +26,7 @@ function noop(): void {}
 const LINEAR_OPENED = {
   id: "11111111-1111-4111-8111-111111111101",
   identifier: "FLD-412",
-  title: "Keep the sidebar scroll position when switching modes",
+  title: "Keep the sidebar scroll position when switching Projects",
   state: { name: "In Progress", type: "started" },
   assignee: "Ada Berg",
   teamKey: "FLD",
@@ -91,22 +91,22 @@ const LINEAR_PAGE = decodeLinearIssueListPage({ rows: LINEAR_ROWS, hasNextPage: 
 
 const LINEAR_DETAIL = decodeLinearIssueDetail({
   ...LINEAR_OPENED,
-  description: `Switching between Chat and Code throws the list back to its top.
+  description: `Switching between Projects throws the list back to its top.
 
 ## What happens
 
-1. Scroll the thread list down in Code.
-2. Switch to Chat, then back.
+1. Scroll the thread list down in Atlas.
+2. Switch to Maple, then back.
 3. The list is at the top again.
 
 ## What should happen
 
-The list opens where it was left, in each mode on its own.
+The list opens where it was left, in each Project.
 
-| Mode | Kept today | Wanted |
-| ---- | ---------- | ------ |
-| Chat | No         | Yes    |
-| Code | No         | Yes    |
+| Project | Kept today | Wanted |
+| ------- | ---------- | ------ |
+| Maple   | No         | Yes    |
+| Atlas   | No         | Yes    |
 
 The offset is read in \`restoreOffset\` before the rows have their final height.`,
   descriptionTruncated: false,
@@ -114,7 +114,7 @@ The offset is read in \`restoreOffset\` before the rows have their final height.
     {
       author: "Noor Lund",
       createdAt: "2026-08-15T09:20:00.000Z",
-      body: "The list is keyed by mode, so React throws its scroller away. Keeping **one scroller per mode** would be enough.",
+      body: "The list is keyed by Project, so React throws its scroller away. Keeping **one scroller per Project** would be enough.",
       truncated: false,
     },
     {

@@ -222,7 +222,7 @@ export function createReportFinishedTool(options: ReportFinishedToolOptions): Ap
               ? "child-run-not-supported"
               : "profile-disallows-tool",
           mode === "chat"
-            ? "Chat threads cannot report finished with proof."
+            ? "Reporting finished with proof requires a thread with a folder."
             : options.isChildRun === true
               ? "Child runs report to their parent and cannot use octant_report_finished."
               : `${options.profileDisplayName ?? "This profile"} does not allow ${REPORT_FINISHED_TOOL_NAME}.`,

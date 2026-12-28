@@ -52,7 +52,7 @@ function MessageSendersScene() {
   return (
     <ThreadReferencesContext.Provider value={LISTS}>
       <ReadingThreadContext.Provider value={READING}>
-        <section aria-label="Code thread" className="code-thread-workspace">
+        <section aria-label="Thread conversation" className="code-thread-workspace">
           <div className="code-thread-workspace__conversation transcript-scroll">
             <div className="code-thread-workspace__transcript thread-column">
               <Received

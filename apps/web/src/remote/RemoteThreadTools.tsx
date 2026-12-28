@@ -1,3 +1,4 @@
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
@@ -586,7 +587,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
         if (
           attached.kind === "operation-failed" &&
           attached.failure.category === "unauthorized" &&
-          attached.failure.message === "Terminal belongs to another code thread."
+          attached.failure.message === THREAD_RESPONSE_MESSAGES.terminalElsewhere
         ) {
           if (executionPolicy === "plan") {
             setLoading(false);

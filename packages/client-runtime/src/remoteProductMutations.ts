@@ -162,7 +162,7 @@ export async function exerciseRemoteWorkMutation(input: {
     throw new RemoteProductMutationFailure(
       "work",
       "unavailable",
-      "Create a Work thread before exercising a remote Work mutation.",
+      "Create a thread with a folder grant before testing this remote change.",
     );
   }
   const response = await connection.authenticatedFetch({

@@ -59,7 +59,7 @@ function AccountMenuScene() {
 
 function MessageMenuScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
           <TurnActionMenu
@@ -107,7 +107,7 @@ const ADD_ACTIONS: ReadonlyArray<ComposerThreadAction> = [
 
 function AddMenuScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
+    <section aria-label="Thread conversation" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll" />
       <ThreadComposer
         className="thread-composer code-thread-workspace__composer thread-column"

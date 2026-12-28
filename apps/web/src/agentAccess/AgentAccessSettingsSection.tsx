@@ -37,7 +37,7 @@ import {
   OctantFieldLabel,
 } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_LABELS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
@@ -683,7 +683,7 @@ function GrantForm(props: {
     name.trim().length === 0
       ? "Add a name for this grant."
       : modes.length === 0
-        ? "Choose a thread type."
+        ? "Choose a thread scope."
         : needsProject && projects.length === 0
           ? "Choose a Project for general or folder threads."
           : props.initial === undefined && !daysValid
@@ -787,14 +787,14 @@ function GrantForm(props: {
               ))}
             </fieldset>
             <fieldset className="settings-form-dialog__choices">
-              <legend>Thread types</legend>
+              <legend>Thread scopes</legend>
               {AGENT_GRANT_MODES.map((mode) => (
                 <label className="host-settings__controls" key={mode}>
                   <OctantCheckbox
                     checked={modes.includes(mode)}
                     onChange={(event) => setModes(toggle(modes, mode, event.currentTarget.checked))}
                   />
-                  {THREAD_TYPE_LABELS[mode]}
+                  {THREAD_SCOPE_LABELS[mode]}
                 </label>
               ))}
             </fieldset>
@@ -982,7 +982,7 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
       ? "never used"
       : `last used ${new Date(view.lastUsedAt).toLocaleString()} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
   return [
-    `${grant.scope.modes.map((mode) => THREAD_TYPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
+    `${grant.scope.modes.map((mode) => THREAD_SCOPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
     `up to ${accessLevelName(grant.scope.highestLevel)}`,
     grant.scope.threads === "own" ? "only its own threads" : "every thread in its Projects",
     grant.state === "revoked"

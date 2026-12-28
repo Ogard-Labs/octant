@@ -1176,12 +1176,12 @@ describe("SettingsView", () => {
       "Composer",
       "Replies",
       "Settled threads",
-      "Earlier thread kinds",
+      "Visibility and defaults",
     ]);
 
     const title = screen.getByText("Text conversations and folder threads");
     const fold = title.closest("details");
-    if (fold === null) throw new Error("The earlier thread kinds are not in a fold.");
+    if (fold === null) throw new Error("The thread visibility controls are missing.");
     expect(fold).not.toHaveAttribute("open");
     // Closed, it says whether either kind is out of New thread.
     expect(within(fold).getByText("Both shown")).toBeVisible();
@@ -1206,7 +1206,7 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ workEnabled: false });
   });
 
-  it("keeps the fold for the earlier thread kinds while both are hidden, so either can be shown again", async () => {
+  it("keeps visibility controls available when both scopes are hidden", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
       settings: { ...defaultShellSettings(), chatEnabled: false, workEnabled: false },
@@ -4022,7 +4022,7 @@ describe("SettingsView", () => {
       "Composer",
       "Replies",
       "Settled threads",
-      "Earlier thread kinds",
+      "Visibility and defaults",
     ]);
     const replies = screen.getByRole("heading", { name: "Replies" }).closest("section")!;
     replies.scrollIntoView = vi.fn();

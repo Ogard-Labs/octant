@@ -58,7 +58,7 @@ import {
 import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
 import { createFolderThreadReadPort, workTranscriptEntries } from "./folderThreadReadPort";
 import {
-  NOT_AVAILABLE_IN_WORK,
+  CHECKOUT_REQUIRED_MESSAGE,
   createFolderThreadLifecyclePort,
   type FolderThreadLifecycleDeps,
 } from "./folderThreadLifecycleService";
@@ -3740,7 +3740,7 @@ describe("thread actions for every running turn", () => {
         reference,
         action: "mark-unread",
       }),
-    ).toMatchObject({ isError: true, result: { message: NOT_AVAILABLE_IN_WORK } });
+    ).toMatchObject({ isError: true, result: { message: CHECKOUT_REQUIRED_MESSAGE } });
     expect(
       await port.transfer({
         windowId,
@@ -3749,11 +3749,13 @@ describe("thread actions for every running turn", () => {
         reference,
         action: "merge-back",
       }),
-    ).toMatchObject({ isError: true, result: { message: NOT_AVAILABLE_IN_WORK } });
+    ).toMatchObject({ isError: true, result: { message: CHECKOUT_REQUIRED_MESSAGE } });
     expect(commands).toHaveLength(0);
     const { run } = toolWithActions("work", "full-access");
     for (const operation of ["worktree-status", "worktree-list"]) {
-      expect(JSON.stringify((await run({ operation })).result)).toContain(NOT_AVAILABLE_IN_WORK);
+      expect(JSON.stringify((await run({ operation })).result)).toContain(
+        CHECKOUT_REQUIRED_MESSAGE,
+      );
     }
   });
 
@@ -4831,8 +4833,7 @@ describe("thread actions across Projects", () => {
         isError: true,
         result: {
           status: "refused",
-          message:
-            "workspaceStrategy and outputSchema are for Code threads; a Work thread takes neither.",
+          message: "workspaceStrategy and outputSchema require a checkout.",
         },
       });
       expect(host.askApproval).not.toHaveBeenCalled();
@@ -5241,7 +5242,8 @@ describe("thread actions across Projects", () => {
     });
     expect(noDefault.admitEntry(windowId, String(foreignProjectId), { title: "T" })).toEqual({
       status: "refused",
-      message: "No default Code model is saved in Settings; name providerInstanceId and modelId.",
+      message:
+        "No default model is saved for this Project in Settings. Specify providerInstanceId and modelId.",
     });
 
     const ruled = hostFor(project({ mode: "whitelist", providerInstanceIds: ["openai-1"] }));

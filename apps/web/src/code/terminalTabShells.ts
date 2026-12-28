@@ -1,3 +1,4 @@
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -41,7 +42,7 @@ export type TabShellsStop =
  */
 const SHELL_ABSENT = "Terminal is unavailable.";
 /** The shell is held for another window, or for a checkout the thread left. */
-const SHELL_HELD_ELSEWHERE = "Terminal belongs to another code thread.";
+const SHELL_HELD_ELSEWHERE = THREAD_RESPONSE_MESSAGES.terminalElsewhere;
 
 /**
  * The shells each Terminal tab started in this window, by the tab's own shell

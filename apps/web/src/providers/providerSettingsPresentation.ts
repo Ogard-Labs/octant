@@ -12,7 +12,7 @@ import {
   type ProviderRefusalReason,
   type KeyProviderDriverKind,
 } from "@octant/contracts";
-import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_LABELS } from "../shell/threadScopeLabels";
 import { isAcpAgentInstance } from "@octant/domain";
 import { thisComputerName } from "../platform";
 import { interfaceLocale } from "../theme/interfaceLocale";
@@ -80,7 +80,7 @@ export function turnModesLabel(
   if (modes === undefined) return undefined;
   const offered = (["chat", "work", "code"] as const)
     .filter((mode) => modes[mode] === "supported")
-    .map((mode) => THREAD_TYPE_LABELS[mode]);
+    .map((mode) => THREAD_SCOPE_LABELS[mode]);
   const scope =
     offered.length === 3
       ? "All threads"

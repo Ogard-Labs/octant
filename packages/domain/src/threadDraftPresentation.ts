@@ -1,5 +1,5 @@
 import type { NewThreadDraft } from "@octant/contracts/thread-draft";
-import { NEW_THREAD_TITLE } from "./threadTypeLabels";
+import { NEW_THREAD_TITLE } from "./threadScopeLabels";
 
 /** The draft workspace title and composer hint. */
 export interface DraftThreadModePresentation {

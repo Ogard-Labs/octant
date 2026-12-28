@@ -45,9 +45,8 @@ const ACCESS_NOTES: Readonly<Record<WorkDefaultAccess, string>> = {
 };
 
 /**
- * What a new folder thread starts with, as one group of the fold that keeps
- * the earlier thread kinds on Settings › Threads. A thread keeps what it
- * started with, so changing these never changes one that already exists.
+ * Defaults for threads with a folder grant in Settings › Threads.
+ * Existing threads keep their own settings.
  */
 export function WorkSettingsView(props: {
   readonly controller: WorkSettingsController;

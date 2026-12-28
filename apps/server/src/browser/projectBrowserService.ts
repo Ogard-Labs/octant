@@ -1,4 +1,4 @@
-import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import { browserProfileFromChoice, browserProfileChoiceOf } from "@octant/domain";
 import { createHash } from "node:crypto";
 import {
@@ -452,7 +452,7 @@ export class ProjectBrowserService {
       return {
         kind: "refused",
         reason: "authority-revoked",
-        message: `${THREAD_TYPE_LABELS[project.type]} are turned off, so this Project's page closed.`,
+        message: `${THREAD_SCOPE_LABELS[project.type]} are turned off, so this Project's page closed.`,
       };
     }
     if (!this.#options.canAccessProject(windowId, projectId, project.type)) {

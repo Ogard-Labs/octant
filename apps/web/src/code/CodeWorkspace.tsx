@@ -1,3 +1,4 @@
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
@@ -1929,7 +1930,7 @@ function TerminalWorkspaceSurface(
         if (
           result.kind === "operation-failed" &&
           result.failure.category === "unauthorized" &&
-          result.failure.message === "Terminal belongs to another code thread."
+          result.failure.message === THREAD_RESPONSE_MESSAGES.terminalElsewhere
         ) {
           const replacementTerminalId = props.nextUuid() as unknown as CodeTerminalId;
           setTerminalId(replacementTerminalId);

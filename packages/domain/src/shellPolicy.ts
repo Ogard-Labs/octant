@@ -95,7 +95,7 @@ import { browserProfileKey, resolveRememberedBrowserProfileSites } from "./brows
 import { trimTrailingSlashes } from "./trimTrailing";
 import { resolveAvailableMode } from "./modePolicy";
 import { DEFAULT_SETTLE_AFTER_INACTIVE_DAYS } from "./threadCompletionPolicy";
-import { NEW_THREAD_TITLE } from "./threadTypeLabels";
+import { NEW_THREAD_TITLE } from "./threadScopeLabels";
 
 export const MAX_LAYOUT_DEPTH = 6;
 export const MAX_WORKSPACE_PANES = 8;

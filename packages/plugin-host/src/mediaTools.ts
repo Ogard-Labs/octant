@@ -115,7 +115,7 @@ const LOOK_INPUT_SCHEMA = {
 } as const;
 
 const IMAGE_DESCRIPTION =
-  "Generate or revise a picture (a photo, illustration, or rendered scene) with an image model the person set up in Octant. Call it when the person asks for an image instead of drawing one yourself as SVG, HTML, or CSS: a real image model gives a far better result. Keep SVG for logos, icons, and diagrams, or when the person asks for it. Each generation is billed to the person's image provider. Under Strict, and in Chat, Octant shows a card in this thread where they pick the model and confirm, and nothing runs until they answer, unless they said not to ask again or the thread runs at Full access. Otherwise it runs at once: on the Project's kept choice, else the profile named in Settings, else a ready profileInstanceId you name outside Strict (with a modelId it allows), else the first ready profile. Describe the image in prompt. To revise a generated image, pass its parentAttachmentId. Use references to include up to four images: attachment for the latest photos, generated-image by attachmentId, or in Work and Code browser-capture by captureId or file by relativePath. References always require confirmation. Never pass credentials, endpoints, or absolute paths. The result says what happened: completed with each image's attachmentId (the images are shown in this thread, and to you when you can read images; use an attachmentId to revise one, to place it in an artifact design as a generated-image asset, or to save it), failed with the reason, generating with a jobId when it takes longer than the call waits (it appears in this thread when done; do not start another), agent-draws (the person wants you to make the visual yourself), or cancelled (do not ask again unless they do). In a Work or Code thread, operation save with an attachmentId from this thread and a relativePath stores that image as a new file in the folder you work in: it never overwrites a file, Plan refuses it, and under Strict at Ask first the person confirms the path. Never invent an image URL.";
+  "Generate or revise a picture (a photo, illustration, or rendered scene) with an image model the person set up in Octant. Call it when the person asks for an image instead of drawing one yourself as SVG, HTML, or CSS: a real image model gives a far better result. Keep SVG for logos, icons, and diagrams, or when the person asks for it. Each generation is billed to the person's image provider. Under Strict or without a folder, Octant shows a card in this thread where they pick the model and confirm, and nothing runs until they answer, unless they said not to ask again or the thread runs at Full access. Otherwise it runs at once: on the Project's kept choice, else the profile named in Settings, else a ready profileInstanceId you name outside Strict (with a modelId it allows), else the first ready profile. Describe the image in prompt. To revise a generated image, pass its parentAttachmentId. Use references to include up to four images: attachment for the latest photos, generated-image by attachmentId, or, with a folder, browser-capture by captureId or file by relativePath. References always require confirmation. Never pass credentials, endpoints, or absolute paths. The result says what happened: completed with each image's attachmentId (the images are shown in this thread, and to you when you can read images; use an attachmentId to revise one, to place it in an artifact design as a generated-image asset, or to save it), failed with the reason, generating with a jobId when it takes longer than the call waits (it appears in this thread when done; do not start another), agent-draws (the person wants you to make the visual yourself), or cancelled (do not ask again unless they do). If this thread has a folder, operation save with an attachmentId from this thread and a relativePath stores that image as a new file in the folder you work in: it never overwrites a file, Plan refuses it, and under Strict at Ask first the person confirms the path. Never invent an image URL.";
 
 /**
  * Said only where the host offers icon sets, so a model is never told about
@@ -937,7 +937,7 @@ export const CREATE_IMAGE_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
         if (parsed.operation === "save") {
           if (imageGeneration.save === undefined) {
             return errorResult(
-              "This thread has no folder to save into. Chat images stay in the thread.",
+              "This thread has no folder to save into. Images stay in the thread.",
             );
           }
           const saved = await imageGeneration.save({
@@ -1057,7 +1057,7 @@ export const CREATE_IMAGE_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
 };
 
 const VIDEO_DESCRIPTION =
-  "Generate a short video clip with a video model the person set up in Octant. Call it only when the person asks for a video, instead of writing an animation by hand. Each clip is billed to the person's video provider. Under Strict, and in Chat, Octant shows a card in this thread with the price, and nothing runs until they confirm, unless they said not to ask again or the thread runs at Full access; otherwise the profile is chosen as for octant_create_image. Describe the clip in prompt. durationSeconds, resolution, aspectRatio and audio are optional and must be ones the model declares; absent ones take the model's defaults. Use firstFrame, lastFrame and references (the same reference forms as octant_create_image; an attachment may also carry name to pick one upload, which a frame requires) where the model takes them; images always require confirmation. The result says what happened: completed with a clipId (the clip is shown in this thread), generating with a jobId when it takes longer than the call waits (it appears when done; do not start another), failed with the reason, or cancelled (do not ask again unless they do). In a Work or Code thread, operation save with a clipId or jobId from this thread and a relativePath ending in .mp4 stores the clip as a new file in the folder you work in: it never overwrites a file, Plan refuses it, and under Strict at Ask first the person confirms the path. Never invent a video URL.";
+  "Generate a short video clip with a video model the person set up in Octant. Call it only when the person asks for a video, instead of writing an animation by hand. Each clip is billed to the person's video provider. Under Strict or without a folder, Octant shows a card in this thread with the price, and nothing runs until they confirm, unless they said not to ask again or the thread runs at Full access; otherwise the profile is chosen as for octant_create_image. Describe the clip in prompt. durationSeconds, resolution, aspectRatio and audio are optional and must be ones the model declares; absent ones take the model's defaults. Use firstFrame, lastFrame and references (the same reference forms as octant_create_image; an attachment may also carry name to pick one upload, which a frame requires) where the model takes them; images always require confirmation. The result says what happened: completed with a clipId (the clip is shown in this thread), generating with a jobId when it takes longer than the call waits (it appears when done; do not start another), failed with the reason, or cancelled (do not ask again unless they do). If this thread has a folder, operation save with a clipId or jobId from this thread and a relativePath ending in .mp4 stores the clip as a new file in the folder you work in: it never overwrites a file, Plan refuses it, and under Strict at Ask first the person confirms the path. Never invent a video URL.";
 
 const VIDEO_REFERENCE_SCHEMA = {
   type: "object",
@@ -1250,9 +1250,7 @@ export const CREATE_VIDEO_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
         if ("error" in parsed) return errorResult(parsed.error);
         if (parsed.operation === "save") {
           if (videoGeneration.save === undefined) {
-            return errorResult(
-              "This thread has no folder to save into. Chat clips stay in the thread.",
-            );
+            return errorResult("This thread has no folder to save into. Clips stay in the thread.");
           }
           const saved = await videoGeneration.save({
             ...("clipId" in parsed ? { clipId: parsed.clipId } : { jobId: parsed.jobId }),
@@ -1296,7 +1294,7 @@ export const CREATE_VIDEO_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
                 status: "generating",
                 jobId: outcome.jobId,
                 message:
-                  "The clip is still being made and appears in this thread when done. To save it in Work or Code, use this jobId after it finishes. Do not start another.",
+                  "The clip is still being made and appears in this thread when done. To save it to the thread's folder, use this jobId after it finishes. Do not start another.",
               },
             };
           case "cancelled":

@@ -17,7 +17,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import { THREAD_LABEL } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_LABEL } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
@@ -435,7 +435,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
           <div className="setgroup">
             {view.untracedThreads.map((thread) => (
               <SettingRow
-                description={THREAD_LABEL[thread.mode]}
+                description={THREAD_SCOPE_LABEL[thread.mode]}
                 key={`${thread.mode}:${String(thread.threadId)}`}
                 label={thread.title ?? "Untitled thread"}
                 scope="host"
@@ -688,7 +688,7 @@ function sourceLine(entry: PersonMemoryEntry, projectNames: ReadonlyMap<string, 
   if (latest === undefined) return "";
   const project =
     latest.projectId === undefined ? undefined : projectNames.get(String(latest.projectId));
-  const where = [THREAD_LABEL[latest.mode], project]
+  const where = [THREAD_SCOPE_LABEL[latest.mode], project]
     .filter((part) => part !== undefined)
     .join(", ");
   const more = entry.sources.length > 1 ? ` and ${entry.sources.length - 1} more` : "";

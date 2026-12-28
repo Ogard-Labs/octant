@@ -99,7 +99,7 @@ function portableTurn(turn: WorkTurnState) {
 }
 
 export function workMoveCommand(move: PersonalMove, threadId: string, title: string) {
-  if (!move.work) throw new Error("Missing Work Project.");
+  if (!move.work) throw new Error("Missing Project.");
   const { project, source } = move.work;
   return decodeFolderThreadCommand({
     kind: "create-work-thread",
@@ -428,7 +428,8 @@ export function personalWorkMoves(options: {
       authorized: () => boolean,
       commit: (write: () => void) => void,
     ) {
-      if (!move.work || !current(move) || !authorized()) throw new Error("Work move changed.");
+      if (!move.work || !current(move) || !authorized())
+        throw new Error("The thread move changed.");
       if (move.work.source.scratch) {
         const project = persistence.readProject(decodeProjectId(move.work.project.projectId));
         if (

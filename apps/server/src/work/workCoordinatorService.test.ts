@@ -981,7 +981,7 @@ describe("WorkCoordinatorService", () => {
     expect(service.isCoordinator(String(ids.coordinator))).toBe(true);
     expect(service.designatedThreadIds()).toContain(ids.coordinator);
     const context = service.contextFor(String(ids.coordinator));
-    expect(context).toContain("This is the lasting Work Project conversation.");
+    expect(context).toContain("This is the lasting Project conversation.");
 
     // Refuses manually designating the lasting Project conversation.
     const designated = await service.execute(ids.window, {

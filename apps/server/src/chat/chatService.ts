@@ -1,3 +1,4 @@
+import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
@@ -1395,7 +1396,7 @@ export function readFolderlessThreadView(
   if (view === undefined) {
     throw new ChatServiceError({
       category: "invalid",
-      message: "Chat thread was not found.",
+      message: THREAD_RESPONSE_MESSAGES.missing,
     });
   }
   return {
@@ -1417,13 +1418,13 @@ export function assertReadableThreadWithoutFolder(
   if (thread === undefined || thread.lifecycle === "deleted") {
     throw new ChatServiceError({
       category: "invalid",
-      message: "Chat thread was not found.",
+      message: THREAD_RESPONSE_MESSAGES.missing,
     });
   }
   if (thread.lifecycle === "deleting") {
     throw new ChatServiceError({
       category: "invalid",
-      message: "Chat thread is being deleted.",
+      message: THREAD_RESPONSE_MESSAGES.deleting,
     });
   }
   return thread;
@@ -2277,7 +2278,7 @@ export class ChatService {
     if (read.kind === "missing") {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat thread was not found.",
+        message: THREAD_RESPONSE_MESSAGES.missing,
       });
     }
     if (read.kind === "stale") {
@@ -2907,7 +2908,7 @@ export class ChatService {
     if (thread === undefined) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat thread was not found.",
+        message: THREAD_RESPONSE_MESSAGES.missing,
       });
     }
     if (thread.lifecycle === "deleted") {
@@ -6604,7 +6605,7 @@ export class ChatService {
     if (thread === undefined) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat thread was not found.",
+        message: THREAD_RESPONSE_MESSAGES.missing,
       });
     }
     this.#assertNoActiveTurn(this.#persistence.readFolderlessThreadView(thread.id), thread.id);
@@ -10129,7 +10130,7 @@ export class ChatService {
     if (thread === undefined || thread.lifecycle === "deleted") {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat thread was not found.",
+        message: THREAD_RESPONSE_MESSAGES.missing,
       });
     }
     if (thread.lifecycle !== "active") {
@@ -10151,13 +10152,13 @@ export class ChatService {
     if (thread === undefined || thread.lifecycle === "deleted") {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat thread was not found.",
+        message: THREAD_RESPONSE_MESSAGES.missing,
       });
     }
     if (thread.lifecycle === "deleting") {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat thread is being deleted.",
+        message: THREAD_RESPONSE_MESSAGES.deleting,
       });
     }
     const aggregateVersion = readAggregateVersion(
@@ -10535,7 +10536,7 @@ export class ChatService {
     if (view === undefined) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat thread was not found.",
+        message: THREAD_RESPONSE_MESSAGES.missing,
       });
     }
     return view;
