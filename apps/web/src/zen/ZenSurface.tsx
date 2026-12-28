@@ -22,7 +22,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
@@ -76,6 +75,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
 import { useIncreasedContrast } from "../theme/ThemeSettingsProvider";
+import { useLightScheme } from "../theme/useLightScheme";
 import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
 import { ZenAppearancePanel } from "./ZenAppearancePanel";
 import { ZenGroundEffectLayer } from "./ZenGroundEffectLayer";
@@ -1800,10 +1800,9 @@ function resolveAppGroundPicture(
   | undefined {
   if (ground.effect.kind === "ascii") return undefined;
   if (ground.kind === "builtin") {
-    // Shown plain, a built-in with a light print follows the window's scheme
-    // (surface.css); printed, it is printed from its still frame alone.
+    // A built-in with a light print follows the window's scheme, plain or printed.
     const src =
-      ground.effect.kind === "none" && lightScheme && ground.backgroundLightUrl !== null
+      lightScheme && ground.backgroundLightUrl !== null
         ? ground.backgroundLightUrl
         : ground.backgroundStillUrl;
     return src === null ? undefined : { kind: "asset", src };
@@ -1845,25 +1844,6 @@ function useAppGroundPhotoUrl(
     };
   }, [fetcher, backgroundId]);
   return photo !== null && photo.backgroundId === backgroundId ? photo.url : undefined;
-}
-
-/** Whether the window shows its light scheme, which picks a built-in's light print. */
-function useLightScheme(): boolean {
-  return useSyncExternalStore(watchThemeMode, readLightScheme, () => false);
-}
-
-function watchThemeMode(onChange: () => void): () => void {
-  if (typeof MutationObserver === "undefined") return () => undefined;
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-octant-theme-mode"],
-  });
-  return () => observer.disconnect();
-}
-
-function readLightScheme(): boolean {
-  return document.documentElement.dataset.octantThemeMode === "light";
 }
 
 /**

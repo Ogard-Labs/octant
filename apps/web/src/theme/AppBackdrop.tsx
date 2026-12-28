@@ -5,6 +5,7 @@ import type { AsciiFieldOptions, AsciiFieldStop } from "./appBackdropAscii";
 import type { DecodedPhoto } from "./appBackdropPhoto";
 import { readingVeil, type PictureTones } from "./readingVeil";
 import { useReadingPage } from "./ThemeSettingsProvider";
+import { useLightScheme } from "./useLightScheme";
 
 const FALLBACK_ASCII_OPTIONS: AsciiFieldOptions = {
   characterSet: DEFAULT_CHARACTER_SET,
@@ -54,11 +55,12 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
   const photoId =
     resolved.kind === "photo" || resolved.kind === "pixels" ? resolved.backgroundId : null;
   // A built-in printed through an effect is drawn on the canvas from its
-  // still frame, like a photo; left plain it stays a CSS image, which keeps
-  // an animated preset moving.
+  // still frame, like a photo, or from its light print in a light window; left
+  // plain it stays a CSS image, which keeps an animated preset moving.
+  const lightScheme = useLightScheme();
   const printedBuiltinUrl =
     resolved.kind === "builtin" && resolved.effect.kind !== "none"
-      ? resolved.backgroundStillUrl
+      ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundStillUrl)
       : null;
   const pictureSource = photoId ?? printedBuiltinUrl;
 

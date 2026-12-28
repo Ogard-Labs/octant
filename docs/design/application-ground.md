@@ -11,7 +11,11 @@ the plain page. A fresh install starts on the pixel ground's Ridges, behind the 
 screens only: they keep the sky behind the heading empty. Soft glow, Graphite
 and Sunset stay in the catalog as three Gradient pictures that each carry a light
 and a dark print, so the ground follows the window's scheme; the stylesheet
-swaps them by `data-octant-theme-mode`. A settings row written before the ground
+swaps them by `data-octant-theme-mode`, and an effect prints the one the scheme shows. The eight
+photographs (Landscape, Forest and Wood) have a light print too, so a person who picked one gets
+daylight in a light window without choosing again (maintainer decision, 2026-12-28). Each is made
+from its own dark file at the same size. Nordic fjord is the dark picture turned; snow, trees and
+planks turned looked like a photo negative, so the other seven are the same place in pale tones. A settings row written before the ground
 existed replays as the plain page it showed. Effect: the picture is shown as it is, pixelated,
 dithered, or in ASCII, at a chosen pixel size and colour count; an animated picture is
 printed from its still frame. ASCII prints one character per cell from the

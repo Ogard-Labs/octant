@@ -310,6 +310,19 @@ describe("ZEN_BUILTIN_BACKGROUNDS", () => {
   });
 });
 
+describe("a built-in photograph", () => {
+  it("has a light print of its own beside the dark one", () => {
+    const photographs = ZEN_BUILTIN_BACKGROUNDS.filter(({ group }) => group !== "abstract");
+    expect(photographs).toHaveLength(11);
+    for (const { id, ...preset } of photographs) {
+      expect(preset).toMatchObject({
+        src: `zen-backgrounds/${id}.jpg`,
+        lightSrc: `zen-backgrounds/${id}-light.jpg`,
+      });
+    }
+  });
+});
+
 describe("ZenAppearance", () => {
   it("accepts default appearance", () => {
     expect(decodeAppearance(DEFAULT_ZEN_APPEARANCE)).toEqual(DEFAULT_ZEN_APPEARANCE);

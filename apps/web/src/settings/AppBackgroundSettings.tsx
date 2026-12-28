@@ -24,6 +24,7 @@ import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
 import { SliderField } from "./SliderField";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
+import { useLightScheme } from "../theme/useLightScheme";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 
 /** The host's shared background image library, read through the window's authority. */
@@ -297,6 +298,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const [confirmingRemoval, setConfirmingRemoval] = useState<string | null>(null);
   const [galleryResetKey, setGalleryResetKey] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const lightScheme = useLightScheme();
   const library = props.library;
   const background = props.background;
   const savedCharacters =
@@ -656,7 +658,13 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                           alt={`${preset.title} preview`}
                           className="settings-app-background__preset-thumb"
                           loading="lazy"
-                          src={"stillSrc" in preset ? preset.stillSrc : preset.src}
+                          src={
+                            "stillSrc" in preset
+                              ? preset.stillSrc
+                              : lightScheme && "lightSrc" in preset
+                                ? preset.lightSrc
+                                : preset.src
+                          }
                         />
                         <span className="settings-app-background__preset-name">
                           {presetName(preset.title)}
