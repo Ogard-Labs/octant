@@ -1,6 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ZenLiveCardFrozenReason } from "@octant/domain";
 import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/zen";
+import { ThreadAsksContext } from "../transcript/threadAsks";
+import type { ZenRequestRoom } from "./zenGeometry";
+import { useZenRequest } from "./zenRequest";
 
 /**
  * What a pinned card is doing with its thread right now.
@@ -18,11 +21,21 @@ export type ZenLiveThreadCard =
 export interface ZenThreadElementProps {
   readonly entry?: ZenThreadCatalogEntry;
   readonly live?: ZenLiveThreadCard;
+  /** Opens the thread itself, where a request the card has no room for is answered. */
+  readonly onOpenThread?: ((entry: ZenThreadCatalogEntry) => void) | undefined;
+  /** Hears what room the request this thread waits with takes; undefined once none does. */
+  readonly onRequestRoom?: ((room: ZenRequestRoom | undefined) => void) | undefined;
   readonly sourceContext: ZenSourceContext;
 }
 
 export function ZenThreadElement(props: ZenThreadElementProps) {
-  const entry = props.entry;
+  const { entry, onOpenThread } = props;
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+  const requestLine = useZenRequest(surface, {
+    onOpenThread:
+      entry === undefined || onOpenThread === undefined ? undefined : () => onOpenThread(entry),
+    onRoom: props.onRequestRoom,
+  });
   if (entry === undefined) {
     return (
       <div className="zen-thread-element zen-thread-element--unavailable">
@@ -42,7 +55,9 @@ export function ZenThreadElement(props: ZenThreadElementProps) {
     return (
       <div className="zen-thread-element zen-thread-element--live">
         <p className="visually-hidden">{identity}</p>
-        <div className="zen-thread-element__surface">{live.surface}</div>
+        <div className="zen-thread-element__surface" ref={setSurface}>
+          <ThreadAsksContext value={requestLine}>{live.surface}</ThreadAsksContext>
+        </div>
       </div>
     );
   }

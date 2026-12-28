@@ -50,7 +50,10 @@ export interface ZenContainerProps {
   readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
   readonly createCodeOperationId: () => CodeOperationId;
   readonly hostBridge?: OctantHostBridge;
-  /** Opens a thread in the shell; the Project browser's agent pages use it. */
+  /**
+   * Opens a thread in the shell: from the Project browser's agent pages, and to
+   * answer a request its card on the desk has no room for.
+   */
   readonly onOpenThread?: (thread: CommandThread) => void;
   readonly navigatorAssistant: ReturnType<typeof useNavigatorAssistant>;
   /** What the window lends Navigator to show its conversation as a thread. */
@@ -389,6 +392,17 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 }}
                 canAddTerminal={canAddTerminal}
                 onPinThread={(catalogRef) => void zen.pinThread(catalogRef)}
+                {...(props.onOpenThread === undefined
+                  ? {}
+                  : {
+                      onOpenThread: ({ threadId, title, mode, projectId }) =>
+                        props.onOpenThread?.({
+                          threadId: String(threadId),
+                          title,
+                          mode,
+                          ...(projectId === null ? {} : { projectId: String(projectId) }),
+                        }),
+                    })}
                 onCloseAssistant={() => zen.setAssistantOpen(false)}
                 onCloseThreadPicker={() => zen.setThreadPickerOpen(false)}
                 renderLiveThread={(input) =>

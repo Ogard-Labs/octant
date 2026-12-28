@@ -1,6 +1,6 @@
 import { MIN_ZEN_ELEMENT_HEIGHT, MIN_ZEN_ELEMENT_WIDTH } from "@octant/contracts/zen";
 import { describe, expect, it } from "vitest";
-import { planZenWall } from "./zenWall";
+import { planZenWall, type ZenWallNeed, type ZenWallOptions, type ZenWallRole } from "./zenWall";
 
 const AREA = { width: 1440, height: 820 } as const;
 const LAPTOP = { width: 1180, height: 660 } as const;
@@ -133,6 +133,107 @@ describe("the Zen wall", () => {
       expect(tile.x).toBeGreaterThanOrEqual(416);
       expect(tile.x + tile.width).toBeLessThanOrEqual(AREA.width);
     }
+  });
+
+  describe("whose rows hold different things", () => {
+    /** Zen's desk in two small windows, with the room its chrome takes. */
+    const SHORT = { width: 1024, height: 700 } as const;
+    const NARROW = { width: 760, height: 800 } as const;
+    const chrome = { insetTop: 56, insetBottom: 88, minTileWidth: 310 };
+    /** Two conversations over a terminal and a timer over notes and a list, two in a row. */
+    const roles: ReadonlyArray<ZenWallRole> = [
+      "conversation",
+      "conversation",
+      "view",
+      "aside",
+      "aside",
+      "aside",
+    ];
+    const rowsOf = (
+      options: Pick<ZenWallOptions, "roles" | "needs">,
+      area: { readonly width: number; readonly height: number } = NARROW,
+    ) => {
+      const tiles = planZenWall(6, area, { ...chrome, ...options });
+      return [...new Map(tiles.map(({ y, height }) => [y, height])).values()];
+    };
+    const need = (card: number, least: number, whole: number): ZenWallNeed => ({
+      card,
+      least,
+      whole,
+    });
+
+    it("gives the conversations what the notes and the timers can spare", () => {
+      expect(rowsOf({})).toEqual([197, 197, 197]);
+      expect(rowsOf({ roles })).toEqual([241, 197, 154]);
+      // One row of conversations over one of light cards, and two over one.
+      const three: ReadonlyArray<ZenWallRole> = [
+        "conversation",
+        "conversation",
+        "conversation",
+        "aside",
+        "aside",
+        "aside",
+      ];
+      expect(rowsOf({ roles: three }, SHORT)).toEqual([354, 154]);
+      expect(rowsOf({ roles: three })).toEqual([219, 219, 154]);
+      // Where every conversation has its room the rows are as high as each other.
+      expect(new Set(rowsOf({ roles: three }, { width: 1440, height: 1000 })).size).toBe(1);
+    });
+
+    it("meets a need from the light rows, then from what is read, and shows all it can", () => {
+      expect(rowsOf({ roles, needs: [need(0, 272, 288)] })).toEqual([288, 197, 107]);
+      expect(rowsOf({ roles, needs: [need(1, 290, 306)] })).toEqual([306, 186, 100]);
+      expect(rowsOf({ roles, needs: [need(0, 332, 480)] })).toEqual([338, 154, 100]);
+      // One its row already holds takes nothing, though more would show all of it.
+      expect(rowsOf({ roles, needs: [need(0, 240, 480)] })).toEqual([241, 197, 154]);
+    });
+
+    it("takes from another conversation only what the answers need", () => {
+      const two: ReadonlyArray<ZenWallRole> = [
+        "conversation",
+        "aside",
+        "conversation",
+        "aside",
+        "aside",
+        "aside",
+      ];
+      expect(rowsOf({ roles: two, needs: [need(2, 290, 306)] })).toEqual([202, 290, 100]);
+      // The first one served keeps its row, and the next has what is left.
+      const both = [need(2, 250, 266), need(0, 220, 226)];
+      expect(rowsOf({ roles: two, needs: both })).toEqual([226, 266, 100]);
+      expect(rowsOf({ roles: two, needs: [need(2, 250, 266), need(0, 250, 266)] })).toEqual([
+        219, 266, 107,
+      ]);
+    });
+
+    it("gives nothing to a need no row can hold, because half a request cannot be answered", () => {
+      expect(rowsOf({ roles, needs: [need(0, 420, 440)] })).toEqual(rowsOf({ roles }));
+      // One out of reach leaves the room to the next.
+      expect(rowsOf({ roles, needs: [need(0, 420, 440), need(1, 272, 288)] })).toEqual([
+        288, 197, 107,
+      ]);
+    });
+
+    it("moves height between the rows and adds none, whatever they hold and need", () => {
+      const kinds: ReadonlyArray<ZenWallRole> = ["conversation", "aside", "view", "aside"];
+      const foot = (tiles: ReturnType<typeof planZenWall>) =>
+        Math.max(...tiles.map(({ y, height }) => y + height));
+      for (const area of [SHORT, NARROW, { width: 900, height: 600 }, LAPTOP, AREA]) {
+        for (let count = 1; count <= 20; count += 1) {
+          const roles = Array.from({ length: count }, (_, card) => kinds[card % 4] ?? "aside");
+          for (const least of [120, 260, 380, 900]) {
+            const needs = [need(count - 1, least, least + 120), need(0, least, least + 40)];
+            const tiles = planZenWall(count, area, { ...chrome, roles, needs });
+            // Every row is rounded to whole pixels by itself.
+            expect(foot(tiles)).toBeLessThanOrEqual(foot(planZenWall(count, area, chrome)) + 1);
+            for (const [index, tile] of tiles.entries()) {
+              expect(tile.height).toBeGreaterThanOrEqual(MIN_ZEN_ELEMENT_HEIGHT);
+              for (const other of tiles.slice(index + 1)) expect(overlaps(tile, other)).toBe(false);
+            }
+          }
+        }
+      }
+    });
   });
 
   it("returns nothing for an empty space or an area with no room", () => {

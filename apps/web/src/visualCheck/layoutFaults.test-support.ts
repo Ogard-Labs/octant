@@ -12,7 +12,8 @@
  * tell from drawing noise. The fifth, a card that took half the thread it
  * floated over, showed only in a thread of a few words, which no picture drew.
  * The sixth, a card past the edge of Zen's desk, showed only in a window
- * smaller than the one the desk was arranged in.
+ * smaller than the one the desk was arranged in, and so did the seventh, a
+ * request on that desk cut to a strip with its answers out of view.
  *
  * `findLayoutFaults` runs inside the page (the check hands it to
  * `page.evaluate`), so it reads nothing from this module's scope.
@@ -280,6 +281,24 @@ export function findLayoutFaults(): ReadonlyArray<string> {
       if (past > 1)
         say(`the card "${card.getAttribute("aria-label") ?? ""}" runs ${px(past)} past the desk`);
     }
+  }
+  // 7. A request a thread on the desk waits with stands there with its question
+  // and every answer in view, or as one line that opens the thread.
+  for (const thread of document.querySelectorAll(".zen-thread-element__surface")) {
+    const card = thread.querySelector(".ask-stack:not([data-folded]) .ask-card:not([hidden])");
+    if (card === null) continue;
+    const inView = (part: Element | null, within: ReadonlyArray<Element>) =>
+      part !== null &&
+      drawn(part) &&
+      within.every((each) => {
+        const [box, room] = [part.getBoundingClientRect(), each.getBoundingClientRect()];
+        return box.top >= room.top - 1 && box.bottom <= room.bottom + 1;
+      });
+    const title = card.querySelector(".ask-card__title");
+    const answers = [...card.querySelectorAll(".ask-card__answers button")];
+    const whole = [title, ...answers].every((part) => inView(part, [card, thread]));
+    if (!whole && !inView(thread.querySelector(".zen-request"), [thread]))
+      say(`"${title?.textContent?.slice(0, 32) ?? ""}" cannot be answered on the desk`);
   }
   return faults;
 }

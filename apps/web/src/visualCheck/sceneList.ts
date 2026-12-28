@@ -15,7 +15,7 @@ import { EMPTY_PAGE_SCENES } from "./emptyPageSceneList";
 import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
 import { DAY_PAGE_SCENES } from "./dayPageSceneList";
 import { THREAD_TOOL_SCENES } from "./threadToolSceneList";
-import { ZEN_SCENES } from "./zenSceneList";
+import { SMALL_DESKS, ZEN_SCENES } from "./zenSceneList";
 import { MENU_SCENES } from "./menuSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
@@ -757,6 +757,9 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   // the margin: the thread keeps its whole pane (2026-12-27).
   { id: "shell-environment-browser-brief", waitFor: ".rail-usage-ring", measureAt: [FULL] },
   { id: "shell-environment-margin", waitFor: ".rail-usage-ring", measureAt: [FULL] },
+  // An edit, a question and a sign-in that wait on Zen's desk at once, in
+  // windows with room for some of them.
+  { id: "zen-requests", waitFor: ".zen-el .ask-card", measureAt: SMALL_DESKS },
   // Usage on a plan: requests were counted and none has a price.
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
   // The connectors a person can add, which the Settings page's own scene has none of.

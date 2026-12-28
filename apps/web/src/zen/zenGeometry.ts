@@ -1,4 +1,9 @@
-import { planZenWall, type ZenVisibleRegion } from "@octant/domain";
+import {
+  planZenWall,
+  type ZenVisibleRegion,
+  type ZenWallOptions,
+  type ZenWallRole,
+} from "@octant/domain";
 import {
   DEFAULT_ZEN_VIEWPORT,
   MAX_ZEN_ELEMENT_HEIGHT,
@@ -156,6 +161,20 @@ function leastSqueezed({ geometry, kind }: ZenElementPayload): ZenSize {
     : LEAST_CARD;
 }
 
+/**
+ * The height a request takes under its card's title bar: with its question and
+ * its answers in view and its long part scrolling, and with nothing of it cut.
+ */
+export interface ZenRequestRoom {
+  readonly least: number;
+  readonly whole: number;
+}
+
+/** What the conversations that wait for the person take, by card, the one that has waited longest first. */
+export type ZenRequestRooms = ReadonlyMap<string, ZenRequestRoom>;
+
+const NO_REQUESTS: ZenRequestRooms = new Map();
+
 /** What a window holds of a desk, while the window keeps its size and the space its cards. */
 export interface ZenHeldDesk {
   /** The size and the cards the desk was drawn for. */
@@ -165,6 +184,8 @@ export interface ZenHeldDesk {
   readonly tiled: boolean;
   /** Where a person put the cards they moved or sized on a tiled desk. */
   readonly places: ReadonlyMap<string, ZenGeometry>;
+  /** The room a tiled desk was asked for by its requests, kept once one is answered. */
+  readonly rooms: ZenRequestRooms;
 }
 
 /** The desks one window holds, by space. */
@@ -212,12 +233,19 @@ export function wholeDesk(
  * are. A place on a tiled desk says nothing about the arrangement, so `held`
  * keeps it for this window, until the window's size or the space's cards
  * change.
+ *
+ * A tile too low for the request its conversation waits with (`waiting`) is made
+ * higher where the other rows can spare it, and a squeezed desk is tiled where
+ * its tiles show more of the requests. Both stay when the request is answered,
+ * so nothing moves under the pointer that answered it, and once a person has
+ * placed a card on a tiled desk no request moves one.
  */
 export function fitDesk(
   elements: ReadonlyArray<ZenElementPayload>,
   desk: ZenSize,
   wall: { readonly insetTop: number; readonly insetBottom: number },
   held?: ZenHeldDesk,
+  waiting: ZenRequestRooms = NO_REQUESTS,
 ): ZenDeskView {
   if (desk.width <= 0 || desk.height <= 0) return wholeDesk(elements, desk, held);
   const cards = elements.map(({ elementId }) => String(elementId)).sort();
@@ -248,27 +276,85 @@ export function fitDesk(
     kept !== undefined && (sameShares || kept.places.size > 0)
       ? kept.tiled
       : !readableWhenSqueezed(elements, squeeze);
-  const view = { tiled, reach, held: kept ?? { key, reach, tiled, places: new Map() } };
-  if (!tiled) {
-    const whole = shares.shareX === 1 && shares.shareY === 1;
-    return { ...view, ...shares, room: reach, elements: whole ? elements : elements.map(squeeze) };
-  }
+  const drawn = kept ?? { key, reach, tiled, places: new Map(), rooms: NO_REQUESTS };
 
   const ordered = inReadingOrder(elements);
-  const tiles = planZenWall(ordered.length, desk, { ...wall, minTileWidth: LEAST_READ.width });
-  return {
-    ...view,
-    shareX: 1,
-    shareY: 1,
-    room: desk,
-    elements: elements.map((element) => {
-      const geometry =
-        view.held.places.get(String(element.elementId)) ??
-        tiles[ordered.indexOf(element)] ??
-        element.geometry;
-      return { ...element, geometry: standWithin({ ...element, geometry }, desk) };
-    }),
+  const tile = (on: ZenHeldDesk): ZenDeskView => {
+    const options = { ...wall, minTileWidth: LEAST_READ.width };
+    const tiles = tileCards(ordered, desk, options, on.rooms);
+    return {
+      tiled: true,
+      shareX: 1,
+      shareY: 1,
+      reach,
+      room: desk,
+      held: on,
+      elements: elements.map((element) => {
+        const geometry =
+          on.places.get(String(element.elementId)) ??
+          tiles[ordered.indexOf(element)] ??
+          element.geometry;
+        return { ...element, geometry: standWithin({ ...element, geometry }, desk) };
+      }),
+    };
   };
+  if (tiled) return tile(drawn.places.size > 0 ? drawn : holdRequests(drawn, waiting));
+
+  const view = { tiled, ...shares, reach, room: reach, held: drawn };
+  if (shares.shareX === 1 && shares.shareY === 1) return { ...view, elements };
+  const squeezed = { ...view, elements: elements.map(squeeze) };
+  const shown = requestsShown(squeezed, waiting);
+  if (shown === waiting.size) return squeezed;
+  const onTiles = tile({ ...drawn, tiled: true, rooms: waiting });
+  return requestsShown(onTiles, waiting) > shown ? onTiles : squeezed;
+}
+
+/** How many of the requests that wait stand in a card high enough for their answers. */
+function requestsShown({ elements }: ZenDeskView, waiting: ZenRequestRooms): number {
+  return elements.filter((card) => {
+    const room = waiting.get(String(card.elementId));
+    return room !== undefined && drawnHeight(card) >= ZEN_TITLE_BAR_HEIGHT + room.least;
+  }).length;
+}
+
+/**
+ * A tiled desk with the rooms its tiles are held at: those of the requests that
+ * wait now, as they came, so a later one never takes the height of an earlier
+ * one's tile, and behind them those already answered.
+ */
+function holdRequests(desk: ZenHeldDesk, waiting: ZenRequestRooms): ZenHeldDesk {
+  const stood = [...desk.rooms];
+  const rooms = new Map([...waiting, ...stood.filter(([card]) => !waiting.has(card))]);
+  const same = [...rooms].every(([card, { least, whole }], index) => {
+    const [stoodCard, room] = stood[index] ?? [];
+    return stoodCard === card && room?.least === least && room.whole === whole;
+  });
+  return same && rooms.size === stood.length ? desk : { ...desk, rooms };
+}
+
+/**
+ * Cards tiled into the room a desk has, in the order they are given. The
+ * conversations are the ones a person must be able to read and answer in, so
+ * the light cards give their rows' height to them.
+ */
+export function tileCards(
+  cards: ReadonlyArray<ZenElementPayload>,
+  desk: ZenSize,
+  wall: Omit<ZenWallOptions, "roles" | "needs">,
+  rooms: ZenRequestRooms = NO_REQUESTS,
+): ReadonlyArray<ZenGeometry> {
+  return planZenWall(cards.length, desk, {
+    ...wall,
+    roles: cards.map(({ kind }): ZenWallRole => {
+      if (kind === "thread") return "conversation";
+      return READ_KINDS.has(kind) ? "view" : "aside";
+    }),
+    needs: [...rooms].flatMap(([id, { least, whole }]) => {
+      const card = cards.findIndex(({ elementId }) => String(elementId) === id);
+      if (card < 0) return [];
+      return [{ card, least: ZEN_TITLE_BAR_HEIGHT + least, whole: ZEN_TITLE_BAR_HEIGHT + whole }];
+    }),
+  });
 }
 
 /**

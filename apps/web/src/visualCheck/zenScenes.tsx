@@ -12,6 +12,7 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { useState, type ReactNode } from "react";
 import { ThreadSubagentsContext, TurnSubagentRows } from "../agents/threadSubagents";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import { PermissionModePicker } from "../code/PermissionModePicker";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
@@ -19,8 +20,10 @@ import { approvalReason } from "../transcript/approvalReason";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
+import { ProviderQuestionCard } from "../transcript/ProviderQuestionCard";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ZenSurface, type ZenSurfaceProps } from "../zen/ZenSurface";
+import { signInAsk } from "./askScenes";
 import {
   CODE_PROJECT,
   STOREFRONT,
@@ -199,6 +202,34 @@ const DESK = space([
   },
 ]);
 
+/** Three threads that each wait on another kind of request, over the same small windows. */
+const ASKING_DESK = space([
+  {
+    elementId: id(21),
+    kind: "thread",
+    sourceContext: sourceContext(2),
+    ...place(48, 72, 492, 480, 1),
+  },
+  {
+    elementId: id(22),
+    kind: "thread",
+    sourceContext: sourceContext(3),
+    ...place(556, 72, 492, 480, 6),
+  },
+  {
+    elementId: id(27),
+    kind: "thread",
+    sourceContext: sourceContext(4),
+    ...place(1064, 72, 492, 480, 2),
+  },
+  ...DESK.elements
+    .filter(({ kind }) => kind === "timer" || kind === "notes" || kind === "checklist")
+    .map((element, index) => ({
+      ...element,
+      ...place(48 + 508 * index, 568, 492, 236, 3 + index),
+    })),
+]);
+
 const ZONE = decodeZenFocusZone({
   windowId: id(11),
   activeSpaceId: id(12),
@@ -247,7 +278,12 @@ const TERMINAL = terminalClient(
 );
 
 /** A thread as its card shows it: the end of the conversation over its composer. */
-function CardThread(props: { readonly children: ReactNode; readonly ask?: ReactNode }) {
+function CardThread(props: {
+  readonly children: ReactNode;
+  readonly ask?: ReactNode;
+  /** The composer's own row under the prompt, as a thread's has it. */
+  readonly strip?: ReactNode;
+}) {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
@@ -266,14 +302,53 @@ function CardThread(props: { readonly children: ReactNode; readonly ask?: ReactN
           />
         }
         notices={[]}
-        row={{ actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } } }}
+        row={{
+          actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+          ...(props.strip === undefined ? {} : { access: props.strip }),
+        }}
       />
     </section>
   );
 }
 
+/** What a thread on the desk waits on. */
+const ASKS: Readonly<Record<string, ReactNode>> = {
+  [id(31)]: (
+    <ProviderApprovalPrompt
+      command="bun run migrate"
+      kind="command"
+      onAnswer={noop}
+      reason={approvalReason("ask-first")}
+      summary="Run the migration?"
+    />
+  ),
+  [id(32)]: (
+    <ProviderApprovalPrompt
+      command="docs/releases/order-page.md"
+      declineWithReason={noop}
+      kind="edit"
+      onAnswer={noop}
+      reason={approvalReason("ask-first")}
+      summary="Edit this file?"
+    />
+  ),
+  [id(33)]: (
+    <ProviderQuestionCard
+      onAnswer={noop}
+      options={[
+        { label: "Say that the bank declined it" },
+        { label: "Only ask for another card" },
+        { label: "Show the bank's own words" },
+      ]}
+      prompt="What should the page say when a card is declined?"
+    />
+  ),
+  [id(34)]: signInAsk,
+};
+
 function liveThread(context: ZenSourceContext): ReactNode {
-  if (String(context.threadId) === id(30)) {
+  const threadId = String(context.threadId);
+  if (threadId === id(30)) {
     return (
       <CardThread>
         <article aria-label="Your message" className="code-thread-workspace__message turn-user">
@@ -297,15 +372,10 @@ function liveThread(context: ZenSourceContext): ReactNode {
   }
   return (
     <CardThread
-      ask={
-        <ProviderApprovalPrompt
-          command="bun run migrate"
-          kind="command"
-          onAnswer={noop}
-          reason={approvalReason("ask-first")}
-          summary="Run the migration?"
-        />
-      }
+      ask={ASKS[threadId]}
+      {...(threadId === id(31)
+        ? {}
+        : { strip: <PermissionModePicker autoSupported onChange={noop} value="ask-first" /> })}
     >
       <article aria-label="Assistant message" className="code-thread-workspace__message turn-agent">
         <AssistantMessageBody
@@ -355,6 +425,7 @@ function Desk({ space: shown = DESK, ...props }: Partial<ZenSurfaceProps>) {
           onExpandBar={noop}
           onHideBar={noop}
           onOpenAssistant={noop}
+          onOpenThread={noop}
           onOpenThreads={noop}
           onRemoveSpace={noop}
           onShowSpace={noop}
@@ -392,6 +463,7 @@ export const ZEN_RENDERERS = [
     render: () => <Desk />,
     settled: drawn(".zen-el .xterm-rows > div, .zen-el .xterm-screen canvas"),
   },
+  { id: "zen-requests", render: () => <Desk space={ASKING_DESK} /> },
   { id: "zen-threads", render: () => <Desk threadPickerOpen /> },
   { id: "zen-add", render: () => <Desk space={space([])} /> },
   { id: "zen-appearance", render: () => <Desk space={space([])} /> },

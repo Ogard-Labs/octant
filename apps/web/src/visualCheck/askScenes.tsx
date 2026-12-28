@@ -92,6 +92,9 @@ const STAGING_SIGN_IN: ThreadSecretRequestCard = {
 /** The scene's window takes no answer; a card that sent one would say so. */
 const answerSecret = async () => ({ status: "not-taken" as const });
 
+/** The sign-in with one masked field, for a scene of a thread somewhere else. */
+export const signInAsk = <ThreadSecretCard answer={answerSecret} card={DEPLOY_TOKEN} />;
+
 /** A one-use token for a service Octant calls on the thread's behalf. */
 const TRACKER_TOKEN: CredentialRequest = {
   id: "00000000-0000-4000-8000-000000000a03",

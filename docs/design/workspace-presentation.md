@@ -2588,13 +2588,33 @@ on a tiled desk belongs to that window: it is not stored, and it is kept, also
 while Zen is closed, until the window's size or the space's cards change. The
 arrow keys follow the same rules.
 
+A conversation that waits for an answer has the height to be answered in
+(2026-12-28). On a tiled desk the rows of timers, notes, lists and links give
+height, down to 154px, until every row with a conversation has 360px, room for an
+ordinary request. A higher request takes what it lacks from the other rows: from
+those light ones down to 100px, then from terminals and artifacts down to 154px,
+then from other conversations down to 178px and only as much as its answers need. A
+squeezed desk is tiled where its tiles show more of what waits. The heights stay
+once a request is answered, so nothing moves under the pointer that answered it,
+and a card the person has placed on a tiled desk holds them all. A desk drawn
+whole is the person's own, and no request lays it out again.
+
+In the card the request comes before the rest of its thread. The conversation
+gives way first, then the composer, though never while a message is being written
+in it, and folding the request brings both back. Options or a plan higher than the
+room for them scroll, and end in the middle of a line, since a cut between two
+reads as the end. Where the question and its answers do not fit, one line in the
+request's place says what is asked and opens the thread: nobody answers what they
+cannot read. At 760 by 800px a request had stood in a strip 23px high with its
+answers out of view. A timer too low for its keys has them beside the clock.
+
 **Tidy**, top right, re-tiles every window in reading order into the room the
-surface has, and that becomes the arrangement. It leaves the spaces bar and the
-Navigator bar their own edges; the column count follows the window count, drops
-when the area is too narrow for a readable measure, and rises where the rows
-would run past its foot. A space that has never been arranged is tiled once when
-it opens and that tiling is written down as each window's own geometry, so
-nothing jumps when a person first drags one.
+surface has, by the same heights, and that becomes the arrangement. It leaves the
+spaces bar and the Navigator bar their own edges; the column count follows the
+window count, drops when the area is too narrow for a readable measure, and rises
+where the rows would run past its foot. A space that has never been arranged is
+tiled once when it opens and that tiling is written down as each window's own
+geometry, so nothing jumps when a person first drags one.
 
 A window's title bar is one 42px line: a mark, its name, what places it, and one
 ×. A thread's mark is its Project's, whose tooltip says the computer, the mode

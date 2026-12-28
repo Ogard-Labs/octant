@@ -17,8 +17,11 @@ import {
   reconcileOptimisticSpace,
   resizeGeometry,
   sizeCard,
+  tileCards,
   translateGeometry,
   ZEN_TITLE_BAR_HEIGHT,
+  type ZenRequestRoom,
+  type ZenRequestRooms,
 } from "./zenGeometry";
 
 const baseGeo = (overrides: Partial<ZenGeometry> = {}): ZenGeometry => ({
@@ -401,6 +404,161 @@ describe("fitDesk", () => {
         }
       }
     }
+  });
+});
+
+describe("a desk where a conversation waits for an answer", () => {
+  const insets = { insetTop: 56, insetBottom: 88 };
+  const LAPTOP = { width: 1024, height: 700 };
+  const NARROW = { width: 760, height: 800 };
+  const terminal = (id: string, zIndex: number, geometry: ZenGeometry): ZenElementPayload => ({
+    elementId: id as ZenElementPayload["elementId"],
+    kind: "terminal",
+    sourceContext: {} as never,
+    checkoutId: "00000000-0000-4000-8000-000000000932" as never,
+    terminalId: "00000000-0000-4000-8000-000000000933" as never,
+    geometry,
+    zIndex,
+    minimized: false,
+    locked: false,
+  });
+  /** Two conversations and a terminal over a timer, notes and a list, 1552 wide and 804 tall. */
+  const desk = [
+    threadElement("thread", 1, { x: 48, y: 72, width: 492, height: 480 }),
+    threadElement("other", 2, { x: 556, y: 72, width: 492, height: 480 }),
+    terminal("terminal", 3, { x: 1064, y: 72, width: 488, height: 300 }),
+    notesElement("timer", 4, { x: 1064, y: 388, width: 236, height: 164 }),
+    notesElement("note", 5, { x: 1316, y: 388, width: 236, height: 164 }),
+    notesElement("list", 6, { x: 48, y: 568, width: 492, height: 236 }),
+  ];
+  const waits = (rooms: Readonly<Record<string, ZenRequestRoom>>): ZenRequestRooms =>
+    new Map(Object.entries(rooms));
+  const heightOf = (elements: ReadonlyArray<ZenElementPayload>, id: string) =>
+    elements.find(({ elementId }) => String(elementId) === id)?.geometry.height ?? 0;
+  const heights = (elements: ReadonlyArray<ZenElementPayload>) =>
+    elements.map(({ geometry }) => geometry.height);
+  /** What a request has under its card's title bar. */
+  const roomIn = (elements: ReadonlyArray<ZenElementPayload>, id: string) =>
+    heightOf(elements, id) - ZEN_TITLE_BAR_HEIGHT;
+
+  // What each request takes as Chrome draws it: in a card 318 wide in the first
+  // window and 356 wide in the second.
+  const COMMAND = { least: 230, whole: 246 };
+  const EDIT = { least: 290, whole: 306 };
+
+  it.each([
+    ["a command", LAPTOP, COMMAND, [354, 354, 354, 154, 154, 154]],
+    ["an edit", LAPTOP, EDIT, [354, 354, 354, 154, 154, 154]],
+    ["a question", LAPTOP, { least: 272, whole: 438 }, [354, 354, 354, 154, 154, 154]],
+    ["a command", NARROW, COMMAND, [288, 288, 197, 197, 107, 107]],
+    ["an edit", NARROW, EDIT, [338, 338, 154, 154, 100, 100]],
+    ["a question", NARROW, { least: 246, whole: 372 }, [338, 338, 154, 154, 100, 100]],
+  ])("holds %s with its answers in a %o window", (_asked, window, room, expected) => {
+    const { elements, tiled } = fitDesk(desk, window, insets, undefined, waits({ thread: room }));
+    expect(tiled).toBe(true);
+    expect(heights(elements)).toEqual(expected);
+    expect(roomIn(elements, "thread")).toBeGreaterThanOrEqual(room.least);
+    for (const { geometry } of elements)
+      expect(geometry.y + geometry.height).toBeLessThanOrEqual(window.height - insets.insetBottom);
+  });
+
+  it.each([
+    ["1024 by 700", LAPTOP, { least: 398, whole: 414 }],
+    ["760 by 800", NARROW, { least: 373, whole: 389 }],
+  ])("moves nothing for a secret no tile can hold in a %s window", (_window, window, room) => {
+    const { elements } = fitDesk(desk, window, insets, undefined, waits({ thread: room }));
+    expect(elements).toEqual(fitDesk(desk, window, insets).elements);
+    // Its card says so in one line, which opens the thread (zenRequest.tsx).
+    expect(roomIn(elements, "thread")).toBeLessThan(room.least);
+  });
+
+  it("has room for a command before one comes, so it moves nothing", () => {
+    for (const window of [LAPTOP, { width: 1280, height: 800 }]) {
+      const before = fitDesk(desk, window, insets);
+      expect(roomIn(before.elements, "thread")).toBeGreaterThanOrEqual(COMMAND.least);
+      const asked = fitDesk(desk, window, insets, before.held, waits({ other: COMMAND }));
+      expect(asked.elements).toEqual(before.elements);
+    }
+  });
+
+  it("keeps its heights once the request is answered, until another needs them", () => {
+    const calm = fitDesk(desk, NARROW, insets);
+    const asked = fitDesk(desk, NARROW, insets, calm.held, waits({ thread: EDIT }));
+    expect(heights(asked.elements)).not.toEqual(heights(calm.elements));
+    const answered = fitDesk(desk, NARROW, insets, asked.held, waits({}));
+    expect(answered.elements).toEqual(asked.elements);
+    // Nothing is held anew for the same requests, or the desk would never rest.
+    expect(answered.held).toBe(asked.held);
+    expect(fitDesk(desk, NARROW, insets, asked.held, waits({ thread: EDIT })).held).toBe(
+      asked.held,
+    );
+    // Another size of the window forgets what was answered in this one.
+    const wider = { ...NARROW, width: 761 };
+    expect(fitDesk(desk, wider, insets, answered.held).elements).toEqual(
+      fitDesk(desk, wider, insets).elements,
+    );
+  });
+
+  it("takes no height from a request that waits for one that came later", () => {
+    const rows = [
+      ...desk.slice(0, 2),
+      threadElement("third", 3, desk[2]!.geometry),
+      ...desk.slice(3),
+    ];
+    const first = fitDesk(rows, NARROW, insets, undefined, waits({ third: COMMAND }));
+    expect(roomIn(first.elements, "third")).toBeGreaterThanOrEqual(COMMAND.least);
+    const both = waits({ third: COMMAND, thread: EDIT });
+    const second = fitDesk(rows, NARROW, insets, first.held, both);
+    expect(heightOf(second.elements, "third")).toBe(heightOf(first.elements, "third"));
+    // Once the first is answered its height may go to the one that waits.
+    const third = fitDesk(rows, NARROW, insets, second.held, waits({ thread: COMMAND }));
+    expect(roomIn(third.elements, "thread")).toBeGreaterThanOrEqual(COMMAND.least);
+  });
+
+  it("moves no card on a tiled desk where a person has placed one", () => {
+    const view = fitDesk(desk, NARROW, insets);
+    const note = view.elements[4]!;
+    const held = holdPlace(view, note.elementId, carryCard(view, note, 12, -8));
+    const placed = fitDesk(desk, NARROW, insets, held);
+    const asked = fitDesk(desk, NARROW, insets, held, waits({ thread: EDIT }));
+    expect(asked.elements).toEqual(placed.elements);
+  });
+
+  it("leaves a desk that is drawn whole as the person arranged it", () => {
+    const low = desk.map((element) => ({
+      ...element,
+      geometry: { ...element.geometry, height: Math.min(element.geometry.height, 240) },
+    }));
+    const window = { width: 1600, height: 1000 };
+    expect(fitDesk(low, window, insets, undefined, waits({ thread: EDIT })).elements).toBe(low);
+  });
+
+  it("tiles a squeezed desk where its tiles show a request its card would cut, and stays tiled", () => {
+    const window = { width: 1400, height: 780 };
+    const calm = fitDesk(desk, window, insets);
+    expect(calm.tiled).toBe(false);
+    // The squeezed card has room for an edit, and keeps its place for it.
+    expect(fitDesk(desk, window, insets, calm.held, waits({ thread: EDIT })).elements).toEqual(
+      calm.elements,
+    );
+    const signIn = { least: 373, whole: 389 };
+    expect(roomIn(calm.elements, "thread")).toBeLessThan(signIn.least);
+    const asked = fitDesk(desk, window, insets, calm.held, waits({ thread: signIn }));
+    expect(asked.tiled).toBe(true);
+    expect(roomIn(asked.elements, "thread")).toBeGreaterThanOrEqual(signIn.least);
+    expect(fitDesk(desk, window, insets, asked.held).elements).toEqual(asked.elements);
+    // One no tile could hold either is no reason to leave the arrangement.
+    const tall = waits({ thread: { least: 700, whole: 716 } });
+    expect(fitDesk(desk, window, insets, calm.held, tall).elements).toEqual(calm.elements);
+  });
+
+  it("tidies the desk with the height a request needs", () => {
+    const tiles = tileCards(desk, NARROW, insets, waits({ thread: EDIT }));
+    expect(tiles.map(({ height }) => height)).toEqual([338, 338, 154, 154, 100, 100]);
+    // A request in a card that has left the desk asks for nothing.
+    expect(tileCards(desk, NARROW, insets, waits({ gone: EDIT }))).toEqual(
+      tileCards(desk, NARROW, insets),
+    );
   });
 });
 

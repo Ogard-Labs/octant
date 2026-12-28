@@ -27,11 +27,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import {
-  planZenWall,
-  resolveAccessibilityFallbacks,
-  resolveZenLiveCardActivity,
-} from "@octant/domain";
+import { resolveAccessibilityFallbacks, resolveZenLiveCardActivity } from "@octant/domain";
 import type { ResolvedAppBackground, ZenLiveCardActivity } from "@octant/domain";
 import type {
   ZenAssistantSnapshot,
@@ -101,10 +97,13 @@ import {
   nudgeGeometry,
   sizeCard,
   standWithin,
+  tileCards,
   wholeDesk,
   type ZenDeskView,
   type ZenHeldDesk,
   type ZenHeldDesks,
+  type ZenRequestRoom,
+  type ZenRequestRooms,
   type ZenResizeEdge,
 } from "./zenGeometry";
 
@@ -207,6 +206,8 @@ export interface ZenSurfaceProps {
   readonly threadPickerOpen?: boolean;
   readonly threadQuery?: string;
   readonly onPinThread?: (catalogRef: ZenThreadCatalogRef) => void;
+  /** Leaves the desk for the thread, to answer what its card has no room to show. */
+  readonly onOpenThread?: (entry: ZenThreadCatalogEntry) => void;
   readonly onCloseAssistant?: () => void;
   readonly onCloseThreadPicker?: () => void;
   /**
@@ -443,6 +444,21 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const windowDesks = props.heldDesks;
   const [heldDesks, setHeldDesks] = useState<ZenHeldDesks>(() => windowDesks?.current ?? new Map());
   const heldDesk = heldDesks.get(deskId);
+  // What each request that waits takes of its card, as the card measures it.
+  const [requestRooms, setRequestRooms] = useState<ZenRequestRooms>(() => new Map());
+  const holdRequestRoom = useCallback(
+    (elementId: ZenElementPayload["elementId"], room: ZenRequestRoom | undefined) =>
+      setRequestRooms((rooms) => {
+        const card = String(elementId);
+        const held = rooms.get(card);
+        if (held?.least === room?.least && held?.whole === room?.whole) return rooms;
+        const next = new Map(rooms);
+        if (room === undefined) next.delete(card);
+        else next.set(card, room);
+        return next;
+      }),
+    [],
+  );
   const desk = useMemo(() => {
     if (!wall && arranging !== undefined) {
       const arranged = sorted.map((element) => {
@@ -451,8 +467,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
       });
       return wholeDesk(arranged, surfaceSize, heldDesk);
     }
-    if (!wall) return fitDesk(sorted, surfaceSize, wallInsets, heldDesk);
-    const tiles = planZenWall(props.space.elements.length, surfaceSize, {
+    if (!wall) return fitDesk(sorted, surfaceSize, wallInsets, heldDesk, requestRooms);
+    const tiles = tileCards(props.space.elements, surfaceSize, {
       ...wallInsets,
       // A sheet opens at the left edge and the wall stands beside it. A window
       // too narrow for a card beside the sheet keeps the whole width, and the
@@ -464,7 +480,17 @@ export function ZenSurface(props: ZenSurfaceProps) {
       return tile === undefined ? element : { ...element, geometry: tile };
     });
     return wholeDesk(tiled, surfaceSize, heldDesk);
-  }, [arranging, heldDesk, props.space.elements, sheetOpen, sorted, surfaceSize, wall, wallInsets]);
+  }, [
+    arranging,
+    heldDesk,
+    props.space.elements,
+    requestRooms,
+    sheetOpen,
+    sorted,
+    surfaceSize,
+    wall,
+    wallInsets,
+  ]);
   const laidOut = desk.elements;
   const holdDesk = useCallback(
     (held: ZenHeldDesk | undefined) =>
@@ -607,7 +633,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
   /** Re-tiles every card to the room the surface has now, in the order they are read here. */
   async function tidy(): Promise<void> {
     const ordered = inReadingOrder(laidOut).map(storedElement);
-    const tiles = planZenWall(ordered.length, surfaceSize, wallInsets);
+    const tiles = tileCards(ordered, surfaceSize, wallInsets, requestRooms);
     await arrange(
       ordered.flatMap((element, index) => {
         const tile = tiles[index];
@@ -1258,6 +1284,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     {element.kind === "thread" ? (
                       <ZenThreadElement
                         {...(threadCard ?? {})}
+                        onOpenThread={props.onOpenThread}
+                        onRequestRoom={(room) => holdRequestRoom(element.elementId, room)}
                         sourceContext={element.sourceContext}
                       />
                     ) : element.kind === "notes" ? (

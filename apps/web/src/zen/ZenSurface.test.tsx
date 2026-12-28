@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
@@ -20,6 +20,8 @@ import {
   navigatorSnapshot,
 } from "../navigator/navigatorConversation.test-fixture";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
+import { PendingRequests } from "../transcript/PendingRequests";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ZenElementIcon, ZenSurface } from "./ZenSurface";
 import type { ZenHeldDesks } from "./zenGeometry";
 
@@ -2519,6 +2521,132 @@ describe("ZenSurface live thread cards", () => {
 
     const card = screen.getByRole("group", { name: "Thread 1" });
     expect(resizeHandle(card)).toHaveStyle({ zIndex: "4" });
+  });
+
+  describe("where a thread waits for an answer", () => {
+    /** How high the request is, the one thing in a card that takes any height here. */
+    let takes = 0;
+    /** Who hears that a box changed size; jsdom changes none by itself. */
+    const told = new Set<() => void>();
+
+    beforeEach(() => {
+      takes = 0;
+      told.clear();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          readonly #tell: () => void;
+          constructor(tell: () => void) {
+            this.#tell = tell;
+          }
+          observe() {
+            told.add(this.#tell);
+          }
+          unobserve() {}
+          disconnect() {
+            told.delete(this.#tell);
+          }
+        },
+      );
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(760);
+      // A thread has what its card has under its title bar, and the desk 800.
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (!this.classList.contains("zen-thread-element__surface")) return 800;
+        const card = this.closest<HTMLElement>(".zen-el");
+        return Number.parseFloat(card?.style.height ?? "0") - 42;
+      });
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.dataset["shows"]?.split(" ").includes("card") === true ? takes : 0;
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const threads = [1, 2].map((suffix) => ({
+      ...threadElement(suffix, "code"),
+      geometry: { x: 508 * suffix, y: 72, width: 492, height: 480 },
+    }));
+    const notes = ["3", "4", "5", "6"].map((suffix, index) => ({
+      ...deskNote(suffix, `Note ${suffix}`),
+      geometry: { x: 400 * index, y: 568, width: 380, height: 236 },
+    }));
+    const onOpenThread = vi.fn();
+    const desk = (asks: boolean) => (
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onOpenThread={onOpenThread}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        renderLiveThread={({ entry }) => ({
+          status: "streaming",
+          surface: (
+            <PendingRequests>
+              {asks && entry.title === "Thread 1" ? (
+                <OctantApprovalCard
+                  actions={<AskAnswer tone="proceed">Allow once</AskAnswer>}
+                  label="Permission"
+                  summary="Run the migration?"
+                />
+              ) : null}
+            </PendingRequests>
+          ),
+        })}
+        space={makeSpace([...threads, ...notes])}
+        threadEntries={threads.map(catalogEntry)}
+      />
+    );
+    const heights = () =>
+      ["Thread 1", "Thread 2", "Note 3", "Note 4", "Note 5", "Note 6"].map((name) =>
+        Number.parseFloat(screen.getByRole("group", { name }).style.height),
+      );
+    /** The page is laid out until nothing in it changes size. */
+    const settle = async () => {
+      for (let pass = 0; pass < 3; pass += 1)
+        await act(async () => {
+          for (const tell of told) tell();
+        });
+    };
+
+    it("makes its card high enough to answer in, and keeps it so once it is answered", async () => {
+      const { rerender } = render(desk(false));
+      expect(heights()).toEqual([284, 284, 154, 154, 154, 154]);
+      takes = 290;
+      rerender(desk(true));
+      await settle();
+      // The notes give what they can spare, and all of the request is drawn.
+      expect(heights()).toEqual([348, 348, 122, 122, 122, 122]);
+      const surface = screen
+        .getByRole("group", { name: "Permission" })
+        .closest<HTMLElement>(".zen-thread-element__surface");
+      expect(surface?.dataset["shows"]).toMatch(/^card/);
+      rerender(desk(false));
+      await settle();
+      expect(heights()).toEqual([348, 348, 122, 122, 122, 122]);
+    });
+
+    it("opens that thread from the one line of a request no card can hold", async () => {
+      takes = 600;
+      render(desk(true));
+      await settle();
+      expect(heights()).toEqual([284, 284, 154, 154, 154, 154]);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Permission. Run the migration? Open thread" }),
+      );
+      expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          title: "Thread 1",
+          threadId: threads[0]?.sourceContext.threadId,
+        }),
+      );
+    });
   });
 
   it("streams each card's own thread and holds the rest at the live-card budget", () => {

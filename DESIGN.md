@@ -3794,7 +3794,10 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
   resizes the card. The line casts none and has 16px under it. Long commands,
   options and fields scroll between the question
   and its answers. If the pane cannot hold even those fixed rows, the whole
-  decision scrolls together. An empty stack takes no room.
+  decision scrolls together. An empty stack takes no room. On Zen's desk, where a
+  thread's card can be lower than its request, the request has the whole card, and
+  one line that opens the thread where that is too low for its answers
+  ([Zen](docs/design/workspace-presentation.md#zen), 2026-12-28).
 - **Width.** The card is always narrower than the composer and centred over it:
   `--oct-foot-width`, `min(100% - 32px, 50% + 240px)` of the composer's own width
   (maintainer decisions, 2026-12-23, 2026-12-26 and 2026-12-27). That is 640px
