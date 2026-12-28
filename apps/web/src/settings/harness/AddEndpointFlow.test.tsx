@@ -1129,7 +1129,7 @@ describe("voice models on a new endpoint", () => {
     const tip = await screen.findByTestId("voice-tip");
     expect(tip).toHaveTextContent("This endpoint has voice models.");
     expect(tip).toHaveTextContent("whisper-1 can turn your speech into text.");
-    await user.click(within(tip).getByRole("button", { name: "Use for Transcription" }));
+    await user.click(within(tip).getByRole("button", { name: "Use for dictation" }));
     expect(onUseForTranscription).toHaveBeenCalledWith(id, "whisper-1");
   });
 
@@ -1145,10 +1145,10 @@ describe("voice models on a new endpoint", () => {
         />,
       );
     const { unmount } = tip({ transcription });
-    expect(screen.getByTestId("voice-tip")).toHaveTextContent("Transcription uses whisper-1");
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent("Dictation uses whisper-1");
     unmount();
     tip({ transcription, transcriptionEngine: "apple-speech" });
-    expect(screen.getByRole("button", { name: "Use for Transcription" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use for dictation" })).toBeVisible();
   });
 
   it("offers no voice tip for an endpoint Voice could not use, even when it lists a voice model", async () => {

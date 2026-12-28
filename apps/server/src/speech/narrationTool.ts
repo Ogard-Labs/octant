@@ -109,7 +109,7 @@ export class ThreadNarration {
         if (ready === undefined) {
           return {
             status: "refused",
-            reason: "Configure a text-to-speech endpoint and voice in Voice settings.",
+            reason: "Choose a voice under Read aloud with in Voice settings.",
           };
         }
         const target = destination(ready);

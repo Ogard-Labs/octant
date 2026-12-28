@@ -45,7 +45,7 @@ export function VoiceTip(props: VoiceTipProps) {
         <p className="voice-tip__row">
           <span>
             {transcriptionInUse
-              ? `Transcription uses ${transcription} on ${props.instanceName}.`
+              ? `Dictation uses ${transcription} on ${props.instanceName}.`
               : `${transcription} can turn your speech into text.`}
           </span>
           {transcriptionInUse ? null : (
@@ -64,7 +64,7 @@ export function VoiceTip(props: VoiceTipProps) {
               type="button"
               variant="secondary"
             >
-              Use for Transcription
+              Use for dictation
             </OctantButton>
           )}
         </p>

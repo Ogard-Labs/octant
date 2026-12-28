@@ -755,7 +755,8 @@ to three lines beside the select, and its list lines up with the select's end;
 Apple Speech says whether its model is on this Mac, with a
 Download model button beside the select that fetches it on request), the dictation Language and Your
 dictionary, speech (one **Read aloud with** row that says which voice reads,
-this computer's or an endpoint's, with **Choose a voice…** or **Change…**), the
+this computer's or an endpoint's, or this computer's while that endpoint cannot
+be used, with **Choose a voice…** or **Change…**), the
 Microphone dictation records from on this computer, a Test
 microphone row that plays a
 short clip back on this computer, the image profiles, custom image

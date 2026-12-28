@@ -123,7 +123,7 @@ describe("VoiceSettingsView", () => {
     const menu = screen.getByRole("combobox", { name: "Transcribe with" });
     expect(menu.textContent).toContain("Off");
     expect(within(transcriptionRow()).getByRole("status").textContent).toBe(
-      "Transcription is off, so microphone controls stay hidden.",
+      "Dictation is off, so microphone controls stay hidden.",
     );
 
     await user.click(menu);
@@ -189,15 +189,12 @@ describe("VoiceSettingsView", () => {
     await user.click(within(form).getByRole("button", { name: "Save dictation model" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a model ID.");
     // Said under the model field, which is marked invalid until it changes.
-    const model = within(form).getByRole("textbox", { name: "Transcription model" });
+    const model = within(form).getByRole("textbox", { name: "Dictation model" });
     expect(model).toHaveAttribute("aria-invalid", "true");
     expect(model).toHaveAccessibleDescription("Enter a model ID.");
     expect(onSettingsChange).not.toHaveBeenCalled();
 
-    await user.type(
-      within(form).getByRole("textbox", { name: "Transcription model" }),
-      "whisper-1",
-    );
+    await user.type(within(form).getByRole("textbox", { name: "Dictation model" }), "whisper-1");
     await user.click(within(form).getByRole("button", { name: "Save dictation model" }));
     const saved = { providerInstanceId: compatibleId, modelId: "whisper-1" };
     expect(onSettingsChange).toHaveBeenCalledWith({ voice: { transcription: saved } });
@@ -213,7 +210,7 @@ describe("VoiceSettingsView", () => {
       "whisper-1 on OpenAI",
     );
     expect(within(transcriptionRow()).getByRole("status").textContent).toBe(
-      "Transcription runs on OpenAI with whisper-1.",
+      "Dictation uses whisper-1 on OpenAI.",
     );
   });
 
@@ -233,11 +230,11 @@ describe("VoiceSettingsView", () => {
     );
     await user.click(screen.getByRole("button", { name: "Choose a voice…" }));
     const form = screen.getByRole("form", { name: "Voice for reading aloud" });
-    await user.type(within(form).getByRole("textbox", { name: "Speech model" }), "gpt-4o-mini-tts");
+    await user.type(within(form).getByRole("textbox", { name: "Voice model" }), "gpt-4o-mini-tts");
     await user.click(within(form).getByRole("button", { name: "Save voice" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a voice.");
 
-    await user.type(within(form).getByRole("textbox", { name: "Speech voice" }), "coral");
+    await user.type(within(form).getByRole("textbox", { name: "Voice" }), "coral");
     await user.click(within(form).getByRole("button", { name: "Save voice" }));
 
     expect(onSettingsChange).toHaveBeenCalledWith({
@@ -263,12 +260,41 @@ describe("VoiceSettingsView", () => {
       />,
     );
     expect(within(transcriptionRow()).getByRole("status").textContent).toBe(
-      "Transcription is unavailable: The chosen provider is disabled.",
+      "Dictation is unavailable: The chosen provider is disabled.",
     );
 
     await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
     await user.click(await screen.findByRole("option", { name: "Off" }));
     expect(onSettingsChange).toHaveBeenCalledWith({ voice: {} });
+  });
+
+  it("says whose voice reads aloud: none chosen, the chosen one, or this computer's while that one is off", () => {
+    const synthesis = {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-4o-mini-tts" as never,
+      voice: "coral" as never,
+    };
+    const page = (settings: VoiceSettings, enabled: boolean) => (
+      <VoiceSettingsView
+        onSettingsChange={vi.fn()}
+        providerSnapshot={providerSnapshot({ enabled })}
+        settings={settings}
+      />
+    );
+    const { rerender } = render(page({}, true));
+    expect(
+      screen.getByText("No provider voice is chosen, so Read aloud uses this computer's voices."),
+    ).toBeVisible();
+    rerender(page({ synthesis }, true));
+    expect(
+      screen.getByText("Read aloud uses gpt-4o-mini-tts on OpenAI with the voice coral."),
+    ).toBeVisible();
+    rerender(page({ synthesis }, false));
+    expect(
+      screen.getByText(
+        "Read aloud uses this computer's voices for now. The chosen provider is disabled.",
+      ),
+    ).toBeVisible();
   });
 
   it("saves the dictation language, and Automatic removes it", async () => {
@@ -403,6 +429,8 @@ describe("Apple Speech in Voice settings", () => {
       { status: "ready", language: "nb-NO" as never },
       { withEndpoint: false },
     );
+    // Without a provider the menu holds no Other model… for the info mark to point at.
+    expect(screen.queryByLabelText("More about Transcribe with")).toBeNull();
     await pick("Apple Speech on this Mac");
     expect(onSettingsChange).toHaveBeenCalledWith({
       voice: { transcriptionEngine: "apple-speech" },

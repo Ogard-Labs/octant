@@ -126,8 +126,11 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                     localChosen={props.settings.transcriptionEngine !== undefined}
                   />
                 }
+                // Other model… stands in the menu only while a provider could take it.
                 more={
-                  choices.length === 0 && props.settings.transcription === undefined
+                  eligible.length > 0 &&
+                  choices.length === 0 &&
+                  props.settings.transcription === undefined
                     ? "None of your providers lists a model for dictation yet. Choose Other model… to type its name."
                     : undefined
                 }
@@ -669,18 +672,22 @@ function describeResolution(
   direction: "transcription" | "synthesis",
   resolution: SpeechEndpointResolution,
 ): string {
-  const label = direction === "transcription" ? "Transcription" : "Speech";
+  const dictation = direction === "transcription";
   if (resolution.status === "ready") {
-    return `${label} runs on ${resolution.instance.displayName} with ${String(resolution.modelId)}${
-      resolution.voice === undefined ? "" : ` as ${resolution.voice}`
-    }.`;
+    return `${dictation ? "Dictation" : "Read aloud"} uses ${String(resolution.modelId)} on ${
+      resolution.instance.displayName
+    }${resolution.voice === undefined ? "" : ` with the voice ${resolution.voice}`}.`;
   }
   if (resolution.status === "unconfigured") {
-    return direction === "transcription"
-      ? "Transcription is off, so microphone controls stay hidden."
-      : "No speech provider is configured, so read-aloud uses this computer's voices.";
+    return dictation
+      ? "Dictation is off, so microphone controls stay hidden."
+      : "No provider voice is chosen, so Read aloud uses this computer's voices.";
   }
-  return `${label} is unavailable: ${resolution.reason}`;
+  // Read aloud falls back to the system's voices when the provider cannot speak;
+  // dictation has nothing to fall back to.
+  return dictation
+    ? `Dictation is unavailable: ${resolution.reason}`
+    : `Read aloud uses this computer's voices for now. ${resolution.reason}`;
 }
 
 type SpeechEndpointFormProps = {
@@ -714,7 +721,7 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
     { readonly field: "provider" | "model" | "voice"; readonly text: string } | undefined
   >(undefined);
   const fieldId = useId();
-  const label = props.direction === "transcription" ? "Transcription" : "Speech";
+  const label = props.direction === "transcription" ? "Dictation" : "Voice";
   const modelPresets =
     props.direction === "transcription"
       ? SPEECH_TRANSCRIPTION_MODEL_PRESETS
@@ -794,10 +801,10 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         }
       }}
       open={props.open}
-      reason={`None of your providers offers ${label === "Speech" ? "a voice" : "dictation"} yet.`}
+      reason={`None of your providers offers ${label === "Voice" ? "a voice" : "dictation"} yet.`}
       submitDisabled={!canSave}
-      submitLabel={label === "Speech" ? "Save voice" : "Save dictation model"}
-      title={label === "Speech" ? "Voice for reading aloud" : "Model for dictation"}
+      submitLabel={label === "Voice" ? "Save voice" : "Save dictation model"}
+      title={label === "Voice" ? "Voice for reading aloud" : "Model for dictation"}
     >
       <OctantField>
         <OctantFieldLabel htmlFor={`${fieldId}-provider`}>Provider</OctantFieldLabel>
@@ -837,7 +844,7 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         <OctantField>
           <OctantFieldLabel htmlFor={`${fieldId}-voice`}>Voice</OctantFieldLabel>
           <OctantInput
-            aria-label="Speech voice"
+            aria-label="Voice"
             className="window-no-drag"
             defaultValue={props.current?.voice === undefined ? "" : String(props.current.voice)}
             {...invalid("voice")}
