@@ -8,8 +8,8 @@ import {
 
 const CANDIDATES: ReadonlyArray<PathMentionCandidate> = [
   { kind: "directory", path: "src" },
-  { kind: "file", path: "src/checkout/useCheckoutThreadController.tsx" },
-  { kind: "file", path: "src/checkout/CodeDiffPane.tsx" },
+  { kind: "file", path: "src/checkout/usePanel.tsx" },
+  { kind: "file", path: "src/checkout/CheckoutDiffPane.tsx" },
   { kind: "file", path: "README.md" },
 ];
 
@@ -28,9 +28,9 @@ describe("readPathMentionQuery", () => {
 
 describe("rankPathMentionCandidates", () => {
   it("puts a file-name match ahead of a match deeper in the path", () => {
-    expect(rankPathMentionCandidates(CANDIDATES, "code").map((entry) => entry.path)).toEqual([
-      "src/checkout/CodeDiffPane.tsx",
-      "src/checkout/useCheckoutThreadController.tsx",
+    expect(rankPathMentionCandidates(CANDIDATES, "checkout").map((entry) => entry.path)).toEqual([
+      "src/checkout/CheckoutDiffPane.tsx",
+      "src/checkout/usePanel.tsx",
     ]);
   });
 
@@ -52,8 +52,8 @@ describe("applyPathMention", () => {
     const mention = readPathMentionQuery(draft, 15);
     expect(mention).toBeDefined();
     expect(applyPathMention(draft, mention!, CANDIDATES[2]!)).toEqual({
-      draft: "look at @src/checkout/CodeDiffPane.tsx please",
-      caret: 34,
+      draft: "look at @src/checkout/CheckoutDiffPane.tsx please",
+      caret: "look at @src/checkout/CheckoutDiffPane.tsx".length,
     });
   });
 

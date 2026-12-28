@@ -39,7 +39,7 @@ function project(mode: "work" | "code", revisionId: string, canonicalRoot: strin
       canonicalRoot === root
         ? [
             {
-              canonicalRoot: realpathSync.native(join(root, "..", "work")),
+              canonicalRoot: realpathSync.native(join(root, "..", "folder")),
               addedRevision: 1,
               addedBy: actor,
               addedAt: now,

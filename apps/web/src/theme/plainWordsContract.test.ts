@@ -139,11 +139,14 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /^plan\/ThreadTaskViewer\.tsx:/, text: /^Task progress$/ },
   { where: /^providers\/providerSettingsPresentation\.ts:/, text: /^Task progress$/ },
   { where: /^harness\/NativeHarnessSessionCard\.tsx:/, text: /^(Tasks|Lead tasks)$/ },
-  { where: /^code\/CheckoutBoard\.tsx:/, text: /^… of … tasks$/ },
+  { where: /^checkout\/CheckoutBoard\.tsx:/, text: /^… of … tasks$/ },
   { where: /^canvas\/(blocks\/PlanBlock|CanvasWorkspaceTab)\.tsx:/, text: /\btasks?\b/i },
   // Background processes / live tasks inside a thread and internal background jobs.
-  { where: /^code\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
-  { where: /^(code\/codeSessionClient|work\/workSessionClient)\.ts:/, text: /\blive tasks\b/i },
+  { where: /^checkout\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
+  {
+    where: /^(checkout\/codeSessionClient|folder\/workSessionClient)\.ts:/,
+    text: /\blive tasks\b/i,
+  },
   {
     where: /^settings\/StalledTurnSettings\.tsx:/,
     text: /Background work is something like a dev server/,
@@ -157,7 +160,7 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   },
   // Remote provider cloud jobs (explicitly separate from the local checkout thread).
   {
-    where: /^(code\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,
+    where: /^(checkout\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,
     text: /\btasks?\b/i,
   },
   // The prompt/assignment text for an automation run, subagent, coordinator, or new thread.
@@ -186,7 +189,7 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
   { where: /^settings\/SafeNetworksSettings\.tsx:/, text: /^(Host|Trusting a host adds it to )/ },
   {
     where:
-      /^(code\/codeLanguageEditor\.ts|extensions\/ExtensionsSettingsView\.tsx|projects\/projectAuthorityCopy\.ts):/,
+      /^(checkout\/codeLanguageEditor\.ts|extensions\/ExtensionsSettingsView\.tsx|projects\/projectAuthorityCopy\.ts):/,
     text: /\breach(?:es only)? the hosts\b/i,
   },
   // Loopback hosts for model API endpoints.
@@ -235,10 +238,10 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Remote servers and Server Projects (SSH targets and headless fleet upgrades).
     {
       where:
-        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CheckoutWorkspace|CodeWorkspace|composer\/CheckoutComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
+        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|checkout\/(CodeCheckoutBar|CheckoutWorkspace|CodeWorkspace|composer\/CheckoutComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
       text: /\bservers?\b/i,
     },
-    { where: /^code\/composer\/serverCheckoutComposer\.ts:/, text: /\bservers?\b/i },
+    { where: /^checkout\/composer\/serverCheckoutComposer\.ts:/, text: /\bservers?\b/i },
     { where: /^composer\/ComposerPlace\.tsx:/, text: /^On a server: / },
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
     { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
@@ -286,7 +289,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Language servers and the bundled TypeScript server.
     {
       where:
-        /^(code\/(CodeEditPreviews|CodeReferences|CheckoutSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|code\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
+        /^(checkout\/(CodeEditPreviews|CodeReferences|CheckoutSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|checkout\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
       text: /\bservers?\b/i,
     },
     // External OpenCode runs its own server, distinct from the computer running Octant.
