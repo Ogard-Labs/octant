@@ -7,8 +7,11 @@ import { dimTerminalInk, type TerminalColorProjection } from "@octant/theme/term
  * read 2.96:1. Both of its renderers are told the readable step here. The GPU
  * one asks a cache for a dim cell's ink before it fades one, so the cache
  * answers with the ink; the DOM one paints from a stylesheet, which gets rules
- * that outrank the engine's. Where the engine no longer has that cache, dim
- * text falls back to the engine's own.
+ * that outrank the engine's. Where an ink is too weak for its ground, the DOM
+ * one writes a stronger one on the cell instead, at half the contrast text
+ * needs. It hands that one to the same cache first, which makes it readable.
+ * Where the engine no longer has that cache, dim text falls back to the
+ * engine's own.
  */
 export function followReadableDimText(terminal: Terminal): {
   readonly set: (palette: TerminalColorProjection["palette"]) => void;
@@ -17,12 +20,17 @@ export function followReadableDimText(terminal: Terminal): {
     ?.colors;
   if (colors?.halfContrastCache !== undefined) {
     colors.halfContrastCache.getColor = (bg, fg) => dimCellInk(colors, bg, fg);
+    colors.halfContrastCache.setColor = (bg, fg, lifted) => {
+      if (lifted !== null) lifted.css = dimTerminalInk(hexOf(fg >>> 8), hexOf(bg >>> 8));
+    };
   }
   const style = document.createElement("style");
   terminal.element?.append(style);
   return {
     set: (palette) => {
-      style.textContent = dimRules(palette);
+      // The theme names sixteen colours. The rest of the 256 are the engine's.
+      const others = colors?.ansi.slice(16).map(({ rgba }) => hexOf(rgba >>> 8)) ?? [];
+      style.textContent = dimRules(palette, others);
     },
   };
 }
@@ -39,6 +47,7 @@ interface EngineColors {
   readonly ansi: ReadonlyArray<EngineColor>;
   readonly halfContrastCache?: {
     getColor: (bg: number, fg: number) => EngineColor | null | undefined;
+    setColor: (bg: number, fg: number, value: { css: string } | null) => void;
   };
 }
 
@@ -70,13 +79,22 @@ function hexOf(rgb: number): string {
   return `#${rgb.toString(16).padStart(6, "0")}`;
 }
 
-/** The engine's own rules for dim text name one class less, so these win wherever they stand. */
-function dimRules(palette: TerminalColorProjection["palette"]): string {
-  const ground = palette.background;
-  const rule = (selector: string, ink: string) =>
-    `.xterm .xterm-screen .xterm-rows ${selector}.xterm-dim { color: ${dimTerminalInk(ink, ground)}; }`;
+/**
+ * The engine's own rules for dim text name fewer classes, so these win wherever
+ * they stand. Text with a colour of its own keeps it, read against the page.
+ * Text without one, and text in reverse video, which has the page's colour
+ * (`xterm-fg-257`), is read against the colour it stands on.
+ */
+function dimRules(
+  palette: TerminalColorProjection["palette"],
+  others: ReadonlyArray<string>,
+): string {
+  const page = palette.background;
+  const rule = (cell: string, ink: string, ground: string) =>
+    `.xterm .xterm-screen .xterm-rows .xterm-dim${cell} { color: ${dimTerminalInk(ink, ground)}; }`;
+  const plain = ':not([class*="xterm-fg-"])';
   return [
-    rule("", palette.foreground),
+    rule(plain, palette.foreground, page),
     ...[
       palette.black,
       palette.red,
@@ -94,6 +112,10 @@ function dimRules(palette: TerminalColorProjection["palette"]): string {
       palette.brightMagenta,
       palette.brightCyan,
       palette.brightWhite,
-    ].map((ink, index) => rule(`.xterm-fg-${String(index)}`, ink)),
+      ...others,
+    ].flatMap((color, index) => [
+      rule(`.xterm-fg-${String(index)}`, color, page),
+      rule(`.xterm-bg-${String(index)}:is(${plain}, .xterm-fg-257)`, page, color),
+    ]),
   ].join("\n");
 }
