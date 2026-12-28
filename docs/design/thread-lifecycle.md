@@ -1,8 +1,12 @@
-# Thread lifecycle and mode authority
+# Thread lifecycle and binding checks
 
-[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+<a id="thread-lifecycle-and-mode-authority"></a>
 
-## Modes: Chat, Work, and Code
+[Architecture](../architecture.md#one-thread-and-its-bindings) states the system boundary.
+
+<a id="modes-chat-work-and-code"></a>
+
+## One thread and its bindings
 
 Desktop, the paired browser and the phone offer one **New thread** action
 and one list of the ordinary conversations the host lets the person see.
@@ -11,10 +15,22 @@ identify it. When an action is unavailable, say which folder, checkout,
 tool or permission it needs. The same applies to prompts, menus, the
 terminal, move reviews, shutdown, approvals and accessible names.
 
-Chat, Work and Code remain internal host policies. They govern the stored
-thread, its commands and layout. Opening a row restores its original kind, history,
-Project, files and permissions. A saved view cannot convert a thread or
-grant access. Navigator's private conversation stays out of this list.
+The host uses one thread record for identity, history references, title,
+model, lifecycle, activity and rest settings. Creation and edits such as pinning,
+renaming, archiving, settling and waking share the same policy. The host
+checks ownership, permissions, current version, live work and Done before
+applying an edit. An edit cannot supply new grants.
+
+A Project can provide memory alone. File operations require a folder
+binding. Checkout operations also require a verified checkout. The
+[shared snapshot](journal-and-replay.md#thread-snapshots) rejects incomplete
+or conflicting bindings. A saved layout cannot add access. Navigator's
+private conversation stays out of the list.
+
+The names Chat, Work and Code below identify existing API routes, saved
+settings and journal streams. The host still understands older clients,
+links and histories. Opening a row restores its history and layout and
+checks its current Project, files and permissions.
 
 New general-purpose threads use Code. An existing Project or a restored
 draft can still require its original route. On the [phone](mobile-maturity.md#the-phone-stays-a-remote-client)
@@ -44,7 +60,7 @@ earlier messages.
 
 An ordinary Chat without a Project can be filed into a Chat Project from its thread menu
 (**Move to Project…**), picking one or creating it there. The move is the
-server's `move-chat-thread` command: it keeps the thread's kind, history, and
+server's `move-chat-thread` command. It keeps the thread's history and
 settings, accepts only an active Chat Project, and adds no filesystem, shell, or
 network authority; the Project's memory applies from the thread's next message.
 A Chat already in a Project offers no move. A tool-extension selection resolved
@@ -66,7 +82,7 @@ the dialog drops it; a newer turn ending it reports a refusal), or an explicit
 Stop and move now, which interrupts only the turn the window itself started
 and refuses — rather than stopping whichever turn happens to run — when that
 identity is not this window's. The server's `move-work-thread` and
-`move-code-thread` commands keep the thread's kind, history, and guardrail
+`move-code-thread` commands keep the thread's binding scope, history, and guardrail
 level, lowered with the move where the destination's
 [highest level](approvals.md#a-projects-highest-level) is below it, and add no
 filesystem reach: the pure `decideThreadMove` policy admits
@@ -218,7 +234,9 @@ reviews the current content once the thread is idle. The agent supplies no
 continuation message, approval or transfer command. Restart drops suggestions. The normal
 durable move protocol starts only when the person confirms the review.
 
-## Moving a personal Chat
+<a id="moving-a-personal-chat"></a>
+
+## Moving a thread without a folder
 
 An active, idle Chat without a Project may move to another approved computer.
 A hidden thread, outstanding child, queued message, unfinished attempt,
@@ -277,7 +295,9 @@ The source keeps its original history read-only. Before release, confirmed
 cancellation can restore writes. After release, retry can only reconcile
 that same move. See [moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation).
 
-## Moving a personal Work conversation
+<a id="moving-a-personal-work-conversation"></a>
+
+## Moving a thread with a folder
 
 An idle Work thread with completed text exchanges can move between two
 existing, named local Work Projects. Each must have one root outside Git.
@@ -350,7 +370,9 @@ prior turn before charging or journaling. A duplicate returns the original
 turn. A missing or ambiguous receipt leaves the move intact. Check the
 destination before sending again. Recovery never sends the message.
 
-## Work, Code, and Chat authority
+<a id="work-code-and-chat-authority"></a>
+
+## Authority by binding
 
 SSH to the person's own machines goes through the thread's shell, in Work
 and Code alike: a thread runs `ssh`, `scp`, or `rsync` as ordinary commands.
@@ -951,18 +973,15 @@ step's run, and only the run continues it:
 
 ## Mode and capability invariants
 
-- **Modes are server-enforced.** Chat, Work, and Code are server-enforced
-  domain modes, not renderer flags. Code is always available; disabling Chat or
-  Work never deletes their data. Every client opens the enabled kinds the
-  host permits from one list. A row's original kind selects the command and
-  layout.
-  The server enforces Work and Code as a focus: which surfaces and tool sets
-  a thread starts with, under one shared
-  [guardrail level](approvals.md#guardrail-levels-and-strict), not as different authority
-  ceilings (maintainer decision, 2026-10-31). A thread keeps the kind it was
-  created with; the choice never converts a thread, and moving work between
-  Work and Code is a person's choice
-  ([Modes](../architecture.md#modes-chat-work-and-code)).
+- **The host enforces bindings and availability.** Code remains available.
+  Disabling Chat or Work hides the corresponding routes and preserves the
+  data. Every client opens permitted threads from one list. The saved route
+  selects the compatible command and layout. The server checks that route
+  against the record's bindings, including when the same ID occurs in two
+  older histories. A folder and a checkout share the same
+  [guardrail level](approvals.md#guardrail-levels-and-strict). The tools
+  and panels each opens with can differ. Moving between bindings requires
+  the person's choice.
 - **A private working folder belongs to one thread.** New tool-enabled
   threads without a Project request a private Code checkout, including
   when the first phone message has attachments. The phone retries as Work
@@ -972,8 +991,8 @@ step's run, and only the run continues it:
   the thread's guardrail level, rooted at that folder: outside it asks below
   Full access, is allowed at Full access, and is refused in Plan; sibling
   scratch folders are outside like any other folder. **Turn into Project**
-  drops the scratch mark in place and changes neither the binding nor the
-  thread's kind, so it is not a move. Chat is not widened.
+  drops the scratch mark in place and keeps the same thread and binding.
+  A folderless conversation stays folderless.
 - **A bound root that became a link is refused.** A Work or Code turn, its
   agent shell, and a change of working directory start only while the bound
   root (the Project folder, checkout or extra folder the thread works in) is

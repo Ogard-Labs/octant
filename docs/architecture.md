@@ -279,12 +279,19 @@ invocation and device transport.
 
 [Device transport and evidence](design/device-workbench.md#device-transport-and-evidence).
 
-## Modes: Chat, Work, and Code
+<a id="modes-chat-work-and-code"></a>
 
-People start a conversation with **New thread** and find it in one thread
-list. Chat, Work and Code are the names of internal host policies used in
-these specifications and in stored data. The host enforces each thread's
-original policy when it opens, moves or resumes.
+## One thread and its bindings
+
+People start a conversation with **New thread** and find it in one list.
+The host uses one `Thread` record and one `ThreadId` for every conversation.
+Creation, lifecycle edits and the [stored snapshot](design/journal-and-replay.md#thread-snapshots)
+are shared. The host checks the actual Project, folder, checkout and tool
+grants whenever a thread opens, moves or resumes.
+
+Chat, Work and Code are names in existing commands, journal streams and
+saved references. The specifications use them as shorthand for the
+bindings those formats can represent.
 
 - **Chat** has no bound folder, no shell, no Browser, and no board. Chat
   routines are scheduled-only (`interval`, `weekly-local`, or one-time
@@ -310,7 +317,7 @@ original policy when it opens, moves or resumes.
 
 Owning topic specifications:
 
-- [Modes: Chat, Work, and Code](design/thread-lifecycle.md#modes-chat-work-and-code)
+- [Thread lifecycle and binding checks](design/thread-lifecycle.md#one-thread-and-its-bindings)
 - [Work driver posture](design/provider-runtimes.md#work-driver-posture)
 - [Provider-owned memory](design/memory.md#provider-owned-memory)
 - [Default Projects and folders](design/workspace.md#default-projects-and-folders)

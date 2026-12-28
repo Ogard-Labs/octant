@@ -2668,7 +2668,7 @@ computer does not answer this yet."`.
 
 ### Moving a personal conversation
 
-The active local Chat, Work or Code pane offers **Move to another computer…**
+The active local thread offers **Move to another computer…**
 in its header menu. This opens the thread's Environment with its folder row
 open and hands the move's controls the keyboard. The picker lists the person's
 computers with an explicit direct
@@ -2679,6 +2679,11 @@ grant. A peer without support or permission receives no conversation.
 For a local thread in front, **Move thread to another computer…** in the
 command palette does the same. Asked for again, the row stays open. Picking
 this command cannot confirm a move.
+
+The sender resolves the [thread ID](journal-and-replay.md#thread-snapshots)
+once and checks the current binding before reviewing or sending. A missing
+or ambiguous source, a Tools off restriction or a missing handler for the
+binding stops the move. A saved receipt cannot change which resources move.
 
 **Ask in the thread.** In the active local thread, a direct request such as
 `Please continue on @"Office Mac"` or

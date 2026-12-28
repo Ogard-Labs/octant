@@ -176,9 +176,8 @@ tool (its folder row), under
 The desktop opens conversations from one persistent sidebar. Its
 [header](workspace-presentation.md#sidebar) contains **New thread** and
 **Search threads**. The rail, stage, pane headers and optional right dock
-keep their places. The server retains the thread kinds and their layouts
-([architecture](../architecture.md#modes-chat-work-and-code)). Opening a
-row activates its original route and permissions.
+keep their places. The server stores [one thread record](../architecture.md#one-thread-and-its-bindings).
+Opening a row restores its layout and route and rechecks permissions.
 
 A window has one foreground page over its workspace. Opening a page replaces
 the previous one and clears a selected pull request review. A late dismissal
@@ -2360,9 +2359,8 @@ thread always opens beside it, so the row keeps the way back to the
 conversation.
 
 A thread row drags out of the sidebar the same way from either arrangement,
-the list or the Project tree. The row retains its original thread kind.
-Dropping a different kind on a pane opens the thread in its own layout,
-following the same host checks as a click.
+the list or the Project tree. Dropping a row on a pane opens the thread
+in its own layout, following the same host checks as a click.
 
 **Moving tabs and showing them side by side.** A tab drags the way a pane's
 title row does, through the same drop rules: dropped on another pane's edge it
@@ -5381,8 +5379,8 @@ access. The owner can review and stage changes on ordinary Git roots.
   is refused at the next turn, as for every bound root
   ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
 - **Turn into Project.** `promote-scratch-project` removes the scratch mark
-  and assigns the new name in `project.scratch-promoted@1`. The Project and
-  thread kinds, folder, binding revision, history, trust, hooks and access stay
+  and assigns the new name in `project.scratch-promoted@1`. The Project,
+  thread ID, folder, binding revision, history, trust, hooks and access stay
   the same. The host rechecks the Code folder before promotion. Only an explicit
   **Initialise Git** runs `git init` in the verified bound folder first. A
   failure journals nothing. In Work the window then turns the Project's

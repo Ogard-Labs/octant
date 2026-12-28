@@ -111,9 +111,10 @@ and agents a thread starts are `Agents` rather than "subagents", "helpers", or
 word "target" does not appear in the interface.
 
 **One thread list.** Use **New thread**, the title and the Project wherever
-someone starts, finds, moves or resumes a thread. Chat, Work and Code are
-internal names. Show the folder, checkout or permission that matters to a
-decision. Use [the scoped labels](docs/design/thread-lifecycle.md#modes-chat-work-and-code)
+someone starts, finds, moves or resumes a thread. The host stores one type
+of thread. Older commands and saved links still use Chat, Work and Code.
+Show the folder, checkout or permission that matters to a decision.
+Use [the scoped labels](docs/design/thread-lifecycle.md#one-thread-and-its-bindings)
 when a setting or saved filter covers only some threads. Side Chat and
 provider names keep their spelling.
 
