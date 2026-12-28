@@ -3803,6 +3803,9 @@ function renderNonCodeTab(
                     {...(props.onOpenOrchestrationSettings === undefined
                       ? {}
                       : { onOpenModelRoles: props.onOpenOrchestrationSettings })}
+                    {...(props.nativeHarnessClient === undefined
+                      ? {}
+                      : { projectRolesClient: props.nativeHarnessClient })}
                     {...(project.connectedRepository === undefined
                       ? {}
                       : {

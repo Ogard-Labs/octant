@@ -132,6 +132,7 @@ export function ProjectModelRolesSection(props: ProjectModelRolesSectionProps) {
             ? now
             : { ...now, override: result.override, overrideVersion: result.override.version },
         );
+        notifyAgentsModelSettingsChanged();
         return true;
       }
       if (result.kind === "routing-refused" && result.reason === "stale-version") {

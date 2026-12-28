@@ -1,6 +1,6 @@
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
 import { decodeCodeThreadId } from "@octant/contracts/code";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
@@ -403,6 +403,49 @@ describe("CodeOverview", () => {
 
     rerender(page(true));
     expect(within(review).queryByRole("button", { name: "Choose a Builder first" })).toBeNull();
+  });
+
+  it("asks for no Builder where the Project has one of its own, and reads that again with Settings", async () => {
+    const builder = { hostId: "host", providerInstanceId: "instance", modelId: "model" };
+    const slots = [{ id: "default", candidates: [builder] }];
+    const projectRouting = vi.fn();
+    projectRouting.mockResolvedValue({ configuration: { slots, jobSlots: [] } });
+    const value = controller();
+    // A new value each time, as every reading of Settings is.
+    const page = () => (
+      <AgentsModelSettingsContext
+        value={{
+          perThread: false,
+          settings: "thread-model",
+          rolesSetUp: false,
+          builderSetUp: false,
+        }}
+      >
+        <CodeOverview
+          controller={value}
+          onOpenModelRoles={vi.fn()}
+          onOpenThread={vi.fn()}
+          projectId={ids.project as never}
+          projectRolesClient={{ projectRouting }}
+          showQuickStart={false}
+        />
+      </AgentsModelSettingsContext>
+    );
+    const { rerender } = render(page());
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Workers" }));
+    const link = () => screen.queryByRole("button", { name: "Choose a Builder first" });
+    await waitFor(() => expect(projectRouting).toHaveBeenCalledWith(ids.project));
+    await act(async () => undefined);
+    expect(link()).toBeNull();
+
+    projectRouting.mockResolvedValue(null);
+    rerender(page());
+    await waitFor(() => expect(link()).toBeVisible());
+
+    // Unknown is not none: the setting's own words hold the condition alone.
+    projectRouting.mockRejectedValue(new Error("Offline"));
+    rerender(page());
+    await waitFor(() => expect(link()).toBeNull());
   });
 
   it("keeps the board survey and worker choices in view where the overview is not the Project page", async () => {

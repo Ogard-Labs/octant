@@ -246,7 +246,8 @@ describe("ProjectModelRolesSection", () => {
       configuration: configuration({ default: ["scribe-1", "scribe-3"] }),
       expectedVersion: 1,
     });
-    expect(elsewhere.routing).toHaveBeenCalledTimes(2);
+    // Read again after each: the save in Settings, and the Project's own.
+    await waitFor(() => expect(elsewhere.routing).toHaveBeenCalledTimes(3));
     expect(setProjectRouting).toHaveBeenCalledWith(projectId, {
       configuration: configuration({ default: ["scribe-1", "scribe-3"] }),
       expectedVersion: 1,

@@ -1,7 +1,7 @@
 import type { CoordinatorStartingChoice, ProjectId } from "@octant/contracts";
 import { useState, type ReactNode } from "react";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
-import { ChooseBuilderFirst } from "./ChooseBuilderFirst";
+import { ChooseBuilderFirst, type ProjectRolesClient } from "./ChooseBuilderFirst";
 import { COORDINATOR_STARTING_OPTIONS } from "./CodeSettingsView";
 import type { CodeController } from "./useCodeController";
 
@@ -41,6 +41,8 @@ export function CodeProjectCoordinatorStarting(props: {
   readonly headingLevel?: 4;
   /** Opens Model roles in Settings, for a review that waits on a Builder. */
   readonly onOpenModelRoles?: (() => void) | undefined;
+  /** Reads whether the Project has a Builder of its own, which starts the review too. */
+  readonly projectRolesClient?: ProjectRolesClient | undefined;
 }) {
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<ProjectChoice>();
@@ -116,7 +118,15 @@ export function CodeProjectCoordinatorStarting(props: {
         {...shared}
         help="Choose whether a Reviewer checks what workers changed."
         label="Automatic worker review"
-        beside={<ChooseBuilderFirst onOpenModelRoles={props.onOpenModelRoles} />}
+        beside={
+          <ChooseBuilderFirst
+            key={String(props.projectId)}
+            onOpenModelRoles={props.onOpenModelRoles}
+            {...(props.projectRolesClient === undefined
+              ? {}
+              : { project: { client: props.projectRolesClient, projectId: props.projectId } })}
+          />
+        }
         onChoose={(next) =>
           void save("review", {
             coordinatorAutoReviewByProject: projectOverrides(

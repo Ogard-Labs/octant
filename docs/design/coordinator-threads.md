@@ -579,7 +579,8 @@ on). The person's fallback list is their consent (maintainer decision,
   hold no Builder, or no model on another provider that can run, and the
   setting's details say so. While Settings has no Builder, **Choose a Builder
   first** stands beside the choice in both places and opens Model roles
-  (2026-12-28). When
+  (2026-12-28). A Project with a Builder of its own starts the review with that
+  one, so its overview leaves the link out. When
   the Project configures named Project actions, the auto-review prompt notes
   their names for verification (host execution gates remain under explicit
   Review flows / Project actions per [Review flows](review-flows.md)).
