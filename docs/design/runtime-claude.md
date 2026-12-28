@@ -89,7 +89,7 @@ as activity, so their idle timeout measures a session that stopped producing
 anything rather than one that is still writing. Every other consumer ignores
 it: it carries no content and reaches no transcript, journal, usage figure, or
 turn event budget. A session that goes fully silent still times out, at the
-stalled-turn limit: a setting in Settings › Providers & Models, 30 minutes by
+stalled-turn limit: a setting in Settings › Orchestration › Stalled turns, 30 minutes by
 default, from 5 minutes to 8 hours, which may be turned off. A provider tool
 call the runtime reports as running pauses that clock, as an app-managed call
 does, for at most **Time allowed for a running tool**: a second setting there, two

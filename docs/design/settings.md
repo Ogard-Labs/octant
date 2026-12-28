@@ -1985,7 +1985,7 @@ per blocked tool, its name with the provider and "Blocked" as meta and an
 **Unblock** button, then a "Block a tool" row whose add line ends the row
 (`SettingsAddField`): a text field taking the provider's own tool name or
 `server__tool` for a tool of one of its MCP servers, a provider select (Claude
-Code, Codex, OpenCode, Pi) and a **Block** button, the field at the 180px of
+Code, Codex, OpenCode, Pi, Oh My Pi) and a **Block** button, the field at the 180px of
 every add field on the page (Add folder, a local service, Protect another path,
 a safe place's value), since 140, 180 and 240px fields read as three forms. The list starts empty and applies with or without Strict, at every
 level, from the next launch of that provider. A name the provider cannot

@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../../platform";
 import type { ModelToolCheck } from "../../providers/useProviderController";
 import { chooseSelectFieldOption } from "../../test/chooseSelectFieldOption.test-support";
+import { octantSettingsNavigation } from "../octantSettingsNavigation";
 import { endpointPreset } from "./addEndpointSteps";
 import { AddEndpointFlow, type AddEndpointFlowProps, type AddedEndpoint } from "./AddEndpointFlow";
 import { endpointStatus, type EndpointStatus, type ModelEndpointInstance } from "./endpointStatus";
@@ -1149,6 +1150,25 @@ describe("voice models on a new endpoint", () => {
     unmount();
     tip({ transcription, transcriptionEngine: "apple-speech" });
     expect(screen.getByRole("button", { name: "Use for dictation" })).toBeVisible();
+  });
+
+  it("sends a person to the page where a voice is given, by the name the page has", async () => {
+    const user = userEvent.setup();
+    const onOpenVoice = vi.fn();
+    const page = octantSettingsNavigation.voice.label;
+    render(
+      <VoiceTip
+        instanceId={id}
+        instanceName="Team gateway"
+        links={{ settings: undefined, onUseForTranscription: vi.fn(), onOpenVoice }}
+        voiceModels={{ speech: "tts-1" }}
+      />,
+    );
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent(
+      `tts-1 can read replies aloud. It needs a voice id from the provider, which you give in Settings › ${page}.`,
+    );
+    await user.click(screen.getByRole("button", { name: `Open ${page}` }));
+    expect(onOpenVoice).toHaveBeenCalledOnce();
   });
 
   it("offers no voice tip for an endpoint Voice could not use, even when it lists a voice model", async () => {

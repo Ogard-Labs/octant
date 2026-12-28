@@ -1337,7 +1337,7 @@ is granted in place of what was taken away.
     event) and shows one quiet line in the thread with a **Stop** button
     ([Thread view: Loop and stall notices](thread-view.md#loop-and-stall-notices)).
     Strict keeps 30 minutes at every level and stops the turn as before
-    (built: Settings › Providers & Models › Stalled-turn limit at Full access,
+    (built: Settings › Orchestration › Stalled turns › Stalled-turn limit at Full access,
     `fullAccessStalledTurnLimitMinutes`, Off by default; a Full access turn
     under Strict, and every turn below Full access, takes the stalled-turn
     limit, noticing outside Strict and stopping only under Strict).

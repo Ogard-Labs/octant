@@ -73,7 +73,7 @@ export function VoiceTip(props: VoiceTipProps) {
         <p className="voice-tip__row">
           <span>
             {speech} can read replies aloud. It needs a voice id from the provider, which you give
-            in Voice settings.
+            in Settings › Voice, images &amp; video.
           </span>
           <OctantButton
             disabled={props.disabled === true}
@@ -82,7 +82,7 @@ export function VoiceTip(props: VoiceTipProps) {
             type="button"
             variant="ghost"
           >
-            Open Voice settings
+            Open Voice, images &amp; video
           </OctantButton>
         </p>
       )}

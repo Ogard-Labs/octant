@@ -4307,7 +4307,7 @@ definition, so a Canvas written under an earlier version moves forward and can
 gain a design; a version append never moves a Canvas back. Agents writing
 a design can be silent for minutes while composing the tool call, so Chat and Work
 wait the stalled-turn limit for a provider event before cutting a turn off, as Code does.
-The limit is a setting in Settings › Providers & Models, 30 minutes by default,
+The limit is a setting in Settings › Orchestration › Stalled turns, 30 minutes by default,
 which may be turned off (maintainer request, 2026-11-12); see
 [Provider runtimes](provider-runtimes.md).
 Chromium stops painting sandboxed frames that are `inert` or have
