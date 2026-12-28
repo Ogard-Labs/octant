@@ -541,7 +541,7 @@ function RemoteModeSurface(
           : { projectRevision: props.machineChanges.projects }),
         ...(common.actsAsHostPerson
           ? {
-              work: {
+              folder: {
                 threadClient: props.clients.folderThread,
                 turnClient: props.clients.folderTurn,
                 providerGroups: groups[THREAD_ROUTE.folder],

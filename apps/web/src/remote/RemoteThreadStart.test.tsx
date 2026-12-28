@@ -1210,7 +1210,7 @@ describe("starting a checkout thread from a browser the host's own person paired
         providerGroups={providerGroups}
         terminalSessionClient={{ list, history: vi.fn(async () => undefined) }}
         workspace={{
-          work: {
+          folder: {
             threadClient: {
               bootstrap: async () => ({ threads: [], settings: undefined }) as never,
               execute,

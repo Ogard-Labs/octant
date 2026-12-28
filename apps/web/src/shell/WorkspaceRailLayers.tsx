@@ -110,7 +110,7 @@ export interface WorkspaceRailLayersProps {
   readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
   readonly checkoutThreadClient: CheckoutThreadClient;
   /** Omitted if this host has disabled its existing folder threads. */
-  readonly workBoard?: Pick<FolderBoardProps, "loadBoard" | "unreadThreadIds">;
+  readonly folderBoard?: Pick<FolderBoardProps, "loadBoard" | "unreadThreadIds">;
   readonly boardConflicts?: CheckoutBoardProps["conflicts"];
   readonly boardProjects: ReadonlyArray<ThreadBoardProjectRef>;
   readonly onOpenCodeBoardThread: (target: CheckoutThreadOpenTarget) => void;
@@ -215,8 +215,8 @@ export interface WorkspaceRailLayersProps {
 
 export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
   const boards: ThreadBoardSource = {
-    loadCode: (query) => props.checkoutThreadClient.queryBoard(query),
-    loadWork: props.workBoard?.loadBoard,
+    loadCheckout: (query) => props.checkoutThreadClient.queryBoard(query),
+    loadFolder: props.folderBoard?.loadBoard,
     coordinators: props.codeBoardCoordinators,
   };
   return (
@@ -352,7 +352,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
         <div className="code-board-layer">
           <LazyRailSurface label="Thread board">
             <CheckoutBoard
-              key={props.workBoard === undefined ? "code" : "combined"}
+              key={props.folderBoard === undefined ? "checkout" : "combined"}
               isNarrow={props.isNarrow}
               loadBoard={(query) => props.checkoutThreadClient.queryBoard(query)}
               previewBranches={props.checkoutThreadClient.previewBranches}
@@ -360,9 +360,11 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               resolveUnconfirmedStep={(card, workId, outcome) =>
                 resolveUnconfirmedStep(props.checkoutThreadClient, card, workId, outcome)
               }
-              {...(props.workBoard === undefined
+              {...(props.folderBoard === undefined
                 ? {}
-                : { work: { ...props.workBoard, onOpenThread: props.onOpenFolderBoardThread } })}
+                : {
+                    folder: { ...props.folderBoard, onOpenThread: props.onOpenFolderBoardThread },
+                  })}
               projects={props.boardProjects}
               onStartThread={props.onStartThread}
               onOpenThread={props.onOpenCodeBoardThread}

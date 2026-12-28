@@ -86,8 +86,8 @@ export function HomePageContainer({
     ...boardSources
   } = sources;
   const board = useHomeBoard({
-    loadCode: loadCodeBoard,
-    loadWork: loadWorkBoard,
+    loadCheckout: loadCodeBoard,
+    loadFolder: loadWorkBoard,
     revision: `${String(checkoutThreadNavigationRevision)}:${String(folderThreadNavigationRevision)}`,
   });
   const workingNowModes = useMemo(

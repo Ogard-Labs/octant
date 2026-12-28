@@ -1060,7 +1060,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         checkoutThreadClient={checkoutThreadClient}
         {...(settings.folderThreadsEnabled
           ? {
-              workBoard: {
+              folderBoard: {
                 loadBoard: (query: WorkBoardQuery) => folderThreadClient.queryBoard(query),
                 unreadThreadIds: new Set(
                   folderThreadNavigationRows

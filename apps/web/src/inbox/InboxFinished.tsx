@@ -55,15 +55,15 @@ export function useInboxFinishedThreads(
     latest.current = source;
   });
   const available = source !== undefined;
-  const work = source?.loadWork !== undefined;
+  const includeFolderThreads = source?.loadFolder !== undefined;
   useEffect(() => {
     const current = latest.current;
     if (!available || current === undefined) return;
     let active = true;
     readThreadBoard(
       { version: 1, statuses: ["waiting"] },
-      current.loadCode,
-      current.loadWork,
+      current.loadCheckout,
+      current.loadFolder,
       "any",
     ).then(
       (read) => {
@@ -78,11 +78,11 @@ export function useInboxFinishedThreads(
     return () => {
       active = false;
     };
-  }, [asked, available, revision, work]);
+  }, [asked, available, revision, includeFolderThreads]);
   const listed = (cards ?? []).filter(
     (entry) =>
       threadBoardCardGroup(entry) === "finished" &&
-      boardListsEntry(entry, { work, coordinators: source?.coordinators }),
+      boardListsEntry(entry, { includeFolderThreads, coordinators: source?.coordinators }),
   );
   return {
     status: !available ? "off" : failed ? "failed" : cards === undefined ? "loading" : "ready",

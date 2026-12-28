@@ -364,7 +364,7 @@ describe("what an empty list suggests", () => {
     host.apply({ kind: "add-todo", todoId: crypto.randomUUID(), title: "Book the venue" });
     render(<SuggestingPage boards={boards} client={host.client} />);
     await screen.findByRole("checkbox", { name: "Book the venue" });
-    expect(boards.loadCode).not.toHaveBeenCalled();
+    expect(boards.loadCheckout).not.toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Suggested to-dos" })).toBeNull();
   });
 });

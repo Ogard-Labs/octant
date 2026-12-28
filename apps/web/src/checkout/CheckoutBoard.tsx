@@ -112,7 +112,7 @@ export interface CheckoutBoardProps {
   readonly previewBranches?: PreviewBranches | undefined;
   readonly loadBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   /** A second host projection only while its existing threads are enabled. */
-  readonly work?: Pick<FolderBoardProps, "loadBoard" | "onOpenThread" | "unreadThreadIds">;
+  readonly folder?: Pick<FolderBoardProps, "loadBoard" | "onOpenThread" | "unreadThreadIds">;
   /** Projects in the user's configured order (for grouping and filters). */
   readonly projects: readonly ThreadBoardProjectRef[];
   readonly onStartThread?: (() => void) | undefined;
@@ -230,7 +230,7 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
     () => buildQuery({ ...filters, text: debouncedText }),
     [filters, debouncedText],
   );
-  const combined = props.work !== undefined;
+  const combined = props.folder !== undefined;
   // Idle and checkout changes invalidate only the automatic read. Reloading
   // the whole Board also runs checkout recovery, which can write observations.
   const queryKey = JSON.stringify([query, filters.pendingRequest, combined]);
@@ -249,10 +249,10 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
   const firstStatusRef = useRef<HTMLInputElement>(null);
   const filtersBar = useBoardFiltersBar(firstStatusRef);
   const loadBoardRef = useRef(props.loadBoard);
-  const loadWorkRef = useRef(props.work?.loadBoard);
+  const loadFolderRef = useRef(props.folder?.loadBoard);
   useEffect(() => {
     loadBoardRef.current = props.loadBoard;
-    loadWorkRef.current = props.work?.loadBoard;
+    loadFolderRef.current = props.folder?.loadBoard;
   });
 
   useEffect(() => {
@@ -261,7 +261,12 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
       const view = lastUsefulView(previous);
       return view === undefined ? { status: "loading" } : { status: "refreshing", view };
     });
-    readThreadBoard(query, loadBoardRef.current, loadWorkRef.current, filters.pendingRequest).then(
+    readThreadBoard(
+      query,
+      loadBoardRef.current,
+      loadFolderRef.current,
+      filters.pendingRequest,
+    ).then(
       (view) => {
         if (active) setBoard({ status: "ready", view });
       },
@@ -316,7 +321,12 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
   const visibleCards = (view: BoardRead) =>
     view.cards.filter((entry) => {
       const { card } = entry;
-      if (!boardListsEntry(entry, { work: combined, coordinators: props.coordinators })) {
+      if (
+        !boardListsEntry(entry, {
+          includeFolderThreads: combined,
+          coordinators: props.coordinators,
+        })
+      ) {
         return false;
       }
       // One status holds several groups, so the host's answer can bring more
@@ -617,20 +627,20 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
             request: pending.forCard(entry),
           };
           if ("binding" in card) {
-            const openWork = props.work?.onOpenThread;
+            const openFolder = props.folder?.onOpenThread;
             const { threadId, projectId } = card;
-            const open = openWork && (() => openWork({ threadId, projectId }));
+            const open = openFolder && (() => openFolder({ threadId, projectId }));
             return settleable(entry, open, (settle) => (
               <WorkBoardCardView
                 card={card}
                 {...common}
                 settle={settle}
-                unread={props.work?.unreadThreadIds?.has(String(card.threadId)) === true}
+                unread={props.folder?.unreadThreadIds?.has(String(card.threadId)) === true}
                 {...cardViewExtras(card, {
                   ...cardSources,
-                  ...(props.work?.onOpenThread === undefined
+                  ...(props.folder?.onOpenThread === undefined
                     ? {}
-                    : { onOpenThread: props.work.onOpenThread }),
+                    : { onOpenThread: props.folder.onOpenThread }),
                 })}
               />
             ));

@@ -689,8 +689,8 @@ describe("CheckoutBoard", () => {
       followUp: false,
       lastMeaningfulActivityAt: null,
     };
-    const loadCode = vi.fn(async () => view([code]));
-    const loadWork = vi.fn(
+    const loadCheckout = vi.fn(async () => view([code]));
+    const loadFolder = vi.fn(
       async (query: WorkBoardQuery) =>
         ({ version: 1, query, cards: [work] }) as unknown as WorkBoardView,
     );
@@ -706,13 +706,13 @@ describe("CheckoutBoard", () => {
     });
     render(
       <CheckoutBoard
-        loadBoard={loadCode}
+        loadBoard={loadCheckout}
         onOpenThread={openCode}
         pendingRequests={boardPendingSource(pendingReader([request]), clients)}
         projects={projects}
         storage={memoryStorage()}
-        work={{
-          loadBoard: loadWork,
+        folder={{
+          loadBoard: loadFolder,
           onOpenThread: openWork,
           unreadThreadIds: new Set([String(code.threadId)]),
         }}
@@ -744,8 +744,8 @@ describe("CheckoutBoard", () => {
     );
     expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "brief" } });
-    await waitFor(() => expect(loadWork).toHaveBeenCalledWith({ version: 1, text: "brief" }));
-    expect(loadCode).toHaveBeenCalledWith({ version: 1, text: "brief" });
+    await waitFor(() => expect(loadFolder).toHaveBeenCalledWith({ version: 1, text: "brief" }));
+    expect(loadCheckout).toHaveBeenCalledWith({ version: 1, text: "brief" });
   });
 
   it("keeps the available projection visible when a host refuses the other read", async () => {
@@ -754,7 +754,7 @@ describe("CheckoutBoard", () => {
         loadBoard={async () => view([card({ id: "02", status: "ready", title: "Import" })])}
         projects={projects}
         storage={memoryStorage()}
-        work={{
+        folder={{
           loadBoard: async () => {
             throw new Error("Unavailable");
           },
@@ -970,11 +970,11 @@ describe("CheckoutBoard", () => {
       storage.setItem("octant.code.board.layout", layout === "list" ? "list" : "board");
       render(
         <CheckoutBoard
-          loadBoard={async (query) => listed(await all.loadCode(query))}
+          loadBoard={async (query) => listed(await all.loadCheckout(query))}
           projects={projects}
           settleListed={settleListed}
           storage={storage}
-          work={{ loadBoard: async (query) => listed(await all.loadWork(query)) }}
+          folder={{ loadBoard: async (query) => listed(await all.loadFolder(query)) }}
         />,
       );
 
@@ -1005,10 +1005,10 @@ describe("CheckoutBoard", () => {
   );
 
   it("keeps a card whose Settle the host refused, with its count and the focus", async () => {
-    const { loadCode } = boardSource([codeBoardCard("01", "Fix the parser")]);
+    const { loadCheckout } = boardSource([codeBoardCard("01", "Fix the parser")]);
     render(
       <CheckoutBoard
-        loadBoard={loadCode}
+        loadBoard={loadCheckout}
         projects={projects}
         settleListed={() => async () => false}
         storage={memoryStorage()}
@@ -1019,7 +1019,7 @@ describe("CheckoutBoard", () => {
     await waitFor(() => expect(settle).toHaveAttribute("aria-busy", "false"));
     expect(settle).toHaveFocus();
     expect(screen.getByRole("region", { name: "Finished (1)" })).toContainElement(settle);
-    expect(loadCode).toHaveBeenCalledOnce();
+    expect(loadCheckout).toHaveBeenCalledOnce();
   });
 
   it("keeps the loaded board when its host re-renders with a fresh callback", async () => {

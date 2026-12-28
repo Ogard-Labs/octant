@@ -206,7 +206,7 @@ interface PairedWorkspaceStart {
   readonly projectRevision?: number;
   readonly currentTitle?: string;
   /** Only a writable session the host says acts as its person receives this. */
-  readonly work?: {
+  readonly folder?: {
     readonly threadClient: Pick<FolderThreadClient, "bootstrap" | "execute">;
     readonly turnClient: Pick<FolderTurnClient, "startFirstTurn">;
     readonly providerGroups: ReadonlyArray<PickerGroup>;
@@ -229,7 +229,7 @@ function useStartableProjects(props: RemoteCheckoutThreadStartProps, restoredId?
       (project.type === THREAD_ROUTE.checkout ||
         (project.type === THREAD_ROUTE.folder &&
           props.actsAsHostPerson === true &&
-          props.workspace?.work !== undefined)) &&
+          props.workspace?.folder !== undefined)) &&
       project.origin !== "scratch" &&
       project.lifecycle === "active" &&
       controller.availabilityByProject.get(project.id)?.status === "available",
@@ -293,7 +293,7 @@ function modelForStart(
 
 /** An existing folder Project keeps its own binding, authority and first-turn protocol. */
 async function startInWorkProject(
-  work: NonNullable<PairedWorkspaceStart["work"]>,
+  folder: NonNullable<PairedWorkspaceStart["folder"]>,
   project: Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.folder }>,
   prompt: string,
   selectedSession: SelectedTerminalSession | undefined,
@@ -301,7 +301,7 @@ async function startInWorkProject(
   access: PermissionMode | undefined,
   onDurable: () => void,
 ): Promise<string | undefined> {
-  const { settings } = await work.threadClient.bootstrap();
+  const { settings } = await folder.threadClient.bootstrap();
   const saved =
     settings?.defaultProviderInstanceId === undefined || settings.defaultModelId === undefined
       ? undefined
@@ -310,13 +310,13 @@ async function startInWorkProject(
           modelId: settings.defaultModelId,
         };
   const model = modelForStart(
-    providerGroupsForProject(project, work.providerGroups),
+    providerGroupsForProject(project, folder.providerGroups),
     selectedModel,
     saved,
   );
   if (model === undefined) return "Choose a model available to this Project.";
   const title = selectedSession?.title.trim() || prompt;
-  const created = await work.threadClient.execute({
+  const created = await folder.threadClient.execute({
     kind: THREAD_COMMAND.folder.create,
     threadId: decodeThreadId(globalThis.crypto.randomUUID()),
     projectId: project.id,
@@ -338,8 +338,8 @@ async function startInWorkProject(
   if (!("kind" in created) || created.kind !== "thread-created")
     return "message" in created ? created.message : "That computer did not create a thread.";
   onDurable();
-  work.onCreated(created.thread);
-  const started = await work.turnClient
+  folder.onCreated(created.thread);
+  const started = await folder.turnClient
     .startFirstTurn({
       kind: THREAD_COMMAND.folder.startTurn,
       requestId: decodeFolderTurnRequestId(crypto.randomUUID()),
@@ -449,7 +449,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       : providerGroupsForProject(
           destination,
           destination.type === THREAD_ROUTE.folder
-            ? (props.workspace?.work?.providerGroups ?? [])
+            ? (props.workspace?.folder?.providerGroups ?? [])
             : props.providerGroups,
         );
   const models = groups.flatMap((group) =>
@@ -759,7 +759,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       setSelectedSession(undefined);
     };
     if (destination?.type === THREAD_ROUTE.folder) {
-      if (!props.actsAsHostPerson || props.workspace?.work === undefined)
+      if (!props.actsAsHostPerson || props.workspace?.folder === undefined)
         return "This Project is unavailable.";
       const current = await props.projectClient.bootstrap();
       const project = current.active.find((item) => item.id === destination.id);
@@ -774,7 +774,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       )
         return "The selected Project changed or became unavailable. Choose it again before starting.";
       return startInWorkProject(
-        props.workspace.work,
+        props.workspace.folder,
         project,
         text,
         selectedSession,

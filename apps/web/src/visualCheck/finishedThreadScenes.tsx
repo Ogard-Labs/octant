@@ -142,9 +142,9 @@ const WORK_CARD = decodeWorkBoardCard({
   staleEvidence: false,
 });
 
-const loadCode = async (query: CodeBoardQuery) =>
+const loadCheckout = async (query: CodeBoardQuery) =>
   decodeCodeBoardView({ version: 1, query, cards: CODE_CARDS, generatedAt: VISUAL_NOW });
-const loadWork = async (query: WorkBoardQuery) =>
+const loadFolder = async (query: WorkBoardQuery) =>
   decodeWorkBoardView({ version: 1, query, cards: [WORK_CARD], generatedAt: VISUAL_NOW });
 const settleListed: SettleListed = () => async () => false;
 
@@ -153,7 +153,7 @@ function FinishedBoardScene() {
     <div className="visual-check__pane">
       <CheckoutBoard
         isNarrow={useNarrowViewport()}
-        loadBoard={loadCode}
+        loadBoard={loadCheckout}
         onOpenThread={noop}
         onSelectPullRequest={noop}
         projects={SCENE_PROJECTS}
@@ -161,7 +161,7 @@ function FinishedBoardScene() {
         providerLabels={new Map([[CLAUDE, "Claude"]])}
         settleListed={settleListed}
         storage={{ getItem: () => null, setItem: noop }}
-        work={{ loadBoard: loadWork, onOpenThread: noop }}
+        folder={{ loadBoard: loadFolder, onOpenThread: noop }}
       />
     </div>
   );
@@ -263,7 +263,7 @@ export const FINISHED_THREAD_RENDERERS: ReadonlyArray<{
         <InboxView
           attentionItems={[]}
           decisions={NOTHING_ASKED}
-          finished={{ loadCode, loadWork }}
+          finished={{ loadCheckout, loadFolder }}
           onOpenThread={noop}
           settleListed={settleListed}
         />

@@ -23,9 +23,9 @@ export interface BoardEntry extends ThreadBoardGroupableCard {
 
 /** The Board's own reads, for a page that lists some of the Board's threads. */
 export interface ThreadBoardSource {
-  readonly loadCode: (query: CodeBoardQuery) => Promise<CodeBoardView>;
+  readonly loadCheckout: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   /** Absent while the window's folder threads are off. */
-  readonly loadWork?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
+  readonly loadFolder?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
   readonly coordinators?: CodeBoardCoordinators | undefined;
 }
 
@@ -88,12 +88,12 @@ export function boardListsEntry(
   entry: Pick<BoardEntry, "card">,
   window: {
     /** Whether the window's folder threads are on. */
-    readonly work: boolean;
+    readonly includeFolderThreads: boolean;
     readonly coordinators: CodeBoardCoordinators | undefined;
   },
 ): boolean {
   const { card } = entry;
-  if ("binding" in card) return window.work;
+  if ("binding" in card) return window.includeFolderThreads;
   if (window.coordinators?.titleByCoordinator.has(String(card.threadId)) === true) return false;
   return (
     card.coordinatorThreadId === undefined ||
@@ -103,24 +103,24 @@ export function boardListsEntry(
 
 export async function readThreadBoard(
   query: CodeBoardQuery,
-  loadCode: (query: CodeBoardQuery) => Promise<CodeBoardView>,
-  loadWork: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined,
+  loadCheckout: (query: CodeBoardQuery) => Promise<CodeBoardView>,
+  loadFolder: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined,
   pending: WorkBoardQuery["pendingRequest"],
 ): Promise<BoardRead> {
-  if (loadWork === undefined || query.coordinatorThreadId !== undefined) {
-    const view = await loadCode(query);
+  if (loadFolder === undefined || query.coordinatorThreadId !== undefined) {
+    const view = await loadCheckout(query);
     return {
       query,
-      cards: view.cards.map((card) => slot(card, loadWork !== undefined)),
+      cards: view.cards.map((card) => slot(card, loadFolder !== undefined)),
       partial: false,
     };
   }
   // Only shared filters cross this boundary. Each host projection still owns
   // access, search, follow-up and the status and completion of its own cards.
   const { text, statuses, projectIds, followUp } = query;
-  const [code, work] = await Promise.allSettled([
-    loadCode(query),
-    loadWork({
+  const [checkout, folder] = await Promise.allSettled([
+    loadCheckout(query),
+    loadFolder({
       version: 1,
       ...(text === undefined ? {} : { text }),
       ...(statuses === undefined ? {} : { statuses }),
@@ -129,17 +129,17 @@ export async function readThreadBoard(
       ...(pending === undefined || pending === "any" ? {} : { pendingRequest: pending }),
     }),
   ]);
-  if (code.status === "rejected" && work.status === "rejected") {
+  if (checkout.status === "rejected" && folder.status === "rejected") {
     throw new Error("The thread board is unavailable.");
   }
-  const codeCards = code.status === "fulfilled" ? code.value.cards : [];
-  const workCards = work.status === "fulfilled" ? work.value.cards : [];
+  const checkoutCards = checkout.status === "fulfilled" ? checkout.value.cards : [];
+  const folderCards = folder.status === "fulfilled" ? folder.value.cards : [];
   return {
     query,
-    partial: code.status === "rejected" || work.status === "rejected",
+    partial: checkout.status === "rejected" || folder.status === "rejected",
     cards: [
-      ...codeCards.map((card) => slot(card, true)),
-      ...workCards
+      ...checkoutCards.map((card) => slot(card, true)),
+      ...folderCards
         .filter((card) => matchesPullRequest(card, query))
         .map((card) => slot(card, true)),
     ],
