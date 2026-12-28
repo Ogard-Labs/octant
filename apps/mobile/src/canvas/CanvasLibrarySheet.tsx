@@ -33,6 +33,7 @@ import { SegmentedControl } from "../ui/SegmentedControl";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { artifactCaption, artifactCount, type LibraryMedia } from "./artifactResults";
+import { ArtifactScroll, OnArtifactPage } from "./ArtifactScroll";
 import { LibraryMediaView } from "./LibraryMediaView";
 import { ChoicePill } from "../ui/ChoicePill";
 import { rememberImportReport } from "./canvasImportReport";
@@ -359,7 +360,8 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
             />
           </View>
         )}
-        <ScrollView
+        <ArtifactScroll
+          testID="mobile-artifact-library-list"
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
           ref={scroll}
@@ -390,7 +392,6 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                   {
                     flex: 1,
                     minWidth: 0,
-                    minHeight: MIN_TAP_TARGET,
                     backgroundColor: colors.surface,
                     color: colors.textPrimary,
                     borderColor: colors.hairline,
@@ -402,7 +403,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
               <ChoicePill<ArtifactLibrarySource | "all">
                 selected={source}
                 neutral="all"
-                title={t("Type")}
+                title={t("Artifact type")}
                 onSelect={setSource}
                 options={[
                   { id: "all", label: t("All types") },
@@ -492,57 +493,54 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
               </Text>
             </View>
           )}
-          {tab === "library" && libraryTags.length > 0 ? (
-            <View style={styles.tagFilterRow}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setActiveTag(undefined)}
-                style={[
-                  styles.tagChip,
-                  {
-                    borderColor: activeTag === undefined ? colors.accent : colors.hairlineStrong,
-                    backgroundColor: activeTag === undefined ? colors.selection : "transparent",
-                  },
-                ]}
-                testID="mobile-canvas-filter-tag-all"
-              >
-                <Text
-                  style={[
-                    styles.tagChipLabel,
-                    { color: activeTag === undefined ? colors.accent : colors.textSecondary },
-                  ]}
-                >
-                  {t("All")}
-                </Text>
-              </Pressable>
-              {libraryTags.map((tag) => {
-                const chosen = activeTag === String(tag.name);
+          {tab === "library" && (libraryTags.length > 0 || activeTag !== undefined) ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.tagFilterRow}
+            >
+              {[undefined, ...libraryTags].map((tag) => {
+                const chosen = activeTag === tag?.name;
+                const label = tag ? formatScreenshotSafeLabel(tag.name) : t("All");
                 return (
                   <Pressable
                     accessibilityRole="button"
-                    key={String(tag.name)}
-                    onPress={() => setActiveTag(chosen ? undefined : String(tag.name))}
-                    style={[
-                      styles.tagChip,
-                      {
-                        borderColor: chosen ? colors.accent : colors.hairlineStrong,
-                        backgroundColor: chosen ? colors.selection : "transparent",
-                      },
-                    ]}
-                    testID={`mobile-canvas-filter-tag-${String(tag.name)}`}
+                    accessibilityState={{ selected: chosen }}
+                    key={tag ? `tag:${tag.name}` : "all"}
+                    onPress={() => setActiveTag(chosen ? undefined : tag?.name)}
+                    style={styles.tagTarget}
+                    testID={
+                      tag
+                        ? `mobile-canvas-filter-tag-name-${tag.name}`
+                        : "mobile-canvas-filter-tag-all"
+                    }
                   >
-                    <Text
+                    <View
                       style={[
-                        styles.tagChipLabel,
-                        { color: chosen ? colors.accent : colors.textSecondary },
+                        styles.tagChip,
+                        {
+                          borderColor: chosen ? colors.accent : colors.hairlineStrong,
+                          backgroundColor: chosen ? colors.selection : "transparent",
+                        },
                       ]}
                     >
-                      {String(tag.name)} ({tag.artifactCount})
-                    </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.tagChipLabel,
+                          {
+                            color: chosen ? colors.accent : colors.textSecondary,
+                          },
+                        ]}
+                      >
+                        {tag ? `${label} (${tag.artifactCount})` : label}
+                      </Text>
+                    </View>
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
           ) : null}
 
           {tab === "library" && !loading && error === undefined && count?.limited ? (
@@ -701,10 +699,10 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
               ))}
             </ListSection>
           ) : null}
-        </ScrollView>
+        </ArtifactScroll>
       </View>
     );
-  if (props.embedded) return content;
+  if (props.embedded) return <OnArtifactPage value>{content}</OnArtifactPage>;
   return (
     <BottomSheet
       onClose={onClose}
@@ -736,12 +734,18 @@ const styles = StyleSheet.create({
   spinner: { marginVertical: space.lg },
   tagFilterRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     gap: space.xs,
     paddingHorizontal: space.md,
     paddingBottom: space.sm,
   },
+  tagTarget: {
+    minHeight: MIN_TAP_TARGET,
+    minWidth: MIN_TAP_TARGET,
+    maxWidth: 230,
+    justifyContent: "center",
+  },
   tagChip: {
+    alignItems: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.pill,
     paddingHorizontal: space.sm,
@@ -764,7 +768,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   input: {
-    minHeight: 38,
+    minHeight: MIN_TAP_TARGET,
     paddingHorizontal: space.sm,
     paddingVertical: space.xs,
     borderWidth: StyleSheet.hairlineWidth,

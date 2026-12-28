@@ -26,6 +26,9 @@ import {
   removeBoardColumn,
   renameBoardColumn,
 } from "./canvasBoardEdits";
+import { OnWorkbenchStage } from "../navigation/stageBar";
+import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
+import { ArtifactScroll, OnArtifactPage } from "./ArtifactScroll";
 import { CanvasDetailView } from "./CanvasDetailView";
 import { CanvasWhiteboardView } from "./CanvasWhiteboardView";
 import { formatCanvasSnapshot } from "./canvasSnapshot";
@@ -467,6 +470,32 @@ describe("artifact reading on a paired phone", () => {
     expect(byTestId("mobile-canvas-deck-position-results").textContent).toBe("Slide 1 of 2");
   });
 
+  it.each([
+    { page: true, stage: false, bottom: NEW_BUTTON_CLEARANCE },
+    { page: true, stage: true, bottom: 12 },
+    { page: false, stage: false, bottom: 12 },
+  ])(
+    "clears the floating tabs only on the phone page ($page, $stage)",
+    async ({ page, stage, bottom }) => {
+      await renderView(
+        createElement(
+          OnWorkbenchStage.Provider,
+          { value: stage },
+          createElement(
+            OnArtifactPage.Provider,
+            { value: page },
+            createElement(ArtifactScroll, {
+              testID: "reading",
+              contentContainerStyle: { paddingBottom: 12 },
+            }),
+          ),
+        ),
+      );
+      const content = byTestId("reading").firstElementChild;
+      expect(content && getComputedStyle(content).paddingBottom).toBe(`${bottom}px`);
+    },
+  );
+
   it("handles refused history without changing the current document", async () => {
     await reader(sampleVersion(2)).open();
     await press("mobile-canvas-open-history");
@@ -474,6 +503,9 @@ describe("artifact reading on a paired phone", () => {
       "Version history isn’t available",
     );
     expect(byTestId("mobile-canvas-title").textContent).toBe("Release overview");
+    expect(byTestId("mobile-canvas-full-view").textContent).not.toContain(
+      "Open an earlier version",
+    );
   });
 
   it("pages beyond the first 25 rows with column labels and reopens on the same page", async () => {

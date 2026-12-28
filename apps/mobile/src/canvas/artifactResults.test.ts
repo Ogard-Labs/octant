@@ -32,6 +32,25 @@ describe("phone artifact discovery", () => {
       artifactCount({ ...library, matchCount: 132, truncated: true, videoMatchCount: 3 }),
     ).toEqual({ shown: 4, total: 135, limited: true });
   });
+  it("opens an earlier sample from the filtered library without changing the current revision", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const list = await listMobileArtifactLibrary(transport, { tab: "by-tag", tag: "Launch" });
+    expect(list.tags).toMatchObject([{ name: "Launch", artifactCount: 2 }]);
+    expect(list.entries.map((item) => item.title)).toEqual(["Service health", "Launch checklist"]);
+    const dashboard = list.entries[0]!;
+    const history = await loadMobileCanvasHistory(transport, dashboard.canvasId);
+    if (history.kind !== "ready") throw new Error("Missing sample history");
+    const earlier = history.history.entries.find((entry) => entry.sequence === 1)!;
+    expect(await loadMobileCanvas(transport, dashboard.canvasId, earlier.versionId)).toMatchObject({
+      kind: "ready",
+      version: { sequence: 1, definition: { title: "Service health draft" } },
+    });
+    expect(await loadMobileCanvas(transport, dashboard.canvasId)).toMatchObject({
+      kind: "ready",
+      version: { sequence: 2, definition: { title: "Service health" } },
+    });
+  });
+
   it("uses a plain preview caption without duplicating the title or loading markup", () => {
     expect(
       artifactCaption({

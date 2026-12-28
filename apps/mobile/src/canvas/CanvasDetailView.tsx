@@ -84,6 +84,7 @@ import {
   useCanvasReading,
   useCanvasSelection,
 } from "./canvasReadingPlace";
+import { ArtifactScroll } from "./ArtifactScroll";
 import { CanvasVersionHistory } from "./CanvasVersionHistory";
 import { CanvasPublicReview, isCurrentPublication } from "./CanvasPublicReview";
 import { copyCanvasSnapshot } from "./canvasSnapshot";
@@ -619,7 +620,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
     publicShares !== undefined && publicShares.enabled && publicShares.serviceUrl !== "";
 
   return (
-    <ScrollView
+    <ArtifactScroll
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       ref={scrollRef}
@@ -1143,7 +1144,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
           )}
         </>
       )}
-    </ScrollView>
+    </ArtifactScroll>
   );
 }
 

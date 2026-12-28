@@ -39,11 +39,12 @@ export function mockArtifactLibrary(now: string) {
   ];
   const versions = examples.map(({ title, blocks, kind }, i) => ({
     kind,
+    tags: kind === "dashboard" || kind === "table" ? ["Launch"] : [],
     version: decodeCanvasVersion({
       schemaVersion,
       canvasId: `20000000-0000-4000-8000-00000000011${i}`,
       versionId: `20000000-0000-4000-8000-00000000012${i}`,
-      sequence: 1,
+      sequence: kind === "dashboard" ? 2 : 1,
       createdBy: actor,
       createdAt: now,
       definition: {
@@ -66,21 +67,23 @@ export function mockArtifactLibrary(now: string) {
   }));
   return {
     list(body: string) {
-      const { source, query } = decodeArtifactLibraryQuery(JSON.parse(body));
+      const { source, query, tag } = decodeArtifactLibraryQuery(JSON.parse(body));
       const entries = versions
         .filter(
-          ({ version }) =>
+          ({ version, tags }) =>
+            (!tag || tags.includes(tag)) &&
             (source === undefined || source === "canvas") &&
             version.definition.title.toLowerCase().includes(query?.toLowerCase() ?? ""),
         )
-        .map(({ kind, version }) => ({
+        .map(({ kind, version, tags }) => ({
+          tags,
           canvasId: version.canvasId,
           title: version.definition.title,
           mode: "chat",
           kind,
-          versionCount: 1,
+          versionCount: version.sequence,
           currentVersionId: version.versionId,
-          currentSequence: 1,
+          currentSequence: version.sequence,
           updatedAt: now,
           shared: false,
         }));
@@ -90,6 +93,12 @@ export function mockArtifactLibrary(now: string) {
         matchCount: entries.length,
         truncated: false,
         projects: [],
+        tags: [
+          {
+            name: "Launch",
+            artifactCount: versions.filter((item) => item.tags.includes("Launch")).length,
+          },
+        ],
         generatedAt: now,
       };
     },
@@ -98,29 +107,48 @@ export function mockArtifactLibrary(now: string) {
       const item = versions.find(({ version }) => version.canvasId === params.get("canvasId"));
       if (!item) return undefined;
       const { version } = item;
+      const versionsOfItem = [version];
+      if (version.sequence > 1) {
+        versionsOfItem.push(
+          decodeCanvasVersion({
+            ...version,
+            versionId: "20000000-0000-4000-8000-000000000130",
+            sequence: 1,
+            createdAt: new Date(Date.parse(now) - 600_000).toISOString(),
+            definition: {
+              ...version.definition,
+              title: "Service health draft",
+              blocks: version.definition.blocks.map((block) =>
+                block.kind === "metric" && block.blockId === "ops-latency"
+                  ? { ...block, value: 230, delta: -9, sparkline: [260, 248, 239, 230] }
+                  : block,
+              ),
+            },
+          }),
+        );
+      }
       if (path.startsWith("/api/canvas/history?"))
         return {
           kind: "ready",
           history: {
             canvasId: version.canvasId,
             currentVersionId: version.versionId,
-            entries: [
-              {
-                versionId: version.versionId,
-                sequence: 1,
-                schemaVersion,
-                title: version.definition.title,
-                createdAt: now,
-                createdBy: actor,
-                providerInstanceId,
-                modelId: "example",
-              },
-            ],
+            entries: versionsOfItem.map((revision) => ({
+              versionId: revision.versionId,
+              sequence: revision.sequence,
+              schemaVersion,
+              title: revision.definition.title,
+              createdAt: revision.createdAt,
+              createdBy: actor,
+              providerInstanceId,
+              modelId: "example",
+            })),
           },
         };
-      return !params.has("versionId") || params.get("versionId") === version.versionId
-        ? { kind: "ready", version }
-        : undefined;
+      const id = params.get("versionId");
+      const requested =
+        id === null ? version : versionsOfItem.find((entry) => entry.versionId === id);
+      return requested && { kind: "ready", version: requested };
     },
   };
 }

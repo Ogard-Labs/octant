@@ -450,6 +450,7 @@
   "Artifact network access is unavailable on this host.": "Netzwerkzugriff für Artefakte ist auf diesem Host nicht verfügbar.",
   "Artifact tag": "Artefakt-Tag",
   "Artifact title": "Artefakttitel",
+  "Artifact type": "Artefakttyp",
   "Artifacts": "Artefakte",
   "As the provider reported it after the latest turn.": "Stand laut Anbieter nach dem letzten Durchlauf.",
   "Ask about this thread: its conversation and agent results. {0}": "Frag zu diesem Thread: Unterhaltung und Agentenergebnisse. {0}",

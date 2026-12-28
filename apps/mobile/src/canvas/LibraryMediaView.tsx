@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Image, Platform, Pressable, View } from "react-native";
 import {
   loadMobileThreadImageArtifactBytes,
   type MobileRemoteTransport,
@@ -13,6 +13,7 @@ import { ListRow } from "../ui/NativeChrome";
 import { supportsNativeFilePreview } from "../ui/octantNativeUi";
 import { Text } from "../ui/Text";
 import type { LibraryMedia } from "./artifactResults";
+import { ArtifactScroll } from "./ArtifactScroll";
 import { LibraryVideo } from "./LibraryVideo";
 
 interface MediaProps {
@@ -74,7 +75,10 @@ function MediaDetail({ transport, media, canExport, computerLabel, onBack, visib
           {t("The computer changed. Choose this item again in Artifacts.")}
         </Text>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
+        <ArtifactScroll
+          testID="mobile-library-media-detail"
+          contentContainerStyle={{ padding: space.md, gap: space.md }}
+        >
           <Text
             accessibilityRole="header"
             style={{ ...typography.rowLabel, fontWeight: "600", color: colors.textPrimary }}
@@ -104,7 +108,7 @@ function MediaDetail({ transport, media, canExport, computerLabel, onBack, visib
               title={title}
             />
           )}
-        </ScrollView>
+        </ArtifactScroll>
       )}
     </View>
   );

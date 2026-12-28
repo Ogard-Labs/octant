@@ -71,9 +71,11 @@ export function CanvasVersionHistory(props: Props) {
           <Text style={[styles.title, { color: colors.textStrong }]}>
             {current.definition.title}
           </Text>
-          <Text
-            style={[styles.note, { color: colors.textSecondary }]}
-          >{t`Viewing version ${current.sequence}. Open an earlier version to see what changed.`}</Text>
+          <Text style={[styles.note, { color: colors.textSecondary }]}>
+            {entries.length === 0
+              ? t`Version ${current.sequence}`
+              : t`Viewing version ${current.sequence}. Open an earlier version to see what changed.`}
+          </Text>
           {history.kind === "loading" ? (
             <ActivityIndicator color={colors.accent} />
           ) : history.kind === "unavailable" ? (

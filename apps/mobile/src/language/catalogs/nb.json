@@ -450,6 +450,7 @@
   "Artifact network access is unavailable on this host.": "Nettverkstilgang for artefakter er utilgjengelig på datamaskinen.",
   "Artifact tag": "Artefaktmerke",
   "Artifact title": "Tittel på artefakt",
+  "Artifact type": "Artefakttype",
   "Artifacts": "Artefakter",
   "As the provider reported it after the latest turn.": "Slik leverandøren meldte det etter siste runde.",
   "Ask about this thread: its conversation and agent results. {0}": "Spør om tråden: samtalen og resultatene fra agentene. {0}",

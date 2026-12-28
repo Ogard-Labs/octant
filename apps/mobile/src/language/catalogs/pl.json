@@ -475,6 +475,7 @@
   "Artifact network access is unavailable on this host.": "Dostęp artefaktów do sieci jest niedostępny na tym hoście.",
   "Artifact tag": "Tag artefaktu",
   "Artifact title": "Tytuł artefaktu",
+  "Artifact type": "Typ artefaktu",
   "Artifacts": "Artefakty",
   "As the provider reported it after the latest turn.": "Według dostawcy po ostatniej rundzie.",
   "Ask about this thread: its conversation and agent results. {0}": "Zapytaj o ten wątek: rozmowę i wyniki agentów. {0}",

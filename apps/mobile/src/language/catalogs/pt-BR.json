@@ -450,6 +450,7 @@
   "Artifact network access is unavailable on this host.": "O acesso de rede dos artefatos não está disponível neste computador.",
   "Artifact tag": "Etiqueta de artefato",
   "Artifact title": "Título do artefato",
+  "Artifact type": "Tipo de artefato",
   "Artifacts": "Artefatos",
   "As the provider reported it after the latest turn.": "Como o provedor informou após a última rodada.",
   "Ask about this thread: its conversation and agent results. {0}": "Pergunte sobre esta conversa: o diálogo e os resultados dos agentes. {0}",
