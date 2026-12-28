@@ -179,6 +179,8 @@ const NO_REQUESTS: ZenRequestRooms = new Map();
 export interface ZenHeldDesk {
   /** The size and the cards the desk was drawn for. */
   readonly key: string;
+  /** Every card the window has drawn on the desk, so it knows one that arrives. */
+  readonly seen: ReadonlySet<string>;
   /** How far the arrangement reached, so moving its outermost card in moves no other. */
   readonly reach: ZenSize;
   readonly tiled: boolean;
@@ -276,7 +278,14 @@ export function fitDesk(
     kept !== undefined && (sameShares || kept.places.size > 0)
       ? kept.tiled
       : !readableWhenSqueezed(elements, squeeze);
-  const drawn = kept ?? { key, reach, tiled, places: new Map(), rooms: NO_REQUESTS };
+  const drawn = kept ?? {
+    key,
+    seen: new Set([...(held?.seen ?? []), ...cards]),
+    reach,
+    tiled,
+    places: new Map(),
+    rooms: NO_REQUESTS,
+  };
 
   const ordered = inReadingOrder(elements);
   const tile = (on: ZenHeldDesk): ZenDeskView => {
@@ -464,6 +473,50 @@ export function standWithin(card: ZenElementPayload, room: ZenSize): ZenGeometry
     minY: 0,
     maxX: room.width,
     maxY: room.height + card.geometry.height - drawnHeight(card),
+  });
+}
+
+/** True where the whole of a card, or its title bar when it is folded, is inside the room. */
+export function standsWhole(card: ZenElementPayload, room: ZenSize): boolean {
+  const { x, y, width } = card.geometry;
+  return x + width <= room.width && y + drawnHeight(card) <= room.height;
+}
+
+/** How far a card steps from one with its corner on the same spot, as the host steps a new one. */
+const STEP_ASIDE = 32;
+
+/**
+ * The new cards on a desk that would stand past the window's edge, each at the
+ * nearest place that is whole inside it. The host puts a space's next card below
+ * the last ones and knows no window, and the whole desk would be squeezed or
+ * tiled for that one. A card may stand over others, but not with its corner on
+ * another's, where it would hide it.
+ *
+ * There are none where a card the window has drawn before stands past the edge:
+ * that desk was arranged in a larger window, and is fitted to this one.
+ */
+export function placeArrivals(
+  elements: ReadonlyArray<ZenElementPayload>,
+  desk: ZenSize,
+  held: ZenHeldDesk | undefined,
+): ReadonlyArray<ZenElementPayload> {
+  if (held === undefined || desk.width <= 0 || desk.height <= 0) return [];
+  const past = elements.filter((card) => !standsWhole(card, desk));
+  if (past.some(({ elementId }) => held.seen.has(String(elementId)))) return [];
+
+  const corners = elements.filter((card) => !past.includes(card)).map(({ geometry }) => geometry);
+  return past.flatMap((card) => {
+    let geometry = standWithin(card, desk);
+    const taken = () => corners.some(({ x, y }) => x === geometry.x && y === geometry.y);
+    for (let step = 0; step < elements.length && taken(); step += 1) {
+      const aside = translateGeometry(geometry, STEP_ASIDE, -STEP_ASIDE);
+      geometry = standWithin({ ...card, geometry: aside }, desk);
+    }
+    const placed = { ...card, geometry };
+    // One larger than the window has no such place, and a locked one keeps its own.
+    if (card.locked || !standsWhole(placed, desk)) return [];
+    corners.push(geometry);
+    return [placed];
   });
 }
 

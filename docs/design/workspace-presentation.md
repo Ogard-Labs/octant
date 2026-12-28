@@ -2591,6 +2591,13 @@ on a tiled desk belongs to that window: it is not stored, and it is kept, also
 while Zen is closed, until the window's size or the space's cards change. The
 arrow keys follow the same rules.
 
+A new card neither squeezes nor tiles a desk that stands whole in its window
+(2026-12-28). The host puts it below the last ones and knows no window, so its
+place can run past the edge. The window then gives that card the nearest place
+that stands whole inside, where a drag would stop, and stores it, once. It may
+stand over others, but never with its corner on another's, and no other card
+moves. On a desk arranged in a larger window it keeps the place it came with.
+
 A conversation that waits for an answer has the height to be answered in
 (2026-12-28). On a tiled desk the rows of timers, notes, lists and links give
 height, down to 154px, until every row with a conversation has 360px, room for an

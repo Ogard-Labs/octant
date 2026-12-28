@@ -14,6 +14,7 @@ import {
   holdPlace,
   inReadingOrder,
   nudgeGeometry,
+  placeArrivals,
   reconcileOptimisticSpace,
   resizeGeometry,
   sizeCard,
@@ -404,6 +405,69 @@ describe("fitDesk", () => {
         }
       }
     }
+  });
+});
+
+describe("placeArrivals", () => {
+  const insets = { insetTop: 56, insetBottom: 88 };
+  const WINDOW = { width: 1440, height: 900 };
+  const id = (index: number) => `card-${String(index).padStart(2, "0")}`;
+  /** A note where the host puts it when so many cards are on the desk. */
+  const added = (onDesk: number): ZenElementPayload =>
+    notesElement(id(onDesk), onDesk + 1, {
+      x: 64 + (onDesk % 2) * 452,
+      y: 96 + Math.floor(onDesk / 2) * 292,
+      width: 420,
+      height: 260,
+    });
+  const desk = [added(0), added(1)];
+  const { held } = fitDesk(desk, WINDOW, insets);
+  const placed = (...arrivals: ReadonlyArray<ZenElementPayload>) =>
+    placeArrivals([...desk, ...arrivals], WINDOW, held);
+
+  it("leaves a card alone that stands whole where the host put it, and a folded one at the foot", () => {
+    expect(placed(added(2))).toEqual([]);
+    const folded = { ...added(2), minimized: true, geometry: baseGeo({ y: 850, height: 400 }) };
+    expect(placed(folded)).toEqual([]);
+  });
+
+  it("gives one past the edge the nearest place inside, at the size it has", () => {
+    const [card, ...others] = placed(added(6));
+    expect(others).toEqual([]);
+    expect(card).toEqual({ ...added(6), geometry: { x: 64, y: 640, width: 420, height: 260 } });
+  });
+
+  it("puts no card's corner on another's, until a small window holds all a space can have", () => {
+    const small = { width: 900, height: 600 };
+    let cards: ReadonlyArray<ZenElementPayload> = [];
+    for (let onDesk = 0; onDesk < 20; onDesk += 1) {
+      const view = fitDesk(cards, small, insets);
+      expect(view.elements).toBe(cards);
+      const next = added(onDesk);
+      cards = [...cards, placeArrivals([...cards, next], small, view.held)[0] ?? next];
+    }
+    expect(new Set(cards.map(({ geometry }) => `${geometry.x},${geometry.y}`)).size).toBe(20);
+    for (const { geometry } of cards) {
+      expect(geometry).toMatchObject({ width: 420, height: 260 });
+      expect(geometry.x + geometry.width).toBeLessThanOrEqual(900);
+      expect(geometry.y + geometry.height).toBeLessThanOrEqual(600);
+    }
+  });
+
+  it("moves no card that is locked, and none too large to stand whole here", () => {
+    const locked = { ...added(6), locked: true };
+    const large = notesElement(id(7), 8, { x: 64, y: 96, width: 420, height: 1000 });
+    expect(placed(locked, large, added(8)).map(({ elementId }) => elementId)).toEqual([id(8)]);
+  });
+
+  it("moves nothing on a desk it has not seen, nor on one a known card stands past the edge of", () => {
+    const next = added(6);
+    expect(placeArrivals([...desk, next], WINDOW, undefined)).toEqual([]);
+    expect(placeArrivals([...desk, next], { width: 0, height: 0 }, held)).toEqual([]);
+    const large = [...desk, added(7)];
+    expect(placeArrivals([...large, next], WINDOW, fitDesk(large, WINDOW, insets).held)).toEqual(
+      [],
+    );
   });
 });
 

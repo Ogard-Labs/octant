@@ -22,6 +22,14 @@ export const ZEN_SCENES: ReadonlyArray<SceneMeta> = [
     // that the request one card waits with was cut (2026-12-28).
     measureAt: [{ width: 1400, height: 800 }, { width: 1280, height: 800 }, ...SMALL_DESKS],
   },
+  // The same desk once Notes is added: the host puts the seventh card below the
+  // window, and the six already there keep the places a person gave them.
+  {
+    id: "zen-added",
+    open: '.zen-add [aria-label="Add Notes"]',
+    waitFor: ".zen-surface__canvas > :nth-child(7)",
+    full: true,
+  },
   { id: "zen-threads", waitFor: ".zen-threads .page-row", full: true },
   {
     id: "zen-add",

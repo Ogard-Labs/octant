@@ -5,6 +5,7 @@ import {
   decodeZenSpace,
   decodeZenThreadCatalogEntry,
   type ZenAssistantSnapshot,
+  type ZenElementPayload,
   type ZenSourceContext,
   type ZenThreadCatalogEntry,
 } from "@octant/contracts/zen";
@@ -407,6 +408,26 @@ const NAVIGATOR_ON_DESK: ZenAssistantSnapshot = {
 const NIGHT = { ...DEFAULT_THEME_SETTINGS, mode: "dark" as const };
 
 /**
+ * A note or a list where the host puts a space's next one: in two columns, row
+ * under row. The host knows no window, so a seventh is below most of them.
+ */
+function addedByHost(kind: "notes" | "checklist", onDesk: ReadonlyArray<ZenElementPayload>) {
+  const count = onDesk.length;
+  const x = 64 + (count % 2) * 452;
+  const y = 96 + Math.floor(count / 2) * 292;
+  const front = Math.max(0, ...onDesk.map(({ zIndex }) => zIndex));
+  return space([
+    {
+      elementId: id(50 + count),
+      kind,
+      widgetVersion: 0,
+      ...(kind === "notes" ? { content: "" } : { items: [] }),
+      ...place(x, y, 420, 260, front + 1),
+    },
+  ]).elements;
+}
+
+/**
  * The desk in the theme the window lends it: dark, whichever mode the picture
  * is of. Its host takes every card it is sent, so one can be moved and sized.
  */
@@ -420,7 +441,9 @@ function Desk({ space: shown = DESK, ...props }: Partial<ZenSurfaceProps>) {
           focusZone={ZONE}
           onAddSpace={noop}
           onCreateReference={noop}
-          onCreateWidget={noop}
+          onCreateWidget={(kind) =>
+            setElements((current) => [...current, ...addedByHost(kind, current)])
+          }
           onExit={noop}
           onExpandBar={noop}
           onHideBar={noop}
@@ -457,12 +480,19 @@ function Desk({ space: shown = DESK, ...props }: Partial<ZenSurfaceProps>) {
   );
 }
 
+const TERMINAL_DRAWN = drawn(".zen-el .xterm-rows > div, .zen-el .xterm-screen canvas");
+
+/** Opens the Add sheet, once: a scene settles twice, and a second press would shut the sheet. */
+async function addOpened(): Promise<void> {
+  await TERMINAL_DRAWN();
+  if (document.querySelector(".zen-add") === null)
+    document.querySelector<HTMLElement>('.zen-bar [aria-label="Add"]')?.click();
+  await drawn(".zen-add")();
+}
+
 export const ZEN_RENDERERS = [
-  {
-    id: "zen-desk",
-    render: () => <Desk />,
-    settled: drawn(".zen-el .xterm-rows > div, .zen-el .xterm-screen canvas"),
-  },
+  { id: "zen-desk", render: () => <Desk />, settled: TERMINAL_DRAWN },
+  { id: "zen-added", render: () => <Desk />, settled: addOpened },
   { id: "zen-requests", render: () => <Desk space={ASKING_DESK} /> },
   { id: "zen-threads", render: () => <Desk threadPickerOpen /> },
   { id: "zen-add", render: () => <Desk space={space([])} /> },

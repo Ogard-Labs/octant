@@ -86,6 +86,7 @@ import { ZenTimer } from "./widgets/ZenTimer";
 import { ZenChecklist } from "./widgets/ZenChecklist";
 import { ZenNotes } from "./widgets/ZenNotes";
 import { ZenReference } from "./widgets/ZenReference";
+import { useZenArrivals } from "./useZenArrivals";
 import {
   bringElementToFront,
   carryCard,
@@ -459,15 +460,22 @@ export function ZenSurface(props: ZenSurfaceProps) {
       }),
     [],
   );
+  // A desk that is being tiled is written down whole, so nothing arrives on it.
+  const cards = useZenArrivals(
+    sorted,
+    surfaceSize,
+    wall || arranging !== undefined ? undefined : heldDesk,
+    props.onUpdateElement,
+  );
   const desk = useMemo(() => {
     if (!wall && arranging !== undefined) {
-      const arranged = sorted.map((element) => {
+      const arranged = cards.map((element) => {
         const geometry = arranging.get(String(element.elementId));
         return geometry === undefined ? element : { ...element, geometry };
       });
       return wholeDesk(arranged, surfaceSize, heldDesk);
     }
-    if (!wall) return fitDesk(sorted, surfaceSize, wallInsets, heldDesk, requestRooms);
+    if (!wall) return fitDesk(cards, surfaceSize, wallInsets, heldDesk, requestRooms);
     const tiles = tileCards(props.space.elements, surfaceSize, {
       ...wallInsets,
       // A sheet opens at the left edge and the wall stands beside it. A window
@@ -482,11 +490,11 @@ export function ZenSurface(props: ZenSurfaceProps) {
     return wholeDesk(tiled, surfaceSize, heldDesk);
   }, [
     arranging,
+    cards,
     heldDesk,
     props.space.elements,
     requestRooms,
     sheetOpen,
-    sorted,
     surfaceSize,
     wall,
     wallInsets,
