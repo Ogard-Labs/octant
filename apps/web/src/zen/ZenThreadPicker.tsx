@@ -1,3 +1,4 @@
+import "../styles/page-list.css";
 import type { ZenThreadCatalogEntry, ZenThreadCatalogRef } from "@octant/contracts/zen";
 import { useContext } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
