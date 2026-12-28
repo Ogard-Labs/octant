@@ -73,7 +73,7 @@ import type { IntegrationsWiring } from "./integrations";
 import type { WorkspaceWiring } from "./workspace";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { BrowserWiring } from "./browser";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { FolderlessThreadWiring } from "./folderlessThreads";
 import type { FolderThreadWiring } from "./folderThreads";
 import type { HarnessWiring } from "./harness";
@@ -116,7 +116,7 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
     | "pairedBrowserControlService"
     | "resolvePairedDeviceName"
   > &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "routeCheckoutThreadService"> &
+  Pick<CheckoutRuntimeWiring, "codeOperationRuntime" | "routeCheckoutThreadService"> &
   Pick<FolderlessThreadWiring, "folderlessThreadService"> &
   Pick<FolderThreadWiring, "folderThreadService" | "folderTurnService"> &
   Pick<
@@ -317,7 +317,7 @@ export function wireContext(deps: ContextDependencies) {
     }
     return { thread, sessionId: attempt.providerSessionId, resumeCursor };
   };
-  const workRuntimeSession = (threadId: string) => {
+  const folderRuntimeSession = (threadId: string) => {
     const id = decodeThreadId(threadId);
     const thread = folderThreadProjection.read(id);
     const latest = folderTurnProjection.latestForThread(id);
@@ -473,9 +473,9 @@ export function wireContext(deps: ContextDependencies) {
           return project.binding.canonicalRoot;
         },
         runtimeSessions: {
-          exists: (threadId) => workRuntimeSession(threadId) !== undefined,
+          exists: (threadId) => folderRuntimeSession(threadId) !== undefined,
           open: async (threadId) => {
-            const session = workRuntimeSession(threadId);
+            const session = folderRuntimeSession(threadId);
             if (session === undefined) return undefined;
             const { thread } = session;
             const project = persistence.readProject(thread.projectId);

@@ -78,7 +78,7 @@ import {
   openMoreDestination,
   chats,
   client,
-  codeDraftShellBootstrap,
+  checkoutDraftShellBootstrap,
   checkoutShellBootstrap,
   codes,
   codesRecordingCreates,
@@ -108,7 +108,7 @@ import {
   settingsPastFirstRun,
   splitChatShellBootstrap,
   windowId,
-  workDraftShellBootstrap,
+  folderDraftShellBootstrap,
   folderProjectId,
   folderProjects,
   workShellBootstrap,
@@ -543,7 +543,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
     await backFromLaunchHome(user);
@@ -703,7 +703,7 @@ describe("App", () => {
           return createdWorktree(command);
         }),
       };
-      const initial = codeDraftShellBootstrap(projectId);
+      const initial = checkoutDraftShellBootstrap(projectId);
       let shell = initial;
       let projectApi = projects();
       if (source === "planner") {
@@ -907,7 +907,7 @@ describe("App", () => {
             projectClient={projects()}
             projectWindowCapability={projectWindowCapability}
             providerClient={providersWithToolModel()}
-            shellClient={client(codeDraftShellBootstrap(projectId))}
+            shellClient={client(checkoutDraftShellBootstrap(projectId))}
           />,
         );
       const app = show();
@@ -1047,7 +1047,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
     await backFromLaunchHome(user);
@@ -1084,7 +1084,7 @@ describe("App", () => {
         projectClient={projectsWithArchivedCodeProject()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeDraftShellBootstrap(otherProjectId))}
+        shellClient={client(checkoutDraftShellBootstrap(otherProjectId))}
       />,
     );
     await backFromLaunchHome(user);
@@ -1150,7 +1150,7 @@ describe("App", () => {
             ],
           }),
         }}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
     await backFromLaunchHome(user);
@@ -1469,7 +1469,7 @@ describe("App", () => {
         projectClient={projects(await mixedProjects())}
         projectWindowCapability={projectWindowCapability}
         providerClient={providerClient}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
     await backFromLaunchHome(user);
@@ -1588,7 +1588,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithChatOnlyModel()}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
     await backFromLaunchHome(user);
@@ -4812,7 +4812,7 @@ describe("App", () => {
 
   it("creates a folder thread from a draft tab and opens the authoritative thread tab", async () => {
     const user = userEvent.setup();
-    const shellApi = client(workDraftShellBootstrap());
+    const shellApi = client(folderDraftShellBootstrap());
     const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => ({
@@ -4907,7 +4907,7 @@ describe("App", () => {
 
   it("starts a folder thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
     const user = userEvent.setup();
-    const shellApi = client(workDraftShellBootstrap());
+    const shellApi = client(folderDraftShellBootstrap());
     const secondFolderThreadId = "77777777-7777-4777-8777-777777777772";
     vi.mocked(firstSendStore.newFirstSendThreadId)
       .mockReturnValueOnce(folderThreadId)
@@ -5013,7 +5013,7 @@ describe("App", () => {
 
   it("preserves the Work draft tab when create fails before a first turn", async () => {
     const user = userEvent.setup();
-    const shellApi = client(workDraftShellBootstrap());
+    const shellApi = client(folderDraftShellBootstrap());
     const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => {
@@ -7018,7 +7018,7 @@ describe("App", () => {
   it("binds a private Code folder on first send from No Project before preparing its checkout", async () => {
     const user = userEvent.setup();
     const prompt = "Sketch a prototype";
-    const shell = client(codeDraftShellBootstrap(projectId));
+    const shell = client(checkoutDraftShellBootstrap(projectId));
     const apply = shell.execute.getMockImplementation();
     if (!apply) throw new Error("Missing shell fixture");
     const binding = deferred<void>();

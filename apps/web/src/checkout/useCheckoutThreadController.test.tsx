@@ -22,8 +22,8 @@ import type {
   CheckoutThreadView,
 } from "@octant/contracts/checkout-threads";
 import type {
-  CodeConversationPage,
-  CodeConversationWindowRequest,
+  CheckoutConversationPage,
+  CheckoutConversationWindowRequest,
   CodeEvidenceBatchRequest,
 } from "@octant/contracts";
 import { foldCheckoutTurnUsage } from "@octant/domain";
@@ -622,7 +622,7 @@ describe("useCheckoutThreadController", () => {
       const user = userEvent.setup();
       const drop = Promise.withResolvers<void>();
       const recovered = Promise.withResolvers<CheckoutThreadView>();
-      const transcript = Promise.withResolvers<CodeConversationPage>();
+      const transcript = Promise.withResolvers<CheckoutConversationPage>();
       const empty = await fakeClient().conversation(
         ids.thread,
         0,
@@ -940,7 +940,7 @@ describe("useCheckoutThreadController", () => {
 
   it("starts the thread view and conversation reads together", async () => {
     const threadRead = deferred<CheckoutThreadView>();
-    const conversationRead = deferred<CodeConversationPage>();
+    const conversationRead = deferred<CheckoutConversationPage>();
     const client = fakeClient({
       thread: vi.fn(() => threadRead.promise),
       conversation: vi.fn(() => conversationRead.promise),
@@ -4111,7 +4111,7 @@ describe("useCheckoutThreadController", () => {
   });
 
   it("paints the first Code conversation page while older history is still loading", async () => {
-    const secondPage = deferred<CodeConversationPage>();
+    const secondPage = deferred<CheckoutConversationPage>();
     const firstOperationId = "70000000-0000-4000-8000-000000000030";
     const secondOperationId = "70000000-0000-4000-8000-000000000031";
     const firstPromptId = "60000000-0000-4000-8000-000000000030";
@@ -7005,7 +7005,7 @@ function windowedHost(
   threads: Record<
     string,
     {
-      readonly turns: Array<CodeConversationPage["turns"][number]>;
+      readonly turns: Array<CheckoutConversationPage["turns"][number]>;
       readonly forkedFrom?: {
         readonly threadId: ThreadId;
         readonly throughOperationId: string;
@@ -7014,7 +7014,7 @@ function windowedHost(
   >,
 ) {
   const conversationWindow = vi.fn(
-    async (threadId: ThreadId, request: CodeConversationWindowRequest) => {
+    async (threadId: ThreadId, request: CheckoutConversationWindowRequest) => {
       const stored = threads[String(threadId)];
       if (stored === undefined) throw new Error("unknown thread");
       const all = stored.turns;
@@ -7068,7 +7068,7 @@ function windowedHost(
 }
 
 /** `count` completed turns of one thread, each with a reply and its own usage figure. */
-function turnsOf(label: string, count: number): Array<CodeConversationPage["turns"][number]> {
+function turnsOf(label: string, count: number): Array<CheckoutConversationPage["turns"][number]> {
   const prefix = { own: "71", fork: "72", source: "73" }[label] ?? "79";
   return Array.from({ length: count }, (_, index) => {
     const id = (kind: string) =>
@@ -7235,7 +7235,7 @@ function thread(version: number): CheckoutThreadView["thread"] {
 function conversationTurn(
   operationId: string,
   promptId: string,
-): CodeConversationPage["turns"][number] {
+): CheckoutConversationPage["turns"][number] {
   return {
     operationId: operationId as never,
     providerInstanceId: ids.provider as never,

@@ -970,7 +970,7 @@ export type CheckoutThreadDependencies = Pick<ServerStart, "options" | "persiste
     | "resolveHostStrict"
     | "resolveProjectStrict"
     | "resolveThreadStrict"
-    | "selectCodeConversation"
+    | "selectCheckoutConversation"
   > &
   Pick<
     ProvidersWiring,
@@ -1047,7 +1047,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     resolveHostStrict,
     resolveProjectStrict,
     resolveThreadStrict,
-    selectCodeConversation,
+    selectCheckoutConversation,
     serverConnection,
     serverProjectStore,
     windowAuthorityStore,
@@ -1946,7 +1946,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           // A fork is created only when the conversation it carries over can be
           // read now, through the same selector its first turn uses.
           forkConversation: ({ source, throughOperationId }) =>
-            selectCodeConversation(source.id, { purpose: "fork", throughOperationId }),
+            selectCheckoutConversation(source.id, { purpose: "fork", throughOperationId }),
           forkConnectorApps: ({ sourceThreadId, forkThreadId, throughOperationId }) => {
             const turns = checkoutThreadTurns(
               (page) => codeBoardEventStore.conversation(page),
@@ -2192,7 +2192,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     const onPullRequestSnapshotRefreshed = (listener: PullRequestSnapshotListener): void => {
       pullRequestSnapshotListeners.push(listener);
     };
-    // The switch service is composed in `wireCodeRuntime` after this area; it
+    // The switch service is composed in `wireCheckoutRuntime` after this area; it
     // binds here before any tick or refresh can reconcile duplicate links.
     let pullRequestSwitchReconciler: PullRequestLinkSwitchReconciler | undefined;
     const bindPullRequestSwitchReconciler = (reconciler: PullRequestLinkSwitchReconciler): void => {

@@ -31,7 +31,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
   type CodeCheckoutIdentity,
-  type CodeRuntimeWork,
+  type CheckoutRuntimeWork,
   type ThreadWithCheckout,
   type Project,
 } from "@octant/contracts";
@@ -276,9 +276,9 @@ function harness(
     readArchivedThreadsWithCheckout: () => [],
     readCheckoutThreadActivity: () => [],
     readCheckoutThreadActivityTime: () => undefined,
-    readCodeRuntimeWorks: (id) =>
+    readCheckoutRuntimeWorks: (id) =>
       options.runningThreads?.includes(String(id)) === true ? [runningTurn(id)] : [],
-    readCodeRuntimeWorksForThreads: (ids) =>
+    readCheckoutRuntimeWorksForThreads: (ids) =>
       new Map(
         ids.map((id) => [
           String(id),
@@ -1426,7 +1426,7 @@ function runningTurn(id: ThreadId | string) {
       threadId: String(id),
       kind: "provider-turn",
       state: "running",
-    } as unknown as CodeRuntimeWork,
+    } as unknown as CheckoutRuntimeWork,
     firstSequence: 1,
   };
 }

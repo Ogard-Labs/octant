@@ -8,7 +8,7 @@ import {
   createMobileCodeFromPrompt,
   createMobileScratchProject,
   followMobileCodeOperation,
-  loadMobileCodeConversation,
+  loadMobileCheckoutConversation,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { CodeOperationStreamFrame } from "@octant/contracts";
@@ -108,7 +108,9 @@ it(
               reply.say("One");
               const operationId = await vi.waitFor(
                 async () => {
-                  const turn = (await loadMobileCodeConversation(phone, row.threadId)).turns.at(-1);
+                  const turn = (await loadMobileCheckoutConversation(phone, row.threadId)).turns.at(
+                    -1,
+                  );
                   if (turn?.reply !== "One") throw new Error("Nothing was written yet.");
                   return String(turn.operationId);
                 },

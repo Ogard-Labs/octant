@@ -13,7 +13,7 @@ import {
 import { parseTurnDecision, turnDecisionIsOpen, type TurnDecision } from "@octant/domain";
 import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../checkout/codeOperationEventStore";
 import type { DecisionHistoryRead } from "./decisionHistory";
-import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 
 export interface CheckoutTurnDecisionSources {
   /**
@@ -28,7 +28,7 @@ export interface CheckoutTurnDecisionSources {
    */
   readonly admitsTurn: (windowId: WindowId, thread: ThreadWithCheckout) => Promise<boolean>;
   readonly rewoundTurnIds?: (threadId: ThreadId) => ReadonlySet<string>;
-  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
   /**
    * One page of an operation's journaled frames after `afterCursor`, at most
    * {@link MAX_CODE_OPERATION_REPLAY_LIMIT} long; undefined when it cannot be
@@ -172,8 +172,8 @@ export class CheckoutTurnDecisions {
 
   #activeWorks(
     threadId: ThreadId,
-    works: ReadonlyArray<ProjectedCodeRuntimeWork>,
-  ): ReadonlyArray<ProjectedCodeRuntimeWork> {
+    works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
+  ): ReadonlyArray<ProjectedCheckoutRuntimeWork> {
     // Only a completed provider turn can raise an ask. Avoid a journal lookup
     // for every thread without one when the board reads its batched work.
     if (!works.some(({ work }) => work.kind === "provider-turn" && work.state === "completed"))
@@ -262,9 +262,9 @@ export class CheckoutTurnDecisions {
  * assigns each record; `updatedAt` cannot order turns that a restart rewrote.
  */
 export function latestProviderTurn(
-  works: ReadonlyArray<ProjectedCodeRuntimeWork>,
-): ProjectedCodeRuntimeWork | undefined {
-  let latest: ProjectedCodeRuntimeWork | undefined;
+  works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
+): ProjectedCheckoutRuntimeWork | undefined {
+  let latest: ProjectedCheckoutRuntimeWork | undefined;
   for (const entry of works) {
     if (entry.work.kind !== "provider-turn") continue;
     if (latest === undefined || entry.firstSequence > latest.firstSequence) latest = entry;

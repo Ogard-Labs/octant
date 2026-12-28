@@ -1,4 +1,5 @@
 import {
+  THREAD_PROTOCOL,
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
   THREAD_COMMAND,
@@ -4798,7 +4799,7 @@ export class FolderTurnService {
       this.#contextHarness.reconcileUsage({
         subject: snapshot.subject,
         planId: snapshot.next.plan.id,
-        requestShape: "work-turn",
+        requestShape: THREAD_PROTOCOL.folderTurn,
         actualInputTokens: usage?.inputTokens ?? 0,
         actualOutputTokens: usage?.outputTokens ?? 0,
         ...(usage === undefined ? { providerReported: false } : {}),
@@ -5406,7 +5407,7 @@ export class FolderTurnService {
   ): void {
     this.#persistence.journal.append({
       aggregate: {
-        aggregateType: "work-turn",
+        aggregateType: THREAD_PROTOCOL.folderTurn,
         aggregateId: String(requestId),
       },
       expectedVersion,

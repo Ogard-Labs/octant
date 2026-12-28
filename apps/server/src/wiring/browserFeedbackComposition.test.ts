@@ -17,7 +17,7 @@ import { Persistence, makePersistenceLive } from "../persistence/persistenceServ
 import { startOctantServer } from "../server";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import * as browser from "./browser";
-import * as code from "./codeRuntime";
+import * as code from "./checkoutRuntime";
 import * as work from "./folderThreads";
 
 it("composes the real persisted Code and hydrated Work feedback owner through server factories", async () => {
@@ -31,7 +31,7 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
     windows?: WindowAuthorityStore;
   } = {};
   const wireBrowser = browser.wireBrowser;
-  const wireCheckoutThreads = code.wireCodeRuntime;
+  const wireCheckoutThreads = code.wireCheckoutRuntime;
   const wireFolderThreads = work.wireFolderThreads;
   const spies = [
     vi.spyOn(browser, "wireBrowser").mockImplementation((deps) =>
@@ -49,7 +49,7 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
         ),
       ),
     ),
-    vi.spyOn(code, "wireCodeRuntime").mockImplementation((deps) => {
+    vi.spyOn(code, "wireCheckoutRuntime").mockImplementation((deps) => {
       observed.code = deps.resolveFeedbackThread;
       return wireCheckoutThreads(deps);
     }),

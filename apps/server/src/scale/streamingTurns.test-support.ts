@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import {
@@ -7,7 +8,7 @@ import {
 } from "@octant/contracts";
 import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
 import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
-import { CodeRuntimeWorkRecorder } from "../checkout/codeRuntimeWorkRecorder";
+import { CheckoutRuntimeWorkRecorder } from "../checkout/checkoutRuntimeWorkRecorder";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { MachineChangeFeed } from "../machineChangeFeed";
 import { FolderTurnLiveStore } from "../folder/folderTurnLiveStore";
@@ -46,12 +47,12 @@ export async function startStreamingTurns({
     const events = new CodeOperationEventStore({ journal, actor, clock, uuid: randomUUID });
     // The seeded operations hold open histories. Their running markers,
     // which navigation checks separately, belong to this process.
-    const recorder = new CodeRuntimeWorkRecorder({
+    const recorder = new CheckoutRuntimeWorkRecorder({
       journal,
       actor,
       clock,
       uuid: randomUUID,
-      readVersion: persistence.readCodeRuntimeWorkAggregateVersion,
+      readVersion: persistence.readCheckoutRuntimeWorkAggregateVersion,
     });
     for (const { threadId, operationId } of summary.liveCheckoutTurns) {
       const result = recorder.open({
@@ -92,7 +93,7 @@ export async function startStreamingTurns({
         acceptedAt: clock(),
       });
       journal.append({
-        aggregate: { aggregateType: "work-turn", aggregateId: turn.requestId },
+        aggregate: { aggregateType: THREAD_PROTOCOL.folderTurn, aggregateId: turn.requestId },
         expectedVersion: 0,
         events: [
           {

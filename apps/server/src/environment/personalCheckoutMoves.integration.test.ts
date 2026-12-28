@@ -1012,7 +1012,7 @@ it.each([
               });
               expect(await git("-C", target.folder(thread), "rev-parse", "HEAD")).toBe(tip);
               expect(personalMoveHistory(targetDb).peek(id)?.text).toContain(note);
-              expect(targetDb.readCodeRuntimeWorks(id)).toEqual([]);
+              expect(targetDb.readCheckoutRuntimeWorks(id)).toEqual([]);
               expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
               return id;
             } finally {
@@ -1712,7 +1712,7 @@ it.each([
             "feature/notes",
           );
           expect(targetDb.readThreadsWithCheckout()).toHaveLength(1);
-          expect(targetDb.readCodeRuntimeWorks(id)).toEqual([]);
+          expect(targetDb.readCheckoutRuntimeWorks(id)).toEqual([]);
           expect(
             readThreadExternalContentTaint(targetDb.connection, id).externalContentIngested,
           ).toBe(true);
@@ -1759,7 +1759,7 @@ it.each([
           },
           { role: "assistant", text: answer },
         ]);
-        expect(restored.readCodeRuntimeWorks(destinationThreadId)).toEqual([]);
+        expect(restored.readCheckoutRuntimeWorks(destinationThreadId)).toEqual([]);
       });
     } finally {
       for (const cleanup of cleanups.reverse()) await cleanup();

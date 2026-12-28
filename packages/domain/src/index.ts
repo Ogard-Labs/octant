@@ -244,7 +244,7 @@ export * from "./threadCheckpointPolicy";
 export * from "./threadWorkPolicy";
 export * from "./threadDraftPresentation";
 export * from "./threadWindow";
-export * from "./codeConversationUsage";
+export * from "./checkoutConversationUsage";
 export * from "./sentThreadMentions";
 export * from "./threadMentionChipText";
 export * from "./threadMentionChips";

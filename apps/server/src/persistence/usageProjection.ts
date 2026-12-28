@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 import {
@@ -283,7 +283,9 @@ export class CodeUsageProjection implements Projection {
 
   apply(connection: SqliteConnection, event: EventEnvelope): void {
     if (event.eventName !== "code.operation-event-recorded@1") return;
-    assertProjection(event.eventVersion === 1 && event.aggregateType === "code-operation");
+    assertProjection(
+      event.eventVersion === 1 && event.aggregateType === THREAD_PROTOCOL.checkoutOperation,
+    );
     const frame = decodeProjection(() => decodeCodeOperationEventFrame(event.payload));
     const turnEnded =
       frame.event.kind === "operation-state" &&

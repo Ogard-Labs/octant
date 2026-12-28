@@ -1,5 +1,5 @@
 import type {
-  MobileCodeConversation,
+  MobileCheckoutConversation,
   MobileCheckoutConversationTurn,
 } from "@octant/client-runtime";
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
@@ -65,10 +65,10 @@ export function foldOperationFrames(
 
 /** Show only what the host accepted while its conversation window catches up. */
 export function withAcceptedTurn(
-  page: MobileCodeConversation,
+  page: MobileCheckoutConversation,
   operationId: string,
   prompt: string,
-): MobileCodeConversation {
+): MobileCheckoutConversation {
   const now = new Date().toISOString();
   const turn: MobileCheckoutConversationTurn = {
     operationId,
@@ -96,10 +96,10 @@ export function withAcceptedTurn(
  * so the longer text stays; undefined when nothing changes.
  */
 export function growRunningReply(
-  conversation: MobileCodeConversation,
+  conversation: MobileCheckoutConversation,
   operationId: string,
   text: string,
-): MobileCodeConversation | undefined {
+): MobileCheckoutConversation | undefined {
   const at = conversation.turns.findIndex((turn) => turn.operationId === operationId);
   const turn = conversation.turns[at];
   if (turn === undefined || turn.status !== "incomplete") return undefined;
@@ -162,9 +162,9 @@ function sameTurn(
  * `held` itself when nothing changed.
  */
 export function keepUnchangedTurns(
-  held: MobileCodeConversation | undefined,
-  read: MobileCodeConversation,
-): MobileCodeConversation {
+  held: MobileCheckoutConversation | undefined,
+  read: MobileCheckoutConversation,
+): MobileCheckoutConversation {
   if (held === undefined) return read;
   const byOperation = new Map(held.turns.map((turn) => [turn.operationId, turn]));
   const turns = read.turns.map((turn) => {

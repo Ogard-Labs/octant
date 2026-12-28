@@ -6,8 +6,8 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
-  readCodeRuntimeWork,
-  readCodeRuntimeWorkAggregateVersion,
+  readCheckoutRuntimeWork,
+  readCheckoutRuntimeWorkAggregateVersion,
   reconcileCheckoutThreadRestart,
 } from "../persistence/checkoutThreadProjection";
 import {
@@ -24,10 +24,10 @@ import {
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
-  CodeRuntimeWorkRecorder,
-  codeRuntimeWorkPlan,
-  codeRuntimeWorkStarted,
-} from "./codeRuntimeWorkRecorder";
+  CheckoutRuntimeWorkRecorder,
+  checkoutRuntimeWorkPlan,
+  checkoutRuntimeWorkStarted,
+} from "./checkoutRuntimeWorkRecorder";
 
 const threadId = decodeThreadId("90000000-0000-4000-8000-000000000001");
 const actor = Schema.decodeUnknownSync(EventActor)({
@@ -42,7 +42,7 @@ const uuid = (() => {
 })();
 
 function recorder(append: () => void = () => undefined) {
-  return new CodeRuntimeWorkRecorder({
+  return new CheckoutRuntimeWorkRecorder({
     journal: { append },
     readVersion: () => 0,
     uuid,
@@ -55,7 +55,7 @@ function eventInput(id: CodeTerminalId) {
   return { id, threadId, kind: "terminal" as const, remoteStep: undefined };
 }
 
-describe("CodeRuntimeWorkRecorder", () => {
+describe("CheckoutRuntimeWorkRecorder", () => {
   it("preserves reopened terminal history and refuses a stale settlement after restart", () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-recorder-reopen-"));
     const connection = openSqlite(join(directory, "journal.sqlite3"));
@@ -69,9 +69,9 @@ describe("CodeRuntimeWorkRecorder", () => {
         clock,
       });
       const createRecorder = () =>
-        new CodeRuntimeWorkRecorder({
+        new CheckoutRuntimeWorkRecorder({
           journal,
-          readVersion: (id) => readCodeRuntimeWorkAggregateVersion(connection, id),
+          readVersion: (id) => readCheckoutRuntimeWorkAggregateVersion(connection, id),
           uuid,
           clock,
           actor,
@@ -83,12 +83,16 @@ describe("CodeRuntimeWorkRecorder", () => {
       expect(first.settle({ ...input, state: "interrupted" })).toEqual({ status: "recorded" });
       const restarted = createRecorder();
       expect(restarted.open(input)).toEqual({ status: "recorded" });
-      expect(readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(String(id)))).toMatchObject({
+      expect(
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(id))),
+      ).toMatchObject({
         state: "running",
         threadId,
       });
       expect(restarted.settle({ ...input, state: "completed" })).toEqual({ status: "recorded" });
-      expect(readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(String(id)))).toMatchObject({
+      expect(
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(id))),
+      ).toMatchObject({
         state: "completed",
       });
       expect(
@@ -108,7 +112,9 @@ describe("CodeRuntimeWorkRecorder", () => {
         status: "failed",
         kind: "journal-unavailable",
       });
-      expect(readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(String(id)))).toMatchObject({
+      expect(
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(id))),
+      ).toMatchObject({
         state: "running",
       });
       expect(
@@ -139,9 +145,9 @@ describe("CodeRuntimeWorkRecorder", () => {
         projections: registry.projections,
         clock,
       });
-      const recorder = new CodeRuntimeWorkRecorder({
+      const recorder = new CheckoutRuntimeWorkRecorder({
         journal,
-        readVersion: (id) => readCodeRuntimeWorkAggregateVersion(connection, id),
+        readVersion: (id) => readCheckoutRuntimeWorkAggregateVersion(connection, id),
         uuid,
         clock,
         actor,
@@ -150,7 +156,7 @@ describe("CodeRuntimeWorkRecorder", () => {
         threadId,
         checkoutId: decodeCodeCheckoutId("90000000-0000-4000-8000-000000000006"),
       };
-      const push = codeRuntimeWorkStarted(
+      const push = checkoutRuntimeWorkStarted(
         decodeCodeOperationCommand({
           kind: "push-git",
           ...scope,
@@ -178,7 +184,7 @@ describe("CodeRuntimeWorkRecorder", () => {
       // The push's target is kept on its record so a later look at the remote
       // can settle it.
       expect(
-        readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(String(push.id)))?.remoteStep,
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(push.id)))?.remoteStep,
       ).toEqual({
         kind: "push",
         remote: "origin",
@@ -193,10 +199,10 @@ describe("CodeRuntimeWorkRecorder", () => {
       });
 
       expect(
-        readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(String(push.id))),
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(push.id))),
       ).toMatchObject({ kind: "git", state: "ambiguous" });
       expect(
-        readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(String(commit.id))),
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(commit.id))),
       ).toMatchObject({ kind: "git", state: "interrupted" });
     } finally {
       connection.close();
@@ -217,9 +223,9 @@ describe("CodeRuntimeWorkRecorder", () => {
         clock,
       });
       const createRecorder = () =>
-        new CodeRuntimeWorkRecorder({
+        new CheckoutRuntimeWorkRecorder({
           journal,
-          readVersion: (id) => readCodeRuntimeWorkAggregateVersion(connection, id),
+          readVersion: (id) => readCheckoutRuntimeWorkAggregateVersion(connection, id),
           uuid,
           clock,
           actor,
@@ -236,7 +242,9 @@ describe("CodeRuntimeWorkRecorder", () => {
       expect(restarted.settleOrphaned({ ...input, state: "interrupted" })).toEqual({
         status: "recorded",
       });
-      expect(readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(String(id)))).toMatchObject({
+      expect(
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(id))),
+      ).toMatchObject({
         state: "interrupted",
       });
       const missing = createRecorder();
@@ -293,7 +301,7 @@ describe("CodeRuntimeWorkRecorder", () => {
   });
 });
 
-describe("codeRuntimeWorkPlan", () => {
+describe("checkoutRuntimeWorkPlan", () => {
   it("classifies starts, observations, and network reach from one command seam", () => {
     const terminal = decodeCodeTerminalId("90000000-0000-4000-8000-000000000005");
     const scope = {
@@ -302,7 +310,7 @@ describe("codeRuntimeWorkPlan", () => {
     };
 
     expect(
-      codeRuntimeWorkPlan({
+      checkoutRuntimeWorkPlan({
         kind: "start-terminal",
         ...scope,
         operationId: decodeCodeOperationId("90000000-0000-4000-8000-000000000008"),
@@ -313,7 +321,7 @@ describe("codeRuntimeWorkPlan", () => {
       }),
     ).toMatchObject({ id: terminal, kind: "terminal", starts: true, reachesNetwork: false });
     expect(
-      codeRuntimeWorkPlan({
+      checkoutRuntimeWorkPlan({
         kind: "attach-terminal",
         ...scope,
         operationId: decodeCodeOperationId("90000000-0000-4000-8000-000000000009"),
@@ -321,7 +329,7 @@ describe("codeRuntimeWorkPlan", () => {
       }),
     ).toMatchObject({ id: terminal, kind: "terminal", starts: false, reachesNetwork: false });
     expect(
-      codeRuntimeWorkStarted({
+      checkoutRuntimeWorkStarted({
         kind: "observe-git",
         ...scope,
         operationId: decodeCodeOperationId("90000000-0000-4000-8000-000000000010"),

@@ -66,7 +66,7 @@ import {
   changeCodeProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
   changeWorkProjectDesktopRecipe,
-  changeCodeProjectNewThreadWorkspace,
+  changeProjectNewThreadWorkspace,
   changeCodeProjectGithubProfile,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectIssueUpdates,
@@ -1243,11 +1243,7 @@ export class ProjectService implements ProjectServiceApi {
         } else if (command.kind === "change-code-project-new-thread-workspace") {
           // The habit lives on the Project record, not in a local named
           // view, so every window sees the same default after this event.
-          project = changeCodeProjectNewThreadWorkspace(
-            current,
-            command.newThreadWorkspace,
-            timestamp,
-          );
+          project = changeProjectNewThreadWorkspace(current, command.newThreadWorkspace, timestamp);
           kind = "code-project-new-thread-workspace-changed";
           eventName = "project.code-new-thread-workspace-changed@1";
         } else if (command.kind === "change-code-project-pull-request-background-refresh") {

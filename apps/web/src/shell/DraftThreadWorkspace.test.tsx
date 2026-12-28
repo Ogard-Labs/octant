@@ -1594,7 +1594,7 @@ describe("DraftThreadWorkspace", () => {
         : candidate,
     );
 
-  async function submitCodeDraft(user: ReturnType<typeof userEvent.setup>) {
+  async function submitCheckoutDraft(user: ReturnType<typeof userEvent.setup>) {
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
     await user.click(screen.getByRole("option", { name: /Octant/ }));
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Fix search");
@@ -1613,7 +1613,7 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
 
-    await submitCodeDraft(user);
+    await submitCheckoutDraft(user);
 
     expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({ workspace: "managed-worktree", worktreeFromDefault: true }),
@@ -1680,7 +1680,7 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
 
-    await submitCodeDraft(user);
+    await submitCheckoutDraft(user);
 
     expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({ workspace: "current-checkout" }),
@@ -1708,7 +1708,7 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
 
-    await submitCodeDraft(user);
+    await submitCheckoutDraft(user);
 
     expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({

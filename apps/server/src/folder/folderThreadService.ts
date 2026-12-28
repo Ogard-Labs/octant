@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   archivedThreadRows,
   decodeArchivedThreadsCursor,
@@ -7,7 +7,7 @@ import {
 } from "../archivedThreadsPage";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import type { Journal } from "../persistence/journal";
-import { workProjectConversationId } from "./workProjectConversationBinding";
+import { folderProjectConversationId } from "./folderProjectConversationBinding";
 import {
   ActorId,
   CorrelationId,
@@ -18,8 +18,8 @@ import {
   decodeFolderThreadBootstrap,
   decodeThreadId,
   type ThreadId,
-  WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
-  WORK_PROJECT_CONVERSATION_BOUND_EVENT,
+  FOLDER_PROJECT_CONVERSATION_AGGREGATE_TYPE,
+  FOLDER_PROJECT_CONVERSATION_BOUND_EVENT,
   GlobalSequence,
   decodeThreadWorkingDirectory,
   decodeFolderThreadCommand,
@@ -1321,7 +1321,7 @@ export class FolderThreadService {
   #isProjectConversation(thread: ThreadWithFolderGrant): boolean {
     return (
       (this.#projection.projectConversationId(thread.projectId) ??
-        workProjectConversationId(this.#persistence.journal, thread.projectId)) === thread.id
+        folderProjectConversationId(this.#persistence.journal, thread.projectId)) === thread.id
     );
   }
 
@@ -3392,7 +3392,7 @@ export class FolderThreadService {
     );
     const existingId =
       this.#projection.projectConversationId(command.projectId) ??
-      workProjectConversationId(this.#persistence.journal, command.projectId);
+      folderProjectConversationId(this.#persistence.journal, command.projectId);
     if (existingId !== undefined) {
       const existing = this.#projection.read(existingId);
       if (existing === undefined || existing.projectId !== command.projectId) {
@@ -3489,14 +3489,14 @@ export class FolderThreadService {
         );
         this.#persistence.journal.append({
           aggregate: {
-            aggregateType: WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
+            aggregateType: FOLDER_PROJECT_CONVERSATION_AGGREGATE_TYPE,
             aggregateId: project.id,
           },
           expectedVersion: 0,
           events: [
             {
               eventId: decodeEventId(this.#uuid()),
-              eventName: WORK_PROJECT_CONVERSATION_BOUND_EVENT,
+              eventName: FOLDER_PROJECT_CONVERSATION_BOUND_EVENT,
               eventVersion: 1,
               correlationId: decodeCorrelationId(this.#uuid()),
               actor,
@@ -3512,7 +3512,7 @@ export class FolderThreadService {
       });
     } catch (error) {
       if (error instanceof ConcurrencyConflict) {
-        const committedId = workProjectConversationId(this.#persistence.journal, project.id);
+        const committedId = folderProjectConversationId(this.#persistence.journal, project.id);
         const committed =
           committedId === undefined ? undefined : this.#projection.read(committedId);
         if (committed !== undefined && committed.projectId === project.id) {
@@ -3731,7 +3731,7 @@ export class FolderThreadService {
     payload: FolderTurnAccepted | FolderTurnUpdated,
   ): void {
     this.#persistence.journal.append({
-      aggregate: { aggregateType: "work-turn", aggregateId: String(requestId) },
+      aggregate: { aggregateType: THREAD_PROTOCOL.folderTurn, aggregateId: String(requestId) },
       expectedVersion,
       events: [
         {

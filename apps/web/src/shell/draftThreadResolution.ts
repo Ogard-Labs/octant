@@ -41,7 +41,7 @@ export function resolveDraftProject<TProject extends { readonly id: ProjectId }>
  * server is not in the Project catalog, so it is found first, and an id in
  * neither catalog is refused as `resolveDraftProject` refuses it.
  */
-export function resolveWorkDraftProject<
+export function resolveFolderDraftProject<
   TProject extends { readonly id: ProjectId },
   TServer extends { readonly projectId: ProjectId },
 >(input: {
@@ -113,7 +113,7 @@ export function resolveWorkProviderChoice(
  * thread cannot start on a guess. A host without Work settings keeps the older
  * fallback: the shared draft choice, which Chat and Code picks also move.
  */
-export function resolveWorkDraftChoice(input: {
+export function resolveFolderDraftChoice(input: {
   readonly choices: ReadonlyArray<CheckoutProviderChoice>;
   readonly settingsStatus: "loading" | "ready" | "unsupported";
   readonly defaults?:

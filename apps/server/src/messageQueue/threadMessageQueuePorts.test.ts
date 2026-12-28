@@ -76,7 +76,7 @@ function setup() {
       readThreadWithoutFolder: () => current,
       readFolderlessThreadView: () => undefined,
       readThreadWithCheckout: () => undefined,
-      readCodeRuntimeWorks: () => [],
+      readCheckoutRuntimeWorks: () => [],
       readCodeCheckout: () => undefined,
       readProject: () => undefined,
       readProviderInstance: () => undefined,
@@ -1323,7 +1323,7 @@ describe("a turn parked on a usage limit", () => {
         ...deps.persistence,
         readProject: () => project("code"),
         readThreadWithCheckout: () => checkoutThread,
-        readCodeRuntimeWorks: () => [
+        readCheckoutRuntimeWorks: () => [
           {
             work: decodeCodeRuntimeWork({
               id: stopId,
@@ -1386,7 +1386,7 @@ describe("a turn parked on a usage limit", () => {
         ...deps.persistence,
         readProject: () => project("code"),
         readThreadWithCheckout: () => checkoutThread,
-        readCodeRuntimeWorks: () => [
+        readCheckoutRuntimeWorks: () => [
           {
             work: decodeCodeRuntimeWork({
               id: stopId,
@@ -1521,7 +1521,7 @@ describe("a Code turn parked because its saved session could not be resumed", ()
               confirmedAt: now,
             },
           }),
-        readCodeRuntimeWorks: () => [
+        readCheckoutRuntimeWorks: () => [
           {
             work: decodeCodeRuntimeWork({
               id: operationId,

@@ -434,7 +434,7 @@ const WorkRequest = Schema.Struct({
     detail: Schema.Struct({ kind: Schema.String }),
   }),
 });
-const CodeRuntimeWork = Schema.Struct({
+const CheckoutRuntimeWork = Schema.Struct({
   work: Schema.Struct({ id: Id, threadId: Id, kind: Schema.String, state: Schema.String }),
 });
 const CodeOperation = Schema.Struct({
@@ -557,7 +557,7 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
         : [];
     }
     case "code.runtime-work-updated@1": {
-      const work = read(CodeRuntimeWork, row.payload)?.work;
+      const work = read(CheckoutRuntimeWork, row.payload)?.work;
       return work === undefined || work.kind !== "provider-turn" || work.state !== "interrupted"
         ? []
         : [stopped(work.threadId, work.id, "interrupted")];

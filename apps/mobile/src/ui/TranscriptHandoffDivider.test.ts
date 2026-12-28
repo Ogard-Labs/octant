@@ -147,7 +147,7 @@ function renderFolderlessTranscript(
         null,
         createElement(ThreadTranscript, {
           folderTurns: undefined,
-          codeConversation: undefined,
+          checkoutConversation: undefined,
           chat,
           allowProductMutations: false,
           turnActionsFor: () => [],

@@ -11,14 +11,14 @@ import type { AutomationEditorCatalog } from "@octant/domain/automation-center-m
 import {
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
-  automationWorkDraftFixture,
+  automationFolderDraftFixture,
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
 } from "@octant/domain/automation-fixtures";
 import { workflowRunFixture } from "./workflows/workflowTestFixtures";
 
-const workDraft = automationWorkDraftFixture();
+const folderDraft = automationFolderDraftFixture();
 const definition = automationDefinitionFixture();
 const workSummary = automationSummaryFixture({ recentRuns: [] });
 const codeSummary = automationSummaryFixture({
@@ -41,15 +41,15 @@ function catalog(): AutomationEditorCatalog {
     hosts: [{ hostId: "local", label: "This Mac" }],
     projects: [
       {
-        projectId: workDraft.projectId,
+        projectId: folderDraft.projectId,
         name: "Docs Project",
         mode: "work",
-        projectVersion: workDraft.projectVersion,
-        binding: workDraft.binding,
+        projectVersion: folderDraft.projectVersion,
+        binding: folderDraft.binding,
       },
     ],
-    executionProfiles: [{ label: "Work default", receipt: workDraft.executionProfile }],
-    authorityProfiles: [{ label: "Ask first Work", receipt: workDraft.authorityProfile }],
+    executionProfiles: [{ label: "Work default", receipt: folderDraft.executionProfile }],
+    authorityProfiles: [{ label: "Ask first Work", receipt: folderDraft.authorityProfile }],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
   };
 }
@@ -427,7 +427,7 @@ describe("AutomationCenter detail disclosure", () => {
       kind: "integration-event" as const,
       integrationId: "gitlab",
       sourceId: "gitlab.merge-requests.opened",
-      filters: { project: workDraft.projectId },
+      filters: { project: folderDraft.projectId },
       pollMinutes: 1,
     };
     const routine = {
@@ -1161,7 +1161,7 @@ describe("AutomationCenter arranging", () => {
   it("keeps Workflows out of Automations while off, but opens history and linked runs for cancellation", async () => {
     const suspended = workflowRunFixture("suspended");
     const { runId } = suspended.run;
-    const projectId = String(workDraft.projectId);
+    const projectId = String(folderDraft.projectId);
     const run = { ...suspended.run, projectId };
     const workflows = {
       client: {

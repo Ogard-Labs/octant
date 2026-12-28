@@ -1,11 +1,11 @@
 import {
   MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
   type CodeCheckpoint,
-  type CodeConversationPage,
+  type CheckoutConversationPage,
   type CheckoutConversationTurn,
   type ThreadId,
 } from "@octant/contracts";
-import type { ReadCodeConversationInput } from "./codeOperationEventStore";
+import type { ReadCheckoutConversationInput } from "./codeOperationEventStore";
 
 /** Conversation pages read for a fork; a longer history is refused rather than cut short. */
 const MAX_FORK_PAGES = 64;
@@ -15,7 +15,7 @@ const MAX_FORK_PAGES = 64;
  * longer than a fork reads — a fork point past that would be placed wrongly.
  */
 export function checkoutThreadTurns(
-  conversation: (input: ReadCodeConversationInput) => CodeConversationPage,
+  conversation: (input: ReadCheckoutConversationInput) => CheckoutConversationPage,
   threadId: ThreadId,
   options: { readonly includeRewound?: boolean } = {},
 ): ReadonlyArray<CheckoutConversationTurn> | undefined {

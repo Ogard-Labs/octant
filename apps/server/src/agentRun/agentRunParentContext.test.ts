@@ -31,7 +31,7 @@ import {
   decodeProjectId,
   decodeFolderTurnState,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
-  type CodeConversationPage,
+  type CheckoutConversationPage,
   type CodeEvidenceReference,
   type FolderTurnState,
 } from "@octant/contracts";
@@ -145,7 +145,7 @@ function codeInput(turns = [checkoutTurn(1), checkoutTurn(2, "incomplete")]) {
     externalContentIngested: false,
     readThread: () => checkoutThread,
     readActivity: () => ({ threadId: checkoutThreadId, lastSequence: 20 as never }),
-    conversation: (): CodeConversationPage => ({
+    conversation: (): CheckoutConversationPage => ({
       version: 3,
       threadId: checkoutThreadId,
       turns,
@@ -741,7 +741,7 @@ describe("a forked thread reading its conversation for a provider switch", () =>
         threadId: String(threadId) === String(sourceThreadId) ? sourceThreadId : checkoutThreadId,
         lastSequence: 20 as never,
       }),
-      conversation: (page: { readonly threadId: unknown }): CodeConversationPage => ({
+      conversation: (page: { readonly threadId: unknown }): CheckoutConversationPage => ({
         version: 3,
         threadId:
           String(page.threadId) === String(sourceThreadId) ? sourceThreadId : checkoutThreadId,
@@ -1367,7 +1367,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
           ? { ...checkoutThread, id: sourceThreadId }
           : { ...checkoutThread, id: forkThreadId },
       readActivity: (tid) => ({ threadId: tid, lastSequence: 20 as never }),
-      conversation: (query): CodeConversationPage => ({
+      conversation: (query): CheckoutConversationPage => ({
         version: 3,
         threadId: query.threadId,
         turns: String(query.threadId) === String(sourceThreadId) ? [sourceTurn] : [forkTurn],

@@ -16,7 +16,7 @@ describe("a thread's published page snapshot", () => {
         reads.push(`work:${String(thread)}`);
         return [{ toolSteps: [{ toolCallId: "tool-1", published }] }] as never;
       },
-      codeConversation: async (_window, thread, cursor) => {
+      checkoutConversation: async (_window, thread, cursor) => {
         reads.push(`code:${String(thread)}:${String(cursor)}`);
         return cursor === 0
           ? ({ turns: [{ steps: [] }], nextCursor: 4, hasMore: true } as never)

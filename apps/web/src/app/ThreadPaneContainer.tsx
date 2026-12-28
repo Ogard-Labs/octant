@@ -173,7 +173,7 @@ export interface ThreadPaneContainerProps {
       | "openLinkedProjectPullRequestThread"
       | "openProjectPullRequestChat"
       | "sendPullRequestLineNotes"
-      | "setCodeNewThreadWorkspace"
+      | "setNewThreadWorkspace"
       | "setCodePullRequestsOpen"
       | "setDraftError"
       | "setDraftModelId"
@@ -478,7 +478,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     openLinkedProjectPullRequestThread,
     openProjectPullRequestChat,
     sendPullRequestLineNotes,
-    setCodeNewThreadWorkspace,
+    setNewThreadWorkspace,
     setCodePullRequestsOpen,
     setDraftError,
     setDraftModelId,
@@ -1170,7 +1170,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       {...(folderThreadNavigation.bootstrap?.projectConversationIds === undefined
                         ? {}
                         : {
-                            workProjectConversationIds:
+                            folderProjectConversationIds:
                               folderThreadNavigation.bootstrap.projectConversationIds,
                           })}
                       folderThreadNavigationRows={navigation.workPaneThreads}
@@ -1444,7 +1444,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         firstPartyPluginsEffective.get("linear-integration") === true
                       }
                       onDraftCreateCheckoutThread={handleDraftCreateCheckoutThread}
-                      onChangeCodeNewThreadWorkspace={setCodeNewThreadWorkspace}
+                      onChangeNewThreadWorkspace={setNewThreadWorkspace}
                       draftCodeExecute={checkoutThreadController.execute}
                       onCreateProject={(mode, name, receiptId, initializeGit) => {
                         const destinationHostId = refuseUnlessCreatableDestination({

@@ -12,9 +12,9 @@ import {
   exerciseRemoteFolderlessMutation,
   exerciseRemoteFolderlessThreadSurface,
   exerciseRemoteCodeMutation,
-  exerciseRemoteCodeSurface,
+  exerciseRemoteCheckoutSurface,
   exerciseRemoteWorkMutation,
-  exerciseRemoteWorkSurface,
+  exerciseRemoteFolderSurface,
   exerciseRemoteProviderSurface,
   exerciseRemoteSettingsSurface,
 } from "./remoteProductMutations";
@@ -179,9 +179,9 @@ describe("remoteProductMutations", () => {
         modelId: "model-a",
       },
     });
-    await expect(exerciseRemoteWorkSurface({ bridge })).resolves.toEqual({ ok: true });
+    await expect(exerciseRemoteFolderSurface({ bridge })).resolves.toEqual({ ok: true });
     await expect(exerciseRemoteWorkMutation({ bridge })).resolves.toEqual({ ok: true });
-    await expect(exerciseRemoteCodeSurface({ bridge })).resolves.toEqual({ ok: true });
+    await expect(exerciseRemoteCheckoutSurface({ bridge })).resolves.toEqual({ ok: true });
     await expect(exerciseRemoteCodeMutation({ bridge })).resolves.toEqual({ ok: true });
   });
 

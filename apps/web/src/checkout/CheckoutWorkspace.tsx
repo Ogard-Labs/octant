@@ -168,7 +168,7 @@ import { PullRequestBabysitDialog } from "./PullRequestBabysitDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import type {
-  CodeConversationMessage,
+  CheckoutConversationMessage,
   CheckoutThreadController,
 } from "./useCheckoutThreadController";
 import type { TurnSubagentWindow } from "../agents/threadSubagents";
@@ -771,7 +771,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // however many forks back, are named under the thread that ran them.
   const senderOf = useTurnSenders();
   const messageSender = useCallback(
-    (message: CodeConversationMessage): MessageSender | undefined =>
+    (message: CheckoutConversationMessage): MessageSender | undefined =>
       message.role !== "user" || message.delivery !== undefined
         ? undefined
         : senderOf(
@@ -783,7 +783,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     [props.threadId, senderOf],
   );
   const outlinePreview = useCallback(
-    (messages: ReadonlyArray<CodeConversationMessage>, index: number) =>
+    (messages: ReadonlyArray<CheckoutConversationMessage>, index: number) =>
       checkoutTurnPreview(messages, index, messageSender),
     [messageSender],
   );
@@ -965,7 +965,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // The rewind the person opened: the first turn it removes, that turn's own
   // message (which returns to the composer), and what the host previewed.
   const [rewind, setRewind] = useState<{
-    readonly fromOperationId: NonNullable<CodeConversationMessage["operationId"]>;
+    readonly fromOperationId: NonNullable<CheckoutConversationMessage["operationId"]>;
     /** Absent when the person did not write the message, so nothing returns. */
     readonly prompt: string | undefined;
     readonly removedTurns?: number;
@@ -1910,7 +1910,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   // in, which the host checks again before it touches a file. One that
   // recorded no checkout, from before messages named theirs, is not offered:
   // the host trusts it only on a thread whose every turn names this checkout.
-  const restoresHere = (message: CodeConversationMessage) =>
+  const restoresHere = (message: CheckoutConversationMessage) =>
     message.checkoutId !== undefined &&
     view !== undefined &&
     String(message.checkoutId) === String(view.checkout.id);
@@ -2219,7 +2219,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
    * The host records what it replaced, so this is reversible; it still asks
    * first, because the files on disk are what the user has been reading.
    */
-  async function restoreCheckpoint(message: CodeConversationMessage) {
+  async function restoreCheckpoint(message: CheckoutConversationMessage) {
     setConfirmingRestore(undefined);
     await runRestore(message.checkpoint, "Files restored to this point.");
   }
@@ -2315,7 +2315,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
    * source's next message carries it, nothing runs now, and the fork's files
    * reach the source only through Git review.
    */
-  async function mergeBackThrough(message: CodeConversationMessage) {
+  async function mergeBackThrough(message: CheckoutConversationMessage) {
     const operationId = message.operationId;
     if (operationId === undefined || view === undefined) return;
     setMergeMessage(undefined);
@@ -2339,7 +2339,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     }
   }
 
-  async function forkFrom(message: CodeConversationMessage) {
+  async function forkFrom(message: CheckoutConversationMessage) {
     const operationId = message.operationId;
     if (operationId === undefined || view === undefined) return;
     setForkMessage(undefined);
@@ -2367,7 +2367,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
    * Open the rewind question for the turn that starts at `from`, and ask the
    * host what it would change. Nothing changes until the person answers.
    */
-  async function openRewind(from: CodeConversationMessage) {
+  async function openRewind(from: CheckoutConversationMessage) {
     const client = props.operationClient;
     const nextUuid = props.nextUuid;
     const fromOperationId = from.operationId;
@@ -4940,12 +4940,12 @@ function forkTitle(sourceTitle: string): string {
 }
 
 function codeHandoffPlacements(
-  messages: ReadonlyArray<CodeConversationMessage>,
+  messages: ReadonlyArray<CheckoutConversationMessage>,
   providerGroups: ReadonlyArray<PickerGroup>,
   accounts: ReadonlyArray<HandoffAccount>,
 ): ReadonlyMap<string, TranscriptHandoffEntry> {
   const placements = new Map<string, TranscriptHandoffEntry>();
-  let previousAssistant: CodeConversationMessage | undefined;
+  let previousAssistant: CheckoutConversationMessage | undefined;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
     if (message === undefined || message.role !== "assistant") continue;
@@ -5080,15 +5080,15 @@ function observedTaskChangedFiles(
 }
 
 /** A person's message opens a turn, which the turn rail marks. */
-function opensCheckoutTurn(message: CodeConversationMessage): boolean {
+function opensCheckoutTurn(message: CheckoutConversationMessage): boolean {
   return message.role === "user";
 }
 
 /** The turn's prompt, and the first reply text after it before the next prompt. */
 function checkoutTurnPreview(
-  messages: ReadonlyArray<CodeConversationMessage>,
+  messages: ReadonlyArray<CheckoutConversationMessage>,
   index: number,
-  messageSender: (message: CodeConversationMessage) => MessageSender | undefined,
+  messageSender: (message: CheckoutConversationMessage) => MessageSender | undefined,
 ): TranscriptOutlinePreview {
   const opening = messages[index];
   const sender = opening === undefined ? undefined : messageSender(opening);
@@ -5101,11 +5101,11 @@ function checkoutTurnPreview(
   return sent;
 }
 
-function codeMessageKey(message: CodeConversationMessage): string {
+function codeMessageKey(message: CheckoutConversationMessage): string {
   return message.id;
 }
 
-function messageHappenedAt(message: CodeConversationMessage): string | undefined {
+function messageHappenedAt(message: CheckoutConversationMessage): string | undefined {
   return message.at;
 }
 
@@ -5155,7 +5155,7 @@ function continuedOnFallbackPlacement(
  * whose turn has no recorded start owns none.
  */
 function codeSubagentWindows(
-  messages: ReadonlyArray<CodeConversationMessage>,
+  messages: ReadonlyArray<CheckoutConversationMessage>,
 ): ReadonlyMap<string, TurnSubagentWindow> {
   const windows = new Map<string, TurnSubagentWindow>();
   let from: string | undefined;

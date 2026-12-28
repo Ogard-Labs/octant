@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeRelativePath,
   decodeThreadId,
@@ -101,7 +102,7 @@ export function readLatestReviewedRevision(
   checkoutId: ThreadWithCheckout["checkoutId"],
 ): string | undefined {
   const envelopes = journal.latestThreadResults({
-    aggregateType: "code-operation",
+    aggregateType: THREAD_PROTOCOL.checkoutOperation,
     threadId: String(threadId),
     resultKind: "run-reviewed",
     limit: REVIEW_LOOKBACK_LIMIT,

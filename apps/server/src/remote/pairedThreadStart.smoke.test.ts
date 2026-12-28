@@ -9,7 +9,7 @@ import {
   createMobileScratchProject,
   createRemoteProductFetch,
   fetchMobileCheckoutProjects,
-  loadMobileCodeConversation,
+  loadMobileCheckoutConversation,
   MobileCodeCreationFailure,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
@@ -180,7 +180,7 @@ it(
       const { draft, retry, threadId, checkoutId } = first;
       const row = await createMobileCodeFromPrompt({ ...draft, transport: phone, retry });
       expect(row.threadId).toBe(threadId);
-      const history = await loadMobileCodeConversation(phone, threadId);
+      const history = await loadMobileCheckoutConversation(phone, threadId);
       expect(history.turns).toMatchObject([
         { operationId: retry.operationId, prompt, reply: answer },
       ]);

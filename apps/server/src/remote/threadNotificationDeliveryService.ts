@@ -215,7 +215,7 @@ const WorkRequestRecorded = Schema.Struct({
     detail: Schema.Struct({ kind: Schema.String }),
   }),
 });
-const CodeRuntimeWorkUpdated = Schema.Struct({
+const CheckoutRuntimeWorkUpdated = Schema.Struct({
   work: Schema.Struct({ id: Id, threadId: Id, kind: Schema.String, state: Schema.String }),
 });
 // A Code turn can ask several approvals and questions; each request is its
@@ -401,7 +401,7 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
       );
     }
     case "code.runtime-work-updated@1": {
-      const work = read(CodeRuntimeWorkUpdated, event.payload)?.work;
+      const work = read(CheckoutRuntimeWorkUpdated, event.payload)?.work;
       if (work === undefined || work.kind !== "provider-turn") return undefined;
       return fact(work.threadId, lifecycleKind(work.state), work.id);
     }

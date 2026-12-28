@@ -14,7 +14,7 @@ import {
 export const MAX_FAN_OUT_MODELS = 4;
 
 /** What one start reached, as the create path reports it to a composer that stays. */
-export type CodeDraftStartOutcome = DraftStartOutcome;
+export type CheckoutDraftStartOutcome = DraftStartOutcome;
 
 export type CodeFanOutResult = DraftStartResult;
 
@@ -77,14 +77,14 @@ export async function startEachModel(
   start: (
     selection: ModelPickerSelection | undefined,
     branch: string,
-  ) => Promise<CodeDraftStartOutcome>,
+  ) => Promise<CheckoutDraftStartOutcome>,
 ): Promise<ReadonlyArray<CodeFanOutResult>> {
   const results: Array<CodeFanOutResult> = [];
   const used: Array<string> = [];
   for (const [index, selection] of models.entries()) {
     const branch = fanOutBranch(baseBranch, selection, index, [...taken, ...used]);
     used.push(branch);
-    let outcome: CodeDraftStartOutcome;
+    let outcome: CheckoutDraftStartOutcome;
     try {
       outcome = await start(selection, branch);
     } catch (error) {

@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
@@ -47,7 +48,7 @@ import {
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
-  automationWorkDraftFixture,
+  automationFolderDraftFixture,
 } from "@octant/domain/automation-fixtures";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
 import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
@@ -345,7 +346,7 @@ export const WEBHOOK_ROUTINE_SOURCE: AutomationEventSourceCheckpoint = {
 };
 
 export function automationCatalog(): AutomationEditorCatalog {
-  const draft = automationWorkDraftFixture();
+  const draft = automationFolderDraftFixture();
   return {
     hosts: [{ hostId: "local", label: "This Mac" }],
     projects: [
@@ -1114,7 +1115,7 @@ export const USAGE_LEDGER = {
       subject: { aggregateType: "thread.text", aggregateId: "thread-1" },
       providerInstanceId: "provider-1",
       modelId: "gpt-4o",
-      requestShape: "chat-turn",
+      requestShape: THREAD_PROTOCOL.textTurn,
       quality: "exact",
       inputTokens: 1200,
       outputTokens: 450,

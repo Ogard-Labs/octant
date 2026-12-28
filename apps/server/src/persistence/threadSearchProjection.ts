@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
@@ -20,7 +20,7 @@ import {
   decodeFolderThreadRewound,
   decodeFolderTurnAccepted,
   decodeFolderTurnUpdated,
-  MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+  MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS,
   type CodeEvidenceReference,
   type EventEnvelope,
   type ThreadToolStep,
@@ -141,9 +141,9 @@ export class ThreadSearchProjection implements Projection {
   readonly aggregateTypes: ReadonlyArray<string> = [
     "thread.text",
     "thread.folder",
-    "work-turn",
+    THREAD_PROTOCOL.folderTurn,
     "thread.checkout",
-    "code-operation",
+    THREAD_PROTOCOL.checkoutOperation,
     "canvas",
     THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
     NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
@@ -610,7 +610,7 @@ function applyCodeFrame(
       "reply",
       `seq:${event.globalSequence}`,
       readCodeEvidence(connection, frame.event.content),
-      { whenFull: "stop", maxPieces: MAX_CODE_CONVERSATION_ASSISTANT_PARTS },
+      { whenFull: "stop", maxPieces: MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS },
     );
     return;
   }
@@ -701,7 +701,7 @@ function writeCodeReplyBursts(
     const text = textOf(burst);
     if (text.length === 0 || indexed.has(docKey)) continue;
     const pieces = counts.get(streamKey) ?? 0;
-    if (pieces >= MAX_CODE_CONVERSATION_ASSISTANT_PARTS) continue;
+    if (pieces >= MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS) continue;
     const previous = newest.get(streamKey);
     const body = (previous?.tail ?? "") + text;
     rows.push([

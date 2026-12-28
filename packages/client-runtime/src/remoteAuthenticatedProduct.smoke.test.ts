@@ -13,9 +13,9 @@ import {
   exerciseRemoteFolderlessMutation,
   exerciseRemoteFolderlessThreadSurface,
   exerciseRemoteCodeMutation,
-  exerciseRemoteCodeSurface,
+  exerciseRemoteCheckoutSurface,
   exerciseRemoteWorkMutation,
-  exerciseRemoteWorkSurface,
+  exerciseRemoteFolderSurface,
   exerciseRemoteProviderSurface,
   exerciseRemoteSettingsSurface,
 } from "./remoteProductMutations";
@@ -133,9 +133,9 @@ describe("remote authenticated product smoke", () => {
 
     await exerciseRemoteFolderlessThreadSurface({ bridge });
     await exerciseRemoteFolderlessMutation({ bridge });
-    await exerciseRemoteWorkSurface({ bridge });
+    await exerciseRemoteFolderSurface({ bridge });
     await exerciseRemoteWorkMutation({ bridge });
-    await exerciseRemoteCodeSurface({ bridge });
+    await exerciseRemoteCheckoutSurface({ bridge });
     await exerciseRemoteCodeMutation({ bridge });
     await exerciseRemoteProviderSurface({ bridge });
     await exerciseRemoteSettingsSurface({ bridge });

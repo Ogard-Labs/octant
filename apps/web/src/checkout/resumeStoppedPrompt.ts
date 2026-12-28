@@ -1,6 +1,6 @@
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
-import type { CodeConversationMessage } from "./checkoutThreadControllerState";
+import type { CheckoutConversationMessage } from "./checkoutThreadControllerState";
 
 /**
  * The prompt a usage-limit stop can send again, or undefined when there is
@@ -8,7 +8,7 @@ import type { CodeConversationMessage } from "./checkoutThreadControllerState";
  * evidence could not be read and its text is only a stand-in.
  */
 export function stoppedPromptOf(
-  conversation: ReadonlyArray<CodeConversationMessage>,
+  conversation: ReadonlyArray<CheckoutConversationMessage>,
   operationId: string | undefined,
 ): string | undefined {
   if (operationId === undefined) return undefined;

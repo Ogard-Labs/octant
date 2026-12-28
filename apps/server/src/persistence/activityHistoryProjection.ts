@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
 import {
@@ -134,8 +134,8 @@ export class ActivityHistoryProjection implements Projection {
     "thread.text",
     "thread.checkout",
     "thread.folder",
-    "work-turn",
-    "code-operation",
+    THREAD_PROTOCOL.folderTurn,
+    THREAD_PROTOCOL.checkoutOperation,
     "agent-run",
     "code-home-activity",
   ];

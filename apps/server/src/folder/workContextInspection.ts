@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { Effect } from "effect";
 import {
   normalizeModelLimitEvidence,
@@ -53,7 +54,7 @@ export function publishWorkContext(input: {
   const snapshot = input.service.planTurn({
     subject: manifest.subject,
     displayLabel: input.displayLabel,
-    requestShape: "work-turn",
+    requestShape: THREAD_PROTOCOL.folderTurn,
     modelLimitObservations,
     serviceLimits: input.serviceLimits,
     entries: manifest.entries,

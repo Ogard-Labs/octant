@@ -61,7 +61,7 @@ import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 import type { WorkspaceWiring } from "./workspace";
 import type { ProvidersWiring } from "./providers";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { FolderThreadWiring } from "./folderThreads";
 import type { ContextWiring } from "./context";
@@ -89,7 +89,7 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<HarnessWiring, "completeRepoLesson"> &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     "routeCheckoutThreadService" | "checkoutThreadService" | "codeOperationRuntime"
   > &
   Pick<CheckoutThreadWiring, "roots"> &

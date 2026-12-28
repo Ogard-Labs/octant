@@ -4030,7 +4030,7 @@ function privacyThreadsFromSettings(
   props: SettingsViewProps,
   options: { readonly conversations: boolean } = { conversations: true },
 ): ReadonlyArray<PrivacyTarget> {
-  const codeConversations = new Set(
+  const checkoutConversations = new Set(
     options.conversations
       ? []
       : (props.checkoutThreadController?.bootstrap?.projectConversationIds ?? []).map(String),
@@ -4049,7 +4049,7 @@ function privacyThreadsFromSettings(
         mode: THREAD_ROUTE.folder,
       })),
     ...(props.checkoutThreadController?.bootstrap?.threads ?? [])
-      .filter((thread) => !codeConversations.has(String(thread.id)))
+      .filter((thread) => !checkoutConversations.has(String(thread.id)))
       .map((thread) => ({
         id: String(thread.id),
         title: thread.title,

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -101,7 +101,7 @@ import type { MentionableThreadId } from "@octant/contracts";
 import { ComposerInput, type ComposerInputElement } from "../../composer/ComposerInput";
 import { useComposerSendKeys } from "../../composer/composerSendKey";
 
-export interface WorkDraftStartStay extends DraftStartStay {
+export interface FolderDraftStartStay extends DraftStartStay {
   /** The Create from source captured when this start-and-stay was submitted. */
   readonly source?: NewTaskCreateFromSelection;
 }
@@ -136,7 +136,7 @@ export interface FolderComposerAdapterProps {
     computerUseSelection?: ExtensionSelection,
     extensionSelections?: ReadonlyArray<ExtensionSelection>,
     modelOptionValues?: ProviderModelOptionValues,
-    stay?: WorkDraftStartStay,
+    stay?: FolderDraftStartStay,
     draftGeneration?: number,
   ) => boolean | void | Promise<boolean | void>;
   /**
@@ -422,7 +422,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
               (ExtensionSelection | undefined)?,
               (ReadonlyArray<ExtensionSelection> | undefined)?,
               (ProviderModelOptionValues | undefined)?,
-              (WorkDraftStartStay | undefined)?,
+              (FolderDraftStartStay | undefined)?,
               number?,
             ] = [];
             if (extensionSelections.length > 0 || Object.keys(modelOptionValues).length > 0)
@@ -550,7 +550,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     scope:
       props.projectId === undefined
         ? undefined
-        : { mode: "work-draft", projectId: props.projectId },
+        : { mode: THREAD_PROTOCOL.folderDraft, projectId: props.projectId },
     draft: prompt,
     onDraftChange: (text) => setPrompt(text),
     textarea: () => textareaRef.current,

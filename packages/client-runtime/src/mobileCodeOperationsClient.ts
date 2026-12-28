@@ -18,8 +18,8 @@ import {
   type CodePullRequestReview,
   ThreadWithCheckout,
   CheckoutThreadView,
-  CodeConversationPage,
-  CodeConversationWindow,
+  CheckoutConversationPage,
+  CheckoutConversationWindow,
   CheckoutThreadCommandResult,
   CodePlannerProposalOutcome,
   CodePlannerView,
@@ -592,18 +592,18 @@ export type MobileCheckoutTurnStep = Extract<
  * ending at a message search hit, or the page before the oldest it shows.
  * Load earlier adds pages, so a live turn's page stays small.
  */
-export const MOBILE_CODE_CONVERSATION_TURNS = 20;
+export const MOBILE_CHECKOUT_CONVERSATION_TURNS = 20;
 
 /**
  * How many pieces of evidence one page resolves. A reply can take up to 256 of
  * them, so this holds the longest one whole and leaves room for older turns.
  */
-export const MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS = 8 * MAX_CODE_EVIDENCE_BATCH_ITEMS;
+export const MOBILE_CHECKOUT_CONVERSATION_EVIDENCE_ITEMS = 8 * MAX_CODE_EVIDENCE_BATCH_ITEMS;
 
 /** The forward walk's page bound, for a host without the window read. */
 const MAX_MOBILE_FORWARD_PAGES = 100;
 
-export interface MobileCodeConversation {
+export interface MobileCheckoutConversation {
   /** One contiguous run of the thread's turns, oldest first: its newest unless `hasLater`. */
   readonly turns: ReadonlyArray<MobileCheckoutConversationTurn>;
   /** The thread has turns older than the first one here. */
@@ -624,7 +624,7 @@ export interface MobileCodeConversation {
  * other way, and one may start and finish between two looks. Null for a
  * thread with no turn; undefined from a host without the window read.
  */
-export async function readMobileCodeNewestTurn(
+export async function readMobileCheckoutNewestTurn(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<
@@ -638,7 +638,7 @@ export async function readMobileCodeNewestTurn(
   if (response.status === 404) return undefined;
   const window = await decodeJson(
     response,
-    decodeHostAnswer(CodeConversationWindow),
+    decodeHostAnswer(CheckoutConversationWindow),
     "Could not load the conversation from the host.",
   );
   if (String(window.threadId) !== threadId) {
@@ -663,7 +663,7 @@ export async function readMobileCodeNewestTurn(
  * their references fit the page's bound, so the newest turn always shows whole
  * and an older turn is left out rather than shown blank.
  */
-export async function loadMobileCodeConversation(
+export async function loadMobileCheckoutConversation(
   transport: MobileRemoteTransport,
   threadId: string,
   options: {
@@ -681,15 +681,15 @@ export async function loadMobileCodeConversation(
     readonly before?: string;
     /**
      * Text a previous read of this thread already holds, keyed as
-     * `MobileCodeConversation.text`. A part found here is never requested
+     * `MobileCheckoutConversation.text`. A part found here is never requested
      * again: a part's text cannot change, and a running turn's new words come
      * as new parts. Known parts still count toward the page's evidence bound
-     * (`MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS`), so the page kept is the
+     * (`MOBILE_CHECKOUT_CONVERSATION_EVIDENCE_ITEMS`), so the page kept is the
      * page a read without them would keep.
      */
     readonly knownText?: ReadonlyMap<string, string>;
   } = {},
-): Promise<MobileCodeConversation> {
+): Promise<MobileCheckoutConversation> {
   const read = await readCheckoutTurns(transport, threadId, options);
   const kept: CheckoutConversationTurn[] = [];
   const wanted: EvidenceItem[] = [];
@@ -701,7 +701,10 @@ export async function loadMobileCodeConversation(
         contentId: String(part.contentId),
       })),
     ];
-    if (kept.length > 0 && wanted.length + items.length > MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS) {
+    if (
+      kept.length > 0 &&
+      wanted.length + items.length > MOBILE_CHECKOUT_CONVERSATION_EVIDENCE_ITEMS
+    ) {
       break;
     }
     kept.unshift(turn);
@@ -911,7 +914,7 @@ async function readCheckoutTurns(
   let response = await transport.authenticatedFetch({
     method: "GET",
     path: `${path}/window`,
-    query: `?limit=${MOBILE_CODE_CONVERSATION_TURNS}${anchored}`,
+    query: `?limit=${MOBILE_CHECKOUT_CONVERSATION_TURNS}${anchored}`,
   });
   if (before !== undefined && through === undefined && response.status === 409) {
     throw new MobileInboxFailure("stale", "The earlier turns changed; read the thread again.");
@@ -920,13 +923,13 @@ async function readCheckoutTurns(
     response = await transport.authenticatedFetch({
       method: "GET",
       path: `${path}/window`,
-      query: `?limit=${MOBILE_CODE_CONVERSATION_TURNS}`,
+      query: `?limit=${MOBILE_CHECKOUT_CONVERSATION_TURNS}`,
     });
   }
   if (response.status !== 404) {
     const window = await decodeJson(
       response,
-      decodeHostAnswer(CodeConversationWindow),
+      decodeHostAnswer(CheckoutConversationWindow),
       "Could not load the conversation from the host.",
     );
     if (String(window.threadId) !== threadId) {
@@ -944,7 +947,7 @@ async function readCheckoutTurns(
         path,
         query: `?afterCursor=${cursor}&limit=${MAX_CHECKOUT_CONVERSATION_PAGE_SIZE}`,
       }),
-      decodeHostAnswer(CodeConversationPage),
+      decodeHostAnswer(CheckoutConversationPage),
       "Could not load the conversation from the host.",
     );
     if (String(page.threadId) !== threadId) {
@@ -953,7 +956,7 @@ async function readCheckoutTurns(
     listed += page.turns.length;
     turns.push(...page.turns);
     // Only the tail is shown, so nothing older than it is held while walking.
-    turns.splice(0, Math.max(0, turns.length - MOBILE_CODE_CONVERSATION_TURNS));
+    turns.splice(0, Math.max(0, turns.length - MOBILE_CHECKOUT_CONVERSATION_TURNS));
     if (!page.hasMore) break;
     if (page.nextCursor <= cursor || pages >= MAX_MOBILE_FORWARD_PAGES) {
       throw new MobileInboxFailure("unavailable", "The conversation did not advance.");

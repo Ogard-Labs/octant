@@ -6,8 +6,8 @@ import {
   USAGE_RESUME_CANCELLED,
   USAGE_RESUME_SCHEDULED,
   USAGE_RESUME_SETTLED,
-  WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
-  WORK_PROJECT_CONVERSATION_BOUND_EVENT,
+  FOLDER_PROJECT_CONVERSATION_AGGREGATE_TYPE,
+  FOLDER_PROJECT_CONVERSATION_BOUND_EVENT,
   FolderThreadCreated as FolderThreadCreatedSchema,
   FolderThreadUpdated as FolderThreadUpdatedSchema,
   FolderThreadCompletionConfirmed as FolderThreadCompletionConfirmedSchema,
@@ -17,7 +17,7 @@ import {
   decodeWorkProjectConversationBound,
   decodeFolderSettingsUpdated,
   type UsageResumeThreadState,
-  type WorkProjectConversationBound,
+  type FolderProjectConversationBound,
   type FolderSettings,
   type FolderSettingsUpdated,
   type ThreadWithFolderGrant,
@@ -70,7 +70,7 @@ export class FolderThreadProjection {
     return this.#projectConversations.size > 0;
   }
 
-  applyProjectConversationBound(binding: WorkProjectConversationBound): void {
+  applyProjectConversationBound(binding: FolderProjectConversationBound): void {
     const decoded = decodeWorkProjectConversationBound(binding);
     this.#projectConversations.set(decoded.projectId, decoded.threadId);
   }
@@ -324,7 +324,7 @@ export function hydrateFolderSettingsFromJournal(input: {
 }
 
 /** Rebuilds Work Project lasting conversation bindings from their own journal aggregate. */
-export function hydrateWorkProjectConversationsFromJournal(input: {
+export function hydrateFolderProjectConversationsFromJournal(input: {
   readonly replay: Parameters<typeof hydrateFolderThreadProjectionFromJournal>[0]["replay"];
   readonly projection: FolderThreadProjection;
   readonly maxScan?: number;
@@ -333,14 +333,14 @@ export function hydrateWorkProjectConversationsFromJournal(input: {
   try {
     const status = hydrateJournalProjection({
       replay: input.replay,
-      aggregateType: WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
+      aggregateType: FOLDER_PROJECT_CONVERSATION_AGGREGATE_TYPE,
       ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
       apply: (envelope) => {
         if (
           (envelope.aggregateType !== undefined &&
-            envelope.aggregateType !== WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE) ||
+            envelope.aggregateType !== FOLDER_PROJECT_CONVERSATION_AGGREGATE_TYPE) ||
           envelope.eventVersion !== 1 ||
-          envelope.eventName !== WORK_PROJECT_CONVERSATION_BOUND_EVENT
+          envelope.eventName !== FOLDER_PROJECT_CONVERSATION_BOUND_EVENT
         ) {
           return;
         }

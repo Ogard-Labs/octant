@@ -20,7 +20,7 @@ import {
   type FolderlessAttemptOutcome,
   type FolderlessSubmissionId,
   type CheckoutConversationTurn,
-  type CodeRuntimeWork,
+  type CheckoutRuntimeWork,
   type ThreadWithCheckout,
   type ProjectId,
   type UtcTimestamp,
@@ -152,7 +152,7 @@ export interface AutomationSchedulerServiceOptions {
         readonly thread: ThreadWithCheckout;
         readonly turn: CheckoutConversationTurn;
         /** The matching provider turn's runtime work outlives its final transcript frame. */
-        readonly runtimeState?: CodeRuntimeWork["state"] | undefined;
+        readonly runtimeState?: CheckoutRuntimeWork["state"] | undefined;
         /** The same operation still owns the thread on this host. */
         readonly runtimeActive: boolean;
         readonly prompt: string;

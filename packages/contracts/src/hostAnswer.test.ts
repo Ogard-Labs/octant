@@ -1,7 +1,7 @@
 import { Schema, SchemaAST } from "effect";
 import { describe, expect, it } from "vitest";
 import * as contracts from "./index";
-import { CodeRuntimeWork, decodeCodeRuntimeWork } from "./checkoutThreads";
+import { CheckoutRuntimeWork, decodeCodeRuntimeWork } from "./checkoutThreads";
 import { CodeOperationStreamFrame } from "./codeOperationEvents";
 import {
   RoutineAgentRequest,
@@ -47,8 +47,8 @@ describe("decodeHostAnswer", () => {
 
   it("reuses one compiled decoder per schema instead of recompiling on every decode", () => {
     expect(decodeHostAnswer(Folder)).toBe(decodeHostAnswer(Folder));
-    expect(decodeHostAnswer(CodeRuntimeWork)).toBe(decodeHostAnswer(CodeRuntimeWork));
-    expect(decodeHostAnswer(Folder)).not.toBe(decodeHostAnswer(CodeRuntimeWork));
+    expect(decodeHostAnswer(CheckoutRuntimeWork)).toBe(decodeHostAnswer(CheckoutRuntimeWork));
+    expect(decodeHostAnswer(Folder)).not.toBe(decodeHostAnswer(CheckoutRuntimeWork));
   });
 
   it("keeps the evidence reference of Code runtime work", () => {
@@ -63,7 +63,7 @@ describe("decodeHostAnswer", () => {
       byteLength: 12,
     };
     expect(decodeCodeRuntimeWork(work)).toMatchObject({ byteLength: 12 });
-    expect(decodeHostAnswer(CodeRuntimeWork)(work)).toMatchObject({ byteLength: 12 });
+    expect(decodeHostAnswer(CheckoutRuntimeWork)(work)).toMatchObject({ byteLength: 12 });
   });
 
   const frame = (event: Record<string, unknown>, extras: Record<string, unknown> = {}) => ({

@@ -571,17 +571,17 @@ export type SetFolderThreadCoordinatorWakeCommand =
   typeof SetFolderThreadCoordinatorWakeCommand.Type;
 
 /** Durable aggregate holding one active Work Project's lasting conversation binding. */
-export const WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE = "work-project-conversation";
-export const WORK_PROJECT_CONVERSATION_BOUND_EVENT = "work.project-conversation-bound@1";
+export const FOLDER_PROJECT_CONVERSATION_AGGREGATE_TYPE = "work-project-conversation";
+export const FOLDER_PROJECT_CONVERSATION_BOUND_EVENT = "work.project-conversation-bound@1";
 
-export const WorkProjectConversationBound = Schema.Struct({
+export const FolderProjectConversationBound = Schema.Struct({
   projectId: ProjectId,
   threadId: ThreadId,
   boundAt: UtcTimestamp,
 });
-export type WorkProjectConversationBound = typeof WorkProjectConversationBound.Type;
+export type FolderProjectConversationBound = typeof FolderProjectConversationBound.Type;
 export const decodeWorkProjectConversationBound = Schema.decodeUnknownSync(
-  WorkProjectConversationBound,
+  FolderProjectConversationBound,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -590,7 +590,7 @@ export const decodeWorkProjectConversationBound = Schema.decodeUnknownSync(
  * Binding happens at expected version 0 in the same journal transaction as
  * thread creation so concurrent opens resolve one conversation.
  */
-export const OpenWorkProjectConversationCommand = Schema.Struct({
+export const OpenFolderProjectConversationCommand = Schema.Struct({
   kind: Schema.Literal(THREAD_COMMAND.folder.openProjectConversation),
   projectId: ProjectId,
   model: Schema.optional(
@@ -600,11 +600,11 @@ export const OpenWorkProjectConversationCommand = Schema.Struct({
     }),
   ),
 });
-export type OpenWorkProjectConversationCommand = typeof OpenWorkProjectConversationCommand.Type;
+export type OpenFolderProjectConversationCommand = typeof OpenFolderProjectConversationCommand.Type;
 
 export const FolderThreadCommand = Schema.Union([
   CreateFolderThreadCommand,
-  OpenWorkProjectConversationCommand,
+  OpenFolderProjectConversationCommand,
   ForkFolderThreadCommand,
   RenameFolderThreadCommand,
   ChangeFolderThreadLifecycleCommand,
@@ -677,15 +677,15 @@ export const FolderSettingsUpdated = Schema.Struct({
 });
 export type FolderSettingsUpdated = typeof FolderSettingsUpdated.Type;
 
-export const WorkProjectConversationOpened = Schema.Struct({
+export const FolderProjectConversationOpened = Schema.Struct({
   kind: Schema.Literal("work-project-conversation-opened"),
   thread: ThreadWithFolderGrant,
 });
-export type WorkProjectConversationOpened = typeof WorkProjectConversationOpened.Type;
+export type FolderProjectConversationOpened = typeof FolderProjectConversationOpened.Type;
 
 export const FolderThreadCommandResult = Schema.Union([
   FolderThreadCreated,
-  WorkProjectConversationOpened,
+  FolderProjectConversationOpened,
   FolderThreadUpdated,
   FolderThreadCompletionConfirmed,
   FolderSettingsUpdated,

@@ -340,7 +340,7 @@ export function personalCheckoutMoves(options: {
       !activity.awaitingInput &&
       !persistence.readCodeFileReferences(source.id).some((file) => file.state === "saving") &&
       !persistence
-        .readCodeRuntimeWorks(source.id)
+        .readCheckoutRuntimeWorks(source.id)
         .some(({ work }) => ["running", "waiting", "ambiguous"].includes(work.state))
     );
   }

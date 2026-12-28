@@ -19,7 +19,7 @@ import {
 import { useFullAccessWarning } from "../checkout/FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "../checkout/PermissionModePicker";
 import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
-import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
+import { DEFAULT_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -909,7 +909,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
     // A worktree needs a repository, so a plain folder is worked in place.
     const workspace = plainFolder
       ? "current-checkout"
-      : (currentProject.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE);
+      : (currentProject.newThreadWorkspace ?? DEFAULT_NEW_THREAD_WORKSPACE);
     const existingBranches =
       workspace === "managed-worktree"
         ? await takenBranchNames(

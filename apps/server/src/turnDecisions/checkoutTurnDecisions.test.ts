@@ -9,7 +9,7 @@ import {
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { describe, expect, it, vi } from "vitest";
-import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import { DecisionHistory, decisionKey, type DecisionHistoryRead } from "./decisionHistory";
 import { CheckoutTurnDecisions } from "./checkoutTurnDecisions";
 
@@ -308,7 +308,7 @@ function fixture(options: {
       event,
     }),
   );
-  const works: ReadonlyArray<ProjectedCodeRuntimeWork> = [
+  const works: ReadonlyArray<ProjectedCheckoutRuntimeWork> = [
     {
       work: decodeCodeRuntimeWork({
         id: asking,

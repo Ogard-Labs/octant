@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { CommittedAppend } from "@octant/contracts";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { FolderTurnProjection } from "./folderTurnProjection";
@@ -28,7 +29,7 @@ export const FOLDER_TURN_SNAPSHOT_START_DELAY_MS = 5_000;
 
 /** The aggregate types the projection is built from; the migration's triggers name the same. */
 export const FOLDER_TURN_SNAPSHOT_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
-  "work-turn",
+  THREAD_PROTOCOL.folderTurn,
   "thread-message-steering",
   "agent-result-steering",
   "helper-question-steering",

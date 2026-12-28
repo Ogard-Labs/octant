@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { PREVIOUS_THREAD_KEY } from "./threadProtocol";
+import { THREAD_PROTOCOL, PREVIOUS_THREAD_KEY } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ThreadStream, ThreadRoute } from "./threadRoute";
@@ -14,12 +14,9 @@ export const MAX_SIDE_CHAT_SOURCE_VERSION_FACTS = 128;
 export const SideChatSourceVersionFact = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("aggregate"),
-    aggregateType: Schema.Literals([
-      "thread.text",
-      "thread.folder",
-      "work-turn",
-      "thread.checkout",
-      "code-operation",
+    aggregateType: Schema.Union([
+      ThreadStream,
+      Schema.Literals([THREAD_PROTOCOL.folderTurn, THREAD_PROTOCOL.checkoutOperation]),
     ]),
     id: GuidString,
     version: AggregateVersion,
@@ -28,7 +25,7 @@ export const SideChatSourceVersionFact = Schema.Union([
 ]);
 export type SideChatSourceVersionFact = typeof SideChatSourceVersionFact.Type;
 
-/** Retained on the existing journaled Chat attempt that read this bounded context. */
+/** Retained on the existing journaled folderless attempt that read this bounded context. */
 export const SideChatSourceReceipt = Schema.Struct({
   sourceThreadId: MentionableThreadId,
   sourceMode: ThreadRoute,

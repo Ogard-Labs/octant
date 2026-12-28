@@ -1,4 +1,4 @@
-import { decodeThreadId, type CodeConversationPage } from "@octant/contracts";
+import { decodeThreadId, type CheckoutConversationPage } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { readCodeSessionConversation } from "./codeSessionConversation";
 
@@ -31,7 +31,7 @@ describe("reading a checkout thread's conversation for a summary", () => {
     const messages = readCodeSessionConversation(threadId, {
       conversation: (input) => {
         asked.push(input.afterCursor);
-        return pages[asked.length - 1] as unknown as CodeConversationPage;
+        return pages[asked.length - 1] as unknown as CheckoutConversationPage;
       },
       readEvidence: (reference) => text[String(reference.contentId)],
     });
@@ -56,7 +56,7 @@ describe("reading a checkout thread's conversation for a summary", () => {
       hasMore: false,
     };
     const messages = readCodeSessionConversation(threadId, {
-      conversation: () => page as unknown as CodeConversationPage,
+      conversation: () => page as unknown as CheckoutConversationPage,
       readEvidence: () => "continue",
     });
     const sources = new Set(messages?.map((message) => message.source.referenceId));
@@ -83,7 +83,7 @@ describe("reading a checkout thread's conversation for a summary", () => {
       "prompt-2": "continue",
     };
     const messages = readCodeSessionConversation(threadId, {
-      conversation: () => page as unknown as CodeConversationPage,
+      conversation: () => page as unknown as CheckoutConversationPage,
       readEvidence: (reference) => text[String(reference.contentId)],
     });
     const first = page.turns[0]?.operationId;
@@ -112,7 +112,7 @@ describe("reading a checkout thread's conversation for a summary", () => {
       readCodeSessionConversation(threadId, {
         conversation: () => {
           cursor += 1;
-          return { ...endless, nextCursor: cursor } as unknown as CodeConversationPage;
+          return { ...endless, nextCursor: cursor } as unknown as CheckoutConversationPage;
         },
         readEvidence: () => "text",
       }),

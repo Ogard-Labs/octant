@@ -9,7 +9,7 @@ import { fitAttachmentImage } from "../../composer/attachmentImageFit";
 import * as mentions from "../../folderless/useThreadMentions";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
 import { noticePill, openNotices, shownNotice } from "../../composer/composerNotices.test-support";
-import { FolderComposerAdapter, type WorkDraftStartStay } from "./FolderComposerAdapter";
+import { FolderComposerAdapter, type FolderDraftStartStay } from "./FolderComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PickerGroup } from "@octant/domain";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
@@ -581,7 +581,7 @@ describe("FolderComposerAdapter interactions", () => {
         _computerUse: unknown,
         _extensions: unknown,
         _options: unknown,
-        stay?: WorkDraftStartStay,
+        stay?: FolderDraftStartStay,
       ) => {
         stay?.report({
           status: "started",
@@ -750,7 +750,7 @@ describe("FolderComposerAdapter interactions", () => {
       const onCreateThread = vi.fn(
         (...sent: ReadonlyArray<unknown>) =>
           new Promise<boolean>((resolve) => {
-            const stay = sent[6] as WorkDraftStartStay;
+            const stay = sent[6] as FolderDraftStartStay;
             outcomes.push(() => {
               const refused = outcomes.length === 2;
               stay.report(
@@ -797,7 +797,7 @@ describe("FolderComposerAdapter interactions", () => {
         _computerUse: unknown,
         _extensions: unknown,
         _options: unknown,
-        stay?: WorkDraftStartStay,
+        stay?: FolderDraftStartStay,
       ) => {
         stay?.report({ status: "started", threadId: "work-1" });
         return true;
@@ -835,7 +835,7 @@ describe("FolderComposerAdapter interactions", () => {
         _computerUse: unknown,
         _extensions: unknown,
         _options: unknown,
-        stay?: WorkDraftStartStay,
+        stay?: FolderDraftStartStay,
       ) =>
         new Promise<boolean>((resolve) => {
           refuse = () => {

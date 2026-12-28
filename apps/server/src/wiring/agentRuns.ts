@@ -854,7 +854,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "codeBoardEventStore"
     | "isProjectPolicyTargetAllowed"
     | "providerRuntimeRegistry"
-    | "selectCodeConversation"
+    | "selectCheckoutConversation"
     | "workCoordinatorProjection"
     | "folderThreadProjection"
     | "folderTurnProjection"
@@ -946,7 +946,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     persistence,
     personMemoryAccess,
     providerRuntimeRegistry,
-    selectCodeConversation,
+    selectCheckoutConversation,
     runningFolderTurnAccess,
     runningFolderTurnSandbox,
     windowAuthorityStore,
@@ -1868,7 +1868,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                   readThread: (id) => folderThreadProjection.read(id),
                   readTurns: (id) => folderTurnProjection.listForThread(id),
                 })
-              : selectCodeConversation(decodeThreadId(String(parentThreadId)));
+              : selectCheckoutConversation(decodeThreadId(String(parentThreadId)));
           return selection.status === "available" ? selection : { unavailable: selection.reason };
         } catch {
           return undefined;

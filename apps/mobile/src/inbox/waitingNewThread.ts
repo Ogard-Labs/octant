@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileModelOption } from "@octant/client-runtime";
-import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
+import type { NewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import type { WaitingMessage, WaitingStart } from "../outbox/outbox";
 import type { FileToWait } from "../outbox/outboxStore";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
@@ -16,7 +16,7 @@ export interface NewThreadDraftToWait {
   readonly project: { readonly projectId: string; readonly name: string } | undefined;
   readonly model: Pick<MobileModelOption, "providerInstanceId" | "modelId"> | undefined;
   readonly modelOptionValues: ProviderModelOptionValues;
-  readonly workspace: CodeNewThreadWorkspace | undefined;
+  readonly workspace: NewThreadWorkspace | undefined;
   /** What the computer has to be asked about before the thread is made. */
   readonly needsComputer: Readonly<
     Record<

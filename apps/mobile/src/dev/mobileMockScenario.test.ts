@@ -40,7 +40,7 @@ import {
   listMobileWorkRequests,
   loadMobileCanvas,
   loadMobileFolderlessThread,
-  loadMobileCodeConversation,
+  loadMobileCheckoutConversation,
   mobileTextMessages,
   MOBILE_PRODUCT_BASE_URL,
   mobileUsageAccounts,
@@ -283,13 +283,13 @@ describe("mobile mock scenarios", () => {
     const search = await searchMobileTranscripts(transport, "keychain");
     const hit = search.status === "ready" ? search.hits.find((h) => h.mode === "code") : undefined;
     expect(hit).toBeDefined();
-    const page = await loadMobileCodeConversation(transport, String(hit?.threadId), {
+    const page = await loadMobileCheckoutConversation(transport, String(hit?.threadId), {
       through: String(hit?.turnId),
     });
     expect(page).toMatchObject({ hasEarlier: false, hasLater: true });
     expect(page.turns.at(-1)?.prompt).toContain("keychain");
 
-    const waiting = await loadMobileCodeConversation(
+    const waiting = await loadMobileCheckoutConversation(
       transport,
       "60000000-0000-4000-8000-000000000002",
     );
@@ -415,7 +415,7 @@ describe("mobile mock scenarios", () => {
       prompt: "Also lint the new screen",
     });
 
-    await expect(loadMobileCodeConversation(transport, threadId)).resolves.toEqual({
+    await expect(loadMobileCheckoutConversation(transport, threadId)).resolves.toEqual({
       turns: [
         expect.objectContaining({
           prompt: "Polish the phone Code flow",
@@ -704,7 +704,7 @@ describe("the sample workspace a store reviewer browses", () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
     const chat = await loadMobileFolderlessThread(transport, SAMPLE_CHAT_ID);
-    const code = await loadMobileCodeConversation(
+    const code = await loadMobileCheckoutConversation(
       transport,
       "60000000-0000-4000-8000-000000000001",
     );

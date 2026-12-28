@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   listedThread,
   projectThread,
@@ -41,8 +41,8 @@ import {
   type CodeCheckoutIdentity,
   type CodeFileId,
   type CodeFileReference,
-  type CodeRuntimeWork,
-  type CodeRuntimeWorkId,
+  type CheckoutRuntimeWork,
+  type CheckoutRuntimeWorkId,
   type CodeReviewFindingId,
   type CodeReviewFinding,
   type ThreadWithCheckout,
@@ -65,7 +65,7 @@ import {
   CHECKOUT_SETTINGS_KEY,
   type CodeCheckoutProjectionRow,
   type CodeFileProjectionRow,
-  type CodeRuntimeProjectionRow,
+  type CheckoutRuntimeProjectionRow,
   type CodeReviewProjectionRow,
   type CheckoutSettingsProjectionRow,
   type CheckoutThreadActivityProjectionRow,
@@ -89,7 +89,7 @@ const codeEventNames = new Set<string>([
 ]);
 
 export const CODE_FOLLOW_UP_AGGREGATE_TYPE = "checkout-follow-up";
-export const CODE_OPERATION_AGGREGATE_TYPE = "code-operation";
+export const CODE_OPERATION_AGGREGATE_TYPE = THREAD_PROTOCOL.checkoutOperation;
 export const CODE_PLANNER_AGGREGATE_TYPE = "code-planner";
 export const CODE_PLANNER_PROPOSAL_AGGREGATE_TYPE = "code-planner-proposal";
 
@@ -189,7 +189,7 @@ export class CheckoutThreadProjection implements Projection {
         return;
       }
       case "code.runtime-work-updated@1": {
-        assertEnvelope(event.aggregateType === "code-runtime");
+        assertEnvelope(event.aggregateType === THREAD_PROTOCOL.checkoutRuntime);
         const work = decodeProjection(() => decodeCodeRuntimeWorkUpdated(event.payload).work);
         assertEnvelope(String(work.id) === String(event.aggregateId));
         upsertRuntimeWork(connection, work, event);
@@ -661,7 +661,7 @@ function upsertFile(
 
 function upsertRuntimeWork(
   connection: SqliteConnection,
-  work: CodeRuntimeWork,
+  work: CheckoutRuntimeWork,
   event: EventEnvelope,
 ): void {
   const evidence = "evidenceContentId" in work ? work : undefined;
@@ -930,7 +930,7 @@ export function readCheckoutThreadActivity(
       .all() as ReadonlyArray<CheckoutThreadActivityProjectionRow>
   ).map((row, index) => {
     assertCheckoutThreadProjectionSchema(row.schema_version);
-    const prior = kept.codeActivity[index];
+    const prior = kept.checkoutActivity[index];
     if (
       prior?.threadId === row.thread_id &&
       prior.lastSequence === row.last_sequence &&
@@ -946,7 +946,7 @@ export function readCheckoutThreadActivity(
     );
   });
   // Keep a bounded slice even on stores far larger than the scale fixture.
-  kept.codeActivity = activity.slice(0, 4096);
+  kept.checkoutActivity = activity.slice(0, 4096);
   return activity;
 }
 
@@ -1054,9 +1054,9 @@ export function readCodeFileReferencesByContentId(
   });
 }
 
-export function readCodeRuntimeWorkAggregateVersion(
+export function readCheckoutRuntimeWorkAggregateVersion(
   connection: SqliteConnection,
-  workId: CodeRuntimeWorkId,
+  workId: CheckoutRuntimeWorkId,
 ): number {
   const row = connection
     .prepare("SELECT aggregate_version FROM code_runtime_projection WHERE runtime_work_id = ?")
@@ -1064,13 +1064,13 @@ export function readCodeRuntimeWorkAggregateVersion(
   return row?.aggregate_version ?? 0;
 }
 
-export function readCodeRuntimeWork(
+export function readCheckoutRuntimeWork(
   connection: SqliteConnection,
-  workId: CodeRuntimeWorkId,
-): CodeRuntimeWork | undefined {
+  workId: CheckoutRuntimeWorkId,
+): CheckoutRuntimeWork | undefined {
   const row = connection
     .prepare("SELECT * FROM code_runtime_projection WHERE runtime_work_id = ?")
-    .get(workId) as CodeRuntimeProjectionRow | undefined;
+    .get(workId) as CheckoutRuntimeProjectionRow | undefined;
   return row === undefined ? undefined : decodeRuntimeRow(row);
 }
 
@@ -1084,8 +1084,8 @@ export function readCodeRuntimeWork(
  * `work.updatedAt` nor the row's `last_sequence` can do that: reconciliation
  * appends to an old record after newer work has already finished.
  */
-export interface ProjectedCodeRuntimeWork {
-  readonly work: CodeRuntimeWork;
+export interface ProjectedCheckoutRuntimeWork {
+  readonly work: CheckoutRuntimeWork;
   readonly firstSequence: number;
 }
 
@@ -1095,17 +1095,17 @@ export interface ProjectedCodeRuntimeWork {
  * Rows projected before `first_sequence` existed fall back to `last_sequence`,
  * the closest journal position those rows still carry.
  */
-export function readCodeRuntimeWorks(
+export function readCheckoutRuntimeWorks(
   connection: SqliteConnection,
   threadId: ThreadId,
-): ReadonlyArray<ProjectedCodeRuntimeWork> {
+): ReadonlyArray<ProjectedCheckoutRuntimeWork> {
   return (
     connection
       .prepare(
         `SELECT * FROM code_runtime_projection WHERE thread_id = ?
          ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
       )
-      .all(threadId) as ReadonlyArray<CodeRuntimeProjectionRow>
+      .all(threadId) as ReadonlyArray<CheckoutRuntimeProjectionRow>
   ).map((row) => ({
     work: decodeRuntimeRow(row),
     firstSequence: row.first_sequence ?? row.last_sequence,
@@ -1114,16 +1114,16 @@ export function readCodeRuntimeWorks(
 
 /**
  * The runtime work records of many threads in one statement, each thread's
- * list in the order `readCodeRuntimeWorks` gives it. Building every row of a
+ * list in the order `readCheckoutRuntimeWorks` gives it. Building every row of a
  * sidebar from one read per thread cost 85 ms against 32 ms for the thread
  * rows alone at 6,000 threads. The ids travel as one JSON array so the
  * statement stays the same however many threads ask.
  */
-export function readCodeRuntimeWorksForThreads(
+export function readCheckoutRuntimeWorksForThreads(
   connection: SqliteConnection,
   threadIds: ReadonlyArray<ThreadId>,
-): ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>> {
-  const byThread = new Map<string, Array<ProjectedCodeRuntimeWork>>();
+): ReadonlyMap<string, ReadonlyArray<ProjectedCheckoutRuntimeWork>> {
+  const byThread = new Map<string, Array<ProjectedCheckoutRuntimeWork>>();
   for (const id of threadIds) byThread.set(String(id), []);
   if (threadIds.length === 0) return byThread;
   // Drive the thread index with the distinct ids directly. IN built a
@@ -1134,7 +1134,7 @@ export function readCodeRuntimeWorksForThreads(
        CROSS JOIN code_runtime_projection AS work ON work.thread_id = thread.value
        ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
     )
-    .all(JSON.stringify([...byThread.keys()])) as ReadonlyArray<CodeRuntimeProjectionRow>;
+    .all(JSON.stringify([...byThread.keys()])) as ReadonlyArray<CheckoutRuntimeProjectionRow>;
   for (const row of rows) {
     byThread.get(row.thread_id)?.push({
       work: decodeRuntimeRow(row),
@@ -1156,7 +1156,7 @@ export function readCheckoutThreadsWithUnconfirmedRemoteSteps(
       `SELECT * FROM code_runtime_projection WHERE state = 'ambiguous'
        ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
     )
-    .all() as ReadonlyArray<CodeRuntimeProjectionRow>;
+    .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
   const threads = new Map<string, ThreadId>();
   for (const row of rows) {
     const work = decodeRuntimeRow(row);
@@ -1225,7 +1225,7 @@ const REMOTE_TURN_ENDED_BY_RESTART =
 function unsettledOperationHead(
   connection: SqliteConnection,
   journal: Journal,
-  work: CodeRuntimeWork,
+  work: CheckoutRuntimeWork,
 ): number | undefined {
   const stateRow = connection
     .prepare(`
@@ -1239,7 +1239,7 @@ function unsettledOperationHead(
     .get(work.id) as { readonly aggregate_version: number } | undefined;
   if (stateRow === undefined) return undefined;
   const latest = journal.replayAggregate({
-    aggregateType: "code-operation",
+    aggregateType: THREAD_PROTOCOL.checkoutOperation,
     aggregateId: String(work.id),
     afterVersion: stateRow.aggregate_version - 1,
     limit: 1,
@@ -1321,7 +1321,7 @@ export function reconcileCheckoutThreadRestart(input: {
     .prepare(
       "SELECT * FROM code_runtime_projection WHERE work_kind = 'provider-turn' AND state IN ('running', 'waiting')",
     )
-    .all() as ReadonlyArray<CodeRuntimeProjectionRow>;
+    .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
   for (const row of remoteTurns) {
     const work = decodeRuntimeRow(row);
     const thread = readThreadWithCheckout(input.connection, work.threadId);
@@ -1329,7 +1329,7 @@ export function reconcileCheckoutThreadRestart(input: {
     if (readCodeCheckout(input.connection, thread.checkoutId)?.kind !== "remote-root") continue;
     const system = { kind: "system" as const, actorId: "00000000-0000-4000-8000-000000000021" };
     input.journal.append({
-      aggregate: { aggregateType: "code-runtime", aggregateId: work.id },
+      aggregate: { aggregateType: THREAD_PROTOCOL.checkoutRuntime, aggregateId: work.id },
       expectedVersion: row.aggregate_version,
       events: [
         {
@@ -1349,7 +1349,7 @@ export function reconcileCheckoutThreadRestart(input: {
     const head = unsettledOperationHead(input.connection, input.journal, work);
     if (head === undefined) continue;
     input.journal.append({
-      aggregate: { aggregateType: "code-operation", aggregateId: String(work.id) },
+      aggregate: { aggregateType: THREAD_PROTOCOL.checkoutOperation, aggregateId: String(work.id) },
       expectedVersion: head,
       events: [
         {
@@ -1382,7 +1382,7 @@ export function reconcileCheckoutThreadRestart(input: {
   // delivery, or review read as Ready.
   const runtimeRows = input.connection
     .prepare("SELECT * FROM code_runtime_projection WHERE state = 'running'")
-    .all() as ReadonlyArray<CodeRuntimeProjectionRow>;
+    .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
   for (const row of runtimeRows) {
     const work = decodeRuntimeRow(row);
     // A restart ends every OS process this host owned. Only a provider turn can
@@ -1411,7 +1411,7 @@ export function reconcileCheckoutThreadRestart(input: {
     if (work.kind === "provider-turn")
       cutOff.push({ threadId: work.threadId, operationId: String(work.id) });
     input.journal.append({
-      aggregate: { aggregateType: "code-runtime", aggregateId: work.id },
+      aggregate: { aggregateType: THREAD_PROTOCOL.checkoutRuntime, aggregateId: work.id },
       expectedVersion: row.aggregate_version,
       events: [
         {
@@ -1437,7 +1437,7 @@ export function reconcileCheckoutThreadRestart(input: {
     .prepare(
       "SELECT * FROM code_runtime_projection WHERE work_kind = 'provider-turn' AND state = 'waiting'",
     )
-    .all() as ReadonlyArray<CodeRuntimeProjectionRow>;
+    .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
   for (const row of providerWaits) {
     const work = decodeRuntimeRow(row);
     const stateRow = input.connection
@@ -1451,7 +1451,10 @@ export function reconcileCheckoutThreadRestart(input: {
     `)
       .get(work.id) as { readonly aggregate_version: number } | undefined;
     if (stateRow === undefined) continue;
-    const aggregate = { aggregateType: "code-operation", aggregateId: String(work.id) };
+    const aggregate = {
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
+      aggregateId: String(work.id),
+    };
     const previous = input.journal.replayAggregate({
       ...aggregate,
       afterVersion: stateRow.aggregate_version - 1,
@@ -1560,7 +1563,7 @@ function decodeFileRow(row: CodeFileProjectionRow): CodeFileReference {
   return file;
 }
 
-function decodeRuntimeRow(row: CodeRuntimeProjectionRow): CodeRuntimeWork {
+function decodeRuntimeRow(row: CheckoutRuntimeProjectionRow): CheckoutRuntimeWork {
   assertCheckoutThreadProjectionSchema(row.schema_version);
   const work = decodeCodeRuntimeWork(JSON.parse(row.work_json));
   const evidence = "evidenceContentId" in work ? work : undefined;

@@ -1,5 +1,5 @@
 import {
-  CodeDraftComputerContext,
+  CheckoutDraftComputerContext,
   AddRepositoryToComputerContext,
   type OpenRepositoryBootstrap,
 } from "../projects/addRepositoryToComputerContext";
@@ -12,15 +12,15 @@ import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-w
 import { createPairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
 import { useContext, type ContextType } from "react";
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
-import type { RemoteCodeSurfaceProps } from "../remote/RemoteWorkspace";
+import type { RemoteCheckoutSurfaceProps } from "../remote/RemoteWorkspace";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { HOST_ID, ORIGIN, readyPairedBridge } from "./pairedComputerTestBridge.test-support";
 
-const surfaces: RemoteCodeSurfaceProps[] = [];
+const surfaces: RemoteCheckoutSurfaceProps[] = [];
 const videoClients: Array<ContextType<typeof VideoClientContext>> = [];
 const draftScopes: Array<ContextType<typeof ComposerStashScopeContext>> = [];
 vi.mock("../remote/RemoteWorkspace", () => ({
-  RemoteCodeSurface: (props: RemoteCodeSurfaceProps) => {
+  RemoteCheckoutSurface: (props: RemoteCheckoutSurfaceProps) => {
     surfaces.push(props);
     videoClients.push(useContext(VideoClientContext));
     draftScopes.push(useContext(ComposerStashScopeContext));
@@ -28,7 +28,7 @@ vi.mock("../remote/RemoteWorkspace", () => ({
   },
 }));
 
-const { PairedComputerCodeSurface } = await import("./PairedComputerCodeSurface");
+const { PairedComputerCheckoutSurface } = await import("./PairedComputerCheckoutSurface");
 
 const LAPTOP = decodeHostId(HOST_ID);
 const hosts: ReadonlyArray<HostIdentity> = [
@@ -55,7 +55,7 @@ async function surfaceFor(
   const thisComputer = { list: vi.fn(), clipUrl: vi.fn() };
   render(
     <VideoClientContext.Provider value={thisComputer}>
-      <PairedComputerCodeSurface
+      <PairedComputerCheckoutSurface
         bridge={bridge}
         hosts={hosts}
         selectedHostId={LAPTOP}
@@ -86,7 +86,7 @@ describe("a paired computer's Code start screen", () => {
       accessLevel: "read-only",
     });
     render(
-      <PairedComputerCodeSurface
+      <PairedComputerCheckoutSurface
         bridge={bridge}
         hosts={hosts}
         selectedHostId={LAPTOP}
@@ -109,9 +109,9 @@ describe("a paired computer's Code start screen", () => {
       requestPairedComputer: vi.fn(),
     };
     render(
-      <CodeDraftComputerContext.Provider value={{ pairing, select }}>
+      <CheckoutDraftComputerContext.Provider value={{ pairing, select }}>
         <AddRepositoryToComputerContext.Provider value={open}>
-          <PairedComputerCodeSurface
+          <PairedComputerCheckoutSurface
             bridge={bridge}
             hosts={hosts}
             selectedHostId={LAPTOP}
@@ -119,7 +119,7 @@ describe("a paired computer's Code start screen", () => {
             selectProjectRequest={{ fromDraft: true, sequence: 1 }}
           />
         </AddRepositoryToComputerContext.Provider>
-      </CodeDraftComputerContext.Provider>,
+      </CheckoutDraftComputerContext.Provider>,
     );
     await waitFor(() => expect(surfaces.at(-1)?.onCloneFromThisComputer).toBeDefined());
     surfaces.at(-1)?.onCloneFromThisComputer?.();

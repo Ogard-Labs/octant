@@ -8,7 +8,7 @@ import {
   MAX_CODE_OPERATION_TEXT_BYTES,
   type CodeDeliveryTarget,
   type CodeCheckoutIdentity,
-  type CodeNewThreadWorkspace,
+  type NewThreadWorkspace,
   CodeOperationResult,
   type ThreadWithCheckout,
   type GithubIssueContextRequest,
@@ -25,7 +25,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
-import { deriveDeliveryBranch, resolveCodeNewThreadWorkspace } from "@octant/domain";
+import { deriveDeliveryBranch, resolveNewThreadWorkspace } from "@octant/domain";
 import { takenBranchNames } from "./takenBranchNames";
 import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
 import {
@@ -46,7 +46,7 @@ export interface MobileCheckoutProjectOption {
    * The Project's remembered habit. Absent means the owner never chose;
    * readers apply the current-checkout default rather than inventing a worktree.
    */
-  readonly newThreadWorkspace?: CodeNewThreadWorkspace;
+  readonly newThreadWorkspace?: NewThreadWorkspace;
   /** The GitHub repository the Project is connected to, as `owner/repository`. */
   readonly connectedRepository?: string;
   /** The forge host for `connectedRepository` when not `github.com`. */
@@ -60,7 +60,7 @@ export interface MobileCheckoutProjectOption {
 /** Where a new checkout thread starts when its Project never chose. */
 export function mobileCodeProjectWorkspace(
   project: MobileCheckoutProjectOption,
-): CodeNewThreadWorkspace {
+): NewThreadWorkspace {
   return resolveMobileNewThreadWorkspace(project);
 }
 
@@ -73,7 +73,7 @@ export interface MobileCodeCheckoutFields {
 
 export interface MobileCodeCheckoutProposal extends MobileCodeCheckoutFields {
   /** Which checkout the new thread will bind, before anything is created. */
-  readonly workspace: CodeNewThreadWorkspace;
+  readonly workspace: NewThreadWorkspace;
   /** The Project root that checkout is resolved from. */
   readonly boundRoot: string;
 }
@@ -243,10 +243,8 @@ function checkoutBaseBranch(checkout: CodeCheckoutIdentity): string {
   );
 }
 
-function resolveMobileNewThreadWorkspace(
-  project: MobileCheckoutProjectOption,
-): CodeNewThreadWorkspace {
-  return resolveCodeNewThreadWorkspace({
+function resolveMobileNewThreadWorkspace(project: MobileCheckoutProjectOption): NewThreadWorkspace {
+  return resolveNewThreadWorkspace({
     type: THREAD_ROUTE.checkout,
     ...(project.newThreadWorkspace === undefined
       ? {}
@@ -457,7 +455,7 @@ async function openCheckoutThread(
       prepared.checkout.kind === "plain-folder" ||
       prepared.checkout.kind === "remote-root" ||
       input.project.onServer === true;
-    const workspace: CodeNewThreadWorkspace = noWorktreeCheckout
+    const workspace: NewThreadWorkspace = noWorktreeCheckout
       ? "current-checkout"
       : (input.workspace ?? resolveMobileNewThreadWorkspace(input.project));
     let fields: MobileCodeCheckoutFields;
@@ -651,7 +649,7 @@ export async function createMobileCodeFromPrompt(input: {
   readonly threadId?: string;
   readonly retry?: MobileCodeCreationRetry;
   /** Where this thread starts, when the person chose; absent follows the Project's habit. */
-  readonly workspace?: CodeNewThreadWorkspace;
+  readonly workspace?: NewThreadWorkspace;
   /** Optional terminal session handoff (local Projects only). */
   readonly terminalSession?: TerminalSessionImportRequest;
   /** The issue this thread starts from; the host reads it again itself. */

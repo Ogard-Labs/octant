@@ -9,7 +9,7 @@ import {
   listMobileExtensionToolApprovals,
   listMobileRoutineProposals,
   loadMobileFolderlessThread,
-  loadMobileCodeConversation,
+  loadMobileCheckoutConversation,
   loadMobileNativeHarnessSession,
   loadMobileFolderTranscript,
   subscribeMobileFolderlessThreadEvents,
@@ -652,7 +652,10 @@ it.each([
                   requests = 0;
                   bytes = 0;
 
-                  const mobileCode = await loadMobileCodeConversation(mobile, projectThreads.code);
+                  const mobileCode = await loadMobileCheckoutConversation(
+                    mobile,
+                    projectThreads.code,
+                  );
                   expect(mobileCode).toMatchObject({ hasEarlier: true, hasLater: false });
                   expect(mobileCode.turns.map((turn) => turn.operationId)).toEqual(
                     projectThreads.codeOperations.slice(-checkoutPageSize),
@@ -666,7 +669,7 @@ it.each([
                   record("Mobile Code cold open", mobileCode.turns.length, codeWindowBytes, 2);
                   const through = projectThreads.codeOperations.at(-checkoutPageSize - 1);
                   if (through === undefined) throw new Error("Missing Mobile Code page anchor");
-                  const olderMobileCode = await loadMobileCodeConversation(
+                  const olderMobileCode = await loadMobileCheckoutConversation(
                     mobile,
                     projectThreads.code,
                     { through },
@@ -779,7 +782,7 @@ it.each([
                       requests = 0;
                       bytes = 0;
                     }
-                    const refreshedCode = await loadMobileCodeConversation(
+                    const refreshedCode = await loadMobileCheckoutConversation(
                       mobile,
                       projectThreads.code,
                     );

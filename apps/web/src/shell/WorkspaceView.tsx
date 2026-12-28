@@ -475,7 +475,7 @@ export interface WorkspaceViewProps {
   readonly workMutationClient?: WorkMutationClient;
   readonly folderThreadClient?: FolderThreadClient;
   readonly folderThreads?: ReadonlyArray<ThreadWithFolderGrant>;
-  readonly workProjectConversationIds?: ReadonlyArray<ThreadId>;
+  readonly folderProjectConversationIds?: ReadonlyArray<ThreadId>;
   readonly folderThreadNavigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly onRefreshFolderThreads?: () => void;
   readonly folderTurnClient?: FolderTurnClient;
@@ -963,9 +963,9 @@ export interface WorkspaceViewProps {
    * Records a Code Project's remembered new-thread workspace habit
    * through the journaled Project command path.
    */
-  readonly onChangeCodeNewThreadWorkspace?: (
+  readonly onChangeNewThreadWorkspace?: (
     projectId: ProjectId,
-    newThreadWorkspace: import("@octant/contracts/projects").CodeNewThreadWorkspace,
+    newThreadWorkspace: import("@octant/contracts/projects").NewThreadWorkspace,
   ) => Promise<boolean>;
   readonly onCreateProject?: (
     mode: ThreadRoute,
@@ -2150,7 +2150,8 @@ function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
   if (
     surface.kind === "thread" &&
     surface.mode === THREAD_ROUTE.folder &&
-    props.workProjectConversationIds?.some((id) => String(id) === String(surface.threadId)) === true
+    props.folderProjectConversationIds?.some((id) => String(id) === String(surface.threadId)) ===
+      true
   ) {
     const thread = props.folderThreads?.find(
       (candidate) => String(candidate.id) === String(surface.threadId),
@@ -2938,9 +2939,9 @@ function renderNonCodeTab(
           key={`${String(paneId)}:${tab.mode}:${String(props.draftResetRevisions?.[draftScope] ?? 0)}`}
           mode={tab.mode}
           focused={paneIsActive(props, paneId)}
-          {...(props.onChangeCodeNewThreadWorkspace === undefined
+          {...(props.onChangeNewThreadWorkspace === undefined
             ? {}
-            : { onChangeCodeNewThreadWorkspace: props.onChangeCodeNewThreadWorkspace })}
+            : { onChangeNewThreadWorkspace: props.onChangeNewThreadWorkspace })}
           // Every mode's New thread is one column: the question and the
           // composer under it. It lists no threads; Home does. A draft is the
           // start with its Project named, so choosing a Project moves nothing.
@@ -3249,9 +3250,10 @@ function renderNonCodeTab(
     );
     const workRows = props.folderThreadNavigationRows ?? [];
     const workRow = workRows.find((row) => row.threadId === String(tab.threadId));
-    const isWorkProjectConversation =
-      props.workProjectConversationIds?.some((id) => String(id) === String(tab.threadId)) === true;
-    const isWorkCoordinator = workRow?.coordinator === true || isWorkProjectConversation;
+    const isFolderProjectConversation =
+      props.folderProjectConversationIds?.some((id) => String(id) === String(tab.threadId)) ===
+      true;
+    const isWorkCoordinator = workRow?.coordinator === true || isFolderProjectConversation;
     const workWorkerRows = isWorkCoordinator
       ? workCoordinatorWorkerRows(workRows, String(tab.threadId), (row) =>
           row.modelId === undefined || row.providerInstanceId === undefined
@@ -3420,7 +3422,7 @@ function renderNonCodeTab(
                 <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
                   <FolderWorkspace
                     transfer={transfer}
-                    {...(isWorkProjectConversation ? { projectConversation: true } : {})}
+                    {...(isFolderProjectConversation ? { projectConversation: true } : {})}
                     projects={props.projects}
                     {...(props.folderDefaultStrict === true ? { folderDefaultStrict: true } : {})}
                     {...(props.revealTurn?.mode === THREAD_ROUTE.folder &&
@@ -3902,9 +3904,9 @@ function renderNonCodeTab(
                     {...(props.onDraftCreateCheckoutThread === undefined
                       ? {}
                       : { onCreateThread: props.onDraftCreateCheckoutThread })}
-                    {...(props.onChangeCodeNewThreadWorkspace === undefined
+                    {...(props.onChangeNewThreadWorkspace === undefined
                       ? {}
-                      : { onChangeNewThreadWorkspace: props.onChangeCodeNewThreadWorkspace })}
+                      : { onChangeNewThreadWorkspace: props.onChangeNewThreadWorkspace })}
                     {...(project.type !== THREAD_ROUTE.checkout ||
                     project.newThreadWorkspace === undefined
                       ? {}

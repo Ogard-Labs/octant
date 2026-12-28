@@ -14,12 +14,12 @@ import type {
 import {
   type ApprovalAnswerOffers,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
-  type CodeConversationStep,
+  type CheckoutConversationStep,
   type CheckoutConversationTurn,
   type CheckoutTurnReviewPreview,
   type CheckoutConversationTurnHandoff,
   type CheckoutConversationTurnUsage,
-  type CodeConversationUsageTotals,
+  type CheckoutConversationUsageTotals,
   type CodeForkMergeBack,
   type CodeEvidenceContentId,
   type CodeOperationEvent,
@@ -82,7 +82,7 @@ export type CodeProviderRequest =
       readonly secret?: true;
     };
 
-export interface CodeConversationMessage {
+export interface CheckoutConversationMessage {
   readonly id: string;
   readonly role: "user" | "assistant";
   readonly text: string;
@@ -175,7 +175,9 @@ export interface CodeConversationMessage {
  * session, and a handoff is journaled only once its new session is ready.
  */
 export function sessionStartedAfter(
-  conversation: ReadonlyArray<Pick<CodeConversationMessage, "id" | "role" | "status" | "handoff">>,
+  conversation: ReadonlyArray<
+    Pick<CheckoutConversationMessage, "id" | "role" | "status" | "handoff">
+  >,
   messageId: string,
 ): boolean {
   const marked =
@@ -382,7 +384,7 @@ export type CheckoutTurnUsage = CheckoutConversationTurnUsage;
  */
 export function totalTurnUsage(
   byOperation: ReadonlyMap<string, CheckoutTurnUsage>,
-  earlier?: CodeConversationUsageTotals,
+  earlier?: CheckoutConversationUsageTotals,
 ): {
   readonly cacheCoverage?: CodeCacheCoverage;
   readonly inputTokens?: number;
@@ -399,7 +401,7 @@ export function totalTurnUsage(
   if (totals === undefined) return {};
   // A cache figure is shown only when every reporting turn measured it; the
   // coverage says how many did.
-  const everyTurn = (measured: CodeConversationUsageTotals["cacheRead"]) =>
+  const everyTurn = (measured: CheckoutConversationUsageTotals["cacheRead"]) =>
     measured.measuredTurns > 0 && measured.measuredTurns === totals.reportedTurns;
   return {
     inputTokens: totals.inputTokens,
@@ -733,10 +735,10 @@ async function projectConversationTurns(
   evidence: ReadonlyMap<string, string> | undefined,
   signal: AbortSignal,
 ): Promise<{
-  readonly messages: ReadonlyArray<CodeConversationMessage>;
+  readonly messages: ReadonlyArray<CheckoutConversationMessage>;
   readonly activity: ReadonlyMap<string, TurnActivity>;
 }> {
-  const messages: CodeConversationMessage[] = [];
+  const messages: CheckoutConversationMessage[] = [];
   const activity = new Map<string, TurnActivity>();
   for (const turn of turns) {
     if (signal.aborted) throw new DOMException("The request was aborted.", "AbortError");
@@ -843,7 +845,7 @@ async function replayConversationSteps(
   client: CheckoutThreadClient,
   threadId: ThreadId,
   operationId: CodeOperationId,
-  steps: ReadonlyArray<CodeConversationStep>,
+  steps: ReadonlyArray<CheckoutConversationStep>,
   from: TurnActivity,
   evidence: ReadonlyMap<string, string> | undefined,
   signal?: AbortSignal,
@@ -889,7 +891,7 @@ export async function readAllCheckoutTurnSteps(
   signal?: AbortSignal,
 ): Promise<TurnActivity> {
   if (client.turnSteps === undefined) throw new Error("This computer cannot list a turn's steps.");
-  const kept: CodeConversationStep[] = [];
+  const kept: CheckoutConversationStep[] = [];
   let truncated = false;
   for (let after = 0; ;) {
     const page = await client.turnSteps(threadId, operationId, { after, limit: 256 }, signal);
@@ -953,12 +955,12 @@ export function holdSteeredMessages(
  * and take back the text streamed so far.
  */
 export function keepStreamedTurn(
-  read: ReadonlyArray<CodeConversationMessage>,
-  shown: ReadonlyArray<CodeConversationMessage>,
+  read: ReadonlyArray<CheckoutConversationMessage>,
+  shown: ReadonlyArray<CheckoutConversationMessage>,
   operationId: string | undefined,
-): ReadonlyArray<CodeConversationMessage> {
+): ReadonlyArray<CheckoutConversationMessage> {
   if (operationId === undefined) return read;
-  const ofTurn = (message: CodeConversationMessage) =>
+  const ofTurn = (message: CheckoutConversationMessage) =>
     message.operationId !== undefined && String(message.operationId) === operationId;
   const live = shown.filter(ofTurn);
   if (live.length === 0) return read;
@@ -969,9 +971,9 @@ export function keepStreamedTurn(
 
 /** The transcript with the held messages on their replies; nothing else of it changes. */
 export function withSteeredMessages(
-  conversation: ReadonlyArray<CodeConversationMessage>,
+  conversation: ReadonlyArray<CheckoutConversationMessage>,
   held: CodeSteeredMessages,
-): ReadonlyArray<CodeConversationMessage> {
+): ReadonlyArray<CheckoutConversationMessage> {
   if (held.size === 0) return conversation;
   return conversation.map((message) => {
     const steeredMessages =
@@ -1122,7 +1124,7 @@ export {
 export function codeReplyMetadataUpdate(
   event: CodeOperationEvent,
   occurredAt?: UtcTimestamp,
-): ((message: CodeConversationMessage) => CodeConversationMessage) | undefined {
+): ((message: CheckoutConversationMessage) => CheckoutConversationMessage) | undefined {
   switch (event.kind) {
     case "turn-loop-noticed":
     case "turn-loop-stopped":

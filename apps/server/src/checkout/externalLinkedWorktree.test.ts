@@ -621,7 +621,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
             readCodeReviews: () => [],
             readCodeReviewFindings: () => [],
             readCodeEvidence: () => undefined,
-            readCodeRuntimeWorks: () => [],
+            readCheckoutRuntimeWorks: () => [],
             readCheckoutThreadActivity: () => undefined,
             readCheckoutThreadFollowUp: () => undefined,
           };

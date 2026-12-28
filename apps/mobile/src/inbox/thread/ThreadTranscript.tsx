@@ -17,7 +17,7 @@ import {
   mobileCheckoutTurnTargets,
   mobileFolderTurnTargets,
   threadRoutineReceipts,
-  type MobileCodeConversation,
+  type MobileCheckoutConversation,
   type MobileCheckoutConversationTurn,
   type MobileModelOption,
   type MobileProviderDirectoryEntry,
@@ -73,7 +73,7 @@ import {
   folderTurnRuns,
   type TurnActivity,
 } from "./turnActivity";
-import { isCheckoutTurnUnderWay } from "./codeConversationPage";
+import { isCheckoutTurnUnderWay } from "./checkoutConversationPage";
 import { TurnActivityView, TurnFilesView, TurnPlanView } from "./TurnActivityView";
 import {
   folderlessAttemptOutcome,
@@ -98,7 +98,7 @@ type ConversationState = ReturnType<typeof useFolderlessThread>;
 
 export interface ThreadTranscriptProps {
   readonly folderTurns: ReadonlyArray<FolderTurnState> | undefined;
-  readonly codeConversation: MobileCodeConversation | undefined;
+  readonly checkoutConversation: MobileCheckoutConversation | undefined;
   readonly [THREAD_ROUTE.text]: ConversationState;
   /** A list row can identify a Tools off conversation before the view arrives. */
   readonly toolsOff?: boolean;
@@ -1089,10 +1089,10 @@ export function useThreadTranscriptRows(
   props: ThreadTranscriptProps,
 ): ReadonlyArray<TranscriptRow> {
   const styles = useTranscriptStyles();
-  const { chat, folderTurns, codeConversation } = props;
+  const { chat, folderTurns, checkoutConversation } = props;
   const modelOptions = props.modelOptions ?? EMPTY_MODEL_OPTIONS;
   const providerDirectory = props.providerDirectory ?? EMPTY_PROVIDER_DIRECTORY;
-  const checkoutTurns = codeConversation?.turns;
+  const checkoutTurns = checkoutConversation?.turns;
   const history = props.toolsOff || chat.view?.thread.toolsOff ? chat.view : undefined;
   const view = history ? undefined : chat.view;
   // The screen builds these on every render. Read through refs, they stay the
@@ -1240,7 +1240,8 @@ export function useThreadTranscriptRows(
       if (attempt.usageLimit !== undefined && String(attempt.id) !== stopInPill)
         add(String(attempt.id), attempt.usageLimit, attempt);
     }
-    const checkoutTurn = codeConversation?.hasLater === false ? checkoutTurns?.at(-1) : undefined;
+    const checkoutTurn =
+      checkoutConversation?.hasLater === false ? checkoutTurns?.at(-1) : undefined;
     if (checkoutTurn?.usageLimit !== undefined && checkoutTurn.operationId !== stopInPill)
       add(checkoutTurn.operationId, checkoutTurn.usageLimit, {
         providerInstanceId: checkoutTurn.providerInstanceId ?? "",
@@ -1248,7 +1249,7 @@ export function useThreadTranscriptRows(
       });
     return notes;
   }, [
-    codeConversation?.hasLater,
+    checkoutConversation?.hasLater,
     checkoutTurns,
     modelOptions,
     providerDirectory,
@@ -1452,7 +1453,10 @@ export function useThreadTranscriptRows(
             focused={id === focusTurnId}
             handoff={codeHandoffs.get(id)}
             limitNote={limitNotes.get(id)}
-            live={codeConversation !== undefined && isCheckoutTurnUnderWay(codeConversation, turn)}
+            live={
+              checkoutConversation !== undefined &&
+              isCheckoutTurnUnderWay(checkoutConversation, turn)
+            }
             newest={index === checkoutTurns.length - 1}
             promptTargets={mobileCheckoutTurnTargets(checkoutTurns, index, "user")}
             replyTargets={mobileCheckoutTurnTargets(checkoutTurns, index, "assistant")}
@@ -1656,7 +1660,7 @@ export function useThreadTranscriptRows(
     awaitingLiveRead,
     canRetry,
     folderlessThreadAnnotations,
-    codeConversation,
+    checkoutConversation,
     codeHandoffs,
     checkoutTurns,
     earlierState,

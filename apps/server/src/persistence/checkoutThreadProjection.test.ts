@@ -30,9 +30,9 @@ import {
   readCodeFileReference,
   readCodeFileReferences,
   readCodeFileReferencesByContentId,
-  readCodeRuntimeWork,
-  readCodeRuntimeWorks,
-  readCodeRuntimeWorksForThreads,
+  readCheckoutRuntimeWork,
+  readCheckoutRuntimeWorks,
+  readCheckoutRuntimeWorksForThreads,
   readCodeCheckoutsById,
   readCheckoutSettings,
   readThreadWithCheckout,
@@ -139,11 +139,13 @@ describe("CheckoutThreadProjection", () => {
         version: 1,
       });
       expect(readCodeFileReferences(connection, decodeThreadId(ids.thread))).toHaveLength(1);
-      expect(readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(ids.runtime))).toMatchObject({
+      expect(
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(ids.runtime)),
+      ).toMatchObject({
         id: ids.runtime,
         state: "running",
       });
-      expect(readCodeRuntimeWorks(connection, decodeThreadId(ids.thread))).toHaveLength(1);
+      expect(readCheckoutRuntimeWorks(connection, decodeThreadId(ids.thread))).toHaveLength(1);
       expect(readCheckoutThreadView(connection, decodeThreadId(ids.thread))).toMatchObject({
         thread: { id: ids.thread },
         checkout: { id: ids.checkout },
@@ -572,7 +574,7 @@ describe("reconcileCheckoutThreadRestart", () => {
         const recovery = { connection, journal, reconciledAt: "2026-07-21T08:00:00.000Z" };
         reconcileCheckoutThreadRestart(recovery);
         const events = replay().map((entry) => decodeCodeOperationEventFrame(entry.payload).event);
-        const work = readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(ids.runtime));
+        const work = readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(ids.runtime));
         if (operationState === "completed") {
           // A settled turn has nothing left to end.
           expect(events).toEqual([{ kind: "operation-state", state: "completed" }]);
@@ -642,11 +644,11 @@ describe("reconcileCheckoutThreadRestart", () => {
         },
       };
 
-      const few = readCodeRuntimeWorksForThreads(counted, [threadId]);
+      const few = readCheckoutRuntimeWorksForThreads(counted, [threadId]);
       const fewStatements = prepared.length;
-      const many = readCodeRuntimeWorksForThreads(counted, [threadId, ...unknown, threadId]);
+      const many = readCheckoutRuntimeWorksForThreads(counted, [threadId, ...unknown, threadId]);
 
-      expect(many.get(ids.thread)).toEqual(readCodeRuntimeWorks(connection, threadId));
+      expect(many.get(ids.thread)).toEqual(readCheckoutRuntimeWorks(connection, threadId));
       expect(few.get(ids.thread)).toEqual(many.get(ids.thread));
       expect(many.get(String(unknown[0]))).toEqual([]);
       expect(prepared.length - fewStatements).toBe(fewStatements);
@@ -958,7 +960,7 @@ describe("reconcileCheckoutThreadRestart", () => {
         reconciledAt: "2026-07-21T08:00:00.000Z",
       });
 
-      const works = readCodeRuntimeWorks(connection, decodeThreadId(ids.thread));
+      const works = readCheckoutRuntimeWorks(connection, decodeThreadId(ids.thread));
       const byId = new Map(works.map((entry) => [String(entry.work.id), entry]));
       // The frozen turn becomes a wait but keeps the time it last moved.
       const frozen = byId.get(ids.runtime);

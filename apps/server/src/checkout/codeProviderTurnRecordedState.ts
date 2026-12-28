@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type {
   CodeEvidenceReference,
   CodeOperationEventFrame,
@@ -40,7 +41,7 @@ export function readCodeProviderTurnRecordedState(
   let afterVersion = 0;
   for (;;) {
     const page = journal.replayAggregate({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       aggregateId: operationId,
       afterVersion,
       limit: pageSize,

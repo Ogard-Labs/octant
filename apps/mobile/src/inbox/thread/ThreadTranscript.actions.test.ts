@@ -85,7 +85,7 @@ function render(
         createElement(ThreadTranscript, {
           allowProductMutations: true,
           chat: { view: undefined } as never,
-          codeConversation: { turns, hasEarlier: false, hasLater: false } as never,
+          checkoutConversation: { turns, hasEarlier: false, hasLater: false } as never,
           replyDetail: "low",
           onContinueOnDesktop,
           agentLabels,
@@ -162,7 +162,7 @@ describe("message actions in a long thread", () => {
                 awaitingLiveRead,
                 allowProductMutations,
                 chat: { view: mode === "chat" ? view : undefined } as never,
-                codeConversation:
+                checkoutConversation:
                   mode === "code"
                     ? ({ turns: [{ ...turn(1), prompt, reply: response }] } as never)
                     : undefined,
@@ -232,7 +232,7 @@ describe("message actions in a long thread", () => {
             createElement(ThreadTranscript, {
               chat: { view } as never,
               folderTurns: undefined,
-              codeConversation: undefined,
+              checkoutConversation: undefined,
               focus: { turnId: "t1", message: { role: "assistant", contentId: "answer-2" } },
               allowProductMutations: true,
               turnActionsFor: () => [],
@@ -292,7 +292,7 @@ describe("message actions in a long thread", () => {
           null,
           createElement(ThreadTranscript, {
             chat,
-            codeConversation: undefined,
+            checkoutConversation: undefined,
             folderTurns: undefined,
             allowProductMutations: true,
             onContinueOnDesktop: vi.fn(),
@@ -394,14 +394,14 @@ describe("the transcript while the person types", () => {
     const transport = { hostId: "host", authenticatedFetch: vi.fn() };
     const seen: Array<ReadonlyArray<TranscriptRow>> = [];
     const chat = { view: undefined } as never;
-    const codeConversation = { turns, hasEarlier: false, hasLater: false } as never;
+    const checkoutConversation = { turns, hasEarlier: false, hasLater: false } as never;
     const turnActionsFor = () => [];
     function Rows() {
       // New on every render, as the screen builds them on each keystroke.
       const rows = useThreadTranscriptRows({
         allowProductMutations: true,
         chat,
-        codeConversation,
+        checkoutConversation,
         replyDetail: "low",
         turnActionsFor,
         folderTurns: undefined,
@@ -433,7 +433,7 @@ describe("loading earlier turns", () => {
       rows = useThreadTranscriptRows({
         allowProductMutations: true,
         chat: { view: undefined } as never,
-        codeConversation: undefined,
+        checkoutConversation: undefined,
         replyDetail: "low",
         turnActionsFor: () => [],
         folderTurns: undefined,
@@ -461,7 +461,7 @@ describe("loading earlier turns", () => {
 
   it("keeps the reader on a Code turn, not on Load earlier, when earlier turns arrive", () => {
     const rows = rowsOf({
-      codeConversation: {
+      checkoutConversation: {
         turns: Array.from({ length: 3 }, (_, index) => turn(index)),
         hasEarlier: true,
         hasLater: false,
@@ -473,7 +473,7 @@ describe("loading earlier turns", () => {
 
   it("uses the reported file total and never infers a failed check from a failed tool", () => {
     const rows = rowsOf({
-      codeConversation: {
+      checkoutConversation: {
         turns: [
           {
             ...turn(1),
@@ -551,7 +551,7 @@ function transcript(first: Partial<Props>, senders = senderThreads) {
   const fixed: Props = {
     allowProductMutations: true,
     chat: { view: undefined } as never,
-    codeConversation: undefined,
+    checkoutConversation: undefined,
     replyDetail: "low",
     turnActionsFor: () => [],
     folderTurns: undefined,
@@ -580,7 +580,7 @@ function transcript(first: Partial<Props>, senders = senderThreads) {
 }
 
 const code = (turns: ReadonlyArray<Partial<MobileCheckoutConversationTurn>>): Partial<Props> => ({
-  codeConversation: {
+  checkoutConversation: {
     turns: turns.map((fields, index) => ({ ...turn(index + 1), ...fields })),
     hasEarlier: false,
     hasLater: false,
@@ -749,7 +749,7 @@ describe("how a turn that did not finish ended", () => {
     expect(text("mobile-code-limit-op1")).toBeUndefined();
     expect(text("mobile-code-limit-op2")).toMatch(/reached a temporary rate limit/);
     // The thread went on after this older page, so nothing on it is held.
-    draw({ codeConversation: { ...thread.codeConversation, hasLater: true } as never });
+    draw({ checkoutConversation: { ...thread.checkoutConversation, hasLater: true } as never });
     expect(text("mobile-code-limit-op2")).toBeUndefined();
   });
 
@@ -879,7 +879,7 @@ describe("what a Chat attempt did", () => {
       function Rows() {
         rows = useThreadTranscriptRows({
           allowProductMutations: true,
-          codeConversation: undefined,
+          checkoutConversation: undefined,
           replyDetail: "low",
           turnActionsFor: () => [],
           folderTurns: undefined,
@@ -1267,7 +1267,7 @@ describe("a transcript that updates while a turn runs", () => {
     const first = { ...turn(1), reply: "Settled answer" };
     const running = { ...turn(2), status: "incomplete" as const, reply: "One" };
     const page = (turns: ReadonlyArray<MobileCheckoutConversationTurn>) =>
-      ({ codeConversation: { turns, hasEarlier: false, hasLater: false } as never }) as const;
+      ({ checkoutConversation: { turns, hasEarlier: false, hasLater: false } as never }) as const;
     const turnActionsFor = () => [];
     // The screen hands new closures down with every update.
     const closures = () => ({

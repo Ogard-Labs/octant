@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -970,7 +970,7 @@ export class RealWorkflowHost {
   codeOperationEvents(operationId: string): ReadonlyArray<Readonly<Record<string, unknown>>> {
     return this.engine.host.journal
       .replayAggregate({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         aggregateId: operationId,
         afterVersion: 0,
         limit: 1_000,

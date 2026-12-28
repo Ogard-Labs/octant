@@ -123,7 +123,7 @@ behind its own approval and confinement rules.
   `languageServerConnection.ts` holds the protocol; and
   `languageServerResults.ts` turns answers into Octant contracts.
   `packages/plugin-host/src/bundledLanguageServers.ts` declares the bundled
-  TypeScript server, and `wiring/codeTooling.ts` resolves its binary from the
+  TypeScript server, and `wiring/checkoutTooling.ts` resolves its binary from the
   pinned `typescript` package. `POST /api/code/language/documents` and
   `POST /api/code/language/read` serve them.
 - **Editor wiring (slice 3).** The Code client's `syncLanguageDocument` and
@@ -133,11 +133,10 @@ behind its own approval and confinement rules.
   editor's states, `monacoRuntime.ts` shows the markers and answers
   definitions, and `CheckoutSettingsView.tsx` holds the Settings › Editor & terminal switch
   (`bundledLanguageServer` in the Code settings).
-- **User-added servers (slice 5).** `@octant/plugin-api/language-server-package`
-  is the public package document; `apps/server/src/extensions/languageServerPackage.ts`
-  reads a local folder that holds one into the package store, and
-  `apps/server/src/checkout/installedLanguageServers.ts` offers the installed
-  servers the activation ladder makes effective in Code to the companion.
+- **User-added servers (slice 5).** `apps/server/src/wiring/checkoutTooling.ts`
+  supplies the language service with the bundled servers and the host toolchains
+  available to the checkout. The thread's current access determines which
+  operations it can run.
 - **Repository tooling (slice 6).** `apps/server/src/checkout/languageServerApprovals.ts`
   journals a local window's approval of a `repo-tooling` server for a
   checkout or Project, `POST /api/code/language/approvals` records it,
@@ -145,7 +144,7 @@ behind its own approval and confinement rules.
   under the Project's rules, and the editor offers **Allow in this checkout**
   and **Allow in this Project** when the host answers `approval-required`.
 - **Agent read tool (slice 7).** `apps/server/src/checkout/codeLanguageAgentTools.ts`
-  offers `octant_code` to a Code turn whose provider carries Octant's tools
+  offers `octant_code` to a checkout turn whose provider carries Octant's tools
   when `CodeLanguageService.servesAgentsIn` finds a server an agent may start
   for a file of the checkout (`codeLanguageCoverage.ts` bounds the scan), and
   `CodeLanguageService.readForAgent` answers each operation for the saved file

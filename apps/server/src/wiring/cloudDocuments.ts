@@ -6,7 +6,7 @@ import { createCloudDocumentService } from "../documents/cloudDocumentService";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { AuthorityWiring } from "./authority";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { FoundationsWiring } from "./foundations";
 import type { ServerStart } from "./serverShape";
 import type { FolderThreadWiring } from "./folderThreads";
@@ -17,7 +17,7 @@ export function wireCloudDocuments(
     Pick<CheckoutThreadWiring, "roots" | "codeWorkingDirectoryProbePath"> &
     Pick<FoundationsWiring, "folderThreadProjection"> &
     Pick<FolderThreadWiring, "folderTurnService" | "canOpenWorkspaceThread"> &
-    Pick<CodeRuntimeWiring, "codeOperationRuntime">,
+    Pick<CheckoutRuntimeWiring, "codeOperationRuntime">,
 ) {
   const { options, persistence, windowAuthorityStore } = input;
   const broker =

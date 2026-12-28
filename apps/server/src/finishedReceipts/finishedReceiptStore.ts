@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -236,7 +236,7 @@ export class ThreadFinishedReceiptStore {
         "project",
         THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
         "thread.folder",
-        "work-turn",
+        THREAD_PROTOCOL.folderTurn,
         "work-artifact",
         TOOL_EFFECT_AGGREGATE_TYPE,
       ])) {
@@ -254,7 +254,7 @@ export class ThreadFinishedReceiptStore {
     // any receipt stale and mutate no other store state, so only scan the tail.
     for (const envelope of replayAggregateTypesInOrder(
       this.#journal,
-      ["code-operation", "code-file"],
+      [THREAD_PROTOCOL.checkoutOperation, "code-file"],
       minReceiptSequence,
     )) {
       this.#applyEnvelope(envelope);
@@ -415,7 +415,7 @@ export class ThreadFinishedReceiptStore {
       return;
     }
 
-    if (envelope.aggregateType === "work-turn" && envelope.eventVersion === 1) {
+    if (envelope.aggregateType === THREAD_PROTOCOL.folderTurn && envelope.eventVersion === 1) {
       if (envelope.eventName === "work.turn-accepted@1") {
         const extracted = extractFolderTurnAcceptedFolder(envelope.payload);
         if (extracted !== undefined) {
@@ -480,7 +480,7 @@ export class ThreadFileChanges {
   ): { readonly threadId: string; readonly turnId?: string } | undefined {
     if (envelope.eventVersion !== 1) return undefined;
     if (
-      envelope.aggregateType === "code-operation" &&
+      envelope.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
       envelope.eventName === "code.operation-event-recorded@1"
     ) {
       return classifyCodeOperationEvent(envelope.payload);

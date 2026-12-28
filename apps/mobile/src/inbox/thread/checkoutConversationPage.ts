@@ -1,6 +1,6 @@
 import {
-  loadMobileCodeConversation,
-  type MobileCodeConversation,
+  loadMobileCheckoutConversation,
+  type MobileCheckoutConversation,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 
@@ -10,22 +10,25 @@ import {
  * through its turn; the page is anchored only while it really ends before the
  * newest turn (a host that no longer holds the turn answers the newest).
  */
-export async function loadCodeConversationPage(
+export async function loadCheckoutConversationPage(
   transport: MobileRemoteTransport,
   threadId: string,
   anchor: string | undefined,
   focus: string | undefined,
   knownText?: ReadonlyMap<string, string>,
-): Promise<{ readonly loaded: MobileCodeConversation; readonly anchoredAt: string | undefined }> {
+): Promise<{
+  readonly loaded: MobileCheckoutConversation;
+  readonly anchoredAt: string | undefined;
+}> {
   const known = knownText === undefined ? {} : { knownText };
   if (anchor !== undefined) {
-    const loaded = await loadMobileCodeConversation(transport, threadId, {
+    const loaded = await loadMobileCheckoutConversation(transport, threadId, {
       through: anchor,
       ...known,
     });
     return { loaded, anchoredAt: loaded.hasLater ? anchor : undefined };
   }
-  const newest = await loadMobileCodeConversation(transport, threadId, known);
+  const newest = await loadMobileCheckoutConversation(transport, threadId, known);
   if (
     focus === undefined ||
     !newest.hasEarlier ||
@@ -33,7 +36,7 @@ export async function loadCodeConversationPage(
   ) {
     return { loaded: newest, anchoredAt: undefined };
   }
-  const earlier = await loadMobileCodeConversation(transport, threadId, {
+  const earlier = await loadMobileCheckoutConversation(transport, threadId, {
     through: focus,
     ...known,
   });
@@ -47,12 +50,12 @@ export async function loadCodeConversationPage(
  * saw, so nothing on it is still running.
  */
 export function isCheckoutTurnUnderWay(
-  conversation: Pick<MobileCodeConversation, "hasLater"> & {
+  conversation: Pick<MobileCheckoutConversation, "hasLater"> & {
     readonly turns: ReadonlyArray<
-      Pick<MobileCodeConversation["turns"][number], "operationId" | "status">
+      Pick<MobileCheckoutConversation["turns"][number], "operationId" | "status">
     >;
   },
-  turn: Pick<MobileCodeConversation["turns"][number], "operationId" | "status">,
+  turn: Pick<MobileCheckoutConversation["turns"][number], "operationId" | "status">,
 ): boolean {
   if (turn.status === "waiting") return true;
   return (
@@ -64,7 +67,7 @@ export function isCheckoutTurnUnderWay(
 
 /** A turn stopped at a provider usage limit: waiting, with hours possibly left to its reset. */
 function parkedAtUsageLimit(
-  turn: Pick<MobileCodeConversation["turns"][number], "status" | "usageLimit">,
+  turn: Pick<MobileCheckoutConversation["turns"][number], "status" | "usageLimit">,
 ): boolean {
   return turn.status === "waiting" && turn.usageLimit !== undefined;
 }
@@ -81,7 +84,7 @@ function parkedAtUsageLimit(
  * drawn and stopped as running is `isCheckoutTurnUnderWay`.
  */
 export function rereadsCheckoutThread(
-  turns: ReadonlyArray<Pick<MobileCodeConversation["turns"][number], "status" | "usageLimit">>,
+  turns: ReadonlyArray<Pick<MobileCheckoutConversation["turns"][number], "status" | "usageLimit">>,
 ): boolean {
   return (
     turns.at(-1)?.status === "incomplete" ||
@@ -94,7 +97,9 @@ export function rereadsCheckoutThread(
  * another device: it shows the newest turns and none of them runs. A turn
  * that runs is re-read already, and an anchored search page stays in place.
  */
-export function looksForTurnStartedElsewhere(shown: MobileCodeConversation | undefined): boolean {
+export function looksForTurnStartedElsewhere(
+  shown: MobileCheckoutConversation | undefined,
+): boolean {
   return shown !== undefined && !shown.hasLater && !rereadsCheckoutThread(shown.turns);
 }
 
@@ -104,9 +109,9 @@ export function looksForTurnStartedElsewhere(shown: MobileCodeConversation | und
  * or the shown one runs or waits again.
  */
 export function refreshesForNewestTurn(
-  shown: MobileCodeConversation,
+  shown: MobileCheckoutConversation,
   newest:
-    | Pick<MobileCodeConversation["turns"][number], "operationId" | "status" | "usageLimit">
+    | Pick<MobileCheckoutConversation["turns"][number], "operationId" | "status" | "usageLimit">
     | null
     | undefined,
 ): boolean {

@@ -40,9 +40,9 @@ describe("what the host reads of a started child before it settles the parent", 
   const readers = (overrides: Partial<SideTaskChildReaders> = {}): SideTaskChildReaders => ({
     textThreadRow: () => ({ executing: false, followUpOpen: false }),
     folderThread: () => ({ lifecycle: "active" }),
-    workRuntime: () => ({ executing: false }),
+    folderRuntime: () => ({ executing: false }),
     checkoutThread: () => ({ lifecycle: "active" }),
-    codeActivity: () => ({ executing: false, awaitingInput: false }),
+    checkoutActivity: () => ({ executing: false, awaitingInput: false }),
     codeFollowUpOpen: () => false,
     ...overrides,
   });
@@ -59,10 +59,10 @@ describe("what the host reads of a started child before it settles the parent", 
     expect(
       standing("chat", { textThreadRow: () => ({ executing: true, followUpOpen: false }) }),
     ).toBe("working");
-    expect(standing("work", { workRuntime: () => ({ executing: true }) })).toBe("working");
-    expect(standing("code", { codeActivity: () => ({ executing: true }) })).toBe("working");
+    expect(standing("work", { folderRuntime: () => ({ executing: true }) })).toBe("working");
+    expect(standing("code", { checkoutActivity: () => ({ executing: true }) })).toBe("working");
     expect(
-      standing("work", { workRuntime: () => ({ executing: false, awaitingInput: true }) }),
+      standing("work", { folderRuntime: () => ({ executing: false, awaitingInput: true }) }),
     ).toBe("attention");
     expect(
       standing("chat", { textThreadRow: () => ({ executing: false, followUpOpen: true }) }),
@@ -72,12 +72,12 @@ describe("what the host reads of a started child before it settles the parent", 
 
   it("reads a child that is archived, deleted or purged as closed, whatever its last turn did", () => {
     expect(standing("chat", { textThreadRow: () => undefined })).toBe("closed");
-    const working = { workRuntime: () => ({ executing: true }) };
+    const working = { folderRuntime: () => ({ executing: true }) };
     expect(standing("work", { ...working, folderThread: () => undefined })).toBe("closed");
     expect(standing("work", { ...working, folderThread: () => ({ lifecycle: "archived" }) })).toBe(
       "closed",
     );
-    const running = { codeActivity: () => ({ executing: true }) };
+    const running = { checkoutActivity: () => ({ executing: true }) };
     expect(standing("code", { ...running, checkoutThread: () => undefined })).toBe("closed");
     expect(
       standing("code", { ...running, checkoutThread: () => ({ lifecycle: "archived" }) }),

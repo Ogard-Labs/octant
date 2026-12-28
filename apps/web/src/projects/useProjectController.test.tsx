@@ -641,7 +641,7 @@ describe("useProjectController", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () => {
-      await result.current.setCodeNewThreadWorkspace(codeId, "managed-worktree");
+      await result.current.setNewThreadWorkspace(codeId, "managed-worktree");
     });
     expect(server.api.executeProject).toHaveBeenCalledWith({
       kind: "change-code-project-new-thread-workspace",
@@ -653,10 +653,7 @@ describe("useProjectController", () => {
     vi.mocked(server.api.executeProject).mockClear();
     let refused: boolean | undefined;
     await act(async () => {
-      refused = await result.current.setCodeNewThreadWorkspace(
-        folderlessThreadId,
-        "managed-worktree",
-      );
+      refused = await result.current.setNewThreadWorkspace(folderlessThreadId, "managed-worktree");
     });
     expect(refused).toBe(false);
     expect(server.api.executeProject).not.toHaveBeenCalled();

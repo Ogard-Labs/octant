@@ -1,11 +1,11 @@
 import {
   MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
-  type CodeConversationPage,
+  type CheckoutConversationPage,
   type CodeEvidenceReference,
   type ThreadId,
 } from "@octant/contracts";
 import type { SessionConversationMessage } from "../context/contextHarnessService";
-import type { ReadCodeConversationInput } from "./codeOperationEventStore";
+import type { ReadCheckoutConversationInput } from "./codeOperationEventStore";
 
 /**
  * Enough pages for a very long thread. A thread longer still gets no
@@ -28,7 +28,7 @@ const MAX_CODE_SESSION_CONVERSATION_PAGES = 40;
 export function readCodeSessionConversation(
   threadId: ThreadId,
   sources: {
-    readonly conversation: (input: ReadCodeConversationInput) => CodeConversationPage;
+    readonly conversation: (input: ReadCheckoutConversationInput) => CheckoutConversationPage;
     readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;
   },
 ): ReadonlyArray<SessionConversationMessage> | undefined {
@@ -36,7 +36,7 @@ export function readCodeSessionConversation(
   let cursor = 0;
   for (let pages = 0; ; pages += 1) {
     if (pages === MAX_CODE_SESSION_CONVERSATION_PAGES) return undefined;
-    let page: CodeConversationPage;
+    let page: CheckoutConversationPage;
     try {
       page = sources.conversation({
         threadId,

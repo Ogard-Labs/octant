@@ -12,9 +12,9 @@ import {
   FolderlessThreadCommandResult,
   CheckoutThreadNavigation,
   CheckoutThreadCommandResult,
-  CodeConversationPage,
+  CheckoutConversationPage,
   type CheckoutConversationTurn,
-  CodeConversationWindow,
+  CheckoutConversationWindow,
   CodeEvidenceBatchResponse,
   CodeEvidenceReference,
   CodeOperationResult,
@@ -511,7 +511,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
         method: "GET",
       });
       if (response.status !== 200) return undefined;
-      const page = decodeHostAnswer(CodeConversationPage)(response.body);
+      const page = decodeHostAnswer(CheckoutConversationPage)(response.body);
       pages.push({ from: cursor, turns: page.turns });
       if (!page.hasMore) {
         reachedEnd = true;
@@ -543,7 +543,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
         method: "GET",
       });
       if (response.status === 200) {
-        const window = decodeHostAnswer(CodeConversationWindow)(response.body);
+        const window = decodeHostAnswer(CheckoutConversationWindow)(response.body);
         return { turns: window.turns, hasEarlier: window.hasEarlier };
       }
       if (response.status !== 404) return undefined;

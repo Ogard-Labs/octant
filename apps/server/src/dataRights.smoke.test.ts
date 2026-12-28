@@ -25,7 +25,7 @@ import { decodeHostId } from "@octant/contracts/host";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
 import { decodeBrowserThreadId, decodeImageGenerationScopeId } from "@octant/contracts";
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
-import type { CodeConversationPage } from "@octant/contracts/code-operations";
+import type { CheckoutConversationPage } from "@octant/contracts/code-operations";
 import {
   assembleHostExportBundle,
   encodeHostExportPage,
@@ -231,7 +231,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
             ],
             nextCursor: 1,
             hasMore: false,
-          }) as unknown as CodeConversationPage,
+          }) as unknown as CheckoutConversationPage,
         readEvidence: async (_windowId, _threadId, _operationId, contentId) => {
           const bytes = evidence.get(String(contentId));
           if (bytes === undefined) throw new Error(`missing evidence ${contentId}`);

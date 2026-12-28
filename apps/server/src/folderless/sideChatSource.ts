@@ -31,7 +31,7 @@ import {
   type ThreadOutsideContentMarks,
 } from "../context/inheritedExternalContentMark";
 import type { SideChatSourceContext } from "./folderlessThreadService";
-import { walkCodeConversation, type SideChatSourceResolution } from "./threadMentionService";
+import { walkCheckoutConversation, type SideChatSourceResolution } from "./threadMentionService";
 
 /**
  * Resolve the framed source context for one Side Chat turn, or `undefined` when
@@ -357,7 +357,7 @@ async function readChangedFiles(
   windowId: WindowId,
   threadId: ThreadId,
 ): Promise<SideChatChangedFilesState> {
-  const turns = await walkCodeConversation(conversation, windowId, threadId);
+  const turns = await walkCheckoutConversation(conversation, windowId, threadId);
   if (turns === undefined) return { kind: "unavailable" };
   const seen = new Set<string>();
   const files: SideChatChangedFile[] = [];

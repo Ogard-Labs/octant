@@ -384,7 +384,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(createCodeMock.mock.calls[1]?.[0]).not.toHaveProperty("issue");
   });
 
-  async function mountCodeDraft() {
+  async function mountCheckoutDraft() {
     let page: ReturnType<typeof useNewThreadPage>;
     let actions: ReturnType<typeof useNewThread>;
     let triggerLink: (link: MobilePromptLinkTarget) => void;
@@ -448,7 +448,7 @@ describe("prompt links in NewThreadContext", () => {
   it("reconciles the same scratch thread after a transport reconnects", async () => {
     const original = mockSession.transportForHost;
     try {
-      const draft = await mountCodeDraft();
+      const draft = await mountCheckoutDraft();
       await act(async () => draft.page.onChangePrompt("Plan a trip"));
       await draft.loseReply();
       const next = { ...hostTransport };
@@ -470,7 +470,7 @@ describe("prompt links in NewThreadContext", () => {
   it("keeps a displaced first send while its paired computer is offline", async () => {
     const original = mockSession.transportForHost;
     try {
-      const draft = await mountCodeDraft();
+      const draft = await mountCheckoutDraft();
       await act(async () => draft.page.onChangePrompt("Plan a trip"));
       await draft.loseReply();
       mockSession.transportForHost = () => undefined;
@@ -494,7 +494,7 @@ describe("prompt links in NewThreadContext", () => {
   it("keeps the original checkout when the Project default changes during a retry", async () => {
     const original = mockSession.transportForHost;
     try {
-      const draft = await mountCodeDraft();
+      const draft = await mountCheckoutDraft();
       await draft.link({
         mode: "code",
         prompt: "Check the release",
@@ -523,7 +523,7 @@ describe("prompt links in NewThreadContext", () => {
   });
 
   it("reopens a scratch send with its original model, folder and operation", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     await draft.link({
       mode: "work",
       prompt: "Plan a trip",
@@ -554,7 +554,7 @@ describe("prompt links in NewThreadContext", () => {
   });
 
   it("keeps the pending operation when the same link reopens with model hints", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     const link = {
       mode: "work",
       prompt: "Plan a trip",
@@ -575,7 +575,7 @@ describe("prompt links in NewThreadContext", () => {
   });
 
   it("restores the scratch operation only to the draft displaced by a link", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     await act(async () => {
       draft.page.onChangePrompt("Plan a trip");
       modelPickerControls.onChangeValue?.("reasoningEffort", "high");
@@ -612,7 +612,7 @@ describe("prompt links in NewThreadContext", () => {
   });
 
   it("restores the original Project, branch and checkout for a Code retry", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     await draft.link({
       mode: "code",
       prompt: "Review the release",
@@ -648,7 +648,7 @@ describe("prompt links in NewThreadContext", () => {
   });
 
   it("checks current phone access before reconciling a reopened scratch send", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     await act(async () => draft.page.onChangePrompt("Plan a trip"));
     await draft.loseReply();
     vi.mocked(hostTransport.authenticatedFetch).mockResolvedValueOnce(
@@ -677,7 +677,7 @@ describe("prompt links in NewThreadContext", () => {
     async (change) => {
       const hosts = mockSession.hosts;
       try {
-        const draft = await mountCodeDraft();
+        const draft = await mountCheckoutDraft();
         await act(async () => draft.page.onChangePrompt("Plan a trip"));
         await draft.loseReply();
         await draft.reopen();

@@ -222,10 +222,10 @@ import { BROWSER_SECRET_CONSUMER } from "./browser/browserToolDefinition";
 import { browserSecretOrigin } from "./browser/browserToolOperations";
 import { readThreadExternalContentTaintVersion } from "./context/externalContentTaintProjection";
 import { WEBHOOK_SECRET_CONSUMER } from "./automation/routineProposalTools";
-import { wireCodeRuntime } from "./wiring/codeRuntime";
+import { wireCheckoutRuntime } from "./wiring/checkoutRuntime";
 import { wireShip } from "./wiring/ship";
 import { wireDevices } from "./wiring/devices";
-import { wireCodeTooling } from "./wiring/codeTooling";
+import { wireCheckoutTooling } from "./wiring/checkoutTooling";
 import {
   checkoutThreadSecrets,
   checkoutThreadUsesHandle,
@@ -416,7 +416,7 @@ export function startOctantServer(
       isProjectPolicyTargetAllowed,
       personDevices,
       providerRuntimeRegistry,
-      selectCodeConversation,
+      selectCheckoutConversation,
       workArtifactProjection,
       workCoordinatorProjection,
       folderThreadProjection,
@@ -643,7 +643,7 @@ export function startOctantServer(
       persistence,
       personMemoryAccess,
       providerRuntimeRegistry,
-      selectCodeConversation,
+      selectCheckoutConversation,
       shieldHolder,
       windowAuthorityStore,
       folderThreadProjection,
@@ -1218,7 +1218,7 @@ export function startOctantServer(
       resolveHostStrict,
       resolveProjectStrict,
       resolveThreadStrict,
-      selectCodeConversation,
+      selectCheckoutConversation,
       worktreeBranchSuggestion,
       managedCheckoutThreadCreation,
       managedWorktreeRefsList,
@@ -1290,7 +1290,7 @@ export function startOctantServer(
         folderTurns: (window, threadId) => folderTurnService.turns(window, threadId),
         ...(routeCheckoutThreadService.conversation === undefined
           ? {}
-          : { codeConversation: routeCheckoutThreadService.conversation }),
+          : { checkoutConversation: routeCheckoutThreadService.conversation }),
         read: (key) => readThreadConnectorApp(persistence.connection, key),
         strict: (threadId) => resolveThreadStrict(threadId),
       })(windowId, request);
@@ -1350,7 +1350,7 @@ export function startOctantServer(
           folderTurns: (window, threadId) => folderTurnService.turns(window, threadId),
           ...(routeCheckoutThreadService.conversation === undefined
             ? {}
-            : { codeConversation: routeCheckoutThreadService.conversation }),
+            : { checkoutConversation: routeCheckoutThreadService.conversation }),
         })(windowId, request),
       // A kept connector app is read under the same Open check as the thread's
       // transcript, and only where the call's step carries the page's digest.
@@ -1536,7 +1536,7 @@ export function startOctantServer(
       onCheckoutTurnCancelled,
       terminalProcessPort,
       checkoutThreadsToolsFor,
-    } = yield* wireCodeRuntime({
+    } = yield* wireCheckoutRuntime({
       threadRuntimeScratch,
       planService,
       playbookService,
@@ -1692,7 +1692,7 @@ export function startOctantServer(
       resolveThreadExtraFolders,
       roots,
       runtimeOutsideContentMarks,
-      selectCodeConversation,
+      selectCheckoutConversation,
       siblingThreadsService,
       sideTasks,
       sideTaskReportAdmission,
@@ -1753,7 +1753,7 @@ export function startOctantServer(
       projectTerminals,
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
-    } = yield* wireCodeTooling({
+    } = yield* wireCheckoutTooling({
       readWindowReach,
       forgeAccounts,
       threadReadPositionService,
@@ -2608,7 +2608,7 @@ export function startOctantServer(
               journal: persistence.journal,
               readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
               readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-              readRuntimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+              readRuntimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
               threadOnRecord: (threadId) => hasThreadRecord(persistence.connection, threadId),
               purgeRecorded: (threadId) => {
                 try {

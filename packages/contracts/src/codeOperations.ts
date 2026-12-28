@@ -62,7 +62,7 @@ import {
   CodeRelativePath,
   CodeRepositoryId,
   CodeReviewFindingId,
-  CodeRuntimeWorkId,
+  CheckoutRuntimeWorkId,
   CodeTerminalId,
   CodeTestRunId,
   ThreadWithCheckout,
@@ -638,7 +638,7 @@ export type CodeUnconfirmedStepOutcome = typeof CodeUnconfirmedStepOutcome.Type;
 const ResolveUnconfirmedStep = Schema.Struct({
   kind: Schema.Literal("resolve-unconfirmed-step"),
   ...OperationScope,
-  workId: CodeRuntimeWorkId,
+  workId: CheckoutRuntimeWorkId,
   outcome: CodeUnconfirmedStepOutcome,
 });
 const RunRepositoryTest = Schema.Struct({
@@ -2423,7 +2423,7 @@ export const CheckoutConversationTurnHandoff = Schema.Union([
 export type CheckoutConversationTurnHandoff = typeof CheckoutConversationTurnHandoff.Type;
 
 export const MAX_CHECKOUT_CONVERSATION_PAGE_SIZE = 100;
-export const MAX_CODE_CONVERSATION_ASSISTANT_PARTS = 256;
+export const MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS = 256;
 /**
  * How much of a turn's work the durable conversation carries back.
  *
@@ -2433,7 +2433,7 @@ export const MAX_CODE_CONVERSATION_ASSISTANT_PARTS = 256;
  * honest about the shape of the turn without pretending to be its journal —
  * the full record stays in the operation event stream.
  */
-export const MAX_CODE_CONVERSATION_TURN_STEPS = 64;
+export const MAX_CHECKOUT_CONVERSATION_TURN_STEPS = 64;
 
 /**
  * One thing a turn did besides writing its message: a tool call, or a stretch
@@ -2441,7 +2441,7 @@ export const MAX_CODE_CONVERSATION_TURN_STEPS = 64;
  * shows; recording them on the turn is what lets a reopened thread show the
  * same rows instead of a bare message.
  */
-export const CodeConversationStep = Schema.Union([
+export const CheckoutConversationStep = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("tool"),
     toolCallId: ProviderRequestId,
@@ -2469,7 +2469,7 @@ export const CodeConversationStep = Schema.Union([
     decision: ReviewDecision,
   }),
 ]);
-export type CodeConversationStep = typeof CodeConversationStep.Type;
+export type CheckoutConversationStep = typeof CheckoutConversationStep.Type;
 
 export const CheckoutConversationTurnUsage = Schema.Struct({
   inputTokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -2547,12 +2547,12 @@ export const CheckoutConversationTurn = Schema.Struct({
    */
   usage: Schema.optional(CheckoutConversationTurnUsage),
   assistant: Schema.Array(CodeEvidenceReference).check(
-    Schema.makeFilter((parts) => parts.length <= MAX_CODE_CONVERSATION_ASSISTANT_PARTS),
+    Schema.makeFilter((parts) => parts.length <= MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS),
   ),
   /** Bounded, in arrival order. Absent on a turn that recorded no steps. */
   steps: Schema.optional(
-    Schema.Array(CodeConversationStep).check(
-      Schema.makeFilter((steps) => steps.length <= MAX_CODE_CONVERSATION_TURN_STEPS),
+    Schema.Array(CheckoutConversationStep).check(
+      Schema.makeFilter((steps) => steps.length <= MAX_CHECKOUT_CONVERSATION_TURN_STEPS),
     ),
   ),
   /**
@@ -2638,7 +2638,7 @@ export const CheckoutConversationTurn = Schema.Struct({
 });
 export type CheckoutConversationTurn = typeof CheckoutConversationTurn.Type;
 
-export const CodeConversationPage = Schema.Struct({
+export const CheckoutConversationPage = Schema.Struct({
   /**
    * Version 3 added the posture a turn ran under. A client that only knows
    * version 2 refuses the page outright rather than rendering a message
@@ -2674,7 +2674,7 @@ export const CodeConversationPage = Schema.Struct({
    */
   rewoundAfterSession: Schema.optional(Schema.Literal(true)),
 });
-export type CodeConversationPage = typeof CodeConversationPage.Type;
+export type CheckoutConversationPage = typeof CheckoutConversationPage.Type;
 
 /**
  * The usage of a run of turns, folded the way a client totals a thread: sums
@@ -2684,7 +2684,7 @@ export type CodeConversationPage = typeof CodeConversationPage.Type;
  * older than its first, so a client that holds only the newest turns still
  * shows the thread's whole usage.
  */
-export const CodeConversationUsageTotals = Schema.Struct({
+export const CheckoutConversationUsageTotals = Schema.Struct({
   /** Turns whose provider reported usage; never zero, the fold is absent then. */
   reportedTurns: PositiveInt,
   inputTokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -2707,7 +2707,7 @@ export const CodeConversationUsageTotals = Schema.Struct({
   autoCompactThreshold: Schema.optional(PositiveInt),
   contextBreakdown: Schema.optional(ProviderContextBreakdown),
 });
-export type CodeConversationUsageTotals = typeof CodeConversationUsageTotals.Type;
+export type CheckoutConversationUsageTotals = typeof CheckoutConversationUsageTotals.Type;
 
 /**
  * One page of a checkout thread for a client that opens on its newest turns: a
@@ -2719,19 +2719,19 @@ export type CodeConversationUsageTotals = typeof CodeConversationUsageTotals.Typ
  * thread state and come on the newest page only, as the forward page would
  * report them.
  */
-export const CodeConversationWindow = Schema.Struct({
+export const CheckoutConversationWindow = Schema.Struct({
   version: Schema.Literal(1),
   threadId: ThreadId,
   turns: Schema.Array(CheckoutConversationTurn).check(
     Schema.isMaxLength(MAX_CHECKOUT_CONVERSATION_PAGE_SIZE),
   ),
   ...ThreadWindowBoundsFields,
-  earlierUsage: Schema.optional(CodeConversationUsageTotals),
+  earlierUsage: Schema.optional(CheckoutConversationUsageTotals),
   limits: Schema.optional(Schema.Array(CodeProviderLimit).check(Schema.isMaxLength(8))),
   restoreUndo: Schema.optional(CodeCheckpoint),
   rewoundAfterSession: Schema.optional(Schema.Literal(true)),
 });
-export type CodeConversationWindow = typeof CodeConversationWindow.Type;
+export type CheckoutConversationWindow = typeof CheckoutConversationWindow.Type;
 
 /** Most steps one page of a turn's steps read carries. */
 export const MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE = 256;
@@ -2746,7 +2746,7 @@ export const MAX_CHECKOUT_TURN_STEPS_READ = 4096;
  * `truncated` says the turn made more steps than the setting keeps.
  */
 export const CheckoutConversationTurnSteps = Schema.Struct({
-  steps: Schema.Array(CodeConversationStep).check(
+  steps: Schema.Array(CheckoutConversationStep).check(
     Schema.isMaxLength(MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE),
   ),
   nextCursor: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
@@ -2764,7 +2764,7 @@ export const CheckoutConversationTurnStepsRequest = Schema.Struct({
 export type CheckoutConversationTurnStepsRequest = typeof CheckoutConversationTurnStepsRequest.Type;
 
 /** What a window read asks for: a page size and at most one anchor turn of the thread. */
-export const CodeConversationWindowRequest = Schema.Struct({
+export const CheckoutConversationWindowRequest = Schema.Struct({
   limit: Schema.Int.check(
     Schema.isBetween({ minimum: 1, maximum: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE }),
   ),
@@ -2775,7 +2775,7 @@ export const CodeConversationWindowRequest = Schema.Struct({
   .check(
     Schema.makeFilter((request) => request.before === undefined || request.through === undefined),
   );
-export type CodeConversationWindowRequest = typeof CodeConversationWindowRequest.Type;
+export type CheckoutConversationWindowRequest = typeof CheckoutConversationWindowRequest.Type;
 
 // At the per-item text ceiling, 64 items remain below the authenticated
 // remote route's 8 MiB response budget after JSON framing.
@@ -3216,7 +3216,7 @@ export const CodeBoardCard = Schema.Struct({
   unconfirmedPullRequestSteps: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        workId: CodeRuntimeWorkId,
+        workId: CheckoutRuntimeWorkId,
         action: Schema.Literals(["update", "merge"]),
       }),
     ).check(Schema.isMaxLength(16)),
@@ -3430,15 +3430,15 @@ export const decodeCheckoutConversationTurn = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeConversationPage = Schema.decodeUnknownSync(
-  CodeConversationPage,
+  CheckoutConversationPage,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeConversationWindow = Schema.decodeUnknownSync(
-  CodeConversationWindow,
+  CheckoutConversationWindow,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeConversationWindowRequest = Schema.decodeUnknownSync(
-  CodeConversationWindowRequest,
+  CheckoutConversationWindowRequest,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCheckoutConversationTurnSteps = Schema.decodeUnknownSync(
@@ -3450,7 +3450,7 @@ export const decodeCheckoutConversationTurnStepsRequest = Schema.decodeUnknownSy
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeConversationUsageTotals = Schema.decodeUnknownSync(
-  CodeConversationUsageTotals,
+  CheckoutConversationUsageTotals,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeEvidenceBatchRequest = Schema.decodeUnknownSync(

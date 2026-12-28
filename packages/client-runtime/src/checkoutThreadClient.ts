@@ -100,11 +100,11 @@ import {
   CheckoutThreadFollowUpView,
   type ProjectId,
   type CodeOperationCommand,
-  CodeConversationPage,
+  CheckoutConversationPage,
   CheckoutConversationTurnSteps,
   type CheckoutConversationTurnStepsRequest,
-  CodeConversationWindow,
-  type CodeConversationWindowRequest,
+  CheckoutConversationWindow,
+  type CheckoutConversationWindowRequest,
   type CodeOperationId,
   CodeOperationResult,
   CodeTerminalInspection,
@@ -308,7 +308,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
     afterCursor: number,
     limit: number,
     signal?: AbortSignal,
-  ): Promise<CodeConversationPage>;
+  ): Promise<CheckoutConversationPage>;
   /**
    * One page of the thread's own turns: the newest, or the page before or
    * ending with one turn. A host without the route answers 404, which arrives
@@ -317,9 +317,9 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
    */
   conversationWindow?(
     threadId: ThreadId,
-    request: CodeConversationWindowRequest,
+    request: CheckoutConversationWindowRequest,
     signal?: AbortSignal,
-  ): Promise<CodeConversationWindow>;
+  ): Promise<CheckoutConversationWindow>;
   /**
    * One page of a turn's kept steps past the 64 the conversation page
    * carries. A host without the route answers 404, which arrives as an
@@ -1258,11 +1258,11 @@ export function createCheckoutThreadClient(
           headers,
           ...(signal === undefined ? {} : { signal }),
         }),
-        decodeHostAnswer(CodeConversationPage),
+        decodeHostAnswer(CheckoutConversationPage),
       );
     },
     async conversationWindow(threadId, windowRequest, signal) {
-      let validated: CodeConversationWindowRequest;
+      let validated: CheckoutConversationWindowRequest;
       try {
         decodeThreadId(threadId);
         validated = decodeCodeConversationWindowRequest(windowRequest);
@@ -1307,7 +1307,7 @@ export function createCheckoutThreadClient(
         throw new CheckoutThreadClientFailure(failure, response.status);
       }
       try {
-        return decodeHostAnswer(CodeConversationWindow)(body);
+        return decodeHostAnswer(CheckoutConversationWindow)(body);
       } catch {
         throw malformedResponse();
       }

@@ -1,12 +1,13 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeCodeRuntimeWork,
   decodeCodeRuntimeWorkId,
-  type CodeRuntimeWork,
-  type CodeRuntimeWorkId,
-  type CodeRuntimeWorkKind,
-  type CodeRuntimeRemoteStep,
-  type CodeRuntimeWorkState,
+  type CheckoutRuntimeWork,
+  type CheckoutRuntimeWorkId,
+  type CheckoutRuntimeWorkKind,
+  type CheckoutRuntimeRemoteStep,
+  type CheckoutRuntimeWorkState,
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeOperationId,
@@ -18,16 +19,15 @@ import {
 } from "@octant/contracts";
 import type { Journal } from "../persistence/journal";
 
-export const CODE_RUNTIME_WORK_UPDATED = "code.runtime-work-updated@1";
-const CODE_RUNTIME_AGGREGATE_TYPE = "code-runtime";
+export const CHECKOUT_RUNTIME_WORK_UPDATED = "code.runtime-work-updated@1";
 
 type JournalPort = {
   readonly append: (...args: Parameters<Journal["append"]>) => unknown;
 };
 
-export interface CodeRuntimeWorkRecorderOptions {
+export interface CheckoutRuntimeWorkRecorderOptions {
   readonly journal: JournalPort;
-  readonly readVersion: (id: CodeRuntimeWorkId) => number;
+  readonly readVersion: (id: CheckoutRuntimeWorkId) => number;
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly actor: typeof EventActor.Type;
@@ -39,32 +39,32 @@ export interface CodeRuntimeWorkRecorderOptions {
  * unit seen from the board, so it carries the unit's own identity rather than a
  * second one nothing else can join on.
  */
-export type CodeRuntimeWorkUnitId =
+export type CheckoutRuntimeWorkUnitId =
   | CodeOperationId
   | CodeTerminalId
   | CodeTestRunId
   | CodeGitOperationId;
 
-export type CodeRuntimeWorkRecordFailureKind = "invalid-runtime-work" | "journal-unavailable";
+export type CheckoutRuntimeWorkRecordFailureKind = "invalid-runtime-work" | "journal-unavailable";
 
-export type CodeRuntimeWorkRecordOutcome =
+export type CheckoutRuntimeWorkRecordOutcome =
   | { readonly status: "recorded" }
   | { readonly status: "unchanged" }
   | { readonly status: "not-owned" }
-  | { readonly status: "failed"; readonly kind: CodeRuntimeWorkRecordFailureKind };
+  | { readonly status: "failed"; readonly kind: CheckoutRuntimeWorkRecordFailureKind };
 
-export type CodeRuntimeWorkRecordFailure = Extract<
-  CodeRuntimeWorkRecordOutcome,
+export type CheckoutRuntimeWorkRecordFailure = Extract<
+  CheckoutRuntimeWorkRecordOutcome,
   { readonly status: "failed" }
 >;
 
-export interface CodeRuntimeWorkPlan {
-  readonly id: CodeRuntimeWorkUnitId;
-  readonly kind: CodeRuntimeWorkKind;
+export interface CheckoutRuntimeWorkPlan {
+  readonly id: CheckoutRuntimeWorkUnitId;
+  readonly kind: CheckoutRuntimeWorkKind;
   readonly starts: boolean;
   readonly reachesNetwork: boolean;
   /** What the work does on a remote, recorded so a lost outcome can be settled later. */
-  readonly remoteStep?: CodeRuntimeRemoteStep;
+  readonly remoteStep?: CheckoutRuntimeRemoteStep;
 }
 
 /**
@@ -82,22 +82,22 @@ export interface CodeRuntimeWorkPlan {
  * version, including any interruption appended by restart reconciliation.
  * Live records retain their expected version so competing writes still fail.
  */
-export class CodeRuntimeWorkRecorder {
+export class CheckoutRuntimeWorkRecorder {
   readonly #journal: JournalPort;
-  readonly #readVersion: (id: CodeRuntimeWorkId) => number;
+  readonly #readVersion: (id: CheckoutRuntimeWorkId) => number;
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #actor: typeof EventActor.Type;
   readonly #open = new Map<
-    CodeRuntimeWorkUnitId,
+    CheckoutRuntimeWorkUnitId,
     {
       readonly version: number;
-      readonly state: CodeRuntimeWorkState;
-      readonly remoteStep: CodeRuntimeRemoteStep | undefined;
+      readonly state: CheckoutRuntimeWorkState;
+      readonly remoteStep: CheckoutRuntimeRemoteStep | undefined;
     }
   >();
 
-  constructor(options: CodeRuntimeWorkRecorderOptions) {
+  constructor(options: CheckoutRuntimeWorkRecorderOptions) {
     this.#journal = options.journal;
     this.#readVersion = options.readVersion;
     this.#uuid = options.uuid;
@@ -107,11 +107,11 @@ export class CodeRuntimeWorkRecorder {
 
   /** Open a record for work that has started. */
   open(input: {
-    readonly id: CodeRuntimeWorkUnitId;
+    readonly id: CheckoutRuntimeWorkUnitId;
     readonly threadId: ThreadId;
-    readonly kind: CodeRuntimeWorkKind;
-    readonly remoteStep: CodeRuntimeRemoteStep | undefined;
-  }): CodeRuntimeWorkRecordOutcome {
+    readonly kind: CheckoutRuntimeWorkKind;
+    readonly remoteStep: CheckoutRuntimeRemoteStep | undefined;
+  }): CheckoutRuntimeWorkRecordOutcome {
     return this.#record(input.id, input.threadId, input.kind, "running", input.remoteStep);
   }
 
@@ -125,11 +125,11 @@ export class CodeRuntimeWorkRecorder {
    * and inventing an opening event for it would report work that did not run.
    */
   settle(input: {
-    readonly id: CodeRuntimeWorkUnitId;
+    readonly id: CheckoutRuntimeWorkUnitId;
     readonly threadId: ThreadId;
-    readonly kind: CodeRuntimeWorkKind;
-    readonly state: CodeRuntimeWorkState;
-  }): CodeRuntimeWorkRecordOutcome {
+    readonly kind: CheckoutRuntimeWorkKind;
+    readonly state: CheckoutRuntimeWorkState;
+  }): CheckoutRuntimeWorkRecordOutcome {
     if (!this.#open.has(input.id)) return { status: "not-owned" };
     return this.#settle(input);
   }
@@ -143,11 +143,11 @@ export class CodeRuntimeWorkRecorder {
    * journal never saw stays `not-owned`.
    */
   settleOrphaned(input: {
-    readonly id: CodeRuntimeWorkUnitId;
+    readonly id: CheckoutRuntimeWorkUnitId;
     readonly threadId: ThreadId;
-    readonly kind: CodeRuntimeWorkKind;
-    readonly state: CodeRuntimeWorkState;
-  }): CodeRuntimeWorkRecordOutcome {
+    readonly kind: CheckoutRuntimeWorkKind;
+    readonly state: CheckoutRuntimeWorkState;
+  }): CheckoutRuntimeWorkRecordOutcome {
     if (this.#open.has(input.id)) return this.#settle(input);
     let version = 0;
     try {
@@ -160,11 +160,11 @@ export class CodeRuntimeWorkRecorder {
   }
 
   #settle(input: {
-    readonly id: CodeRuntimeWorkUnitId;
+    readonly id: CheckoutRuntimeWorkUnitId;
     readonly threadId: ThreadId;
-    readonly kind: CodeRuntimeWorkKind;
-    readonly state: CodeRuntimeWorkState;
-  }): CodeRuntimeWorkRecordOutcome {
+    readonly kind: CheckoutRuntimeWorkKind;
+    readonly state: CheckoutRuntimeWorkState;
+  }): CheckoutRuntimeWorkRecordOutcome {
     const outcome = this.#record(
       input.id,
       input.threadId,
@@ -184,28 +184,28 @@ export class CodeRuntimeWorkRecorder {
    * before the post, or a crash during the post leaves nothing to settle by.
    */
   describeRemoteStep(input: {
-    readonly id: CodeRuntimeWorkUnitId;
+    readonly id: CheckoutRuntimeWorkUnitId;
     readonly threadId: ThreadId;
-    readonly kind: CodeRuntimeWorkKind;
-    readonly remoteStep: CodeRuntimeRemoteStep;
-  }): CodeRuntimeWorkRecordOutcome {
+    readonly kind: CheckoutRuntimeWorkKind;
+    readonly remoteStep: CheckoutRuntimeRemoteStep;
+  }): CheckoutRuntimeWorkRecordOutcome {
     const current = this.#open.get(input.id);
     if (current === undefined) return { status: "not-owned" };
     return this.#record(input.id, input.threadId, input.kind, current.state, input.remoteStep);
   }
 
   /** Whether this recorder currently owns an open record for the unit. */
-  owns(id: CodeRuntimeWorkUnitId): boolean {
+  owns(id: CheckoutRuntimeWorkUnitId): boolean {
     return this.#open.has(id);
   }
 
   #record(
-    id: CodeRuntimeWorkUnitId,
+    id: CheckoutRuntimeWorkUnitId,
     threadId: ThreadId,
-    kind: CodeRuntimeWorkKind,
-    state: CodeRuntimeWorkState,
-    remoteStep: CodeRuntimeRemoteStep | undefined,
-  ): CodeRuntimeWorkRecordOutcome {
+    kind: CheckoutRuntimeWorkKind,
+    state: CheckoutRuntimeWorkState,
+    remoteStep: CheckoutRuntimeRemoteStep | undefined,
+  ): CheckoutRuntimeWorkRecordOutcome {
     const current = this.#open.get(id);
     // One record per state change. A turn that reports `running` again after it
     // was opened has not moved, and a row saying so would push its work past
@@ -216,7 +216,7 @@ export class CodeRuntimeWorkRecorder {
     )
       return { status: "unchanged" };
     let expectedVersion: number;
-    let work: CodeRuntimeWork;
+    let work: CheckoutRuntimeWork;
     try {
       work = decodeCodeRuntimeWork({
         id: decodeCodeRuntimeWorkId(String(id)),
@@ -235,12 +235,12 @@ export class CodeRuntimeWorkRecorder {
     try {
       expectedVersion = current?.version ?? this.#readVersion(work.id);
       this.#journal.append({
-        aggregate: { aggregateType: CODE_RUNTIME_AGGREGATE_TYPE, aggregateId: work.id },
+        aggregate: { aggregateType: THREAD_PROTOCOL.checkoutRuntime, aggregateId: work.id },
         expectedVersion,
         events: [
           {
             eventId: this.#uuid(),
-            eventName: CODE_RUNTIME_WORK_UPDATED,
+            eventName: CHECKOUT_RUNTIME_WORK_UPDATED,
             eventVersion: 1,
             correlationId: this.#uuid(),
             actor: this.#actor,
@@ -280,14 +280,14 @@ export class CodeRuntimeWorkRecorder {
  * same unfinished work twice and let one of the two waits clear while the
  * other did not.
  */
-export function codeRuntimeWorkStarted(command: CodeOperationCommand):
+export function checkoutRuntimeWorkStarted(command: CodeOperationCommand):
   | {
-      readonly id: CodeRuntimeWorkUnitId;
-      readonly kind: CodeRuntimeWorkKind;
-      readonly remoteStep: CodeRuntimeRemoteStep | undefined;
+      readonly id: CheckoutRuntimeWorkUnitId;
+      readonly kind: CheckoutRuntimeWorkKind;
+      readonly remoteStep: CheckoutRuntimeRemoteStep | undefined;
     }
   | undefined {
-  const plan = codeRuntimeWorkPlan(command);
+  const plan = checkoutRuntimeWorkPlan(command);
   return plan?.starts === true
     ? { id: plan.id, kind: plan.kind, remoteStep: plan.remoteStep }
     : undefined;
@@ -299,10 +299,10 @@ export function codeRuntimeWorkStarted(command: CodeOperationCommand):
  * test. These carry the outcome that closes a record — a shell that exited on
  * its own is only ever learned from the next command that looks at it.
  */
-export function codeRuntimeWorkObserved(
+export function checkoutRuntimeWorkObserved(
   command: CodeOperationCommand,
-): { readonly id: CodeRuntimeWorkUnitId; readonly kind: CodeRuntimeWorkKind } | undefined {
-  const plan = codeRuntimeWorkPlan(command);
+): { readonly id: CheckoutRuntimeWorkUnitId; readonly kind: CheckoutRuntimeWorkKind } | undefined {
+  const plan = checkoutRuntimeWorkPlan(command);
   return plan === undefined ? undefined : { id: plan.id, kind: plan.kind };
 }
 
@@ -311,9 +311,9 @@ export function codeRuntimeWorkObserved(
  * Keeping identity, lifecycle role, and network reach in one plan means the
  * recorder and state mapping cannot drift into different command switches.
  */
-export function codeRuntimeWorkPlan(
+export function checkoutRuntimeWorkPlan(
   command: CodeOperationCommand,
-): CodeRuntimeWorkPlan | undefined {
+): CheckoutRuntimeWorkPlan | undefined {
   switch (command.kind) {
     case "start-terminal":
       return { id: command.terminalId, kind: "terminal", starts: true, reachesNetwork: false };
@@ -405,10 +405,10 @@ export function pullRequestCommentDigest(body: string): string {
  * never learned that they did. Everything else resolves inside the checkout,
  * where "it did not work" is a fact rather than a question, and closes `failed`.
  */
-export function codeRuntimeWorkStateFrom(
+export function checkoutRuntimeWorkStateFrom(
   command: CodeOperationCommand,
   result: CodeOperationResult,
-): CodeRuntimeWorkState | undefined {
+): CheckoutRuntimeWorkState | undefined {
   switch (result.kind) {
     case "terminal-state":
       switch (result.state) {
@@ -456,7 +456,7 @@ export function codeRuntimeWorkStateFrom(
       // owed a decision until they give one — an approved retry carries the
       // same unit id, so it continues this record rather than opening another.
       if (result.failure.category === "waiting") return "waiting";
-      return codeRuntimeWorkPlan(command)?.reachesNetwork === true &&
+      return checkoutRuntimeWorkPlan(command)?.reachesNetwork === true &&
         result.failure.category === "unavailable"
         ? "ambiguous"
         : "failed";

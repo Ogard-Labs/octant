@@ -6,7 +6,7 @@ import {
   type CheckoutThreadCommandResult,
 } from "@octant/contracts/checkout-threads";
 import type { AgentProfileId } from "@octant/contracts/agent-profile";
-import type { CodeNewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
+import type { NewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { codeUnavailableMessage } from "../shell/draftThreadResolution";
 import type { CheckoutComposerSubmitInput } from "./composer/CheckoutComposerAdapter";
@@ -60,7 +60,7 @@ export function planCheckoutThreadCreate(
   if (executionPolicy === undefined) {
     return { kind: "rejected", message: codeUnavailableMessage({ status: "loading" }) };
   }
-  const workspace: CodeNewThreadWorkspace = input.composer.workspace;
+  const workspace: NewThreadWorkspace = input.composer.workspace;
   // A thread can be sent before the host has listed the repository's refs, and
   // the composer then carries a stand-in base branch. The host reads the base
   // afterwards (the source of a managed worktree, a pull-request draft's diff),

@@ -1,3 +1,4 @@
+import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
@@ -129,14 +130,14 @@ import {
   type AndroidEmulatorRequest,
   type CodeOperationCommand,
   type CodeOperationFailure,
-  type CodeConversationPage,
+  type CheckoutConversationPage,
   type CheckoutTurnReviewCapture,
   type CheckoutTurnChangedFiles,
   type CodeRelativePath,
   MAX_CHECKOUT_TURN_CHANGED_PATHS,
   type CheckoutTurnReviewPreview,
   type CheckoutConversationTurnStepsRequest,
-  type CodeConversationWindowRequest,
+  type CheckoutConversationWindowRequest,
   type CodeForkMergeBackOutcome,
   type ProviderSessionId,
   type ContextCompactionExecutor,
@@ -152,8 +153,8 @@ import {
   type HarnessRetryNotice,
   type CodeOperationEventFrame,
   type CodeOperationId,
-  type CodeRuntimeWork,
-  type CodeRuntimeWorkId,
+  type CheckoutRuntimeWork,
+  type CheckoutRuntimeWorkId,
   type CodeOperationResult,
   type ThreadWithCheckout,
   type AutoReviewer,
@@ -219,7 +220,7 @@ import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
-  type CodeConversationWindowRead,
+  type CheckoutConversationWindowRead,
   type CheckoutTurnStepsRead,
   type CodeOperationEventAuthor,
   type CodeStopRequester,
@@ -233,10 +234,10 @@ import {
 } from "./codeForkMergeBack";
 import { createCodeCheckoutCommands } from "./codeCheckoutCommands";
 import {
-  CodeRuntimeWorkRecorder,
-  type CodeRuntimeWorkRecordFailure,
-  type CodeRuntimeWorkRecordOutcome,
-} from "./codeRuntimeWorkRecorder";
+  CheckoutRuntimeWorkRecorder,
+  type CheckoutRuntimeWorkRecordFailure,
+  type CheckoutRuntimeWorkRecordOutcome,
+} from "./checkoutRuntimeWorkRecorder";
 import {
   APPROVAL_NOT_WAITING_MESSAGE,
   APPROVAL_POSTURE_CHANGED_MESSAGE,
@@ -456,15 +457,15 @@ const FIRST_RUN_SESSION_PAGES = 4;
 const FIRST_RUN_SESSIONS_PER_PROJECT = 200;
 
 interface RuntimePersistence extends ReviewFindingPersistencePort {
-  readonly readCodeRuntimeWorkAggregateVersion: (id: CodeRuntimeWorkId) => number;
+  readonly readCheckoutRuntimeWorkAggregateVersion: (id: CheckoutRuntimeWorkId) => number;
   /**
    * A thread's runtime work records, from which a lost push or pull request
    * is settled. Required: while it was optional the host wiring left it out,
    * and no Git or pull request tab ever settled one outside tests.
    */
-  readonly readCodeRuntimeWorks: (
+  readonly readCheckoutRuntimeWorks: (
     threadId: ThreadId,
-  ) => ReadonlyArray<{ readonly work: CodeRuntimeWork }>;
+  ) => ReadonlyArray<{ readonly work: CheckoutRuntimeWork }>;
   /** The threads holding a push or pull request step whose outcome is unknown. */
   readonly readCheckoutThreadsWithUnconfirmedRemoteSteps?: () => ReadonlyArray<ThreadId>;
   readonly journal: Journal;
@@ -768,7 +769,7 @@ export interface CodeOperationRuntimeOptions {
     readonly actor?: EventActor;
   }) => void;
   /** Reports a board-record failure without exposing journal or provider details. */
-  readonly reportRuntimeFolderThreadFailure?: (failure: CodeRuntimeWorkRecordFailure) => void;
+  readonly reportRuntimeFolderThreadFailure?: (failure: CheckoutRuntimeWorkRecordFailure) => void;
   /**
    * A person asked the thread for a turn. Fires once per new turn, after the
    * scope check and before any runtime work is recorded, so a completed or
@@ -1617,7 +1618,7 @@ export interface CodeOperationRuntime {
     threadId: ThreadId,
     afterCursor: number,
     limit: number,
-  ): Promise<CodeConversationPage>;
+  ): Promise<CheckoutConversationPage>;
   /**
    * Host-wide Code conversation page for local-owner host export only.
    * Ordinary routes must keep calling `conversation`.
@@ -1626,7 +1627,7 @@ export interface CodeOperationRuntime {
     threadId: ThreadId,
     afterCursor: number,
     limit: number,
-  ): Promise<CodeConversationPage>;
+  ): Promise<CheckoutConversationPage>;
   /**
    * One page of the thread's own turns, newest first in reading order, under
    * the same two checks as the forward read. A refused anchor is a value: the
@@ -1635,8 +1636,8 @@ export interface CodeOperationRuntime {
   conversationWindow(
     windowId: WindowId,
     threadId: ThreadId,
-    request: CodeConversationWindowRequest,
-  ): Promise<CodeConversationWindowRead>;
+    request: CheckoutConversationWindowRequest,
+  ): Promise<CheckoutConversationWindowRead>;
   /**
    * One page of a turn's kept steps, past the 64 the conversation page
    * carries, under the same two checks as the conversation reads. An operation
@@ -1948,19 +1949,19 @@ export function createCodeOperationRuntime(
     clock: options.clock,
     uuid: options.uuid,
   });
-  const runtimeWork = new CodeRuntimeWorkRecorder({
+  const runtimeWork = new CheckoutRuntimeWorkRecorder({
     journal: options.persistence.journal,
-    readVersion: options.persistence.readCodeRuntimeWorkAggregateVersion,
+    readVersion: options.persistence.readCheckoutRuntimeWorkAggregateVersion,
     actor: options.actor,
     clock: options.clock,
     uuid: options.uuid,
   });
   const reportRuntimeFolderThreadFailure =
     options.reportRuntimeFolderThreadFailure ??
-    ((failure: CodeRuntimeWorkRecordFailure) => {
+    ((failure: CheckoutRuntimeWorkRecordFailure) => {
       console.warn(`Code runtime work record ${failure.kind}.`);
     });
-  const observeRuntimeWorkOutcome = (outcome: CodeRuntimeWorkRecordOutcome): void => {
+  const observeRuntimeWorkOutcome = (outcome: CheckoutRuntimeWorkRecordOutcome): void => {
     if (outcome.status !== "failed") return;
     try {
       reportRuntimeFolderThreadFailure(outcome);
@@ -2155,7 +2156,7 @@ export function createCodeOperationRuntime(
         strict: options.resolveStrict?.(stored.id) ?? true,
       };
     },
-    readRuntimeWorks: options.persistence.readCodeRuntimeWorks,
+    readRuntimeWorks: options.persistence.readCheckoutRuntimeWorks,
     runtimeWork,
     observeRuntimeWorkOutcome,
   });
@@ -2163,7 +2164,7 @@ export function createCodeOperationRuntime(
     authority: authorityForTurn,
     stoppedTurn: (threadId) => {
       const latest = options.persistence
-        .readCodeRuntimeWorks(threadId)
+        .readCheckoutRuntimeWorks(threadId)
         .filter(({ work }) => work.kind === "provider-turn")
         .at(-1);
       return latest?.work.state === "waiting"
@@ -4997,8 +4998,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>
   >;
   readonly #git: GitService;
-  readonly #runtimeWork: CodeRuntimeWorkRecorder;
-  readonly #observeRuntimeWorkOutcome: (outcome: CodeRuntimeWorkRecordOutcome) => void;
+  readonly #runtimeWork: CheckoutRuntimeWorkRecorder;
+  readonly #observeRuntimeWorkOutcome: (outcome: CheckoutRuntimeWorkRecordOutcome) => void;
   #service: CodeOperationService | undefined;
   readonly #runner: CheckoutTurnRunner;
   readonly #ownership: CheckoutTurnOwnership<ActiveTurn>;
@@ -5022,8 +5023,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     events: CodeOperationEventStore;
     roots: Map<string, Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>;
     gitService: GitService;
-    runtimeWork: CodeRuntimeWorkRecorder;
-    observeRuntimeWorkOutcome: (outcome: CodeRuntimeWorkRecordOutcome) => void;
+    runtimeWork: CheckoutRuntimeWorkRecorder;
+    observeRuntimeWorkOutcome: (outcome: CheckoutRuntimeWorkRecordOutcome) => void;
     spendReservations: Map<string, ReturnType<typeof decodeSpendCeilingReservationId>>;
     approvalStore: CodeOperationApprovalStore | undefined;
   }) {
@@ -5125,7 +5126,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           state,
           failure:
             state === "interrupted"
-              ? { category: "interrupted", message: "Code turn was cancelled." }
+              ? { category: "interrupted", message: THREAD_STOP_MESSAGES.cancelled }
               : {
                   category: "failed",
                   message: "The turn could not be started. Send the message again.",
@@ -9033,9 +9034,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (this.#owned(input.thread, input.checkoutRoot) !== active) return turnState("interrupted");
     const lostText = this.#flushBeforeStop(active);
     const forcedMessage =
-      input.stopRequestedBy === "person"
-        ? "The provider attempt was stopped by force."
-        : STOPPED_BY_ANOTHER;
+      input.stopRequestedBy === "person" ? THREAD_STOP_MESSAGES.forced : STOPPED_BY_ANOTHER;
     active.interruptMessage =
       lostText === undefined ? forcedMessage : `${forcedMessage} ${lostText}`;
     active.state = "interrupted";
@@ -10432,8 +10431,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   message:
                     withLostTextNote(
                       active,
-                      active.interruptMessage ?? "Code turn was cancelled.",
-                    ) ?? "Code turn was cancelled.",
+                      active.interruptMessage ?? THREAD_STOP_MESSAGES.cancelled,
+                    ) ?? THREAD_STOP_MESSAGES.cancelled,
                 }
               : evidenceCapacityFailure(error),
           );

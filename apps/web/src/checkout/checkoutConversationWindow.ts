@@ -7,10 +7,13 @@ import {
 } from "@octant/contracts";
 import { refreshNewestTurns } from "@octant/domain";
 import type { LoadEarlierMessagesState } from "../transcript/LoadEarlierMessages";
-import type { CodeConversationMessage, CheckoutTurnUsage } from "./checkoutThreadControllerState";
+import type {
+  CheckoutConversationMessage,
+  CheckoutTurnUsage,
+} from "./checkoutThreadControllerState";
 
 /** How many turns a checkout thread opens on, and how many each Load earlier adds. */
-export const CODE_CONVERSATION_PAGE_TURNS = 20;
+export const CHECKOUT_CONVERSATION_PAGE_TURNS = 20;
 
 /**
  * How many forks deep Load earlier follows a thread's lineage. The same bound
@@ -61,7 +64,7 @@ export type CodeEarlierRead =
 
 /** The oldest of the thread's own turns that is loaded, or undefined when none is. */
 export function oldestOwnOperation(
-  messages: ReadonlyArray<CodeConversationMessage>,
+  messages: ReadonlyArray<CheckoutConversationMessage>,
 ): CodeOperationId | undefined {
   return messages.find(
     (message) => message.sourceThreadId === undefined && message.operationId !== undefined,
@@ -70,7 +73,7 @@ export function oldestOwnOperation(
 
 export function nextEarlierRead(
   state: CodeEarlierConversation,
-  messages: ReadonlyArray<CodeConversationMessage>,
+  messages: ReadonlyArray<CheckoutConversationMessage>,
   forkedFrom: ThreadWithCheckout["forkedFrom"],
 ): CodeEarlierRead {
   const oldest = oldestOwnOperation(messages);
@@ -91,7 +94,7 @@ export function nextEarlierRead(
 /** The Load earlier row, or undefined for a thread that never had earlier messages. */
 export function earlierRowState(
   state: CodeEarlierConversation,
-  messages: ReadonlyArray<CodeConversationMessage>,
+  messages: ReadonlyArray<CheckoutConversationMessage>,
   forkedFrom: ThreadWithCheckout["forkedFrom"],
 ): LoadEarlierMessagesState | undefined {
   const next = nextEarlierRead(state, messages, forkedFrom);
@@ -108,12 +111,12 @@ export function earlierRowState(
  * reaches the thread's first turn, since only then do they still touch it.
  */
 export function joinNewestWindow(
-  current: ReadonlyArray<CodeConversationMessage>,
-  newest: ReadonlyArray<CodeConversationMessage>,
+  current: ReadonlyArray<CheckoutConversationMessage>,
+  newest: ReadonlyArray<CheckoutConversationMessage>,
   hasEarlier: boolean,
 ): {
   readonly kind: "spliced" | "replaced";
-  readonly messages: ReadonlyArray<CodeConversationMessage>;
+  readonly messages: ReadonlyArray<CheckoutConversationMessage>;
 } {
   const refreshed = refreshNewestTurns(current, newest, (message) => message.id);
   if (refreshed.kind === "spliced") return { kind: "spliced", messages: refreshed.turns };
@@ -128,7 +131,7 @@ export function joinNewestWindow(
  * figure from it; others keep the figure already held, live reports included.
  */
 export function loadedTurnUsage(
-  messages: ReadonlyArray<CodeConversationMessage>,
+  messages: ReadonlyArray<CheckoutConversationMessage>,
   read: ReadonlyArray<CheckoutConversationTurn>,
   held: ReadonlyMap<string, CheckoutTurnUsage>,
 ): Map<string, CheckoutTurnUsage> {

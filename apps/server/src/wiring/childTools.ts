@@ -49,8 +49,8 @@ import {
 } from "../structuredOutput/structuredOutputService";
 import type { AgentRunChildToolsInput, AgentRunsWiring } from "./agentRuns";
 import type { AuthorityWiring } from "./authority";
-import type { CodeToolingWiring } from "./codeTooling";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutToolingWiring } from "./checkoutTooling";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import { supportsConversationInput } from "./conversationInputs";
 import type { DevicesWiring } from "./devices";
 import type { FoundationsWiring } from "./foundations";
@@ -73,9 +73,9 @@ export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
     | "externalContentIngestionStore"
   > &
   Pick<AuthorityWiring, "browserCaptures" | "imageGenerationOffers" | "windowAuthorityStore"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "checkoutThreadsToolsFor"> &
+  Pick<CheckoutRuntimeWiring, "codeOperationRuntime" | "checkoutThreadsToolsFor"> &
   Pick<FolderThreadWiring, "folderThreadsToolsFor"> &
-  Pick<CodeToolingWiring, "debugService" | "languageService"> &
+  Pick<CheckoutToolingWiring, "debugService" | "languageService"> &
   Pick<DevicesWiring, "androidToolchainService" | "appleToolchainService" | "recordAppleEvidence"> &
   Pick<
     FoundationsWiring,

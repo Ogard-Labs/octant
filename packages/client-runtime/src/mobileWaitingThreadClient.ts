@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
+import type { NewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import { fetchMobileCheckoutProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
@@ -29,7 +29,7 @@ export interface MobileWaitingThread {
   /** A folder of the thread's own, made under `projectId` along with it. */
   readonly ownFolder?: true;
   /** Where a thread with a checkout starts; absent follows the Project's habit. */
-  readonly workspace?: CodeNewThreadWorkspace;
+  readonly workspace?: NewThreadWorkspace;
 }
 
 export type MobileWaitingThreadResult =

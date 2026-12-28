@@ -1,3 +1,4 @@
+import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
@@ -554,7 +555,7 @@ export class CheckoutTurnRunner {
         });
 
       if (input.signal?.aborted) {
-        return yield* fail("interrupted", "Code turn was cancelled before provider launch.");
+        return yield* fail("interrupted", THREAD_STOP_MESSAGES.beforeLaunch);
       }
       if (
         input.thread.lifecycle !== "active" ||
@@ -659,7 +660,7 @@ export class CheckoutTurnRunner {
       });
 
       if (input.signal?.aborted) {
-        return yield* fail("interrupted", "Code turn was cancelled during provider acquisition.");
+        return yield* fail("interrupted", THREAD_STOP_MESSAGES.duringAcquisition);
       }
 
       const sessionOptions = {
@@ -705,7 +706,7 @@ export class CheckoutTurnRunner {
 
       if (input.signal?.aborted) {
         yield* interrupt;
-        return yield* fail("interrupted", "Code turn was cancelled before provider send.");
+        return yield* fail("interrupted", THREAD_STOP_MESSAGES.beforeSend);
       }
 
       const strict = input.strict !== false;
@@ -1122,7 +1123,7 @@ export class CheckoutTurnRunner {
         send: Effect.gen(function* () {
           if (input.signal?.aborted) {
             yield* interrupt;
-            return yield* fail("interrupted", "Code turn was cancelled before provider send.");
+            return yield* fail("interrupted", THREAD_STOP_MESSAGES.beforeSend);
           }
           if (input.inputsCurrent?.() === false) {
             yield* interrupt;
@@ -1204,7 +1205,7 @@ export class CheckoutTurnRunner {
         return yield* fail(
           "interrupted",
           result.kind === "cancelled"
-            ? "Code turn was cancelled."
+            ? THREAD_STOP_MESSAGES.cancelled
             : "Turn timed out after provider inactivity.",
         );
       }

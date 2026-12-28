@@ -38,7 +38,7 @@ import {
   createdFolderlessThreadId,
   chats,
   client,
-  codeDraftShellBootstrap,
+  checkoutDraftShellBootstrap,
   checkoutShellBootstrap,
   checkoutThreadId,
   codes,
@@ -55,7 +55,7 @@ import {
   providers,
   providersWithToolModel,
   windowId,
-  workDraftShellBootstrap,
+  folderDraftShellBootstrap,
   folderProjectId,
   folderProjects,
   workShellBootstrap,
@@ -264,7 +264,7 @@ function codeHomeShellBootstrap(): ShellBootstrap {
 }
 
 /** An unfiled Chat draft restored from a previous window. */
-function chatDraftShellBootstrap(): ShellBootstrap {
+function folderlessDraftShellBootstrap(): ShellBootstrap {
   const value = folderlessShellBootstrap();
   return {
     ...value,
@@ -505,7 +505,7 @@ describe("New thread's drafts", () => {
 
   it("keeps a draft and lists it until it is sent", async () => {
     const user = userEvent.setup();
-    const shell = client(chatDraftShellBootstrap());
+    const shell = client(folderlessDraftShellBootstrap());
     const folderlessApi = chats();
     const first = render(
       <App
@@ -596,7 +596,7 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatDraftShellBootstrap())}
+        shellClient={client(folderlessDraftShellBootstrap())}
       />,
     );
     await backFromLaunchHome(user);
@@ -647,7 +647,7 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatDraftShellBootstrap())}
+        shellClient={client(folderlessDraftShellBootstrap())}
       />,
     );
     await backFromLaunchHome(user);
@@ -792,7 +792,7 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
     await backFromLaunchHome(user);
@@ -894,7 +894,7 @@ describe("New thread's drafts", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatDraftShellBootstrap())}
+          shellClient={client(folderlessDraftShellBootstrap())}
         />,
       );
     const first = mount();
@@ -963,7 +963,7 @@ describe("New thread's drafts", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatDraftShellBootstrap())}
+          shellClient={client(folderlessDraftShellBootstrap())}
         />,
       );
       await backFromLaunchHome(user);
@@ -1008,7 +1008,7 @@ describe("New thread's drafts", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatDraftShellBootstrap())}
+          shellClient={client(folderlessDraftShellBootstrap())}
         />,
       );
     const app = show();
@@ -1063,7 +1063,7 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatDraftShellBootstrap())}
+        shellClient={client(folderlessDraftShellBootstrap())}
       />,
     );
     await backFromLaunchHome(user);
@@ -1252,7 +1252,7 @@ describe("New thread's drafts", () => {
         })}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
     await backFromLaunchHome(user);
@@ -1405,7 +1405,7 @@ describe("New thread's drafts", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectsWithArchivedCodeProject()}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeDraftShellBootstrap(projectId))}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
       />,
     );
     await act(() => vi.dynamicImportSettled());
@@ -1813,7 +1813,7 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatDraftShellBootstrap())}
+        shellClient={client(folderlessDraftShellBootstrap())}
       />,
     );
     await backFromLaunchHome(user);
@@ -1857,7 +1857,7 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatDraftShellBootstrap())}
+        shellClient={client(folderlessDraftShellBootstrap())}
       />,
     );
     await backFromLaunchHome(user);
@@ -2256,7 +2256,7 @@ describe("Work scratch folders and Turn into Project", () => {
         projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(workDraftShellBootstrap())}
+        shellClient={client(folderDraftShellBootstrap())}
         folderThreadClient={folderThreadClient as never}
         folderTurnClient={folderTurnClient as never}
       />,
@@ -2299,7 +2299,7 @@ describe("Work scratch folders and Turn into Project", () => {
         })}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(workDraftShellBootstrap())}
+        shellClient={client(folderDraftShellBootstrap())}
         folderThreadClient={folderThreadClient as never}
         folderTurnClient={folderTurnClient as never}
       />,
@@ -2352,7 +2352,7 @@ describe("Work scratch folders and Turn into Project", () => {
         })}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(workDraftShellBootstrap())}
+        shellClient={client(folderDraftShellBootstrap())}
         folderThreadClient={folderThreadClient as never}
         folderTurnClient={folderTurnClient as never}
       />,
@@ -2399,7 +2399,7 @@ describe("Work scratch folders and Turn into Project", () => {
         })}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(workDraftShellBootstrap())}
+        shellClient={client(folderDraftShellBootstrap())}
         folderThreadClient={{ ...folderThreadClient, settings: () => settings.promise } as never}
         folderTurnClient={folderTurnClient as never}
       />,

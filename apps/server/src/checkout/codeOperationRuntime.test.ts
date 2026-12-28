@@ -32,7 +32,7 @@ import type { CodexServerMessage } from "../providers/codexProtocol";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/checkoutThreads";
-import { withCodeOperationRuntime } from "../wiring/codeRuntime";
+import { withCodeOperationRuntime } from "../wiring/checkoutRuntime";
 import { waitingAsksForTurns } from "../wiring/authority";
 import { BrowserToolApprovalService } from "../browser/browserToolApprovalService";
 import { ServiceOfferService } from "../offers/serviceOfferService";
@@ -69,7 +69,7 @@ import {
   CODE_LANGUAGE_TOOL_NAME,
   decodeCodeFileId,
   decodeCodeRelativePath,
-  CodeRuntimeWorkUpdated,
+  CheckoutRuntimeWorkUpdated,
   CodeReviewFindingUpdated,
   ProductFeedbackCaptured,
   ProductFeedbackDelivered,
@@ -104,7 +104,7 @@ import {
   type CodeOperationEventFrame as OperationFrame,
   type CodeOperationId,
   type CodeEvidenceReference,
-  type CodeRuntimeWork,
+  type CheckoutRuntimeWork,
   type ThreadWithCheckout,
   type CodeCheckoutId,
   type ProviderContextBlock,
@@ -165,8 +165,8 @@ import {
 } from "../persistence/productFeedbackProjection";
 import {
   CheckoutThreadProjection,
-  readCodeRuntimeWorks,
-  readCodeRuntimeWorkAggregateVersion,
+  readCheckoutRuntimeWorks,
+  readCheckoutRuntimeWorkAggregateVersion,
   readCheckoutThreadActivity,
   readCheckoutThreadsWithUnconfirmedRemoteSteps,
   readCodeReviewFinding,
@@ -244,7 +244,10 @@ import {
   threadWithActiveTurnPosture,
 } from "./codeOperationRuntime";
 import { CheckoutTurnRunner } from "./checkoutTurnRunner";
-import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
+import {
+  CHECKOUT_RUNTIME_WORK_UPDATED,
+  pullRequestCommentDigest,
+} from "./checkoutRuntimeWorkRecorder";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { boardRuntimeActivityFromWorks } from "./checkoutBoardService";
 import { CodeEvidenceCapacityExceeded } from "./codeEvidenceStore";
@@ -19044,7 +19047,7 @@ function runtimeFixture(options: {
     registry: new EventRegistry()
       .register("thread.personal-move@1", 1, PersonalMoveRecord)
       .register(CODE_OPERATION_EVENT_RECORDED, 1, CodeOperationEventFrame)
-      .register(CODE_RUNTIME_WORK_UPDATED, 1, CodeRuntimeWorkUpdated)
+      .register(CHECKOUT_RUNTIME_WORK_UPDATED, 1, CheckoutRuntimeWorkUpdated)
       .register("code.review-finding-updated@1", 1, CodeReviewFindingUpdated)
       .register("feedback.note-captured@1", 1, ProductFeedbackCaptured)
       .register("feedback.note-delivered@1", 1, ProductFeedbackDelivered)
@@ -19274,9 +19277,9 @@ function runtimeFixture(options: {
     ...(options.activeTurns === undefined ? {} : { activeTurns: options.activeTurns }),
     persistence: {
       journal,
-      readCodeRuntimeWorkAggregateVersion: (id) =>
-        readCodeRuntimeWorkAggregateVersion(connection, id),
-      readCodeRuntimeWorks: (id) => readCodeRuntimeWorks(connection, id),
+      readCheckoutRuntimeWorkAggregateVersion: (id) =>
+        readCheckoutRuntimeWorkAggregateVersion(connection, id),
+      readCheckoutRuntimeWorks: (id) => readCheckoutRuntimeWorks(connection, id),
       readCheckoutThreadsWithUnconfirmedRemoteSteps: () =>
         readCheckoutThreadsWithUnconfirmedRemoteSteps(connection),
       readThreadWithCheckout: readThread,
@@ -19701,7 +19704,7 @@ function runtimeFixture(options: {
     appendRuntimeWork: (work: Record<string, unknown> & { readonly id: string }) =>
       journal.append({
         aggregate: { aggregateType: "code-runtime", aggregateId: work.id },
-        expectedVersion: readCodeRuntimeWorkAggregateVersion(
+        expectedVersion: readCheckoutRuntimeWorkAggregateVersion(
           connection,
           decodeCodeRuntimeWorkId(work.id),
         ),
@@ -19766,11 +19769,12 @@ function runtimeFixture(options: {
       journal
         .replayAggregateType({ aggregateType: "code-runtime", afterSequence: 0, limit: 1_000 })
         .map((envelope) => {
-          const { work } = envelope.payload as { readonly work: CodeRuntimeWork };
+          const { work } = envelope.payload as { readonly work: CheckoutRuntimeWork };
           return { id: String(work.id), kind: work.kind, state: work.state };
         }),
     /** The board reads the rebuildable Code projection, not journal history. */
-    boardActivity: () => boardRuntimeActivityFromWorks(readCodeRuntimeWorks(connection, threadId)),
+    boardActivity: () =>
+      boardRuntimeActivityFromWorks(readCheckoutRuntimeWorks(connection, threadId)),
     /**
      * A decision reader over this journal with nothing remembered, the way a
      * host that just started reads it.
@@ -19786,7 +19790,7 @@ function runtimeFixture(options: {
         threads: async () => [activeThread],
         admitsTurn: (id, candidate) =>
           runtime.admitsTurn?.(id, candidate) ?? Promise.resolve(false),
-        runtimeWorks: (id) => readCodeRuntimeWorks(connection, id),
+        runtimeWorks: (id) => readCheckoutRuntimeWorks(connection, id),
         replay: (input) => {
           const replay = events.replay({ ...input, limit: MAX_CODE_OPERATION_REPLAY_LIMIT });
           return replay.status === "ok" ? replay.frames : undefined;
@@ -20491,7 +20495,7 @@ it("resumes a usage-limited turn at reset after a restart has settled an older c
       code: {
         readThread: () =>
           decodeThreadWithCheckout({ ...thread(), usageResume: { record, status: "scheduled" } }),
-        readRuntimeWorks: () => readCodeRuntimeWorks(fixture.connection, threadId),
+        readRuntimeWorks: () => readCheckoutRuntimeWorks(fixture.connection, threadId),
         readOperationContents: async (scope, request) => {
           if (fixture.runtime.readEvidenceBatch === undefined) throw new Error("not wired");
           return fixture.runtime.readEvidenceBatch(scope, request);
@@ -28005,7 +28009,7 @@ describe("continuing a Code turn a restart cut off", () => {
       cutOff,
       quitByPerson: false,
       readThread: (id) => (String(id) === String(threadId) ? thread() : undefined),
-      runtimeWorks: (id) => readCodeRuntimeWorks(host.connection, id),
+      runtimeWorks: (id) => readCheckoutRuntimeWorks(host.connection, id),
       enabled: () => true,
       uncertainToolCall: () => undefined,
       attempts: createCheckoutThreadRestartContinuationAttempts(host.connection),

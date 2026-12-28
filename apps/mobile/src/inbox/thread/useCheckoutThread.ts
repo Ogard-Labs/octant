@@ -2,12 +2,12 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  loadMobileCodeConversation,
+  loadMobileCheckoutConversation,
   loadMobileCheckoutThreadView,
   MobileInboxFailure,
-  readMobileCodeNewestTurn,
+  readMobileCheckoutNewestTurn,
   sendMobileCheckoutTurn,
-  type MobileCodeConversation,
+  type MobileCheckoutConversation,
 } from "@octant/client-runtime";
 import type {
   ThreadWithCheckout,
@@ -17,11 +17,11 @@ import type {
 import { parkedStopReleased, refreshNewestTurns } from "@octant/domain";
 import {
   isCheckoutTurnUnderWay,
-  loadCodeConversationPage,
+  loadCheckoutConversationPage,
   looksForTurnStartedElsewhere,
   refreshesForNewestTurn,
   rereadsCheckoutThread,
-} from "./codeConversationPage";
+} from "./checkoutConversationPage";
 import { growRunningReply, keepUnchangedTurns, withAcceptedTurn } from "./codeLiveTurn";
 import { runCodeOperationFollow, type CodeFollowPlace } from "./codeOperationFollow";
 import type { LoadEarlierState } from "./LoadEarlier";
@@ -35,7 +35,7 @@ import { t } from "../../language/translate";
 /** Longest the thread's own record goes unread while a turn is live. */
 export const CODE_RECORD_REFRESH_INTERVAL_MS = 6_000;
 
-type ShownTurn = MobileCodeConversation["turns"][number];
+type ShownTurn = MobileCheckoutConversation["turns"][number];
 
 /**
  * The conversation after another read of the same range. While the reader holds
@@ -44,9 +44,9 @@ type ShownTurn = MobileCodeConversation["turns"][number];
  * replaces them. Turns that read the same are kept as they were.
  */
 function joinConversationPage(
-  held: MobileCodeConversation | undefined,
-  read: MobileCodeConversation,
-): MobileCodeConversation {
+  held: MobileCheckoutConversation | undefined,
+  read: MobileCheckoutConversation,
+): MobileCheckoutConversation {
   // A detached search page can also have earlier turns loaded above it.
   // It may join only to a read ending at the same anchor.
   if (
@@ -111,7 +111,7 @@ export function useCheckoutThread(
     readonly checkoutKind: CheckoutThreadView["checkout"]["kind"];
   }>();
   const currentRecord = record?.identity === identity ? record : undefined;
-  const [loadedConversation, setConversation] = useState<MobileCodeConversation | undefined>();
+  const [loadedConversation, setConversation] = useState<MobileCheckoutConversation | undefined>();
   const liveConversation = currentRecord && loadedConversation;
   const anchor = useRef<string | undefined>(undefined);
   // Until the host supplies the turn, its local prompt and live words belong
@@ -200,7 +200,7 @@ export function useCheckoutThread(
   }, [held, liveConversation, identity]);
 
   // Remembered at once, since a read or a frame can land before the next render.
-  const show = useCallback((next: MobileCodeConversation) => {
+  const show = useCallback((next: MobileCheckoutConversation) => {
     shown.current = next;
     knownText.current = next.text;
     setConversation(next);
@@ -224,7 +224,7 @@ export function useCheckoutThread(
       const recordDue =
         !recordKnown || Date.now() - lastRecordReadAt.current >= CODE_RECORD_REFRESH_INTERVAL_MS;
       const readPage = () =>
-        loadCodeConversationPage(
+        loadCheckoutConversationPage(
           transport,
           threadId,
           anchor.current,
@@ -415,7 +415,7 @@ export function useCheckoutThread(
     if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
       return;
     }
-    const newest = await readMobileCodeNewestTurn(transport, threadId).catch(() => undefined);
+    const newest = await readMobileCheckoutNewestTurn(transport, threadId).catch(() => undefined);
     const page = shown.current;
     if (
       page !== undefined &&
@@ -451,7 +451,7 @@ export function useCheckoutThread(
     }
     setEarlier("loading");
     try {
-      const page = await loadMobileCodeConversation(transport, threadId, {
+      const page = await loadMobileCheckoutConversation(transport, threadId, {
         before: oldest.operationId,
         knownText: held.text,
       });
@@ -463,7 +463,7 @@ export function useCheckoutThread(
         return;
       }
       const have = new Set(current.turns.map((turn) => turn.operationId));
-      const joined: MobileCodeConversation = {
+      const joined: MobileCheckoutConversation = {
         turns: [...page.turns.filter((turn) => !have.has(turn.operationId)), ...current.turns],
         hasEarlier: page.hasEarlier,
         hasLater: current.hasLater,

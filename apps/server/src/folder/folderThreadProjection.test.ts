@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   FolderThreadProjection,
-  hydrateWorkProjectConversationsFromJournal,
+  hydrateFolderProjectConversationsFromJournal,
   hydrateFolderThreadProjectionFromJournal,
 } from "./folderThreadProjection";
 
@@ -319,7 +319,7 @@ describe("Folder thread list refreshes", () => {
 
   it("hydrates lasting Work Project conversation bindings from the journal", () => {
     const projection = new FolderThreadProjection();
-    const status = hydrateWorkProjectConversationsFromJournal({
+    const status = hydrateFolderProjectConversationsFromJournal({
       replay: ({ afterSequence }) =>
         afterSequence === 0
           ? [

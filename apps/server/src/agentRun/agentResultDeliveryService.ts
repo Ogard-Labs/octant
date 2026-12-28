@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   THREAD_STREAM_BY_ROUTE,
   isThreadStream,
@@ -182,7 +182,7 @@ export class AgentResultDeliveryService {
   #watchParent(event: EventEnvelope): void {
     const candidates: ReadonlyArray<readonly [ThreadStream, string]> = (() => {
       if (
-        event.aggregateType === "code-operation" &&
+        event.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
         event.eventName === "code.operation-event-recorded@1"
       ) {
         try {

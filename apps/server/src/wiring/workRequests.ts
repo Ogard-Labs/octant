@@ -100,7 +100,7 @@ import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 import type { WorkspaceWiring } from "./workspace";
 import type { ProvidersWiring } from "./providers";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { HarnessStateWiring } from "./harnessState";
 import type { FolderlessThreadWiring } from "./folderlessThreads";
 import type { FolderThreadWiring } from "./folderThreads";
@@ -150,7 +150,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
   > &
   Pick<ProvidersWiring, "providerDataDirectory"> &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     | "activeWorkProjects"
     | "baseRouteCheckoutThreadService"
     | "codeActiveWorkForWindow"

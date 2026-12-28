@@ -582,7 +582,7 @@ import type { ProjectHookService } from "../projectHooks/projectHookService";
 import { reviewFlowsBlockFor, type ReviewFlowsBlockSources } from "../reviewFlows/reviewFlowsBlock";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
-export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
+export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
@@ -761,7 +761,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "externalLinkedWorktrees"
     | "isProjectPolicyTargetAllowed"
     | "providerRuntimeRegistry"
-    | "selectCodeConversation"
+    | "selectCheckoutConversation"
     | "codeSessionConversation"
     | "folderThreadProjection"
     | "threadWakeups"
@@ -801,7 +801,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     readonly threadSecretScopeCurrent?: (windowId: WindowId) => boolean;
   };
 
-export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
+export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
   const designSystemFiles = new DesignSystemFiles();
   const imageDescriber = deps.imageDescriber;
   const {
@@ -907,7 +907,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     worktreePreparation,
     roots,
     runtimeOutsideContentMarks,
-    selectCodeConversation,
+    selectCheckoutConversation,
     codeSessionConversation,
     siblingThreadsService,
     serverAttachmentCleanup,
@@ -1058,7 +1058,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // A Code session whose runtime keeps background work (a dev server, a
     // watch) outlives its turn; a turn the runtime starts by itself later is
     // opened through the thread's ordinary admission, below.
-    let startCodeRuntimeTurn: RuntimeTurnStarter = () =>
+    let startCheckoutRuntimeTurn: RuntimeTurnStarter = () =>
       Promise.resolve({ status: "refused", message: "Turns are unavailable on this host." });
     const runtimeStartedCheckoutTurns = new Set<string>();
     const projectHookRounds = new Map<string, number>();
@@ -1076,7 +1076,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         backgroundSessionIdleLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ),
-      startRuntimeTurn: (key) => startCodeRuntimeTurn(key),
+      startRuntimeTurn: (key) => startCheckoutRuntimeTurn(key),
       currentTerms: async (key) => {
         if (!key.startsWith("code:")) return undefined;
         try {
@@ -2158,7 +2158,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           };
           const currentTurn = (followingOperationId?: string) => {
             const latest = String(
-              latestProviderTurn(persistence.readCodeRuntimeWorks(thread.id))?.work.id,
+              latestProviderTurn(persistence.readCheckoutRuntimeWorks(thread.id))?.work.id,
             );
             return current() && (latest === operationId || latest === followingOperationId);
           };
@@ -2446,8 +2446,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           journal: persistence.journal,
           readThreadWithCheckout: persistence.readThreadWithCheckout,
           readCodeCheckout: persistence.readCodeCheckout,
-          readCodeRuntimeWorkAggregateVersion: persistence.readCodeRuntimeWorkAggregateVersion,
-          readCodeRuntimeWorks: persistence.readCodeRuntimeWorks,
+          readCheckoutRuntimeWorkAggregateVersion:
+            persistence.readCheckoutRuntimeWorkAggregateVersion,
+          readCheckoutRuntimeWorks: persistence.readCheckoutRuntimeWorks,
           readCheckoutThreadsWithUnconfirmedRemoteSteps:
             persistence.readCheckoutThreadsWithUnconfirmedRemoteSteps,
           readReviewFinding: persistence.readCodeReviewFinding,
@@ -2892,7 +2893,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             () => codeSessionConversation(thread.id) ?? [],
           ),
         providerSwitchContext: ({ thread, excludeOperationId, inheritedFrom, purpose }) =>
-          selectCodeConversation(thread.id, {
+          selectCheckoutConversation(thread.id, {
             purpose: purpose ?? "provider-switch",
             excludeOperationId: String(excludeOperationId),
             ...(inheritedFrom === undefined
@@ -3264,13 +3265,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         forkGoal: (id) => goalService.read(String(id)).goal ?? undefined,
         forkContext: ({ source, throughOperationId, targetContextLimitTokens }) =>
-          selectCodeConversation(source.id, {
+          selectCheckoutConversation(source.id, {
             purpose: "fork",
             throughOperationId,
             ...(targetContextLimitTokens === undefined ? {} : { targetContextLimitTokens }),
           }),
         forkMergeBackContext: ({ fork, afterOperationId, throughOperationId }) =>
-          selectCodeConversation(fork.id, {
+          selectCheckoutConversation(fork.id, {
             purpose: "fork-merge-back",
             throughOperationId,
             ...(afterOperationId === undefined ? {} : { afterOperationId }),
@@ -3866,7 +3867,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       admitsTurn: async (windowId, thread) =>
         (await codeOperationRuntime?.admitsTurn?.(windowId, thread)) === true,
       rewoundTurnIds: (threadId) => codeBoardEventStore.rewoundTurnIds(threadId),
-      runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+      runtimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
       replay: (input) => {
         try {
           const replay = codeBoardEventStore.replay({
@@ -4326,7 +4327,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       isStrict: (threadId) => resolveThreadStrict(threadId),
       threadActivity: (threadId) => {
         const id = decodeThreadId(threadId);
-        const works = persistence.readCodeRuntimeWorks(id);
+        const works = persistence.readCheckoutRuntimeWorks(id);
         const latestTurn = latestProviderTurn(works);
         const latest = latestTurn?.work;
         const thread = persistence.readThreadWithCheckout(id);
@@ -4453,7 +4454,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       firstTurnFailedBeforeWork: (workerId, operationId) => {
         const threadId = decodeThreadId(workerId);
-        const works = persistence.readCodeRuntimeWorks(threadId);
+        const works = persistence.readCheckoutRuntimeWorks(threadId);
         // Any other work (a file, a terminal, a test) is work done; earlier
         // provider turns are the first requests the host already moved past.
         if (
@@ -4612,7 +4613,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       const codeEvidenceForThreads: CodeSiblingThreadEvidence = {
         threads: () => persistence.readThreadsWithCheckout(),
         thread: (threadId) => persistence.readThreadWithCheckout(threadId),
-        runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+        runtimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
         turnAwaitsPerson: (threadId) =>
           codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
           threadAwaitsHarnessApproval(String(threadId)),
@@ -4790,13 +4791,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       if (
         priorId !== undefined &&
         persistence
-          .readCodeRuntimeWorks(id)
+          .readCheckoutRuntimeWorks(id)
           .some(({ work }) => String(work.id) === priorId && work.kind === "provider-turn")
       ) {
         return { status: "started", turnId: priorId };
       }
       const state = codeSiblingThreadState(thread, {
-        runtimeWorks: (candidate) => persistence.readCodeRuntimeWorks(candidate),
+        runtimeWorks: (candidate) => persistence.readCheckoutRuntimeWorks(candidate),
         turnAwaitsPerson: (candidate) =>
           codeOperationRuntime?.turnAwaitsPerson?.(String(candidate)) === true ||
           threadAwaitsHarnessApproval(String(candidate)),
@@ -4872,7 +4873,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     // The runtime's own turn runs at the thread's level as the host, like a
     // wake-up's; its prompt is never sent, it records why the turn exists.
-    startCodeRuntimeTurn = async (key) => {
+    startCheckoutRuntimeTurn = async (key) => {
       if (!key.startsWith("code:")) {
         return { status: "refused", message: "That provider session belongs to another thread." };
       }
@@ -4921,9 +4922,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       const ids = [...threads.keys()];
       const followUps = codeFollowUpService.openForListedThreads(ids);
       const outsideContent = readThreadsWithExternalContent(persistence.connection, ids);
-      let worksByThread: ReturnType<typeof persistence.readCodeRuntimeWorksForThreads> | undefined;
+      let worksByThread:
+        | ReturnType<typeof persistence.readCheckoutRuntimeWorksForThreads>
+        | undefined;
       try {
-        worksByThread = persistence.readCodeRuntimeWorksForThreads(ids);
+        worksByThread = persistence.readCheckoutRuntimeWorksForThreads(ids);
       } catch {
         // A bad row must only affect its own card. Individual observations
         // below retain the board's per-thread recovery behavior.
@@ -4941,7 +4944,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           observe: (threadId) => {
             const thread = threads.get(threadId);
             const works =
-              worksByThread?.get(String(threadId)) ?? persistence.readCodeRuntimeWorks(threadId);
+              worksByThread?.get(String(threadId)) ??
+              persistence.readCheckoutRuntimeWorks(threadId);
             return {
               ...boardRuntimeActivityFromWorks(works, {
                 turnParkedOnPerson:
@@ -5133,7 +5137,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             turnActive:
               compacting ||
               persistence
-                .readCodeRuntimeWorks(threadId)
+                .readCheckoutRuntimeWorks(threadId)
                 .some(
                   ({ work }) =>
                     work.kind === "provider-turn" &&
@@ -5700,7 +5704,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           return (
             compacting ||
             persistence
-              .readCodeRuntimeWorks(threadId)
+              .readCheckoutRuntimeWorks(threadId)
               .some(
                 ({ work }) =>
                   work.kind === "provider-turn" &&
@@ -5912,7 +5916,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       codeSiblingThreadEvidence: {
         threads: () => persistence.readThreadsWithCheckout(),
         thread: (threadId) => persistence.readThreadWithCheckout(threadId),
-        runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+        runtimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
         turnAwaitsPerson: (threadId) =>
           codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
           threadAwaitsHarnessApproval(String(threadId)),
@@ -5949,7 +5953,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
   });
 }
 
-export type CodeRuntimeWiring = Effect.Success<ReturnType<typeof wireCodeRuntime>>;
+export type CheckoutRuntimeWiring = Effect.Success<ReturnType<typeof wireCheckoutRuntime>>;
 
 /**
  * Resolves the active working folder for a Code turn's host media tools from

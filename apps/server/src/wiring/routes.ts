@@ -24,8 +24,8 @@ import type { ShipWiring } from "./ship";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { ProvidersWiring } from "./providers";
 import type { BrowserWiring } from "./browser";
-import type { CodeRuntimeWiring } from "./codeRuntime";
-import type { CodeToolingWiring } from "./codeTooling";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
+import type { CheckoutToolingWiring } from "./checkoutTooling";
 import type { HarnessWiring } from "./harness";
 import type { FolderlessThreadWiring } from "./folderlessThreads";
 import type { FolderThreadWiring } from "./folderThreads";
@@ -108,7 +108,7 @@ export type RoutesDependencies = {
   > &
   Pick<BrowserWiring, "productFeedbackRoutes" | "nativeBrowserPresentationRoutes"> &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     | "androidToolchainRoutes"
     | "appleToolchainRoutes"
     | "codePullRequestWaitRoutes"
@@ -116,7 +116,7 @@ export type RoutesDependencies = {
     | "pullRequestReviewRoutes"
   > &
   Pick<
-    CodeToolingWiring,
+    CheckoutToolingWiring,
     | "codeCheckoutOpenRoutes"
     | "terminalPathTargetRoutes"
     | "codeExternalEditorRoutes"

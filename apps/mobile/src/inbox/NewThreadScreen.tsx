@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useState } from "react";
-import type { CodeNewThreadWorkspace } from "@octant/contracts";
+import type { NewThreadWorkspace } from "@octant/contracts";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,7 +21,7 @@ import { useProjectComputers } from "../projects/useProjectComputers";
 import { NO_PROJECT_OPTION_ID, useNewThreadPage } from "./NewThreadContext";
 import { t, tShared } from "../language/translate";
 
-const WORKSPACES: ReadonlyArray<{ readonly id: CodeNewThreadWorkspace; readonly label: string }> = [
+const WORKSPACES: ReadonlyArray<{ readonly id: NewThreadWorkspace; readonly label: string }> = [
   { id: "managed-worktree", label: MOBILE_COPY.newCodeWorktree },
   { id: "current-checkout", label: MOBILE_COPY.newCodeCheckout },
 ];

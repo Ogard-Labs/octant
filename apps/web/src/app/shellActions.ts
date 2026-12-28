@@ -378,7 +378,7 @@ export type ShellActions = {
   readonly setArtifactLibraryOpen: Dispatch<SetStateAction<boolean>>;
   readonly setAutomationCenterOpen: Dispatch<SetStateAction<boolean>>;
   readonly setThreadBoardOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setCodeNewThreadWorkspace: ProjectController["setCodeNewThreadWorkspace"];
+  readonly setNewThreadWorkspace: ProjectController["setNewThreadWorkspace"];
   readonly setCodePullRequestBackgroundRefresh: ProjectController["setCodePullRequestBackgroundRefresh"];
   readonly setCodeAgentMerge: ProjectController["setCodeAgentMerge"];
   readonly setCodeAgentPullRequestComments: ProjectController["setCodeAgentPullRequestComments"];

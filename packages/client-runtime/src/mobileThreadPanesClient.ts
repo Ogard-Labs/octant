@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
-  CodeConversationWindow,
+  CheckoutConversationWindow,
   CheckoutEnvironmentObservation,
   CodeEvidenceBatchResponse,
   ContextInspectorResult,
@@ -584,7 +584,7 @@ export function loadMobileContextMeter(
           path: `/api/code/threads/${encodeURIComponent(input.threadId)}/conversation/window`,
           query: "?limit=20",
         }),
-        decodeHostAnswer(CodeConversationWindow),
+        decodeHostAnswer(CheckoutConversationWindow),
         failure,
       );
       if (read.status !== "ready") return read;

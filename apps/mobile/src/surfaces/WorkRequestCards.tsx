@@ -36,16 +36,16 @@ import { t, tShared } from "../language/translate";
 /** The plan scrolls inside the card past this height so the answers stay in reach. */
 const PLAN_MAX_HEIGHT = 288;
 
-function workDraftScope(transport: MobileRemoteTransport, threadId: string): string {
+function folderDraftScope(transport: MobileRemoteTransport, threadId: string): string {
   return questionnaireDraftKey(transport.hostId, "work", threadId);
 }
 
-function workDraftKey(
+function folderDraftKey(
   transport: MobileRemoteTransport,
   request: Pick<WorkRequest, "threadId" | "requestId">,
 ): string {
   return questionnaireDraftKey(
-    workDraftScope(transport, String(request.threadId)),
+    folderDraftScope(transport, String(request.threadId)),
     String(request.requestId),
   );
 }
@@ -89,12 +89,14 @@ export function WorkRequestCards(props: WorkRequestCardsProps) {
   });
   const requests = pendingWorkRequestsInOrder(resource.value ?? []);
   const loaded = resource.value !== undefined;
-  const waitingKeys = requests.map((request) => workDraftKey(props.transport, request)).join("\n");
+  const waitingKeys = requests
+    .map((request) => folderDraftKey(props.transport, request))
+    .join("\n");
   // A request no longer waiting takes its unsent answers with it.
   useEffect(() => {
     if (!loaded) return;
     forgetSettledQuestionnaireDrafts(
-      workDraftScope(props.transport, props.threadId),
+      folderDraftScope(props.transport, props.threadId),
       waitingKeys === "" ? [] : waitingKeys.split("\n"),
     );
   }, [loaded, waitingKeys, props.transport, props.threadId]);
@@ -347,7 +349,7 @@ function WorkQuestionCard(
   return (
     <QuestionnaireCard
       ask={props.ask}
-      draftKey={workDraftKey(props.transport, props.request)}
+      draftKey={folderDraftKey(props.transport, props.request)}
       onDismiss={
         props.ask.kind === "questionnaire"
           ? () =>

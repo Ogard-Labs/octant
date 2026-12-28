@@ -217,7 +217,7 @@ import {
   USAGE_RESUME_SCHEDULED,
   type UsageResumeRecord,
   type WindowsTerminalShell,
-  type CodeRuntimeWorkId,
+  type CheckoutRuntimeWorkId,
   type ToolExtensionId,
   personalSignInRefusals,
   type ThreadUsageLimitContinuation,
@@ -280,7 +280,7 @@ import {
   persistenceFailureMessage,
 } from "../persistence/journalErrors";
 import { ProjectionApplicationFailed } from "../persistence/projection";
-import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { CheckoutTranscriptSearchRows } from "../persistence/checkoutTranscriptSearchProjection";
 import { boardMembers, boardRuntimeActivityFromWorks } from "./checkoutBoardService";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
@@ -649,10 +649,12 @@ export interface CheckoutThreadPersistencePort {
   readonly readCodePlannerThreadId?: (projectId: ProjectId) => ThreadId | undefined;
   readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
   readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
-  readonly readCodeRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
-  readonly readCodeRuntimeWorksForThreads: (
+  readonly readCheckoutRuntimeWorks: (
+    threadId: ThreadId,
+  ) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
+  readonly readCheckoutRuntimeWorksForThreads: (
     threadIds: ReadonlyArray<ThreadId>,
-  ) => ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>>;
+  ) => ReadonlyMap<string, ReadonlyArray<ProjectedCheckoutRuntimeWork>>;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readCodeCheckoutsById: (
     checkoutIds: ReadonlyArray<CodeCheckoutId>,
@@ -2024,7 +2026,7 @@ export class CheckoutThreadService {
     const threads = this.#persistence
       .readListedThreadsWithCheckout("navigation")
       .filter((thread) => thread.projectId === projectId);
-    const works = this.#persistence.readCodeRuntimeWorksForThreads(
+    const works = this.#persistence.readCheckoutRuntimeWorksForThreads(
       threads.map((thread) => thread.id),
     );
     const subagents = this.#runningSubagentCounts?.();
@@ -2709,7 +2711,7 @@ export class CheckoutThreadService {
     nowIso: string,
     waits?: ReadonlyMap<string, string>,
   ): Partial<SidebarThreadStatusInput> {
-    const works = this.#persistence.readCodeRuntimeWorks(thread.id);
+    const works = this.#persistence.readCheckoutRuntimeWorks(thread.id);
     const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
     const parked = awaitingKind !== undefined;
     const live = parked ? undefined : this.#liveTurns?.read(String(thread.id));
@@ -2742,7 +2744,7 @@ export class CheckoutThreadService {
 
   #turnActivity(
     threadId: ThreadId,
-    works: ReadonlyArray<ProjectedCodeRuntimeWork> = this.#persistence.readCodeRuntimeWorks(
+    works: ReadonlyArray<ProjectedCheckoutRuntimeWork> = this.#persistence.readCheckoutRuntimeWorks(
       threadId,
     ),
   ) {
@@ -2783,7 +2785,7 @@ export class CheckoutThreadService {
 
   #boardActivity(
     threadId: ThreadId,
-    works: ReadonlyArray<ProjectedCodeRuntimeWork>,
+    works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
     runningSubagents: ReadonlyMap<string, number> | undefined,
     liveTerminals: ReadonlyMap<string, number> | undefined,
   ) {
@@ -2818,7 +2820,7 @@ export class CheckoutThreadService {
     const liveTerminals = this.#runningTerminalCounts?.();
     // One read of each table for the whole list: a read per row took 85 ms
     // against 32 ms for the thread rows alone at 6,000 threads.
-    const worksByThread = this.#persistence.readCodeRuntimeWorksForThreads(
+    const worksByThread = this.#persistence.readCheckoutRuntimeWorksForThreads(
       threads.map((thread) => thread.id),
     );
     const checkoutsById = this.#persistence.readCodeCheckoutsById(
@@ -2909,8 +2911,8 @@ export class CheckoutThreadService {
    */
   #limitedFact(
     thread: ThreadWithCheckout,
-    works: ReadonlyArray<ProjectedCodeRuntimeWork>,
-  ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CodeRuntimeWorkId } {
+    works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
+  ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CheckoutRuntimeWorkId } {
     const latest = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
     if (latest === undefined || latest.state !== "waiting") {
       this.#limitStops.delete(String(thread.id));
@@ -4349,7 +4351,7 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.complete: {
         // Use host activity so settling cannot hide work still in progress.
         const restSignals = boardRuntimeActivityFromWorks(
-          this.#persistence.readCodeRuntimeWorks(current.id),
+          this.#persistence.readCheckoutRuntimeWorks(current.id),
         );
         const decision = decideCompleteThread({
           lifecycle: current.lifecycle,
@@ -4384,7 +4386,7 @@ export class CheckoutThreadService {
       case THREAD_COMMAND.checkout.snoozeAtUsageReset: {
         const restSignals = checkWait
           ? this.threadActivity(current.id)
-          : boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id));
+          : boardRuntimeActivityFromWorks(this.#persistence.readCheckoutRuntimeWorks(current.id));
         // A limit-owned wake time comes from the current journaled stop.
         const snoozeUntil =
           command.kind === THREAD_COMMAND.checkout.snooze
@@ -5721,8 +5723,9 @@ export class CheckoutThreadService {
     const actor = executionContext?.actor;
     const decision = decideProviderAccountMove({
       actor: this.#personActor(authenticatedWindowId, actor),
-      turnRunning: boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id))
-        .executing,
+      turnRunning: boardRuntimeActivityFromWorks(
+        this.#persistence.readCheckoutRuntimeWorks(current.id),
+      ).executing,
       modelPoolOn: false,
       from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
       to: this.#persistence.readProviderInstance?.(command.providerInstanceId),
@@ -5893,7 +5896,7 @@ export class CheckoutThreadService {
       );
     }
     const providerTurn = this.#persistence
-      .readCodeRuntimeWorks(current.id)
+      .readCheckoutRuntimeWorks(current.id)
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     if (
@@ -6395,7 +6398,7 @@ export class CheckoutThreadService {
    */
   #holdsSettle(thread: ThreadWithCheckout): "busy" | "child-work" | undefined {
     const signals = boardRuntimeActivityFromWorks(
-      this.#persistence.readCodeRuntimeWorks(thread.id),
+      this.#persistence.readCheckoutRuntimeWorks(thread.id),
     );
     const decision = decideCompleteThread({
       lifecycle: thread.lifecycle,
@@ -7871,7 +7874,7 @@ export class CheckoutThreadService {
         "This thread's working folder is bound to its current Project. Start a new thread in the destination Project.",
       );
     const signals = boardRuntimeActivityFromWorks(
-      this.#persistence.readCodeRuntimeWorks(current.id),
+      this.#persistence.readCheckoutRuntimeWorks(current.id),
     );
     const decision = decideThreadMove({
       thread: { lifecycle: current.lifecycle, ...signals },
@@ -8444,7 +8447,7 @@ export class CheckoutThreadService {
       }
     }
     const executing = (threadId: ThreadId) =>
-      boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(threadId)).executing;
+      boardRuntimeActivityFromWorks(this.#persistence.readCheckoutRuntimeWorks(threadId)).executing;
     // Read before the move starts and again just before it is journaled: a
     // turn a phone, a wake or a routine starts in between keeps writing to
     // the source, so its work would not be in the copy.
@@ -8688,7 +8691,8 @@ export class CheckoutThreadService {
     if (reading.head === undefined) return refused("branch-missing");
     const head = reading.head;
     const executing = () =>
-      boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id)).executing;
+      boardRuntimeActivityFromWorks(this.#persistence.readCheckoutRuntimeWorks(current.id))
+        .executing;
     if (executing()) return refused("turn-running");
     const creation = this.#managedThreadCreation;
     if (creation === undefined) return refused("unavailable");
@@ -8874,7 +8878,7 @@ export class CheckoutThreadService {
   /** The thread's latest provider turn, when it is parked on a usage limit. */
   #limitParkedStopId(threadId: ThreadId): string | undefined {
     const providerTurn = this.#persistence
-      .readCodeRuntimeWorks(threadId)
+      .readCheckoutRuntimeWorks(threadId)
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     if (providerTurn === undefined || providerTurn.work.state !== "waiting") return undefined;
@@ -8909,7 +8913,7 @@ export class CheckoutThreadService {
     if (current === undefined || handoff === undefined || current.lifecycle === "archived")
       return undefined;
     const providerTurn = this.#persistence
-      .readCodeRuntimeWorks(threadId)
+      .readCheckoutRuntimeWorks(threadId)
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     const stopped =
@@ -9018,7 +9022,7 @@ export class CheckoutThreadService {
    */
   #usageResetUntil(threadId: ThreadId): UtcTimestamp {
     const providerTurn = this.#persistence
-      .readCodeRuntimeWorks(threadId)
+      .readCheckoutRuntimeWorks(threadId)
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     const stopped =
@@ -9906,9 +9910,9 @@ async function* multiplexFileChanges(
  * `interrupted`, and a fork copies the conversation, not its works, so neither
  * reads as failed.
  */
-function latestTurnFailedFact(works: ReadonlyArray<ProjectedCodeRuntimeWork>): {
+function latestTurnFailedFact(works: ReadonlyArray<ProjectedCheckoutRuntimeWork>): {
   readonly latestTurnFailed?: true;
-  readonly stoppedTurnId?: CodeRuntimeWorkId;
+  readonly stoppedTurnId?: CheckoutRuntimeWorkId;
 } {
   const latest = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
   return latest?.state === "failed" ? { latestTurnFailed: true, stoppedTurnId: latest.id } : {};

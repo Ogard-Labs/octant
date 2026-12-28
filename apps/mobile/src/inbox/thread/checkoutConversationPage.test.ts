@@ -1,31 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import {
-  loadMobileCodeConversation,
-  type MobileCodeConversation,
+  loadMobileCheckoutConversation,
+  type MobileCheckoutConversation,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import {
   isCheckoutTurnUnderWay,
   rereadsCheckoutThread,
-  loadCodeConversationPage,
+  loadCheckoutConversationPage,
   looksForTurnStartedElsewhere,
   refreshesForNewestTurn,
-} from "./codeConversationPage";
+} from "./checkoutConversationPage";
 
 vi.mock("@octant/client-runtime", async () => {
   const actual =
     await vi.importActual<typeof import("@octant/client-runtime")>("@octant/client-runtime");
-  return { ...actual, loadMobileCodeConversation: vi.fn() };
+  return { ...actual, loadMobileCheckoutConversation: vi.fn() };
 });
 
-const load = vi.mocked(loadMobileCodeConversation);
+const load = vi.mocked(loadMobileCheckoutConversation);
 const transport = { hostId: "host-1" } as MobileRemoteTransport;
 
 function page(
   operationIds: ReadonlyArray<string>,
   bounds: { readonly hasEarlier: boolean; readonly hasLater: boolean },
-): MobileCodeConversation {
+): MobileCheckoutConversation {
   return {
     turns: operationIds.map((operationId) => ({
       operationId,
@@ -55,7 +55,7 @@ describe("the Code page the phone shows", () => {
   it("opens on the newest page when the search hit is on it", async () => {
     load.mockResolvedValueOnce(page(["old", "hit", "new"], { hasEarlier: true, hasLater: false }));
 
-    const shown = await loadCodeConversationPage(transport, "thread", undefined, "hit");
+    const shown = await loadCheckoutConversationPage(transport, "thread", undefined, "hit");
 
     expect(load).toHaveBeenCalledOnce();
     expect(shown.anchoredAt).toBeUndefined();
@@ -66,7 +66,7 @@ describe("the Code page the phone shows", () => {
       .mockResolvedValueOnce(page(["new"], { hasEarlier: true, hasLater: false }))
       .mockResolvedValueOnce(page(["older", "hit"], { hasEarlier: true, hasLater: true }));
 
-    const shown = await loadCodeConversationPage(transport, "thread", undefined, "hit");
+    const shown = await loadCheckoutConversationPage(transport, "thread", undefined, "hit");
 
     expect(load).toHaveBeenLastCalledWith(transport, "thread", { through: "hit" });
     expect(shown.anchoredAt).toBe("hit");
@@ -75,14 +75,14 @@ describe("the Code page the phone shows", () => {
 
   it("stays on the anchored page across refreshes and lets go once it reaches the newest", async () => {
     load.mockResolvedValueOnce(page(["older", "hit"], { hasEarlier: true, hasLater: true }));
-    expect((await loadCodeConversationPage(transport, "thread", "hit", undefined)).anchoredAt).toBe(
-      "hit",
-    );
+    expect(
+      (await loadCheckoutConversationPage(transport, "thread", "hit", undefined)).anchoredAt,
+    ).toBe("hit");
 
     // The host no longer holds the turn and answered the newest page instead.
     load.mockResolvedValueOnce(page(["new"], { hasEarlier: true, hasLater: false }));
     expect(
-      (await loadCodeConversationPage(transport, "thread", "hit", undefined)).anchoredAt,
+      (await loadCheckoutConversationPage(transport, "thread", "hit", undefined)).anchoredAt,
     ).toBeUndefined();
   });
 });
@@ -194,7 +194,7 @@ describe("the text a Code page reads again", () => {
     const known = new Map([["a:b", "text"]]);
     load.mockResolvedValueOnce(page(["new"], { hasEarlier: false, hasLater: false }));
 
-    await loadCodeConversationPage(transport, "thread", undefined, undefined, known);
+    await loadCheckoutConversationPage(transport, "thread", undefined, undefined, known);
 
     expect(load).toHaveBeenCalledWith(transport, "thread", { knownText: known });
   });

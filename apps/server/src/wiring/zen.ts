@@ -52,8 +52,8 @@ import type { UsageWiring } from "./usage";
 import type { WorkspaceWiring } from "./workspace";
 import type { ProvidersWiring } from "./providers";
 import type { BrowserWiring } from "./browser";
-import type { CodeRuntimeWiring } from "./codeRuntime";
-import type { CodeToolingWiring } from "./codeTooling";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
+import type { CheckoutToolingWiring } from "./checkoutTooling";
 import type { FolderlessThreadWiring } from "./folderlessThreads";
 import type { FolderThreadWiring } from "./folderThreads";
 import type { IntegrationsWiring } from "./integrations";
@@ -72,8 +72,8 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   Pick<WorkspaceWiring, "projectService" | "shellService"> &
   Pick<ProvidersWiring, "providerDataDirectory" | "connectorHistory"> &
   Pick<BrowserWiring, "windowHoldsProject"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime"> &
-  Pick<CodeToolingWiring, "projectTerminals"> &
+  Pick<CheckoutRuntimeWiring, "codeOperationRuntime"> &
+  Pick<CheckoutToolingWiring, "projectTerminals"> &
   Pick<
     FolderlessThreadWiring,
     "folderlessThreadService" | "contributeFolderlessTools" | "navigatorAssistantBindings"

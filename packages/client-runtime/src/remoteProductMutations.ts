@@ -142,7 +142,7 @@ export async function exerciseRemoteFolderlessMutation(input: {
 }
 
 /** Mode-valid Work read via authenticated remote transport. */
-export async function exerciseRemoteWorkSurface(input: {
+export async function exerciseRemoteFolderSurface(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
   const connection = guardMutation(input.bridge, THREAD_ROUTE.folder);
@@ -197,7 +197,7 @@ export async function exerciseRemoteWorkMutation(input: {
 }
 
 /** Mode-valid Code read via authenticated remote transport. */
-export async function exerciseRemoteCodeSurface(input: {
+export async function exerciseRemoteCheckoutSurface(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
   const connection = guardMutation(input.bridge, THREAD_ROUTE.checkout);

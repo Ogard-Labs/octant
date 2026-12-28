@@ -1,4 +1,9 @@
-import { THREAD_ROUTE, MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_PROTOCOL,
+  THREAD_ROUTE,
+  MOVE_FIELD,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import {
   readToolEnabledThreadWithoutFolder,
@@ -115,7 +120,7 @@ import {
   steeredRecordTurnKey,
 } from "../agentRun/helperQuestionSteeredRecord";
 import type { WorkspaceWiring } from "./workspace";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { FolderlessThreadWiring } from "./folderlessThreads";
 import type { FolderThreadWiring } from "./folderThreads";
 
@@ -144,7 +149,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<WorkspaceWiring, "contextHarness"> &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     | "codeOperationRuntime"
     | "checkoutThreadService"
     | "coordinatorService"
@@ -282,7 +287,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
           contextHarness.compactionRunning(
             decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
           ),
-        readRuntimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+        readRuntimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
         ...(routeCheckoutThreadService.readOperationContents === undefined
           ? {}
           : { readOperationContents: routeCheckoutThreadService.readOperationContents }),
@@ -481,7 +486,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
             ? folderTurnProjection.latestForThread(decodeThreadId(threadId))?.requestId
             : mode === THREAD_ROUTE.checkout
               ? persistence.journal.latestThreadEvents({
-                  aggregateType: "code-operation",
+                  aggregateType: THREAD_PROTOCOL.checkoutOperation,
                   threadId,
                   kind: "conversation-turn-started",
                   limit: 1,
@@ -1408,7 +1413,7 @@ export type CheckoutThreadRestartContinuationDependencies = {
     | "checkoutTurnsCutOffByRestart"
     | "journal"
     | "readThreadWithCheckout"
-    | "readCodeRuntimeWorks"
+    | "readCheckoutRuntimeWorks"
     | "readCheckoutSettings"
     | "connection"
     | "scriptedWorkflowProjection"
@@ -1453,7 +1458,7 @@ export function continueCheckoutTurns(
     cutOff: persistence.checkoutTurnsCutOffByRestart,
     quitByPerson,
     readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
-    runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+    runtimeWorks: (threadId) => persistence.readCheckoutRuntimeWorks(threadId),
     enabled: () => persistence.readCheckoutSettings()?.settings.restartContinuation !== false,
     uncertainToolCall: cutOffToolCallHold(deps),
     attempts: createCheckoutThreadRestartContinuationAttempts(persistence.connection),

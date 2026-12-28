@@ -5,7 +5,7 @@
  * provider, or reset fact that moved invalidates the resume rather than
  * resuming against stale evidence.
  */
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
@@ -56,7 +56,7 @@ import { readCodeProviderTurnRecordedState } from "../checkout/codeProviderTurnR
 import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import type { Journal } from "../persistence/journal";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
-import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type {
@@ -156,7 +156,7 @@ export interface UsageResumePortDependencies {
     readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
     /** Whether the thread's session is being compacted, which holds every new turn. */
     readonly compacting?: (threadId: ThreadId) => boolean;
-    readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+    readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
     readonly readOperationContents?: (
       windowId: WindowId,
       input: {
@@ -337,7 +337,7 @@ function heldFolderTurnLevel(
 ): FolderThreadAccess | undefined {
   const accepted = deps.journal
     .replayAggregate({
-      aggregateType: "work-turn",
+      aggregateType: THREAD_PROTOCOL.folderTurn,
       aggregateId: requestId,
       afterVersion: 0,
       limit: 1,
@@ -525,7 +525,7 @@ function heldCheckoutTurn(
     }
   | undefined {
   const first = deps.journal.replayAggregate({
-    aggregateType: "code-operation",
+    aggregateType: THREAD_PROTOCOL.checkoutOperation,
     aggregateId: operationId,
     afterVersion: 0,
     limit: 256,

@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   CheckoutThreadProjection,
-  readCodeRuntimeWorkAggregateVersion,
+  readCheckoutRuntimeWorkAggregateVersion,
 } from "../persistence/checkoutThreadProjection";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   ActorId,
-  CodeRuntimeWorkUpdated,
+  CheckoutRuntimeWorkUpdated,
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
@@ -50,7 +50,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite } from "../persistence/sqlitePort";
 import { CODE_OPERATION_EVENT_RECORDED } from "./codeOperationEventStore";
-import { CODE_RUNTIME_WORK_UPDATED } from "./codeRuntimeWorkRecorder";
+import { CHECKOUT_RUNTIME_WORK_UPDATED } from "./checkoutRuntimeWorkRecorder";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { GitMutationPort } from "./gitMutationPort";
 import { GitObservationPort } from "./gitObservationPort";
@@ -907,7 +907,7 @@ function openJournal(path: string) {
     connection,
     registry: new EventRegistry()
       .register(CODE_OPERATION_EVENT_RECORDED, 1, CodeOperationEventFrame)
-      .register(CODE_RUNTIME_WORK_UPDATED, 1, CodeRuntimeWorkUpdated),
+      .register(CHECKOUT_RUNTIME_WORK_UPDATED, 1, CheckoutRuntimeWorkUpdated),
     projections: new ProjectionRegistry()
       .register(new AggregateHeadsProjection())
       .register(new CheckoutThreadProjection()),
@@ -1004,9 +1004,9 @@ function makeRuntime(
   const runtime = createCodeOperationRuntime({
     persistence: {
       journal,
-      readCodeRuntimeWorkAggregateVersion: (id) =>
-        readCodeRuntimeWorkAggregateVersion(connection, id),
-      readCodeRuntimeWorks: () => [],
+      readCheckoutRuntimeWorkAggregateVersion: (id) =>
+        readCheckoutRuntimeWorkAggregateVersion(connection, id),
+      readCheckoutRuntimeWorks: () => [],
       readThreadWithCheckout: (id) =>
         id === threadId
           ? options.plan?.()

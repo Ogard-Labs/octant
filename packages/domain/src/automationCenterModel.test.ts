@@ -16,7 +16,7 @@ import {
   AUTOMATION_UI_TEST_DUE,
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
-  automationChatDraftFixture,
+  automationFolderlessDraftFixture,
   automationDefinitionFixture,
   automationRunFixture,
 } from "./automationFixtures";
@@ -263,7 +263,7 @@ describe("buildAutomationDraft", () => {
   });
 
   it("builds a Chat routine from Chat's authority and drops any level", () => {
-    const chat = automationChatDraftFixture();
+    const chat = automationFolderlessDraftFixture();
     const input: AutomationDraftFormInput = {
       ...validFormInput(),
       mode: "chat",

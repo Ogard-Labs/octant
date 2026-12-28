@@ -513,7 +513,7 @@ const FOLDER_TRANSCRIPT_PAGE_TURNS = 30;
  * the whole-transcript route from a host that has no window route. That host
  * answers with everything it will send, so nothing earlier is offered.
  */
-interface WorkNewestTurns {
+interface FolderNewestTurns {
   readonly turns: ReadonlyArray<FolderTurnState>;
   readonly liveCursor: number;
   readonly hasEarlier: boolean;
@@ -563,7 +563,7 @@ function newestFolderTurnKey(turns: ReadonlyArray<FolderTurnState>): string {
 /** The rewind mark after a newest read; a read that does not say keeps the one held. */
 function rewoundAfterRead(
   held: string | undefined,
-  newest: WorkNewestTurns,
+  newest: FolderNewestTurns,
 ): Pick<WorkLoadedTurns, "rewoundAfter"> {
   const mark =
     newest.rewound === undefined
@@ -581,7 +581,7 @@ async function readNewestFolderTurns(
   client: FolderTurnClient,
   threadId: ThreadId,
   signal: AbortSignal,
-): Promise<WorkNewestTurns> {
+): Promise<FolderNewestTurns> {
   // A test double or an older client may not carry the window read at all.
   if (typeof client.transcriptWindow === "function" && !clientsWithoutWorkWindow.has(client)) {
     try {
@@ -609,7 +609,7 @@ async function readNewestFolderTurns(
 function withNewestFolderTurns(
   current: WorkLoadedTurns,
   threadKey: string,
-  newest: WorkNewestTurns,
+  newest: FolderNewestTurns,
 ): WorkLoadedTurns {
   if (current.threadKey !== threadKey) {
     return {
@@ -1048,7 +1048,7 @@ async function consumeFolderTurnStream(input: {
   readonly officeOpen: () => boolean;
   readonly recovering: (lost: boolean) => void;
   readonly apply: (frame: FolderTurnStreamFrame) => void;
-  readonly replace: (snapshot: WorkNewestTurns) => void;
+  readonly replace: (snapshot: FolderNewestTurns) => void;
 }): Promise<void> {
   let cursor = input.afterSequence;
   let retryMs = 250;
@@ -2425,7 +2425,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             return;
           }
           let retryMs = 250;
-          let transcript: WorkNewestTurns;
+          let transcript: FolderNewestTurns;
           for (;;) {
             try {
               transcript = await readNewestFolderTurns(

@@ -23,8 +23,8 @@ import type {
   CodeFileReference,
   CodeReviewFindingId,
   CodeReviewFinding,
-  CodeRuntimeWork,
-  CodeRuntimeWorkId,
+  CheckoutRuntimeWork,
+  CheckoutRuntimeWorkId,
   ThreadWithCheckout,
   CheckoutThreadActivity,
   CheckoutThreadView,
@@ -155,10 +155,10 @@ import {
   readCodeFileReference,
   readCodeFileReferences,
   readCodeFileReferencesByContentId,
-  readCodeRuntimeWork,
-  readCodeRuntimeWorkAggregateVersion,
-  readCodeRuntimeWorks,
-  readCodeRuntimeWorksForThreads,
+  readCheckoutRuntimeWork,
+  readCheckoutRuntimeWorkAggregateVersion,
+  readCheckoutRuntimeWorks,
+  readCheckoutRuntimeWorksForThreads,
   readCodeCoordinatorThreads,
   readCheckoutThreadsWithUnconfirmedRemoteSteps,
   readListedThreadsWithCheckout,
@@ -171,7 +171,7 @@ import {
   readCheckoutThreadView,
   reconcileCheckoutThreadRestart,
   type CheckoutTurnCutOffByRestart,
-  type ProjectedCodeRuntimeWork,
+  type ProjectedCheckoutRuntimeWork,
 } from "./checkoutThreadProjection";
 import { readProductFeedbackNote, readProductFeedbackNotes } from "./productFeedbackProjection";
 import { readRunningProjectTerminals } from "./projectTerminalProjection";
@@ -369,12 +369,16 @@ export interface PersistenceService {
   readonly readCodeFileReferencesByContentId: (
     contentId: string,
   ) => ReturnType<typeof readCodeFileReferencesByContentId>;
-  readonly readCodeRuntimeWorkAggregateVersion: (workId: CodeRuntimeWorkId) => number;
-  readonly readCodeRuntimeWork: (workId: CodeRuntimeWorkId) => CodeRuntimeWork | undefined;
-  readonly readCodeRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
-  readonly readCodeRuntimeWorksForThreads: (
+  readonly readCheckoutRuntimeWorkAggregateVersion: (workId: CheckoutRuntimeWorkId) => number;
+  readonly readCheckoutRuntimeWork: (
+    workId: CheckoutRuntimeWorkId,
+  ) => CheckoutRuntimeWork | undefined;
+  readonly readCheckoutRuntimeWorks: (
+    threadId: ThreadId,
+  ) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
+  readonly readCheckoutRuntimeWorksForThreads: (
     threadIds: ReadonlyArray<ThreadId>,
-  ) => ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>>;
+  ) => ReadonlyMap<string, ReadonlyArray<ProjectedCheckoutRuntimeWork>>;
   readonly readCodeCheckoutsById: (
     checkoutIds: ReadonlyArray<CodeCheckoutId>,
   ) => ReadonlyMap<string, CodeCheckoutIdentity>;
@@ -1064,12 +1068,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readCodeFileReferences: (threadId) => readCodeFileReferences(connection, threadId),
       readCodeFileReferencesByContentId: (contentId) =>
         readCodeFileReferencesByContentId(connection, contentId),
-      readCodeRuntimeWorkAggregateVersion: (workId) =>
-        readCodeRuntimeWorkAggregateVersion(connection, workId),
-      readCodeRuntimeWork: (workId) => readCodeRuntimeWork(connection, workId),
-      readCodeRuntimeWorks: (threadId) => readCodeRuntimeWorks(connection, threadId),
-      readCodeRuntimeWorksForThreads: (threadIds) =>
-        readCodeRuntimeWorksForThreads(connection, threadIds),
+      readCheckoutRuntimeWorkAggregateVersion: (workId) =>
+        readCheckoutRuntimeWorkAggregateVersion(connection, workId),
+      readCheckoutRuntimeWork: (workId) => readCheckoutRuntimeWork(connection, workId),
+      readCheckoutRuntimeWorks: (threadId) => readCheckoutRuntimeWorks(connection, threadId),
+      readCheckoutRuntimeWorksForThreads: (threadIds) =>
+        readCheckoutRuntimeWorksForThreads(connection, threadIds),
       readCodeCheckoutsById: (checkoutIds) => readCodeCheckoutsById(connection, checkoutIds),
       checkoutTurnsCutOffByRestart,
       readCheckoutThreadsWithUnconfirmedRemoteSteps: () =>

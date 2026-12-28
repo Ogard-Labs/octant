@@ -4,7 +4,7 @@ import {
   decodeCodeOperationId,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeRuntimeWork,
+  type CheckoutRuntimeWork,
   type ThreadWithCheckout,
   type ThreadId,
   type WindowId,
@@ -17,12 +17,12 @@ import type {
   CodeOperationServiceOptions,
 } from "./codeOperationService";
 import {
-  codeRuntimeWorkObserved,
-  codeRuntimeWorkStarted,
-  codeRuntimeWorkStateFrom,
-  type CodeRuntimeWorkRecorder,
-  type CodeRuntimeWorkRecordOutcome,
-} from "./codeRuntimeWorkRecorder";
+  checkoutRuntimeWorkObserved,
+  checkoutRuntimeWorkStarted,
+  checkoutRuntimeWorkStateFrom,
+  type CheckoutRuntimeWorkRecorder,
+  type CheckoutRuntimeWorkRecordOutcome,
+} from "./checkoutRuntimeWorkRecorder";
 import { CheckoutThreadServiceError } from "./checkoutThreadService";
 
 const decodeCodeGitOperationId = Schema.decodeUnknownSync(CodeGitOperationId);
@@ -47,12 +47,12 @@ interface CheckoutCommandOptions {
     | undefined;
   readonly readRuntimeWorks: (
     threadId: ThreadId,
-  ) => ReadonlyArray<{ readonly work: CodeRuntimeWork }>;
+  ) => ReadonlyArray<{ readonly work: CheckoutRuntimeWork }>;
   readonly runtimeWork: Pick<
-    CodeRuntimeWorkRecorder,
+    CheckoutRuntimeWorkRecorder,
     "open" | "settle" | "settleOrphaned" | "describeRemoteStep"
   >;
-  readonly observeRuntimeWorkOutcome: (outcome: CodeRuntimeWorkRecordOutcome) => void;
+  readonly observeRuntimeWorkOutcome: (outcome: CheckoutRuntimeWorkRecordOutcome) => void;
 }
 
 export function createCodeCheckoutCommands(options: CheckoutCommandOptions) {
@@ -66,7 +66,7 @@ export function createCodeCheckoutCommands(options: CheckoutCommandOptions) {
     command: CheckoutCommand,
     call: CodeOperationExecuteOptions | undefined,
   ) {
-    const started = codeRuntimeWorkStarted(command);
+    const started = checkoutRuntimeWorkStarted(command);
     if (started === undefined) {
       if (call !== undefined) scoped.set(call, "observer");
       return;
@@ -96,7 +96,7 @@ export function createCodeCheckoutCommands(options: CheckoutCommandOptions) {
         decodeCheckoutThreadFailure({ category: "unavailable", message: sandboxRefusal }),
       );
 
-    const observed = codeRuntimeWorkObserved(command);
+    const observed = checkoutRuntimeWorkObserved(command);
     if (observed === undefined) return service.execute(windowId, command, executeOptions);
 
     // Callers can reuse the same options across concurrent submissions.
@@ -113,7 +113,7 @@ export function createCodeCheckoutCommands(options: CheckoutCommandOptions) {
           if (result.testRunId !== observed.id || result.state !== "interrupted") return;
         } else return;
       }
-      const state = result === undefined ? "failed" : codeRuntimeWorkStateFrom(command, result);
+      const state = result === undefined ? "failed" : checkoutRuntimeWorkStateFrom(command, result);
       if (state === undefined) return;
       observeRuntimeWorkOutcome(
         runtimeWork.settle({ ...observed, threadId: command.threadId, state }),

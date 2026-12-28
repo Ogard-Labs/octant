@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   prepareSideChatReturnedText,
   readSideChatReturnAnswer,
@@ -1165,7 +1165,7 @@ export function createFolderThreadMentionDirectory(input: {
         if (turn.turnId !== undefined && turn.version !== undefined)
           options?.observeVersion?.({
             kind: "aggregate",
-            aggregateType: "work-turn",
+            aggregateType: THREAD_PROTOCOL.folderTurn,
             id: turn.turnId,
             version: turn.version,
           });
@@ -1269,7 +1269,7 @@ export function createCheckoutThreadMentionDirectory(input: {
     },
     async readTranscript(windowId, mentionableThreadId, options) {
       const threadId = decodeThreadId(String(mentionableThreadId));
-      const turns = await walkCodeConversation(input.conversation, windowId, threadId);
+      const turns = await walkCheckoutConversation(input.conversation, windowId, threadId);
       if (turns === undefined) return undefined;
       const entries: ThreadMentionTranscriptEntry[] = [];
       // Only the tail can survive the window, and every entry costs an
@@ -1319,7 +1319,7 @@ export function createCheckoutThreadMentionDirectory(input: {
  * to the end. Stopping early would hand a stale window to another model while
  * claiming it is recent, so an unfinished walk fails closed instead.
  */
-export async function walkCodeConversation<Turn>(
+export async function walkCheckoutConversation<Turn>(
   conversation: (
     windowId: WindowId,
     threadId: ThreadId,

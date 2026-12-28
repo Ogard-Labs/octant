@@ -180,12 +180,12 @@ export interface SideTaskChildReaders {
     threadId: string,
   ) => Pick<FolderlessNavigationRow, "executing" | "awaitingInput" | "followUpOpen"> | undefined;
   readonly folderThread: (threadId: string) => Pick<ThreadWithFolderGrant, "lifecycle"> | undefined;
-  readonly workRuntime: (threadId: string) => {
+  readonly folderRuntime: (threadId: string) => {
     readonly executing: boolean;
     readonly awaitingInput?: boolean | undefined;
   };
   readonly checkoutThread: (threadId: string) => Pick<ThreadWithCheckout, "lifecycle"> | undefined;
-  readonly codeActivity: (threadId: string) => {
+  readonly checkoutActivity: (threadId: string) => {
     readonly executing?: boolean;
     readonly awaitingInput?: boolean;
   };
@@ -216,14 +216,14 @@ export function createSideTaskChildStanding(
     }
     if (mode === THREAD_ROUTE.folder) {
       if (readers.folderThread(threadId)?.lifecycle !== "active") return "closed";
-      const { executing, awaitingInput } = readers.workRuntime(threadId);
+      const { executing, awaitingInput } = readers.folderRuntime(threadId);
       return sideTaskChildState({ executing, awaitingInput: awaitingInput === true }) ?? "closed";
     }
     const thread = readers.checkoutThread(threadId);
     if (thread === undefined || thread.lifecycle === "archived") return "closed";
     return (
       sideTaskChildState({
-        ...readers.codeActivity(threadId),
+        ...readers.checkoutActivity(threadId),
         followUp: readers.codeFollowUpOpen(threadId),
         lifecycle: thread.lifecycle,
       }) ?? "closed"

@@ -38,6 +38,17 @@ describe("released thread protocol", () => {
     },
   );
 
+  it("keeps draft and recording keys compatible with saved turns", () => {
+    expect(THREAD_PROTOCOL).toMatchObject({
+      folderDraft: "work-draft",
+      checkoutDraft: "code-draft",
+      textTurn: "chat-turn",
+      folderTurn: "work-turn",
+      checkoutOperation: "code-operation",
+      checkoutRuntime: "code-runtime",
+    });
+  });
+
   it("keeps each command distinct and limits repository operations to checkout requests", () => {
     const commands = Object.values(THREAD_COMMAND).flatMap((group) => Object.values(group));
     expect(new Set(commands).size).toBe(commands.length);

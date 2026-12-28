@@ -130,15 +130,15 @@ export type ProjectLinearTarget = typeof ProjectLinearTarget.Type;
  * still overrides it for one thread without rewriting the Project setting, and
  * the values stay inside the checkout kinds Code already supports.
  */
-export const CodeNewThreadWorkspace = Schema.Literals(["managed-worktree", "current-checkout"]);
-export type CodeNewThreadWorkspace = typeof CodeNewThreadWorkspace.Type;
+export const NewThreadWorkspace = Schema.Literals(["managed-worktree", "current-checkout"]);
+export type NewThreadWorkspace = typeof NewThreadWorkspace.Type;
 
 /**
  * The habit a Code Project falls back to before a user has ever chosen one.
  * Current checkout is the conservative default: it creates no worktree and no
  * host state the user did not ask for.
  */
-export const DEFAULT_CODE_NEW_THREAD_WORKSPACE: CodeNewThreadWorkspace = "current-checkout";
+export const DEFAULT_NEW_THREAD_WORKSPACE: NewThreadWorkspace = "current-checkout";
 export const Phase3CodeAccessPersistence = Schema.Literal("current-session");
 export type Phase3CodeAccessPersistence = typeof Phase3CodeAccessPersistence.Type;
 
@@ -635,10 +635,10 @@ export const CheckoutProject = Schema.Struct({
   /**
    * Absent on Projects created before this habit existed and on Projects whose
    * owner never
-   * chose a habit; readers apply {@link DEFAULT_CODE_NEW_THREAD_WORKSPACE}
+   * chose a habit; readers apply {@link DEFAULT_NEW_THREAD_WORKSPACE}
    * rather than treating absence as an error.
    */
-  newThreadWorkspace: Schema.optional(CodeNewThreadWorkspace),
+  newThreadWorkspace: Schema.optional(NewThreadWorkspace),
   githubProfile: Schema.optional(GithubProfileRef),
   pullRequestBackgroundRefresh: Schema.optional(CodeProjectPullRequestBackgroundRefresh),
   agentMerge: Schema.optional(CodeProjectAgentMerge),
@@ -726,7 +726,7 @@ const CheckoutProjectSummary = Schema.Struct({
   workingFolders: Schema.optional(ApprovedWorkingFolders),
   origin: Schema.optional(ProjectOrigin),
   codeAccessPersistence: CodeAccessPersistence,
-  newThreadWorkspace: Schema.optional(CodeNewThreadWorkspace),
+  newThreadWorkspace: Schema.optional(NewThreadWorkspace),
   githubProfile: Schema.optional(GithubProfileRef),
   pullRequestBackgroundRefresh: Schema.optional(CodeProjectPullRequestBackgroundRefresh),
   agentMerge: Schema.optional(CodeProjectAgentMerge),
@@ -1043,7 +1043,7 @@ export const ProjectCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("change-code-project-new-thread-workspace"),
     ...ProjectCommandFields,
-    newThreadWorkspace: CodeNewThreadWorkspace,
+    newThreadWorkspace: NewThreadWorkspace,
   }),
   Schema.Struct({
     kind: Schema.Literal("change-code-project-pull-request-background-refresh"),

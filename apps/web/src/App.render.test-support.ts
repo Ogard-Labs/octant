@@ -131,10 +131,10 @@ vi.mock("./host/useHostFederationLifecycle", async (original) => {
 // A paired computer's start screen reads that computer over its session. These
 // tests ask only whether it took a pane, so it stands in as an empty region
 // named for the computer.
-vi.mock("./host/PairedComputerCodeSurface", async () => {
+vi.mock("./host/PairedComputerCheckoutSurface", async () => {
   const { createElement } = await import("react");
   return {
-    PairedComputerCodeSurface: (props: { readonly selectedHostId: string }) =>
+    PairedComputerCheckoutSurface: (props: { readonly selectedHostId: string }) =>
       createElement("section", { "aria-label": `New thread on ${props.selectedHostId}` }),
   };
 });

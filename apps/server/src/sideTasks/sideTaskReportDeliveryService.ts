@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { isThreadStream } from "@octant/contracts/thread-route";
 /**
  * The host's delivery of owed side-task reports into their offering thread.
@@ -371,7 +371,7 @@ export function parentThreadsACommitMayFree(
   onError?: (message: string, error: unknown) => void,
 ): ReadonlyArray<string> {
   if (
-    event.aggregateType === "code-operation" &&
+    event.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
     event.eventName === "code.operation-event-recorded@1"
   ) {
     try {
@@ -381,7 +381,10 @@ export function parentThreadsACommitMayFree(
       return [];
     }
   }
-  if (event.aggregateType === "work-turn" && event.eventName === "work.turn-updated@1") {
+  if (
+    event.aggregateType === THREAD_PROTOCOL.folderTurn &&
+    event.eventName === "work.turn-updated@1"
+  ) {
     try {
       const turn = decodeFolderTurnUpdated(event.payload);
       return turn.status === "running" ? [] : [String(turn.threadId)];

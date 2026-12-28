@@ -5,14 +5,14 @@ import {
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeRuntimeWorkId,
-  type CodeRuntimeRemoteStep,
+  type CheckoutRuntimeRemoteStep,
 } from "@octant/contracts";
 import { Effect, Result } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   readCodeCheckout,
   readCodeFileReference,
-  readCodeRuntimeWork,
+  readCheckoutRuntimeWork,
 } from "./checkoutThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
@@ -124,16 +124,18 @@ describe("Code persistence restart", () => {
         Effect.gen(function* () {
           const persistence = yield* Persistence;
           return {
-            running: persistence.readCodeRuntimeWork(decodeCodeRuntimeWorkId(ids.running)),
-            ambiguous: persistence.readCodeRuntimeWork(decodeCodeRuntimeWorkId(ids.ambiguous)),
-            runningTerminal: persistence.readCodeRuntimeWork(
+            running: persistence.readCheckoutRuntimeWork(decodeCodeRuntimeWorkId(ids.running)),
+            ambiguous: persistence.readCheckoutRuntimeWork(decodeCodeRuntimeWorkId(ids.ambiguous)),
+            runningTerminal: persistence.readCheckoutRuntimeWork(
               decodeCodeRuntimeWorkId(ids.runningTerminal),
             ),
-            runningPush: persistence.readCodeRuntimeWork(decodeCodeRuntimeWorkId(ids.runningPush)),
-            runningPullRequest: persistence.readCodeRuntimeWork(
+            runningPush: persistence.readCheckoutRuntimeWork(
+              decodeCodeRuntimeWorkId(ids.runningPush),
+            ),
+            runningPullRequest: persistence.readCheckoutRuntimeWork(
               decodeCodeRuntimeWorkId(ids.runningPullRequest),
             ),
-            runningCommit: persistence.readCodeRuntimeWork(
+            runningCommit: persistence.readCheckoutRuntimeWork(
               decodeCodeRuntimeWorkId(ids.runningCommit),
             ),
             file: persistence.readCodeFileReference(decodeCodeFileId(ids.file)),
@@ -232,14 +234,14 @@ describe("Code persistence restart", () => {
       projection: checkoutThreadProjection,
       clock: () => restartedAt,
     });
-    expect(readCodeRuntimeWork(rebuilt, decodeCodeRuntimeWorkId(ids.running))).toMatchObject({
+    expect(readCheckoutRuntimeWork(rebuilt, decodeCodeRuntimeWorkId(ids.running))).toMatchObject({
       state: "waiting",
     });
-    expect(readCodeRuntimeWork(rebuilt, decodeCodeRuntimeWorkId(ids.ambiguous))).toMatchObject({
+    expect(readCheckoutRuntimeWork(rebuilt, decodeCodeRuntimeWorkId(ids.ambiguous))).toMatchObject({
       state: "ambiguous",
     });
     expect(
-      readCodeRuntimeWork(rebuilt, decodeCodeRuntimeWorkId(ids.runningTerminal)),
+      readCheckoutRuntimeWork(rebuilt, decodeCodeRuntimeWorkId(ids.runningTerminal)),
     ).toMatchObject({ state: "interrupted" });
     expect(readCodeFileReference(rebuilt, decodeCodeFileId(ids.file))).toMatchObject({
       state: "interrupted",
@@ -397,7 +399,7 @@ function appendRuntime(
   state: "running" | "ambiguous",
   eventSuffix: number,
   kind: "provider-turn" | "terminal" | "git" | "delivery" = "provider-turn",
-  reach: { readonly remoteStep?: CodeRuntimeRemoteStep; readonly threadId?: string } = {},
+  reach: { readonly remoteStep?: CheckoutRuntimeRemoteStep; readonly threadId?: string } = {},
 ): void {
   journal.append({
     aggregate: { aggregateType: "code-runtime", aggregateId: runtimeWorkId },

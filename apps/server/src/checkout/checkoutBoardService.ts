@@ -8,7 +8,7 @@ import {
   type CodeBoardView,
   type CodeCheckoutIdentity,
   type CheckoutThreadNavigation,
-  type CodeRuntimeWork,
+  type CheckoutRuntimeWork,
   type ThreadWithCheckout,
   type ThreadId,
   type CheckoutThreadOperationalMetadata,
@@ -101,7 +101,7 @@ export interface CodeBoardRuntimeSource {
  * In progress until the answer is taken.
  */
 export interface CodeBoardRuntimeWorkRecord {
-  readonly work: CodeRuntimeWork;
+  readonly work: CheckoutRuntimeWork;
   readonly firstSequence: number;
 }
 

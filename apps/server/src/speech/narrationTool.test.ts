@@ -33,7 +33,7 @@ import { ServiceOfferService } from "../offers/serviceOfferService";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import { resolveThreadCheckoutRoot } from "../wiring/canvas";
-import { resolveCurrentCheckoutTurnRoot } from "../wiring/codeRuntime";
+import { resolveCurrentCheckoutTurnRoot } from "../wiring/checkoutRuntime";
 import { makeOpenAiCompatibleSpeechAdapter } from "./speechAdapter";
 import { createSpeechGates } from "./speechGates";
 import { narrationDecision, ThreadNarration, type NarrationPosture } from "./narrationTool";

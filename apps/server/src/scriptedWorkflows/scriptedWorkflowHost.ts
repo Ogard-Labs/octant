@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
   decodeThreadId,
@@ -41,7 +41,7 @@ import type {
 import type { CodeUnboundCreationRecovery } from "../checkout/managedCheckoutThreadCreation";
 import { releaseQueueBehindRestartContinuation } from "../harness/restartContinuation";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
-import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { Journal } from "../persistence/journal";
 import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -236,7 +236,7 @@ export function wakeScriptedWorkflowRunsOnFolderTurns(input: {
   return input.journal.subscribeCommitted((append) => {
     const woken = new Set<string>();
     for (const event of append.events) {
-      if (event.aggregateType !== "work-turn") continue;
+      if (event.aggregateType !== THREAD_PROTOCOL.folderTurn) continue;
       const owner = scriptedWorkflowTurnOwner(input.projection, {
         mode: THREAD_ROUTE.folder,
         requestId: event.aggregateId,
@@ -275,7 +275,7 @@ export function wakeScriptedWorkflowRunsOnThreads(input: {
       let threadId: string | undefined;
       if (event.aggregateType === "thread.folder") {
         threadId = event.aggregateId;
-      } else if (event.aggregateType === "work-turn") {
+      } else if (event.aggregateType === THREAD_PROTOCOL.folderTurn) {
         threadId = input.threadOfTurn(event.aggregateId);
       }
       if (threadId === undefined) continue;
@@ -388,7 +388,7 @@ export interface ScriptedWorkflowCodeReceiverDependencies {
   readonly journal: Journal;
   readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
-  readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
   readonly threadOnRecord: (threadId: string) => boolean;
   /** The host's record that a purge erased this checkout thread. */
   readonly purgeRecorded: (threadId: string) => boolean;
@@ -611,7 +611,7 @@ export function wakeScriptedWorkflowRunsOnCodeOperations(input: {
   return input.journal.subscribeCommitted((append) => {
     const woken = new Set<string>();
     for (const event of append.events) {
-      if (event.aggregateType !== "code-operation") continue;
+      if (event.aggregateType !== THREAD_PROTOCOL.checkoutOperation) continue;
       const owner = scriptedWorkflowTurnOwner(input.projection, {
         mode: THREAD_ROUTE.checkout,
         operationId: event.aggregateId,

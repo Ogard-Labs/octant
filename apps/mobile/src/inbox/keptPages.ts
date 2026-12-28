@@ -1,5 +1,8 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import type { MobileCodeConversation, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
+import type {
+  MobileCheckoutConversation,
+  MobilePullRequestSwitchTarget,
+} from "@octant/client-runtime";
 import {
   FolderlessThreadView,
   CodeProjectPullRequestDetailView,
@@ -23,7 +26,10 @@ export type KeptPageKind = "thread" | "pull-request";
 export type KeptThreadPage =
   | { readonly mode: typeof THREAD_ROUTE.text; readonly view: FolderlessThreadView }
   | { readonly mode: typeof THREAD_ROUTE.folder; readonly turns: ReadonlyArray<FolderTurnState> }
-  | { readonly mode: typeof THREAD_ROUTE.checkout; readonly conversation: MobileCodeConversation };
+  | {
+      readonly mode: typeof THREAD_ROUTE.checkout;
+      readonly conversation: MobileCheckoutConversation;
+    };
 
 /** The detail and diff last loaded for a pull request, with its row in the list. */
 export interface KeptPullRequestPage {

@@ -23,9 +23,9 @@ import {
   exerciseRemoteFolderlessMutation,
   exerciseRemoteFolderlessThreadSurface,
   exerciseRemoteCodeMutation,
-  exerciseRemoteCodeSurface,
+  exerciseRemoteCheckoutSurface,
   exerciseRemoteWorkMutation,
-  exerciseRemoteWorkSurface,
+  exerciseRemoteFolderSurface,
   exerciseRemoteProviderSurface,
   exerciseRemoteSettingsSurface,
   fetchRemoteOwnDeviceMetadata,
@@ -104,9 +104,9 @@ export interface EvidenceADriver {
   state(): Promise<RedactedDriverState>;
   runFolderlessThreadSurface(): Promise<DriverOperationResult>;
   runFolderlessMutation(): Promise<DriverOperationResult>;
-  runWorkSurface(): Promise<DriverOperationResult>;
+  runFolderSurface(): Promise<DriverOperationResult>;
   runWorkMutation(): Promise<DriverOperationResult>;
-  runCodeSurface(): Promise<DriverOperationResult>;
+  runCheckoutSurface(): Promise<DriverOperationResult>;
   runCodeMutation(): Promise<DriverOperationResult>;
   runProviderSurface(): Promise<DriverOperationResult>;
   runSettingsSurface(): Promise<DriverOperationResult>;
@@ -387,9 +387,9 @@ window.__evidenceA = {
   runFolderlessThreadSurface: () =>
     classify(() => exerciseRemoteFolderlessThreadSurface({ bridge })),
   runFolderlessMutation: () => classify(() => exerciseRemoteFolderlessMutation({ bridge })),
-  runWorkSurface: () => classify(() => exerciseRemoteWorkSurface({ bridge })),
+  runFolderSurface: () => classify(() => exerciseRemoteFolderSurface({ bridge })),
   runWorkMutation: () => classify(() => exerciseRemoteWorkMutation({ bridge })),
-  runCodeSurface: () => classify(() => exerciseRemoteCodeSurface({ bridge })),
+  runCheckoutSurface: () => classify(() => exerciseRemoteCheckoutSurface({ bridge })),
   runCodeMutation: () => classify(() => exerciseRemoteCodeMutation({ bridge })),
   runProviderSurface: () => classify(() => exerciseRemoteProviderSurface({ bridge })),
   runSettingsSurface: () => classify(() => exerciseRemoteSettingsSurface({ bridge })),

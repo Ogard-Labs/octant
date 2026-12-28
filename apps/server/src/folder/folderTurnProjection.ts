@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAggregateVersion,
   decodeFolderThreadRewound,
@@ -724,7 +724,10 @@ export function settleFolderTurnsCutOffByRestart(input: {
   for (const turn of candidates) {
     try {
       const committed = input.journal.append({
-        aggregate: { aggregateType: "work-turn", aggregateId: String(turn.requestId) },
+        aggregate: {
+          aggregateType: THREAD_PROTOCOL.folderTurn,
+          aggregateId: String(turn.requestId),
+        },
         expectedVersion: turn.journaledVersion,
         events: [
           {
@@ -766,7 +769,10 @@ export function journalFolderTurnRestartSettlements(
   for (const turn of cutOff) {
     try {
       journal.append({
-        aggregate: { aggregateType: "work-turn", aggregateId: String(turn.requestId) },
+        aggregate: {
+          aggregateType: THREAD_PROTOCOL.folderTurn,
+          aggregateId: String(turn.requestId),
+        },
         expectedVersion: turn.journaledVersion,
         events: [
           {
@@ -795,7 +801,7 @@ function applyFolderTurnEnvelope(
   event: JournalHydrationEnvelope,
 ) {
   if (
-    (event.aggregateType !== undefined && event.aggregateType !== "work-turn") ||
+    (event.aggregateType !== undefined && event.aggregateType !== THREAD_PROTOCOL.folderTurn) ||
     event.eventVersion !== 1
   ) {
     return;
@@ -842,7 +848,7 @@ export function scanFolderTurns(maxScan = JOURNAL_HYDRATION_MAX_SCAN) {
   return {
     accept(event: JournalHydrationEnvelope) {
       throughSequence = event.globalSequence;
-      if (event.aggregateType !== "work-turn" || projection === undefined) return;
+      if (event.aggregateType !== THREAD_PROTOCOL.folderTurn || projection === undefined) return;
       if (++scanned > maxScan) {
         projection = undefined;
         return;
@@ -918,7 +924,7 @@ export function hydrateFolderTurnProjectionFromJournal(input: {
         ? "snapshot-required"
         : hydrateJournalProjection({
             replay: input.replay,
-            aggregateType: "work-turn",
+            aggregateType: THREAD_PROTOCOL.folderTurn,
             maxScan: remaining,
             afterSequence: scan?.throughSequence ?? afterSequence,
             apply: (event) => applyFolderTurnEnvelope(input.projection, event),

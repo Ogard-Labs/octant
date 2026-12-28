@@ -14,13 +14,13 @@ import {
   type CodeBoardCard,
   type CodeBoardQuery,
   type CodeDeliveryOutcomeKind,
-  type CodeRuntimeWork,
+  type CheckoutRuntimeWork,
   type ThreadWithCheckout,
 } from "@octant/contracts";
 import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import {
   CheckoutThreadMetadataService,
   type CheckoutThreadOperationHistory,
@@ -890,11 +890,11 @@ describe("boardRuntimeActivityFromWorks", () => {
   // a higher number always means the work started later. `updatedAt` only says
   // when the record last moved and defaults to a value no assertion depends on.
   const work = (
-    kind: CodeRuntimeWork["kind"],
-    state: CodeRuntimeWork["state"],
+    kind: CheckoutRuntimeWork["kind"],
+    state: CheckoutRuntimeWork["state"],
     firstSequence: number,
     updatedAt = "2026-07-22T09:00:00.000Z",
-  ): ProjectedCodeRuntimeWork => ({
+  ): ProjectedCheckoutRuntimeWork => ({
     work: {
       id: `${kind}-${firstSequence}`,
       threadId: ids.done,

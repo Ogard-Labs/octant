@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { threadRouteForStream } from "./threadIdentity";
 import {
   decodeCheckoutThreadActivity,
@@ -161,7 +162,7 @@ export function activityOnlyAddedTextSince(row: CheckoutThreadActivity, sequence
 /** Track the latest streamed text per existing row until the next navigation read.
  * A first operation, any other kind of frame or a missing publication means
  * reading the projection again. Direct projection reads always use SQLite. */
-class KeptCodeActivity {
+class KeptCheckoutActivity {
   #snapshot:
     | {
         readonly dataVersion: number;
@@ -180,7 +181,7 @@ class KeptCodeActivity {
 
   committed(event: EventEnvelope): void {
     const snapshot = this.#snapshot;
-    if (snapshot === undefined || event.aggregateType !== "code-operation") return;
+    if (snapshot === undefined || event.aggregateType !== THREAD_PROTOCOL.checkoutOperation) return;
     // The projection already validated the frame before commit. Only text
     // always moves both columns and can carry neither a child nor a forge write.
     const frame = event.payload;
@@ -252,8 +253,8 @@ class KeptCodeActivity {
 
 export interface StoreKeptRows {
   readonly threads: KeptThreads;
-  codeActivity: ReadonlyArray<CheckoutThreadActivity>;
-  readonly navigationActivity: KeptCodeActivity;
+  checkoutActivity: ReadonlyArray<CheckoutThreadActivity>;
+  readonly navigationActivity: KeptCheckoutActivity;
   readonly projects: KeptRows<Project>;
 }
 
@@ -265,8 +266,8 @@ export function keptRowsOf(connection: SqliteConnection): StoreKeptRows {
   if (kept === undefined) {
     kept = {
       threads: new KeptThreads(),
-      codeActivity: [],
-      navigationActivity: new KeptCodeActivity(),
+      checkoutActivity: [],
+      navigationActivity: new KeptCheckoutActivity(),
       projects: new KeptRows<Project>(),
     };
     keptByConnection.set(connection, kept);
@@ -292,7 +293,7 @@ export function forgetKeptRows(connection: SqliteConnection): void {
   const kept = keptByConnection.get(connection);
   if (kept === undefined) return;
   kept.threads.clear();
-  kept.codeActivity = [];
+  kept.checkoutActivity = [];
   kept.navigationActivity.clear();
   kept.projects.clear();
 }

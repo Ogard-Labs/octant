@@ -1,8 +1,8 @@
 import type {
   CodeCheckoutIdentity,
   CodeFileLifecycle,
-  CodeRuntimeWorkKind,
-  CodeRuntimeWorkState,
+  CheckoutRuntimeWorkKind,
+  CheckoutRuntimeWorkState,
   CheckoutSettings,
   CodeReviewFinding,
 } from "@octant/contracts";
@@ -64,11 +64,11 @@ export interface CodeFileProjectionRow {
   readonly last_sequence: number;
 }
 
-export interface CodeRuntimeProjectionRow {
+export interface CheckoutRuntimeProjectionRow {
   readonly runtime_work_id: string;
   readonly thread_id: string;
-  readonly work_kind: CodeRuntimeWorkKind;
-  readonly state: CodeRuntimeWorkState;
+  readonly work_kind: CheckoutRuntimeWorkKind;
+  readonly state: CheckoutRuntimeWorkState;
   readonly evidence_content_id: string | null;
   readonly digest: string | null;
   readonly byte_length: number | null;

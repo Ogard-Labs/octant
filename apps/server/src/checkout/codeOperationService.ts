@@ -129,8 +129,8 @@ import {
   type CodeRepositoryTestStatus,
   type CodeReviewFinding,
   type ThreadWithCheckout,
-  type CodeRuntimeRemoteStep,
-  type CodeRuntimeWork,
+  type CheckoutRuntimeRemoteStep,
+  type CheckoutRuntimeWork,
   type ThreadId,
   type AgentRun,
   type AgentRunId,
@@ -198,7 +198,7 @@ import {
   type PushBranchRefusal,
   type RequiredChecksState,
 } from "@octant/domain/code-pull-request-action-policy";
-import { pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
+import { pullRequestCommentDigest } from "./checkoutRuntimeWorkRecorder";
 import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
 import {
   splitRepositoryName,
@@ -1904,13 +1904,13 @@ export interface CodeOperationServiceOptions {
    * clears a step that did land. Absent: such steps stay unconfirmed.
    */
   readonly unconfirmedSteps?: {
-    readonly list: (threadId: ThreadId) => ReadonlyArray<CodeRuntimeWork>;
+    readonly list: (threadId: ThreadId) => ReadonlyArray<CheckoutRuntimeWork>;
     /**
      * `interrupted`: the person stopped waiting without saying how it ended.
      * Answers whether the settled record reached the journal.
      */
     readonly settle: (
-      work: CodeRuntimeWork,
+      work: CheckoutRuntimeWork,
       state: "completed" | "failed" | "interrupted",
     ) => "settled" | "not-recorded";
     /**
@@ -1920,7 +1920,7 @@ export interface CodeOperationServiceOptions {
     readonly describe: (
       threadId: ThreadId,
       operationId: CodeOperationCommand["operationId"],
-      remoteStep: CodeRuntimeRemoteStep,
+      remoteStep: CheckoutRuntimeRemoteStep,
     ) => void;
   };
   /**

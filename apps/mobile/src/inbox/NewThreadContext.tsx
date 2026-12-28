@@ -37,7 +37,7 @@ import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import {
   MAX_CODE_OPERATION_TEXT_BYTES,
-  type CodeNewThreadWorkspace,
+  type NewThreadWorkspace,
   type ProviderModelOptionValues,
   type ProviderSlashCommand,
   type TerminalSessionImportRequest,
@@ -122,12 +122,12 @@ export interface NewThread {
 
 /** The checkout a new checkout thread uses, chosen before Send. */
 export interface NewCodeCheckout {
-  readonly workspace: CodeNewThreadWorkspace;
+  readonly workspace: NewThreadWorkspace;
   /** False for Server Projects, which run directly in their bound folder without local worktrees. */
   readonly allowsWorkspaceChoice: boolean;
   /** The branch and remote are shown for a check before the thread is made. */
   readonly checked: boolean;
-  readonly onSelectWorkspace: (workspace: CodeNewThreadWorkspace) => void;
+  readonly onSelectWorkspace: (workspace: NewThreadWorkspace) => void;
   readonly onSelectChecked: (checked: boolean) => void;
 }
 
@@ -166,7 +166,7 @@ interface PendingCodeRetry {
   readonly attachmentIds: ReadonlyArray<string>;
   readonly modelOptionId: string;
   readonly modelOptionValues: ProviderModelOptionValues;
-  readonly workspace: CodeNewThreadWorkspace | undefined;
+  readonly workspace: NewThreadWorkspace | undefined;
   readonly checked: boolean;
   readonly coordinator: boolean;
   readonly terminalSession: SelectedTerminalSession | undefined;
@@ -433,7 +433,7 @@ export function NewThreadProvider(props: {
   const [pendingRetry, setCodeRetry] = useState<PendingCodeRetry>();
   // The person's choices for the next checkout thread; a Project's own habit
   // stands until they choose where it starts.
-  const [codeWorkspace, setCodeWorkspace] = useState<CodeNewThreadWorkspace | undefined>();
+  const [codeWorkspace, setCodeWorkspace] = useState<NewThreadWorkspace | undefined>();
   const [codeChecked, setCodeChecked] = useState(false);
   const [startAsCoordinator, setStartAsCoordinator] = useState(false);
   const [checkoutProposal, setCheckoutProposal] = useState<

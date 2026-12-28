@@ -15,7 +15,7 @@ import { WINDOWS_SANDBOX_OPERATION_REFUSAL } from "@octant/domain/guardrail-poli
 import { describe, expect, it, vi } from "vitest";
 import { createCodeCheckoutCommands } from "./codeCheckoutCommands";
 import type { CodeOperationService } from "./codeOperationService";
-import { CodeRuntimeWorkRecorder } from "./codeRuntimeWorkRecorder";
+import { CheckoutRuntimeWorkRecorder } from "./checkoutRuntimeWorkRecorder";
 
 const windowId = decodeWindowId("93000000-0000-4000-8000-000000000001");
 const threadId = decodeThreadId("93000000-0000-4000-8000-000000000002");
@@ -43,11 +43,13 @@ const exited = {
 function fixture() {
   const recorded = { status: "recorded" } as const;
   const runtimeWork = {
-    open: vi.fn<CodeRuntimeWorkRecorder["open"]>().mockReturnValue(recorded),
-    settle: vi.fn<CodeRuntimeWorkRecorder["settle"]>().mockReturnValue(recorded),
-    settleOrphaned: vi.fn<CodeRuntimeWorkRecorder["settleOrphaned"]>().mockReturnValue(recorded),
+    open: vi.fn<CheckoutRuntimeWorkRecorder["open"]>().mockReturnValue(recorded),
+    settle: vi.fn<CheckoutRuntimeWorkRecorder["settle"]>().mockReturnValue(recorded),
+    settleOrphaned: vi
+      .fn<CheckoutRuntimeWorkRecorder["settleOrphaned"]>()
+      .mockReturnValue(recorded),
     describeRemoteStep: vi
-      .fn<CodeRuntimeWorkRecorder["describeRemoteStep"]>()
+      .fn<CheckoutRuntimeWorkRecorder["describeRemoteStep"]>()
       .mockReturnValue(recorded),
   };
   const readAccess = vi
@@ -166,7 +168,7 @@ describe("Code checkout commands", () => {
   it("keeps a running terminal through a duplicate start and a refused attach until its owner observes the exit", async () => {
     const { commands, runtimeWork, service, answerScoped } = fixture();
     const append = vi.fn();
-    const recorder = new CodeRuntimeWorkRecorder({
+    const recorder = new CheckoutRuntimeWorkRecorder({
       journal: { append },
       readVersion: () => 0,
       uuid: randomUUID,

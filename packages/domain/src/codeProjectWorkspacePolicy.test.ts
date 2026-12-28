@@ -1,8 +1,8 @@
 import type { CheckoutProject } from "@octant/contracts/projects";
 import { describe, expect, it } from "vitest";
 import {
-  changeCodeProjectNewThreadWorkspace,
-  resolveCodeNewThreadWorkspace,
+  changeProjectNewThreadWorkspace,
+  resolveNewThreadWorkspace,
 } from "./codeProjectWorkspacePolicy";
 import { ProjectPolicyRejected } from "./projectPolicy";
 
@@ -41,19 +41,19 @@ function codeProject(overrides: Partial<CheckoutProject> = {}): CheckoutProject 
 
 describe("code project new-thread workspace habit", () => {
   it("falls back to the current checkout when no habit was ever chosen", () => {
-    expect(resolveCodeNewThreadWorkspace(codeProject())).toBe("current-checkout");
-    expect(resolveCodeNewThreadWorkspace(undefined)).toBe("current-checkout");
+    expect(resolveNewThreadWorkspace(codeProject())).toBe("current-checkout");
+    expect(resolveNewThreadWorkspace(undefined)).toBe("current-checkout");
   });
 
   it("resolves a stored managed-worktree habit", () => {
-    expect(resolveCodeNewThreadWorkspace(codeProject({ newThreadWorkspace: "managed-worktree" })));
-    expect(
-      resolveCodeNewThreadWorkspace(codeProject({ newThreadWorkspace: "managed-worktree" })),
-    ).toBe("managed-worktree");
+    expect(resolveNewThreadWorkspace(codeProject({ newThreadWorkspace: "managed-worktree" })));
+    expect(resolveNewThreadWorkspace(codeProject({ newThreadWorkspace: "managed-worktree" }))).toBe(
+      "managed-worktree",
+    );
   });
 
   it("records a change and bumps the aggregate version", () => {
-    const changed = changeCodeProjectNewThreadWorkspace(
+    const changed = changeProjectNewThreadWorkspace(
       codeProject(),
       "managed-worktree",
       "2026-08-14T09:00:00.000Z" as CheckoutProject["updatedAt"],
@@ -65,10 +65,10 @@ describe("code project new-thread workspace habit", () => {
 
   it("rejects a no-op change so the journal never records nothing", () => {
     expect(() =>
-      changeCodeProjectNewThreadWorkspace(codeProject(), "current-checkout", createdAt),
+      changeProjectNewThreadWorkspace(codeProject(), "current-checkout", createdAt),
     ).toThrow(ProjectPolicyRejected);
     expect(() =>
-      changeCodeProjectNewThreadWorkspace(
+      changeProjectNewThreadWorkspace(
         codeProject({ newThreadWorkspace: "managed-worktree" }),
         "managed-worktree",
         createdAt,
@@ -80,8 +80,8 @@ describe("code project new-thread workspace habit", () => {
     const chat = {
       ...codeProject(),
       type: "chat",
-    } as unknown as Parameters<typeof changeCodeProjectNewThreadWorkspace>[0];
-    expect(() => changeCodeProjectNewThreadWorkspace(chat, "managed-worktree", createdAt)).toThrow(
+    } as unknown as Parameters<typeof changeProjectNewThreadWorkspace>[0];
+    expect(() => changeProjectNewThreadWorkspace(chat, "managed-worktree", createdAt)).toThrow(
       ProjectPolicyRejected,
     );
   });

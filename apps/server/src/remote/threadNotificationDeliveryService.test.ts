@@ -7,7 +7,7 @@ import type { Brand } from "effect";
 import type {
   FolderlessAttemptUpdated,
   CodeOperationEventFrame,
-  CodeRuntimeWorkUpdated,
+  CheckoutRuntimeWorkUpdated,
   NativeHarnessApproval,
   RemotePushPreferencesV1,
   WorkRequestFrame,
@@ -248,7 +248,7 @@ const facts = {
         kind: "provider-turn",
         state: "waiting",
       },
-    } satisfies Shape<CodeRuntimeWorkUpdated>),
+    } satisfies Shape<CheckoutRuntimeWorkUpdated>),
   codeApproval: (approvalId = "e2000000-0000-4000-8000-000000000001") =>
     committed("code.operation-event-recorded@1", {
       threadId: checkoutThread,

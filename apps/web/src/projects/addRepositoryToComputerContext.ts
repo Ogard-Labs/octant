@@ -9,12 +9,14 @@ export interface PairedProjectRequest {
   readonly fromDraft?: boolean;
 }
 
-export interface CodeDraftComputers {
+export interface CheckoutDraftComputers {
   readonly pairing: PairedComputersBridge;
   readonly select: (hostId: HostId, projectId?: ProjectId) => void;
 }
 
-export const CodeDraftComputerContext = createContext<CodeDraftComputers | undefined>(undefined);
+export const CheckoutDraftComputerContext = createContext<CheckoutDraftComputers | undefined>(
+  undefined,
+);
 
 export type OpenRepositoryBootstrap = (
   target:

@@ -4,7 +4,7 @@ import {
   type CodeBoardCard,
   type CodeUnconfirmedStepOutcome,
 } from "@octant/contracts";
-import type { CodeRuntimeWorkId } from "@octant/contracts/checkout-threads";
+import type { CheckoutRuntimeWorkId } from "@octant/contracts/checkout-threads";
 import type { UnconfirmedStepResolution } from "./CheckoutBoard";
 
 /**
@@ -14,7 +14,7 @@ import type { UnconfirmedStepResolution } from "./CheckoutBoard";
 export async function resolveUnconfirmedStep(
   client: Pick<CheckoutThreadClient, "executeOperation">,
   card: Pick<CodeBoardCard, "threadId" | "checkoutId">,
-  workId: CodeRuntimeWorkId,
+  workId: CheckoutRuntimeWorkId,
   outcome: CodeUnconfirmedStepOutcome,
 ): Promise<UnconfirmedStepResolution> {
   try {

@@ -43,7 +43,7 @@ import { filesCloseScope, registerFilesCloseEntry } from "../checkout/filesClose
 import { noticePill } from "../composer/composerNotices.test-support";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { RemoteCodePullRequest } from "./RemoteThreadTools";
-import { RemoteCodeSurface, RemoteWorkspace } from "./RemoteWorkspace";
+import { RemoteCheckoutSurface, RemoteWorkspace } from "./RemoteWorkspace";
 import type { RemoteProductClients } from "./remoteProductClients";
 
 const now = "2026-08-03T00:00:00.000Z";
@@ -1317,7 +1317,7 @@ describe("RemoteWorkspace", () => {
     const { clients, coordinator } = coordinatorFixture();
     const onActiveThreadChange = vi.fn();
     const { unmount } = render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         onActiveThreadChange={onActiveThreadChange}
         actsAsHostPerson
         clients={clients}
@@ -1343,7 +1343,7 @@ describe("RemoteWorkspace", () => {
   it("opens a to-do-selected checkout thread while continuation links are isolated", async () => {
     const { clients, coordinator } = coordinatorFixture();
     render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson
         clients={clients}
         connected
@@ -1420,7 +1420,7 @@ describe("RemoteWorkspace", () => {
     };
 
     render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson={false}
         clients={restrictedClients}
         connected
@@ -1476,7 +1476,7 @@ describe("RemoteWorkspace", () => {
     };
 
     render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson={false}
         clients={actClients}
         connected
@@ -2283,7 +2283,7 @@ describe("RemoteWorkspace", () => {
 
     // Restricted device receives none of the host-person cards and never polls them.
     const restricted = render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson={false}
         clients={pairedClients}
         connected
@@ -2304,7 +2304,7 @@ describe("RemoteWorkspace", () => {
 
     // Host-person Full paired browser renders and submits all three cards.
     render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson
         clients={pairedClients}
         connected
@@ -2887,7 +2887,7 @@ describe("RemoteWorkspace", () => {
 
     const user = userEvent.setup();
     const { unmount } = render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson
         clients={terminalClients}
         connected
@@ -2917,7 +2917,7 @@ describe("RemoteWorkspace", () => {
       { actsAsHostPerson: true, readOnly: true },
     ]) {
       const restrictedRender = render(
-        <RemoteCodeSurface
+        <RemoteCheckoutSurface
           actsAsHostPerson={props.actsAsHostPerson}
           clients={{
             ...terminalClients,
@@ -3035,7 +3035,7 @@ describe("RemoteWorkspace", () => {
 
     const user = userEvent.setup();
     render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson
         clients={terminalClients}
         connected
@@ -3124,7 +3124,7 @@ describe("RemoteWorkspace", () => {
     };
     const user = userEvent.setup();
     const { unmount } = render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson
         clients={{ ...clients, browserAutomation: browserAutomation as never }}
         connected
@@ -3156,7 +3156,7 @@ describe("RemoteWorkspace", () => {
     unmount();
 
     render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson={false}
         clients={{
           ...clients,
@@ -3191,7 +3191,7 @@ describe("RemoteWorkspace", () => {
     const playbooks = { read, execute: vi.fn(async () => ({ kind: "ok" as const })) };
     const user = userEvent.setup();
     const { unmount } = render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson
         clients={{ ...clients, playbooks: playbooks as never }}
         connected
@@ -3212,7 +3212,7 @@ describe("RemoteWorkspace", () => {
     unmount();
 
     render(
-      <RemoteCodeSurface
+      <RemoteCheckoutSurface
         actsAsHostPerson={false}
         clients={{ ...clients, playbooks: playbooks as never }}
         connected

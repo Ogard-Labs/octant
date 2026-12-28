@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
@@ -557,7 +557,7 @@ export function createPersonMemorySweep(input: {
     peek: (threadId) => ({
       lastMessageAt: input.codeLastMessageAt(threadId),
       lastActivityAt: latestEventAt(persistence.connection, {
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId,
         exceptKinds: CODE_BACKGROUND_EVENT_KINDS,
       }),

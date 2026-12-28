@@ -5,8 +5,8 @@ import { join } from "node:path";
 import {
   ActorId,
   CodeCheckpoint,
-  MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
-  MAX_CODE_CONVERSATION_TURN_STEPS,
+  MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS,
+  MAX_CHECKOUT_CONVERSATION_TURN_STEPS,
   ReplayCursor,
   decodeCodeEvidenceReference,
   decodeProviderSessionId,
@@ -50,7 +50,7 @@ import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { CODE_OPERATION_READ_WAIT_MS, CodeOperationService } from "./codeOperationService";
 import {
-  CODE_CONVERSATION_WINDOW_BYTES,
+  CHECKOUT_CONVERSATION_WINDOW_BYTES,
   CODE_OPERATION_EVENT_RECORDED,
   CodeOperationEventStore,
   CodeOperationEventStoreError,
@@ -1399,7 +1399,7 @@ describe("CodeOperationEventStore", () => {
         prompt,
       }),
     );
-    for (let index = 0; index < MAX_CODE_CONVERSATION_TURN_STEPS + 5; index += 1) {
+    for (let index = 0; index < MAX_CHECKOUT_CONVERSATION_TURN_STEPS + 5; index += 1) {
       append({
         kind: "tool-activity",
         toolCallId: `89000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
@@ -1409,7 +1409,7 @@ describe("CodeOperationEventStore", () => {
     }
 
     const [turn] = store.conversation({ threadId, afterCursor: 0, limit: 10 }).turns;
-    expect(turn?.steps).toHaveLength(MAX_CODE_CONVERSATION_TURN_STEPS);
+    expect(turn?.steps).toHaveLength(MAX_CHECKOUT_CONVERSATION_TURN_STEPS);
     expect(turn?.stepsTruncated).toBe(true);
     fixture.connection.close();
   });
@@ -1445,7 +1445,7 @@ describe("CodeOperationEventStore", () => {
     }
 
     const [turn] = store.conversation({ threadId, afterCursor: 0, limit: 10 }).turns;
-    expect(turn?.steps).toHaveLength(MAX_CODE_CONVERSATION_TURN_STEPS);
+    expect(turn?.steps).toHaveLength(MAX_CHECKOUT_CONVERSATION_TURN_STEPS);
     expect(turn?.stepsTruncated).toBe(true);
 
     const read = (after: number) =>
@@ -1511,7 +1511,7 @@ describe("CodeOperationEventStore", () => {
         prompt,
       }),
     );
-    for (let index = 0; index < MAX_CODE_CONVERSATION_ASSISTANT_PARTS + 1; index += 1) {
+    for (let index = 0; index < MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS + 1; index += 1) {
       append({
         kind: "provider-content",
         channel: "message",
@@ -1524,7 +1524,7 @@ describe("CodeOperationEventStore", () => {
     }
 
     const [turn] = store.conversation({ threadId, afterCursor: 0, limit: 10 }).turns;
-    expect(turn?.assistant).toHaveLength(MAX_CODE_CONVERSATION_ASSISTANT_PARTS);
+    expect(turn?.assistant).toHaveLength(MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS);
     expect(turn?.assistantTruncated).toBe(true);
     fixture.connection.close();
   });
@@ -2510,7 +2510,7 @@ describe("CodeOperationEventStore conversation window", () => {
         expectedCursor: 0,
         event: turnStarted(firstProvider),
       });
-      for (let step = 0; step < MAX_CODE_CONVERSATION_TURN_STEPS; step += 1) {
+      for (let step = 0; step < MAX_CHECKOUT_CONVERSATION_TURN_STEPS; step += 1) {
         store.append({
           threadId,
           operationId: turn,
@@ -2531,7 +2531,7 @@ describe("CodeOperationEventStore conversation window", () => {
     expect(read.window.turns.length).toBeGreaterThan(0);
     expect(read.window.turns.length).toBeLessThan(turnCount);
     expect(read.window.hasEarlier).toBe(true);
-    expect(bytes).toBeLessThanOrEqual(CODE_CONVERSATION_WINDOW_BYTES);
+    expect(bytes).toBeLessThanOrEqual(CHECKOUT_CONVERSATION_WINDOW_BYTES);
     fixture.connection.close();
   });
 

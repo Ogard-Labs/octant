@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
+import type { NewThreadWorkspace } from "@octant/contracts/projects";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -11,11 +11,11 @@ import { CodeWhereControl, type CodeWhereControlProps } from "./CodeWhereControl
 
 function Harness(
   props: Partial<CodeWhereControlProps> & {
-    readonly initial?: CodeNewThreadWorkspace;
-    readonly onChosen?: (workspace: CodeNewThreadWorkspace) => void;
+    readonly initial?: NewThreadWorkspace;
+    readonly onChosen?: (workspace: NewThreadWorkspace) => void;
   },
 ) {
-  const [workspace, setWorkspace] = useState<CodeNewThreadWorkspace>(
+  const [workspace, setWorkspace] = useState<NewThreadWorkspace>(
     props.initial ?? "current-checkout",
   );
   const { initial: _initial, onChosen, ...rest } = props;

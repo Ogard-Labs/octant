@@ -26,7 +26,7 @@ import { createShipRouteHandler } from "../ship/shipRoutes";
 import { ShipService } from "../ship/shipService";
 import type { AuthorityWiring } from "./authority";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { FoundationsWiring } from "./foundations";
 import type { ProvidersWiring } from "./providers";
 import type { ServerStart } from "./serverShape";
@@ -38,7 +38,7 @@ export type ShipDependenciesWiring = Pick<ServerStart, "options" | "persistence"
   Pick<WorkspaceWiring, "gitObservationPort"> &
   Pick<ProvidersWiring, "extensionApiService"> &
   Pick<CheckoutThreadWiring, "roots"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "repositoryTestProcessPort">;
+  Pick<CheckoutRuntimeWiring, "codeOperationRuntime" | "repositoryTestProcessPort">;
 
 /**
  * Wires end-to-end user-owned `git-branch` delivery: durable journaled targets

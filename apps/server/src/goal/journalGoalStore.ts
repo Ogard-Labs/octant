@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -190,7 +191,7 @@ export class JournalGoalStore implements GoalStore {
       const firstPass = Math.min(...passedAt.values());
       earliest = Math.min(earliest, firstPass);
       this.#replayThreadChanges(threadId, TOOL_EFFECT_AGGREGATE_TYPE, 0);
-      this.#replayThreadChanges(threadId, "code-operation", firstPass);
+      this.#replayThreadChanges(threadId, THREAD_PROTOCOL.checkoutOperation, firstPass);
     }
     // Editor saves name the thread inside file, outside the thread index.
     if (!Number.isFinite(earliest)) return;

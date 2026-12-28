@@ -46,8 +46,8 @@ import {
   ThreadWakeupChangedV2,
   OCTANT_IMPORT_RECORDED,
   OctantImportRecorded,
-  WORK_PROJECT_CONVERSATION_BOUND_EVENT,
-  WorkProjectConversationBound,
+  FOLDER_PROJECT_CONVERSATION_BOUND_EVENT,
+  FolderProjectConversationBound,
 } from "@octant/contracts";
 import {
   LEGACY_OWNER_BROWSER_AUDIT_EVENT,
@@ -188,7 +188,7 @@ import {
   IssueActionStarted,
   ThreadMovedToWorktree,
   CodeFileReferenceUpdated,
-  CodeRuntimeWorkUpdated,
+  CheckoutRuntimeWorkUpdated,
   CodeReviewFindingUpdated,
   CodePlannerDesignationUpdated,
   CodePlannerProposalUpdated,
@@ -196,7 +196,7 @@ import {
   PersistedCheckoutThreadFollowUpUpdated,
   CheckoutSettingsUpdated,
   CodeCheckWaitRecorded,
-  CodeProjectConversationBound,
+  CheckoutProjectConversationBound,
   ThreadRepositoriesSelected,
   WorkArtifactMutationFrame,
   FolderThreadCompletionConfirmed,
@@ -954,8 +954,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("chat.deletion-requested@1", 1, FolderlessThreadDeletionRequested)
     .register("chat.deleted@1", 1, FolderlessThreadDeleted)
     .register("code.settings-updated@1", 1, CheckoutSettingsUpdated)
-    .register("code.project-conversation-bound@1", 1, CodeProjectConversationBound)
-    .register(WORK_PROJECT_CONVERSATION_BOUND_EVENT, 1, WorkProjectConversationBound)
+    .register("code.project-conversation-bound@1", 1, CheckoutProjectConversationBound)
+    .register(FOLDER_PROJECT_CONVERSATION_BOUND_EVENT, 1, FolderProjectConversationBound)
     .register("thread.repositories-selected@1", 1, ThreadRepositoriesSelected)
     .register("code.check-wait-recorded@1", 1, CodeCheckWaitRecorded)
     .register("code.checkout-observed@1", 1, CodeCheckoutObserved)
@@ -967,7 +967,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(ISSUE_ACTION_EVENT_NAMES.started, 1, IssueActionStarted)
     .register(ISSUE_ACTION_EVENT_NAMES.settled, 1, IssueActionSettled)
     .register("code.file-reference-updated@1", 1, CodeFileReferenceUpdated)
-    .register("code.runtime-work-updated@1", 1, CodeRuntimeWorkUpdated)
+    .register("code.runtime-work-updated@1", 1, CheckoutRuntimeWorkUpdated)
     .register("code.review-finding-updated@1", 1, CodeReviewFindingUpdated)
     .register("code.follow-up-updated@1", 1, CheckoutThreadFollowUpUpdated, {
       persistedSchema: PersistedCheckoutThreadFollowUpUpdated,

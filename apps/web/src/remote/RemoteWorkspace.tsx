@@ -574,7 +574,7 @@ function RemoteModeSurface(
     );
   } else if (listedWork !== undefined) {
     surface = (
-      <RemoteWorkSurface
+      <RemoteFolderSurface
         {...common}
         folderThreadNavigation={folderNavigation}
         activeThread={listedWork}
@@ -782,7 +782,7 @@ function RemoteFolderlessThreadSurface(
 }
 
 function pairedQuestions(
-  props: RemoteSurfaceProps | RemoteCodeSurfaceProps,
+  props: RemoteSurfaceProps | RemoteCheckoutSurfaceProps,
   threadId: string,
   updatedAt: string,
 ) {
@@ -801,7 +801,7 @@ function pairedQuestions(
   );
 }
 
-function RemoteWorkSurface(
+function RemoteFolderSurface(
   props: RemoteSurfaceProps & {
     readonly folderThreadNavigation: ReturnType<typeof useFolderThreadNavigation>;
     readonly activeThread: ThreadWithFolderGrant;
@@ -992,7 +992,7 @@ function RemoteFolderThreadWithTools(props: {
   );
 }
 
-export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "clients"> {
+export interface RemoteCheckoutSurfaceProps extends Omit<RemoteSurfaceProps, "clients"> {
   readonly worktreePort?: RemoteProductPort;
   /** Canvas is absent where its routes do not reach the host (a desktop window's paired computer). */
   readonly clients: Pick<RemoteProductClients, "code" | "project"> & {
@@ -1060,7 +1060,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
  * device the host's own person paired, and the open thread. The paired browser
  * shows its host's; a desktop window shows a paired computer's here too.
  */
-export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
+export function RemoteCheckoutSurface(props: RemoteCheckoutSurfaceProps) {
   const [activeThreadId, setActiveThreadId] = useState<ThreadId | undefined>(() => {
     if (props.initialThread?.mode === THREAD_ROUTE.checkout)
       return decodeThreadId(props.initialThread.threadId);
@@ -1122,7 +1122,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
 }
 
 function useRemoteCheckoutThreadController(
-  props: RemoteCodeSurfaceProps,
+  props: RemoteCheckoutSurfaceProps,
   activeThreadId: ThreadId | undefined,
 ) {
   const readSync = useRemoteReadSync(props);
@@ -1146,7 +1146,7 @@ function useRemoteCheckoutThreadController(
 }
 
 function RemoteCodeStart(
-  props: RemoteCodeSurfaceProps &
+  props: RemoteCheckoutSurfaceProps &
     Pick<RemoteCheckoutThreadStartProps, "controller" | "onCreated" | "workspace">,
 ) {
   const { controller } = props;
@@ -1183,7 +1183,7 @@ function RemoteCodeStart(
 }
 
 function RemoteCheckoutConversation(
-  props: RemoteCodeSurfaceProps & {
+  props: RemoteCheckoutSurfaceProps & {
     readonly controller: ReturnType<typeof useCheckoutThreadController>;
     readonly activeThreadId: ThreadId;
   },

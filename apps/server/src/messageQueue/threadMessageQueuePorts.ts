@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
@@ -54,7 +54,7 @@ export interface ThreadMessageQueuePortDependencies {
     | "readThreadWithoutFolder"
     | "readFolderlessThreadView"
     | "readThreadWithCheckout"
-    | "readCodeRuntimeWorks"
+    | "readCheckoutRuntimeWorks"
     | "readCodeCheckout"
     | "readProject"
     | "readProviderInstance"
@@ -230,7 +230,7 @@ function codeOperationFrames(
 ): ReadonlyArray<CodeOperationEventFrame> {
   return deps.journal
     .replayAggregate({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       aggregateId: operationId,
       afterVersion: 0,
       limit: 256,
@@ -336,7 +336,7 @@ function readFacts(
   if (stored === undefined) return undefined;
   const thread = deps.effectiveCheckoutThread?.(windowId, stored) ?? stored;
   const latest = deps.persistence
-    .readCodeRuntimeWorks(id)
+    .readCheckoutRuntimeWorks(id)
     .filter(({ work }) => work.kind === "provider-turn")
     .at(-1)?.work;
   const checkout = deps.persistence.readCodeCheckout(thread.checkoutId);
@@ -495,7 +495,7 @@ export function createThreadMessageQueuePort(
       };
     }
     const work = deps.persistence
-      .readCodeRuntimeWorks(id)
+      .readCheckoutRuntimeWorks(id)
       .find(({ work }) => String(work.id) === String(operationId))?.work;
     if (work !== undefined && parkedStopReleased(checkoutThread, String(work.id)))
       return { status: "failed", ordinaryFailure: true };

@@ -96,7 +96,7 @@ function memoryProjects() {
   });
 }
 
-async function openUnfiledChatDraft(user: ReturnType<typeof userEvent.setup>) {
+async function openUnfiledFolderlessDraft(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "New thread in Launch" }));
   await act(() => vi.dynamicImportSettled());
   await user.click(await screen.findByRole("button", { name: "Project: Launch" }));
@@ -299,7 +299,7 @@ describe("starting a thread from a to-do", () => {
       ),
     );
     await waitFor(() => expect(screen.queryByText("From to-do")).toBeNull());
-    await openUnfiledChatDraft(user);
+    await openUnfiledFolderlessDraft(user);
     await act(() => vi.dynamicImportSettled());
     draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unrelated");
@@ -328,7 +328,7 @@ describe("starting a thread from a to-do", () => {
         todoListHostClient={thisHostKeepsList}
       />,
     );
-    await openUnfiledChatDraft(user);
+    await openUnfiledFolderlessDraft(user);
     await screen.findByRole("region", { name: "New thread" });
 
     await openMoreDestination(user, "To-dos");
@@ -358,7 +358,7 @@ describe("starting a thread from a to-do", () => {
         todoListHostClient={thisHostKeepsList}
       />,
     );
-    await openUnfiledChatDraft(user);
+    await openUnfiledFolderlessDraft(user);
     const draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unsent notes");
 
@@ -418,7 +418,7 @@ describe("starting a thread from a to-do", () => {
           todoListHostClient={thisHostKeepsList}
         />,
       );
-      await openUnfiledChatDraft(user);
+      await openUnfiledFolderlessDraft(user);
       const draft = await screen.findByRole("region", { name: "New thread" });
       await user.type(
         within(draft).getByRole("textbox", { name: "First message" }),

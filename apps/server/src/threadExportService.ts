@@ -4,7 +4,7 @@ import type { FolderlessThreadView } from "@octant/contracts/folderless-threads"
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import {
   MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
-  type CodeConversationPage,
+  type CheckoutConversationPage,
   type CodeOperationId,
 } from "@octant/contracts/code-operations";
 import { UtcTimestamp } from "@octant/contracts/events";
@@ -175,7 +175,7 @@ export interface ThreadExportCheckoutPort {
     threadId: ThreadId,
     afterCursor: number,
     limit: number,
-  ) => Promise<CodeConversationPage>;
+  ) => Promise<CheckoutConversationPage>;
   readonly readEvidence: (
     windowId: WindowId,
     threadId: ThreadId,
@@ -208,7 +208,7 @@ export interface ThreadExportHostCheckoutPort {
     threadId: ThreadId,
     afterCursor: number,
     limit: number,
-  ) => Promise<CodeConversationPage>;
+  ) => Promise<CheckoutConversationPage>;
   readonly readEvidence: (
     threadId: ThreadId,
     operationId: CodeOperationId,
@@ -374,7 +374,7 @@ export class ThreadExportService {
   // Keep the references local and take them from the same pages as the
   // reviewed text. They must never become part of an ordinary export.
   async codeForMove(windowId: WindowId, threadId: ThreadId) {
-    const turns: Array<CodeConversationPage["turns"][number]> = [];
+    const turns: Array<CheckoutConversationPage["turns"][number]> = [];
     const source = await this.#assembleCode(
       windowId,
       threadId,
@@ -657,7 +657,7 @@ export class ThreadExportService {
     hostExportScope: boolean,
     write: WriteMessage,
     changes?: string[],
-    moveTurns?: Array<CodeConversationPage["turns"][number]>,
+    moveTurns?: Array<CheckoutConversationPage["turns"][number]>,
   ): Promise<ThreadExportSource | undefined> {
     const hostCheckout = hostExportScope ? this.#hostExportCheckout : undefined;
     const thread =
@@ -669,7 +669,7 @@ export class ThreadExportService {
       readable: thread !== undefined,
     });
     if (access.kind === "refuse" || thread === undefined) return undefined;
-    const conversation = await this.#readCodeConversation(
+    const conversation = await this.#readCheckoutConversation(
       windowId,
       decodeThreadId(threadId),
       hostCheckout,
@@ -717,13 +717,13 @@ export class ThreadExportService {
     };
   }
 
-  async #readCodeConversation(
+  async #readCheckoutConversation(
     windowId: WindowId,
     threadId: ThreadId,
     hostCheckout: ThreadExportHostCheckoutPort | undefined,
     write: WriteMessage,
     changes?: string[],
-    collected: Array<CodeConversationPage["turns"][number]> = [],
+    collected: Array<CheckoutConversationPage["turns"][number]> = [],
   ): Promise<{
     readonly entries: ReadonlyArray<ThreadExportTranscriptEntry>;
     readonly inProgress: number;

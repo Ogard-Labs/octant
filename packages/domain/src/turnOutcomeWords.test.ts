@@ -88,6 +88,19 @@ describe("What the person stopped", () => {
     expect(stoppedByPerson({ status: "failed", stopRequested: true, text: "" })).toBe(false);
   });
 
+  it.each([
+    "Code turn was cancelled.",
+    "Code turn was cancelled before provider launch.",
+    "Code turn was cancelled during provider acquisition.",
+    "Code turn was cancelled before provider send.",
+    "The provider attempt was stopped by force.",
+  ])("recognizes a saved Stop and keeps any remaining explanation for %s", (message) => {
+    const text = `${message}\n  More information.`;
+    expect(stoppedByPerson({ status: "interrupted", text })).toBe(true);
+    expect(withoutPersonStop(text)).toBe("More information.");
+    expect(withoutPersonStop(`Earlier: ${message}`)).toBe(`Earlier: ${message}`);
+  });
+
   it("does not take an agent's or the host's Stop for theirs, though a Stop is on record", () => {
     const text = `${STOPPED_BY_ANOTHER} The end of the reply could not be saved.`;
     expect(stoppedByPerson({ status: "interrupted", text })).toBe(false);

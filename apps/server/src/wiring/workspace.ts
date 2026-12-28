@@ -16,7 +16,7 @@ import {
 } from "@octant/contracts";
 import { Effect, Schema } from "effect";
 import {
-  hydrateWorkProjectConversationsFromJournal,
+  hydrateFolderProjectConversationsFromJournal,
   hydrateFolderSettingsFromJournal,
 } from "../folder/folderThreadProjection";
 import { createThemeRouteHandler } from "../theme/themeRoutes";
@@ -260,7 +260,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       "Work settings",
     );
     requireJournalHydration(
-      hydrateWorkProjectConversationsFromJournal({
+      hydrateFolderProjectConversationsFromJournal({
         replay: (cursor) =>
           persistence.journal.replayAggregateType({
             ...Schema.decodeUnknownSync(ReplayCursor)({

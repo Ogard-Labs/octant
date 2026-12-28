@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   EventActor,
   EventEnvelope,
@@ -47,19 +47,19 @@ const READ_ONLY_ACTOR = decodeActor({
 export const REPLAYABLE_RUN_CASE_AGGREGATE_TYPES = [
   "project",
   "thread.folder",
-  "work-turn",
+  THREAD_PROTOCOL.folderTurn,
   "thread.checkout",
-  "code-operation",
+  THREAD_PROTOCOL.checkoutOperation,
   PERSON_MEMORY_UNTRACED_AGGREGATE_TYPE,
   THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
 ] as const;
 
 const RECEIPT_STALENESS_AGGREGATE_TYPES = [
   THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
-  "code-operation",
+  THREAD_PROTOCOL.checkoutOperation,
   "code-file",
   "thread.folder",
-  "work-turn",
+  THREAD_PROTOCOL.folderTurn,
   "work-artifact",
   TOOL_EFFECT_AGGREGATE_TYPE,
   "project",
@@ -164,7 +164,7 @@ class ReplayableRunCaseAccumulator {
       return;
     }
 
-    if (envelope.aggregateType === "work-turn") {
+    if (envelope.aggregateType === THREAD_PROTOCOL.folderTurn) {
       if (envelope.eventName === "work.turn-accepted@1") {
         const payload = asRecord(envelope.payload);
         const threadId = readStringField(payload, "threadId");
@@ -224,7 +224,7 @@ class ReplayableRunCaseAccumulator {
     }
 
     if (
-      envelope.aggregateType === "code-operation" &&
+      envelope.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
       envelope.eventName === "code.operation-event-recorded@1"
     ) {
       const frame = asRecord(envelope.payload);

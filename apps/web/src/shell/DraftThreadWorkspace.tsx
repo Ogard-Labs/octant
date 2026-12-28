@@ -40,7 +40,7 @@ import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-ac
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeProjectId,
-  type CodeNewThreadWorkspace,
+  type NewThreadWorkspace,
   type ProjectAvailability,
   type ProjectId,
   type ProjectSummary,
@@ -74,7 +74,7 @@ import { CreateFromControl } from "../composer/CreateFromControl";
 import { useLinearIssuesCreateAvailable } from "../linear/linearIssuesReadAhead";
 import {
   draftThreadModePresentation,
-  resolveCodeNewThreadWorkspace,
+  resolveNewThreadWorkspace,
   type CreateHostViewScope,
   type ModelPickerSelection,
   type PickerGroup,
@@ -147,9 +147,9 @@ export interface DraftThreadWorkspaceProps {
   /** Whether the draft's pane has the focus; only then does it show Environment. Absent counts as focused. */
   readonly focused?: boolean;
   /** Records a Code Project's remembered new-thread workspace; absent where it cannot be recorded. */
-  readonly onChangeCodeNewThreadWorkspace?: (
+  readonly onChangeNewThreadWorkspace?: (
     projectId: ProjectId,
-    workspace: CodeNewThreadWorkspace,
+    workspace: NewThreadWorkspace,
   ) => Promise<boolean>;
   readonly projectId?: ProjectId;
   readonly projectName?: string;
@@ -746,7 +746,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // The selected Code Project's remembered habit preselects the
   // composer's Workspace control. A Project with no stored habit resolves to
   // the current checkout, which creates no worktree the user did not ask for.
-  const newThreadWorkspace = resolveCodeNewThreadWorkspace(selectedProject);
+  const newThreadWorkspace = resolveNewThreadWorkspace(selectedProject);
   const developerControls = useProjectDeveloperControls(selectedProjectId);
   const { remoteFacts: worktreeRemoteFacts } = useWorktreeRemoteFacts({
     ...(props.codeExecute === undefined ? {} : { execute: props.codeExecute }),
@@ -1068,15 +1068,15 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               subfolderName: String(workingFolder.workingDirectory),
               subfolderValid: workingFolderValid,
             })}
-        {...(props.onChangeCodeNewThreadWorkspace === undefined ||
+        {...(props.onChangeNewThreadWorkspace === undefined ||
         selectedProjectId === undefined ||
         selectedProject?.type !== THREAD_ROUTE.checkout
           ? {}
           : {
               rememberedWorkspace: {
                 value: newThreadWorkspace,
-                onChange: (next: CodeNewThreadWorkspace) => {
-                  void props.onChangeCodeNewThreadWorkspace?.(selectedProjectId, next);
+                onChange: (next: NewThreadWorkspace) => {
+                  void props.onChangeNewThreadWorkspace?.(selectedProjectId, next);
                 },
               },
             })}

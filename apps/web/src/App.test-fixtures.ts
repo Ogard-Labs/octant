@@ -810,7 +810,7 @@ export function workShellBootstrap(): ShellBootstrap {
   };
 }
 
-export function workDraftShellBootstrap(): ShellBootstrap {
+export function folderDraftShellBootstrap(): ShellBootstrap {
   const value = workShellBootstrap();
   const layout = value.workspace.layouts.work;
   if (layout.kind !== "pane") throw new Error("Expected the Work layout pane.");
@@ -839,7 +839,7 @@ export function workDraftShellBootstrap(): ShellBootstrap {
  * is bound to a different Project — the shape a rehydrated draft has after its
  * chosen Project was archived or deleted.
  */
-export function codeDraftShellBootstrap(draftProjectId: ProjectId): ShellBootstrap {
+export function checkoutDraftShellBootstrap(draftProjectId: ProjectId): ShellBootstrap {
   const value = bootstrap();
   const activeWorkspace = applyWorkspaceOperation(value.workspace, {
     kind: "set-active-mode",

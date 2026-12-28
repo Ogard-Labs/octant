@@ -1,11 +1,11 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   AggregateId,
   AggregateVersion,
   MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
-  MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
-  MAX_CODE_CONVERSATION_TURN_STEPS,
+  MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS,
+  MAX_CHECKOUT_CONVERSATION_TURN_STEPS,
   MAX_CHECKOUT_TURN_STEPS_READ,
   MAX_CODE_FORK_MERGE_BACKS_PER_TURN,
   CorrelationId,
@@ -25,14 +25,14 @@ import {
   type CodeCheckpoint,
   type CodeOperationEvent,
   type EventEnvelope,
-  type CodeConversationPage,
+  type CheckoutConversationPage,
   type CheckoutConversationTurnUsage,
-  type CodeConversationUsageTotals,
-  type CodeConversationWindow,
+  type CheckoutConversationUsageTotals,
+  type CheckoutConversationWindow,
   type CheckoutConversationTurnSteps,
   type CheckoutConversationTurnStepsRequest,
-  type CodeConversationWindowRequest,
-  type CodeConversationStep,
+  type CheckoutConversationWindowRequest,
+  type CheckoutConversationStep,
   type CheckoutConversationTurn,
   type CheckoutConversationTurnHandoff,
   type CodeForkMergeBack,
@@ -201,7 +201,7 @@ const MAX_SESSION_READY_RECORDS = 1_000;
 const ANCHOR_PAGE_SIZE = 500;
 const MAX_ANCHOR_PAGES = 20;
 
-export interface ReadCodeConversationInput {
+export interface ReadCheckoutConversationInput {
   readonly threadId: ThreadId;
   readonly afterCursor: number;
   readonly limit: number;
@@ -228,7 +228,7 @@ export interface ReadCodeConversationInput {
   readonly includeRewound?: boolean;
 }
 
-export interface ReadCodeConversationWindowInput {
+export interface ReadCheckoutConversationWindowInput {
   readonly threadId: ThreadId;
   readonly limit: number;
   readonly before?: CodeOperationId;
@@ -258,8 +258,8 @@ export type CheckoutTurnStepsRead =
   | { readonly status: "not-found" };
 
 /** A window, or the refusal of an anchor that is not a turn of this thread. */
-export type CodeConversationWindowRead =
-  | { readonly status: "ok"; readonly window: CodeConversationWindow }
+export type CheckoutConversationWindowRead =
+  | { readonly status: "ok"; readonly window: CheckoutConversationWindow }
   | { readonly status: "anchor-not-found" };
 
 /**
@@ -268,7 +268,7 @@ export type CodeConversationWindowRead =
  * and 64 summarized steps, so a full page of 100 could otherwise near the
  * 8 MiB a paired device's response is cut at.
  */
-export const CODE_CONVERSATION_WINDOW_BYTES = 2 * 1024 * 1024;
+export const CHECKOUT_CONVERSATION_WINDOW_BYTES = 2 * 1024 * 1024;
 /** The newest usage-limit reports the newest window reads for the current provider's limits. */
 const MAX_WINDOW_LIMIT_REPORTS = 256;
 /** Restore results read per batch while looking for the newest one that ran. */
@@ -584,7 +584,7 @@ export class CodeOperationEventStore {
     if (remembered !== undefined) return remembered;
     if (input.expectedCursor === 0) return this.#actor;
     const first = this.#journal.replayAggregate({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       aggregateId: key,
       afterVersion: 0,
       limit: 1,
@@ -646,7 +646,7 @@ export class CodeOperationEventStore {
 
     const actor = this.#actorFor(input);
     const committed = this.#journal.append({
-      aggregate: { aggregateType: "code-operation", aggregateId },
+      aggregate: { aggregateType: THREAD_PROTOCOL.checkoutOperation, aggregateId },
       expectedVersion,
       events: [
         {
@@ -664,7 +664,7 @@ export class CodeOperationEventStore {
     if (
       committed.events.length !== 1 ||
       envelope === undefined ||
-      envelope.aggregateType !== "code-operation" ||
+      envelope.aggregateType !== THREAD_PROTOCOL.checkoutOperation ||
       envelope.aggregateId !== aggregateId ||
       envelope.aggregateVersion !== frame.cursor ||
       envelope.eventName !== CODE_OPERATION_EVENT_RECORDED ||
@@ -746,7 +746,7 @@ export class CodeOperationEventStore {
         input.limit - frames.length + anchorPending,
       );
       const batch = this.#journal.replayAggregate({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         aggregateId: String(operationId),
         afterVersion,
         limit: batchLimit,
@@ -810,7 +810,7 @@ export class CodeOperationEventStore {
       let afterVersion = 0;
       for (;;) {
         const batch = this.#journal.replayAggregate({
-          aggregateType: "code-operation",
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
           aggregateId: String(operationId),
           afterVersion,
           limit: JOURNAL_REPLAY_BATCH_SIZE,
@@ -853,7 +853,7 @@ export class CodeOperationEventStore {
   providerConversationsOfTurns(threadId: ThreadId): ReadonlyMap<string, string> | undefined {
     try {
       const envelopes = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "provider-session-ready",
         limit: MAX_SESSION_READY_RECORDS,
@@ -898,7 +898,7 @@ export class CodeOperationEventStore {
         let before: number | undefined;
         for (let page = 0; page < MAX_ANCHOR_PAGES; page += 1) {
           const envelopes = this.#journal.latestThreadEvents({
-            aggregateType: "code-operation",
+            aggregateType: THREAD_PROTOCOL.checkoutOperation,
             threadId: String(threadId),
             kind,
             limit: ANCHOR_PAGE_SIZE,
@@ -958,7 +958,7 @@ export class CodeOperationEventStore {
   ): Extract<CodeOperationEvent, { readonly kind: "native-session-adopted" }> | undefined {
     try {
       const envelope = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "native-session-adopted",
         limit: 1,
@@ -990,7 +990,7 @@ export class CodeOperationEventStore {
   ): Extract<CodeOperationEvent, { readonly kind: "provider-session-ready" }> | undefined {
     try {
       const envelope = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "provider-session-ready",
         limit: 1,
@@ -1027,7 +1027,7 @@ export class CodeOperationEventStore {
     | undefined {
     try {
       const envelope = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "usage",
         limit: 1,
@@ -1043,7 +1043,7 @@ export class CodeOperationEventStore {
         return undefined;
       const sessionReady = this.#journal
         .latestThreadEvents({
-          aggregateType: "code-operation",
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
           threadId: String(threadId),
           kind: "provider-session-ready",
           limit: MAX_SESSION_READY_RECORDS,
@@ -1091,7 +1091,7 @@ export class CodeOperationEventStore {
       const read = (kind: string, limit: number) =>
         this.#journal
           .latestThreadEvents({
-            aggregateType: "code-operation",
+            aggregateType: THREAD_PROTOCOL.checkoutOperation,
             threadId: String(threadId),
             kind,
             limit,
@@ -1138,7 +1138,7 @@ export class CodeOperationEventStore {
   ): CheckoutAttachmentReference | undefined {
     try {
       for (const envelope of this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "conversation-turn-started",
         limit: 256,
@@ -1162,7 +1162,7 @@ export class CodeOperationEventStore {
   latestPersonTurnAttachments(threadId: ThreadId): ReadonlyArray<CheckoutAttachmentReference> {
     try {
       for (const envelope of this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "conversation-turn-started",
         limit: MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -1198,7 +1198,7 @@ export class CodeOperationEventStore {
     try {
       return this.#journal
         .latestThreadEvents({
-          aggregateType: "code-operation",
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
           threadId: String(threadId),
           kind: "conversation-turn-started",
           limit: limit * 2,
@@ -1238,7 +1238,7 @@ export class CodeOperationEventStore {
     try {
       return this.#journal
         .latestThreadEvents({
-          aggregateType: "code-operation",
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
           threadId: String(threadId),
           kind: "conversation-turn-started",
           limit,
@@ -1307,7 +1307,7 @@ export class CodeOperationEventStore {
     try {
       const started = this.#journal
         .latestThreadEvents({
-          aggregateType: "code-operation",
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
           threadId: String(threadId),
           kind: "conversation-turn-started",
           limit: MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -1376,7 +1376,7 @@ export class CodeOperationEventStore {
       const recorded = (kind: string, limit: number) =>
         this.#journal
           .latestThreadEvents({
-            aggregateType: "code-operation",
+            aggregateType: THREAD_PROTOCOL.checkoutOperation,
             threadId: String(threadId),
             kind,
             limit,
@@ -1459,7 +1459,7 @@ export class CodeOperationEventStore {
     try {
       const threadId = decodeThreadId(threadIdInput);
       const [envelope] = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "conversation-turn-started",
         limit: 1,
@@ -1505,7 +1505,7 @@ export class CodeOperationEventStore {
     // still a whole prefix of the slice, and is read afresh otherwise.
     const key = String(threadId);
     const head = this.#journal.aggregateTypeThreadHead({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       threadId: key,
     });
     if (head.eventCount > MAX_STREAM_SCAN_EVENTS) {
@@ -1552,7 +1552,7 @@ export class CodeOperationEventStore {
     return this.#summaryAt(
       threadId,
       this.#journal.aggregateTypeThreadHead({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
       }),
     );
@@ -1638,7 +1638,7 @@ export class CodeOperationEventStore {
       }
     }
     const heads = this.#journal.aggregateTypeThreadHeads({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       threadIds: decoded.map(String),
     });
     for (const threadId of decoded) {
@@ -1712,7 +1712,7 @@ export class CodeOperationEventStore {
 
     for (;;) {
       const batch = this.#journal.replayAggregateTypeForThread({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         afterSequence,
         limit: JOURNAL_REPLAY_BATCH_SIZE,
@@ -1772,7 +1772,7 @@ export class CodeOperationEventStore {
     let beforeSequence: number | undefined;
     for (;;) {
       const batch = this.#journal.latestThreadResults({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         resultKind: "thread-rewound",
         limit: MAX_REWIND_RESULTS_PER_READ,
@@ -1807,7 +1807,7 @@ export class CodeOperationEventStore {
     const rewind = this.#rewinds(threadId, 1)[0];
     if (rewind === undefined) return false;
     const session = this.#journal.latestThreadEvents({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       threadId: String(threadId),
       kind: "provider-session-ready",
       limit: 1,
@@ -1824,7 +1824,7 @@ export class CodeOperationEventStore {
   #rewoundTurns(threadId: ThreadId): (startSequence: number) => boolean {
     const ranges = this.#rewinds(threadId, Number.MAX_SAFE_INTEGER).flatMap((rewind) => {
       const start = this.#journal.firstAggregateEvent({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         aggregateId: String(rewind.fromOperationId),
         kind: "conversation-turn-started",
       });
@@ -1850,7 +1850,7 @@ export class CodeOperationEventStore {
     let beforeSequence = latest.sequence;
     for (;;) {
       const starts = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "conversation-turn-started",
         beforeSequence,
@@ -1866,7 +1866,7 @@ export class CodeOperationEventStore {
     return ids;
   }
 
-  conversation(input: ReadCodeConversationInput): CodeConversationPage {
+  conversation(input: ReadCheckoutConversationInput): CheckoutConversationPage {
     let threadId: ThreadId;
     try {
       threadId = decodeThreadId(input.threadId);
@@ -1884,8 +1884,8 @@ export class CodeOperationEventStore {
     }
 
     const rewound = input.includeRewound === true ? () => false : this.#rewoundTurns(threadId);
-    const turns: Array<CodeConversationBuilder> = [];
-    const byOperation = new Map<string, CodeConversationBuilder>();
+    const turns: Array<CheckoutConversationBuilder> = [];
+    const byOperation = new Map<string, CheckoutConversationBuilder>();
     const limits = new Map<
       string,
       { readonly providerInstanceId: string; readonly limit: CodeProviderLimit }
@@ -1910,7 +1910,7 @@ export class CodeOperationEventStore {
       // it guards decode work, and rows SQL leaves out cost none, so counting
       // them would fail an honest thread's read on traffic it never uses.
       const batch = this.#journal.replayThreadAnchoredRows({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         anchorKind: "conversation-turn-started",
         resultKind: "git-mutation-state",
@@ -2101,7 +2101,7 @@ export class CodeOperationEventStore {
     | undefined {
     const key = `${threadId}:${operationId}`;
     const envelope = this.#journal.firstAggregateEvent({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       aggregateId: String(operationId),
       kind: "conversation-turn-started",
     });
@@ -2130,7 +2130,7 @@ export class CodeOperationEventStore {
     let scanned = 0;
     for (;;) {
       const rows = this.#journal.replayAggregate({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         aggregateId: String(operationId),
         afterVersion: remembered.cursor,
         limit: JOURNAL_REPLAY_BATCH_SIZE,
@@ -2230,7 +2230,7 @@ export class CodeOperationEventStore {
     }
     const decode = this.#boundedDecode(threadId);
     const start = this.#journal.firstAggregateEvent({
-      aggregateType: "code-operation",
+      aggregateType: THREAD_PROTOCOL.checkoutOperation,
       aggregateId: String(operationId),
       kind: "conversation-turn-started",
     });
@@ -2260,9 +2260,9 @@ export class CodeOperationEventStore {
     };
   }
 
-  conversationWindow(input: ReadCodeConversationWindowInput): CodeConversationWindowRead {
+  conversationWindow(input: ReadCheckoutConversationWindowInput): CheckoutConversationWindowRead {
     let threadId: ThreadId;
-    let request: CodeConversationWindowRequest;
+    let request: CheckoutConversationWindowRequest;
     try {
       threadId = decodeThreadId(input.threadId);
       request = decodeCodeConversationWindowRequest({
@@ -2281,7 +2281,7 @@ export class CodeOperationEventStore {
     let anchorSequence: number | undefined;
     if (anchorId !== undefined) {
       const anchor = this.#journal.firstAggregateEvent({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         aggregateId: String(anchorId),
         kind: "conversation-turn-started",
       });
@@ -2301,14 +2301,14 @@ export class CodeOperationEventStore {
     // thread holds a turn before it.
     const starts: Array<{
       readonly envelope: EventEnvelope;
-      readonly builder: CodeConversationBuilder;
+      readonly builder: CheckoutConversationBuilder;
     }> = [];
     let cursor = below;
     for (;;) {
       const wanted = request.limit + 1 - starts.length;
       if (wanted <= 0) break;
       const batch = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "conversation-turn-started",
         limit: wanted,
@@ -2340,7 +2340,7 @@ export class CodeOperationEventStore {
       this.#foldTurn(envelope, builder, decode);
       const turn = withSteeredResults(finishTurn(builder), steered, messages, questions);
       const size = Buffer.byteLength(JSON.stringify(turn), "utf8");
-      if (included > 0 && bytes + size > CODE_CONVERSATION_WINDOW_BYTES) break;
+      if (included > 0 && bytes + size > CHECKOUT_CONVERSATION_WINDOW_BYTES) break;
       bytes += size;
       included += 1;
       turns.unshift(turn);
@@ -2353,7 +2353,7 @@ export class CodeOperationEventStore {
     else if (anchorSequence !== undefined) {
       // Only a turn the thread still shows counts as later.
       const newer = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "conversation-turn-started",
         limit: MAX_REWIND_RESULTS_PER_READ,
@@ -2369,7 +2369,7 @@ export class CodeOperationEventStore {
         : undefined;
 
     let limits: ReadonlyArray<CodeProviderLimit> = [];
-    let restoreUndo: CodeConversationPage["restoreUndo"];
+    let restoreUndo: CheckoutConversationPage["restoreUndo"];
     if (anchorId === undefined) {
       // As on the forward page, the thread's selection decides whose limits
       // are current; without it, the newest turn's provider.
@@ -2403,13 +2403,13 @@ export class CodeOperationEventStore {
    */
   #foldTurn(
     start: EventEnvelope,
-    builder: CodeConversationBuilder,
+    builder: CheckoutConversationBuilder,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
   ): void {
     let afterVersion = start.aggregateVersion;
     for (;;) {
       const batch = this.#journal.replayAggregate({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         aggregateId: start.aggregateId,
         afterVersion,
         limit: JOURNAL_REPLAY_BATCH_SIZE,
@@ -2435,14 +2435,14 @@ export class CodeOperationEventStore {
     threadId: ThreadId,
     firstStart: number,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
-  ): CodeConversationUsageTotals | undefined {
+  ): CheckoutConversationUsageTotals | undefined {
     const usages: Array<CheckoutConversationTurnUsage> = [];
     let afterAnchorSequence = 0;
     for (;;) {
       // In turn order, so the window figures are the newest older turn's
       // even when its report landed before an older turn's last one.
       const batch = this.#journal.latestThreadEventPerAggregate({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "usage",
         anchorKind: "conversation-turn-started",
@@ -2470,7 +2470,7 @@ export class CodeOperationEventStore {
   #currentLimits(
     threadId: ThreadId,
     currentProviderInstanceId: string,
-    starts: ReadonlyArray<{ readonly builder: CodeConversationBuilder }>,
+    starts: ReadonlyArray<{ readonly builder: CheckoutConversationBuilder }>,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
   ): ReadonlyArray<CodeProviderLimit> {
     const providerOf = new Map<string, string>(
@@ -2481,7 +2481,7 @@ export class CodeOperationEventStore {
     );
     const reports = this.#journal
       .latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "provider-limit",
         limit: MAX_WINDOW_LIMIT_REPORTS,
@@ -2495,7 +2495,7 @@ export class CodeOperationEventStore {
       let provider = providerOf.get(operation);
       if (provider === undefined) {
         const start = this.#journal.firstAggregateEvent({
-          aggregateType: "code-operation",
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
           aggregateId: operation,
           kind: "conversation-turn-started",
         });
@@ -2534,11 +2534,11 @@ export class CodeOperationEventStore {
     threadId: ThreadId,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
     checkoutId: CodeCheckoutId | undefined,
-  ): CodeConversationPage["restoreUndo"] {
+  ): CheckoutConversationPage["restoreUndo"] {
     let beforeSequence: number | undefined;
     for (;;) {
       const batch = this.#journal.latestThreadResults({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         resultKind: "git-mutation-state",
         mutation: "restore-checkpoint",
@@ -2584,7 +2584,7 @@ export class CodeOperationEventStore {
     let beforeSequence: number | undefined;
     for (;;) {
       const batch = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "conversation-turn-started",
         limit: JOURNAL_REPLAY_BATCH_SIZE,
@@ -2607,7 +2607,7 @@ export class CodeOperationEventStore {
     beforeSequence = undefined;
     for (;;) {
       const batch = this.#journal.latestThreadResults({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         resultKind: "git-mutation-state",
         mutation: "restore-checkpoint",
@@ -2664,7 +2664,7 @@ export class CodeOperationEventStore {
     let beforeSequence: number | undefined;
     for (;;) {
       const batch = this.#journal.latestThreadEvents({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId: String(threadId),
         kind: "conversation-turn-started",
         limit: JOURNAL_REPLAY_BATCH_SIZE,
@@ -2701,13 +2701,13 @@ interface TurnProviderLimit {
  * state rather than turn state, so it is handed back to the caller instead.
  */
 function foldTurnFrame(
-  builder: CodeConversationBuilder,
+  builder: CheckoutConversationBuilder,
   frame: typeof CodeOperationEventFrame.Type,
   actor: EventEnvelope["actor"],
 ): TurnProviderLimit | undefined {
   builder.updatedAt = frame.occurredAt;
   if (frame.event.kind === "provider-content" && frame.event.channel === "message") {
-    if (builder.assistant.length < MAX_CODE_CONVERSATION_ASSISTANT_PARTS) {
+    if (builder.assistant.length < MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS) {
       builder.assistant.push(frame.event.content);
     } else {
       // A reply cut here would otherwise read as whole.
@@ -2865,7 +2865,7 @@ function startTurn(
   frame: typeof CodeOperationEventFrame.Type & {
     readonly event: Extract<CodeOperationEvent, { readonly kind: "conversation-turn-started" }>;
   },
-): CodeConversationBuilder {
+): CheckoutConversationBuilder {
   return {
     startCursor: startSequence,
     operationId: frame.operationId,
@@ -2945,7 +2945,7 @@ function finishTurn({
   stepLimit: _stepLimit,
   forkMergeBacks,
   ...turn
-}: CodeConversationBuilder): CheckoutConversationTurn {
+}: CheckoutConversationBuilder): CheckoutConversationTurn {
   return {
     ...turn,
     ...(forkMergeBacks.length === 0 ? {} : { forkMergeBacks }),
@@ -3031,7 +3031,7 @@ function conversationHandoff(
   }
 }
 
-type CodeConversationBuilder = {
+type CheckoutConversationBuilder = {
   startCursor: number;
   operationId: CheckoutConversationTurn["operationId"];
   providerInstanceId: CheckoutConversationTurn["providerInstanceId"];
@@ -3052,7 +3052,7 @@ type CodeConversationBuilder = {
   stallNotice?: CheckoutConversationTurn["stallNotice"];
   forkMergeBacks: Array<CodeForkMergeBack>;
   assistant: Array<CheckoutConversationTurn["assistant"][number]>;
-  steps: Array<CodeConversationStep>;
+  steps: Array<CheckoutConversationStep>;
   stepsTruncated: boolean;
   assistantTruncated?: true;
   /** Steps this fold keeps; absent keeps the conversation page's summary of 64. */
@@ -3069,8 +3069,8 @@ type CodeConversationBuilder = {
   updatedAt: CheckoutConversationTurn["updatedAt"];
 };
 
-function appendStep(builder: CodeConversationBuilder, step: CodeConversationStep): void {
-  if (builder.steps.length >= (builder.stepLimit ?? MAX_CODE_CONVERSATION_TURN_STEPS)) {
+function appendStep(builder: CheckoutConversationBuilder, step: CheckoutConversationStep): void {
+  if (builder.steps.length >= (builder.stepLimit ?? MAX_CHECKOUT_CONVERSATION_TURN_STEPS)) {
     builder.stepsTruncated = true;
     return;
   }

@@ -147,7 +147,7 @@ import {
   pathInResolvedRoot,
   withProjectExtraFolders,
 } from "../checkout/codeProjectFolderRoot";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { HarnessStateWiring } from "./harnessState";
 import { serverCodeCheckout, serverThreadOf } from "../serverProjects/serverProjectThreads";
 import { createServerProjectActions } from "../serverProjects/serverProjectActions";
@@ -170,7 +170,10 @@ import { nativeSetupOption, sessionNativeSetup } from "../providers/providerNati
 import { resolveProviderTerminal } from "../providers/providerTerminal";
 import { homedir } from "node:os";
 
-export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence" | "version"> & {
+export type CheckoutToolingDependencies = Pick<
+  ServerStart,
+  "options" | "persistence" | "version"
+> & {
   readonly proposeFindingLesson?: NonNullable<
     CheckoutThreadRouteDependencies["proposeFindingLesson"]
   >;
@@ -210,7 +213,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "roots"
   > &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     | "codeOperationRuntime"
     | "contributeCodeTools"
     | "registerCodeEditDiagnostics"
@@ -244,7 +247,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     readonly hubActScopeSlot: HubActScopeSlot;
   };
 
-export function wireCodeTooling(deps: CodeToolingDependencies) {
+export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
   const {
     readWindowReach,
     childCheckoutThreads,
@@ -1791,7 +1794,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
   });
 }
 
-export type CodeToolingWiring = Effect.Success<ReturnType<typeof wireCodeTooling>>;
+export type CheckoutToolingWiring = Effect.Success<ReturnType<typeof wireCheckoutTooling>>;
 
 /**
  * The bundled TypeScript server's binary for this host, from the pinned

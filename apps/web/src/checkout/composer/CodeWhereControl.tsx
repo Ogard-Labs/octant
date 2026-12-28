@@ -1,5 +1,5 @@
-import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
-import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
+import { DEFAULT_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
+import type { NewThreadWorkspace } from "@octant/contracts/projects";
 import {
   Check,
   ChevronRight,
@@ -21,8 +21,8 @@ import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadi
 export interface CodeWhereControlProps {
   /** Opens the menu on first draw — the Environment's branch-switching entry. */
   readonly startOpen?: boolean;
-  readonly workspace: CodeNewThreadWorkspace;
-  readonly onWorkspaceChange: (workspace: CodeNewThreadWorkspace) => void;
+  readonly workspace: NewThreadWorkspace;
+  readonly onWorkspaceChange: (workspace: NewThreadWorkspace) => void;
   /** The branch the Project's checkout is on, or the base a new worktree starts from. */
   readonly branch: string;
   /** The branch a new worktree will be created on. */
@@ -48,8 +48,8 @@ export interface CodeWhereControlProps {
    * surface can record it, so a surface that cannot offers no row.
    */
   readonly remembered?: {
-    readonly value: CodeNewThreadWorkspace;
-    readonly onChange: (workspace: CodeNewThreadWorkspace) => void;
+    readonly value: NewThreadWorkspace;
+    readonly onChange: (workspace: NewThreadWorkspace) => void;
   };
   readonly disabled?: boolean;
 }
@@ -61,7 +61,7 @@ export interface CodeWhereControlProps {
 export const CodeWhereStartFromRequest = createContext(0);
 
 const CHOICES: ReadonlyArray<{
-  readonly id: CodeNewThreadWorkspace;
+  readonly id: NewThreadWorkspace;
   readonly label: string;
   readonly icon: IconComponent;
 }> = [
@@ -278,9 +278,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
             disabled={rememberedHere && !worktree}
             className="code-where__row code-where__row--check"
             onClick={() =>
-              remembered.onChange(
-                rememberedHere ? DEFAULT_CODE_NEW_THREAD_WORKSPACE : props.workspace,
-              )
+              remembered.onChange(rememberedHere ? DEFAULT_NEW_THREAD_WORKSPACE : props.workspace)
             }
             role="checkbox"
             {...(rememberedHere && !worktree

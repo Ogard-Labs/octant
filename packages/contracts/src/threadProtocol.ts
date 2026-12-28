@@ -198,6 +198,13 @@ export const THREAD_HEADERS_BY_ROUTE = {
 } as const;
 
 export const THREAD_PROTOCOL = {
+  // Draft mentions, provider requests and journal events can predate a host upgrade.
+  folderDraft: `${THREAD_ROUTE.folder}-draft`,
+  checkoutDraft: `${THREAD_ROUTE.checkout}-draft`,
+  textTurn: `${THREAD_ROUTE.text}-turn`,
+  folderTurn: `${THREAD_ROUTE.folder}-turn`,
+  checkoutOperation: `${THREAD_ROUTE.checkout}-operation`,
+  checkoutRuntime: `${THREAD_ROUTE.checkout}-runtime`,
   waitsSegment,
   waits,
   stopWait: `${waits}/stop`,

@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { threadMoveHeld } from "./threadMoveOwnership";
 import {
   AggregateVersion,
@@ -679,8 +680,8 @@ export class Journal {
           throw new JournalInputInvalid({ operation: "append" });
         }
         if (
-          (request.aggregate.aggregateType === "code-operation" ||
-            request.aggregate.aggregateType === "work-turn") &&
+          (request.aggregate.aggregateType === THREAD_PROTOCOL.checkoutOperation ||
+            request.aggregate.aggregateType === THREAD_PROTOCOL.folderTurn) &&
           request.events.some(
             ({ payload }) =>
               typeof payload === "object" &&

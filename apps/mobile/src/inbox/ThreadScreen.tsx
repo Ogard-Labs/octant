@@ -2090,7 +2090,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       !historyOnly && saved.shown === undefined && staleGate.allowProductMutations,
     [THREAD_ROUTE.text]: { ...textState, view: unavailable ? undefined : shownFolderlessThread },
     earlier,
-    codeConversation:
+    checkoutConversation:
       saved.shown?.mode === THREAD_ROUTE.checkout
         ? saved.shown.conversation
         : checkoutState.conversation,

@@ -183,8 +183,8 @@ export const WorktreeReceiptId = brandedUuid("WorktreeReceiptId");
 export type WorktreeReceiptId = typeof WorktreeReceiptId.Type;
 export const CodeEvidenceContentId = brandedUuid("CodeEvidenceContentId");
 export type CodeEvidenceContentId = typeof CodeEvidenceContentId.Type;
-export const CodeRuntimeWorkId = brandedUuid("CodeRuntimeWorkId");
-export type CodeRuntimeWorkId = typeof CodeRuntimeWorkId.Type;
+export const CheckoutRuntimeWorkId = brandedUuid("CheckoutRuntimeWorkId");
+export type CheckoutRuntimeWorkId = typeof CheckoutRuntimeWorkId.Type;
 export const CodeApprovalId = brandedUuid("CodeApprovalId");
 export type CodeApprovalId = typeof CodeApprovalId.Type;
 export const CheckoutAttachmentId = brandedUuid("CheckoutAttachmentId");
@@ -1191,18 +1191,18 @@ export const MergeCodeForkContextCommand = Schema.Struct({
 });
 export type MergeCodeForkContextCommand = typeof MergeCodeForkContextCommand.Type;
 
-export const CodeProjectConversationBound = Schema.Struct({
+export const CheckoutProjectConversationBound = Schema.Struct({
   projectId: ProjectId,
   threadId: ThreadId,
 });
 export const decodeCodeProjectConversationBound = Schema.decodeUnknownSync(
-  CodeProjectConversationBound,
+  CheckoutProjectConversationBound,
   STRICT_DECODE_OPTIONS,
 );
 
 export const CodeProjectReportCursor = Schema.Struct({
   sequence: GlobalSequence,
-  operationId: CodeRuntimeWorkId,
+  operationId: CheckoutRuntimeWorkId,
 });
 export type CodeProjectReportCursor = typeof CodeProjectReportCursor.Type;
 
@@ -1905,7 +1905,7 @@ export const CodeFileReference = Schema.Struct({
 });
 export type CodeFileReference = typeof CodeFileReference.Type;
 
-export const CodeRuntimeWorkKind = Schema.Literals([
+export const CheckoutRuntimeWorkKind = Schema.Literals([
   "provider-turn",
   "file",
   "terminal",
@@ -1914,9 +1914,9 @@ export const CodeRuntimeWorkKind = Schema.Literals([
   "delivery",
   "review",
 ]);
-export type CodeRuntimeWorkKind = typeof CodeRuntimeWorkKind.Type;
+export type CheckoutRuntimeWorkKind = typeof CheckoutRuntimeWorkKind.Type;
 
-export const CodeRuntimeWorkState = Schema.Literals([
+export const CheckoutRuntimeWorkState = Schema.Literals([
   "running",
   "ambiguous",
   "waiting",
@@ -1924,9 +1924,9 @@ export const CodeRuntimeWorkState = Schema.Literals([
   "completed",
   "failed",
 ]);
-export type CodeRuntimeWorkState = typeof CodeRuntimeWorkState.Type;
+export type CheckoutRuntimeWorkState = typeof CheckoutRuntimeWorkState.Type;
 
-export const CodeRuntimeRemoteStep = Schema.Union([
+export const CheckoutRuntimeRemoteStep = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("push"),
     remote: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._-]{1,255}$/)),
@@ -1970,13 +1970,13 @@ export const CodeRuntimeRemoteStep = Schema.Union([
     priorMatches: Schema.optional(NonNegativeInt),
   }),
 ]);
-export type CodeRuntimeRemoteStep = typeof CodeRuntimeRemoteStep.Type;
+export type CheckoutRuntimeRemoteStep = typeof CheckoutRuntimeRemoteStep.Type;
 
-const CodeRuntimeWorkFields = {
-  id: CodeRuntimeWorkId,
+const CheckoutRuntimeWorkFields = {
+  id: CheckoutRuntimeWorkId,
   threadId: ThreadId,
-  kind: CodeRuntimeWorkKind,
-  state: CodeRuntimeWorkState,
+  kind: CheckoutRuntimeWorkKind,
+  state: CheckoutRuntimeWorkState,
   updatedAt: UtcTimestamp,
   /**
    * The remote effect this work makes (a push, or a pull request step), so if
@@ -1985,21 +1985,21 @@ const CodeRuntimeWorkFields = {
    * than `interrupted`, and the push's target lets a later look at the remote
    * settle it.
    */
-  remoteStep: Schema.optional(CodeRuntimeRemoteStep),
+  remoteStep: Schema.optional(CheckoutRuntimeRemoteStep),
 } as const;
 // The member with evidence comes first: a client ignores unknown fields in a
 // host answer, so the bare member listed first would accept an evidence-bearing
 // value and silently drop its evidence reference.
-export const CodeRuntimeWork = Schema.Union([
+export const CheckoutRuntimeWork = Schema.Union([
   Schema.Struct({
-    ...CodeRuntimeWorkFields,
+    ...CheckoutRuntimeWorkFields,
     evidenceContentId: CodeEvidenceContentId,
     digest: CodeDigest,
     byteLength: NonNegativeInt,
   }),
-  Schema.Struct(CodeRuntimeWorkFields),
+  Schema.Struct(CheckoutRuntimeWorkFields),
 ]);
-export type CodeRuntimeWork = typeof CodeRuntimeWork.Type;
+export type CheckoutRuntimeWork = typeof CheckoutRuntimeWork.Type;
 
 export const CheckoutSettingsUpdated = Schema.Struct({
   kind: Schema.Literal("settings-updated"),
@@ -2056,11 +2056,11 @@ export const CodeFileReferenceUpdated = Schema.Struct({
 });
 export type CodeFileReferenceUpdated = typeof CodeFileReferenceUpdated.Type;
 
-export const CodeRuntimeWorkUpdated = Schema.Struct({
+export const CheckoutRuntimeWorkUpdated = Schema.Struct({
   kind: Schema.Literal("runtime-work-updated"),
-  work: CodeRuntimeWork,
+  work: CheckoutRuntimeWork,
 });
-export type CodeRuntimeWorkUpdated = typeof CodeRuntimeWorkUpdated.Type;
+export type CheckoutRuntimeWorkUpdated = typeof CheckoutRuntimeWorkUpdated.Type;
 
 export const CODE_EVENT_SCHEMAS = {
   "code.settings-updated@1": CheckoutSettingsUpdated,
@@ -2069,7 +2069,7 @@ export const CODE_EVENT_SCHEMAS = {
   "code.checkout-observed@1": CodeCheckoutObserved,
   "code.checkout-removed@1": CodeCheckoutRemoved,
   "code.file-reference-updated@1": CodeFileReferenceUpdated,
-  "code.runtime-work-updated@1": CodeRuntimeWorkUpdated,
+  "code.runtime-work-updated@1": CheckoutRuntimeWorkUpdated,
 } as const;
 
 export type CheckoutThreadPersistenceEventName = keyof typeof CODE_EVENT_SCHEMAS;
@@ -2400,7 +2400,7 @@ export type CodeProjectReportEvidence = typeof CodeProjectReportEvidence.Type;
 
 export const CodeProjectReport = Schema.Struct({
   workerId: ThreadId,
-  operationId: CodeRuntimeWorkId,
+  operationId: CheckoutRuntimeWorkId,
   sequence: GlobalSequence,
   title: Schema.String,
   state: Schema.Literals(["completed", "interrupted", "failed", "ambiguous", "waiting"]),
@@ -2590,7 +2590,7 @@ export const CheckoutThreadNavigationRuntime = Schema.Struct({
    * client tells a later turn that stopped again from the stop it already
    * announced. Absent with neither.
    */
-  stoppedTurnId: Schema.optional(CodeRuntimeWorkId),
+  stoppedTurnId: Schema.optional(CheckoutRuntimeWorkId),
   /** Running terminals owned by this thread; omitted when zero so idle rows carry nothing extra. */
   runningTerminalCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
@@ -2717,7 +2717,7 @@ export const decodeCheckoutAttachmentReference = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeRuntimeWorkId = Schema.decodeUnknownSync(
-  CodeRuntimeWorkId,
+  CheckoutRuntimeWorkId,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeRelativePath = Schema.decodeUnknownSync(
@@ -2837,7 +2837,7 @@ export const decodeCodeFileReference = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeRuntimeWork = Schema.decodeUnknownSync(
-  CodeRuntimeWork,
+  CheckoutRuntimeWork,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCheckoutSettingsUpdated = Schema.decodeUnknownSync(
@@ -2881,7 +2881,7 @@ export const decodeCodeFileReferenceUpdated = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeRuntimeWorkUpdated = Schema.decodeUnknownSync(
-  CodeRuntimeWorkUpdated,
+  CheckoutRuntimeWorkUpdated,
   STRICT_DECODE_OPTIONS,
 );
 export const MAX_CODE_OPERATION_EVIDENCE_BYTES = 64 * 1024 * 1024;

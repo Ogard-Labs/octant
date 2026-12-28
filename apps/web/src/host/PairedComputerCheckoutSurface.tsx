@@ -19,13 +19,13 @@ import { buildModelPickerGroups, type CreateHostViewScope } from "@octant/domain
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   AddRepositoryToComputerContext,
-  CodeDraftComputerContext,
+  CheckoutDraftComputerContext,
   type PairedProjectRequest,
 } from "../projects/addRepositoryToComputerContext";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { useProviderController } from "../providers/useProviderController";
 import { createRemoteExtensionClient, remoteProductPort } from "../remote/remoteProductClients";
-import { RemoteCodeSurface } from "../remote/RemoteWorkspace";
+import { RemoteCheckoutSurface } from "../remote/RemoteWorkspace";
 import { HostSelector } from "../shell/HostSelector";
 import type { PairedComputersBridge } from "../shell/hostBridge";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -46,7 +46,7 @@ import type {
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
 import { usePairedComposerStashScope } from "../remote/usePairedComposerStashScope";
 
-export interface PairedComputerCodeSurfaceProps {
+export interface PairedComputerCheckoutSurfaceProps {
   /** The paired computer's session, already ready. */
   readonly bridge: RemoteSessionBridge;
   readonly hosts: ReadonlyArray<HostIdentity>;
@@ -94,7 +94,7 @@ export interface PairedComputerCodeSurfaceProps {
  * session, under its own rules; nothing is created on this one. The picker
  * stays on top, so choosing this computer again brings back the local composer.
  */
-export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps) {
+export function PairedComputerCheckoutSurface(props: PairedComputerCheckoutSurfaceProps) {
   const inboxNavigation = useContext(InboxNavigationContext);
   const { bridge } = props;
   const clients = useMemo(() => createPairedComputerCheckoutThreadClients(bridge), [bridge]);
@@ -113,7 +113,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
     "that computer";
   const { openServer, portForwards, updatePreview } = props;
   const openBootstrap = useContext(AddRepositoryToComputerContext);
-  const computers = useContext(CodeDraftComputerContext);
+  const computers = useContext(CheckoutDraftComputerContext);
   const draftComputers = props.selectProjectRequest?.fromDraft ? computers : undefined;
   const federation = useHostFederationStack();
   const [connectOpen, setConnectOpen] = useState(false);
@@ -232,7 +232,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
       >
         <ComposerStashScopeContext.Provider value={stashScope}>
           <HostProviderAccountsContext value={providerController.instances}>
-            <RemoteCodeSurface
+            <RemoteCheckoutSurface
               onActiveThreadChange={props.onActiveThreadChange}
               clients={clients}
               actsAsHostPerson={standing.actsAsHostPerson}

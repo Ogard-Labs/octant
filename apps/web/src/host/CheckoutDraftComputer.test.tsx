@@ -13,7 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   AddRepositoryToComputerContext,
-  CodeDraftComputerContext,
+  CheckoutDraftComputerContext,
   type OpenRepositoryBootstrap,
 } from "../projects/addRepositoryToComputerContext";
 import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
@@ -117,7 +117,7 @@ async function openComputers(
   };
   render(
     <HostFederationStackContext.Provider value={stack}>
-      <CodeDraftComputerContext.Provider value={{ select, pairing }}>
+      <CheckoutDraftComputerContext.Provider value={{ select, pairing }}>
         <AddRepositoryToComputerContext.Provider value={clone}>
           <DraftThreadWorkspace
             mode="code"
@@ -146,7 +146,7 @@ async function openComputers(
             selectedHostId={LOCAL_HOST_ID}
           />
         </AddRepositoryToComputerContext.Provider>
-      </CodeDraftComputerContext.Provider>
+      </CheckoutDraftComputerContext.Provider>
     </HostFederationStackContext.Provider>,
   );
   if (state === "local") {

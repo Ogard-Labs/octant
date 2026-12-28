@@ -142,8 +142,8 @@ const folderThreadIds = {
 
 /** A computer with one active and one archived thread in Code and in Work, and the runtime facts given. */
 function hostWithArchivedThreads(input: {
-  readonly codeRuntime?: ReadonlyArray<unknown>;
-  readonly workRuntime?: ReadonlyArray<unknown>;
+  readonly checkoutRuntime?: ReadonlyArray<unknown>;
+  readonly folderRuntime?: ReadonlyArray<unknown>;
   readonly folderlessThreadNavigation?: ReadonlyArray<unknown>;
   readonly pendingRequests?: unknown;
 }): MobileRemoteTransport {
@@ -181,7 +181,7 @@ function hostWithArchivedThreads(input: {
       if (path === "/api/chat/navigation")
         return Response.json({ threads: input.folderlessThreadNavigation ?? [] });
       if (path === "/api/work/threads/bootstrap") {
-        return Response.json({ threads: folderThreads, runtime: input.workRuntime ?? [] });
+        return Response.json({ threads: folderThreads, runtime: input.folderRuntime ?? [] });
       }
       if (path === "/api/code/bootstrap") {
         return Response.json({
@@ -194,7 +194,7 @@ function hostWithArchivedThreads(input: {
           threads: checkoutThreads,
           checkouts: [],
           activity: [],
-          runtime: input.codeRuntime ?? [],
+          runtime: input.checkoutRuntime ?? [],
         });
       }
       if (path === "/api/code/board") return Response.json(emptyCodeBoard);
@@ -257,7 +257,7 @@ describe("listAllHostsMobileInbox", () => {
     const folderlessThreadId = "00000000-0000-4000-8000-0000000000c1";
     const resetsAt = "2026-08-05T15:00:00.000Z";
     const host = hostWithArchivedThreads({
-      codeRuntime: [
+      checkoutRuntime: [
         {
           threadId: checkoutThreadIds.active,
           executing: false,
@@ -266,7 +266,7 @@ describe("listAllHostsMobileInbox", () => {
           waitingForCoordinator: true,
         },
       ],
-      workRuntime: [
+      folderRuntime: [
         {
           threadId: folderThreadIds.active,
           executing: false,

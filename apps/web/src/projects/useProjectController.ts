@@ -23,7 +23,7 @@ import {
   type ProjectSummary,
   type ProjectType,
   type CodeAccessPersistence,
-  type CodeNewThreadWorkspace,
+  type NewThreadWorkspace,
   type CodeProjectAgentDefaultBranchPush,
   type CodeProjectAgentMerge,
   type CodeProjectOwnToolchain,
@@ -445,9 +445,9 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
-  async function setCodeNewThreadWorkspace(
+  async function setNewThreadWorkspace(
     projectId: ProjectId,
-    newThreadWorkspace: CodeNewThreadWorkspace,
+    newThreadWorkspace: NewThreadWorkspace,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
     if (project?.type !== THREAD_ROUTE.checkout) return false;
@@ -1547,7 +1547,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     setCodeAccessPersistence,
     setColor,
     setGithubProfile,
-    setCodeNewThreadWorkspace,
+    setNewThreadWorkspace,
     setCodePermissionMode,
     setAccessLimit,
     setCodeAutoReviewer,

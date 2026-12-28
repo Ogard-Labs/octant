@@ -16,51 +16,51 @@ import type { AutomationEditorCatalog } from "@octant/domain/automation-center-m
 import {
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
-  automationChatDraftFixture,
-  automationCodeDraftFixture,
-  automationWorkDraftFixture,
+  automationFolderlessDraftFixture,
+  automationCheckoutDraftFixture,
+  automationFolderDraftFixture,
   automationDefinitionFixture,
 } from "@octant/domain/automation-fixtures";
 
-const workDraft = automationWorkDraftFixture();
-const codeDraft = automationCodeDraftFixture();
-const chatDraft = automationChatDraftFixture();
+const folderDraft = automationFolderDraftFixture();
+const checkoutDraft = automationCheckoutDraftFixture();
+const folderlessDraft = automationFolderlessDraftFixture();
 
 function catalog(overrides: Partial<AutomationEditorCatalog> = {}): AutomationEditorCatalog {
   return {
     hosts: [{ hostId: "local", label: "This Mac" }],
     projects: [
       {
-        projectId: workDraft.projectId,
+        projectId: folderDraft.projectId,
         name: "Docs Project",
         mode: "work",
-        projectVersion: workDraft.projectVersion,
-        binding: workDraft.binding,
+        projectVersion: folderDraft.projectVersion,
+        binding: folderDraft.binding,
       },
       {
-        projectId: codeDraft.projectId,
+        projectId: checkoutDraft.projectId,
         name: "Repo Project",
         mode: "code",
-        projectVersion: codeDraft.projectVersion,
-        binding: codeDraft.binding,
+        projectVersion: checkoutDraft.projectVersion,
+        binding: checkoutDraft.binding,
       },
       {
-        projectId: chatDraft.projectId,
+        projectId: folderlessDraft.projectId,
         name: "Briefings",
         mode: "chat",
-        projectVersion: chatDraft.projectVersion,
-        binding: chatDraft.binding,
+        projectVersion: folderlessDraft.projectVersion,
+        binding: folderlessDraft.binding,
       },
     ],
     executionProfiles: [
-      { label: "Work default", receipt: workDraft.executionProfile },
-      { label: "Code default", receipt: codeDraft.executionProfile },
-      { label: "Chat default", receipt: chatDraft.executionProfile },
+      { label: "Work default", receipt: folderDraft.executionProfile },
+      { label: "Code default", receipt: checkoutDraft.executionProfile },
+      { label: "Chat default", receipt: folderlessDraft.executionProfile },
     ],
     authorityProfiles: [
-      { label: "Ask first Work", receipt: workDraft.authorityProfile },
-      { label: "Ask first Code", receipt: codeDraft.authorityProfile },
-      { label: "Ask first Chat", receipt: chatDraft.authorityProfile },
+      { label: "Ask first Work", receipt: folderDraft.authorityProfile },
+      { label: "Ask first Code", receipt: checkoutDraft.authorityProfile },
+      { label: "Ask first Chat", receipt: folderlessDraft.authorityProfile },
     ],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
     ...overrides,
@@ -74,7 +74,7 @@ function ordinaryWorkCatalog(): AutomationEditorCatalog {
     actorId: AUTOMATION_UI_TEST_IDS.actor,
     projects: [
       decodeProjectSummary({
-        id: workDraft.projectId,
+        id: folderDraft.projectId,
         name: "Docs Project",
         type: "work",
         lifecycle: "active",
@@ -229,10 +229,10 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(draft.displayName).toBe("Weekly summary");
     expect(draft.hostId).toBe("local");
     expect(draft.mode).toBe("work");
-    expect(draft.projectId).toBe(workDraft.projectId);
-    expect(draft.binding).toEqual(workDraft.binding);
-    expect(draft.executionProfile).toEqual(workDraft.executionProfile);
-    expect(draft.authorityProfile).toEqual(workDraft.authorityProfile);
+    expect(draft.projectId).toBe(folderDraft.projectId);
+    expect(draft.binding).toEqual(folderDraft.binding);
+    expect(draft.executionProfile).toEqual(folderDraft.executionProfile);
+    expect(draft.authorityProfile).toEqual(folderDraft.authorityProfile);
     expect(draft.trigger).toEqual({
       kind: "once",
       scheduledAt: utcInstantFromLocalInput("2026-09-01T09:00"),
@@ -737,7 +737,7 @@ describe("AutomationDefinitionEditor creation", () => {
 
   it("offers Full access profiles, since a routine runs at the level it was given", async () => {
     const fullAccessExecution = {
-      ...workDraft.executionProfile,
+      ...folderDraft.executionProfile,
       profileId: AUTOMATION_UI_TEST_IDS.otherAutomation,
       executionPolicy: "full-access",
     };
@@ -746,7 +746,7 @@ describe("AutomationDefinitionEditor creation", () => {
         {...editorProps({
           catalog: catalog({
             executionProfiles: [
-              { label: "Work default", receipt: workDraft.executionProfile },
+              { label: "Work default", receipt: folderDraft.executionProfile },
               { label: "Full access", receipt: fullAccessExecution as never },
             ],
           }),
@@ -855,12 +855,12 @@ describe("AutomationDefinitionEditor editing", () => {
   });
 
   it("repairs a Work routine's missing shell and Git only when the person saves it", async () => {
-    const authority = { ...workDraft.authorityProfile.effective, shell: false, git: false };
+    const authority = { ...folderDraft.authorityProfile.effective, shell: false, git: false };
     const blocked = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
       authorityProfile: {
-        ...workDraft.authorityProfile,
-        profileId: String(workDraft.executionProfile.profileId),
+        ...folderDraft.authorityProfile,
+        profileId: String(folderDraft.executionProfile.profileId),
         requested: authority,
         effective: authority,
       },
@@ -905,19 +905,19 @@ describe("choosing where a routine runs", () => {
   const threads = [
     {
       threadId: thisThread,
-      projectId: String(workDraft.projectId),
+      projectId: String(folderDraft.projectId),
       mode: "work" as const,
       title: "Inbox triage",
     },
     {
       threadId: otherThread,
-      projectId: String(workDraft.projectId),
+      projectId: String(folderDraft.projectId),
       mode: "work" as const,
       title: "Release notes",
     },
     {
       threadId: "bb000000-0000-4000-8000-000000000003",
-      projectId: String(codeDraft.projectId),
+      projectId: String(checkoutDraft.projectId),
       mode: "code" as const,
       title: "Repo thread",
     },
@@ -981,7 +981,7 @@ describe("choosing where a routine runs", () => {
   it("keeps the playbook a coordinator's routine starts when the person edits it", async () => {
     const withPlaybook = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
-      ...codeDraft,
+      ...checkoutDraft,
       targetPolicy: "same-thread",
       originThreadId: "bb000000-0000-4000-8000-000000000003",
       playbookName: "Triage",

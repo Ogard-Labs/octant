@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { posix } from "node:path";
 import {
   decodeFileMentionCommand,
@@ -54,7 +54,7 @@ const prefixDecoder = new TextDecoder("utf-8", { fatal: false });
 export interface FileMentionAuthority {
   resolveDraftRoot?(
     windowId: WindowId,
-    mode: "code-draft" | "work-draft",
+    mode: typeof THREAD_PROTOCOL.checkoutDraft | typeof THREAD_PROTOCOL.folderDraft,
     projectId: string,
   ): Promise<FileMentionRootResolution>;
   resolveCodeRoot(

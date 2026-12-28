@@ -59,7 +59,7 @@ const approvalGatedCodeAuthority = {
   git: true,
 } as const;
 
-export function automationWorkDraftFixture(
+export function automationFolderDraftFixture(
   overrides: Partial<AutomationThreadDefinitionDraft> = {},
 ): AutomationThreadDefinitionDraft {
   return {
@@ -111,11 +111,11 @@ export function automationWorkDraftFixture(
   } as unknown as AutomationThreadDefinitionDraft;
 }
 
-export function automationCodeDraftFixture(
+export function automationCheckoutDraftFixture(
   overrides: Partial<AutomationThreadDefinitionDraft> = {},
 ): AutomationThreadDefinitionDraft {
-  const work = automationWorkDraftFixture();
-  return automationWorkDraftFixture({
+  const work = automationFolderDraftFixture();
+  return automationFolderDraftFixture({
     displayName: "Nightly build check",
     mode: "code",
     projectId: AUTOMATION_UI_TEST_IDS.otherProject,
@@ -161,11 +161,11 @@ const folderlessThreadAuthority = {
   permissionPersistence: "current-session",
 } as const;
 
-export function automationChatDraftFixture(
+export function automationFolderlessDraftFixture(
   overrides: Partial<AutomationThreadDefinitionDraft> = {},
 ): AutomationThreadDefinitionDraft {
-  const work = automationWorkDraftFixture();
-  return automationWorkDraftFixture({
+  const work = automationFolderDraftFixture();
+  return automationFolderDraftFixture({
     displayName: "Morning briefing",
     mode: "chat",
     projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
@@ -201,7 +201,7 @@ export function automationDefinitionFixture(
 ): AutomationThreadDefinition {
   return decodeAutomationThreadDefinition({
     id: AUTOMATION_UI_TEST_IDS.automation,
-    ...automationWorkDraftFixture(),
+    ...automationFolderDraftFixture(),
     lifecycle: "enabled",
     definitionRevision: 1,
     nextDueAt: AUTOMATION_UI_TEST_DUE,

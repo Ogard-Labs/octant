@@ -1,6 +1,6 @@
 import type { CheckoutConversationTurnUsage } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import { foldCheckoutTurnUsage } from "./codeConversationUsage";
+import { foldCheckoutTurnUsage } from "./checkoutConversationUsage";
 
 const turns: ReadonlyArray<CheckoutConversationTurnUsage> = [
   {

@@ -104,7 +104,7 @@ import {
   providersWithToolModel,
   readyEnvironment,
   windowId,
-  workDraftShellBootstrap,
+  folderDraftShellBootstrap,
   folderProjectId,
   folderProjects,
   workShellBootstrap,
@@ -1992,7 +1992,7 @@ describe("App", () => {
 
   it("does not report usable interaction while Chat navigation is ready but the workspace is still loading", async () => {
     const shell = deferred<ShellBootstrap>();
-    const value = workDraftShellBootstrap();
+    const value = folderDraftShellBootstrap();
     const folderlessApi = chats();
     const shellApi = client(value);
     shellApi.bootstrap.mockImplementation(() => shell.promise);

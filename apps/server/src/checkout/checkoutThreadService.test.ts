@@ -98,7 +98,7 @@ import {
   createCodeExternalEditorRouteHandler,
   resolveConfinedDesktopFilePath,
 } from "../codeExternalEditorRoutes";
-import { withCodeBoard, withCodeOperationRuntime } from "../wiring/codeRuntime";
+import { withCodeBoard, withCodeOperationRuntime } from "../wiring/checkoutRuntime";
 import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { BindingReceiptStore } from "../bindingReceiptStore";
@@ -901,7 +901,7 @@ describe("CheckoutThreadService reads", () => {
       }),
       firstSequence: n,
     });
-    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) => {
+    fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) => {
       const index = Number(String(threadId).slice(-12)) - 10_000;
       return [
         ...(index % 2 === 0 ? [work(String(threadId), "provider-turn", index)] : []),
@@ -913,7 +913,7 @@ describe("CheckoutThreadService reads", () => {
 
     // The read count is constant: one statement each for the works and the
     // checkouts, however many threads the list holds.
-    expect(fixture.persistence.readCodeRuntimeWorksForThreads).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.readCheckoutRuntimeWorksForThreads).toHaveBeenCalledTimes(1);
     expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(1);
     expect(repositoryHost).not.toHaveBeenCalled();
     expect(runtime).toHaveLength(1_000);
@@ -1313,7 +1313,7 @@ describe("CheckoutThreadService reads", () => {
       liveTurns,
       awaitsHarnessApproval: (threadId) => threadId === String(waiting.id),
     });
-    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) => [
+    fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) => [
       {
         work: decodeCodeRuntimeWork({
           id: testUuid(31),
@@ -1354,7 +1354,7 @@ describe("CheckoutThreadService reads", () => {
       threads: [waiting, other],
       turnAwaiting: (threadId) => (threadId === String(waiting.id) ? kind : undefined),
     });
-    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) => [
+    fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) => [
       {
         work: decodeCodeRuntimeWork({
           id: testUuid(31),
@@ -1394,7 +1394,7 @@ describe("CheckoutThreadService reads", () => {
       threads: [worker],
       workerRequestWait: (threadId) => (threadId === String(worker.id) ? wait : undefined),
     });
-    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) => [
+    fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) => [
       {
         work: decodeCodeRuntimeWork({
           id: testUuid(31),
@@ -1461,7 +1461,7 @@ describe("CheckoutThreadService reads", () => {
       );
 
     expect(await listed()).toEqual([primary.id, linked.id]);
-    expect(fixture.persistence.readCodeRuntimeWorksForThreads).toHaveBeenCalledWith([
+    expect(fixture.persistence.readCheckoutRuntimeWorksForThreads).toHaveBeenCalledWith([
       primary.id,
       linked.id,
       sibling.id,
@@ -1469,7 +1469,7 @@ describe("CheckoutThreadService reads", () => {
     running.set(sibling.id, 1);
     expect(await listed()).toEqual([]);
     running.clear();
-    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) =>
+    fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) =>
       threadId === primary.id
         ? [
             {
@@ -1490,7 +1490,7 @@ describe("CheckoutThreadService reads", () => {
     expect(await listed()).toEqual([]);
     controller.abort();
     expect(await listed()).toEqual([]);
-    expect(fixture.persistence.readCodeRuntimeWorksForThreads).toHaveBeenCalledTimes(3);
+    expect(fixture.persistence.readCheckoutRuntimeWorksForThreads).toHaveBeenCalledTimes(3);
     expect(snapshot).not.toHaveBeenCalled();
     expect(fixture.checkouts.observe).not.toHaveBeenCalled();
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -1503,7 +1503,7 @@ describe("CheckoutThreadService reads", () => {
       threads: [busy, idle],
       runningSubagentCounts: () => new Map([[String(busy.id), 2]]),
     });
-    fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) =>
+    fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) =>
       threadId === busy.id
         ? [
             {
@@ -1545,7 +1545,7 @@ describe("CheckoutThreadService reads", () => {
     async (state) => {
       const limited = thread();
       const fixture = serviceFixture({ threads: [limited] });
-      fixture.persistence.readCodeRuntimeWorks.mockImplementation((threadId) => [
+      fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) => [
         {
           work: decodeCodeRuntimeWork({
             id: testUuid(31),
@@ -9090,7 +9090,7 @@ describe("moving a checkout thread to another Project", () => {
     });
 
     const running = moveFixture("/repo");
-    running.persistence.readCodeRuntimeWorks.mockReturnValue([
+    running.persistence.readCheckoutRuntimeWorks.mockReturnValue([
       {
         work: decodeCodeRuntimeWork({
           id: testUuid(41),
@@ -10735,14 +10735,14 @@ function serviceFixture(
   const checkoutList = options.allCheckouts ?? [options.checkout ?? checkout];
   const persistence = {
     readCheckoutSettings: vi.fn(() => undefined),
-    readCodeRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<ThreadId>) => {
+    readCheckoutRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<ThreadId>) => {
       // Answers from the per-thread read, so a test that shapes one shapes both.
       const byThread = new Map<
         string,
-        ReturnType<CheckoutThreadPersistencePort["readCodeRuntimeWorks"]>
+        ReturnType<CheckoutThreadPersistencePort["readCheckoutRuntimeWorks"]>
       >();
       for (const threadId of threadIds) {
-        byThread.set(String(threadId), persistence.readCodeRuntimeWorks(threadId));
+        byThread.set(String(threadId), persistence.readCheckoutRuntimeWorks(threadId));
       }
       return byThread;
     }),
@@ -10793,9 +10793,9 @@ function serviceFixture(
         ([] as ReturnType<CheckoutThreadPersistencePort["readCheckoutThreadActivity"]>),
     ),
     readCheckoutThreadActivityTime: vi.fn((_id: ThreadId): UtcTimestamp | undefined => undefined),
-    readCodeRuntimeWorks: vi.fn(
+    readCheckoutRuntimeWorks: vi.fn(
       (_threadId: ThreadId) =>
-        [] as ReturnType<CheckoutThreadPersistencePort["readCodeRuntimeWorks"]>,
+        [] as ReturnType<CheckoutThreadPersistencePort["readCheckoutRuntimeWorks"]>,
     ),
     readCodeCheckout: vi.fn((checkoutId: string) =>
       checkoutList.find((candidate) => String(candidate.id) === checkoutId),
@@ -11056,7 +11056,7 @@ describe("completing and snoozing a checkout thread", () => {
 
   it("refuses to put a thread away while its turn runs or while it waits on the person", async () => {
     const running = serviceFixture();
-    running.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
+    running.persistence.readCheckoutRuntimeWorks.mockReturnValue(providerTurn("running"));
     await expect(
       running.service.execute(ids.window, {
         kind: THREAD_COMMAND.checkout.complete,
@@ -11068,7 +11068,7 @@ describe("completing and snoozing a checkout thread", () => {
     });
 
     const waiting = serviceFixture();
-    waiting.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("waiting"));
+    waiting.persistence.readCheckoutRuntimeWorks.mockReturnValue(providerTurn("waiting"));
     await expect(
       waiting.service.execute(ids.window, {
         kind: THREAD_COMMAND.checkout.complete,
@@ -11148,7 +11148,7 @@ describe("completing and snoozing a checkout thread", () => {
     expect(recorded).not.toHaveProperty("pinned");
 
     const running = serviceFixture({ putAwayWhenDone: () => true });
-    running.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
+    running.persistence.readCheckoutRuntimeWorks.mockReturnValue(providerTurn("running"));
     const markedWhileRunning = await running.service.execute(ids.window, {
       kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
@@ -11327,7 +11327,7 @@ describe("completing and snoozing a checkout thread", () => {
     });
 
     const running = serviceFixture();
-    running.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
+    running.persistence.readCheckoutRuntimeWorks.mockReturnValue(providerTurn("running"));
     expect(running.service.putAwayMergedThread(ids.thread, [pr42], same)).toEqual({
       status: "skipped",
       reason: "busy",
@@ -11652,7 +11652,7 @@ describe("completing and snoozing a checkout thread", () => {
 
   it("snoozes a running thread and remembers that a turn was under way", async () => {
     const fixture = serviceFixture();
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(providerTurn("running"));
     await expect(
       fixture.service.execute(ids.window, {
         kind: THREAD_COMMAND.checkout.snooze,
@@ -11690,7 +11690,7 @@ describe("completing and snoozing a checkout thread", () => {
 
   it("refuses to snooze a thread that waits on the person or past a wake time already gone", async () => {
     const waiting = serviceFixture();
-    waiting.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("waiting"));
+    waiting.persistence.readCheckoutRuntimeWorks.mockReturnValue(providerTurn("waiting"));
     await expect(
       waiting.service.execute(ids.window, {
         kind: THREAD_COMMAND.checkout.snooze,
@@ -12162,7 +12162,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: [waitingLimitEnvelope()],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const parked = await fixture.service.navigation(ids.window);
     expect(parked.runtime[0]).toMatchObject({
@@ -12172,7 +12172,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     });
     expect(parked.runtime[0]).not.toHaveProperty("awaitingInput");
 
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([
       ...waitingProviderWork(),
       {
         work: decodeCodeRuntimeWork({
@@ -12201,13 +12201,13 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       firstSequence: index + 1,
     });
     const fixture = serviceFixture({ threads: [thread()] });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([providerTurn(0, "failed")]);
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([providerTurn(0, "failed")]);
     expect((await fixture.service.navigation(ids.window)).runtime[0]).toMatchObject({
       latestTurnFailed: true,
       stoppedTurnId: testUuid(3110),
     });
     // A later turn that fails again is a new stop, named by its own turn.
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([
       providerTurn(0, "failed"),
       providerTurn(1, "failed"),
     ]);
@@ -12216,7 +12216,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       stoppedTurnId: testUuid(3111),
     });
 
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([
       providerTurn(0, "failed"),
       providerTurn(1, "running"),
     ]);
@@ -12231,7 +12231,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
   it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
     for (const state of ["interrupted", "completed"]) {
-      fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+      fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([
         {
           work: decodeCodeRuntimeWork({
             id: testUuid(3120),
@@ -12249,7 +12249,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     }
     // A fork copies the source's conversation into provider context, never its
     // works, so a forked thread has no failed turn of its own to report.
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([]);
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([]);
     expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
       "latestTurnFailed",
     );
@@ -12260,13 +12260,13 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: runningThenStoppedEnvelopes(),
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const navigation = await fixture.service.navigation(ids.window);
 
     expect(navigation.runtime[0]).toMatchObject({ limited: { resetsAt } });
     // One decode of the thread's work list serves the whole row.
-    expect(fixture.persistence.readCodeRuntimeWorks).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.readCheckoutRuntimeWorks).toHaveBeenCalledTimes(1);
   });
 
   it("schedules a host-owned resume for a provider turn waiting on a usage limit", async () => {
@@ -12274,7 +12274,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: [waitingLimitEnvelope()],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const result = await fixture.service.execute(ids.window, {
       kind: THREAD_COMMAND.checkout.scheduleUsageResume,
@@ -12309,7 +12309,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       events: [waitingLimitEnvelope()],
       workflowOwnerOfOperation,
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     await expect(
       fixture.service.execute(ids.window, {
@@ -12352,7 +12352,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: [started, ...runningThenStoppedEnvelopes()],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const result = await fixture.service.execute(ids.window, {
       kind: THREAD_COMMAND.checkout.scheduleUsageResume,
@@ -12372,7 +12372,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: [waitingLimitEnvelope()],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
       providerInstanceOf: () => "provider",
@@ -12462,7 +12462,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: [waitingLimitEnvelope({ resetsAt: "2099-01-02T09:00:00.000Z" })],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const result = await fixture.service.execute(ids.window, {
       kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
@@ -12494,7 +12494,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       ],
       events: [waitingLimitEnvelope({ resetsAt: "2099-01-02T09:00:00.000Z" })],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const result = await fixture.service.execute(ids.window, {
       kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
@@ -12512,7 +12512,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
 
   it("refuses to hide a thread with no usage-limited stop", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([]);
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([]);
 
     await expect(
       fixture.service.execute(ids.window, {
@@ -12529,7 +12529,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: [waitingLimitEnvelope({ resetsAt: undefined })],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     await expect(
       fixture.service.execute(ids.window, {
@@ -12546,7 +12546,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: [waitingLimitEnvelope({ resetsAt: "2020-01-01T00:00:00.000Z" })],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     await expect(
       fixture.service.execute(ids.window, {
@@ -12563,7 +12563,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
       threads: [thread()],
       events: [waitingLimitEnvelope({ resetsAt: undefined })],
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     await expect(
       fixture.service.execute(ids.window, {
@@ -12620,7 +12620,7 @@ describe("moving a checkout thread to another account", () => {
       message: "The provider's usage window is spent.",
       usageLimit: { kind: "exhausted" },
     };
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([
       {
         work: decodeCodeRuntimeWork({
           id: operationId,
@@ -12719,7 +12719,7 @@ describe("moving a checkout thread to another account", () => {
     await expect(fixture.service.execute(ROUTINE_HOST_SCOPE_ID, move)).rejects.toMatchObject({
       failure: { category: "unauthorized" },
     });
-    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue([
       {
         work: decodeCodeRuntimeWork({
           id: operationId,

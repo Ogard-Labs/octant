@@ -1,10 +1,10 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
   decodeThreadId,
   type ThreadId,
   MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
-  MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+  MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS,
   type CodeEvidenceReference,
   type CodeOperationId,
   type EventEnvelope,
@@ -70,7 +70,7 @@ export class CheckoutTranscriptSearchProjection implements Projection {
   readonly derived = true as const;
   readonly batched = true as const;
   readonly aggregateTypes: ReadonlyArray<string> = [
-    "code-operation",
+    THREAD_PROTOCOL.checkoutOperation,
     THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
   ];
   #statements = new WeakMap<SqliteConnection, Statements>();
@@ -138,14 +138,14 @@ export class CheckoutTranscriptSearchProjection implements Projection {
         operationId,
         threadId,
         sequence,
-        MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+        MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS,
       );
       statements.countReplyPart.run(
         sequence,
         operationId,
         threadId,
         sequence,
-        MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+        MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS,
       );
       return;
     }
@@ -214,7 +214,7 @@ export class CheckoutTranscriptSearchProjection implements Projection {
         turn === undefined ||
         turn.threadId !== burst.threadId ||
         turn.lastSequence >= burst.sequence ||
-        turn.parts >= MAX_CODE_CONVERSATION_ASSISTANT_PARTS
+        turn.parts >= MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS
       ) {
         continue;
       }

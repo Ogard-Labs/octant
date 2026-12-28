@@ -1,4 +1,5 @@
 import {
+  THREAD_PROTOCOL,
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
   THREAD_COMMAND,
@@ -9073,7 +9074,7 @@ export class FolderlessThreadService {
     const snapshot = this.#contextHarness.planTurn({
       subject,
       displayLabel: thread.title,
-      requestShape: "chat-turn",
+      requestShape: THREAD_PROTOCOL.textTurn,
       modelLimitObservations,
       serviceLimits,
       entries,
@@ -9514,7 +9515,7 @@ export class FolderlessThreadService {
               serviceLimits: input.prepared.serviceLimits,
               contextSubject: input.prepared.context.subject,
               contextPlanId: input.prepared.context.snapshot.next.plan.id,
-              requestShape: "chat-turn",
+              requestShape: THREAD_PROTOCOL.textTurn,
               varianceReserve: input.prepared.context.snapshot.next.plan.reserves.variance,
               reservationId,
               estimatedTokens: input.prepared.context.snapshot.next.plan.plannedInputTokens,

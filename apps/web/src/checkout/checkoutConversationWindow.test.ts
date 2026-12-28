@@ -1,23 +1,23 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeOperationId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import type { CodeConversationMessage } from "./checkoutThreadControllerState";
+import type { CheckoutConversationMessage } from "./checkoutThreadControllerState";
 import {
   NO_EARLIER_CONVERSATION,
   earlierRowState,
   joinNewestWindow,
   nextEarlierRead,
-} from "./codeConversationWindow";
+} from "./checkoutConversationWindow";
 
 const source = "10000000-0000-4000-8000-000000000077" as ThreadId;
 const forkPoint = "70000000-0000-4000-8000-000000000009";
-const own = (index: number): CodeConversationMessage => ({
+const own = (index: number): CheckoutConversationMessage => ({
   id: `op-${String(index)}:user`,
   role: "user",
   text: `own ${String(index)}`,
   operationId: `op-${String(index)}` as CodeOperationId,
 });
-const inherited = (index: number): CodeConversationMessage => ({
+const inherited = (index: number): CheckoutConversationMessage => ({
   ...own(100 + index),
   sourceThreadId: source,
 });

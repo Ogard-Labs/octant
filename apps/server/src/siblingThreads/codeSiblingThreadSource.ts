@@ -10,7 +10,7 @@ import {
 } from "@octant/contracts";
 import type { ThreadMentionDirectory } from "../folderless/threadMentionService";
 import { boardRuntimeActivityFromWorks } from "../checkout/checkoutBoardService";
-import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
 
 /**
@@ -27,7 +27,7 @@ export interface CodeSiblingThreadEvidence {
    */
   readonly threads: () => ReadonlyArray<ThreadWithCheckout>;
   readonly thread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
-  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
   /** Whether the thread's running turn holds an approval or a question the person has not answered. */
   readonly turnAwaitsPerson: (threadId: ThreadId) => boolean;
   /** Whether the thread's latest finished turn closed by asking the person to decide. */
@@ -106,8 +106,10 @@ export function codeSiblingThreadState(
 }
 
 /** The newest update among the records the board's fold lets speak. */
-function latestDecidingUpdate(works: ReadonlyArray<ProjectedCodeRuntimeWork>): string | undefined {
-  let latestTurn: ProjectedCodeRuntimeWork | undefined;
+function latestDecidingUpdate(
+  works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
+): string | undefined {
+  let latestTurn: ProjectedCheckoutRuntimeWork | undefined;
   for (const entry of works) {
     if (entry.work.kind !== "provider-turn") continue;
     if (latestTurn === undefined || entry.firstSequence > latestTurn.firstSequence) {

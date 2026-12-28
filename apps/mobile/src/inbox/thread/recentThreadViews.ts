@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
-  MobileCodeConversation,
+  MobileCheckoutConversation,
   MobileHostRead,
   MobileUntracedThreadsRead,
 } from "@octant/client-runtime";
@@ -31,7 +31,7 @@ export type RecentThreadView =
       readonly mode: typeof THREAD_ROUTE.checkout;
       readonly thread: ThreadWithCheckout;
       readonly checkoutKind: CheckoutThreadView["checkout"]["kind"];
-      readonly conversation: MobileCodeConversation;
+      readonly conversation: MobileCheckoutConversation;
       readonly anchor: string | undefined;
     };
 

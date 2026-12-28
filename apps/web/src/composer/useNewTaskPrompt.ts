@@ -8,7 +8,7 @@ import {
   type LinearIssueContextRequest,
   type TerminalSessionImportRequest,
 } from "@octant/contracts";
-import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
+import type { NewThreadWorkspace } from "@octant/contracts/projects";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ModelPickerSelection } from "@octant/domain";
 import {
@@ -43,7 +43,7 @@ export interface NewTaskCodeCheckoutDraft {
   readonly projectId?: string;
   readonly baseBranch: string;
   readonly baseBranchChosen: boolean;
-  readonly workspaceOverride?: CodeNewThreadWorkspace;
+  readonly workspaceOverride?: NewThreadWorkspace;
   readonly worktreeRemote?: string;
   readonly startFromOriginOverride?: boolean;
   /** The models added beside the chosen one, each starting a thread of its own. */

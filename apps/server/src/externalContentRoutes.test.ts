@@ -411,7 +411,7 @@ describe("the thread's own mode, read through its message queue", () => {
         providerInstanceId: actorId,
         projectId: otherThreadId,
       }),
-      readCodeRuntimeWorks: () => codeWorks,
+      readCheckoutRuntimeWorks: () => codeWorks,
       readCodeCheckout: () => undefined,
       readProject: () => undefined,
       readProviderInstance: () => undefined,

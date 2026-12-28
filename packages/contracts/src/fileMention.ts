@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "./threadProtocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -128,7 +128,7 @@ export type UnavailableFileMention = typeof UnavailableFileMention.Type;
 export const FolderMentionScope = Schema.Union([
   FileMentionScope,
   Schema.Struct({
-    mode: Schema.Literals(["code-draft", "work-draft"]),
+    mode: Schema.Literals([THREAD_PROTOCOL.checkoutDraft, THREAD_PROTOCOL.folderDraft]),
     projectId: ProjectId,
   }),
 ]);

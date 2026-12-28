@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, MOVE_FIELD } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, MOVE_FIELD } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import {
   automationIsFollowUp,
@@ -1080,7 +1080,7 @@ export class PersonalThreadMoves {
 
   #turnHead(threadId: string, hasCheckout: boolean) {
     return this.#options.persistence.journal.aggregateTypeThreadHead({
-      aggregateType: hasCheckout ? "code-operation" : "work-turn",
+      aggregateType: hasCheckout ? THREAD_PROTOCOL.checkoutOperation : THREAD_PROTOCOL.folderTurn,
       threadId,
     });
   }

@@ -11,7 +11,7 @@ import type {
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeRuntimeWorkId } from "@octant/contracts/checkout-threads";
+import type { CheckoutRuntimeWorkId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import { GitBranch, GitPullRequest, Network, Search, Shield } from "../ui/icons";
@@ -144,7 +144,7 @@ export interface CheckoutBoardProps {
    */
   readonly resolveUnconfirmedStep?: (
     card: CodeBoardCard,
-    workId: CodeRuntimeWorkId,
+    workId: CheckoutRuntimeWorkId,
     outcome: CodeUnconfirmedStepOutcome,
   ) => Promise<UnconfirmedStepResolution>;
 }
@@ -648,7 +648,7 @@ export function CheckoutBoard(props: CheckoutBoardProps) {
                 ? {}
                 : {
                     onResolveStep: async (
-                      workId: CodeRuntimeWorkId,
+                      workId: CheckoutRuntimeWorkId,
                       outcome: CodeUnconfirmedStepOutcome,
                     ) => {
                       const resolution = await resolveUnconfirmedStep(card, workId, outcome);
@@ -792,7 +792,7 @@ function CodeBoardCardView(props: {
   readonly onOpen?: (target: CheckoutThreadOpenTarget) => void;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly onResolveStep?: (
-    workId: CodeRuntimeWorkId,
+    workId: CheckoutRuntimeWorkId,
     outcome: CodeUnconfirmedStepOutcome,
   ) => Promise<UnconfirmedStepResolution>;
 }) {

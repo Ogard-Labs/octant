@@ -229,7 +229,7 @@ import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { WorkspaceWiring } from "./workspace";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { FolderlessThreadWiring } from "./folderlessThreads";
 import type { FolderThreadWiring } from "./folderThreads";
 import type { HarnessStateWiring } from "./harnessState";
@@ -257,7 +257,7 @@ export type AutomationDependencies = {
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
   readonly decisionResolved: (key: string) => boolean;
   readonly checkoutTurnDecisions?: Pick<CheckoutTurnDecisions, "forThread" | "historyForThread">;
-  readonly isCheckoutThreadFollowUpOpen?: CodeRuntimeWiring["isCheckoutThreadFollowUpOpen"];
+  readonly isCheckoutThreadFollowUpOpen?: CheckoutRuntimeWiring["isCheckoutThreadFollowUpOpen"];
   readonly observeFolderThreadRuntime?: FolderThreadWiring["observeFolderThreadRuntime"];
   readonly threadAwaitsHarnessQuestion?: (threadId: string) => boolean;
   readonly threadMessageQueue?: Pick<ThreadMessageQueueService, "hasQueued">;
@@ -289,7 +289,7 @@ export type AutomationDependencies = {
   Pick<HarnessStateWiring, "serverConnection" | "serverProjectStore"> &
   Pick<WorkspaceWiring, "projectService"> &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     | "codeCompletedThreadSource"
     | "codeInactiveThreadSource"
     | "checkoutThreadKeptForOpenPullRequest"
@@ -1241,7 +1241,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     const runtimeState =
       run.definitionSnapshot.quietWhenNothingToDo === true && turn.status === "completed"
         ? persistence
-            .readCodeRuntimeWorks(threadId)
+            .readCheckoutRuntimeWorks(threadId)
             .find(
               ({ work }) =>
                 work.kind === "provider-turn" && String(work.id) === String(turn.operationId),
@@ -1788,7 +1788,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       }
       const id = decodeThreadId(threadId);
       const operationId = automationCodeOperationId(run);
-      const latest = latestProviderTurn(persistence.readCodeRuntimeWorks(id));
+      const latest = latestProviderTurn(persistence.readCheckoutRuntimeWorks(id));
       if (
         !(checkoutThreadService instanceof CheckoutThreadService) ||
         deps.checkoutTurnAwaitsPerson === undefined ||

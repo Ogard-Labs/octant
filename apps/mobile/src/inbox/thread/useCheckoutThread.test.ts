@@ -48,7 +48,11 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
-  loadMobileCodeConversation: async (_transport: unknown, _threadId: string, options: unknown) => {
+  loadMobileCheckoutConversation: async (
+    _transport: unknown,
+    _threadId: string,
+    options: unknown,
+  ) => {
     asked.earlierReads.push(options);
     return asked.earlierPage;
   },
@@ -78,11 +82,11 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     };
   },
 }));
-vi.mock("./codeConversationPage", async () => ({
+vi.mock("./checkoutConversationPage", async () => ({
   isCheckoutTurnUnderWay: (
-    await vi.importActual<typeof import("./codeConversationPage")>("./codeConversationPage")
+    await vi.importActual<typeof import("./checkoutConversationPage")>("./checkoutConversationPage")
   ).isCheckoutTurnUnderWay,
-  loadCodeConversationPage: async (
+  loadCheckoutConversationPage: async (
     _transport: unknown,
     _threadId: string,
     anchor: string | undefined,

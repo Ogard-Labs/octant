@@ -1,4 +1,5 @@
 import {
+  THREAD_PROTOCOL,
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
   THREAD_COMMAND,
@@ -290,7 +291,7 @@ import type { ComputerUseWiring } from "./computerUse";
 import type { WorkspaceWiring } from "./workspace";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { BrowserWiring } from "./browser";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { HarnessWiring } from "./harness";
 import { queueRestartContinuation } from "../harness/restartContinuation";
 import type { FolderlessThreadWiring } from "./folderlessThreads";
@@ -446,7 +447,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     | "windowHoldsProject"
   > &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     "codeOperationRuntime" | "checkoutThreadService" | "routeCheckoutThreadService"
   > &
   Pick<
@@ -642,7 +643,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // watch) outlives its turn as a Code session does; a turn the runtime
     // starts by itself later is opened through the thread's ordinary
     // admission, below, once the turn service exists.
-    let startWorkRuntimeTurn: RuntimeTurnStarter = () =>
+    let startFolderRuntimeTurn: RuntimeTurnStarter = () =>
       Promise.resolve({
         status: "refused",
         message: "This host cannot start a turn in this thread.",
@@ -661,7 +662,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         backgroundSessionIdleLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ),
-      startRuntimeTurn: (key) => startWorkRuntimeTurn(key),
+      startRuntimeTurn: (key) => startFolderRuntimeTurn(key),
       currentTerms: (key) => {
         if (!key.startsWith("work:")) return undefined;
         try {
@@ -730,7 +731,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // committed append is the one place that sees them all.
     const unsubscribeFolderThreadActivity = persistence.journal.subscribeCommitted((append) => {
       for (const event of append.events) {
-        if (event.aggregateType !== "work-turn") continue;
+        if (event.aggregateType !== THREAD_PROTOCOL.folderTurn) continue;
         const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
         if (typeof threadId === "string") {
           folderTurnProjection.noteActivity(threadId, event.globalSequence);
@@ -2794,7 +2795,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             project === undefined ||
             project.lifecycle !== "active" ||
             project.type === THREAD_ROUTE.text ||
-            project.type !== (mode === "code-draft" ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder)
+            project.type !==
+              (mode === THREAD_PROTOCOL.checkoutDraft ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder)
           )
             return { kind: "unauthorized" };
           const pinned = await pinFileMentionRoot(project.binding.canonicalRoot);
@@ -3879,7 +3881,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           : input.mode === THREAD_ROUTE.folder
             ? folderTurnProjection.latestForThread(decodeThreadId(input.threadId))?.requestId
             : persistence.journal.latestThreadEvents({
-                aggregateType: "code-operation",
+                aggregateType: THREAD_PROTOCOL.checkoutOperation,
                 threadId: input.threadId,
                 kind: "conversation-turn-started",
                 limit: 1,
@@ -4157,9 +4159,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     threadUnfinishedWorkHost.childStanding = createSideTaskChildStanding({
       textThreadRow: (threadId) => folderlessThreadService.navigationRow(decodeThreadId(threadId)),
       folderThread: (threadId) => folderThreadProjection.read(decodeThreadId(threadId)),
-      workRuntime: (threadId) => observeFolderThreadRuntime(decodeThreadId(threadId)),
+      folderRuntime: (threadId) => observeFolderThreadRuntime(decodeThreadId(threadId)),
       checkoutThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
-      codeActivity: (threadId) =>
+      checkoutActivity: (threadId) =>
         checkoutThreadService instanceof CheckoutThreadService
           ? checkoutThreadService.threadActivity(decodeThreadId(threadId))
           : {},
@@ -4285,7 +4287,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // wake-up's, and takes up the session the last turn left; its prompt is
     // never sent, it records why the turn exists. A thread with a turn
     // starting or running is busy, and the keeper asks again shortly.
-    startWorkRuntimeTurn = async (key) => {
+    startFolderRuntimeTurn = async (key) => {
       if (!key.startsWith("work:"))
         return { status: "refused", message: "That provider session belongs to another thread." };
       if (

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useProjectDeveloperControls } from "../../projects/projectDeveloperControls";
 import { useArtifactCommandRequest } from "../../composer/artifactCommands";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
@@ -45,8 +45,8 @@ import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/checkout-threads";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
 import {
-  DEFAULT_CODE_NEW_THREAD_WORKSPACE,
-  type CodeNewThreadWorkspace,
+  DEFAULT_NEW_THREAD_WORKSPACE,
+  type NewThreadWorkspace,
   type ProjectId,
   type ProjectSummary,
 } from "@octant/contracts/projects";
@@ -71,7 +71,7 @@ import {
   MAX_FAN_OUT_MODELS,
   startEachModel,
   toggleFanOutModel,
-  type CodeDraftStartOutcome,
+  type CheckoutDraftStartOutcome,
 } from "./codeFanOut";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import {
@@ -120,7 +120,7 @@ import { ComposerServerPlace } from "../../composer/ComposerPlace";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
-import { CodeDraftComputerContext } from "../../projects/addRepositoryToComputerContext";
+import { CheckoutDraftComputerContext } from "../../projects/addRepositoryToComputerContext";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { CodeBranchSelector } from "./CodeBranchSelector";
@@ -291,7 +291,7 @@ export interface CheckoutComposerAdapterProps {
    * preselects the Workspace control: choosing differently here overrides one thread
    * and never rewrites the Project setting.
    */
-  readonly newThreadWorkspace?: CodeNewThreadWorkspace;
+  readonly newThreadWorkspace?: NewThreadWorkspace;
   readonly worktreeRemoteFacts?: ComposerWorktreeRemoteFacts;
   readonly worktreeResolution?: WorktreeSourceResolution;
   readonly execute?: (
@@ -347,7 +347,7 @@ export interface CheckoutComposerSubmitInput {
    */
   readonly baseBranchAssumed?: true;
   /** The workspace this one thread starts in, after any per-thread override. */
-  readonly workspace: CodeNewThreadWorkspace;
+  readonly workspace: NewThreadWorkspace;
   /** Only a remembered default may fall back to a plain folder discovered during preparation. */
   readonly worktreeFromDefault?: true;
   /** The composer hid checkout choices because the host observed a plain folder. */
@@ -389,7 +389,7 @@ export interface CheckoutComposerSubmitInput {
  * have.
  */
 const LAST_RESORT_BASE_BRANCH = "development";
-const CodeDraftComputer = lazy(() => import("../../host/CodeDraftComputer"));
+const CheckoutDraftComputer = lazy(() => import("../../host/CheckoutDraftComputer"));
 const WorktreeLaunchProgress = lazy(() =>
   import("../WorktreeLaunchProgress").then(({ WorktreeLaunchProgress }) => ({
     default: WorktreeLaunchProgress,
@@ -669,25 +669,25 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
   // own habit is honored rather than the previous Project's choice.
   // The current checkout keeps whatever branch it is on, so a draft opened for
   // a branch starts a worktree from that branch instead.
-  const handedWorkspace: CodeNewThreadWorkspace | undefined =
+  const handedWorkspace: NewThreadWorkspace | undefined =
     handedBranch === undefined ? undefined : "managed-worktree";
   // "New task on another branch…" opens this draft for a worktree started from
   // a picked branch, so it begins on the worktree choice: the Where menu's
   // Start from picker is what the intent is for. A choice the draft already
   // recorded still outranks the intent.
-  const startFromWorkspace: CodeNewThreadWorkspace | undefined =
+  const startFromWorkspace: NewThreadWorkspace | undefined =
     props.startFromOpen === true ? "managed-worktree" : undefined;
-  const [workspaceOverride, setWorkspaceOverride] = useState<CodeNewThreadWorkspace | undefined>(
+  const [workspaceOverride, setWorkspaceOverride] = useState<NewThreadWorkspace | undefined>(
     storedCheckout?.workspaceOverride ?? handedWorkspace ?? startFromWorkspace,
   );
   // A thread on a server starts in the bound folder unless the person picks a
   // new worktree, which is then made on the server; a remembered habit is
   // this host's, so it does not choose for a server.
-  const requestedWorkspace: CodeNewThreadWorkspace = isScratch
+  const requestedWorkspace: NewThreadWorkspace = isScratch
     ? "current-checkout"
     : isServer
       ? (workspaceOverride ?? "current-checkout")
-      : (workspaceOverride ?? props.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE);
+      : (workspaceOverride ?? props.newThreadWorkspace ?? DEFAULT_NEW_THREAD_WORKSPACE);
   // A picked branch, source or worktree must survive a late observation so
   // we can refuse it. A remembered default alone can yield to a plain folder.
   const worktreeFromDefault =
@@ -1379,7 +1379,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
           const startOne = (
             selection: ModelPickerSelection | undefined,
             branch: string,
-          ): Promise<CodeDraftStartOutcome> =>
+          ): Promise<CheckoutDraftStartOutcome> =>
             capture((stay) => {
               // A model added beside the chosen one starts on its own default
               // options, and takes the plugin and connector choices only from
@@ -1493,7 +1493,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     scope:
       props.projectId === undefined
         ? undefined
-        : { mode: "code-draft", projectId: props.projectId },
+        : { mode: THREAD_PROTOCOL.checkoutDraft, projectId: props.projectId },
     draft: prompt,
     onDraftChange: (text) => setPrompt(text),
     textarea: () => textareaRef.current,
@@ -1665,7 +1665,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
             launch.target === undefined &&
             (props.creating === true ? launch.blocked !== true : launch.blocked === true),
         );
-  const computers = useContext(CodeDraftComputerContext);
+  const computers = useContext(CheckoutDraftComputerContext);
   const environmentControl = (
     <HostSelector
       presentation="environment"
@@ -1898,7 +1898,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
                 {projectControl}
                 {computers && props.draftProject !== undefined ? (
                   <Suspense fallback={environmentControl}>
-                    <CodeDraftComputer
+                    <CheckoutDraftComputer
                       computers={computers}
                       project={props.draftProject}
                       hosts={props.hosts ?? []}

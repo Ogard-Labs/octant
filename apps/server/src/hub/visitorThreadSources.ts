@@ -14,7 +14,7 @@ import {
   type ThreadId,
   decodeMessageSender,
   type FolderlessAttemptOutcome,
-  type CodeRuntimeWorkState,
+  type CheckoutRuntimeWorkState,
   type ThreadWithCheckout,
   type MessageSender,
   type ThreadMessageSteered,
@@ -301,7 +301,7 @@ function readCode(
     readonly operation_id: string;
     readonly content_role: "user" | "assistant";
     readonly body_text: string;
-    readonly turn_state: CodeRuntimeWorkState | null;
+    readonly turn_state: CheckoutRuntimeWorkState | null;
     readonly sender: string | null;
     readonly delivery: string | null;
   }>;
@@ -414,13 +414,13 @@ function readFolderlessThread(connection: SqliteConnection, threadId: string): V
  */
 export function visitorThreadSource(
   connection: () => SqliteConnection,
-  codeActivity: CheckoutTurnActivity,
+  checkoutActivity: CheckoutTurnActivity,
   work?: WorkVisitorThreads,
 ): VisitorThreadSource {
   return {
     read: (mode, threadId) =>
       mode === THREAD_ROUTE.checkout
-        ? readCode(connection(), codeActivity, threadId)
+        ? readCode(connection(), checkoutActivity, threadId)
         : mode === THREAD_ROUTE.folder
           ? readWork(work, threadId)
           : readFolderlessThread(connection(), threadId),

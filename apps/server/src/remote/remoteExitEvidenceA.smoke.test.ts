@@ -134,9 +134,9 @@ interface EvidenceDriverHandle {
   state(): Promise<RedactedDriverState>;
   runFolderlessThreadSurface(): Promise<DriverOperationResult>;
   runFolderlessMutation(): Promise<DriverOperationResult>;
-  runWorkSurface(): Promise<DriverOperationResult>;
+  runFolderSurface(): Promise<DriverOperationResult>;
   runWorkMutation(): Promise<DriverOperationResult>;
-  runCodeSurface(): Promise<DriverOperationResult>;
+  runCheckoutSurface(): Promise<DriverOperationResult>;
   runCodeMutation(): Promise<DriverOperationResult>;
   runProviderSurface(): Promise<DriverOperationResult>;
   runSettingsSurface(): Promise<DriverOperationResult>;
@@ -1062,7 +1062,7 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
       });
 
       await recordRow("E5", "work: mode-valid surface read + one strict mutation", async () => {
-        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runWorkSurface());
+        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runFolderSurface());
         expect(surface.ok).toBe(true);
         const mutation = await pageA.evaluate(() => globalThis.__evidenceA.runWorkMutation());
         expect(mutation.ok).toBe(true);
@@ -1075,7 +1075,7 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
       });
 
       await recordRow("E6", "code: mode-valid surface read + one strict mutation", async () => {
-        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runCodeSurface());
+        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runCheckoutSurface());
         expect(surface.ok).toBe(true);
         const mutation = await pageA.evaluate(() => globalThis.__evidenceA.runCodeMutation());
         expect(mutation.ok).toBe(true);
@@ -1213,7 +1213,7 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
 
           const reconnected = await pageA.evaluate(() => globalThis.__evidenceA.reconnect());
           expect(reconnected.kind).toBe("ready");
-          const surface = await pageA.evaluate(() => globalThis.__evidenceA.runCodeSurface());
+          const surface = await pageA.evaluate(() => globalThis.__evidenceA.runCheckoutSurface());
           expect(surface.ok).toBe(true);
 
           const revokedSessions = connection

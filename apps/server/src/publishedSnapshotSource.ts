@@ -2,14 +2,14 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
-  type CodeConversationPage,
+  type CheckoutConversationPage,
   type PublishedSnapshotRunRequest,
   type ThreadPublishedSnapshot,
   type WindowId,
   type FolderTurnState,
 } from "@octant/contracts";
 
-const CODE_CONVERSATION_PAGE = 50;
+const CHECKOUT_CONVERSATION_PAGE = 50;
 
 export interface PublishedSnapshotSourceDependencies {
   /** Every turn of a folder thread, under the window's read check. */
@@ -18,12 +18,12 @@ export interface PublishedSnapshotSourceDependencies {
     threadId: ThreadId,
   ) => Promise<ReadonlyArray<FolderTurnState>>;
   /** One forward page of a checkout thread's conversation, under the window's read check. */
-  readonly codeConversation?: (
+  readonly checkoutConversation?: (
     windowId: WindowId,
     threadId: ThreadId,
     afterCursor: number,
     limit: number,
-  ) => CodeConversationPage | Promise<CodeConversationPage>;
+  ) => CheckoutConversationPage | Promise<CheckoutConversationPage>;
 }
 
 /**
@@ -46,12 +46,12 @@ export function makePublishedSnapshotSource(dependencies: PublishedSnapshotSourc
       }
       return undefined;
     }
-    const read = dependencies.codeConversation;
+    const read = dependencies.checkoutConversation;
     if (read === undefined) return undefined;
     const threadId = decodeThreadId(request.threadId);
     let cursor = 0;
     for (;;) {
-      const page = await read(windowId, threadId, cursor, CODE_CONVERSATION_PAGE);
+      const page = await read(windowId, threadId, cursor, CHECKOUT_CONVERSATION_PAGE);
       for (const turn of page.turns) {
         const step = turn.steps?.find(
           (candidate) => candidate.kind === "tool" && candidate.toolCallId === request.toolCallId,

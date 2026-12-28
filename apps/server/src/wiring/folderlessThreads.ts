@@ -1,4 +1,8 @@
-import { THREAD_ROUTE, THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_PROTOCOL,
+  THREAD_ROUTE,
+  THREAD_NAVIGATION_TOPIC,
+} from "@octant/contracts/thread-protocol";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
@@ -126,7 +130,7 @@ import type { ComputerUseWiring } from "./computerUse";
 import type { WorkspaceWiring } from "./workspace";
 import type { WorkRequestStateWiring } from "./workRequestState";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { HarnessWiring } from "./harness";
 import type { CanvasWiring } from "./canvas";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
@@ -219,7 +223,7 @@ export type FolderlessThreadDependencies = Pick<ServerStart, "options" | "persis
     | "newThreadOfferIds"
     | "connectorOff"
   > &
-  Pick<CodeRuntimeWiring, "checkoutThreadService" | "routeCheckoutThreadService"> &
+  Pick<CheckoutRuntimeWiring, "checkoutThreadService" | "routeCheckoutThreadService"> &
   Pick<CanvasWiring, "canvasAgentToolPort"> &
   Pick<
     HarnessWiring,
@@ -1286,7 +1290,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         readProject: (projectId) => persistence.readProject(projectId),
         readOperationStart: (operationId) =>
           persistence.journal.replayAggregate({
-            aggregateType: "code-operation",
+            aggregateType: THREAD_PROTOCOL.checkoutOperation,
             aggregateId: String(operationId),
             afterVersion: 0,
             limit: 1,

@@ -1618,7 +1618,7 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       }),
     ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
 
-    // Update defaultThreadEnvMode uses the authoritative CodeNewThreadWorkspace literal.
+    // Update defaultThreadEnvMode uses the authoritative NewThreadWorkspace literal.
     expect(
       await tools.execute({
         name: PROJECTS_TOOL_NAME,

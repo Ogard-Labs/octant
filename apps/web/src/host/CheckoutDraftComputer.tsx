@@ -19,7 +19,7 @@ import {
 } from "react";
 import {
   AddRepositoryToComputerContext,
-  type CodeDraftComputers,
+  type CheckoutDraftComputers,
 } from "../projects/addRepositoryToComputerContext";
 import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -52,7 +52,7 @@ type CheckoutProject = Extract<ProjectSummary, { readonly type: typeof THREAD_RO
 interface DestinationProps {
   readonly host: FederatedHostLifecycleSnapshot;
   readonly project: CheckoutProject | null;
-  readonly computers: CodeDraftComputers;
+  readonly computers: CheckoutDraftComputers;
   readonly stack: HostFederationStack;
 }
 
@@ -251,12 +251,12 @@ function Destination(
   return <ReadyComputer {...props} bridge={slot.bridge} />;
 }
 
-export default function CodeDraftComputer(props: {
+export default function CheckoutDraftComputer(props: {
   readonly hosts: ReadonlyArray<HostIdentity>;
   readonly selectedHostId: HostId | undefined;
   readonly onSelectHost: ((hostId: HostId) => void) | undefined;
   readonly project: CheckoutProject | null;
-  readonly computers: CodeDraftComputers;
+  readonly computers: CheckoutDraftComputers;
   readonly busy: boolean;
   readonly hasLocalContext: boolean;
 }) {

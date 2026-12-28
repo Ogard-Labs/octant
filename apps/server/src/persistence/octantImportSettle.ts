@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { FolderThreadEvents, readThreadSnapshot } from "./threadProjection";
 import { threadRouteForStream } from "./threadIdentity";
 import {
@@ -278,7 +279,7 @@ function settleFolderTurns(journal: Journal, append: Append, clock: () => string
   const hydrated = hydrateFolderTurnProjectionFromJournal({
     replay: (cursor) =>
       journal.replayAggregateType({
-        aggregateType: cursor.aggregateType ?? "work-turn",
+        aggregateType: cursor.aggregateType ?? THREAD_PROTOCOL.folderTurn,
         afterSequence: cursor.afterSequence,
         limit: cursor.limit,
       }),
@@ -287,7 +288,7 @@ function settleFolderTurns(journal: Journal, append: Append, clock: () => string
   if (hydrated !== "ok") throw new Error("The snapshot's Work turns could not be read whole.");
   let settled = 0;
   for (const turn of turns.markInterruptedOnRestart(clock())) {
-    settled += append("work-turn", String(turn.requestId), turn.journaledVersion, [
+    settled += append(THREAD_PROTOCOL.folderTurn, String(turn.requestId), turn.journaledVersion, [
       { eventName: "work.turn-updated@1", payload: turn.settlement },
     ]);
   }

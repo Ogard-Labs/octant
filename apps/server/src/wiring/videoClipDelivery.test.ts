@@ -27,7 +27,7 @@ import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { startOctantServer } from "../server";
 import type { VideoJobService } from "../video/videoJobService";
 import * as folderTurnService from "../folder/folderTurnService";
-import * as code from "./codeRuntime";
+import * as code from "./checkoutRuntime";
 import * as work from "./folderThreads";
 
 const now = "2026-11-25T10:00:00.000Z";
@@ -126,7 +126,7 @@ it("marks the folder and checkout thread a finished clip was delivered to, and n
   const { FolderTurnService } = folderTurnService;
   const { createCodeOperationRuntime } = codeOperationRuntime;
   const { wireFolderThreads } = work;
-  const { wireCodeRuntime } = code;
+  const { wireCheckoutRuntime } = code;
   const spies = [
     vi.spyOn(folderTurnService, "FolderTurnService").mockImplementation(function (dependencies) {
       folderThreadDependencies = dependencies;
@@ -147,8 +147,10 @@ it("marks the folder and checkout thread a finished clip was delivered to, and n
       return wireFolderThreads({ ...deps, videoJobService: clips.service });
     }),
     vi
-      .spyOn(code, "wireCodeRuntime")
-      .mockImplementation((deps) => wireCodeRuntime({ ...deps, videoJobService: clips.service })),
+      .spyOn(code, "wireCheckoutRuntime")
+      .mockImplementation((deps) =>
+        wireCheckoutRuntime({ ...deps, videoJobService: clips.service }),
+      ),
   ];
   try {
     await Effect.runPromise(

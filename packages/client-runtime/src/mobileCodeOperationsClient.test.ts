@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeSideChatDraftReturnReference,
   HELD_STREAM_MEDIA_TYPE,
-  MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+  MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
 } from "@octant/contracts";
 import {
-  MOBILE_CODE_CONVERSATION_TURNS,
-  loadMobileCodeConversation,
+  MOBILE_CHECKOUT_CONVERSATION_TURNS,
+  loadMobileCheckoutConversation,
   loadMobileCheckoutThread,
   loadMobileCheckoutThreadView,
   followMobileCodeOperation,
@@ -17,7 +17,7 @@ import {
   mergeMobilePullRequestStack,
   setMobileMergeWhenReady,
   observeMobilePullRequest,
-  readMobileCodeNewestTurn,
+  readMobileCheckoutNewestTurn,
   revokeMobileTerminalBrowserGrant,
   sendMobileCheckoutTurn,
 } from "./mobileCodeOperationsClient";
@@ -550,7 +550,7 @@ describe("mobile Code follow-through", () => {
 
   it("reads a checkout thread's conversation with the text behind each prompt and reply", async () => {
     const requests: Array<{ method: string; path: string }> = [];
-    const conversation = await loadMobileCodeConversation(transport(requests), threadId);
+    const conversation = await loadMobileCheckoutConversation(transport(requests), threadId);
     expect(conversation).toEqual({
       turns: [
         {
@@ -595,10 +595,10 @@ describe("mobile Code follow-through", () => {
         return base.authenticatedFetch(input);
       },
     };
-    const first = await loadMobileCodeConversation(recording, threadId);
+    const first = await loadMobileCheckoutConversation(recording, threadId);
     expect(batches[0]).toHaveLength(2);
 
-    const again = await loadMobileCodeConversation(recording, threadId, {
+    const again = await loadMobileCheckoutConversation(recording, threadId, {
       knownText: first.text,
     });
 
@@ -623,14 +623,14 @@ describe("mobile Code follow-through", () => {
         return running.authenticatedFetch(input);
       },
     };
-    const grown = await loadMobileCodeConversation(runningRecording, threadId, {
+    const grown = await loadMobileCheckoutConversation(runningRecording, threadId, {
       knownText: first.text,
     });
     expect(batches).toHaveLength(2);
     expect(batches[1]).toEqual([{ operationId, contentId: nextContentId }]);
     expect(grown.turns[0]?.reply).toBe("Done: the test now passes. More.");
 
-    await loadMobileCodeConversation(recording, threadId, {
+    await loadMobileCheckoutConversation(recording, threadId, {
       knownText: new Map([[`${operationId}:${promptContentId}`, "Fix the test"]]),
     });
     expect(batches[2]).toEqual([{ operationId, contentId: replyContentId }]);
@@ -655,13 +655,13 @@ describe("mobile Code follow-through", () => {
       },
       externalContentIngested: false,
     };
-    const conversation = await loadMobileCodeConversation(transport([], { handoff }), threadId);
+    const conversation = await loadMobileCheckoutConversation(transport([], { handoff }), threadId);
     expect(conversation.turns[0]?.handoff).toEqual(handoff);
   });
 
   it("carries the usage limit a waiting turn stopped at, so the phone can offer its resume", async () => {
     const usageLimit = { kind: "temporary", resetsAt: "2026-11-15T18:00:00.000Z" };
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       transport([], {
         status: "waiting",
         failure: { category: "unavailable", message: "Usage limit reached.", usageLimit },
@@ -679,7 +679,7 @@ describe("mobile Code follow-through", () => {
         steeredAt: now,
       },
     ];
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       transport([], { status: "waiting", steeredMessages }),
       threadId,
     );
@@ -688,7 +688,7 @@ describe("mobile Code follow-through", () => {
 
   it("carries who sent a turn when it was not the person", async () => {
     const sender = { kind: "outside-agent", name: "Release bot", text: "Check the notes." };
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       transport([], { status: "completed", sender }),
       threadId,
     );
@@ -705,20 +705,21 @@ describe("mobile Code follow-through", () => {
         digest: "a".repeat(64),
       },
     ];
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       transport([], { status: "waiting", attachments }),
       threadId,
     );
     expect(conversation.turns[0]?.attachments).toEqual(attachments);
     expect(
-      (await loadMobileCodeConversation(transport([], { status: "waiting" }), threadId)).turns[0],
+      (await loadMobileCheckoutConversation(transport([], { status: "waiting" }), threadId))
+        .turns[0],
     ).not.toHaveProperty("attachments");
   });
 
   it("reads the page ending at a search hit and says newer turns follow it", async () => {
     const queries: Array<string | undefined> = [];
     const base = transport([]);
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       {
         hostId: base.hostId,
         authenticatedFetch: async (input) => {
@@ -742,7 +743,7 @@ describe("mobile Code follow-through", () => {
     const queries: Array<string | undefined> = [];
     const base = transport([]);
     await expect(
-      loadMobileCodeConversation(
+      loadMobileCheckoutConversation(
         {
           hostId: base.hostId,
           authenticatedFetch: async (input) => {
@@ -763,7 +764,7 @@ describe("mobile Code follow-through", () => {
   it("reads the newest page when the host no longer holds the search hit's turn", async () => {
     const queries: Array<string | undefined> = [];
     const base = transport([]);
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       {
         hostId: base.hostId,
         authenticatedFetch: async (input) => {
@@ -791,7 +792,7 @@ describe("mobile Code follow-through", () => {
       firstRunAt: "2026-11-12T09:00:00.000Z",
       paused: true,
     };
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       transport([], {
         steps: [
           { kind: "tool", toolCallId: "a", toolName: "Read", state: "completed" },
@@ -811,7 +812,7 @@ describe("mobile Code follow-through", () => {
 
   it("reads a Code conversation whose answer carries fields this build does not know", async () => {
     const port = transport([]);
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       {
         hostId: port.hostId,
         authenticatedFetch: async (input) => {
@@ -867,7 +868,7 @@ describe("mobile Code follow-through", () => {
       assistant: ids.map((id) => reference(id, 8)),
       failure: { category: "failed", message: "The provider stopped answering." },
     });
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       {
         ...base,
         authenticatedFetch: async (input) =>
@@ -895,7 +896,8 @@ describe("mobile Code follow-through", () => {
   it("carries that the person asked to stop a turn, whatever reason its end has", async () => {
     const ended = { status: "interrupted", failure: { category: "failed", message: "It ended." } };
     const read = async (fields: Record<string, unknown>) =>
-      (await loadMobileCodeConversation(transport([], { ...ended, ...fields }), threadId)).turns[0];
+      (await loadMobileCheckoutConversation(transport([], { ...ended, ...fields }), threadId))
+        .turns[0];
     expect(await read({ stopRequested: true })).toMatchObject({ stopRequested: true });
     expect(await read({})).not.toHaveProperty("stopRequested");
   });
@@ -919,10 +921,10 @@ describe("mobile Code follow-through", () => {
             })
           : base.authenticatedFetch(input),
     });
-    const unread = await loadMobileCodeConversation(answering(undefined), threadId);
+    const unread = await loadMobileCheckoutConversation(answering(undefined), threadId);
     expect(unread.turns[0]).toMatchObject({ prompt: "", promptMissing: true, strictKept });
     expect(unread.turns[0]?.delivery).toMatchObject(delivery);
-    const empty = await loadMobileCodeConversation(answering(""), threadId);
+    const empty = await loadMobileCheckoutConversation(answering(""), threadId);
     expect(empty.turns[0]).toMatchObject({ prompt: "" });
     expect(empty.turns[0]).not.toHaveProperty("promptMissing");
   });
@@ -976,7 +978,7 @@ describe("mobile Code follow-through", () => {
       [contentId(1, 0), contentId(2, 2)],
       () => jsonResponse({ category: "unavailable", message: "That text is unavailable." }, 503),
     );
-    const { turns } = await loadMobileCodeConversation(port, threadId);
+    const { turns } = await loadMobileCheckoutConversation(port, threadId);
     expect(turns.map((turn) => [turn.prompt, turn.reply])).toEqual([
       ["", "11 12 "],
       ["20 ", "21 "],
@@ -994,18 +996,18 @@ describe("mobile Code follow-through", () => {
     const refusal = () =>
       jsonResponse({ category: "unavailable", message: "The thread service is unavailable." }, 503);
     await expect(
-      loadMobileCodeConversation(threadWithLostText(all, refusal).port, threadId),
+      loadMobileCheckoutConversation(threadWithLostText(all, refusal).port, threadId),
     ).rejects.toMatchObject({
       category: "unavailable",
       message: "Could not load the conversation text from the host.",
     });
 
     const { port, batchSizes } = threadWithLostText([contentId(2, 2)], refusal);
-    const { text } = await loadMobileCodeConversation(port, threadId);
+    const { text } = await loadMobileCheckoutConversation(port, threadId);
     batchSizes.length = 0;
     // The newest turn has two new pieces, which come in one batch of their own.
     const held = new Map([...text].filter(([key]) => !/3[12]$/.test(key)));
-    const again = await loadMobileCodeConversation(port, threadId, { knownText: held });
+    const again = await loadMobileCheckoutConversation(port, threadId, { knownText: held });
     expect(batchSizes).toEqual([2, 1]);
     expect(again.turns.map((turn) => turn.replyMissing)).toEqual([undefined, true, undefined]);
   });
@@ -1015,10 +1017,10 @@ describe("mobile Code follow-through", () => {
       [0, 1, 2].map((part) => contentId(1, part)),
       () => jsonResponse({ category: "unavailable", message: "That text is unavailable." }, 503),
     );
-    const { text } = await loadMobileCodeConversation(port, threadId);
+    const { text } = await loadMobileCheckoutConversation(port, threadId);
     batchSizes.length = 0;
     const held = new Map([...text].filter(([key]) => !/3[12]$/.test(key)));
-    const again = await loadMobileCodeConversation(port, threadId, { knownText: held });
+    const again = await loadMobileCheckoutConversation(port, threadId, { knownText: held });
     expect(batchSizes).toEqual([2, 3, 2, 1, 1, 1]);
     expect(again.turns.map((turn) => turn.reply)).toEqual(["", "21 22 ", "31 32 "]);
   });
@@ -1057,7 +1059,7 @@ describe("mobile Code follow-through", () => {
         return jsonResponse({ category: "unavailable", message: "Unavailable." }, 503);
       },
     };
-    await expect(loadMobileCodeConversation(port, threadId)).rejects.toThrow(
+    await expect(loadMobileCheckoutConversation(port, threadId)).rejects.toThrow(
       "Could not load the conversation text",
     );
     expect(asked).toBeLessThanOrEqual(40);
@@ -1075,14 +1077,14 @@ describe("mobile Code follow-through", () => {
         429,
       ),
     );
-    await expect(loadMobileCodeConversation(gate.port, threadId)).rejects.toMatchObject({
+    await expect(loadMobileCheckoutConversation(gate.port, threadId)).rejects.toMatchObject({
       category: "unavailable",
     });
     expect(gate.batchSizes).toEqual([9]);
     const offline = threadWithLostText([contentId(1, 0)], () => {
       throw new TypeError("Network request failed");
     });
-    await expect(loadMobileCodeConversation(offline.port, threadId)).rejects.toThrow(
+    await expect(loadMobileCheckoutConversation(offline.port, threadId)).rejects.toThrow(
       "Network request failed",
     );
   });
@@ -1105,7 +1107,7 @@ describe("mobile Code follow-through", () => {
       hostId: "host-1",
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
-    await expect(loadMobileCodeConversation(port, threadId)).rejects.toMatchObject({
+    await expect(loadMobileCheckoutConversation(port, threadId)).rejects.toMatchObject({
       category: "unavailable",
       message: "The host returned a different conversation.",
     });
@@ -1144,17 +1146,20 @@ describe("mobile Code follow-through", () => {
       hostId: "host-1",
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
-    await expect(loadMobileCodeConversation(port, threadId)).rejects.toMatchObject({
+    await expect(loadMobileCheckoutConversation(port, threadId)).rejects.toMatchObject({
       category: "unavailable",
       message: "The host returned details for a different turn.",
     });
   });
 
   it("reads the longest reply a turn holds whole, in as many batches as it takes", async () => {
-    const assistant = Array.from({ length: MAX_CODE_CONVERSATION_ASSISTANT_PARTS }, (_, index) => {
-      const contentId = `87000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`;
-      return { contentId, text: `part-${index}` };
-    });
+    const assistant = Array.from(
+      { length: MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS },
+      (_, index) => {
+        const contentId = `87000000-0000-4000-8000-${String(index + 10).padStart(12, "0")}`;
+        return { contentId, text: `part-${index}` };
+      },
+    );
     const requested: Array<{ operationId: string; contentId: string }> = [];
     const batchSizes: number[] = [];
     const fetch = vi.fn(
@@ -1206,7 +1211,7 @@ describe("mobile Code follow-through", () => {
       hostId: "host-1",
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
-    const conversation = await loadMobileCodeConversation(port, threadId);
+    const conversation = await loadMobileCheckoutConversation(port, threadId);
     expect(requested.map((item) => item.contentId)).toEqual([
       promptContentId,
       ...assistant.map((part) => part.contentId),
@@ -1236,7 +1241,7 @@ describe("mobile Code follow-through", () => {
     // Parts already shown still count toward the bound, so the page kept does
     // not grow into older turns because their text was not requested again.
     requested.length = 0;
-    const again = await loadMobileCodeConversation(port, threadId, {
+    const again = await loadMobileCheckoutConversation(port, threadId, {
       knownText: conversation.text,
     });
     expect(requested).toHaveLength(0);
@@ -1288,7 +1293,7 @@ describe("mobile Code follow-through", () => {
         return jsonResponse({ category: "unavailable" }, 404);
       },
     );
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       {
         hostId: "host-1",
         authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
@@ -1298,11 +1303,11 @@ describe("mobile Code follow-through", () => {
     expect(conversation.hasEarlier).toBe(true);
     expect(conversation.turns.map((turn) => turn.prompt)).toEqual(
       Array.from(
-        { length: MOBILE_CODE_CONVERSATION_TURNS },
-        (_, index) => `prompt-${130 - MOBILE_CODE_CONVERSATION_TURNS + index + 1}`,
+        { length: MOBILE_CHECKOUT_CONVERSATION_TURNS },
+        (_, index) => `prompt-${130 - MOBILE_CHECKOUT_CONVERSATION_TURNS + index + 1}`,
       ),
     );
-    expect(requests[0]?.query).toBe(`?limit=${MOBILE_CODE_CONVERSATION_TURNS}`);
+    expect(requests[0]?.query).toBe(`?limit=${MOBILE_CHECKOUT_CONVERSATION_TURNS}`);
     expect(requests.some((request) => request.path.endsWith("/conversation"))).toBe(false);
   });
 
@@ -1323,7 +1328,7 @@ describe("mobile Code follow-through", () => {
         hostId: "host-1",
         authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
       };
-      await expect(readMobileCodeNewestTurn(transport, threadId)).resolves.toEqual({
+      await expect(readMobileCheckoutNewestTurn(transport, threadId)).resolves.toEqual({
         operationId: numberedTurn(7).operationId,
         status,
       });
@@ -1332,7 +1337,7 @@ describe("mobile Code follow-through", () => {
     }
     const older = vi.fn(async () => jsonResponse({ category: "unavailable" }, 404));
     await expect(
-      readMobileCodeNewestTurn(
+      readMobileCheckoutNewestTurn(
         {
           hostId: "host-1",
           authenticatedFetch: older as MobileRemoteTransport["authenticatedFetch"],
@@ -1364,7 +1369,7 @@ describe("mobile Code follow-through", () => {
         return jsonResponse({ category: "unavailable" }, 404);
       },
     );
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       {
         hostId: "host-1",
         authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
@@ -1373,16 +1378,16 @@ describe("mobile Code follow-through", () => {
     );
     expect(conversation.hasEarlier).toBe(true);
     expect(conversation.turns.at(0)?.prompt).toBe(
-      `prompt-${130 - MOBILE_CODE_CONVERSATION_TURNS + 1}`,
+      `prompt-${130 - MOBILE_CHECKOUT_CONVERSATION_TURNS + 1}`,
     );
     expect(conversation.turns.at(-1)?.prompt).toBe("prompt-130");
-    expect(conversation.turns).toHaveLength(MOBILE_CODE_CONVERSATION_TURNS);
+    expect(conversation.turns).toHaveLength(MOBILE_CHECKOUT_CONVERSATION_TURNS);
   });
 
   it("leaves out an older turn whose text no longer fits the page", async () => {
     const longTurn = (index: number) => ({
       ...numberedTurn(index),
-      assistant: Array.from({ length: MAX_CODE_CONVERSATION_ASSISTANT_PARTS }, (_, part) =>
+      assistant: Array.from({ length: MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS }, (_, part) =>
         reference(`87000000-0000-4000-8000-${String(index * 1_000 + part).padStart(12, "0")}`, 8),
       ),
     });
@@ -1403,7 +1408,7 @@ describe("mobile Code follow-through", () => {
         return jsonResponse({ category: "unavailable" }, 404);
       },
     );
-    const conversation = await loadMobileCodeConversation(
+    const conversation = await loadMobileCheckoutConversation(
       {
         hostId: "host-1",
         authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
@@ -1914,7 +1919,7 @@ describe("following a running Code turn", () => {
       }) as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    const page = await loadMobileCodeConversation(transport, threadId, {
+    const page = await loadMobileCheckoutConversation(transport, threadId, {
       before: followedOperation,
     });
 

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createConversationInputTransfer } from "./conversationInputs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
@@ -131,7 +131,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
             afterSequence: cursor.afterSequence,
             limit: cursor.limit,
           }),
-          aggregateType: cursor.aggregateType ?? "work-turn",
+          aggregateType: cursor.aggregateType ?? THREAD_PROTOCOL.folderTurn,
         }),
       projection: folderTurnProjection,
       ...(scannedTurns === undefined ? {} : { scannedTurns }),
@@ -282,7 +282,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
   // A child's parent context and a provider switch's handoff read a Code
   // thread through one selector, so both carry the same bounds, attribution,
   // taint and omissions.
-  const selectCodeConversation = (
+  const selectCheckoutConversation = (
     threadId: ThreadId,
     selection: Pick<
       AdmittedParentCodeContextInput,
@@ -407,7 +407,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     isProjectPolicyTargetAllowed,
     personDevices,
     providerRuntimeRegistry,
-    selectCodeConversation,
+    selectCheckoutConversation,
     workArtifactProjection,
     workCoordinatorProjection,
     folderThreadProjection,

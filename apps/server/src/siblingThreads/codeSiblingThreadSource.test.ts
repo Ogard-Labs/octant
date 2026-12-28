@@ -2,13 +2,13 @@ import {
   decodeThreadWithCheckout,
   decodeProjectId,
   decodeSiblingThreadId,
-  type CodeRuntimeWork,
+  type CheckoutRuntimeWork,
   type ThreadWithCheckout,
   type ThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import {
   codeSiblingThreadSource,
   codeSiblingThreadState,
@@ -51,11 +51,11 @@ function checkoutThread(id: string, overrides: Record<string, unknown> = {}): Th
 let workCounter = 0;
 function work(
   threadId: ThreadId,
-  kind: CodeRuntimeWork["kind"],
-  state: CodeRuntimeWork["state"],
+  kind: CheckoutRuntimeWork["kind"],
+  state: CheckoutRuntimeWork["state"],
   updatedAt: string,
   firstSequence: number,
-): ProjectedCodeRuntimeWork {
+): ProjectedCheckoutRuntimeWork {
   workCounter += 1;
   return {
     work: {
@@ -64,14 +64,14 @@ function work(
       kind,
       state,
       updatedAt,
-    } as CodeRuntimeWork,
+    } as CheckoutRuntimeWork,
     firstSequence,
   };
 }
 
 function evidenceFor(input: {
   readonly threads: ReadonlyArray<ThreadWithCheckout>;
-  readonly works?: Readonly<Record<string, ReadonlyArray<ProjectedCodeRuntimeWork>>>;
+  readonly works?: Readonly<Record<string, ReadonlyArray<ProjectedCheckoutRuntimeWork>>>;
   readonly parked?: ReadonlyArray<string>;
   readonly decisions?: ReadonlyArray<string>;
 }): CodeSiblingThreadEvidence & {

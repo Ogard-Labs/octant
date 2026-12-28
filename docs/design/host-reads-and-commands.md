@@ -474,7 +474,7 @@ the Code forward `GET /api/code/threads/:threadId/conversation`) carry
 `cache-control: no-store` like the window reads, since a thread changes under
 any cached copy.
 
-A Code window answers `CodeConversationWindow`: the thread's own turns in the
+A Code window answers `CheckoutConversationWindow`: the thread's own turns in the
 forward page's turn shape, the bounds, and `earlierUsage`, the fold of every
 turn of the thread older than the page's first, in the shape the client totals
 usage in; the host and the client fold with the same domain function, so the
@@ -499,7 +499,7 @@ out, **Load earlier messages** reads its source `through` the fork point, then
 Inherited rows keep their source thread, and only the fork's own turns count
 toward its usage. A new fork with fewer turns of its own than one page reads
 its first inherited page when it opens. The forward conversation read
-(`CodeConversationPage` version 3) is unchanged, and export, fork points,
+(`CheckoutConversationPage` version 3) is unchanged, and export, fork points,
 hand-off, mentions, merge back, and the CLI's live feed still read it. The
 Review page reads a Code thread's last turn as a one-turn newest window, so its
 cost does not walk the forward pages; against a host with no window route it

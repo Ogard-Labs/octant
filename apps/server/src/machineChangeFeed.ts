@@ -1,4 +1,8 @@
-import { THREAD_ROUTE, THREAD_NAVIGATION_TOPIC } from "@octant/contracts/thread-protocol";
+import {
+  THREAD_PROTOCOL,
+  THREAD_ROUTE,
+  THREAD_NAVIGATION_TOPIC,
+} from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { TODO_AGGREGATE_TYPE, TODO_LIST_HOST_AGGREGATE_TYPE } from "@octant/contracts/todos";
@@ -586,7 +590,7 @@ function topicsForEvent(event: {
   }
   if (aggregateType === "thread.folder" || aggregateType.startsWith("work-"))
     return [THREAD_NAVIGATION_TOPIC.folder];
-  if (aggregateType === "code-operation") {
+  if (aggregateType === THREAD_PROTOCOL.checkoutOperation) {
     const kind = codeOperationEventKind(event.payload);
     return kind === undefined || CHECKOUT_NAVIGATION_EVENT_KINDS.has(kind)
       ? [THREAD_NAVIGATION_TOPIC.checkout]

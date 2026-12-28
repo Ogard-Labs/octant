@@ -310,10 +310,10 @@ import type { HarnessStateWiring } from "./harnessState";
 import type { IntegrationsWiring } from "./integrations";
 import type { ComputerUseWiring } from "./computerUse";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { ProvidersWiring } from "./providers";
 import type { WorkspaceWiring } from "./workspace";
-import type { CodeToolingWiring } from "./codeTooling";
+import type { CheckoutToolingWiring } from "./checkoutTooling";
 import type { FolderThreadWiring } from "./folderThreads";
 import type { CanvasWiring } from "./canvas";
 import type { AutomationWiring } from "./automation";
@@ -426,7 +426,7 @@ export type RemoteDependencies = {
     | "browserProfileService"
   > &
   Pick<
-    CodeToolingWiring,
+    CheckoutToolingWiring,
     | "debugConfigurationApprovals"
     | "debugService"
     | "languageServerApprovals"
@@ -485,7 +485,7 @@ export type RemoteDependencies = {
   > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     | "codeOperationRuntime"
     | "checkoutThreadService"
     | "onCheckoutTurnCancelled"

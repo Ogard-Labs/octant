@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeCodeOperationId,
@@ -349,7 +350,7 @@ export function seedScaleStore(
       const requestId = uuid();
       const turnId = uuid();
       append(
-        "work-turn",
+        THREAD_PROTOCOL.folderTurn,
         requestId,
         0,
         "work.turn-accepted@1",
@@ -385,7 +386,7 @@ export function seedScaleStore(
       );
       if (live && turn === turnsFor(index) - 1) continue;
       append(
-        "work-turn",
+        THREAD_PROTOCOL.folderTurn,
         requestId,
         1,
         "work.turn-updated@1",

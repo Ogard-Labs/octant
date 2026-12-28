@@ -26,7 +26,7 @@ import {
 } from "../App.test-fixtures";
 import { decodeCodeProjectPullRequestView, decodeThreadWithFolderGrant } from "@octant/contracts";
 import {
-  automationCodeDraftFixture,
+  automationCheckoutDraftFixture,
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
@@ -324,7 +324,7 @@ describe("WorkspaceRailLayers", () => {
       import("../checkout/CodeWorkspace"),
     ]);
     const user = userEvent.setup();
-    const definition = automationDefinitionFixture(automationCodeDraftFixture());
+    const definition = automationDefinitionFixture(automationCheckoutDraftFixture());
     const run = automationRunFixture(definition, {
       lifecycle: "completed",
       threadId: String(checkoutThreadId),

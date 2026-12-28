@@ -1,8 +1,8 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import {
-  DEFAULT_CODE_NEW_THREAD_WORKSPACE,
-  type CodeNewThreadWorkspace,
+  DEFAULT_NEW_THREAD_WORKSPACE,
+  type NewThreadWorkspace,
   type CheckoutProject,
   type Project,
   type ProjectSummary,
@@ -31,13 +31,13 @@ type CodeWorkspaceHabitCarrier = Pick<CheckoutProject, "type" | "newThreadWorksp
  * A non-Code Project has no habit at all, which is also the conservative
  * default rather than a throw — the create dialog asks before it decides.
  */
-export function resolveCodeNewThreadWorkspace(
+export function resolveNewThreadWorkspace(
   project: Project | ProjectSummary | CodeWorkspaceHabitCarrier | undefined,
-): CodeNewThreadWorkspace {
+): NewThreadWorkspace {
   if (project === undefined || project.type !== THREAD_ROUTE.checkout) {
-    return DEFAULT_CODE_NEW_THREAD_WORKSPACE;
+    return DEFAULT_NEW_THREAD_WORKSPACE;
   }
-  return project.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE;
+  return project.newThreadWorkspace ?? DEFAULT_NEW_THREAD_WORKSPACE;
 }
 
 /**
@@ -46,9 +46,9 @@ export function resolveCodeNewThreadWorkspace(
  * the same discipline `changeCodeProjectAccess` applies to the neighbouring
  * Project setting.
  */
-export function changeCodeProjectNewThreadWorkspace(
+export function changeProjectNewThreadWorkspace(
   project: Project,
-  newThreadWorkspace: CodeNewThreadWorkspace,
+  newThreadWorkspace: NewThreadWorkspace,
   updatedAt: UtcTimestamp,
 ): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
@@ -57,7 +57,7 @@ export function changeCodeProjectNewThreadWorkspace(
       "This Project does not support a default workspace for new threads",
     );
   }
-  if (resolveCodeNewThreadWorkspace(project) === newThreadWorkspace) {
+  if (resolveNewThreadWorkspace(project) === newThreadWorkspace) {
     throw new ProjectPolicyRejected(
       "invalid-lifecycle",
       "Project new-thread workspace is already selected",

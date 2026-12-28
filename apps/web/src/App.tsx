@@ -450,8 +450,8 @@ import {
   checkoutNotPreparedMessage,
   codeUnavailableMessage,
   resolveDraftProject,
-  resolveWorkDraftProject,
-  resolveWorkDraftChoice,
+  resolveFolderDraftProject,
+  resolveFolderDraftChoice,
   unresolvedDraftProjectMessage,
 } from "./shell/draftThreadResolution";
 import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
@@ -855,8 +855,8 @@ import { createPairedComputerFetch } from "./host/pairedComputerFetch";
 import { createRefreshTicks, usePairedComputerReads } from "./host/usePairedComputerReads";
 import {
   AddRepositoryToComputerContext,
-  CodeDraftComputerContext,
-  type CodeDraftComputers,
+  CheckoutDraftComputerContext,
+  type CheckoutDraftComputers,
   type PairedProjectRequest,
   type OpenRepositoryBootstrap,
 } from "./projects/addRepositoryToComputerContext";
@@ -1018,9 +1018,9 @@ const SettingsContainer = lazy(() =>
 // The paired computer's Code surface carries the whole remote workspace
 // (Canvas, math, Markdown and design fonts); loaded statically it added about
 // 160 KB of CSS and 410 KB gzip to every launch, though few windows open it.
-const PairedComputerCodeSurface = lazy(() =>
-  import("./host/PairedComputerCodeSurface").then(({ PairedComputerCodeSurface }) => ({
-    default: PairedComputerCodeSurface,
+const PairedComputerCheckoutSurface = lazy(() =>
+  import("./host/PairedComputerCheckoutSurface").then(({ PairedComputerCheckoutSurface }) => ({
+    default: PairedComputerCheckoutSurface,
   })),
 );
 const FederatedHostsLifecycleStrip = lazy(() =>
@@ -1745,10 +1745,10 @@ function LaunchedShell(
   const [draftModelId, setDraftModelId] = useState<
     import("@octant/contracts/providers").ProviderModelId | undefined
   >(() => readLastModelChoice()?.modelId);
-  const [codeDraftProviderInstanceId, setCodeDraftProviderInstanceId] = useState<
+  const [checkoutDraftProviderInstanceId, setCheckoutDraftProviderInstanceId] = useState<
     import("@octant/contracts/providers").ProviderInstanceId | undefined
   >();
-  const [codeDraftModelId, setCodeDraftModelId] = useState<
+  const [checkoutDraftModelId, setCheckoutDraftModelId] = useState<
     import("@octant/contracts/providers").ProviderModelId | undefined
   >();
   // A model picked in each non-Chat composer must not replace Chat's choice.
@@ -3836,7 +3836,7 @@ function LaunchedShell(
     pairedComputerFetch,
   ]);
   const pairedComputersBridge = pairedComputersOf(props.hostBridge);
-  const draftComputers: CodeDraftComputers | undefined =
+  const draftComputers: CheckoutDraftComputers | undefined =
     pairedComputersBridge === undefined || federation === undefined
       ? undefined
       : {
@@ -3889,7 +3889,7 @@ function LaunchedShell(
                 />
               }
             >
-              <PairedComputerCodeSurface
+              <PairedComputerCheckoutSurface
                 key={JSON.stringify([createHostId, pairedProject?.sequence])}
                 bridge={pairedComputerCodeBridge}
                 onActiveThreadChange={setPairedActiveThreadId}
@@ -6299,7 +6299,7 @@ function LaunchedShell(
     providerController.draftModels,
   ]);
   const workSelection = linkedModels[THREAD_ROUTE.folder] ?? folderComposerSelection;
-  const workProviderChoice = resolveWorkDraftChoice({
+  const workProviderChoice = resolveFolderDraftChoice({
     choices: scopedWorkChoices,
     settingsStatus: folderSettings.status,
     defaults: folderSettings.settings,
@@ -6320,13 +6320,13 @@ function LaunchedShell(
     draftProviderInstanceId !== undefined && draftModelId !== undefined
       ? { providerInstanceId: draftProviderInstanceId, modelId: draftModelId }
       : undefined;
-  const codeDraftPreferredSelection =
+  const checkoutDraftPreferredSelection =
     linkedModels[THREAD_ROUTE.checkout] ??
-    (codeDraftProviderInstanceId !== undefined && codeDraftModelId !== undefined
-      ? { providerInstanceId: codeDraftProviderInstanceId, modelId: codeDraftModelId }
+    (checkoutDraftProviderInstanceId !== undefined && checkoutDraftModelId !== undefined
+      ? { providerInstanceId: checkoutDraftProviderInstanceId, modelId: checkoutDraftModelId }
       : checkoutThreadController.bootstrap?.settings.defaultModel);
   const rawDraftSelection =
-    activeMode === THREAD_ROUTE.checkout ? codeDraftPreferredSelection : sharedDraftSelection;
+    activeMode === THREAD_ROUTE.checkout ? checkoutDraftPreferredSelection : sharedDraftSelection;
   const preferredFolderlessSelection =
     resolveDraftProviderSelection(
       folderlessProviderGroups,
@@ -6350,12 +6350,12 @@ function LaunchedShell(
       ? workProviderChoice?.modelId
       : visibleDraftSelection?.modelId;
   const setDraftProviderInstanceIdForMode: typeof setDraftProviderInstanceId = (selection) => {
-    if (activeMode === THREAD_ROUTE.checkout) setCodeDraftProviderInstanceId(selection);
+    if (activeMode === THREAD_ROUTE.checkout) setCheckoutDraftProviderInstanceId(selection);
     else setDraftProviderInstanceId(selection);
   };
   const setDraftModelIdForMode: typeof setDraftModelId = (selection) => {
     setLinkedModels((current) => ({ ...current, [activeMode]: undefined }));
-    if (activeMode === THREAD_ROUTE.checkout) setCodeDraftModelId(selection);
+    if (activeMode === THREAD_ROUTE.checkout) setCheckoutDraftModelId(selection);
     else setDraftModelId(selection);
   };
   const localHost = hosts.find((host) => String(host.hostId) === String(LOCAL_HOST_ID));
@@ -8620,7 +8620,7 @@ function LaunchedShell(
     setArtifactLibraryOpen,
     setAutomationCenterOpen,
     setThreadBoardOpen,
-    setCodeNewThreadWorkspace: projectController.setCodeNewThreadWorkspace,
+    setNewThreadWorkspace: projectController.setNewThreadWorkspace,
     setCodePullRequestBackgroundRefresh: projectController.setCodePullRequestBackgroundRefresh,
     setCodeAgentMerge: projectController.setCodeAgentMerge,
     setCodeAgentPullRequestComments: projectController.setCodeAgentPullRequestComments,
@@ -9932,22 +9932,22 @@ function LaunchedShell(
     closeThreadSearch();
     closeWorkspaceReaders();
     const request = ++projectOpenRequest.current;
-    const isCodeConversation =
+    const isCheckoutConversation =
       project.type === THREAD_ROUTE.checkout &&
       project.lifecycle === "active" &&
       (destination ?? rememberedProjectDestination(project.id)) === "conversation" &&
       (destination !== undefined || !failedProjectAutoOpens.current.has(project.id));
-    const isWorkConversation =
+    const isFolderConversation =
       project.type === THREAD_ROUTE.folder &&
       project.lifecycle === "active" &&
       (destination ?? rememberedProjectDestination(project.id, "overview")) === "conversation" &&
       (destination !== undefined || !failedProjectAutoOpens.current.has(project.id));
-    const conversation = isCodeConversation || isWorkConversation;
+    const conversation = isCheckoutConversation || isFolderConversation;
     const needsProjectSurface =
       !conversation || activeMode !== project.type || activeProjectId !== project.id;
     if (needsProjectSurface) await controller.openProject(project.id, project.type, project.name);
     if (!conversation || projectOpenRequest.current !== request) return;
-    if (isWorkConversation) {
+    if (isFolderConversation) {
       const groups = providerGroupsForProject(project, folderProviderGroups);
       const model = firstSelectableProviderSelection(groups);
       try {
@@ -9990,7 +9990,7 @@ function LaunchedShell(
     }
     const groups = providerGroupsForProject(project, checkoutProviderGroups);
     const model =
-      resolveDraftProviderSelection(groups, codeDraftPreferredSelection) ??
+      resolveDraftProviderSelection(groups, checkoutDraftPreferredSelection) ??
       firstSelectableProviderSelection(groups);
     const opened = await checkoutThreadController.execute({
       kind: THREAD_COMMAND.checkout.openProjectConversation,
@@ -11429,7 +11429,7 @@ function LaunchedShell(
           project !== undefined && project.id === draftModelProject
             ? scopedCodeGroups
             : checkoutProviderGroups,
-          codeDraftPreferredSelection,
+          checkoutDraftPreferredSelection,
         );
       const providerInstanceId =
         codeSelection?.providerInstanceId ?? codeProviderChoices[0]?.instanceId;
@@ -12092,13 +12092,13 @@ function LaunchedShell(
           setDraftError("Create or select a branch before starting a thread.");
           return false;
         }
-        const codeDraftSelection = resolveDraftProviderSelection(
+        const checkoutDraftSelection = resolveDraftProviderSelection(
           checkoutProviderGroups,
-          codeDraftPreferredSelection,
+          checkoutDraftPreferredSelection,
         );
         const providerInstanceId =
-          codeDraftSelection?.providerInstanceId ?? codeProviderChoices[0]?.instanceId;
-        const modelId = codeDraftSelection?.modelId ?? codeProviderChoices[0]?.modelId;
+          checkoutDraftSelection?.providerInstanceId ?? codeProviderChoices[0]?.instanceId;
+        const modelId = checkoutDraftSelection?.modelId ?? codeProviderChoices[0]?.modelId;
         if (providerInstanceId === undefined || modelId === undefined) {
           setDraftError("No provider is available. Configure a provider before starting a thread.");
           return false;
@@ -12256,7 +12256,7 @@ function LaunchedShell(
           // A Work Project on a server is not in the Project catalog. Its thread
           // is made against the binding the host derives for it, in its folder,
           // with no issue, terminal session, or extension of this host.
-          const resolution = resolveWorkDraftProject({
+          const resolution = resolveFolderDraftProject({
             draftProjectId,
             serverProjects: serverCheckoutProjects.folderProjects,
             candidates: projectController.projects.filter(
@@ -14787,7 +14787,7 @@ function LaunchedShell(
                                                                                                         prepareShutdown
                                                                                                       }
                                                                                                     >
-                                                                                                      <CodeDraftComputerContext.Provider
+                                                                                                      <CheckoutDraftComputerContext.Provider
                                                                                                         value={
                                                                                                           draftComputers
                                                                                                         }
@@ -14801,7 +14801,7 @@ function LaunchedShell(
                                                                                                             shellWithAgentsModel
                                                                                                           }
                                                                                                         </ListedThreadActivityContext>
-                                                                                                      </CodeDraftComputerContext.Provider>
+                                                                                                      </CheckoutDraftComputerContext.Provider>
                                                                                                     </PrepareShutdownContext.Provider>
                                                                                                   </ThreadPlacementContext.Provider>
                                                                                                 </TerminalOpenerInputsContext>

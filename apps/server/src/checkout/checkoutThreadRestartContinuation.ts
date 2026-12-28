@@ -27,7 +27,7 @@ import {
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import type {
   CheckoutTurnCutOffByRestart,
-  ProjectedCodeRuntimeWork,
+  ProjectedCheckoutRuntimeWork,
 } from "../persistence/checkoutThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { CodeOperationEventStore } from "./codeOperationEventStore";
@@ -152,7 +152,7 @@ export interface CheckoutThreadRestartContinuationPorts {
    */
   readonly quitByPerson: boolean;
   readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
-  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
   /** Settings › Threads › Continue after restart. */
   readonly enabled: () => boolean;
   /**
@@ -357,7 +357,7 @@ function restartHold(
   ports: RestartHoldPorts,
   thread: ThreadWithCheckout,
   operationId: string,
-  works: ReadonlyArray<ProjectedCodeRuntimeWork>,
+  works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
 ): Held | undefined {
   if (!ports.enabled())
     return {

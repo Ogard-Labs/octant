@@ -9,11 +9,11 @@ import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { HostIdentity } from "@octant/contracts/host";
-import type { CodeNewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
+import type { NewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import {
   accessLevelReceiptName,
-  resolveCodeNewThreadWorkspace,
+  resolveNewThreadWorkspace,
   type PickerGroup,
 } from "@octant/domain";
 import type { WorktreeRemoteFacts } from "@octant/domain/code-worktree-source-policy";
@@ -91,7 +91,7 @@ export type CodeOverviewProps =
        * The Project's remembered habit for how new threads start,
        * exactly as the server projection reports it.
        */
-      readonly newThreadWorkspace?: CodeNewThreadWorkspace;
+      readonly newThreadWorkspace?: NewThreadWorkspace;
       /**
        * Records a new habit through the journaled Project command. The control
        * re-renders only from the refreshed projection, never from an optimistic
@@ -99,7 +99,7 @@ export type CodeOverviewProps =
        */
       readonly onChangeNewThreadWorkspace?: (
         projectId: ProjectId,
-        newThreadWorkspace: CodeNewThreadWorkspace,
+        newThreadWorkspace: NewThreadWorkspace,
       ) => Promise<boolean>;
       readonly creating?: boolean;
       readonly errorMessage?: string;
@@ -953,10 +953,10 @@ function CodeProjectQuickStart(props: {
     input: CheckoutComposerSubmitInput,
     projectId: ProjectId,
   ) => boolean | void | Promise<boolean | void>;
-  readonly newThreadWorkspace?: CodeNewThreadWorkspace;
+  readonly newThreadWorkspace?: NewThreadWorkspace;
   readonly onChangeNewThreadWorkspace?: (
     projectId: ProjectId,
-    newThreadWorkspace: CodeNewThreadWorkspace,
+    newThreadWorkspace: NewThreadWorkspace,
   ) => Promise<boolean>;
   readonly creating?: boolean;
   readonly errorMessage?: string;
@@ -965,7 +965,7 @@ function CodeProjectQuickStart(props: {
 }) {
   // Absence is not an error: a Project that never chose falls back to the
   // current checkout, which creates no worktree the user did not ask for.
-  const habit = resolveCodeNewThreadWorkspace({
+  const habit = resolveNewThreadWorkspace({
     type: THREAD_ROUTE.checkout,
     ...(props.newThreadWorkspace === undefined
       ? {}
@@ -993,7 +993,7 @@ function CodeProjectQuickStart(props: {
               <OctantSelectField
                 aria-label="New threads start in"
                 onValueChange={(value) =>
-                  void onChangeNewThreadWorkspace(props.projectId, value as CodeNewThreadWorkspace)
+                  void onChangeNewThreadWorkspace(props.projectId, value as NewThreadWorkspace)
                 }
                 options={[
                   { id: "current-checkout", label: "This Project's current checkout" },

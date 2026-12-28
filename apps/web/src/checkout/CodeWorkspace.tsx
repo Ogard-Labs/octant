@@ -281,7 +281,7 @@ export interface CodeWorkspaceProps {
 }
 
 /** Adds a request to the thread's unsent message, after what is already written there. */
-function addToCodeDraft(threadId: string, request: string): void {
+function addToCheckoutDraft(threadId: string, request: string): void {
   const current = composerThreadDrafts.read(THREAD_ROUTE.checkout, threadId);
   const text =
     current === undefined || current.text.length === 0 ? request : `${current.text}\n\n${request}`;
@@ -688,7 +688,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           definitions={tests.definitions}
           executionPolicy={view.thread.executionPolicy}
           {...(props.projectName === undefined ? {} : { folderName: props.projectName })}
-          onAskToFix={(request) => addToCodeDraft(String(scope.threadId), request)}
+          onAskToFix={(request) => addToCheckoutDraft(String(scope.threadId), request)}
           {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
           {...(onOpenModeMenu === undefined ? {} : { onOpenModeMenu })}
           {...(props.approvals?.test === undefined

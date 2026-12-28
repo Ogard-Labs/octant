@@ -202,7 +202,7 @@ describe("what a turn did", () => {
       }),
     );
     expect(workActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
-    const codeActivity = checkoutTurnActivity(
+    const checkoutActivity = checkoutTurnActivity(
       code({
         steps: [
           { kind: "tool", ...tool("forecast", "completed"), ...app },
@@ -215,7 +215,7 @@ describe("what a turn did", () => {
       }),
       false,
     );
-    expect(codeActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
+    expect(checkoutActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
     expect(connectorAppOpening({ strict: false })).toBe("run");
     expect(connectorAppOpening({ strict: true })).toBe("wait");
   });

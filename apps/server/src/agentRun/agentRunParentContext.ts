@@ -12,7 +12,7 @@ import {
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
   MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
-  type CodeConversationPage,
+  type CheckoutConversationPage,
   type CodeEvidenceReference,
   type ThreadWithCheckout,
   type CheckoutThreadActivity,
@@ -24,7 +24,7 @@ import {
   type ThreadWithFolderGrant,
   type FolderTurnState,
 } from "@octant/contracts";
-import type { ReadCodeConversationInput } from "../checkout/codeOperationEventStore";
+import type { ReadCheckoutConversationInput } from "../checkout/codeOperationEventStore";
 
 /** Evidence reads load a whole body, so reject oversized references before reading. */
 export const MAX_PARENT_CONTEXT_SOURCE_BYTES = 256 * 1024;
@@ -780,7 +780,7 @@ export interface AdmittedParentCodeContextInput {
     threadId: ThreadId,
   ) => Pick<ThreadWithCheckout, "id" | "projectId" | "version" | "lifecycle"> | undefined;
   readonly readActivity: (threadId: ThreadId) => CheckoutThreadActivity | undefined;
-  readonly conversation: (input: ReadCodeConversationInput) => CodeConversationPage;
+  readonly conversation: (input: ReadCheckoutConversationInput) => CheckoutConversationPage;
   /** CodeEvidenceStore.read verifies the immutable digest and byte length. */
   readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;
   /** Defaults to a child reading its parent. */
@@ -846,7 +846,7 @@ type CodeScan =
   | { readonly status: "unavailable"; readonly reason: AgentRunParentContextUnavailableReason };
 
 /** Feeds one checkout thread's public messages, oldest first, into a shared window. */
-function scanCodeConversation(
+function scanCheckoutConversation(
   input: AdmittedParentCodeContextInput,
   selected: ReturnType<typeof recentMessages>,
   read: {
@@ -1023,7 +1023,7 @@ export function admittedParentCodeContext(
     // are older than any turn the fork ran itself.
     let inherited: Extract<CodeScan, { readonly status: "scanned" }> | undefined;
     if (input.inherited !== undefined) {
-      const scan = scanCodeConversation(input, selected, {
+      const scan = scanCheckoutConversation(input, selected, {
         threadId: input.inherited.threadId,
         throughOperationId: input.inherited.throughOperationId,
         inherited: true,
@@ -1032,7 +1032,7 @@ export function admittedParentCodeContext(
         return { status: "unavailable", reason: scan.reason, part: "inherited" };
       inherited = scan;
     }
-    const own = scanCodeConversation(input, selected, {
+    const own = scanCheckoutConversation(input, selected, {
       threadId: input.threadId,
       ...(input.excludeOperationId === undefined
         ? {}

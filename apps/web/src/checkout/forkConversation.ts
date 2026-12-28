@@ -4,7 +4,7 @@ import type { TurnActivity } from "../transcript/turnActivity";
 import {
   projectConversationTurns,
   readConversationEvidence,
-  type CodeConversationMessage,
+  type CheckoutConversationMessage,
 } from "./checkoutThreadControllerState";
 
 /**
@@ -19,7 +19,7 @@ export async function readForkConversation(
   signal: AbortSignal,
   visited: ReadonlySet<string> = new Set(),
 ): Promise<{
-  readonly messages: ReadonlyArray<CodeConversationMessage>;
+  readonly messages: ReadonlyArray<CheckoutConversationMessage>;
   readonly activity: ReadonlyMap<string, TurnActivity>;
 }> {
   const sourceId = String(origin.threadId);
@@ -35,7 +35,7 @@ export async function readForkConversation(
           signal,
           new Set([...visited, sourceId]),
         );
-  const messages: CodeConversationMessage[] = [...inherited.messages];
+  const messages: CheckoutConversationMessage[] = [...inherited.messages];
   const activity = new Map(inherited.activity);
   let cursor = 0;
   for (let pageIndex = 0; pageIndex < 100; pageIndex += 1) {

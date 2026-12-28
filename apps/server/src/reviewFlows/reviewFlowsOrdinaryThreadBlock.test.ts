@@ -214,7 +214,7 @@ describe("the turns a review flows block is built for", () => {
       .filter((path) => /\breviewFlowsBlockFor\(/.test(readFileSync(path, "utf8")))
       .map(named)
       .sort();
-    expect(builders).toEqual(["reviewFlows/reviewFlowsBlock.ts", "wiring/codeRuntime.ts"]);
+    expect(builders).toEqual(["reviewFlows/reviewFlowsBlock.ts", "wiring/checkoutRuntime.ts"]);
   });
 
   it("is never read by a turn without checkout access", () => {

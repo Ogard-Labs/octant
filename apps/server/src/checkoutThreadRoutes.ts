@@ -216,11 +216,11 @@ import {
   type CodeTerminalLiveFrame,
   type CodeTerminalLiveRequest,
   type ProjectTerminalCommand,
-  type CodeConversationPage,
-  type CodeConversationWindow,
+  type CheckoutConversationPage,
+  type CheckoutConversationWindow,
   type CheckoutConversationTurnSteps,
   type CheckoutConversationTurnStepsRequest,
-  type CodeConversationWindowRequest,
+  type CheckoutConversationWindowRequest,
   type CodeFileChangeNotice,
   type CodeSearchResult,
   type CodeSearchScope,
@@ -403,8 +403,8 @@ export interface CodeTestListingInput {
 }
 
 /** A window read's answer: the page, or the refusal of an anchor the thread does not hold. */
-export type CodeConversationWindowAnswer =
-  | { readonly status: "ok"; readonly window: CodeConversationWindow }
+export type CheckoutConversationWindowAnswer =
+  | { readonly status: "ok"; readonly window: CheckoutConversationWindow }
   | { readonly status: "anchor-not-found" };
 
 /** A turn steps read's answer: the page, or the refusal of an operation that is not a turn of the thread. */
@@ -505,7 +505,7 @@ export interface CheckoutThreadRouteService {
     threadId: ThreadId,
     afterCursor: number,
     limit: number,
-  ) => Promise<CodeConversationPage> | CodeConversationPage;
+  ) => Promise<CheckoutConversationPage> | CheckoutConversationPage;
   /**
    * One page of a thread's own turns for a client that opens on its newest
    * turns. An anchor the thread does not hold answers 409 `stale`.
@@ -513,8 +513,8 @@ export interface CheckoutThreadRouteService {
   readonly conversationWindow?: (
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
-    request: CodeConversationWindowRequest,
-  ) => Promise<CodeConversationWindowAnswer> | CodeConversationWindowAnswer;
+    request: CheckoutConversationWindowRequest,
+  ) => Promise<CheckoutConversationWindowAnswer> | CheckoutConversationWindowAnswer;
   /**
    * One page of a turn's kept steps past the conversation page's 64. An
    * operation the thread does not hold as a turn answers 409 `stale`.
@@ -4351,7 +4351,7 @@ function decodeTurnStepsQuery(url: URL): CheckoutConversationTurnStepsRequest {
   }
 }
 
-function decodeConversationWindowQuery(url: URL): CodeConversationWindowRequest {
+function decodeConversationWindowQuery(url: URL): CheckoutConversationWindowRequest {
   const anchors = ["before", "through"] as const;
   const limit = url.searchParams.getAll("limit");
   if (

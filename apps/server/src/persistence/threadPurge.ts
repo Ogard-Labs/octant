@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   BROWSER_PAGE_AGGREGATE_TYPE,
   BROWSER_FLOW_AGGREGATE_TYPE,
@@ -693,7 +693,11 @@ function childRunSessions(
 }
 
 /** The thread records that name the provider sessions its turns ran in. */
-const SESSION_RECORDING_AGGREGATE_TYPES = ["thread.text", "work-turn", "code-operation"] as const;
+const SESSION_RECORDING_AGGREGATE_TYPES = [
+  "thread.text",
+  THREAD_PROTOCOL.folderTurn,
+  THREAD_PROTOCOL.checkoutOperation,
+] as const;
 
 /**
  * A native-harness transcript is journaled under the provider session id a

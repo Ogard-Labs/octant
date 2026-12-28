@@ -1,4 +1,7 @@
-import type { CheckoutConversationTurnUsage, CodeConversationUsageTotals } from "@octant/contracts";
+import type {
+  CheckoutConversationTurnUsage,
+  CheckoutConversationUsageTotals,
+} from "@octant/contracts";
 
 /**
  * Fold turns' usage onto what the turns before them reported.
@@ -12,18 +15,18 @@ import type { CheckoutConversationTurnUsage, CodeConversationUsageTotals } from 
  * totals equal however much of the thread is loaded.
  */
 export function foldCheckoutTurnUsage(
-  seed: CodeConversationUsageTotals | undefined,
+  seed: CheckoutConversationUsageTotals | undefined,
   usages: Iterable<CheckoutConversationTurnUsage>,
-): CodeConversationUsageTotals | undefined {
+): CheckoutConversationUsageTotals | undefined {
   let totals = seed;
   for (const usage of usages) totals = addCheckoutTurnUsage(totals, usage);
   return totals;
 }
 
 function addCheckoutTurnUsage(
-  totals: CodeConversationUsageTotals | undefined,
+  totals: CheckoutConversationUsageTotals | undefined,
   usage: CheckoutConversationTurnUsage,
-): CodeConversationUsageTotals {
+): CheckoutConversationUsageTotals {
   const costUsd =
     usage.costUsd === undefined ? totals?.costUsd : (totals?.costUsd ?? 0) + usage.costUsd;
   const contextWindow = usage.contextWindow ?? totals?.contextWindow;
@@ -50,9 +53,9 @@ function addCheckoutTurnUsage(
 }
 
 function measured(
-  current: CodeConversationUsageTotals["cacheRead"] | undefined,
+  current: CheckoutConversationUsageTotals["cacheRead"] | undefined,
   tokens: number | undefined,
-): CodeConversationUsageTotals["cacheRead"] {
+): CheckoutConversationUsageTotals["cacheRead"] {
   const base = current ?? { measuredTurns: 0, measuredTokens: 0 };
   return tokens === undefined
     ? base

@@ -60,8 +60,8 @@ import type {
 } from "@octant/contracts/checkout-threads";
 import {
   decodeUtcTimestamp,
-  type CodeConversationUsageTotals,
-  type CodeConversationWindow,
+  type CheckoutConversationUsageTotals,
+  type CheckoutConversationWindow,
   type ProviderContextBreakdown,
 } from "@octant/contracts";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
@@ -139,14 +139,14 @@ import {
 } from "./checkoutThreadControllerState";
 import type {
   CodeCacheCoverage,
-  CodeConversationMessage,
+  CheckoutConversationMessage,
   CodeProviderRequest,
   CheckoutThreadReadCursorStore,
   CodeSteeredMessages,
   CheckoutTurnUsage,
 } from "./checkoutThreadControllerState";
 import {
-  CODE_CONVERSATION_PAGE_TURNS,
+  CHECKOUT_CONVERSATION_PAGE_TURNS,
   MAX_CODE_FORK_LINEAGE,
   NO_EARLIER_CONVERSATION,
   earlierRowState,
@@ -156,7 +156,7 @@ import {
   oldestOwnOperation,
   type CodeEarlierConversation,
   type CodeInheritedCursor,
-} from "./codeConversationWindow";
+} from "./checkoutConversationWindow";
 import {
   archiveCheckoutThread,
   restoreCheckoutThread,
@@ -185,7 +185,7 @@ import {
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
 import { keepArchivedThreads, rememberThreads } from "./keptArchivedThreads";
 
-export type { CodeConversationMessage, CodeProviderRequest, CheckoutThreadReadCursorStore };
+export type { CheckoutConversationMessage, CodeProviderRequest, CheckoutThreadReadCursorStore };
 export { createCheckoutThreadReadCursorStore };
 
 export type CheckoutThreadControllerStatus =
@@ -553,14 +553,14 @@ function threadListActivity(
 export interface CodeKeptThread {
   readonly client: CheckoutThreadClient;
   readonly view: CheckoutThreadView;
-  readonly conversation: ReadonlyArray<CodeConversationMessage>;
-  readonly inheritedConversation: ReadonlyArray<CodeConversationMessage>;
+  readonly conversation: ReadonlyArray<CheckoutConversationMessage>;
+  readonly inheritedConversation: ReadonlyArray<CheckoutConversationMessage>;
   readonly earlierConversation: CodeEarlierConversation;
   readonly forkedFrom: ThreadWithCheckout["forkedFrom"];
   readonly turnActivity: ReadonlyMap<string, TurnActivity>;
   readonly threadUsage: CheckoutThreadUsage;
   readonly usageByOperation: ReadonlyMap<string, CheckoutTurnUsage>;
-  readonly earlierUsage: CodeConversationUsageTotals | undefined;
+  readonly earlierUsage: CheckoutConversationUsageTotals | undefined;
 }
 
 /**
@@ -691,7 +691,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     },
     [ownsNavigation],
   );
-  const [conversation, setConversation] = useState<ReadonlyArray<CodeConversationMessage>>(
+  const [conversation, setConversation] = useState<ReadonlyArray<CheckoutConversationMessage>>(
     kept?.conversation ?? [],
   );
   // The transcript as last set, and whose it is, for the window reads that
@@ -705,7 +705,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
   // and no read of the conversation may replace.
   const sentTurnStreaming = useRef<string | undefined>(undefined);
   const showConversation = useCallback(
-    (threadId: ThreadId, messages: ReadonlyArray<CodeConversationMessage>) => {
+    (threadId: ThreadId, messages: ReadonlyArray<CheckoutConversationMessage>) => {
       const streamed = sentTurnStreaming.current;
       conversationRef.current = keepStreamedTurn(messages, conversationRef.current, streamed);
       conversationThreadKey.current = String(threadId);
@@ -714,7 +714,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     [],
   );
   // The whole-history fallback's inherited turns, read before the thread's own.
-  const inheritedConversation = useRef<ReadonlyArray<CodeConversationMessage>>(
+  const inheritedConversation = useRef<ReadonlyArray<CheckoutConversationMessage>>(
     kept?.inheritedConversation ?? [],
   );
   /*
@@ -991,7 +991,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     (
       threadId: ThreadId,
       rewound: true | undefined,
-      messages: ReadonlyArray<CodeConversationMessage>,
+      messages: ReadonlyArray<CheckoutConversationMessage>,
     ) => {
       setRewoundMark(
         rewound === true
@@ -1004,7 +1004,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
   const [keptUsage] = useState(() => new Map<string, CheckoutTurnUsage>(kept?.usageByOperation));
   const usageByOperation = useRef(keptUsage);
   // The host's fold of every own turn older than the oldest loaded one.
-  const earlierUsage = useRef<CodeConversationUsageTotals | undefined>(kept?.earlierUsage);
+  const earlierUsage = useRef<CheckoutConversationUsageTotals | undefined>(kept?.earlierUsage);
   const noteUsages = useCallback(
     (operationId: CodeOperationId, events: ReadonlyArray<CodeOperationEvent>) => {
       let usageChanged = false;
@@ -1599,7 +1599,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       let nextCursor = 0;
       let pageCount = 0;
       const turns: CheckoutConversationTurn[] = [];
-      const messages: CodeConversationMessage[] = [];
+      const messages: CheckoutConversationMessage[] = [];
       let pageLimits: ReadonlyArray<CodeProviderLimit> = [];
       const usage: typeof usageByOperation.current = new Map();
       earlierUsage.current = undefined;
@@ -1684,11 +1684,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       if (!readsConversationWindow(client)) {
         return hydrateWholeConversation(threadId, request, signal);
       }
-      let window: CodeConversationWindow;
+      let window: CheckoutConversationWindow;
       try {
         window = await client.conversationWindow(
           threadId,
-          { limit: CODE_CONVERSATION_PAGE_TURNS },
+          { limit: CHECKOUT_CONVERSATION_PAGE_TURNS },
           signal,
         );
       } catch (error) {
@@ -1874,7 +1874,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         if (next.kind === "own") {
           const page = await client.conversationWindow(
             threadId,
-            { limit: CODE_CONVERSATION_PAGE_TURNS, before: next.before },
+            { limit: CHECKOUT_CONVERSATION_PAGE_TURNS, before: next.before },
             abort.signal,
           );
           if (!current() || page.threadId !== threadId) return abandoned();
@@ -1932,7 +1932,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         const cursor = next.cursor;
         const page = await client.conversationWindow(
           cursor.threadId,
-          { limit: CODE_CONVERSATION_PAGE_TURNS, ...cursor.anchor },
+          { limit: CHECKOUT_CONVERSATION_PAGE_TURNS, ...cursor.anchor },
           abort.signal,
         );
         if (!current() || page.threadId !== cursor.threadId) return abandoned();
@@ -2137,7 +2137,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             earlierConversationRef.current.ownHasEarlier ||
             earlierConversationRef.current.inherited !== undefined ||
             conversationRef.current.filter((message) => message.role === "user").length >=
-              CODE_CONVERSATION_PAGE_TURNS
+              CHECKOUT_CONVERSATION_PAGE_TURNS
           )
             return;
           const loaded = await readEarlierPage(threadId);
@@ -4365,7 +4365,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           stagedDropped: previousDraft?.stagedDropped === true,
         });
       };
-      const userMessage: CodeConversationMessage = {
+      const userMessage: CheckoutConversationMessage = {
         id: globalThis.crypto.randomUUID(),
         role: "user",
         text: trimmed,
