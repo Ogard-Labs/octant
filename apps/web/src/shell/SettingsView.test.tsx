@@ -177,7 +177,7 @@ it("keeps the Browser without windows off until it is chosen, and promises it to
   expect(details).toBeVisible();
   // Download and upload permissions live on when this goes off, so it names the one kind it ends.
   expect(details).toHaveTextContent(
-    "It covers session permissions you give an automation or subagent under Automation permissions while this is on. Turning this off ends them",
+    "It covers session permissions you give an automation or an agent under Automation permissions while this is on. Turning this off ends them",
   );
 });
 
