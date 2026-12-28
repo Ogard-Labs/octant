@@ -1,3 +1,4 @@
+import { movedThreadRoute } from "@octant/domain/thread-move-prompt";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
@@ -88,15 +89,14 @@ export function reviewCanvases(histories: Histories, threadId: string, mode: Thr
 }
 
 export function bindMoveCanvases(histories: Histories, move: PersonalMove, threadId: string) {
-  const mode = move.code
-    ? THREAD_ROUTE.checkout
-    : move.work
-      ? THREAD_ROUTE.folder
-      : THREAD_ROUTE.text;
+  const mode = movedThreadRoute(move);
   if (!reviewCanvases(histories, move.threadId, mode)) throw Error("Unsupported artifact history.");
   const provenance = {
     hostId: LOCAL_HOST_ID,
-    projectId: move.code?.project.projectId ?? move.work?.project.projectId ?? null,
+    projectId:
+      move[THREAD_ROUTE.checkout]?.project.projectId ??
+      move[THREAD_ROUTE.folder]?.project.projectId ??
+      null,
     threadId,
   };
   return histories.map((history): Parameters<CanvasService["carryMovedCanvas"]>[0] => {

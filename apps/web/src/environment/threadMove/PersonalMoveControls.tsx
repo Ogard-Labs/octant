@@ -15,9 +15,11 @@ import {
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeHostId } from "@octant/contracts/host";
 import { AddRepositoryToComputerContext } from "../../projects/addRepositoryToComputerContext";
-import { MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts/code-operations";
 import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
 import {
+  movedMessageCharacterLimit,
+  movedMessageFits,
+  movedThreadRoute,
   MOVE_CONTINUATION,
   moveCanContinue,
   moveMessageKey,
@@ -162,12 +164,7 @@ export function PersonalMoveControls({
             preview={result}
             transfer={transfer}
             back={back}
-            stack={
-              (mode === THREAD_ROUTE.checkout) !== Boolean(result.code) ||
-              (mode === THREAD_ROUTE.folder) !== Boolean(result.work)
-                ? undefined
-                : federation
-            }
+            stack={mode === movedThreadRoute(result) ? federation : undefined}
           />
         </>
       ) : null}
@@ -286,7 +283,7 @@ function ConfirmMove({
     preview.canSummarize &&
     preview.summaryProvider &&
     preview.summaryModel &&
-    (preview.work || preview.code)
+    (preview[THREAD_ROUTE.folder] || preview[THREAD_ROUTE.checkout])
       ? JSON.stringify([preview.review, preview.summaryProvider, preview.summaryModel])
       : undefined;
   const summarize = !!summary && summaryReview === summary;
@@ -298,11 +295,9 @@ function ConfirmMove({
   const { message } = transfer;
   const continuing = supported && (message?.draft?.continuing ?? requested);
   const prompt = message?.draft?.prompt ?? (requested ? MOVE_CONTINUATION : "");
-  const maxLength = preview.work ? 200_000 : 1_000_000;
+  const maxLength = movedMessageCharacterLimit(preview);
   const instruction = prompt.trim();
-  const exceedsLimit = preview.code
-    ? new TextEncoder().encode(instruction).byteLength > MAX_CODE_OPERATION_TEXT_BYTES
-    : instruction.length > maxLength;
+  const exceedsLimit = !movedMessageFits(preview, instruction);
   const selected = {
     destination,
     ...(preview.projectChoice ? { projectChoice: preview.projectChoice } : {}),
@@ -321,11 +316,7 @@ function ConfirmMove({
     if (!continuing) return void run(action);
     if (!ready || !instruction || exceedsLimit) return;
     void run(action, {
-      mode: preview.code
-        ? THREAD_ROUTE.checkout
-        : preview.work
-          ? THREAD_ROUTE.folder
-          : THREAD_ROUTE.text,
+      mode: movedThreadRoute(preview),
       send: async (threadId, next, signal) => {
         const { sendMovedMessage } =
           await import("@octant/client-runtime/thread-move-request-client");
@@ -388,11 +379,11 @@ function ConfirmMove({
             placeholder="Next message"
             disabled={busy}
             value={prompt}
-            maxLength={preview.code ? undefined : maxLength}
+            maxLength={maxLength}
             rows={3}
             onChange={(event) => message?.change({ continuing, prompt: event.target.value })}
           />
-          {preview.code && exceedsLimit ? (
+          {preview[THREAD_ROUTE.checkout] && exceedsLimit ? (
             <span>Shorten the next message to 64 KiB or less.</span>
           ) : null}
           {!ready && (

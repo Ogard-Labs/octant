@@ -322,7 +322,13 @@ export function gitHandovers(options: {
           plan: notice.plan,
         };
         const start = options.managedMoveCommand(
-          { ...settings, code: { checkout, project: { ...projectChoice, name: project.name } } },
+          {
+            ...settings,
+            [THREAD_ROUTE.checkout]: {
+              checkout,
+              project: { ...projectChoice, name: project.name },
+            },
+          },
           threadId,
           title,
         );

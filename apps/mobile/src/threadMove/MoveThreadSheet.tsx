@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
@@ -12,9 +13,10 @@ import type { MobileRemoteTransport, RemoteSessionStanding } from "@octant/clien
 import {
   createMobileThreadMoveRequestClient,
   createMoveScratchFolder,
-  movedThreadRoute,
 } from "@octant/client-runtime/thread-move-request-client";
 import {
+  movedMessageFits,
+  movedThreadRoute,
   MOVE_CONTINUATION,
   moveCanContinue,
   moveMessageKey,
@@ -32,7 +34,7 @@ import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { MOVE_COPY } from "./moveCopy";
 import { moveReview, type MoveReviewEntry } from "./moveReview";
-import { movedMessageFits, type MovePreview } from "./moveState";
+import type { MovePreview } from "./moveState";
 import type { MoveAction, ThreadMove } from "./useThreadMove";
 import { tShared } from "../language/translate";
 
@@ -426,7 +428,7 @@ function Review(
     preview.canSummarize === true &&
     preview.summaryProvider !== undefined &&
     preview.summaryModel !== undefined &&
-    (preview.work !== undefined || preview.code !== undefined);
+    (preview[THREAD_ROUTE.folder] !== undefined || preview[THREAD_ROUTE.checkout] !== undefined);
   // The offer holds for the review it was made with; a changed review asks again.
   const summarize = canSummarize && summaryOf === preview.review;
   const ready = mayContinue && actsThere(destination);
@@ -460,21 +462,21 @@ function Review(
     );
   };
   const selectFile = (path: string) => {
-    const { code, untracked } = preview;
-    if (code === undefined || untracked === undefined) return;
+    const { [THREAD_ROUTE.checkout]: checkout, untracked } = preview;
+    if (checkout === undefined || untracked === undefined) return;
     const chosen = new Set(preview.selectedUntracked);
     if (!chosen.delete(path)) chosen.add(path);
     void move.run({
       kind: "preview",
       destination: preview.destination,
       projectChoice: {
-        projectId: code.project.projectId,
-        bindingRevisionId: code.project.bindingRevisionId,
+        projectId: checkout.project.projectId,
+        bindingRevisionId: checkout.project.bindingRevisionId,
       },
       selectedUntracked: untracked.filter((file) => chosen.has(file)),
     });
   };
-  const newFiles = preview.code === undefined ? [] : (preview.untracked ?? []);
+  const newFiles = preview[THREAD_ROUTE.checkout] === undefined ? [] : (preview.untracked ?? []);
   const model = `${preview.providerName} · ${preview.model}`;
   return (
     <>
@@ -536,7 +538,7 @@ function Review(
               : !ready
                 ? MOVE_COPY.continueLost(name)
                 : !fits
-                  ? preview.code === undefined
+                  ? preview[THREAD_ROUTE.checkout] === undefined
                     ? MOVE_COPY.tooLong
                     : MOVE_COPY.tooLongCheckout
                   : MOVE_COPY.continueCost(name, model)

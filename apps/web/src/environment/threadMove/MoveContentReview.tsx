@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   PersonalMoveCommand,
   PersonalMoveResult,
@@ -20,16 +21,23 @@ export function MoveContentReview({
   readonly disabled: boolean;
   readonly onReview: (review: Review) => void;
 }) {
-  const { projectChoice, work, code, turns, bytes, sourceSchedules } = result;
+  const {
+    projectChoice,
+    [THREAD_ROUTE.folder]: folderMove,
+    [THREAD_ROUTE.checkout]: checkoutMove,
+    turns,
+    bytes,
+    sourceSchedules,
+  } = result;
   const attachments = result.attachmentReview;
-  const changes = code && result.workingChanges;
-  const commits = code?.checkout.commits;
+  const changes = checkoutMove && result.workingChanges;
+  const commits = checkoutMove?.checkout.commits;
   const [showCommits, setShowCommits] = useState(false);
   const selected = new Set(result.selectedUntracked);
   const excluded = result.excludedUntracked ?? 0;
   function select(path: string, checked: boolean) {
-    if (!code || !result.untracked) return;
-    const { projectId, bindingRevisionId } = code.project;
+    if (!checkoutMove || !result.untracked) return;
+    const { projectId, bindingRevisionId } = checkoutMove.project;
     onReview({
       kind: "preview",
       destination: result.destination,
@@ -50,7 +58,8 @@ export function MoveContentReview({
       )}
       {projectChoice ? (
         <span>
-          {work?.source.scratch ? "Folder" : "Project"} ID · {projectChoice.projectId.slice(0, 8)}
+          {folderMove?.source.scratch ? "Folder" : "Project"} ID ·{" "}
+          {projectChoice.projectId.slice(0, 8)}
         </span>
       ) : null}
       {result.canvasReview?.length ? (
@@ -79,7 +88,7 @@ export function MoveContentReview({
           <span>
             Octant copies attachments with their messages to {result.name}. The originals stay here.
             The conversation pauses there.{" "}
-            {work || code
+            {folderMove || checkoutMove
               ? "Open the files in the earlier conversation. Attach them again to share them with the model."
               : "Octant checks whether the model can use the files when you send your next message."}
           </span>
@@ -94,15 +103,17 @@ export function MoveContentReview({
           </ul>
         </>
       ) : null}
-      {work ? (
+      {folderMove ? (
         <span>
-          {work.source.scratch ? "No Project · New scratch folder" : work.project.name} · Strict on
-          · {accessLevelName(work.source.plan ? "plan" : "ask-first")}.{" "}
-          {work.source.scratch ? "The original folder stays here." : "Project files stay here."} The
-          next message includes up to 12,000 characters of recent history.
+          {folderMove.source.scratch ? "No Project · New scratch folder" : folderMove.project.name}{" "}
+          · Strict on · {accessLevelName(folderMove.source.plan ? "plan" : "ask-first")}.{" "}
+          {folderMove.source.scratch
+            ? "The original folder stays here."
+            : "Project files stay here."}{" "}
+          The next message includes up to 12,000 characters of recent history.
         </span>
       ) : null}
-      {work?.source.scratch && result.scratchDocuments?.length ? (
+      {folderMove?.source.scratch && result.scratchDocuments?.length ? (
         <>
           <span>Copy these documents to the new folder on {result.name}</span>
           <ul className="move-thread__list" aria-label="Documents to copy">
@@ -114,23 +125,23 @@ export function MoveContentReview({
           </ul>
         </>
       ) : null}
-      {code ? (
+      {checkoutMove ? (
         <span>
-          {code.project.name} · {code.checkout.branch} at {code.checkout.head.slice(0, 8)}. A new
-          worktree starts there with Strict on and{" "}
-          {accessLevelName(code.checkout.plan ? "plan" : "ask-first")}.{" "}
+          {checkoutMove.project.name} · {checkoutMove.checkout.branch} at{" "}
+          {checkoutMove.checkout.head.slice(0, 8)}. A new worktree starts there with Strict on and{" "}
+          {accessLevelName(checkoutMove.checkout.plan ? "plan" : "ask-first")}.{" "}
           {commits || changes?.length || result.selectedUntracked ? null : "Files stay here. "}
           The next message includes up to 12,000 characters of recent history.
         </span>
       ) : null}
-      {code && commits && (
+      {checkoutMove && commits && (
         <>
           <span>
             Octant copies author details, full commit messages and committed changes to the new
             worktree on {result.name}. Nothing is pushed or overwritten.
           </span>
           <OctantCollapsible
-            summary={`${commits.count} ${commits.count === 1 ? "commit" : "commits"} · ${commits.base.slice(0, 8)} → ${code.checkout.head.slice(0, 8)}`}
+            summary={`${commits.count} ${commits.count === 1 ? "commit" : "commits"} · ${commits.base.slice(0, 8)} → ${checkoutMove.checkout.head.slice(0, 8)}`}
             onToggle={(event) => setShowCommits(event.currentTarget.open)}
           >
             {showCommits && (
@@ -169,7 +180,7 @@ export function MoveContentReview({
           </ul>
         </>
       ) : null}
-      {code && result.untracked?.length ? (
+      {checkoutMove && result.untracked?.length ? (
         <>
           <span>
             Choose new files to copy to {result.name}. They’ll stay untracked. Unchecked and ignored
@@ -191,7 +202,7 @@ export function MoveContentReview({
           </ul>
         </>
       ) : null}
-      {code && excluded > 0 ? (
+      {checkoutMove && excluded > 0 ? (
         <span>
           {excluded} {excluded === 1 ? "other new file stays" : "other new files stay"} here because
           Octant can’t safely copy {excluded === 1 ? "it" : "them"}.

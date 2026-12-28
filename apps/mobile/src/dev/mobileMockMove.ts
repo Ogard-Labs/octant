@@ -1,4 +1,4 @@
-import { MOVE_FIELD } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, MOVE_FIELD } from "@octant/contracts/thread-protocol";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   PERSONAL_MOVE_COMMAND_PATH,
@@ -54,7 +54,7 @@ export function createMockThreadMoves(input: {
         turns: 25,
         bytes: 48_300,
         projectChoice: input.project,
-        code: {
+        [THREAD_ROUTE.checkout]: {
           checkout: {
             repository: REVIEW,
             head: COMMIT,
@@ -84,7 +84,7 @@ export function createMockThreadMoves(input: {
         ...common,
         turns: 3,
         bytes: 9_400,
-        work: {
+        [THREAD_ROUTE.folder]: {
           source: { nameDigest: REVIEW, bindingDigest: REVIEW, plan: false },
           project: { ...input.project, name: "Launch", version: 1, providerVersion: 1 },
         },

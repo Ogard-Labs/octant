@@ -241,6 +241,13 @@ reviews the current content once the thread is idle. The agent supplies no
 continuation message, approval or transfer command. Restart drops suggestions. The normal
 durable move protocol starts only when the person confirms the review.
 
+The desktop and phone use the same [continuation checks](../../packages/domain/src/threadMovePrompt.ts).
+If a review claims both a folder grant and a separate checkout target, neither
+client can send a first message. A conflicting target could send the prompt
+to the wrong Project. The destination's normal input limits apply. A checkout
+accepts up to 64 KiB of UTF-8 text, a folder accepts 200,000 characters and
+a thread without a folder accepts 1,000,000 characters.
+
 <a id="moving-a-personal-chat"></a>
 
 ## Moving a thread without a folder
@@ -367,9 +374,9 @@ content. The source keeps its read-only history under the same
 With a ready direct pairing, **Move and pause** is the default unless the
 person asked to continue. For **Move and continue** the person reviews one
 message and confirms the provider, model and possible charge. Only a fresh
-activation receipt lets the window
-send that message through the destination's ordinary authenticated `work`
-turn route. The move carries neither the message nor permission to spend.
+activation receipt lets the window send that message through the
+destination's authenticated turn route for the folder. The move carries
+neither the message nor permission to spend.
 The move id identifies both the request and the turn. To prevent an
 unintended provider run even with Strict off, the host rechecks access,
 the reviewed thread, Project and provider versions and the absence of any

@@ -54,12 +54,13 @@ import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
 
 export function managedMoveCommand(
-  move: PersonalMove | Pick<PersonalMove, "code" | "model" | "provider">,
+  move: PersonalMove | Pick<PersonalMove, typeof THREAD_ROUTE.checkout | "model" | "provider">,
   destinationThreadId: string,
   title: string,
 ) {
-  if (!move.code) throw new Error("Missing checkout.");
-  const { project, checkout } = move.code;
+  const checkoutTarget = move[THREAD_ROUTE.checkout];
+  if (!checkoutTarget) throw new Error("Missing checkout.");
+  const { project, checkout } = checkoutTarget;
   return decodeCheckoutThreadCommand({
     kind: THREAD_COMMAND.checkout.createManaged,
     threadId: destinationThreadId,
@@ -97,26 +98,27 @@ export function moveProvider(persistence: PersistenceService) {
 }
 
 function currentCheckoutTarget(persistence: PersistenceService, move: PersonalMove) {
+  const checkoutTarget = move[THREAD_ROUTE.checkout];
   const settings = moveProvider(persistence);
   if (
-    !move.code ||
+    !checkoutTarget ||
     !settings ||
     settings.provider !== move.provider ||
     settings.model !== move.model
   )
     return false;
-  const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
-  const versions = move.code.project.versions;
+  const project = persistence.readProject(decodeProjectId(checkoutTarget.project.projectId));
+  const versions = checkoutTarget.project.versions;
   return (
     project?.type === THREAD_ROUTE.checkout &&
     project.lifecycle === "active" &&
     (!move[MOVE_FIELD.continueCheckout] ||
       (versions !== undefined && !project.actions?.some((action) => action.preparesWorktrees))) &&
     (!versions ||
-      (project.name === move.code.project.name &&
+      (project.name === checkoutTarget.project.name &&
         project.version === versions.project &&
         settings.providerVersion === versions.provider)) &&
-    project.bindingHistory.at(-1)?.revisionId === move.code.project.bindingRevisionId
+    project.bindingHistory.at(-1)?.revisionId === checkoutTarget.project.bindingRevisionId
   );
 }
 
@@ -133,15 +135,16 @@ export async function inspectMovedCheckoutTurn(
   const active = moveHead(persistence.journal, INCOMING_MOVE, operationId)?.record;
   if (active?.phase !== "active") return;
   const { move, [MOVE_FIELD.checkoutStart]: checkoutStart } = active;
+  const checkoutTarget = move[THREAD_ROUTE.checkout];
   if (
     active.destinationThreadId !== thread.id ||
     !active.move[MOVE_FIELD.continueCheckout] ||
-    !active.move.code ||
+    !checkoutTarget ||
     !checkoutStart ||
     checkout.kind !== "managed-worktree"
   )
     return;
-  const { project, checkout: expected } = active.move.code;
+  const { project, checkout: expected } = checkoutTarget;
   const branch = movedThreadBranchIntent(thread.id);
   const current = () => {
     const bound = readMoveCheckout(persistence.connection, thread.id);
@@ -356,15 +359,16 @@ export function personalCheckoutMoves(options: {
       if (created) return { expectedVersion: created.version, checkoutId: created.checkoutId };
     },
     async canReceiveFiles(move: PersonalMove, { files, commits }: MovedConversation) {
-      if (!move.code || !current(move)) return false;
-      const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
+      const checkoutTarget = move[THREAD_ROUTE.checkout];
+      if (!checkoutTarget || !current(move)) return false;
+      const project = persistence.readProject(decodeProjectId(checkoutTarget.project.projectId));
       if (project?.type !== THREAD_ROUTE.checkout) return false;
-      const { checkout } = move.code;
+      const { checkout } = checkoutTarget;
       const root = project.binding.canonicalRoot;
       if (files && !(await fileWriter.canRestoreWorkingTree(root))) return false;
       if (checkout.commits)
         return (
-          !!move.code.project.versions &&
+          !!checkoutTarget.project.versions &&
           commits?.length === checkout.commits.count &&
           restoreMoveCommits(root, checkout.commits.base, checkout.head, commits, files, false)
         );
@@ -522,11 +526,12 @@ export function personalCheckoutMoves(options: {
       authorized: () => boolean,
       commit: (write: () => void) => void,
     ) {
-      if (!move.code || !current(move) || !authorized())
+      const checkoutTarget = move[THREAD_ROUTE.checkout];
+      if (!checkoutTarget || !current(move) || !authorized())
         throw new Error("The thread move changed.");
-      const project = persistence.readProject(decodeProjectId(move.code.project.projectId));
+      const project = persistence.readProject(decodeProjectId(checkoutTarget.project.projectId));
       if (project?.type !== THREAD_ROUTE.checkout) throw new Error("The thread move changed.");
-      const expected = move.code.checkout;
+      const expected = checkoutTarget.checkout;
       if (
         expected.commits &&
         (!conversation.commits ||
@@ -545,7 +550,7 @@ export function personalCheckoutMoves(options: {
       const movedFiles = conversation.files
         ? await moveFileTrees(
             project.binding.canonicalRoot,
-            move.code.checkout.head,
+            checkoutTarget.checkout.head,
             conversation.files,
           )
         : undefined;

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type Thread } from "@octant/contracts/thread";
 import type { PersonalMove } from "@octant/contracts/thread-move-requests";
 import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
@@ -18,5 +19,8 @@ export function readMoveCheckout(connection: SqliteConnection, id: string) {
 /** A saved receipt describes the capabilities it moved. It cannot change them. */
 export function moveMatchesThread(move: PersonalMove, thread: Thread) {
   const checkout = hasThreadCheckout(thread);
-  return !!move.code === checkout && !!move.work === (hasThreadFolder(thread) && !checkout);
+  return (
+    !!move[THREAD_ROUTE.checkout] === checkout &&
+    !!move[THREAD_ROUTE.folder] === (hasThreadFolder(thread) && !checkout)
+  );
 }

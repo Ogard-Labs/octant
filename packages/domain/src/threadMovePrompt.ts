@@ -1,4 +1,5 @@
-import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts/code-operations";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MOVE_FIELD,
   THREAD_ROUTE,
@@ -64,23 +65,47 @@ export function moveReviewDestination(result: PersonalMoveResult | undefined): s
   return undefined;
 }
 
+type MovePreview = Extract<PersonalMoveResult, { status: "preview" }>;
+type MoveBinding = Pick<MovePreview, FolderBoundRoute>;
+
+/** Reviews and signed moves use the same binding keys. Validate conflicts before acting. */
+export function movedThreadRoute(move: MoveBinding): ThreadRoute {
+  if (move[THREAD_ROUTE.checkout]) return THREAD_ROUTE.checkout;
+  if (move[THREAD_ROUTE.folder]) return THREAD_ROUTE.folder;
+  return THREAD_ROUTE.text;
+}
+
+/** Checkout messages use a UTF-8 byte limit. The other composers count characters. */
+export function movedMessageCharacterLimit(move: MoveBinding): number | undefined {
+  if (move[THREAD_ROUTE.checkout]) return undefined;
+  return move[THREAD_ROUTE.folder] ? 200_000 : 1_000_000;
+}
+
+export function movedMessageFits(move: MoveBinding, text: string): boolean {
+  const characters = movedMessageCharacterLimit(move);
+  return characters === undefined
+    ? new TextEncoder().encode(text).byteLength <= MAX_CODE_OPERATION_TEXT_BYTES
+    : text.length <= characters;
+}
+
 /** A new file selection can keep the message only for the same checkout,
  * Project, provider and model. */
-export function moveMessageKey(preview: Extract<PersonalMoveResult, { status: "preview" }>) {
-  return preview.code
-    ? JSON.stringify([preview.destination, preview.provider, preview.model, preview.code])
+export function moveMessageKey(preview: MovePreview) {
+  const checkout = preview[THREAD_ROUTE.checkout];
+  return checkout
+    ? JSON.stringify([preview.destination, preview.provider, preview.model, checkout])
     : preview.review;
 }
 
 /** The direct pairing is checked separately by the device sending the message. */
-export function moveCanContinue(
-  preview: Extract<PersonalMoveResult, { status: "preview" }>,
-): boolean {
+export function moveCanContinue(preview: MovePreview): boolean {
+  const checkout = preview[THREAD_ROUTE.checkout];
+  if (preview.attachmentReview?.length) return false;
+  if (!checkout) return true;
   return (
-    !preview.attachmentReview?.length &&
-    (preview.code === undefined ||
-      (preview[MOVE_FIELD.canStartCheckout] === true &&
-        preview.code.project.versions !== undefined))
+    !preview[THREAD_ROUTE.folder] &&
+    preview[MOVE_FIELD.canStartCheckout] === true &&
+    checkout.project.versions !== undefined
   );
 }
 

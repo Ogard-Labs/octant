@@ -3,13 +3,13 @@ import type { FederatedRemoteTransport, MobileRemoteTransport } from "@octant/cl
 import {
   moveContinuation,
   movedFirstMessage,
-  movedThreadRoute,
   previewPromptedMove,
   requestMobilePersonalMove,
   sendMovedMessage,
 } from "@octant/client-runtime/thread-move-request-client";
 import type { PersonalMoveCommand } from "@octant/contracts/thread-move-requests";
 import {
+  movedThreadRoute,
   moveReviewDestination,
   replaceableMoveRead,
   type ThreadMovePrompt,

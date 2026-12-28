@@ -1,3 +1,4 @@
+import { movedThreadRoute } from "@octant/domain/thread-move-prompt";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   ComputerLinkRequestId,
@@ -10,7 +11,6 @@ import {
   createMobileThreadMoveRequestClient,
   createThreadMoveRequestClient,
   movedFirstMessage,
-  movedThreadRoute,
   previewPromptedMove,
   readReceivedMoves,
   requestMobilePersonalMove,

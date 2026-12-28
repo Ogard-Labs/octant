@@ -1,4 +1,4 @@
-import { MOVE_FIELD } from "./threadProtocol";
+import { MOVE_FIELD, THREAD_ROUTE } from "./threadProtocol";
 import { CanvasVersion } from "./canvas";
 /**
  * A thread's cards about the person's linked computers: the agent's request
@@ -287,9 +287,14 @@ const MoveFolderProject = Schema.Struct({
   version: Schema.Int.check(Schema.isGreaterThan(0)),
   providerVersion: Schema.Int.check(Schema.isGreaterThan(0)),
 });
+// The two optional fields keep their published names in reviews and signed receipts.
 const projectTarget = {
-  work: Schema.optional(Schema.Struct({ source: MoveFolderSource, project: MoveFolderProject })),
-  code: Schema.optional(Schema.Struct({ checkout: MoveCheckout, project: MoveProject })),
+  [THREAD_ROUTE.folder]: Schema.optional(
+    Schema.Struct({ source: MoveFolderSource, project: MoveFolderProject }),
+  ),
+  [THREAD_ROUTE.checkout]: Schema.optional(
+    Schema.Struct({ checkout: MoveCheckout, project: MoveProject }),
+  ),
 };
 
 const computer = Schema.Struct({ memberId: GuidString, name: bounded(256) });
@@ -686,7 +691,7 @@ export const PersonalMoveRequest = Schema.Union([
     checkout: Schema.optional(MoveCheckout),
     findBase: Schema.optional(Schema.Literal(true)),
     [MOVE_FIELD.offerCheckoutStart]: Schema.optional(Schema.Literal(true)),
-    work: Schema.optional(MoveFolderSource),
+    [THREAD_ROUTE.folder]: Schema.optional(MoveFolderSource),
   }),
   Schema.Struct({
     kind: Schema.Literal("prepare"),

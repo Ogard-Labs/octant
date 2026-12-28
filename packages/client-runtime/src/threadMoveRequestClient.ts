@@ -1,4 +1,3 @@
-import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   MOVE_FIELD,
   THREAD_ROUTE,
@@ -185,13 +184,15 @@ function checkedMoveReply(
     const selected = reply.selectedUntracked ?? [];
     const candidates = new Set(reply.untracked);
     if (
-      ((candidates.size || reply.excludedUntracked) && (!reply.code || !reply.selectedUntracked)) ||
+      ((candidates.size || reply.excludedUntracked) &&
+        (!reply[THREAD_ROUTE.checkout] || !reply.selectedUntracked)) ||
       selected.length !== requested.length ||
       selected.some((path, index) => requested[index] !== path || !candidates.has(path)) ||
       (command.selectedUntracked &&
         (command.destination !== reply.destination ||
-          command.projectChoice?.projectId !== reply.code?.project.projectId ||
-          command.projectChoice?.bindingRevisionId !== reply.code?.project.bindingRevisionId ||
+          command.projectChoice?.projectId !== reply[THREAD_ROUTE.checkout]?.project.projectId ||
+          command.projectChoice?.bindingRevisionId !==
+            reply[THREAD_ROUTE.checkout]?.project.bindingRevisionId ||
           command.projectChoice?.projectId !== reply.projectChoice?.projectId ||
           command.projectChoice?.bindingRevisionId !== reply.projectChoice?.bindingRevisionId))
     )
@@ -274,7 +275,8 @@ export async function previewPromptedMove(
         result.status === "projects" ||
         result.status === "scratch" ||
         (result.status === "preview" &&
-          (result.code ?? result.work)?.project.projectId !== target.projectId) ||
+          (result[THREAD_ROUTE.checkout] ?? result[THREAD_ROUTE.folder])?.project.projectId !==
+            target.projectId) ||
         (result.status === "refused" && result.setup)
       )
         return refused(mismatch);
@@ -317,16 +319,6 @@ export async function requestMobilePersonalMove(
 
 type MovePreview = Extract<PersonalMoveResult, { status: "preview" }>;
 type MoveComplete = Extract<PersonalMoveResult, { status: "complete" }>;
-
-/** The reviewed resource binding determines where the first message can run. */
-export const movedThreadRoute = (
-  preview: Pick<MovePreview, FolderBoundRoute>,
-): MovedThreadReference["mode"] =>
-  preview[THREAD_ROUTE.checkout]
-    ? THREAD_ROUTE.checkout
-    : preview[THREAD_ROUTE.folder]
-      ? THREAD_ROUTE.folder
-      : THREAD_ROUTE.text;
 
 const CONTINUE_MOVE = {
   [THREAD_ROUTE.text]: { [MOVE_FIELD.continueText]: true },
@@ -375,7 +367,7 @@ export async function sendMovedMessage(input: {
 }): Promise<boolean> {
   const { preview, threadId, next, instruction, signal } = input;
   const { destination } = preview;
-  if (preview.code)
+  if (preview[THREAD_ROUTE.checkout])
     return (
       "checkoutId" in next &&
       submitMovedCheckoutMessage({
@@ -389,14 +381,14 @@ export async function sendMovedMessage(input: {
     );
   const transport = input.transport();
   if (transport?.hostId !== destination || signal.aborted) return false;
-  const { work } = preview;
+  const folder = preview[THREAD_ROUTE.folder];
   const response = await transport.authenticatedFetch({
     method: "POST",
-    path: work ? "/api/work/turns" : "/api/chat/commands",
+    path: folder ? "/api/work/turns" : "/api/chat/commands",
     signal,
     headers: { "content-type": "application/json" },
     body: JSON.stringify(
-      work
+      folder
         ? {
             kind: THREAD_COMMAND.folder.startTurn,
             threadId,
@@ -405,13 +397,13 @@ export async function sendMovedMessage(input: {
             prompt: instruction,
             expectedFirstTurn: {
               threadVersion: next.expectedVersion,
-              projectVersion: work.project.version,
-              providerVersion: work.project.providerVersion,
+              projectVersion: folder.project.version,
+              providerVersion: folder.project.providerVersion,
             },
             authority: {
               hostId: "local",
-              projectId: work.project.projectId,
-              bindingRevisionId: work.project.bindingRevisionId,
+              projectId: folder.project.projectId,
+              bindingRevisionId: folder.project.bindingRevisionId,
               workingDirectory: ".",
               confinementPosture: "project-root-confined",
               providerInstanceId: preview.provider,
@@ -421,7 +413,7 @@ export async function sendMovedMessage(input: {
         : { kind: THREAD_COMMAND.text.sendTurn, threadId, ...next, prompt: instruction },
     ),
   });
-  if (!response.ok || !work) return response.ok;
+  if (!response.ok || !folder) return response.ok;
   const receipt: unknown = await response.json();
   if (
     !receipt ||

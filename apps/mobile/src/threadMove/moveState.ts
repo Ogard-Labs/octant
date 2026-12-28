@@ -1,5 +1,4 @@
 import type { MobilePersonalMoveAnswer } from "@octant/client-runtime/thread-move-request-client";
-import { MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts";
 import { moveReviewDestination, type MoveComputer } from "@octant/domain/thread-move-prompt";
 import type {
   PersonalMoveCommand,
@@ -68,13 +67,3 @@ export function moveHoldsThread(state: MoveState): boolean {
 /** Whether the computer can still change its answer without the person doing anything. */
 export const moveUnsettled = (state: MoveState): boolean =>
   state.uncertain || state.result?.status === "pending";
-
-/** The one message sent with a move, held to what its mode takes. */
-export function movedMessageFits(
-  preview: Pick<MovePreview, "code" | "work">,
-  text: string,
-): boolean {
-  if (preview.code)
-    return new TextEncoder().encode(text).byteLength <= MAX_CODE_OPERATION_TEXT_BYTES;
-  return text.length <= (preview.work ? 200_000 : 1_000_000);
-}

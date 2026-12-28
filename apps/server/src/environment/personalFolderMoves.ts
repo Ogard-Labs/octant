@@ -100,8 +100,9 @@ function portableTurn(turn: FolderTurnState) {
 }
 
 export function folderMoveCommand(move: PersonalMove, threadId: string, title: string) {
-  if (!move.work) throw new Error("Missing Project.");
-  const { project, source } = move.work;
+  const folderTarget = move[THREAD_ROUTE.folder];
+  if (!folderTarget) throw new Error("Missing Project.");
+  const { project, source } = folderTarget;
   return decodeFolderThreadCommand({
     kind: THREAD_COMMAND.folder.create,
     threadId,
@@ -148,16 +149,17 @@ export function personalFolderMoves(options: {
     return { project, revision, provider, model };
   }
   function current(move: PersonalMove, createdId?: string) {
-    if (!move.work) return false;
-    const { project } = move.work;
+    const folderTarget = move[THREAD_ROUTE.folder];
+    if (!folderTarget) return false;
+    const { project } = folderTarget;
     const bound = persistence.readProject(decodeProjectId(project.projectId));
     if (bound?.type !== THREAD_ROUTE.folder) return false;
     if (
-      move.work.source.scratch &&
+      folderTarget.source.scratch &&
       projection.list().some((t) => t.projectId === bound.id && t.id !== createdId)
     )
       return false;
-    const target = match(move.work.source, bound);
+    const target = match(folderTarget.source, bound);
     return Boolean(
       target &&
       target.project.id === project.projectId &&
@@ -222,8 +224,10 @@ export function personalFolderMoves(options: {
       );
     },
     canReceiveDocuments(move: PersonalMove, conversation: MovedConversation) {
-      if (!move.work?.source.scratch || conversation.commits || !conversation.files) return false;
-      const project = persistence.readProject(decodeProjectId(move.work.project.projectId));
+      const folderTarget = move[THREAD_ROUTE.folder];
+      if (!folderTarget?.source.scratch || conversation.commits || !conversation.files)
+        return false;
+      const project = persistence.readProject(decodeProjectId(folderTarget.project.projectId));
       return (
         project?.type === THREAD_ROUTE.folder &&
         project.origin === "scratch" &&
@@ -434,10 +438,11 @@ export function personalFolderMoves(options: {
       authorized: () => boolean,
       commit: (write: () => void) => void,
     ) {
-      if (!move.work || !current(move) || !authorized())
+      const folderTarget = move[THREAD_ROUTE.folder];
+      if (!folderTarget || !current(move) || !authorized())
         throw new Error("The thread move changed.");
-      if (move.work.source.scratch) {
-        const project = persistence.readProject(decodeProjectId(move.work.project.projectId));
+      if (folderTarget.source.scratch) {
+        const project = persistence.readProject(decodeProjectId(folderTarget.project.projectId));
         if (
           project?.type !== THREAD_ROUTE.folder ||
           !(await restoreScratchDocuments(
@@ -466,7 +471,7 @@ export function personalFolderMoves(options: {
         current(move, destinationThreadId) &&
         authorized() &&
         created.thread.strict === true &&
-        created.thread.access === (move.work.source.plan ? "plan" : "ask-first") &&
+        created.thread.access === (folderTarget.source.plan ? "plan" : "ask-first") &&
         created.thread.providerInstanceId === move.provider &&
         created.thread.modelId === move.model &&
         !turnProjection.listForThread(created.thread.id).length
