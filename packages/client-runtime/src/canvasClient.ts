@@ -1293,7 +1293,7 @@ async function request<T>(
   try {
     body = text.length === 0 ? {} : JSON.parse(text);
   } catch {
-    throw new CanvasClientFailure("Canvas response was not valid JSON.", response.status);
+    throw new CanvasClientFailure("Artifact response was not valid JSON.", response.status);
   }
   if (!response.ok) {
     const message =
@@ -1302,12 +1302,12 @@ async function request<T>(
       "message" in body &&
       typeof (body as { message: unknown }).message === "string"
         ? (body as { message: string }).message
-        : "Canvas request failed.";
+        : "Artifact request failed.";
     throw new CanvasClientFailure(message, response.status);
   }
   try {
     return decode(body);
   } catch {
-    throw new CanvasClientFailure("Canvas response did not match the contract.", response.status);
+    throw new CanvasClientFailure("Artifact response did not match the contract.", response.status);
   }
 }

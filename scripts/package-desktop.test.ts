@@ -370,7 +370,7 @@ describe("desktop packaging boundary", () => {
     ).toThrow(/matching host/);
     expect(nativePayloadsToStrip(target.platform)).toEqual([]);
     expect(createPackagerOptions("/tmp/stage", "/tmp/out", "0.1.0", target)).toMatchObject({
-      win32metadata: { CompanyName: "Ogard Labs" },
+      win32metadata: { CompanyName: "Ogard Labs AS" },
     });
   });
 

@@ -98,12 +98,12 @@ async function run(executable: string): Promise<void> {
 
   const inventory = page.locator('[data-canvas-inventory-evidence="inventory"]');
   results.inventoryLoaded =
-    (await inventory.getByRole("heading", { name: "Canvases" }).count()) === 1;
+    (await inventory.getByRole("heading", { name: "Artifacts" }).count()) === 1;
   results.inventoryListsRows =
     (await inventory.getByText("Quarterly summary").count()) === 1 &&
     (await inventory.getByText("Product roadmap").count()) === 1;
 
-  await inventory.getByRole("textbox", { name: "Search canvases" }).fill("roadmap");
+  await inventory.getByRole("textbox", { name: "Search artifacts" }).fill("roadmap");
   await page.waitForFunction(() => {
     const inventorySection = document.querySelector('[data-canvas-inventory-evidence="inventory"]');
     return (
@@ -115,7 +115,7 @@ async function run(executable: string): Promise<void> {
     (await inventory.getByText("Product roadmap").count()) === 1 &&
     (await inventory.getByText("Quarterly summary").count()) === 0;
 
-  await inventory.getByRole("textbox", { name: "Search canvases" }).fill("");
+  await inventory.getByRole("textbox", { name: "Search artifacts" }).fill("");
   await page.waitForFunction(() => {
     const inventorySection = document.querySelector('[data-canvas-inventory-evidence="inventory"]');
     return inventorySection?.textContent?.includes("Quarterly summary") === true;
@@ -166,8 +166,8 @@ async function run(executable: string): Promise<void> {
 
   const unavailable = page.locator('[data-canvas-inventory-evidence="unavailable"]');
   results.unavailablePlaceholder =
-    (await unavailable.getByText("Canvas unavailable").count()) === 1 &&
-    (await unavailable.getByText("Canvas is no longer available in this Project.").count()) === 1;
+    (await unavailable.getByText("Artifact unavailable").count()) === 1 &&
+    (await unavailable.getByText("Artifact is no longer available in this Project.").count()) === 1;
 
   const evidenceDir = join(repoRoot, ".canvas-inventory-browser-evidence");
   await Bun.$`mkdir -p ${evidenceDir}`.quiet();

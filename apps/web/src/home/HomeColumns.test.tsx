@@ -1,0 +1,28 @@
+import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { BehindSettings } from "../shell/SettingsStage";
+import { HomeColumns } from "./HomeColumns";
+
+describe("HomeColumns", () => {
+  it.each([
+    ["nothing to list", []],
+    ["a place of its own to show", [<section key="pull-requests">Pull requests</section>]],
+  ])("opens a quiet Home with %s to the background, and not under Settings", (_, side) => {
+    const page = (settingsOpen: boolean) => (
+      <BehindSettings covered={settingsOpen}>
+        <HomeColumns empty="Nothing here yet" main={[]} quiet side={side} />
+      </BehindSettings>
+    );
+    const { container, rerender } = render(page(false));
+    const quiet = () => container.querySelector(".home-columns")?.hasAttribute("data-quiet");
+    expect(quiet()).toBe(true);
+
+    // Settings lays its own veil over the background, and a page left open to it
+    // underneath would draw a start screen's instead.
+    rerender(page(true));
+    expect(quiet()).toBe(false);
+
+    rerender(page(false));
+    expect(quiet()).toBe(true);
+  });
+});

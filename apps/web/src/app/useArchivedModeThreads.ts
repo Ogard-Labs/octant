@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ArchiveReader } from "../shell/ArchiveView";
+import type { ArchiveReader } from "../shell/archivedThreads";
 
 export type ArchivedModeThreadsStatus = "idle" | "loading" | "ready" | "unavailable";
 

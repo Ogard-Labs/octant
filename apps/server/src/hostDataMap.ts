@@ -220,7 +220,7 @@ function composeProject(
     type: project.type,
     journal,
     projections: journal,
-    artifacts: [{ name: "Canvas and library artifacts", location: journal }],
+    artifacts: [{ name: "Artifacts and saved library files", location: journal }],
     caches: [{ name: "Thread attachments and scratch", location: { kind: "unknown" } }],
     credentials: { kind: "unknown" },
     ...(boundRoot === undefined ? {} : { boundRoot }),

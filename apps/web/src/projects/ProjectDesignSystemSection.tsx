@@ -231,7 +231,7 @@ export function ProjectDesignSystemSection(props: ProjectDesignSystemSectionProp
           <h2 id={`design-system-${String(projectId)}`}>Design system</h2>
           <p>
             Each DESIGN.md in this Project&apos;s folder is a design system. Every turn follows it,
-            and Canvas documents, decks, and designs draw with its tokens. The nearest DESIGN.md
+            and artifact documents, decks, and designs draw with its tokens. The nearest DESIGN.md
             above a file governs it.
           </p>
         </div>
@@ -420,13 +420,13 @@ function DesignSystemView(props: {
       </div>
       {reading.frontMatter === "invalid" ? (
         <OctantAlert tone="warning">
-          The header between the --- lines could not be read, so Canvas gets no tokens.
+          The header between the --- lines could not be read, so artifacts get no tokens.
         </OctantAlert>
       ) : null}
       {reading.frontMatter === "absent" ? (
         <p className="project-provider-policy__hint">
           This file has no tokens. Turns still follow its text; add colours, typography, radius, and
-          spacing in front matter for Canvas to draw with them.
+          spacing in front matter for artifacts to use them.
         </p>
       ) : null}
       {groups.map(({ group, tokens }) => (
@@ -451,8 +451,8 @@ function DesignSystemView(props: {
       ))}
       {refused.length === 0 ? null : (
         <div className="project-design-system__group">
-          <h4>Not used by Canvas</h4>
-          <ul aria-label="Not used by Canvas" className="project-design-system__refused">
+          <h4>Not used in artifacts</h4>
+          <ul aria-label="Not used in artifacts" className="project-design-system__refused">
             {refused.map((token, index) => (
               <li key={`${token.token}-${String(index)}`}>
                 <code>{token.key}</code>{" "}
@@ -522,7 +522,7 @@ function FollowsLine(props: {
   const choice = props.list.choice;
   const follows =
     choice?.kind === "none"
-      ? "Design systems are off for this Project. Turns get none, and Canvas uses the brand kit or workspace colours."
+      ? "Design systems are off for this Project. Turns get none, and artifacts use the brand kit or workspace colours."
       : props.list.choiceMissing === true && choice?.kind === "file"
         ? `The chosen ${placeOf(choice, props.mainFolder)} is missing, so this Project follows no design system until it is back or another is chosen.`
         : primary === undefined

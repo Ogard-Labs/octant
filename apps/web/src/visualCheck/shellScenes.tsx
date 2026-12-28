@@ -26,7 +26,11 @@ import { ActiveWorkDigest } from "../activeWork/ActiveWorkDigest";
 import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
 import { ACTIVE_WORK_COMPUTERS } from "./finishedThreadScenes";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
-import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import {
+  ProjectSidebarSection,
+  type ThreadGroupsSidebarBinding,
+} from "../projects/ProjectSidebarSection";
+import { ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
 import {
   ServerCodeProjectsContext,
@@ -61,7 +65,12 @@ import { dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import type { DockLiveThread } from "../shell/useDockToolStates";
 import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { describeUtilityTabs } from "../shell/utilityTabs";
-import { writeThreadArrangement } from "../shell/activityViewModel";
+import {
+  writeShowsArchivedThreads,
+  writeThreadArrangement,
+  type SidebarThreadArrangement,
+} from "../shell/activityViewModel";
+import type { ArchivedThreadsSource } from "../projects/ArchivedThreadsGroup";
 import {
   ALL_CODE_PROJECTS_VIEW_ID,
   createCodeProjectView,
@@ -97,6 +106,8 @@ import {
   SHELL_SEARCH_QUERY,
   SHELL_THREAD,
   SHELL_THREAD_ID,
+  SHELL_ARCHIVED_THREADS,
+  SHELL_THREAD_GROUPS,
   SHELL_THREADS,
   SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
@@ -183,8 +194,10 @@ interface ShellWindow {
    * headings, as the Sidebar setting does.
    */
   readonly sidebarRows?: "flat" | "headings";
-  /** The list stands as the Project tree, under two saved Project views. */
-  readonly projectTree?: boolean;
+  /** The list stands as Projects, under two saved Project views, or as the person's Groups. */
+  readonly arrangement?: "projects" | "folders";
+  /** The archived threads are shown too, last at the sidebar's foot. */
+  readonly archivedThreads?: true;
   /**
    * What the window says over itself: a lost connection and downloaded update, or
    * the centred ⌘Q hint. Both are the app's own components, drawn as `App.tsx`
@@ -442,7 +455,8 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     sidebarRows: "flat",
   },
   {
-    // The same list with Settings › Sidebar › Headings in the thread list on.
+    // The same list with Settings › Sidebar › Headings in the thread list on,
+    // and the card that follows an update at its foot.
     id: "shell-sidebar-headings",
     iconRail: "always",
     sidebarHidden: false,
@@ -452,14 +466,36 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     sidebarRows: "headings",
   },
   {
-    // The Project tree with two saved Project views beside All Projects.
+    // Projects with two saved Project views beside All Projects.
     id: "shell-project-tree",
     iconRail: "always",
     sidebarHidden: false,
     desktop: true,
     dock: "environment",
     projectAction: false,
-    projectTree: true,
+    arrangement: "projects",
+  },
+  {
+    // Groups: a pinned thread, two groups, one of them just made by dropping
+    // a thread on another and waiting for its name, and the threads in none.
+    id: "shell-sidebar-groups",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    arrangement: "folders",
+  },
+  {
+    // The list with archived threads shown at its foot, and its menu open.
+    id: "shell-sidebar-archived",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    sidebarRows: "headings",
+    archivedThreads: true,
   },
   {
     // The thread beside a Browser in the side panel: Environment floats over
@@ -615,7 +651,6 @@ const DESTINATIONS = {
 const CHROME_ACTIONS: WindowControlsContainerProps["actions"] = {
   openThreadSearch: noop,
   recoverZen: async () => undefined,
-  startNewCoordinator: noop,
   startNewThread: noop,
 };
 const SEARCH_NOW = Date.parse(VISUAL_NOW);
@@ -717,9 +752,10 @@ const PINNED_SHELL_THREADS = SHELL_THREADS.map((thread) =>
 );
 
 /** The arrangement and views the list reads as it mounts, kept on the device. */
-function useStoredList(projectTree: boolean) {
+function useStoredList(arrangement: SidebarThreadArrangement, archived: boolean) {
   useState(() => {
-    writeThreadArrangement(projectTree ? "projects" : "status", undefined, globalThis, "code");
+    writeThreadArrangement(arrangement, undefined, globalThis, "code");
+    writeShowsArchivedThreads(archived);
     const views = [
       { id: "client-work", name: "Client work", icon: "briefcase", color: "orange" },
       { id: "launch", name: "Launch", icon: "rocket", color: "teal" },
@@ -731,7 +767,7 @@ function useStoredList(projectTree: boolean) {
     };
     writeProjectViewState(
       "code",
-      projectTree
+      arrangement === "projects"
         ? {
             ...views.reduce<typeof none>(
               (state, view) =>
@@ -742,50 +778,95 @@ function useStoredList(projectTree: boolean) {
           }
         : none,
     );
-    return projectTree;
+    return arrangement;
   });
 }
 
+/** What the window's own rows offer, so a pointed-at row draws its actions. */
+const ROW_ACTIONS = {
+  onArchiveThread: noop,
+  onCompleteThread: noop,
+  onPinThread: noop,
+  onReopenThread: noop,
+  onSnoozeThread: noop,
+  onWakeThread: noop,
+} as const;
+
+/** The same threads as a group holds them, by their kind. */
+const GROUPED_SHELL_THREADS = PINNED_SHELL_THREADS.map((thread) => ({
+  ...thread,
+  mode: "code" as const,
+}));
+
+const SHELL_GROUPS: ThreadGroupsSidebarBinding = {
+  controller: SHELL_THREAD_GROUPS,
+  agentProposalsEnabled: true,
+  onAskAgentToOrganize: noop,
+  onTurnOn: noop,
+};
+
+const ARCHIVED_THREADS: ArchivedThreadsSource = {
+  chatClient: { archivedThreads: async () => SHELL_ARCHIVED_THREADS },
+  onOpenThread: noop,
+  onRestoreThread: noop,
+};
+
 function ThreadList(props: {
+  readonly archived?: boolean;
   readonly reader: boolean;
   readonly headings?: boolean;
   readonly pinned?: boolean;
-  readonly projectTree?: boolean;
+  readonly arrangement?: SidebarThreadArrangement | undefined;
 }) {
-  useStoredList(props.projectTree === true);
+  const { arrangement = "status" } = props;
+  // Groups hold threads of every kind, so there a thread is known by both.
+  const openThread = arrangement === "folders" ? `code:${SHELL_THREAD_ID}` : SHELL_THREAD_ID;
+  useStoredList(arrangement, props.archived === true);
   return (
-    <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
-      <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
-        <ProjectSidebarSection
-          activeProjectId={CODE_PROJECT.id}
-          // A reader page takes the selection from the thread's row.
-          {...(props.reader ? {} : { activeThreadId: SHELL_THREAD_ID })}
-          activityMode="code"
-          archivedProjects={[]}
-          availabilityByProject={new Map()}
-          newThreadVerb="thread"
-          now={new Date(VISUAL_NOW)}
-          onAddProject={noop}
-          onArchive={noop}
-          onMove={noop}
-          onNewThreadInProject={noop}
-          onProjectOpen={noop}
-          onReorder={noop}
-          onRestore={noop}
-          onSelectThread={noop}
-          openThreadIds={[SHELL_THREAD_ID]}
-          projects={SHELL_PROJECTS}
-          projectViewsEnabled
-          projectViewsMode="code"
-          projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
-          rowProperties={STORED_SETTINGS.sidebarRowProperties}
-          showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
-          statusHeadings={props.headings === true}
-          threads={props.pinned === true ? PINNED_SHELL_THREADS : SHELL_THREADS}
-          unfiledLabel="No Project"
-        />
-      </SidebarRowPropertiesContext.Provider>
-    </SidebarRowLayoutContext.Provider>
+    <ThreadSnoozeProvider>
+      <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
+        <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
+          <ProjectSidebarSection
+            activeProjectId={CODE_PROJECT.id}
+            // A reader page takes the selection from the thread's row.
+            {...(props.reader ? {} : { activeThreadId: openThread })}
+            activityMode="code"
+            archivedProjects={[]}
+            availabilityByProject={new Map()}
+            newThreadVerb="thread"
+            now={new Date(VISUAL_NOW)}
+            onAddProject={noop}
+            onArchive={noop}
+            onMove={noop}
+            onNewThreadInProject={noop}
+            onProjectOpen={noop}
+            onReorder={noop}
+            onRestore={noop}
+            onSelectThread={noop}
+            openThreadIds={[openThread]}
+            archivedThreads={ARCHIVED_THREADS}
+            onOpenArchive={noop}
+            {...(arrangement === "folders" ? { ownGroups: SHELL_GROUPS } : {})}
+            projects={SHELL_PROJECTS}
+            projectViewsEnabled
+            projectViewsMode="code"
+            projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
+            rowProperties={STORED_SETTINGS.sidebarRowProperties}
+            showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
+            statusHeadings={props.headings === true}
+            threadActions={ROW_ACTIONS}
+            threads={
+              arrangement === "folders"
+                ? GROUPED_SHELL_THREADS
+                : props.pinned === true
+                  ? PINNED_SHELL_THREADS
+                  : SHELL_THREADS
+            }
+            unfiledLabel="No Project"
+          />
+        </SidebarRowPropertiesContext.Provider>
+      </SidebarRowLayoutContext.Provider>
+    </ThreadSnoozeProvider>
   );
 }
 
@@ -1029,7 +1110,6 @@ function ShellWindowScene(props: {
           sidebar={
             <ShellSidebar
               accountCurrent={settingsOpen}
-              onNewCoordinator={noop}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
               codeNavigation={{ actions: DESTINATIONS }}
@@ -1048,12 +1128,13 @@ function ShellWindowScene(props: {
               projectSection={
                 props.window.sidebarRows === undefined ? (
                   <ThreadList
-                    projectTree={props.window.projectTree === true}
+                    arrangement={props.window.arrangement}
                     reader={reader || settingsOpen || projectPage}
                   />
                 ) : (
                   <ServerCodeProjectsContext.Provider value={SHELL_SERVER_PROJECTS}>
                     <ThreadList
+                      archived={props.window.archivedThreads === true}
                       headings={props.window.sidebarRows === "headings"}
                       pinned={props.window.sidebarRows === "flat"}
                       reader={false}
@@ -1090,6 +1171,15 @@ function ShellWindowScene(props: {
                 : {})}
               railBeside={sidebarRailBeside}
               settings={settings}
+              {...(props.window.sidebarRows === "headings"
+                ? {
+                    whatsNew: {
+                      content: { headline: "A calmer Octant", changes: 5 },
+                      onDismiss: noop,
+                      onOpenNotes: noop,
+                    },
+                  }
+                : {})}
               threadSearch={shellSearch(props.window.search === true ? SHELL_SEARCH_QUERY : "")}
               todosCount={2}
               workspace={SHELL_WORKSPACE}

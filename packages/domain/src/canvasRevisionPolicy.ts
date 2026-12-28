@@ -353,7 +353,7 @@ export function listCanvasVersionHistory(
   const sorted = [...versions].sort((left, right) => left.sequence - right.sequence);
   const current = sorted.at(-1);
   if (current === undefined) {
-    reject("unavailable", "Canvas has no version history.");
+    reject("unavailable", "Artifact has no version history.");
   }
   const truncated = sorted.length > CANVAS_MAX_VERSION_HISTORY;
   const visible = truncated ? sorted.slice(sorted.length - CANVAS_MAX_VERSION_HISTORY) : sorted;
@@ -408,7 +408,7 @@ export function admitCanvasRevise(input: AdmitCanvasReviseInput): {
     decodeCanvasReviseRequest,
     input.request,
     "malformed-request",
-    "Canvas revise request is malformed.",
+    "Artifact revise request is malformed.",
   );
   try {
     clampCanvasAuthority({
@@ -419,29 +419,29 @@ export function admitCanvasRevise(input: AdmitCanvasReviseInput): {
     if (error instanceof CanvasCardsPolicyRejected) {
       reject(mapCardsDenial(error), error.message);
     }
-    reject("malformed-request", "Canvas revise authority is invalid.");
+    reject("malformed-request", "Artifact revise authority is invalid.");
   }
   const provenance = input.current.definition.provenance;
   if (provenance.mode !== request.mode) {
-    reject("mode-mismatch", "Canvas revise mode does not match the current canvas.");
+    reject("mode-mismatch", "Artifact revise mode does not match the current artifact.");
   }
   if (String(provenance.threadId) !== String(request.originThreadId)) {
-    reject("origin-thread-mismatch", "Canvas revise origin thread does not match the canvas.");
+    reject("origin-thread-mismatch", "Artifact revise origin thread does not match the artifact.");
   }
   if (request.expectedSequence !== input.current.sequence) {
-    reject("stale-version", "Canvas expected sequence does not match the current head version.");
+    reject("stale-version", "Artifact expected sequence does not match the current head version.");
   }
   const nextVersionId = decodeOrReject(
     decodeCanvasVersionId,
     input.nextVersionId,
     "malformed-request",
-    "Canvas revision version identity is invalid.",
+    "Artifact revision version identity is invalid.",
   );
   const receiptId = decodeOrReject(
     decodeCanvasReviseReceiptId,
     input.receiptId,
     "malformed-request",
-    "Canvas revise receipt identity is invalid.",
+    "Artifact revise receipt identity is invalid.",
   );
   const next = revisionOrReject({
     canvasId: decodeCanvasId(request.canvasId),
@@ -651,7 +651,7 @@ export function admitCanvasVersionRestore(input: {
     return {
       kind: "rejected",
       code: "malformed-request",
-      message: "Canvas version restore command is malformed.",
+      message: "Artifact version restore command is malformed.",
     };
   }
   const sorted = [...input.versions].sort((left, right) => left.sequence - right.sequence);
@@ -660,14 +660,14 @@ export function admitCanvasVersionRestore(input: {
     return {
       kind: "rejected",
       code: "unavailable",
-      message: "Canvas has no version history.",
+      message: "Artifact has no version history.",
     };
   }
   if (command.expectedSequence !== current.sequence) {
     return {
       kind: "rejected",
       code: "stale-version",
-      message: "Canvas version changed while restoring; reload and try again.",
+      message: "Artifact version changed while restoring; reload and try again.",
     };
   }
   const resolved = resolveRestoreBaseline(sorted, command.targetVersionId, command.scope);

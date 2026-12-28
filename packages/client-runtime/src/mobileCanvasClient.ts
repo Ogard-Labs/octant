@@ -89,7 +89,7 @@ export async function listMobileThreadCanvases(
   return decodeOkJson(
     response,
     decodeHostAnswer(CanvasThreadReferenceCardsOutcome),
-    "Could not load thread Canvases from the host.",
+    "Could not load the thread's artifacts from the host.",
   );
 }
 
@@ -128,7 +128,7 @@ export async function loadMobileCanvas(
   return decodeOkJson(
     response,
     decodeHostAnswer(CanvasGetOutcome),
-    "Could not load this Canvas from the host.",
+    "Could not load this artifact from the host.",
   );
 }
 
@@ -151,7 +151,11 @@ export async function reviseMobileCanvasDocument(
       message: answer.message,
     };
   }
-  return decodeBody(answer.body, decodeHostAnswer(CanvasDiagramLayoutReviseResult), "Canvas edit");
+  return decodeBody(
+    answer.body,
+    decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+    "Artifact edit",
+  );
 }
 
 export async function reviseMobileCanvasPlanTask(
@@ -255,7 +259,7 @@ export async function prepareMobileCanvasExport(
       message: answer.message,
     };
   }
-  return decodeBody(answer.body, decodeHostAnswer(CanvasExportPrepareResult), "Canvas export");
+  return decodeBody(answer.body, decodeHostAnswer(CanvasExportPrepareResult), "Artifact export");
 }
 
 export async function decideMobileCanvasExport(
@@ -276,7 +280,7 @@ export async function decideMobileCanvasExport(
       message: answer.message,
     };
   }
-  return decodeBody(answer.body, decodeHostAnswer(CanvasExportDecideResult), "Canvas export");
+  return decodeBody(answer.body, decodeHostAnswer(CanvasExportDecideResult), "Artifact export");
 }
 
 export async function revokeMobileCanvasPublicShare(
@@ -333,11 +337,11 @@ export async function loadMobileCanvasNetworkAccess(
       message:
         extractMessage(body) ??
         (response.status === 401 || response.status === 403
-          ? "Only you can change a Canvas's network, from this computer or a device you paired."
-          : "Canvas network access is unavailable on this host."),
+          ? "Only you can change an artifact's network, from this computer or a device you paired."
+          : "Artifact network access is unavailable on this host."),
     };
   }
-  return decodeBody(body, decodeHostAnswer(CanvasNetworkAccessView), "Canvas network access");
+  return decodeBody(body, decodeHostAnswer(CanvasNetworkAccessView), "Artifact network access");
 }
 
 export async function setMobileCanvasNetworkAccess(
@@ -364,7 +368,7 @@ export async function setMobileCanvasNetworkAccess(
   return decodeBody(
     answer.body,
     decodeHostAnswer(CanvasNetworkAccessResult),
-    "Canvas network access",
+    "Artifact network access",
   );
 }
 
@@ -386,7 +390,7 @@ export async function loadMobileCanvasHtmlFile(
       message: answer.message,
     };
   }
-  return decodeBody(answer.body, decodeHostAnswer(CanvasHtmlFileResult), "Canvas HTML snapshot");
+  return decodeBody(answer.body, decodeHostAnswer(CanvasHtmlFileResult), "Artifact HTML snapshot");
 }
 
 /** Creates a blank or prompt-seeded Canvas on the host (`POST /api/canvas/create`). */
@@ -409,7 +413,7 @@ export async function createMobileCanvas(
       message: answer.message,
     };
   }
-  return decodeBody(answer.body, decodeHostAnswer(CanvasCreateResult), "Canvas creation");
+  return decodeBody(answer.body, decodeHostAnswer(CanvasCreateResult), "Artifact creation");
 }
 
 /** Requests a single-use ticketed URL for an interactive design or inline HTML visual block. */
@@ -426,7 +430,11 @@ export async function runMobileCanvasDesign(
     }
     return { kind: "unavailable", canvasId: decoded.canvasId, reason: answer.message };
   }
-  return decodeBody(answer.body, decodeHostAnswer(CanvasDesignRunOutcome), "Canvas design preview");
+  return decodeBody(
+    answer.body,
+    decodeHostAnswer(CanvasDesignRunOutcome),
+    "Artifact design preview",
+  );
 }
 
 const DESIGN_PAGE_PATH_PATTERN = /^(\/api\/canvas\/design-page)(\?ticket=[A-Za-z0-9_-]{43})$/;
@@ -517,7 +525,7 @@ export async function loadMobileCanvasChoiceAnswers(
   return decodeOkJson(
     response,
     decodeHostAnswer(CanvasChoiceAnswersOutcome),
-    "Could not load Canvas choice answers from the host.",
+    "Could not load the artifact's choice answers from the host.",
   );
 }
 
@@ -544,7 +552,7 @@ export async function reviseMobileCanvasChoiceAnswers(
   return decodeBody(
     answer.body,
     decodeHostAnswer(CanvasChoiceAnswersReviseResult),
-    "Canvas choice answer",
+    "Artifact choice answer",
   );
 }
 

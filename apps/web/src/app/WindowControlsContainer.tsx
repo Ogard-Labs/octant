@@ -4,10 +4,7 @@ import type { WindowHistory } from "../shell/windowHistory";
 import type { ShellActions } from "./shellActions";
 
 export interface WindowControlsContainerProps {
-  readonly actions: Pick<
-    ShellActions,
-    "openThreadSearch" | "recoverZen" | "startNewCoordinator" | "startNewThread"
-  >;
+  readonly actions: Pick<ShellActions, "openThreadSearch" | "recoverZen" | "startNewThread">;
   readonly presentedSidebarCollapsed: boolean;
   /** The inbox counts something while neither the sidebar nor the rail can show it. */
   readonly needsYou: boolean;
@@ -32,7 +29,6 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
     <WindowControls
       history={props.windowHistory}
       newThreadLabel="New thread"
-      onNewCoordinator={actions.startNewCoordinator}
       onNewThread={actions.startNewThread}
       onOpenSearch={actions.openThreadSearch}
       {...(props.zenRecoveryNeeded ? { onRecoverZen: () => void actions.recoverZen() } : {})}

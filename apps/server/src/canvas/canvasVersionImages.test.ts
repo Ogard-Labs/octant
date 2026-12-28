@@ -336,7 +336,7 @@ describe("Canvas version Project image digests", () => {
         mode: "work",
         workspace,
         originThreadId: threadId,
-        title: "Local canvas",
+        title: "Local artifact",
         sourceManifest: [source],
         requestedAuthority: {
           filesystem: false,

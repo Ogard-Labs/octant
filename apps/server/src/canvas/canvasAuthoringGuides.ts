@@ -27,7 +27,7 @@ export type CanvasTemplateKind = (typeof CANVAS_TEMPLATE_KINDS)[number];
  * the step to the person rather than claiming it is done.
  */
 export const CANVAS_SAVE_REFUSAL =
-  "Only the person saves a look or a template, in their own window. When the Canvas is right, ask them to open its Look panel and choose Save this look, or to choose Save as template… in its More menu.";
+  "Only the person saves a look or a template, in their own window. When the artifact is right, ask them to open its Look panel and choose Save this look, or to choose Save as template… in its More menu.";
 
 const TOKEN_ROLES: Readonly<Record<string, string>> = {
   "color-scheme": "light or dark: the scheme the look is made for",
@@ -53,25 +53,25 @@ const TOKEN_ROLES: Readonly<Record<string, string>> = {
 // How an agent offers several looks or templates at once: a choice block
 // whose options each stand for one, which the person keeps from their answer.
 const CHOICE_OFFER =
-  'a choice block with one question whose options each name one, and candidates (Canvas schema version 36) that pair each option with its Canvas: { questionId, optionId, canvasId, keep: "look" or "template" }, each a Canvas this thread made. When the person chooses an option, the form offers to keep that one, and they keep it from there.';
+  'a choice block with one question whose options each name one, and candidates (artifact schema version 36) that pair each option with its artifact: { questionId, optionId, canvasId, keep: "look" or "template" }, each an artifact this thread made. When the person chooses an option, the form offers to keep that one, and they keep it from there.';
 
 const LOOK_STEPS = [
   "1. Read the person's description for what the look is for and how it should feel. Start from the preset closest to it (presets below) rather than from nothing, and change what the description asks for.",
   `2. Write the whole brand: every token in tokens, as hex colours. A look holds at most ${String(CANVAS_MAX_DESIGN_BRAND_TOKENS)} tokens. Name faces from faces only, each stack ending in a generic family.`,
-  '3. Create a specimen Canvas wearing it: create with look: { name, brand }, and blocks that show every role: a heading ladder (levels 1 to 3) and paragraphs, a metric row, a chart with six series, a table, callouts in the success, warning, and danger tones, a code excerpt, and a slide (a design with "size": "slide" and "theme": "brand"). Describe those block kinds for their shapes.',
+  '3. Create a specimen artifact wearing it: create with look: { name, brand }, and blocks that show every role: a heading ladder (levels 1 to 3) and paragraphs, a metric row, a chart with six series, a table, callouts in the success, warning, and danger tones, a code excerpt, and a slide (a design with "size": "slide" and "theme": "brand"). Describe those block kinds for their shapes.',
   "4. Check it with preview, and fix what you see as well as what the host refuses: text that is hard to read, series that look alike, an accent that shouts. To change the look, revise with canvasId, expectedSequence, and look (blocks optional); the blocks and the look land as one version.",
-  "5. A look names one scheme. When the person wants both, make the other as its own look on its own specimen Canvas.",
-  "6. When it is right, say what you made and why, and ask the person to save it: they open the Canvas's Look panel and choose Save this look. Only they can.",
+  "5. A look names one scheme. When the person wants both, make the other as its own look on its own specimen artifact.",
+  "6. When it is right, say what you made and why, and ask the person to save it: they open the artifact's Look panel and choose Save this look. Only they can.",
   `7. When you made more than one, let the person choose: ${CHOICE_OFFER}`,
 ].join("\n");
 
 const LOOK_CHECKS =
-  "The host checks a look before it dresses a Canvas, and again when the person saves it: every token above is present and every colour is hex; text, muted text, and the status tones reach 4.5:1 on the background and the surface; the accent reaches 4.5:1 on the background and its own text 4.5:1 on it; each chart colour reaches 3:1 on both grounds; and the status tones and the chart colours are each distinct. A look that fails is refused with each finding named.";
+  "The host checks a look before it dresses an artifact, and again when the person saves it: every token above is present and every colour is hex; text, muted text, and the status tones reach 4.5:1 on the background and the surface; the accent reaches 4.5:1 on the background and its own text 4.5:1 on it; each chart colour reaches 3:1 on both grounds; and the status tones and the chart colours are each distinct. A look that fails is refused with each finding named.";
 
 /** The guide `describe` returns for guide "look". */
 export function canvasLookAuthoringGuide() {
   return {
-    lookGuide: `A look is a brand a whole Canvas wears: every typed block draws in it, and a design with "theme": "brand" takes it as its brand. It follows the Canvas into Present, a share, and every export.\n${LOOK_STEPS}`,
+    lookGuide: `A look is a brand a whole artifact wears: every typed block draws in it, and a design with "theme": "brand" takes it as its brand. It follows the artifact into Present, a share, and every export.\n${LOOK_STEPS}`,
     tokens: [...CANVAS_LOOK_TOKENS, "font-mono", "radius-sm", "radius-md"].map((token) => ({
       token,
       role: TOKEN_ROLES[token] ?? TOKEN_ROLES["color-chart-1"],
@@ -95,7 +95,7 @@ export function canvasLookAuthoringGuide() {
 }
 
 const TEMPLATE_KEEPS =
-  "A template is a Canvas the person keeps as a starting point: its blocks, slide designs, and look. It leaves out what resolves only in this Project or thread (pictures from files, captures, generated or kept images and videos, cited sources, Project faces) and marks where each was, so use none of them: write placeholder text that says what goes there, and draw pictures as shapes or leave a captioned callout.";
+  "A template is an artifact the person keeps as a starting point: its blocks, slide designs, and look. It leaves out what resolves only in this Project or thread (pictures from files, captures, generated or kept images and videos, cited sources, Project faces) and marks where each was, so use none of them: write placeholder text that says what goes there, and draw pictures as shapes or leave a captioned callout.";
 
 const TEMPLATE_KIND_GUIDES: Readonly<Record<CanvasTemplateKind, string>> = {
   deck: 'A deck: a deck block whose slides are a title, a section divider, a statement, a split slide, a chart slide, a big-number metric slide, and a closing slide. Make the title, section, statement, and closing slides frames of one design ("size": "slide", "theme": "brand") in the slide kit, and the chart and metric slides typed slides with a takeaway title; describe with guide "deck". Give each slide a speaker note that says what it is for.',
@@ -110,7 +110,7 @@ const TEMPLATE_KIND_GUIDES: Readonly<Record<CanvasTemplateKind, string>> = {
 /** The guide `describe` returns for guide "template". */
 export function canvasTemplateAuthoringGuide() {
   return {
-    templateGuide: `${TEMPLATE_KEEPS}\nCreate the template as a Canvas with a look (a preset, or your own { name, brand }; describe with guide "look"), check it with preview at the width it will be read, and fix what you see. When it is right, ask the person to save it: they choose Save as template… in the Canvas's More menu. Only they can. When you made more than one, let the person choose: ${CHOICE_OFFER}`,
+    templateGuide: `${TEMPLATE_KEEPS}\nCreate the template as an artifact with a look (a preset, or your own { name, brand }; describe with guide "look"), check it with preview at the width it will be read, and fix what you see. When it is right, ask the person to save it: they choose Save as template… in the artifact's More menu. Only they can. When you made more than one, let the person choose: ${CHOICE_OFFER}`,
     kinds: CANVAS_TEMPLATE_KINDS.map((kind) => ({ kind, make: TEMPLATE_KIND_GUIDES[kind] })),
   };
 }
@@ -127,13 +127,13 @@ const DOCUMENT_SETUP_SHAPE = {
 };
 
 const DOCUMENT_CRAFT = [
-  "1. Give the document its header with document on create or revise (revise with document alone keeps the blocks; an empty document takes the setup away). The Canvas title is the document's title.",
+  "1. Give the document its header with document on create or revise (revise with document alone keeps the blocks; an empty document takes the setup away). The artifact title is the document's title.",
   '2. Number a figure or table by giving its block a figure: { caption, numbering?: "figure" | "table" } (tables default to table). Images, charts, tables, display math, and the diagram kinds take one. The host numbers them in reading order and renumbers as blocks move.',
   '3. Refer to a block from text with a link to its fragment, as in "see [the chart](#block-revenue-chart)". A numbered block reads as its number ("Figure 2") on screen and in every export; another keeps your words. A link to a block the document does not hold is refused.',
   '4. Footnotes are GitHub footnotes inside a rich-text or callout block: "[^cost]" where it is cited and "[^cost]: The note." on its own line in the same block. The host numbers them across the document and sets them at its end, and as footnotes in Word.',
   "5. Keep one heading ladder without skipped levels, paragraphs under 150 words, tables that fit the page, and a description on every image. preview warns about each.",
   "6. For paper, set page: a cover puts the header alone on the first page; header and footer are short running text; pageNumbers prints page / pages. Figures, tables, callouts, and metric rows stay whole on a page, and a heading stays with what follows it.",
-  '7. Name another Canvas or a thread inline with a link to it: "[Q3 plan](octant:canvas/<canvasId>)" or "[Pricing review](octant:thread/<threadId>)", with an id you were given. In a Work or Code Canvas, name a file of its Project the same way, by its path relative to the Project\'s folder with each segment percent-encoded: "[Q3 report.xlsx](octant:file/finance/Q3%20report.xlsx)". A reader who may open it sees a reference; anyone else, and every share and export, reads the name. Any other octant: link is refused.',
+  '7. Name another artifact or a thread inline with a link to it: "[Q3 plan](octant:canvas/<canvasId>)" or "[Pricing review](octant:thread/<threadId>)", with an id you were given. In a Work or Code artifact, name a file of its Project the same way, by its path relative to the Project\'s folder with each segment percent-encoded: "[Q3 report.xlsx](octant:file/finance/Q3%20report.xlsx)". A reader who may open it sees a reference; anyone else, and every share and export, reads the name. Any other octant: link is refused.',
 ].join("\n");
 
 /** The guide `describe` returns for guide "document". */
@@ -177,7 +177,7 @@ const DECK_CRAFT = [
 ].join("\n");
 
 const DECK_SLIDES =
-  'A deck is a deck block whose slides name blocks the same Canvas holds. A typed slide names a chart, table, metric, progress, status, mockup screen (with variantId), diagram, sequence, state, er, swimlane, mindmap, image, math, map, plan, or rich-text block, and may give it a title (a sentence, up to 120 characters), a takeaway (up to 240), and a layout of headline, split, full-bleed, or big-number (big-number only for a metric). The host lays it out at 1920x1080 in the Canvas\'s look with the deck\'s header and footer and the slide\'s position, so prefer typed slides for data. A design slide names one frame of a static design with "size": "slide" and "theme": "brand", written with the slide kit below; use it for a title, section, statement, quote, or a composed slide, and give it its own header and footer. A slide may also name a frame of a design with "runsScript": true, an interactive slide for a 3D scene, a simulation, or a scripted animation: it shows a still the host takes of it until the presenter chooses Run in Present, runs only while it is shown, and takes no builds, so keep what moves small. A block is placed once in the whole Canvas, so a slide\'s block is never also a dashboard cell, tab child, or flow screen.';
+  'A deck is a deck block whose slides name blocks the same artifact holds. A typed slide names a chart, table, metric, progress, status, mockup screen (with variantId), diagram, sequence, state, er, swimlane, mindmap, image, math, map, plan, or rich-text block, and may give it a title (a sentence, up to 120 characters), a takeaway (up to 240), and a layout of headline, split, full-bleed, or big-number (big-number only for a metric). The host lays it out at 1920x1080 in the artifact\'s look with the deck\'s header and footer and the slide\'s position, so prefer typed slides for data. A design slide names one frame of a static design with "size": "slide" and "theme": "brand", written with the slide kit below; use it for a title, section, statement, quote, or a composed slide, and give it its own header and footer. A slide may also name a frame of a design with "runsScript": true, an interactive slide for a 3D scene, a simulation, or a scripted animation: it shows a still the host takes of it until the presenter chooses Run in Present, runs only while it is shown, and takes no builds, so keep what moves small. A block is placed once in the whole artifact, so a slide\'s block is never also a dashboard cell, tab child, or flow screen.';
 
 const DECK_BUILDS =
   "builds: [{ anchor, entrance? }] reveals the slide step by step, one build per step, up to 12, each anchor once. An anchor is a diagram's nodeId, edgeId, or groupId (a group brings what it holds), a sequence's participant or message, a state, transition, entity, relationship, swimlane step or connection, a mindmap topic (its branch comes with it), a line, area, scatter, bar, or grouped-bar chart's seriesId, a table row's id, or a design frame's element marked data-octant-id. A line between two revealed elements arrives with the later one. entrance is appear (the default), fade, rise, scale, or wipe. A share, a picture, and a PDF draw each slide as its last step shows it, and Reduce motion draws every build at once.";
@@ -236,7 +236,7 @@ const DECK_CHECKS = `preview names what a slide gets wrong: text under ${String(
 /** The guide `describe` returns for guide "deck". */
 export function canvasDeckAuthoringGuide() {
   return {
-    deckGuide: `A deck is a presentation that looks designed on every slide: one idea a slide, a takeaway for a title, a layout chosen for its content, and the Canvas's look throughout. Present walks it with its builds and transitions, shows the presenter the notes and the next slide, and it exports to PowerPoint and PDF and draws on a public link.\n${DECK_CRAFT}`,
+    deckGuide: `A deck is a presentation that looks designed on every slide: one idea a slide, a takeaway for a title, a layout chosen for its content, and the artifact's look throughout. Present walks it with its builds and transitions, shows the presenter the notes and the next slide, and it exports to PowerPoint and PDF and draws on a public link.\n${DECK_CRAFT}`,
     slides: DECK_SLIDES,
     builds: DECK_BUILDS,
     deck: DECK_FRAME,

@@ -275,7 +275,7 @@ describe("planWorkTurnContext", () => {
     expect(planned.context.map((block) => block.text)).toEqual([
       "You are running inside Octant.",
       expect.stringContaining("this task's folder"),
-      expect.stringContaining("as a Canvas with the octant_canvas"),
+      expect.stringContaining("as an Octant artifact with the octant_canvas"),
       "Keep STATUS.md current.",
       BROWSER_TOOL_HOST_LINE,
       canvasHostLine,
@@ -306,7 +306,7 @@ describe("planWorkTurnContext", () => {
       { kind: "instructions", text: expect.stringContaining("this task's folder") },
       {
         kind: "instructions",
-        text: expect.stringContaining("as a Canvas with the octant_canvas"),
+        text: expect.stringContaining("as an Octant artifact with the octant_canvas"),
         tool: "octant_canvas",
       },
       {
@@ -322,7 +322,7 @@ describe("planWorkTurnContext", () => {
         source: { kind: "instruction", referenceId: "octant-canvas-delivery" },
       }),
     );
-    expect(JSON.stringify(withCanvas.manifest)).not.toContain("as a Canvas");
+    expect(JSON.stringify(withCanvas.manifest)).not.toContain("as an Octant artifact");
 
     const withoutCanvas = includeWorkToolDefinitions({
       plan,
@@ -365,8 +365,10 @@ describe("planWorkTurnContext", () => {
     });
     // A Canvas stays the answer when the person asks for one, or when the
     // runtime leaves its tool out of the session.
-    expect(delivery?.text).toContain("When the person asks for a Canvas");
-    expect(delivery?.text).not.toContain("as a Canvas with the octant_canvas tool, not as a file");
+    expect(delivery?.text).toContain("When the person asks for an Octant artifact");
+    expect(delivery?.text).not.toContain(
+      "as an Octant artifact with the octant_canvas tool, not as a file",
+    );
     expect(withArtifacts.manifest.entries).toContainEqual(
       expect.objectContaining({
         category: "octant-policy",

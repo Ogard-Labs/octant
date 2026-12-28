@@ -368,8 +368,8 @@ export function canvasCommentAnchorLabel(
         : [
             ...labels,
             gone === 1
-              ? "a part no longer on the canvas"
-              : `${String(gone)} parts no longer on the canvas`,
+              ? "a part no longer on the artifact"
+              : `${String(gone)} parts no longer on the artifact`,
           ],
     );
   }
@@ -407,7 +407,7 @@ function sameAnchor(left: CanvasCommentAnchor, right: CanvasCommentAnchor): bool
   return left.kind === "block" || left.kind === "region";
 }
 
-const OUTDATED_ANCHOR_LABEL = "No longer on the canvas";
+const OUTDATED_ANCHOR_LABEL = "No longer on the artifact";
 
 /** A choice's anchor when it is a named part another comment can stand beside. */
 function partOf(anchor: CanvasCommentAnchor): CanvasCommentPartAnchor | undefined {
@@ -702,7 +702,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   if (outcome.kind === "unauthorized") return null;
   if (outcome.kind === "unavailable") {
     return (
-      <section aria-label="Canvas comments" className="canvas-comments">
+      <section aria-label="Artifact comments" className="canvas-comments">
         <p className="canvas-comments__note">{outcome.reason}</p>
       </section>
     );
@@ -734,7 +734,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   });
 
   return (
-    <section aria-label="Canvas comments" className="canvas-comments">
+    <section aria-label="Artifact comments" className="canvas-comments">
       <OctantToggleGroup<CommentFilter>
         aria-label="Show comments"
         className="canvas-comments__filters"
@@ -1082,7 +1082,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
             }}
             title="Delete this comment?"
           >
-            Deleting removes this comment thread and its replies from the Canvas.
+            Deleting removes this comment thread and its replies from the artifact.
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>

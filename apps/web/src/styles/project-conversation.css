@@ -81,9 +81,12 @@
   grid-template-columns: auto auto;
   align-items: center;
 }
+/* A worker's card is as wide as its words and, like every card in a thread,
+   never as wide as the composer. */
 .coordinator-worker-card-actions {
   display: flex;
   min-width: 0;
+  max-width: var(--oct-foot-width);
   align-items: center;
   gap: var(--oct-space-2);
 }

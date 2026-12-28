@@ -222,7 +222,7 @@ describe("retained Work routine input evidence", () => {
         kind: "failed",
         reason: "recovery-failed",
         message:
-        "Open the existing thread to check whether it received the file. Do not send it again automatically.",
+          "Open the existing thread to check whether it received the file. Do not send it again automatically.",
       });
       expect(f.start).toHaveBeenCalledOnce();
       expect(f.mark).toHaveBeenCalledOnce();

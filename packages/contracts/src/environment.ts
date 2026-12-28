@@ -57,6 +57,20 @@ export const CodeEnvironmentReady = Schema.Struct({
   /** Uncommitted paths in the working tree; absent when status could not be parsed. */
   changedFileCount: Schema.optional(NonNegativeInt),
   /**
+   * Everything the checkout changes against the branch the thread delivers to,
+   * from where the two parted: commits and uncommitted work together, new files
+   * included. Absent when that branch is not known here or could not be read.
+   */
+  branchChanges: Schema.optional(
+    Schema.Struct({
+      /** The branch as Git names it here: "origin/main", or "main" with no remote copy. */
+      baseRef: NonEmptyTrimmedString,
+      insertions: NonNegativeInt,
+      deletions: NonNegativeInt,
+      changedFileCount: NonNegativeInt,
+    }),
+  ),
+  /**
    * Commits on HEAD not yet on its configured upstream branch. Absent when the
    * branch has no upstream or could not be counted, never invented as zero.
    */

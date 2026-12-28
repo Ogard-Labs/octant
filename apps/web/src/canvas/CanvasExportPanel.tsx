@@ -846,7 +846,7 @@ function ExportForm(props: CanvasExportPanelProps) {
             ) : null}
             {card.writesDesignMarkup === true ? (
               <p className="canvas-export__note" data-testid="canvas-export-design-markup">
-                This Canvas's design markup leaves as written. Octant does not check markup for
+                This artifact's design markup leaves as written. Octant does not check markup for
                 secrets.
               </p>
             ) : null}
@@ -940,7 +940,7 @@ function ExportForm(props: CanvasExportPanelProps) {
             ) : null}
             {card.drawsDesignFrames === true ? (
               <p className="canvas-export__note" data-testid="canvas-export-design-frames">
-                Draws this canvas's design frames as written. Octant does not check them for
+                Draws this artifact's design frames as written. Octant does not check them for
                 secrets.
               </p>
             ) : null}

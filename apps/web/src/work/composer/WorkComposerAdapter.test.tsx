@@ -150,9 +150,12 @@ describe("WorkComposerAdapter", () => {
     expect(html).not.toContain("confined folder");
   });
 
-  it("puts the question, the composer and the foot line in one column", () => {
+  it("puts the question, the composer and the way to the tour in one column", () => {
     const { container } = render(
-      <WorkComposerAdapter {...baseProps} foot={<p className="new-thread-foot">Home</p>} />,
+      <WorkComposerAdapter
+        {...baseProps}
+        foot={<p className="new-thread-foot">Take the tour</p>}
+      />,
     );
     const children = Array.from(container.querySelector(".welcome")?.children ?? []);
     expect(children.map((child) => child.classList[0])).toEqual([
@@ -178,11 +181,11 @@ describe("WorkComposerAdapter", () => {
     expect(html).not.toContain("Attach folder");
   });
 
-  it("carries the computer and the folder in the strip under the prompt, inside the composer's box", () => {
+  it("carries the computer and the folder on the line under the composer's box", () => {
     const { container } = render(<WorkComposerAdapter {...baseProps} hosts={twoHosts} />);
     const surface = container.querySelector<HTMLElement>(".thread-composer__surface");
     const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
-    expect(surface).toContainElement(strip);
+    expect(surface?.nextElementSibling).toBe(strip);
     expect(
       screen.getByRole("textbox", { name: "First message" }).compareDocumentPosition(strip),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

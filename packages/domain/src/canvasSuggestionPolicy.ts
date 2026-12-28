@@ -561,7 +561,7 @@ export function admitCanvasSuggestionDecision(input: {
   }
   const head = input.head;
   if (String(command.canvasId) !== String(head.canvasId)) {
-    return refuse("malformed-request", "The decision names another Canvas.");
+    return refuse("malformed-request", "The decision names another artifact.");
   }
   // The decision names the suggestion as the review read it, so one the
   // agent replaced since, or decided elsewhere since, is not decided blind.
@@ -586,7 +586,7 @@ export function admitCanvasSuggestionDecision(input: {
   if (!dismissing && canvasSuggestionIsStale(pending, head)) {
     return refuse(
       "stale-head",
-      "The Canvas changed after the agent suggested this, so it can only be rejected. Reject all, then ask the agent again.",
+      "The artifact changed after the agent suggested this, so it can only be rejected. Reject all, then ask the agent again.",
     );
   }
   const decisions = withDecision(pending, scope, command.decision);
@@ -629,7 +629,7 @@ export function admitCanvasSuggestionDecision(input: {
     if (error instanceof CanvasPolicyRejected) {
       return refuse(
         "invalid-result",
-        `The accepted changes do not make a Canvas on their own: ${error.message} Accept what they rely on too, or reject this change.`,
+        `The accepted changes do not make an artifact on their own: ${error.message} Accept what they rely on too, or reject this change.`,
       );
     }
     throw error;
@@ -664,14 +664,14 @@ export function admitCanvasAgentEditsSetting(
     return {
       kind: "rejected",
       code: "unauthorized",
-      message: "Only the person sets how the agent edits this Canvas.",
+      message: "Only the person sets how the agent edits this artifact.",
     };
   }
   if (command.expectedSequence !== current.sequence) {
     return {
       kind: "rejected",
       code: "stale-version",
-      message: "The Canvas changed on this computer. Reload and choose again.",
+      message: "The artifact changed on this computer. Reload and choose again.",
     };
   }
   if (
@@ -691,7 +691,7 @@ export function admitCanvasAgentEditsSetting(
       code: "malformed-request",
       message: suggests
         ? "The agent already suggests its changes here."
-        : "The agent already edits this Canvas directly.",
+        : "The agent already edits this artifact directly.",
     };
   }
   const { agentEdits: _previous, ...rest } = current.definition;

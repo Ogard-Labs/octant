@@ -1,6 +1,6 @@
-# @octant/share — the public Canvas share service
+# @octant/share — the public artifact share service
 
-A small Bun service that stores and serves Canvases published from Octant as
+A small Bun service that stores and serves artifacts published from Octant as
 public links. Ogard Labs does not operate this service: you run it yourself, on
 a server you control, and point Octant at it. Anyone can also build their own
 service against the published wire contract (see below).
@@ -34,7 +34,7 @@ link down from inside the running container with
 Without a token the operator listener does not start and takedown is
 unavailable; without an abuse contact link pages name no one to report to.
 Enter `https://` followed by your viewer domain under **Settings › Computers & devices
-› Public links › Service address**. A Canvas with a design block exercises both
+› Public links › Service address**. An artifact with a design block exercises both
 origins. The same setup steps are available beside the address in Settings.
 
 ## Run it
@@ -118,7 +118,7 @@ service must be running.
 In Octant: **Settings › Computers & devices › Public links** — turn the switch on and set
 **Service address** to your public origin (for example
 `https://share.example.com`). Nothing is sent until you approve a publish card
-for one Canvas. `http://` addresses are accepted only on this computer's
+for one artifact. `http://` addresses are accepted only on this computer's
 loopback (`127.0.0.1`, `localhost`, `[::1]`) for local testing.
 
 ## Use a different service
@@ -152,8 +152,8 @@ rate limits. The existing 90-day tombstone retention is unchanged. Clients must
 retain uncertain ownership on generic 403/404; those replies do not acknowledge
 cancellation.
 
-A plain file host or pastebin does not qualify — it must render the Canvas
-document. To share a single Canvas as Markdown instead of a rendered page, use
+A plain file host or pastebin does not qualify — it must render the artifact
+document. To share a single artifact as Markdown instead of a rendered page, use
 the built-in **GitHub Gist** export, which needs no share service.
 
 ## Tests and checks

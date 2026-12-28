@@ -637,7 +637,7 @@ mechanisms are:
     threads in Plan too (maintainer decision, 2026-11-21; before, it left
     them at Ask first). A new Work thread takes its Project's mode, else
     Work's default. Its start screen shows that level and starts the thread at
-    it ([Access](start-screen.md#the-composer-on-home)), and the person may pick
+    it ([Access](start-screen.md#access)), and the person may pick
     another there for that one thread; where nothing names one, the host decides
     by the same rule. A level picked for a Code start is that one draft's too,
     never the next one's. A Project override

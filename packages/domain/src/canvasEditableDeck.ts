@@ -152,7 +152,7 @@ export function canvasEditableDeck(
     if (body === undefined) {
       return {
         kind: "unavailable",
-        message: `Slide ${String(number)} cannot be made editable. Use Print / Save PDF for a fixed copy of this Canvas.`,
+        message: `Slide ${String(number)} cannot be made editable. Use Print / Save PDF for a fixed copy of this artifact.`,
       };
     }
     slides.push({

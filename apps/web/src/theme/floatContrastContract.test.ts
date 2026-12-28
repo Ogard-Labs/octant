@@ -767,7 +767,7 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  */
 /** The locked card's answer at rest, pointed at and pressed, and its line, on the default theme. */
 const ANSWERS = {
-  dark: ["#323339", "#3b3c42", "#44454b", "#3d3e44"],
+  dark: ["#323339", "#3a3b41", "#43444a", "#3c3d43"],
   light: ["#eceef2", "#e2e4ea", "#d5d8e0", "#dfe1e7"],
 } as const;
 

@@ -113,7 +113,7 @@ import {
 } from "./App.test-fixtures";
 import { compactionStateFixture, contextFixture } from "./context/contextFixtures";
 
-/** Status is the default sidebar arrangement; tests that read the Project tree choose it. */
+/** Activity is the default sidebar arrangement; tests that read Projects choose it. */
 function chooseProjectTree(): void {
   writeThreadArrangement("projects", undefined, globalThis, "all");
 }
@@ -1719,22 +1719,9 @@ describe("App", () => {
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
       expect(screen.queryByLabelText(/^Workspace mode/)).toBeNull();
-      expect(names()).toEqual([
-        "Show sidebar",
-        "Back",
-        "Forward",
-        "Search",
-        "New coordinator",
-        "New thread",
-      ]);
-      for (const name of [
-        "Show sidebar",
-        "Back",
-        "Forward",
-        "Search",
-        "New thread",
-        "New coordinator",
-      ]) {
+      const shown = ["Show sidebar", "Back", "Forward", "Search", "New thread"];
+      expect(names()).toEqual(shown);
+      for (const name of shown) {
         expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
       }
       await user.click(within(cluster).getByRole("button", { name: "Search" }));
@@ -1837,7 +1824,10 @@ describe("App", () => {
       within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
     );
     await screen.findByRole("textbox", { name: "First message" });
-    expect(screen.queryByRole("heading", { name: "New coordinator" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Coordinator" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await user.keyboard("{Control>}k{/Control}");
     const search = await screen.findByRole("combobox", {
       name: "Search threads, Projects and commands",
@@ -1848,7 +1838,13 @@ describe("App", () => {
     expect(within(picker).queryByRole("option", { name: /No Project/ })).toBeNull();
     expect(within(picker).queryByRole("option", { name: /Strategy Docs|Planning/ })).toBeNull();
     await user.click(within(picker).getByText("Octant"));
-    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+    // The same page, with its Coordinator option on.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
   });
 
   it("offers a server Project directly in New thread and opens its bound draft", async () => {
@@ -3120,7 +3116,7 @@ describe("App", () => {
     expect(places()).toEqual(onThread);
   });
 
-  it("shows the Inbox count under New thread when a suggestion is the only wait", async () => {
+  it("counts a suggestion that is the only wait on the rail's Inbox, and not on the page", async () => {
     stubInboxRequests([otherThreadSuggestion]);
     render(
       <App
@@ -3134,9 +3130,9 @@ describe("App", () => {
     );
     await backFromLaunchHome();
     expect(await screen.findByRole("button", { name: "Inbox, 1 waiting" })).toBeVisible();
-    await waitFor(() =>
-      expect(document.querySelector(".new-thread-foot")).toHaveTextContent("1 thread needs you"),
-    );
+    // A new thread's page is blank: it repeats no count.
+    expect(screen.getByRole("textbox", { name: "First message" })).toBeVisible();
+    expect(document.querySelector(".new-thread-foot")).toBeNull();
   });
 
   it("reads what waits again once the window opens a thread in another Project", async () => {
@@ -3379,7 +3375,7 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Open the Board" })).toBeNull();
   });
 
-  it("offers Add Project in the Project tree before any threads exist", async () => {
+  it("offers Add Project in Projects before any threads exist", async () => {
     chooseProjectTree();
     const chatApi = chats();
     vi.mocked(chatApi.bootstrap).mockResolvedValue({ ...(await chatApi.bootstrap()), threads: [] });
@@ -5327,7 +5323,7 @@ describe("App", () => {
     await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
-        name: "Project tree",
+        name: "Projects",
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Hide Branch" }));
@@ -5337,7 +5333,7 @@ describe("App", () => {
         kind: "replace-settings",
         settings: expect.objectContaining({
           // The List row's mirrored properties follow its three-line layout,
-          // which carries the branch; only the Project tree row changes.
+          // which carries the branch; only the Projects row changes.
           sidebarRowProperties: expect.objectContaining({
             projects: { ...defaults.projects, branch: false },
           }),
@@ -5361,7 +5357,7 @@ describe("App", () => {
     await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
-        name: "Project tree",
+        name: "Projects",
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Show Branch" }));
@@ -6898,19 +6894,19 @@ describe("App", () => {
     expect(rows[0]).toHaveTextContent("Local · octant");
     expect(rows[0]).toHaveAttribute("title", expect.stringContaining("/Dev/Repos/octant"));
 
-    // Escape closes the list and opens Home with the ready draft in its composer.
+    // Escape closes the list and leaves the ready draft on its own page.
     await user.keyboard("{Escape}");
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull(),
     );
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
 
     await user.click(composeButton("New thread"));
     await pickNewThreadProject(user, /Octant/);
 
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
   });
 
@@ -7189,7 +7185,7 @@ describe("App", () => {
     ["Work", workHomeShellBootstrap],
     ["Code", codeHomeShellBootstrap],
   ] as const)(
-    "opens the same Home from the rail and from New thread in %s",
+    "opens Home from the rail, and New thread on a page of its own from there, in %s",
     async (_mode, bootstrapFor) => {
       const user = userEvent.setup();
       render(
@@ -7208,18 +7204,18 @@ describe("App", () => {
       const page = await screen.findByRole("region", { name: "Home" });
       expect(within(page).getByRole("heading", { level: 1, name: /^Good / })).toBeVisible();
       expect(home()).toHaveAttribute("aria-current", "page");
-      // Home opens on New thread's own composer, the only one on screen.
-      expect(await within(page).findByRole("textbox", { name: "First message" })).toBeVisible();
-      expect(screen.getAllByRole("textbox", { name: "First message" })).toHaveLength(1);
+      // Home is about every Project, so nothing is written there.
+      expect(within(page).queryByRole("textbox", { name: "First message" })).toBeNull();
 
       await user.click(composeButton("New thread"));
       await pickNewThreadProject(user, /Octant/);
-      const again = await screen.findByRole("region", { name: "Home" });
-      expect(await within(again).findByRole("button", { name: "Project: Octant" })).toBeVisible();
-      const composer = within(again).getByRole("textbox", { name: "First message" });
+      const draft = await screen.findByRole("region", { name: "New thread" });
+      expect(await within(draft).findByRole("button", { name: "Project: Octant" })).toBeVisible();
+      const composer = within(draft).getByRole("textbox", { name: "First message" });
       expect(screen.getAllByRole("textbox", { name: "First message" })).toHaveLength(1);
       await waitFor(() => expect(composer).toHaveFocus());
-      expect(home()).toHaveAttribute("aria-current", "page");
+      expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+      expect(home()).not.toHaveAttribute("aria-current");
     },
   );
 
@@ -7290,33 +7286,11 @@ describe("App", () => {
       key: "1",
       ctrlKey: true,
     });
-    const page = await screen.findByRole("region", { name: "Home" });
+    const page = await screen.findByRole("region", { name: "New thread" });
     await waitFor(() =>
       expect(within(page).getByRole("textbox", { name: "First message" })).toHaveFocus(),
     );
-  });
-
-  it("opens Home from New thread's foot line, as the rail's Home does", async () => {
-    const user = userEvent.setup();
-    render(
-      <App
-        isNarrow={false}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects({ ...projectBootstrap(), availability: [] })}
-        projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeHomeShellBootstrap())}
-      />,
-    );
-    const home = () => screen.getByRole("button", { name: "Home" });
-
-    await user.click(await findComposeButton("New thread"));
-    await pickNewThreadProject(user, /Octant/);
-    // New thread holds no list of Home's: what waits and what works is one line at its foot.
-    expect(screen.queryByRole("region", { name: "Continue" })).toBeNull();
-
-    await user.click(await screen.findByRole("button", { name: "Open Home" }));
-    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
-    expect(home()).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
   });
 
   it("keeps Home over a Chat draft until Back returns to the same Project", async () => {
@@ -7336,8 +7310,8 @@ describe("App", () => {
     const home = screen.getByRole("button", { name: "Home" });
     await user.click(home);
     const page = await screen.findByRole("region", { name: "Home" });
-    // The draft came along with its Project: Home's composer is that draft's.
-    expect(await within(page).findByRole("button", { name: "Project: Planning" })).toBeVisible();
+    // Home is one page for every Project: it takes neither the draft nor its Project.
+    expect(within(page).queryByRole("button", { name: /^Project: / })).toBeNull();
     expect(home).toHaveAttribute("aria-current", "page");
 
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -7347,7 +7321,7 @@ describe("App", () => {
     expect(home).not.toHaveAttribute("aria-current");
   });
 
-  it("opens a Work draft from Home and resumes it from a Code thread with Mod+N", async () => {
+  it("opens a Work draft over Home and resumes it from a Code thread with Mod+N", async () => {
     const user = userEvent.setup();
     const shell = client(codeShellBootstrap());
     render(
@@ -7366,7 +7340,7 @@ describe("App", () => {
     await user.keyboard("{Control>}n{/Control}");
     await pickNewThreadProject(user, /Strategy Docs/);
     await screen.findByRole("button", { name: "Project: Strategy Docs" });
-    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep the brief");
 
     const sidebar = within(screen.getByRole("complementary", { name: "Octant sidebar" }));
@@ -7375,7 +7349,7 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     await user.keyboard("{Control>}n{/Control}");
     await screen.findByRole("button", { name: "Project: Strategy Docs" });
-    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Keep the brief");
     expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull();
     expect((await shell.bootstrap()).workspace.activeMode).toBe("work");
@@ -7799,7 +7773,7 @@ describe("App", () => {
     },
   );
 
-  it("shows New thread's unsent text in Home's composer and brings it back with Back", async () => {
+  it("keeps New thread's unsent text while Home is open and brings it back with Back", async () => {
     const user = userEvent.setup();
     render(
       <App
@@ -7820,20 +7794,47 @@ describe("App", () => {
 
     await user.click(screen.getByRole("button", { name: "Home" }));
     const page = await screen.findByRole("region", { name: "Home" });
-    // One draft, wherever it is written.
-    const onHome = await within(page).findByRole("textbox", { name: "First message" });
-    expect(onHome).toHaveValue("Half a thought");
-    await user.type(onHome, " more");
+    expect(within(page).queryByRole("textbox", { name: "First message" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
 
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
-      "Half a thought more",
+      "Half a thought",
     );
     expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
-  it("keeps the focus in the composer when the chord opens Home from it, and with Back", async () => {
+  it("puts the keyboard in the prompt when New thread opens the empty draft that stood under Home", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    const prompt = () => screen.findByRole("textbox", { name: "First message" });
+    await user.click(await findComposeButton("New thread"));
+    await pickNewThreadProject(user, /Octant/);
+    await waitFor(async () => expect(await prompt()).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" });
+    await user.click(composeButton("New thread"));
+    await pickNewThreadProject(user, /Octant/);
+    await waitFor(async () => expect(await prompt()).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" });
+    await user.click(composeButton("New thread"));
+    await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.keyboard("{Escape}");
+    await waitFor(async () => expect(await prompt()).toHaveFocus());
+  });
+
+  it("moves the focus to Home when the chord opens it from the composer, and back with Back", async () => {
     const user = userEvent.setup();
     render(
       <App
@@ -7849,13 +7850,10 @@ describe("App", () => {
       "Half a thought",
     );
 
-    // The composer moves from the workspace Home hides onto the page, and the
-    // focus with it.
+    // The workspace is hidden under Home, so its composer cannot keep the focus.
     await user.keyboard("{Control>}{Shift>}H{/Shift}{/Control}");
     const page = await screen.findByRole("region", { name: "Home" });
-    await waitFor(() =>
-      expect(within(page).getByRole("textbox", { name: "First message" })).toHaveFocus(),
-    );
+    await waitFor(() => expect(page).toContainElement(document.activeElement as HTMLElement));
 
     await user.click(screen.getByRole("button", { name: "Back" }));
 

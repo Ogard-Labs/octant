@@ -66,7 +66,7 @@ export function safeCanvasActionDenialReason(code: CanvasActionDenialCode): stri
     case "unavailable":
       return "This action is no longer available.";
     case "stale-version":
-      return "This canvas changed. Refresh it, then try again.";
+      return "This artifact changed. Refresh it, then try again.";
     case "approval-required":
       return "This action needs your approval before it can run.";
     case "approval-denied":

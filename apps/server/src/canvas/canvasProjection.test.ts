@@ -52,7 +52,7 @@ const source = {
 
 const definition = {
   schemaVersion: CANVAS_SCHEMA_VERSION,
-  title: "Canvas projection fixture",
+  title: "Artifact projection fixture",
   provenance,
   sourceManifest: [source],
   blocks: [
@@ -61,7 +61,7 @@ const definition = {
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "heading",
       level: 1,
-      text: "A bounded Canvas",
+      text: "A bounded artifact",
     },
   ],
 } as const;
@@ -260,7 +260,7 @@ describe("CanvasProjection", () => {
     const definitionB = {
       ...definition,
       provenance: { ...provenance, projectId: ids.projectB },
-      title: "Canvas B",
+      title: "Artifact B",
     } as const;
     const versionB = version({
       canvasId: ids.canvasB,

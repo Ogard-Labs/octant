@@ -67,7 +67,7 @@ describe("a paired computer's thread folders", () => {
       );
     expect(await refusing("not-found", 404)).toEqual({
       status: "refused",
-      message: "That folder is no longer there.",
+      message: "That group is no longer there.",
     });
     expect(await refusing("conflict", 409)).toMatchObject({
       status: "refused",

@@ -248,11 +248,11 @@ describe("theme semantic token catalog", () => {
       }
     }
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
-      "text-strong": "#f3f4f6",
-      "text-primary": "#e3e5ea",
-      "text-secondary": "#b9bcc5",
-      "text-muted": "#8d919c",
-      "text-faint": "#5f636e",
+      "text-strong": "#eceef1",
+      "text-primary": "#d8dadf",
+      "text-secondary": "#a8abb4",
+      "text-muted": "#868a94",
+      "text-faint": "#5b5f69",
     });
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
       "text-strong": "#16181d",

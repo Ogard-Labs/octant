@@ -1943,14 +1943,14 @@ describe("ChatService", () => {
     const window = decodeWindowId("84000000-0000-4000-8000-000000000013");
     const { service, fakeDriver } = openFixture({
       resolveAppManagedTools: (input) =>
-        input.thread.title === "Canvas offered"
+        input.thread.title === "Artifact offered"
           ? {
               definitions: [{ name: "octant_canvas", inputSchema: { type: "object" } }],
               execute: async () => ({ result: {} }),
             }
           : undefined,
     });
-    for (const title of ["Canvas offered", "No Canvas"]) {
+    for (const title of ["Artifact offered", "No artifact"]) {
       const created = await service.execute({ kind: "create-chat-thread", hostId: "local", title });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await service.execute(
@@ -1966,7 +1966,7 @@ describe("ChatService", () => {
     expect(fakeDriver.sentTurns[0]?.tools.map(({ name }) => name)).toContain("octant_canvas");
     expect(fakeDriver.sentTurns[0]?.context).toContainEqual({
       kind: "instructions",
-      text: expect.stringContaining("as a Canvas with the octant_canvas"),
+      text: expect.stringContaining("as an Octant artifact with the octant_canvas"),
       tool: "octant_canvas",
     });
     expect(fakeDriver.sentTurns[1]?.tools.map(({ name }) => name)).not.toContain("octant_canvas");
@@ -2107,7 +2107,7 @@ describe("ChatService", () => {
     ).resolves.toMatchObject({ kind: "turn-created" });
     await vi.waitFor(() =>
       expect(fakeDriver.sentTurns.map((turn) => turn.prompt)).toEqual([
-        "Make a slide deck in a new Canvas: launch review",
+        "Make a slide deck in a new artifact: launch review",
       ]),
     );
     await until(
@@ -2687,7 +2687,7 @@ describe("ChatService", () => {
     const { service, fakeDriver, contextHarness } = openFixture({
       nativeConversation: true,
       octantInstructionBlocks: () => [
-        { kind: "person-instructions", key: "octant-person-instructions", text: "Use Canvas." },
+        { kind: "person-instructions", key: "octant-person-instructions", text: "Use artifact." },
         { kind: "project-instructions", key: "octant-project-instructions:p", text: "Ship." },
       ],
       personMemoryBlock: () => "Remembered: prefers tables.",
@@ -5136,7 +5136,7 @@ describe("ChatService", () => {
       kind: "send-chat-turn",
       threadId: created.thread.id,
       expectedVersion: afterCreate.thread.version,
-      prompt: "Use the quarterly canvas",
+      prompt: "Use the quarterly artifact",
       canvasSelections: [
         {
           id: selectionId,

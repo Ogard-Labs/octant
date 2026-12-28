@@ -2449,7 +2449,8 @@ describe("CodeProjectPullRequests", () => {
     expect(row).not.toMatch(/border-bottom/);
     const title = ruleBody(stylesheet, ".work-list__title");
     expect(title).toMatch(/-webkit-line-clamp:\s*1/);
-    expect(title).toMatch(/font-weight:\s*var\(--oct-weight-medium\)/);
+    // A row's name stands apart from the line under it by its ink, not by weight.
+    expect(title).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
     expect(ruleBody(stylesheet, ".work-list__number")).toMatch(
       /font-variant-numeric:\s*tabular-nums/,
     );

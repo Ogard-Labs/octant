@@ -264,7 +264,8 @@ import {
 } from "./polling/interactionTrace";
 import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
-import { useThreadFolders, type ThreadFoldersController } from "./projects/useThreadFolders";
+import type { ThreadGroupsController } from "./projects/threadGroupStore";
+import { useThreadGroups } from "./projects/useThreadGroups";
 import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
 import { samePollingData } from "./polling/samePollingData";
@@ -419,7 +420,7 @@ import {
   type SidebarThreadDragRow,
   type SidebarThreadDragTargets,
 } from "./shell/useWorkspaceTabDrag";
-import type { ArchivedThreadEntry } from "./shell/ArchiveView";
+import type { ArchivedThreadEntry, ArchiveReaders } from "./shell/archivedThreads";
 import { withGithubIssuesReadSync } from "./github/githubIssuesReadAvailable";
 import type { IntegrationAccountEntry } from "@octant/contracts/integration";
 import {
@@ -616,7 +617,6 @@ const SidebarDrafts = lazy(() =>
 import type { NewThreadProjectChoice } from "./shell/NewThreadProjectList";
 import type { ProjectActionButtonsProps } from "./projects/ProjectActionButtons";
 import { coordinatorDoneWhenEqual } from "@octant/domain";
-import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import type { ProjectActionTarget } from "./projects/ProjectActionRunDialog";
 import { ProjectMarksProvider } from "./projects/ProjectIcon";
 import {
@@ -793,7 +793,7 @@ import {
   setCodeThreadCoordinator,
   setCodeThreadCoordinatorBounds,
 } from "./code/codeThreadCommands";
-import type { CoordinatorDraftChoices } from "./shell/DraftThreadWorkspace";
+import type { CoordinatorDraftChoices } from "./shell/CoordinatorOption";
 import {
   createPlannerProposalTask,
   type PlannerProposalReview,
@@ -1678,9 +1678,10 @@ function LaunchedShell(
   const [promoteScratchRequest, setPromoteScratchRequest] = useState<
     PromoteScratchProjectRequest | undefined
   >(undefined);
-  // New coordinator opens an ordinary Code draft in its Project; the thread it
-  // creates becomes a coordinator before its first message is sent. It holds
-  // only for that Project, so choosing another one in the draft drops it.
+  // A Code draft whose thread becomes a coordinator before its first message
+  // is sent, by the Project it starts in. New coordinator opens the draft with
+  // it on; the draft's own option turns it on and off. It follows the draft
+  // into another Project of this computer, and is dropped with the Project.
   const [pendingDraftCoordinator, setPendingDraftCoordinator] = useState<ProjectId>();
   // What the person chose for that coordinator in the draft: a fixed level
   // for its workers and its own bounds. Nothing chosen leaves the defaults.
@@ -2327,7 +2328,7 @@ function LaunchedShell(
   // during the press before it becomes a drag, so the first load does not
   // carry it.
   const sidebarRowDropRules = useRef<typeof import("./projects/sidebarRowDropRules")>(undefined);
-  const threadFoldersRef = useRef<ThreadFoldersController | undefined>(undefined);
+  const threadGroupsRef = useRef<ThreadGroupsController | undefined>(undefined);
   // The Chat list's thread ids, read when a drag starts; filled in below once
   // the Chat controller exists.
   const chatThreadIdsForDrag = useRef<ReadonlySet<string>>(new Set());
@@ -2339,7 +2340,7 @@ function LaunchedShell(
       const row = sidebarDragRows.current.get(source.dragKey);
       const rules = sidebarRowDropRules.current;
       if (row === undefined || rules === undefined) return null;
-      return rules.sidebarRowDropDestination({ point, row });
+      return rules.sidebarRowDropDestination({ point, row, groups: threadGroupsRef.current });
     },
     onDrop: (source, destination) => {
       const row = sidebarDragRows.current.get(source.dragKey);
@@ -2353,7 +2354,7 @@ function LaunchedShell(
           destination.action,
           row,
           threadRestRowActions(actions)[row.mode],
-          threadFoldersRef.current,
+          threadGroupsRef.current,
         );
         return;
       }
@@ -2779,6 +2780,16 @@ function LaunchedShell(
   // Archived group reads the host's archive pages for the mode it searches.
   const archivedCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archivedWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
+  const archiveReaders = useMemo<ArchiveReaders | undefined>(() => {
+    const chat = chatClient === undefined ? undefined : archiveReaderOf(chatClient);
+    if (chat === undefined && archivedCodeReader === undefined && archivedWorkReader === undefined)
+      return undefined;
+    return {
+      ...(chat === undefined ? {} : { chatClient: chat }),
+      ...(archivedCodeReader === undefined ? {} : { codeClient: archivedCodeReader }),
+      ...(archivedWorkReader === undefined ? {} : { workClient: archivedWorkReader }),
+    };
+  }, [archivedCodeReader, archivedWorkReader, chatClient]);
   const archivedCodeSearch = useArchivedModeThreads(archivedCodeReader, searchOpen);
   const archivedWorkSearch = useArchivedModeThreads(
     archivedWorkReader,
@@ -4080,9 +4091,7 @@ function LaunchedShell(
   };
   // The composer pickers' chords reach a composer on screen, never one a
   // covering page hides, unless that composer itself holds focus.
-  // Home covers the workspace too, but holds a composer of its own.
-  const composersCovered =
-    (pageOpen && !homeOpen) || controller.settingsOpen || usageOpen || zen.active;
+  const composersCovered = pageOpen || controller.settingsOpen || usageOpen || zen.active;
   useEffect(() => noteWorkspaceCovered(composersCovered), [composersCovered]);
   useReplyDetailShortcut(() => {
     const setThreadLevel = replyDetailSource.setThreadLevel;
@@ -4193,17 +4202,16 @@ function LaunchedShell(
   latestJumpToNextWaiting.current = () => !controller.settingsOpen && jumpToNextWaiting();
   useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
   const windowPendingRequestRead = useMemo(() => currentPendingRead(answeredRead), [answeredRead]);
-  const threadFoldersController = useThreadFolders({
+  const threadGroups = useThreadGroups({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
-    mode: visibleModeOf(activeMode),
     baseUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
     fetchPort: globalThis.fetch,
     refreshToken: machineChanges.toolApprovals,
   });
   useLayoutEffect(() => {
-    threadFoldersRef.current = threadFoldersController;
-  }, [threadFoldersController]);
+    threadGroupsRef.current = threadGroups;
+  }, [threadGroups]);
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so
@@ -4301,8 +4309,7 @@ function LaunchedShell(
       contextClient,
       usageClient,
       subject: contextSubject,
-      // Home can have its own composer while covering all of the thread panes.
-      covered: composersCovered || homeOpen,
+      covered: composersCovered,
       navigationRevision: machineChanges[`${activeMode}Navigation`],
       codeSequence: activeCodeThreadView?.lastSequence,
     });
@@ -8381,7 +8388,6 @@ function LaunchedShell(
       setCoordinatorFilter(active);
       writeCoordinatorFilter(active, globalThis.sessionStorage);
     },
-    startNewCoordinator,
     loadCodeBoard,
     markChatThreadRead: chatController.markThreadRead,
     markCodeFollowUp: codeController.markFollowUp,
@@ -8428,6 +8434,12 @@ function LaunchedShell(
       await openDraftInProject(projectId, options);
     },
     openCoordinatorDraftInProject,
+    coordinateDraft: (projectId) => {
+      setPendingDraftCoordinator(projectId);
+      // A draft can stand in the Project its pane was in without anyone having
+      // chosen it. The draft is kept, listed and resumed by the choice.
+      setDraftProjectSelection((current) => ({ ...current, code: projectId }));
+    },
     cancelCoordinatorDraft: () => {
       setPendingDraftCoordinator(undefined);
       setPendingDraftCoordinatorChoices({});
@@ -8613,31 +8625,26 @@ function LaunchedShell(
     wakeChatThread: chatController.wakeThread,
     wakeCodeThread: codeController.wakeThread,
   }));
-  const threadFoldersSidebarBinding = useMemo(() => {
-    if (threadFoldersController === undefined) return undefined;
-    const currentSettings = presentedShellSettings ?? controller.settings;
-    return {
-      controller: threadFoldersController,
-      agentProposalsEnabled: currentSettings?.threadFoldersAgentProposalsEnabled !== false,
+  const agentsProposeGroups =
+    (presentedShellSettings ?? controller.settings)?.threadFoldersAgentProposalsEnabled !== false;
+  const ownGroups = useMemo(
+    () => ({
+      controller: threadGroups,
+      agentProposalsEnabled: agentsProposeGroups,
       ...(navigatorAvailable ? { onAskAgentToOrganize: () => actions.openNavigator() } : {}),
-    };
-  }, [
-    actions,
-    controller.settings,
-    navigatorAvailable,
-    presentedShellSettings,
-    threadFoldersController,
-  ]);
+      onTurnOn: () => void actions.updateSettings({ threadFoldersEnabled: true }),
+    }),
+    [actions, agentsProposeGroups, navigatorAvailable, threadGroups],
+  );
 
   // The sidebar is memoized, so its Drafts keep one identity while the shell
   // renders again for a streamed event.
-  // Welcome, a restored pane and Home's composer can already name a Project
-  // before the person has used the picker. Keep it with their words when they
-  // leave.
+  // Welcome and a restored pane can already name a Project before the person
+  // has used the picker. Keep it with their words when they leave.
   const inheritedProjectId =
     activePaneSurface?.kind === "draft-thread"
       ? activePaneSurface.projectId
-      : homeOpen || (activePaneSurface?.kind === "welcome" && activeMode !== "chat")
+      : activePaneSurface?.kind === "welcome" && activeMode !== "chat"
         ? (controller.workspace?.contextByMode[activeMode].projectId ?? undefined)
         : undefined;
   const inheritedProject =
@@ -8750,8 +8757,7 @@ function LaunchedShell(
   );
   // Held by identity, so the reader pages bail out of a window render that
   // changed nothing Home reads; Home builds its cards from it only while open.
-  // New thread's foot line and Home's line of counts say the same two numbers,
-  // the rail's own, so the two never disagree.
+  // Home's line of counts says the rail's own numbers, so the two never disagree.
   const threadCounts = useMemo(
     (): HomeThreadCounts => ({
       needYou: inboxCount,
@@ -8774,7 +8780,6 @@ function LaunchedShell(
     onOpenRoutine: actions.openRoutine,
     actions,
     activeMode,
-    ...(activeProjectId === undefined ? {} : { activeProjectId }),
     allProjectNames: projectNamesById,
     threadBoardAvailable,
     activePaneId,
@@ -10027,7 +10032,7 @@ function LaunchedShell(
     };
   }
 
-  /** New coordinator: an ordinary Code draft whose thread becomes a coordinator. */
+  /** New coordinator: New thread's page in the Project, with its Coordinator option on. */
   async function openCoordinatorDraftInProject(projectId: ProjectId) {
     await openDraftInProject(projectId, { coordinator: true });
   }
@@ -10143,11 +10148,7 @@ function LaunchedShell(
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
-    if (options?.coordinator || options?.startFrom || options?.prompt !== undefined) {
-      closeWorkspaceReaders();
-    } else {
-      showNewThreadPage(mode);
-    }
+    closeWorkspaceReaders();
     // A draft opened from one of this computer's Projects (its row, New
     // coordinator, a just-created Project) is aimed at this computer. With a
     // paired computer left selected in the picker, the draft showed that
@@ -10213,29 +10214,15 @@ function LaunchedShell(
     });
   }
 
-  /**
-   * The page a new draft opens on: Home, whose composer holds this same draft.
-   * The draft keeps the start screen of its own pane where Home would hide the
-   * pane beside it, has no thread to list under its composer yet, or belongs
-   * to a paired computer.
-   */
-  function showNewThreadPage(mode: OctantMode) {
-    const alone = controller.workspace?.layouts[mode].kind === "pane";
-    const listed =
-      chatController.navigation.length +
-        codeController.navigation.length +
-        workNavigation.navigation.length >
-      0;
-    const here = String(createHostId) === String(LOCAL_HOST_ID);
-    if (!here || (!homeOpen && !(alone && listed))) {
-      closeWorkspaceReaders();
-      return;
-    }
-    // Over Home already the composer is in view and only needs the keyboard.
-    if (homeOpen) {
-      document.querySelector<HTMLElement>('.home-composer [role="textbox"]')?.focus();
-    }
-    openHome();
+  // A composer takes the keyboard by itself only as it is mounted. The draft
+  // that stood under a page until now has been there since before it, so New
+  // thread brought back its words and left the keyboard on the button.
+  function focusDraftPrompt() {
+    document
+      .querySelector<HTMLElement>(
+        'main.workspace:not([hidden]) .workspace-pane[data-active="true"] .welcome [role="textbox"]',
+      )
+      ?.focus({ preventScroll: true });
   }
 
   // Global entry points share one picker. A restored draft keeps its original
@@ -10246,8 +10233,8 @@ function LaunchedShell(
       newThreadDraftHasContent(newTaskDrafts, mode) &&
       (mode !== "code" || asksForCoordinator === hasCoordinatorDraft)
     ) {
-      if (asksForCoordinator) closeWorkspaceReaders();
-      else showNewThreadPage(mode);
+      flushSync(closeWorkspaceReaders);
+      focusDraftPrompt();
       void controller.openDraftThread(mode, draftProjectSelection[mode]);
       return;
     }
@@ -10293,7 +10280,7 @@ function LaunchedShell(
     }
     const projectId = draftProjectSelection[mode];
     void afterDraftKept(resetNewTaskDraft(mode), () => {
-      showNewThreadPage(mode);
+      closeWorkspaceReaders();
       setDraftStartFrom(undefined);
       setDraftError(undefined);
       setDraftPendingMessage(undefined);
@@ -10363,7 +10350,7 @@ function LaunchedShell(
       return;
     }
     void afterDraftKept(resetNewTaskDraft(mode, undefined, "keep", takeIn), () => {
-      showNewThreadPage(mode);
+      closeWorkspaceReaders();
       if (takeIn || mode === "code") aimDraftAtThisComputer();
       else setDraftStartFrom(undefined);
       setDraftError(undefined);
@@ -10788,8 +10775,8 @@ function LaunchedShell(
     setArchiveOpen(true);
   }
 
-  // Home is its own page over the workspace in every mode: New thread's
-  // composer with its one draft, then what waits, works and has finished.
+  // Home is one page over the workspace, the same in every mode and Project:
+  // what waits, what works and what has finished.
   function openHome() {
     // Asked for again over Home, the first answer stands.
     if (!homeOpen) homeReturnFocus.current = lastWorkspaceFocus.current;
@@ -11233,20 +11220,6 @@ function LaunchedShell(
     }
   }
 
-  /**
-   * Home's composer keeps the Project its draft was started in, which the panes
-   * under the page may have left since. The host refuses a window every command
-   * about a Project none of its panes shows, so the draft opens in it under the
-   * page before the thread is asked for, as choosing it in the composer does.
-   */
-  async function bindHomeDraft(mode: OctantMode, projectId: ProjectId | undefined) {
-    const { workspace } = controller;
-    if (!homeOpen || projectId === undefined || workspace === undefined) return true;
-    return (
-      windowAdmitsProject(workspace, mode, projectId) || controller.openDraftThread(mode, projectId)
-    );
-  }
-
   async function stageCodeImages(
     threadId: import("@octant/contracts").CodeThreadId,
     files: ReadonlyArray<File>,
@@ -11266,9 +11239,6 @@ function LaunchedShell(
     return attachmentIds;
   }
 
-  // Sent from Home, the thread opens where New thread would have opened it, and
-  // the page gives way to it just before, so the thread's own composer takes
-  // the focus.
   async function handleDraftCreateCodeThread(
     input: CodeComposerSubmitInput,
     draftProjectId?: ProjectId,
@@ -11387,10 +11357,6 @@ function LaunchedShell(
       try {
         await draftProjectBinding.current;
       } catch {
-        showDraftError("That Project could not be selected. Choose it again before starting.");
-        return false;
-      }
-      if (!(await bindHomeDraft("code", project?.id))) {
         showDraftError("That Project could not be selected. Choose it again before starting.");
         return false;
       }
@@ -11582,7 +11548,7 @@ function LaunchedShell(
       // The branch Start a fix handed in now belongs to this thread; the next
       // draft must not open on it.
       setPendingDraftBranch(undefined);
-      // A draft opened with New coordinator makes its thread a coordinator
+      // A draft whose Coordinator option is on makes its thread a coordinator
       // before the first message, so the opening turn already runs under the
       // coordinator's read-only gate. A refusal (a fifth coordinator, a window
       // that is not local) leaves an ordinary thread with the prompt unsent.
@@ -11752,8 +11718,7 @@ function LaunchedShell(
     draftGeneration?: number,
   ): Promise<boolean> {
     const overview = typeof start !== "string";
-    // Chat's welcome keeps a draft of its own in its pane. Home's composer over
-    // that pane sends New thread's, so the pane alone cannot say which was sent.
+    // Chat's welcome keeps a draft of its own in its pane, beside New thread's.
     const welcome = start === "chat-welcome";
     const mode = overview ? start.fromProject : welcome ? "chat" : start;
     const modelOptionValues = overview ? start.modelOptionValues : draftModelOptions;
@@ -11833,13 +11798,6 @@ function LaunchedShell(
     }
     let firstPromptAnnouncedFor: import("@octant/contracts").CodeThreadId | undefined;
     try {
-      if (
-        (mode === "chat" || mode === "work" || mode === "code") &&
-        !(await bindHomeDraft(mode, draftProjectId))
-      ) {
-        showDraftError("That Project could not be selected. Choose it again before starting.");
-        return false;
-      }
       if (mode === "chat") {
         const draftSelection = preferredChatSelection;
         if (draftSelection === undefined && chatProviderGroups.length > 0) {
@@ -13057,6 +13015,7 @@ function LaunchedShell(
                 source={sidebarPendingRequests}
               >
                 <SidebarContainer
+                  {...(archiveReaders === undefined ? {} : { archiveReaders })}
                   drafts={sidebarDrafts}
                   zenEnabled={zen.enabled}
                   threadSearchFocusRequest={threadSearchFocusRequest}
@@ -13126,9 +13085,7 @@ function LaunchedShell(
                   threadExportClient={threadExportClient}
                   threadHandOffClient={threadHandOffClient}
                   personMemoryClient={launchedClients.personMemoryClient}
-                  {...(threadFoldersSidebarBinding === undefined
-                    ? {}
-                    : { threadFolders: threadFoldersSidebarBinding })}
+                  ownGroups={ownGroups}
                   workStatus={workNavigation.status}
                   workspace={controller.workspace}
                 />
@@ -13399,7 +13356,7 @@ function LaunchedShell(
                           : { effectiveDraftProviderInstanceId })}
                         environmentNames={environmentNames}
                         githubClient={githubClient}
-                        hidden={pageOpen}
+                        hidden={readerOpen}
                         threadsCovered={threadsCovered}
                         settingsOpen={controller.settingsOpen}
                         {...(props.hostBridge === undefined
@@ -13420,8 +13377,6 @@ function LaunchedShell(
                         pendingRequestSettingsKey={pendingRequestSettingsKey}
                         pendingRequestWorkspaceKey={pendingRequestWorkspaceKey}
                         navigation={navigationModel}
-                        threadCounts={threadCounts}
-                        finishedThreads={finishedThreads}
                         {...(pendingDraftBranch === undefined ? {} : { pendingDraftBranch })}
                         {...(draftStartFrom === undefined ? {} : { draftStartFrom })}
                         {...(pendingDraftCoordinator === undefined

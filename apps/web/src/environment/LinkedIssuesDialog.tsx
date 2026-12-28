@@ -64,15 +64,15 @@ export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
       {props.linkedIssues.length === 0 ? (
         <p>No issue is linked to this thread.</p>
       ) : (
-        <ul className="environment-thread-prs__list">
+        <ul className="linked-issues__list">
           {props.linkedIssues.map((entry) => {
             const label = linkedIssueLabel(entry.issue);
             return (
-              <li className="environment-thread-pr" key={label}>
-                <span className="environment-thread-pr__text">
-                  <span className="environment-thread-pr__title">{label}</span>
+              <li className="linked-issues__row" key={label}>
+                <span className="linked-issues__text">
+                  <span>{label}</span>
                   {entry.source === "created-from" ? (
-                    <span className="environment-thread-pr__meta">Thread started from it</span>
+                    <span className="linked-issues__meta">Thread started from it</span>
                   ) : null}
                 </span>
                 <OctantButton

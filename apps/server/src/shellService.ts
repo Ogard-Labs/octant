@@ -904,7 +904,7 @@ export class ShellService implements ShellServiceApi {
           ) {
             throw new ShellServiceError({
               category: "invalid",
-              message: "This Canvas must belong to its thread.",
+              message: "This artifact must belong to its thread.",
             });
           }
         } else {
@@ -920,7 +920,7 @@ export class ShellService implements ShellServiceApi {
           ) {
             throw new ShellServiceError({
               category: "invalid",
-              message: "Canvas surface requires an active matching Project and Canvas.",
+              message: "Artifact surface requires an active matching Project and artifact.",
             });
           }
         }

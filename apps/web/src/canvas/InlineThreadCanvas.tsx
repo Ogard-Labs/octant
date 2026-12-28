@@ -244,7 +244,7 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
             expectedSequence = headSequence;
             scope = { kind: "agent-turn", turnId };
           } else if (upToCurrent.some((entry) => entry.checkpoint !== undefined)) {
-            setNotice("No agent turn to restore on this Canvas.");
+            setNotice("No agent turn to restore on this artifact.");
             return;
           } else {
             let targetIdx = currentIdx;
@@ -252,7 +252,7 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
               targetIdx -= 1;
             }
             if (targetIdx < 0) {
-              setNotice("No agent turn to restore on this Canvas.");
+              setNotice("No agent turn to restore on this artifact.");
               return;
             }
             const baseline = targetIdx > 0 ? sorted[targetIdx - 1] : undefined;
@@ -571,7 +571,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   if (isInlineVisual && view !== "card") {
     return (
       <section
-        aria-label={`Canvas: ${card.title}`}
+        aria-label={`Artifact: ${card.title}`}
         className="thread-canvas thread-canvas--visual"
         data-transcript-canvas={canvasId}
         data-kind={digest?.kind}
@@ -710,7 +710,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
 
   return (
     <section
-      aria-label={`Canvas: ${card.title}`}
+      aria-label={`Artifact: ${card.title}`}
       className="thread-canvas"
       data-transcript-canvas={inline ? canvasId : undefined}
       data-kind={digest?.kind}
@@ -757,7 +757,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
               selectionMode="action"
               trigger={<Ellipsis aria-hidden="true" size={16} />}
               triggerClassName="thread-canvas__overflow"
-              triggerLabel="More Canvas actions"
+              triggerLabel="More artifact actions"
               triggerTooltip="More"
               value=""
             />
@@ -804,11 +804,11 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
       {view === "card" ? null : loaded.kind === "loading" ? (
         <p className="thread-canvas__status" role="status">
           <OctantSpinner size={16} />
-          Loading Canvas
+          Loading artifact
         </p>
       ) : loaded.kind === "unavailable" ? (
         <p className="thread-canvas__status" role="status">
-          This Canvas can't be shown here. Open it to see why.
+          This artifact can't be shown here. Open it to see why.
         </p>
       ) : expanded ? (
         <div className="thread-canvas__viewport">
@@ -870,7 +870,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="secondary"
               >
-                Show the whole Canvas
+                Show the whole artifact
               </OctantButton>
               {props.onOpen === undefined ? null : (
                 // Named apart from the header's open control, which does the

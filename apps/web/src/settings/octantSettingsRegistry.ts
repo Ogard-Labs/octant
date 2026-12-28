@@ -471,17 +471,36 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("sidebar-activity-rows"),
-          label: "List rows",
+          label: "Activity rows",
           scope: "app",
           keywords:
             "sidebar list threads activity status rows customize layout project branch worktree pull request pr issues environment host terminals subagents provider live step last updated height appearance",
         },
         {
           id: settingId("sidebar-projects-rows"),
-          label: "Project tree rows",
+          label: "Projects rows",
           scope: "app",
           keywords:
             "sidebar project tree projects rows customize layout branch worktree pull request pr issues environment host terminals subagents provider live step last updated height appearance",
+        },
+        {
+          id: settingId("thread-folders"),
+          label: "Thread groups",
+          scope: "host",
+          keywords: "thread groups folders sidebar organize group virtual drag rules agents",
+        },
+        {
+          id: settingId("thread-folders-agent-proposals"),
+          label: "Let agents suggest groups",
+          scope: "host",
+          keywords:
+            "thread groups folders agents propose suggest organize grouping approval sidebar",
+        },
+        {
+          id: settingId("thread-folders-auto-file"),
+          label: "Sort new threads into groups",
+          scope: "host",
+          keywords: "thread groups folders auto-file automatic rules sidebar new threads sort",
         },
         {
           id: settingId("sidebar-background"),
@@ -1088,7 +1107,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Your instructions",
           scope: "host",
           keywords:
-            "instructions rules system prompt custom instructions providers models canvas routines board",
+            "instructions rules system prompt custom instructions providers models artifact canvas routines board",
         },
         {
           id: settingId("orchestration-instructions"),
@@ -2669,7 +2688,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Public links",
           scope: "host",
           keywords:
-            "public links canvas publish share anyone with the link service stores can read switch off on",
+            "public links artifact canvas publish share anyone with the link service stores can read switch off on",
         },
         {
           id: settingId("public-link-service"),
@@ -2680,7 +2699,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("public-link-setup"),
-          label: "Set up the self-hosted Canvas share service",
+          label: "Set up the self-hosted artifact share service",
           scope: "host",
           keywords:
             "public links deploy deployment docker compose caddy https self hosted canvas sharing artifact hosting guide",
@@ -3152,24 +3171,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Workflows",
           scope: "host",
           keywords: "workflows experimental scripted workflow switch",
-        },
-        {
-          id: settingId("thread-folders"),
-          label: "Thread folders",
-          scope: "host",
-          keywords: "thread folders experimental sidebar organize group manual rules agents opt-in",
-        },
-        {
-          id: settingId("thread-folders-agent-proposals"),
-          label: "Let agents propose folders",
-          scope: "host",
-          keywords: "thread folders agents propose organize grouping approval card sidebar",
-        },
-        {
-          id: settingId("thread-folders-auto-file"),
-          label: "Auto-file new threads",
-          scope: "host",
-          keywords: "thread folders auto-file automatic rules sidebar new threads",
         },
         {
           id: settingId("browser-page-tools"),

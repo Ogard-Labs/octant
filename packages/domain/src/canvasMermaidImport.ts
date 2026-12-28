@@ -184,7 +184,7 @@ const DIRECTION_HINT = /^direction\s+(?:TB|TD|BT|LR|RL)$/;
 function unsupported(statement: Statement, what = "This statement"): Refusal {
   return new Refusal(
     "unsupported-construct",
-    `${what} is outside the Mermaid subset Canvas imports: ${statement.text.slice(0, 80)}`,
+    `${what} is outside the Mermaid subset that artifacts import: ${statement.text.slice(0, 80)}`,
     statement.line,
   );
 }
@@ -231,7 +231,7 @@ export function importCanvasMermaid(source: string, blockId: CanvasBlockId): Can
     else {
       throw new Refusal(
         "unsupported-diagram",
-        `Canvas imports flowchart, graph, sequenceDiagram, stateDiagram, erDiagram, and mindmap; "${kind.slice(0, 40)}" stays a code block.`,
+        `Artifacts import flowchart, graph, sequenceDiagram, stateDiagram, erDiagram, and mindmap; "${kind.slice(0, 40)}" stays a code block.`,
         header.line,
       );
     }
@@ -240,7 +240,7 @@ export function importCanvasMermaid(source: string, blockId: CanvasBlockId): Can
     } catch {
       throw new Refusal(
         "invalid-result",
-        "The translated diagram is not a block the Canvas catalog admits, such as one past a node budget or with an empty label.",
+        "The translated diagram is not a block the artifact catalog admits, such as one past a node budget or with an empty label.",
       );
     }
   } catch (error) {

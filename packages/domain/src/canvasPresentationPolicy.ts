@@ -48,15 +48,15 @@ function sidebarOnlyReason(block: CanvasBlock): string | undefined {
   if (block.kind === "design") {
     return block.size === "document"
       ? undefined
-      : `A ${block.size} design is reviewed in the sidebar, so the thread shows this Canvas as a preview card that opens there; only a document-size design is drawn in the thread.`;
+      : `A ${block.size} design is reviewed in the sidebar, so the thread shows this artifact as a preview card that opens there; only a document-size design is drawn in the thread.`;
   }
   if (block.kind === "choice") {
     return isCompactInlineChoice(block)
       ? undefined
-      : `A multi-section or long choice block is worked on in the sidebar, so the thread shows this Canvas as a preview card that opens there; keep inline choices to ${String(CANVAS_INLINE_CHOICE_MAX_QUESTIONS)} or fewer questions with no sections.`;
+      : `A multi-section or long choice block is worked on in the sidebar, so the thread shows this artifact as a preview card that opens there; keep inline choices to ${String(CANVAS_INLINE_CHOICE_MAX_QUESTIONS)} or fewer questions with no sections.`;
   }
   return SIDEBAR_ONLY_BLOCK_KINDS.has(block.kind)
-    ? `A ${block.kind} block is worked on in the sidebar, so the thread shows this Canvas as a preview card that opens there.`
+    ? `A ${block.kind} block is worked on in the sidebar, so the thread shows this artifact as a preview card that opens there.`
     : undefined;
 }
 

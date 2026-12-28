@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -46,17 +47,14 @@ function recognizeCached(text: string, cacheWrite = true): ReadonlyArray<Tracker
   return spans;
 }
 
-/** Keeps the current map reference whenever the resolved entries did not change. */
-function keepUnchanged(
-  next: Map<string, TrackerReferenceDisplay>,
-): (current: Map<string, TrackerReferenceDisplay>) => Map<string, TrackerReferenceDisplay> {
-  return (current) => {
-    if (current.size !== next.size) return next;
-    for (const [key, value] of next) {
-      if (current.get(key) !== value) return next;
-    }
-    return current;
-  };
+type ResolvedByIdentity = ReadonlyMap<string, TrackerReferenceDisplay>;
+
+const NONE_RESOLVED: ResolvedByIdentity = new Map();
+
+function sameResolved(current: ResolvedByIdentity, next: ResolvedByIdentity): boolean {
+  if (current.size !== next.size) return false;
+  for (const [key, value] of next) if (current.get(key) !== value) return false;
+  return true;
 }
 
 export interface TrackerReferenceContextValue {
@@ -89,34 +87,33 @@ export interface TrackerReferenceResolutionView {
 const EMPTY_SPANS: ReadonlyArray<TrackerReferenceSpan> = [];
 
 /**
- * Recognize tracker tags in `text` and resolve them through the provider
- * ports. Results are cached by identity so a transcript with the same tag
- * does not re-hit Linear/GitHub on every paint.
+ * What the connected trackers say of `references`, by identity. Results are
+ * cached for as long as the caller is mounted, and a new list of the same
+ * references neither asks again nor drops an answer on its way: a streamed
+ * event hands over such a list each time. A changed `revision` reads them
+ * again, for a caller that knows the issues were written to.
  */
-export function useTrackerReferenceResolutions(
-  text: string,
-  options?: { readonly computeSpans?: boolean },
-): TrackerReferenceResolutionView {
-  const computeSpans = options?.computeSpans !== false;
+export function useResolvedTrackerReferences(
+  references: ReadonlyArray<TrackerReference>,
+  revision = "",
+): ResolvedByIdentity {
   const ports = useTrackerReferencePorts();
-  // Spans for rendering must track `text` immediately so slice offsets stay
-  // aligned while typing or streaming. Only settled debounced copies populate
-  // the LRU so transient streaming prefixes never evict settled messages.
-  const debouncedText = useDebouncedValue(text, RESOLVE_DEBOUNCE_MS);
-  const resolveSpans = useMemo(() => recognizeCached(debouncedText, true), [debouncedText]);
-  const spans = useMemo(
-    () =>
-      !computeSpans
-        ? EMPTY_SPANS
-        : text === debouncedText
-          ? resolveSpans
-          : recognizeCached(text, false),
-    [computeSpans, debouncedText, resolveSpans, text],
-  );
   const cacheRef = useRef(new Map<string, TrackerReferenceDisplay>());
-  const [byIdentity, setByIdentity] = useState(() => new Map<string, TrackerReferenceDisplay>());
+  const [byIdentity, setByIdentity] = useState(NONE_RESOLVED);
+  // Compared before the state is set: setting the same map again still costs
+  // the surface around it an update.
+  const shownRef = useRef(NONE_RESOLVED);
+  const show = useCallback((next: ResolvedByIdentity) => {
+    if (sameResolved(shownRef.current, next)) return;
+    shownRef.current = next;
+    setByIdentity(next);
+  }, []);
   const portsRef = useRef(ports);
   portsRef.current = ports;
+  const unique = useMemo(() => uniqueReferences(references), [references]);
+  const uniqueRef = useRef(unique);
+  uniqueRef.current = unique;
+  const asked = unique.map(trackerReferenceIdentity).join("\n");
   const githubAvailable = ports?.github?.available === true;
   const linearAvailable = ports?.linear?.available === true;
   const linearAccountRef = ports?.linear?.accountRef;
@@ -125,18 +122,23 @@ export function useTrackerReferenceResolutions(
     // Drop cached resolutions when connection posture or bound Linear account
     // changes so a disconnected host or different workspace cannot reuse titles.
     cacheRef.current = new Map();
-    setByIdentity(keepUnchanged(new Map()));
-  }, [githubAvailable, linearAvailable, linearAccountRef]);
+    show(NONE_RESOLVED);
+  }, [githubAvailable, linearAvailable, linearAccountRef, show]);
+
+  useEffect(() => {
+    // Read again, and keep what is shown until the new reading is here.
+    cacheRef.current = new Map();
+  }, [revision]);
 
   useEffect(() => {
     const activePorts = portsRef.current;
-    if (activePorts === undefined || resolveSpans.length === 0) {
-      setByIdentity(keepUnchanged(new Map()));
+    const wanted = uniqueRef.current;
+    if (activePorts === undefined || wanted.length === 0) {
+      show(NONE_RESOLVED);
       return;
     }
 
-    const unique = uniqueReferences(resolveSpans.map((span) => span.reference));
-    const missing = unique.filter((reference) => {
+    const missing = wanted.filter((reference) => {
       return !cacheRef.current.has(trackerReferenceIdentity(reference));
     });
 
@@ -151,18 +153,48 @@ export function useTrackerReferenceResolutions(
       }
       if (cancelled) return;
       const next = new Map<string, TrackerReferenceDisplay>();
-      for (const reference of unique) {
+      for (const reference of wanted) {
         const identity = trackerReferenceIdentity(reference);
         const cached = cacheRef.current.get(identity);
         if (cached !== undefined) next.set(identity, cached);
       }
-      setByIdentity(keepUnchanged(next));
+      show(next);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [resolveSpans, ports, githubAvailable, linearAvailable]);
+  }, [asked, revision, ports, githubAvailable, linearAvailable, show]);
+
+  return byIdentity;
+}
+
+/**
+ * Recognize tracker tags in `text` and resolve them through the provider
+ * ports. Results are cached by identity so a transcript with the same tag
+ * does not re-hit Linear/GitHub on every paint.
+ */
+export function useTrackerReferenceResolutions(
+  text: string,
+  options?: { readonly computeSpans?: boolean },
+): TrackerReferenceResolutionView {
+  const computeSpans = options?.computeSpans !== false;
+  // Spans for rendering must track `text` immediately so slice offsets stay
+  // aligned while typing or streaming. Only settled debounced copies populate
+  // the LRU so transient streaming prefixes never evict settled messages.
+  const debouncedText = useDebouncedValue(text, RESOLVE_DEBOUNCE_MS);
+  const resolveSpans = useMemo(() => recognizeCached(debouncedText, true), [debouncedText]);
+  const spans = useMemo(
+    () =>
+      !computeSpans
+        ? EMPTY_SPANS
+        : text === debouncedText
+          ? resolveSpans
+          : recognizeCached(text, false),
+    [computeSpans, debouncedText, resolveSpans, text],
+  );
+  const references = useMemo(() => resolveSpans.map((span) => span.reference), [resolveSpans]);
+  const byIdentity = useResolvedTrackerReferences(references);
 
   return useMemo(() => ({ spans, byIdentity }), [spans, byIdentity]);
 }

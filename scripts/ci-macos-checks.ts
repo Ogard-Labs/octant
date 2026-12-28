@@ -28,7 +28,7 @@ const helper: Check = {
 };
 
 const canvas: Check = {
-  name: "Canvas prototype containment",
+  name: "Artifact prototype containment",
   minutes: 8,
   command: ["bun", "run", "smoke:canvas-prototype-containment"],
 };

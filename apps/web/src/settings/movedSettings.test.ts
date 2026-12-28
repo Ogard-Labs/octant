@@ -526,7 +526,8 @@ describe("a link written for an earlier Settings layout", () => {
 
   it.each([
     ["host", "workflows", "experimental"],
-    ["sidebar", "thread-folders", "experimental"],
+    ["experimental", "thread-folders", "sidebar"],
+    ["experimental", "thread-folders-auto-file", "sidebar"],
     ["general", "desktop-notifications", "notifications"],
     ["general", "desktop-notifications-in-app", "notifications"],
     ["general", "host-phone-notifications", "notifications"],

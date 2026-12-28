@@ -1115,7 +1115,7 @@ export function canvasFetchPassthrough(url: string): Response | undefined {
       JSON.stringify({
         kind: "unavailable",
         canvasId: "11111111-1111-4111-8111-111111111111",
-        reason: "Canvas is unavailable.",
+        reason: "Artifact is unavailable.",
       }),
       { status: 200, headers: { "content-type": "application/json" } },
     );

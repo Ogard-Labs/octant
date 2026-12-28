@@ -95,9 +95,7 @@ function runsWhere(created: NativeHarnessFollowUpCreation): string {
 }
 
 function confirmLabel(created: NativeHarnessFollowUpCreation): string {
-  if (created.kind === "same-thread") return MOBILE_COPY.followUpHere;
-  if (created.kind === "new-worktree") return MOBILE_COPY.followUpNewWorktree;
-  return MOBILE_COPY.followUpNewThread;
+  return created.kind === "same-thread" ? MOBILE_COPY.followUpHere : MOBILE_COPY.followUpNewThread;
 }
 
 /** What a suggestion asks and where it runs, above what the person can do with it. */

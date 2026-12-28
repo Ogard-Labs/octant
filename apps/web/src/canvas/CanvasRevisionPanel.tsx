@@ -35,7 +35,7 @@ export interface ReviseCanvasDraftProps {
 /** What Refine says when the Canvas held the agent's revision rather than saving it. */
 export function suggestedMessage(suggested: CanvasReviseSuggested): string {
   if (suggested.changes > 0)
-    return "The agent's revision is held for your review above the Canvas.";
+    return "The agent's revision is held for your review above the artifact.";
   return suggested.replaced
     ? "The revision changed nothing, so the agent's earlier suggestion was withdrawn."
     : "The revision changed nothing, so nothing waits for your review.";
@@ -76,7 +76,7 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
       setMessage("Revision saved.");
       return;
     }
-    setMessage("Canvas revision was denied.");
+    setMessage("Artifact revision was denied.");
   }, [prompt, props]);
 
   return (
@@ -93,9 +93,9 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
           that says the same two words in the body's type. The line under it
           says what the empty box is for. */}
       <OctantDialogHeader
-        description="Say what to change in this canvas."
+        description="Say what to change in this artifact."
         descriptionId={CANVAS_REFINE_DESCRIPTION_ID}
-        title="Refine canvas"
+        title="Refine artifact"
         titleId={CANVAS_REFINE_TITLE_ID}
       />
       <OctantTextarea
@@ -181,7 +181,7 @@ function checkpointBadge(entry: CanvasVersionHistoryEntry): string | undefined {
 
 export function CanvasVersionHistoryPanel(props: CanvasVersionHistoryPanelProps) {
   return (
-    <section className="canvas-version-history" aria-label="Canvas version history">
+    <section className="canvas-version-history" aria-label="Artifact version history">
       <h2 className="canvas-version-history__title">Version history</h2>
       {props.pendingRestore === undefined ? null : (
         <OctantAlert

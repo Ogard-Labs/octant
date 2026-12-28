@@ -1,4 +1,5 @@
 import { ASCII_GLYPH_SIZE, printAsciiCells } from "@octant/domain/ascii-print";
+import { tonesOf, type PictureTones } from "./readingVeil";
 
 /**
  * A person's photo behind the welcome screen is either printed through an
@@ -218,6 +219,21 @@ export function drawAscii(
   frame.data.set(printAsciiCells(cells.data, columns, rows));
   context.putImageData(frame, 0, 0);
   return true;
+}
+
+/** The sheet a picture is read on: small, and wide enough for the largest cell. */
+const TONE_SHEET: PhotoSize = { width: 320, height: 200 };
+
+/** How dark and how bright a picture is once printed, or undefined where no canvas draws it. */
+export function pictureTones(
+  image: CanvasImageSource,
+  imageSize: PhotoSize,
+  effect: PrintEffect,
+): PictureTones | undefined {
+  const sheet = document.createElement("canvas");
+  if (!drawPrinted(sheet, image, imageSize, TONE_SHEET, effect)) return undefined;
+  const pixels = sheet.getContext("2d")?.getImageData(0, 0, sheet.width, sheet.height);
+  return pixels === undefined ? undefined : tonesOf(pixels.data);
 }
 
 export interface DecodedPhoto {

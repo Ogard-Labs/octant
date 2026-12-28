@@ -28,9 +28,9 @@
   --oct-bg: light-dark(#ffffff, #141519);
   --oct-surface: light-dark(#f5f6f8, #1b1c21);
   --oct-surface-warm: light-dark(#eceef2, #26272e);
-  --oct-fg: light-dark(#2a2d35, #e3e5ea);
-  --oct-muted: light-dark(#4a4f5a, #b9bcc5);
-  --oct-meta: light-dark(#646a76, #8d919c);
+  --oct-fg: light-dark(#2a2d35, #d8dadf);
+  --oct-muted: light-dark(#4a4f5a, #a8abb4);
+  --oct-meta: light-dark(#646a76, #868a94);
   --oct-border: light-dark(#dfe1e7, #2a2b32);
   --oct-wash-ink: var(--oct-fg);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
@@ -40,8 +40,8 @@
   --oct-selection: light-dark(#e9ebf0, #2a2b32);
 
   /* Static Mono fallback for actions. The runtime theme owns the accent. */
-  --oct-accent: light-dark(#16181d, #f3f4f6);
-  --oct-accent-fg: light-dark(#16181d, #f3f4f6);
+  --oct-accent: light-dark(#16181d, #eceef1);
+  --oct-accent-fg: light-dark(#16181d, #eceef1);
   --oct-accent-on: light-dark(#ffffff, #141519);
   --oct-accent-hover: light-dark(
     color-mix(in oklab, var(--oct-accent), black 10%),
@@ -65,13 +65,15 @@
   --oct-in-progress: light-dark(#1e5fae, #74b0f3);
 
   /* ── pull requests ──
-     The host's own colours: open green, merged purple, closed red, draft grey,
-     links blue, each as an ink for a mark, a state word or a count. They were
-     the theme's success and danger inks first, and those are tuned to sit
-     quietly in a sentence: a state and a +/− count read weak in them beside
-     the same request on the host (maintainer request, 2026-11-16).
+     The host's own colours: open green, queued to merge amber, merged purple,
+     closed red, draft grey, links blue, each as an ink for a mark, a state
+     word or a count. They were the theme's success and danger inks first, and
+     those are tuned to sit quietly in a sentence: a state and a +/− count read
+     weak in them beside the same request on the host (maintainer request,
+     2026-11-16).
      These remain semantic colours under Mono. */
   --oct-pr-open: light-dark(#1a7f37, #3fb950);
+  --oct-pr-queued: light-dark(#9a6700, #d29922);
   --oct-pr-merged: light-dark(#8250df, #a371f7);
   --oct-pr-closed: light-dark(#cf222e, #f85149);
   --oct-pr-draft: light-dark(#59636e, #9198a1);
@@ -218,9 +220,11 @@
 
   /* A line of chrome (a row, a menu option, a button) is as tall as a native
      one: 16px at 13px, a 1.23 leading, and 1.2 at 12px. Reading text keeps its
-     airier leading. Whole pixels, so a row's text lands on the pixel grid. */
-  --oct-line-chrome: round(calc(1.23 * 1em), 1px);
-  --oct-line-chrome-sm: round(calc(1.2 * 1em), 1px);
+     airier leading. Whole and even pixels: rows and controls are an even number
+     of pixels tall, so an odd line left half a pixel over, and the same button
+     drew its words in the middle on one row and a pixel low on the next. */
+  --oct-line-chrome: round(calc(1.23 * 1em), 2px);
+  --oct-line-chrome-sm: round(calc(1.2 * 1em), 2px);
 
   /* ── space and shape ── */
   --oct-space-1: 4px;
@@ -371,10 +375,11 @@
   --oct-composer-mark-gap: var(--oct-icon-gap);
   /* What stands above a thread's composer: a card that asks, the line it folds
      to and the composer's one message. A step narrower than the composer they
-     stand over, and as wide as it where there is no room for the step. The
-     percentage is the container's, so a split's panes and the page follow one
-     rule with no breakpoint. */
-  --oct-foot-width: min(100%, 50% + 240px);
+     stand over, at every width: where there is no room for the step, 16px at
+     each side is left of it (maintainer decision, 2026-12-27). The percentage
+     is the container's, so a split's panes and the page follow one rule with no
+     breakpoint. */
+  --oct-foot-width: min(100% - var(--oct-space-8), 50% + 240px);
   --oct-icon-mark: 32px;
 
   --oct-avatar-sm: 24px;
@@ -786,8 +791,12 @@ html {
   cursor: pointer;
 }
 
-/* A control's line is the native chrome line, not the reading line. */
-:where(button, [role="button"], [role="menuitem"], [role="option"], [role="tab"]) {
+/* A control's line is the native chrome line, not the reading line. The recipes
+   for one line of words carry the class: `button { font: inherit }` above gives
+   every button its surroundings' line, and a button that holds a whole card or
+   row keeps that. */
+:where([role="button"], [role="menuitem"], [role="option"], [role="tab"]),
+.octant-control-line {
   line-height: var(--oct-line-chrome);
 }
 
@@ -1298,6 +1307,13 @@ html {
    column (block margins, padding); it never redefines the measure. */
 .thread-column {
   width: var(--oct-thread-column);
+  margin-inline: auto;
+}
+/* What a thread keeps between its transcript and its composer: canvases,
+   pictures, captures and clips. They are cards over the composer, so each takes
+   the width a card there has and the composer stays the widest thing. */
+.thread-foot > * {
+  width: var(--oct-foot-width);
   margin-inline: auto;
 }
 
@@ -2264,7 +2280,7 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
   padding: 0 var(--oct-space-1);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-  line-height: 1.4;
+  line-height: var(--oct-line-meta);
 }
 
 /* The key a person came to read, on the Keybindings page: full ink on a face
@@ -3432,7 +3448,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--octant-ui-font-size);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-snug);
   overflow-wrap: anywhere;
 }
@@ -4732,6 +4748,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   line-height: var(--oct-composer-line);
   resize: none;
   field-sizing: content;
+  /* What an empty box asks for is a hint, in the hint ink of every field: in
+     the secondary ink it read as words already written. */
+  --composer-hint: var(--oct-field-hint, var(--octant-text-muted));
+}
+/* A picture greys the box it runs behind, so over one the hint keeps the
+   stronger ink. */
+.shell-frame:has(
+    > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
+  )
+  .composer-input {
+  --composer-hint: var(--octant-text-secondary);
 }
 /* The focused-field fill the shared focus rule paints is for standalone form
    fields; the composer input lives inside a raised card and keeps that card's
@@ -4743,7 +4770,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
 }
 .composer-input::placeholder {
-  color: var(--octant-text-secondary);
+  color: var(--composer-hint);
 }
 /* The prompt is an editable element, not a text field: it keeps typed line
    breaks and spaces as a field would, scrolls past its max height, and draws
@@ -4759,7 +4786,7 @@ octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
   inset-inline: var(--oct-space-1);
   overflow: hidden;
-  color: var(--octant-text-secondary);
+  color: var(--composer-hint);
   content: attr(placeholder);
   pointer-events: none;
   text-overflow: ellipsis;
@@ -4788,9 +4815,9 @@ octant-composer-input.composer-input[disabled] {
     var(--oct-composer-inset);
 }
 /* Every other box is the prompt at its full width over one row: the plus,
-   where and how the thread runs, the drafts button on a start screen, the
-   microphone and Send. One fill and no line between them. The parts keep their
-   order in the page, so Tab still goes from the prompt to Send. */
+   where and how the thread runs, the microphone and Send. One fill and no line
+   between them. The parts keep their order in the page, so Tab still goes from
+   the prompt to Send. */
 .thread-composer__surface:has(> .composer-row) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -4852,6 +4879,14 @@ octant-composer-input.composer-input[disabled] {
 .composer-field__attach[data-held="true"]:empty {
   display: inline-flex;
   width: var(--oct-composer-cell);
+}
+/* The box a new thread starts in: two lines to write on, and air over the row,
+   since the page has nothing else on it. Every other box grows from one line. */
+.thread-composer__surface:has(~ .composer-row[data-start]) {
+  row-gap: var(--oct-space-2);
+}
+.thread-composer__surface:has(~ .composer-row[data-start]) .composer-input {
+  min-height: calc(var(--oct-composer-send) + var(--oct-composer-line));
 }
 /* The buttons keep their size: a long prompt wraps beside them. */
 .composer-field__actions > :is(button, [role="button"], .composer-voice) {
@@ -4951,6 +4986,15 @@ html[data-octant-reduced-motion="true"]
   min-height: var(--oct-composer-send);
   color: var(--oct-meta);
 }
+/* A start screen says where and how the new thread runs on a line of its own
+   under the box: the place from the left, what the thread is and what it may do
+   at the right. It has no fill, so the box stays the one thing to write in, and
+   its first mark stands under the prompt's first letter. */
+.composer-row[data-start] {
+  min-height: var(--oct-composer-cell);
+  margin-top: var(--oct-space-1);
+  padding-inline: var(--oct-composer-inset);
+}
 .composer-row__where,
 .composer-row__how {
   display: flex;
@@ -5010,12 +5054,6 @@ html[data-octant-reduced-motion="true"]
   flex: 0 1 auto;
   min-width: var(--oct-composer-cell);
 }
-/* An offer with nothing set yet (Create from…): read whole or not at all, so
-   the places before it give way first, and in a strip short of room it is the
-   plus menu's alone. */
-.composer-row .composer-mark[data-standing="true"] {
-  flex: none;
-}
 .composer-row .composer-mark[data-failed="true"] > * {
   color: var(--oct-danger-fg);
 }
@@ -5044,10 +5082,24 @@ html[data-octant-reduced-motion="true"]
   flex: none;
 }
 /* Where the strip is short of room its marks are glyphs: each keeps its name
-   for assistive technology and on hover. */
+   for assistive technology and on hover. A start screen's line keeps its words
+   and is two lines instead: where the thread will run, then how. */
 @container composer-under (max-width: 600px) {
-  .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name,
-  .composer-row .composer-mark[data-standing="true"] {
+  .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name {
+    display: none;
+  }
+  .composer-row[data-start],
+  .composer-row[data-start] > .composer-row__how {
+    flex-wrap: wrap;
+  }
+  .composer-row[data-start] {
+    row-gap: 0;
+  }
+  .composer-row[data-start] > div {
+    flex: 1 1 100%;
+    min-height: var(--oct-composer-cell);
+  }
+  .composer-row[data-start] > .composer-row__where:empty {
     display: none;
   }
 }
@@ -5057,8 +5109,7 @@ html[data-octant-reduced-motion="true"]
    words need, its name wraps under this one line, which cuts it off, and the
    glyph stays where it was. What stands at the left joins the strip itself, so
    one line shares out the room: first the place, then the marks' own margins,
-   then the model. A start screen's strip is two: where the thread will run,
-   then how. */
+   then the model. */
 @container composer-under (max-width: 440px) {
   .composer-row:not([data-start]) .composer-model-picker__level {
     display: none;
@@ -5152,17 +5203,6 @@ html[data-octant-reduced-motion="true"]
     inset-block: calc(-100% - var(--oct-space-1)) calc(100% + var(--oct-space-1));
     inset-inline-start: calc(-1 * var(--oct-space-2));
     width: var(--composer-place-cell);
-  }
-  .composer-row[data-start] {
-    flex-wrap: wrap;
-    gap: 0;
-  }
-  .composer-row[data-start] > div {
-    flex: 1 1 100%;
-    min-height: var(--oct-composer-send);
-  }
-  .composer-row[data-start] > .composer-row__where:empty {
-    display: none;
   }
 }
 /* One control size and one label size across the whole row. Measured before
@@ -5285,6 +5325,21 @@ html[data-octant-reduced-motion="true"]
   .code-composer-choice__word[data-sandboxed="true"] {
   color: var(--oct-fg-strong);
 }
+/* What the new thread is, beside what it may do: Coordinator and, while that is
+   on, Limits. */
+.composer-row .composer-option {
+  flex: none;
+}
+/* A control of the row that stays on stands in the accent and keeps its fill
+   with no pointer on it: Coordinator changes what the page starts. */
+.composer-row button[aria-pressed="true"] {
+  background: var(--oct-accent-soft);
+  color: var(--oct-accent-fg);
+}
+.composer-row button[aria-pressed="true"]:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--oct-accent-fg) 20%, transparent);
+  color: var(--oct-accent-fg);
+}
 /* No control in the row carries a chevron: a label opens its menu without one. */
 .composer-row .code-composer-choice__chevron,
 .composer-row .composer-model-picker__chevron,
@@ -5394,7 +5449,7 @@ html[data-octant-reduced-motion="true"]
   box-shadow: none;
   outline: 0;
 }
-/* The frame groups the cards, the box and a start screen's usage line, and
+/* The frame groups the cards, the box and a start screen's line under it, and
    draws nothing: the box is the one raised thing. */
 .composer-frame {
   display: grid;
@@ -5404,9 +5459,6 @@ html[data-octant-reduced-motion="true"]
 /* A held thread has no box to frame; its line stands where it stood. */
 .composer-frame--held {
   display: contents;
-}
-.composer-frame:not(.composer-frame--held) > .composer-start {
-  padding-inline: var(--oct-composer-inset);
 }
 /* A neutral writing surface, independent of the denser approval cards.
    Start opaque so engines without backdrop filters keep a readable field. */
@@ -5435,7 +5487,7 @@ html[data-octant-reduced-motion="true"]
     /* Defocus the moving start artwork behind the writing line. Keep
        the lighter glass for a thread that scrolls under its composer. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .thread-composer__surface:has(> .composer-row[data-start]) {
+      .thread-composer__surface:has(~ .composer-row[data-start]) {
       background-color: color-mix(in srgb, var(--oct-composer-tint) 64%, transparent);
       -webkit-backdrop-filter: blur(18px) saturate(110%);
       backdrop-filter: blur(18px) saturate(110%);
@@ -5681,8 +5733,8 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
   margin: var(--oct-space-2) auto var(--oct-space-3);
 }
-/* Under a start screen's box, where nothing stands above it. */
-.thread-composer__surface + .composer-notices {
+/* Under a start screen's line, where nothing stands above the box. */
+.composer-row[data-start] + .composer-notices {
   margin-block: var(--oct-space-1) 0;
 }
 .composer-notice {
@@ -5747,16 +5799,27 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   align-items: center;
   gap: var(--oct-space-2);
   height: var(--oct-composer-line);
-  color: var(--octant-text-secondary);
+  color: var(--oct-field-hint, var(--octant-text-muted));
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-composer-line);
   container-type: inline-size;
   pointer-events: none;
 }
+/* Faded as a whole, a step under the hint an empty box shows, so it cannot be
+   taken for a draft: in the secondary ink it read as words the person had
+   written. Each theme lands on 4.5:1. */
+.composer-suggestion {
+  opacity: 0.92;
+}
+:root[data-octant-theme-mode="dark"] .composer-suggestion {
+  opacity: 0.88;
+}
+:root[data-octant-increased-contrast="true"] .composer-suggestion {
+  opacity: 1;
+}
 .composer-suggestion__mark {
   flex: none;
-  color: var(--octant-text-muted);
 }
 .composer-suggestion__text {
   min-width: 0;
@@ -7700,7 +7763,7 @@ html[data-octant-desktop-window="true"]
   gap: var(--oct-space-1);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   color: var(--oct-fg);
 }
 .prov-meta {

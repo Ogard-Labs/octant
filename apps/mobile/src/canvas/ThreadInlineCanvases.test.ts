@@ -569,7 +569,7 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
       canvasId: CANVAS_ID,
       sequence: 2,
       definition: {
-        title: "Other thread canvas",
+        title: "Other thread artifact",
         provenance: { mode: "code", threadId: OTHER_THREAD_ID },
         blocks: [block],
       },

@@ -62,7 +62,7 @@ export async function copyClaudePageToCanvas(
     return {
       kind: "refused",
       reason: "not-html",
-      message: "Only an HTML page can be copied into a Canvas.",
+      message: "Only an HTML page can be copied into an artifact.",
     };
   }
   const workspace = dependencies.resolveThreadWorkspace({

@@ -83,7 +83,7 @@ it("retries a failed read on the next subscription and updates both surfaces", a
     useThreadCanvasCards({ client, mode: "work", threadId, projectId }),
   );
   await waitFor(() =>
-    expect(transcript.result.current.error).toBe("Canvas references are unavailable."),
+    expect(transcript.result.current.error).toBe("Artifact references are unavailable."),
   );
   const tools = renderHook(() =>
     useDockToolCapabilities({ ...dock, mode: "work", canvasClient: client, projectId }),

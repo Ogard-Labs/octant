@@ -20,8 +20,8 @@ export function canvasRecipeFillTurn(request: CanvasRecipeFillRequest): {
 } {
   const { receipt, recipe, notes } = request;
   const lines = [
-    `Please fill in the Canvas "${receipt.title}" I just started from the ${recipe.title} recipe (${String(recipe.id)}).`,
-    "Each section marked “To fill” says which block belongs there. Replace those placeholders with real blocks using what this conversation already knows, and revise this Canvas rather than creating a new one.",
+    `Please fill in the artifact "${receipt.title}" I just started from the ${recipe.title} recipe (${String(recipe.id)}).`,
+    "Each section marked “To fill” says which block belongs there. Replace those placeholders with real blocks using what this conversation already knows, and revise this artifact rather than creating a new one.",
   ];
   if (notes.length > 0) lines.push(`It should cover: ${notes}`);
   return {

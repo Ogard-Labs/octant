@@ -34,7 +34,7 @@ export type CanvasExportTargetId = typeof CanvasExportTargetId.Type;
 export const canvasExportSafeBounded = (maximum: number) =>
   boundedText(maximum).check(
     Schema.makeFilter((value) => isCanvasShareSafeText(value), {
-      message: "Canvas export text must not contain a secret or a file path.",
+      message: "Artifact export text must not contain a secret or a file path.",
     }),
   );
 
@@ -49,7 +49,7 @@ export const CanvasExportContribution = Schema.Struct({
   formats: Schema.NonEmptyArray(CanvasExportFormat).check(
     Schema.isMaxLength(5),
     Schema.makeFilter(canvasExportUniqueFormats, {
-      message: "Canvas export formats must be unique.",
+      message: "Artifact export formats must be unique.",
     }),
   ),
 });

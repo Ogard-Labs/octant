@@ -636,7 +636,7 @@ function approvalPaletteCss(palette: CodeOperationApprovalPalette | undefined): 
   if (palette === undefined) {
     return (
       ":root{color-scheme:light dark;--approval-bg:#ffffff;--approval-fg:#16181d;--approval-muted:#4a4f5a;--approval-border:#dfe1e7;--approval-control:#eceef2;--approval-hover:#e2e4ea;--approval-primary:#16181d;--approval-primary-fg:#ffffff}\n" +
-      "@media(prefers-color-scheme:dark){:root{--approval-bg:#212228;--approval-fg:#f3f4f6;--approval-muted:#b9bcc5;--approval-border:#393b44;--approval-control:#2f3038;--approval-hover:#393b44;--approval-primary:#f3f4f6;--approval-primary-fg:#16181d}}"
+      "@media(prefers-color-scheme:dark){:root{--approval-bg:#212228;--approval-fg:#eceef1;--approval-muted:#a8abb4;--approval-border:#393b44;--approval-control:#2f3038;--approval-hover:#393b44;--approval-primary:#eceef1;--approval-primary-fg:#16181d}}"
     );
   }
   return `:root{color-scheme:${palette.mode};--approval-bg:${palette.surface};--approval-fg:${palette.text};--approval-muted:${palette.muted};--approval-border:${palette.border};--approval-control:${palette.control};--approval-hover:${palette.controlHover};--approval-primary:${palette.accent};--approval-primary-fg:${palette.accentForeground}}`;

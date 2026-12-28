@@ -42,14 +42,14 @@ function resolvePinnedCanvasBlock(
   widget: HomeCustomCanvasBlockWidget,
 ): PinnedCanvasBlockState {
   if (outcome.kind === "unauthorized") {
-    return { status: "unavailable", sentence: "This Canvas is not authorized in this window." };
+    return { status: "unavailable", sentence: "This artifact is not authorized in this window." };
   }
   if (outcome.kind === "unavailable") {
-    return { status: "unavailable", sentence: "This Canvas is no longer available." };
+    return { status: "unavailable", sentence: "This artifact is no longer available." };
   }
   const gate = decodeCanvasForRender(outcome.version.definition);
   if (!gate.ok) {
-    return { status: "failed", sentence: "This Canvas block could not be shown." };
+    return { status: "failed", sentence: "This artifact block could not be shown." };
   }
   const { definition } = gate;
   const target: CanvasProvenanceTarget = {
@@ -63,14 +63,14 @@ function resolvePinnedCanvasBlock(
   if (block === undefined) {
     return {
       status: "unavailable",
-      sentence: "This Canvas block is no longer in the Canvas.",
+      sentence: "This artifact block is no longer in the artifact.",
       target,
     };
   }
   if (!isHomePinnableCanvasBlock(block)) {
     return {
       status: "unavailable",
-      sentence: "This Canvas block cannot be shown on Home.",
+      sentence: "This artifact block cannot be shown on Home.",
       target,
     };
   }
@@ -101,13 +101,13 @@ export function HomeCanvasBlockSection(props: {
   const loadDocument = props.shared.canvasDocument;
   const [state, setState] = useState<PinnedCanvasBlockState>(() =>
     loadDocument === undefined
-      ? { status: "unavailable", sentence: "Canvases are unavailable in this window." }
+      ? { status: "unavailable", sentence: "Artifacts are unavailable in this window." }
       : { status: "loading" },
   );
 
   useEffect(() => {
     if (loadDocument === undefined) {
-      setState({ status: "unavailable", sentence: "Canvases are unavailable in this window." });
+      setState({ status: "unavailable", sentence: "Artifacts are unavailable in this window." });
       return;
     }
     let active = true;
@@ -118,7 +118,7 @@ export function HomeCanvasBlockSection(props: {
       },
       () => {
         if (!active) return;
-        setState({ status: "failed", sentence: "Octant could not read this Canvas." });
+        setState({ status: "failed", sentence: "Octant could not read this artifact." });
       },
     );
     return () => {
@@ -132,7 +132,7 @@ export function HomeCanvasBlockSection(props: {
     onOpenCanvas === undefined || target === undefined
       ? undefined
       : {
-          label: "Open Canvas",
+          label: "Open artifact",
           onSelect: () =>
             onOpenCanvas({
               canvasId: widget.canvasId,

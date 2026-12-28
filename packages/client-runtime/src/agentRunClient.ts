@@ -316,7 +316,10 @@ export function createAgentRunClient(options: AgentRunClientOptions): AgentRunCl
       try {
         validated = decodeAgentRunCanvasSnapshotRequest({ parentThreadId });
       } catch {
-        throw new AgentRunClientFailure("invalid", "AgentRun canvas snapshot request is invalid.");
+        throw new AgentRunClientFailure(
+          "invalid",
+          "AgentRun artifact snapshot request is invalid.",
+        );
       }
       const body = await requestJson(
         options.fetch,
@@ -332,7 +335,7 @@ export function createAgentRunClient(options: AgentRunClientOptions): AgentRunCl
       } catch {
         throw new AgentRunClientFailure(
           "unavailable",
-          "AgentRun canvas snapshot response is malformed.",
+          "AgentRun artifact snapshot response is malformed.",
         );
       }
     },

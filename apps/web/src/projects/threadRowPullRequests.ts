@@ -62,7 +62,8 @@ function unwrittenLinkName(link: ThreadLinkedIssue): string {
   return `${link.issue.forge === "github" ? "GitHub" : "Linear"} issue ${linkedIssueReference(link)}`;
 }
 
-function sameIssue(link: ThreadLinkedIssue, touched: ThreadTouchedIssue): boolean {
+/** Whether a link and a write name the same issue. */
+export function sameIssue(link: ThreadLinkedIssue, touched: ThreadTouchedIssue): boolean {
   if (link.issue.forge === "github" && touched.forge === "github") {
     return (
       link.issue.number === touched.number &&

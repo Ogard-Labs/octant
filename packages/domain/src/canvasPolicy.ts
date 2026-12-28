@@ -355,7 +355,7 @@ function inspectSafeValue(
       return { ...result, payloadBytes: 0 };
     }
     if (typeof value === "number") {
-      if (!Number.isFinite(value)) reject("unsafe-payload", "Canvas numbers must be finite.");
+      if (!Number.isFinite(value)) reject("unsafe-payload", "Artifact numbers must be finite.");
       return { ...result, payloadBytes: 0 };
     }
     if (
@@ -364,28 +364,28 @@ function inspectSafeValue(
       typeof value === "symbol" ||
       typeof value === "bigint"
     ) {
-      reject("unsafe-payload", "Canvas payload contains a non-JSON value.");
+      reject("unsafe-payload", "Artifact payload contains a non-JSON value.");
     }
     if (depth > CANVAS_MAX_DEPTH) {
-      reject("depth-budget-exceeded", `Canvas payload exceeds depth ${CANVAS_MAX_DEPTH}.`);
+      reject("depth-budget-exceeded", `Artifact payload exceeds depth ${CANVAS_MAX_DEPTH}.`);
     }
-    if (active.has(value)) reject("unsafe-payload", "Canvas payload contains a cycle.");
+    if (active.has(value)) reject("unsafe-payload", "Artifact payload contains a cycle.");
 
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null && !Array.isArray(value)) {
-      reject("unsafe-payload", "Canvas payload contains a non-plain object.");
+      reject("unsafe-payload", "Artifact payload contains a non-plain object.");
     }
     active.add(value);
     result.maxDepth = Math.max(result.maxDepth, depth);
     for (const key of Reflect.ownKeys(value)) {
       if (typeof key !== "string")
-        reject("unsafe-payload", "Canvas payload contains a symbol key.");
+        reject("unsafe-payload", "Artifact payload contains a symbol key.");
       if (key === "__proto__" || key === "prototype" || key === "constructor") {
-        reject("unsafe-payload", "Canvas payload contains a prototype-pollution key.");
+        reject("unsafe-payload", "Artifact payload contains a prototype-pollution key.");
       }
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (descriptor === undefined || !("value" in descriptor)) {
-        reject("unsafe-payload", "Canvas payload contains an accessor property.");
+        reject("unsafe-payload", "Artifact payload contains an accessor property.");
       }
       inspectSafeValue(descriptor.value, depth + 1, active, result);
     }
@@ -393,18 +393,18 @@ function inspectSafeValue(
     return { ...result, payloadBytes: 0 };
   } catch (error) {
     if (error instanceof CanvasPolicyRejected) throw error;
-    reject("unsafe-payload", "Canvas payload could not be inspected safely.");
+    reject("unsafe-payload", "Artifact payload could not be inspected safely.");
   }
 }
 
 function payloadBytes(value: unknown): number {
   try {
     const encoded = JSON.stringify(value);
-    if (encoded === undefined) reject("unsafe-payload", "Canvas payload is not JSON encodable.");
+    if (encoded === undefined) reject("unsafe-payload", "Artifact payload is not JSON encodable.");
     return encoder.encode(encoded).byteLength;
   } catch (error) {
     if (error instanceof CanvasPolicyRejected) throw error;
-    reject("unsafe-payload", "Canvas payload could not be encoded safely.");
+    reject("unsafe-payload", "Artifact payload could not be encoded safely.");
   }
 }
 
@@ -569,7 +569,7 @@ function decodeDefinitionOrReject(input: unknown): CanvasDefinition {
     if (!SUPPORTED_CANVAS_SCHEMA_VERSIONS.includes(definition.schemaVersion)) {
       return reject(
         "unsupported-schema-version",
-        `Canvas schema version ${String(definition.schemaVersion)} is unsupported.`,
+        `Artifact schema version ${String(definition.schemaVersion)} is unsupported.`,
       );
     }
     return definition;
@@ -577,13 +577,13 @@ function decodeDefinitionOrReject(input: unknown): CanvasDefinition {
     if (error instanceof CanvasPolicyRejected) throw error;
     const schemaRejection = declaredSchemaRejection(input);
     if (schemaRejection !== undefined) {
-      return reject(schemaRejection, "Canvas schema version is unsupported.");
+      return reject(schemaRejection, "Artifact schema version is unsupported.");
     }
     const structuralBudget = inferStructuralBudgetCode(input);
     if (structuralBudget !== undefined) {
-      return reject(structuralBudget, "Canvas structural budget is exceeded.");
+      return reject(structuralBudget, "Artifact structural budget is exceeded.");
     }
-    return reject("invalid-schema", "Canvas definition failed strict schema validation.");
+    return reject("invalid-schema", "Artifact definition failed strict schema validation.");
   }
 }
 
@@ -981,12 +981,12 @@ function validateFlowChart(block: Extract<CanvasBlock, { readonly kind: "chart" 
     let previous = Number.POSITIVE_INFINITY;
     for (const point of block.series[0]?.points ?? []) {
       if (point.y < 0) {
-        reject("funnel-negative-value", `Canvas funnel ${block.blockId} has a negative stage.`);
+        reject("funnel-negative-value", `Artifact funnel ${block.blockId} has a negative stage.`);
       }
       if (point.y > previous) {
         reject(
           "funnel-not-narrowing",
-          `Canvas funnel ${block.blockId} has a stage larger than the one before it.`,
+          `Artifact funnel ${block.blockId} has a stage larger than the one before it.`,
         );
       }
       previous = point.y;
@@ -994,7 +994,7 @@ function validateFlowChart(block: Extract<CanvasBlock, { readonly kind: "chart" 
   }
   if (block.chartType === "radar") {
     if (block.series.some((item) => item.points.some((point) => point.y < 0))) {
-      reject("radar-negative-value", `Canvas radar ${block.blockId} has a negative reading.`);
+      reject("radar-negative-value", `Artifact radar ${block.blockId} has a negative reading.`);
     }
   }
   if (block.chartType === "sankey") validateSankey(block.blockId, block.links ?? []);
@@ -1016,7 +1016,7 @@ function validateWaterfall(block: Extract<CanvasBlock, { readonly kind: "chart" 
       if (index > 0 && !canvasWaterfallTotalMatches(point.y, running)) {
         reject(
           "waterfall-total-mismatch",
-          `Canvas waterfall ${block.blockId} has a total step "${String(point.x)}" of ${String(point.y)}, but the steps before it add up to ${String(running)}.`,
+          `Artifact waterfall ${block.blockId} has a total step "${String(point.x)}" of ${String(point.y)}, but the steps before it add up to ${String(running)}.`,
         );
       }
       running = point.y;
@@ -1037,13 +1037,13 @@ function validateBullet(block: Extract<CanvasBlock, { readonly kind: "chart" }>)
     if (point.y < 0 || (point.target ?? 0) < 0 || bands.some((band) => band < 0)) {
       reject(
         "bullet-negative-value",
-        `Canvas bullet chart ${block.blockId} has a negative reading, target, or band on "${String(point.x)}".`,
+        `Artifact bullet chart ${block.blockId} has a negative reading, target, or band on "${String(point.x)}".`,
       );
     }
     if (bands.some((band, index) => index > 0 && band <= (bands[index - 1] ?? 0))) {
       reject(
         "bullet-bands-not-ascending",
-        `Canvas bullet chart ${block.blockId} lists the bands of "${String(point.x)}" out of order; each band is higher than the one before.`,
+        `Artifact bullet chart ${block.blockId} lists the bands of "${String(point.x)}" out of order; each band is higher than the one before.`,
       );
     }
   }
@@ -1063,12 +1063,12 @@ function validateSankey(
     if (!(link.value > 0)) {
       reject(
         "sankey-flow-not-positive",
-        `Canvas sankey ${blockId} has a flow that is not positive.`,
+        `Artifact sankey ${blockId} has a flow that is not positive.`,
       );
     }
     const pair = JSON.stringify([link.source, link.target]);
     if (pairs.has(pair)) {
-      reject("duplicate-sankey-link", `Canvas sankey ${blockId} lists one flow twice.`);
+      reject("duplicate-sankey-link", `Artifact sankey ${blockId} lists one flow twice.`);
     }
     pairs.add(pair);
     outgoing.set(link.source, [...(outgoing.get(link.source) ?? []), link.target]);
@@ -1095,7 +1095,7 @@ function validateSankey(
       if (seen === "visiting") {
         reject(
           "sankey-cycle",
-          `Canvas sankey ${blockId} has flows that return to a node they left.`,
+          `Artifact sankey ${blockId} has flows that return to a node they left.`,
         );
       }
       if (seen === undefined) {
@@ -1110,7 +1110,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
   const sources = new Set<string>();
   for (const entry of definition.sourceManifest) {
     if (sources.has(entry.sourceId)) {
-      reject("duplicate-source-id", `Canvas source ${entry.sourceId} is duplicated.`);
+      reject("duplicate-source-id", `Artifact source ${entry.sourceId} is duplicated.`);
     }
     sources.add(entry.sourceId);
   }
@@ -1118,13 +1118,13 @@ function validateCrossReferences(definition: CanvasDefinition): void {
   const blocks = new Set<string>();
   for (const block of definition.blocks) {
     if (blocks.has(block.blockId)) {
-      reject("duplicate-block-id", `Canvas block ${block.blockId} is duplicated.`);
+      reject("duplicate-block-id", `Artifact block ${block.blockId} is duplicated.`);
     }
     blocks.add(block.blockId);
 
     for (const sourceId of sourceIdsForBlock(block)) {
       if (!sources.has(sourceId)) {
-        reject("missing-source", `Canvas block ${block.blockId} references a missing source.`);
+        reject("missing-source", `Artifact block ${block.blockId} references a missing source.`);
       }
     }
 
@@ -1135,13 +1135,16 @@ function validateCrossReferences(definition: CanvasDefinition): void {
         if (canvasTableRowCells(row).length !== block.columns.length) {
           reject(
             "table-row-shape",
-            `Canvas table ${block.blockId} has a row with the wrong width.`,
+            `Artifact table ${block.blockId} has a row with the wrong width.`,
           );
         }
         const rowId = canvasTableRowId(row);
         if (rowId === undefined) continue;
         if (rowIds.has(rowId)) {
-          reject("duplicate-table-row-id", `Canvas table ${block.blockId} has duplicate row ids.`);
+          reject(
+            "duplicate-table-row-id",
+            `Artifact table ${block.blockId} has duplicate row ids.`,
+          );
         }
         rowIds.add(rowId);
       }
@@ -1151,7 +1154,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
       const series = new Set<string>();
       for (const item of block.series) {
         if (series.has(item.seriesId)) {
-          reject("duplicate-series-id", `Canvas chart ${block.blockId} has duplicate series.`);
+          reject("duplicate-series-id", `Artifact chart ${block.blockId} has duplicate series.`);
         }
         series.add(item.seriesId);
       }
@@ -1164,7 +1167,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
       const nodes = new Set<string>();
       for (const node of block.nodes) {
         if (nodes.has(node.nodeId)) {
-          reject("duplicate-node-id", `Canvas diagram ${block.blockId} has duplicate nodes.`);
+          reject("duplicate-node-id", `Artifact diagram ${block.blockId} has duplicate nodes.`);
         }
         nodes.add(node.nodeId);
         // A role was free text before the layout drew roles as shapes. A block
@@ -1177,17 +1180,20 @@ function validateCrossReferences(definition: CanvasDefinition): void {
         ) {
           reject(
             "unknown-diagram-role",
-            `Canvas diagram ${block.blockId} gives node ${node.nodeId} the role ${node.role}; a node role is process, decision, or terminator.`,
+            `Artifact diagram ${block.blockId} gives node ${node.nodeId} the role ${node.role}; a node role is process, decision, or terminator.`,
           );
         }
       }
       const edges = new Set<string>();
       for (const edge of block.edges) {
         if (edges.has(edge.edgeId)) {
-          reject("duplicate-edge-id", `Canvas diagram ${block.blockId} has duplicate edges.`);
+          reject("duplicate-edge-id", `Artifact diagram ${block.blockId} has duplicate edges.`);
         }
         if (!nodes.has(edge.source) || !nodes.has(edge.target)) {
-          reject("dangling-edge", `Canvas diagram ${block.blockId} has an edge to a missing node.`);
+          reject(
+            "dangling-edge",
+            `Artifact diagram ${block.blockId} has an edge to a missing node.`,
+          );
         }
         edges.add(edge.edgeId);
       }
@@ -1195,14 +1201,14 @@ function validateCrossReferences(definition: CanvasDefinition): void {
       const grouped = new Set<string>();
       for (const group of block.groups ?? []) {
         if (groups.has(group.groupId)) {
-          reject("duplicate-group-id", `Canvas diagram ${block.blockId} has duplicate groups.`);
+          reject("duplicate-group-id", `Artifact diagram ${block.blockId} has duplicate groups.`);
         }
         groups.add(group.groupId);
         for (const nodeId of group.nodeIds) {
           if (!nodes.has(nodeId)) {
             reject(
               "dangling-group-member",
-              `Canvas diagram ${block.blockId} groups a node it does not hold.`,
+              `Artifact diagram ${block.blockId} groups a node it does not hold.`,
             );
           }
           // One boundary per node, so the grouping a reader sees is the one the
@@ -1210,7 +1216,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
           if (grouped.has(nodeId)) {
             reject(
               "overlapping-groups",
-              `Canvas diagram ${block.blockId} puts one node in more than one group.`,
+              `Artifact diagram ${block.blockId} puts one node in more than one group.`,
             );
           }
           grouped.add(nodeId);
@@ -1262,7 +1268,7 @@ function validateDashboards(definition: CanvasDefinition): void {
     if (block.cells.length > CANVAS_MAX_DASHBOARD_CELLS) {
       reject(
         "dashboard-cells-budget-exceeded",
-        `Canvas dashboard ${block.blockId} places more than ${String(CANVAS_MAX_DASHBOARD_CELLS)} blocks.`,
+        `Artifact dashboard ${block.blockId} places more than ${String(CANVAS_MAX_DASHBOARD_CELLS)} blocks.`,
       );
     }
     const columns = canvasDashboardColumns(block);
@@ -1272,32 +1278,32 @@ function validateDashboards(definition: CanvasDefinition): void {
       if (kind === undefined) {
         reject(
           "dangling-dashboard-cell",
-          `Canvas dashboard ${block.blockId} places block ${id}, which the Canvas does not hold.`,
+          `Artifact dashboard ${block.blockId} places block ${id}, which the artifact does not hold.`,
         );
       }
       if (kind === "tabs" || kind === "columns") {
         reject(
           "nested-layout-group",
-          `Canvas dashboard ${block.blockId} cannot place ${kind} ${id}; tabs and columns may hold a dashboard, never the reverse.`,
+          `Artifact dashboard ${block.blockId} cannot place ${kind} ${id}; tabs and columns may hold a dashboard, never the reverse.`,
         );
       }
       if (!isCanvasDashboardCellKind(kind)) {
         reject(
           "dashboard-cell-kind-refused",
-          `Canvas dashboard ${block.blockId} cannot place a ${kind} block; it places metric, progress, status, chart, and table blocks.`,
+          `Artifact dashboard ${block.blockId} cannot place a ${kind} block; it places metric, progress, status, chart, and table blocks.`,
         );
       }
       if (placed.has(id)) {
         reject(
           "duplicate-dashboard-cell",
-          `Canvas block ${id} is placed in more than one dashboard cell.`,
+          `Artifact block ${id} is placed in more than one dashboard cell.`,
         );
       }
       placed.add(id);
       if (cell.span !== undefined && cell.span > columns) {
         reject(
           "dashboard-span-exceeds-columns",
-          `Canvas dashboard ${block.blockId} spans ${String(cell.span)} columns on a grid of ${String(columns)}.`,
+          `Artifact dashboard ${block.blockId} spans ${String(cell.span)} columns on a grid of ${String(columns)}.`,
         );
       }
     }
@@ -1320,7 +1326,7 @@ function validateDashboardFilters(
   if (ref === undefined || sheets.length > 1) {
     reject(
       "dashboard-filter-refused",
-      `Canvas dashboard ${block.blockId} has filters, so its charts must draw from one sheet; they draw from ${String(sheets.length)}.`,
+      `Artifact dashboard ${block.blockId} has filters, so its charts must draw from one sheet; they draw from ${String(sheets.length)}.`,
     );
   }
   const sheet = definition.blocks
@@ -1336,7 +1342,7 @@ function validateDashboardFilters(
     if (sheet?.columns.some((column) => String(column.id) === id) !== true || named.has(id)) {
       reject(
         "dashboard-filter-refused",
-        `Canvas dashboard ${block.blockId} filters by column ${id}, which its sheet does not hold or which it names twice.`,
+        `Artifact dashboard ${block.blockId} filters by column ${id}, which its sheet does not hold or which it names twice.`,
       );
     }
     named.add(id);
@@ -1362,19 +1368,19 @@ function validateLayoutGroups(definition: CanvasDefinition): void {
       if (child === undefined) {
         reject(
           "dangling-layout-child",
-          `Canvas ${block.kind} ${block.blockId} names block ${childId}, which the document does not hold.`,
+          `Artifact ${block.kind} ${block.blockId} names block ${childId}, which the document does not hold.`,
         );
       }
       if (isCanvasLayoutGroup(child) || child.kind === "action") {
         reject(
           "nested-layout-group",
-          `Canvas ${block.kind} ${block.blockId} holds ${child.kind} ${childId}; tabs and columns never hold tabs, columns, or an action.`,
+          `Artifact ${block.kind} ${block.blockId} holds ${child.kind} ${childId}; tabs and columns never hold tabs, columns, or an action.`,
         );
       }
       if (placed.has(String(childId))) {
         reject(
           "repeated-layout-child",
-          `Canvas block ${childId} is placed in more than one tab, track, or group.`,
+          `Artifact block ${childId} is placed in more than one tab, track, or group.`,
         );
       }
       placed.add(String(childId));
@@ -1412,7 +1418,7 @@ function validatePlacedOnce(definition: CanvasDefinition): void {
       if (first !== undefined && first !== block) {
         reject(
           "block-placed-twice",
-          `Canvas block ${id} is placed by both ${first.kind} ${first.blockId} and ${block.kind} ${block.blockId}; a block is placed once.`,
+          `Artifact block ${id} is placed by both ${first.kind} ${first.blockId} and ${block.kind} ${block.blockId}; a block is placed once.`,
         );
       }
       placedBy.set(id, block);
@@ -1432,7 +1438,7 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
     if (block.theme === "brand") {
       reject(
         "design-brand-refused",
-        `Canvas design ${block.blockId} chooses the brand theme but declares no brand tokens.`,
+        `Artifact design ${block.blockId} chooses the brand theme but declares no brand tokens.`,
       );
     }
     return;
@@ -1440,7 +1446,7 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
   if (block.theme !== "brand") {
     reject(
       "design-brand-refused",
-      `Canvas design ${block.blockId} declares brand tokens; choose theme "brand" to draw with them.`,
+      `Artifact design ${block.blockId} declares brand tokens; choose theme "brand" to draw with them.`,
     );
   }
   // A brand may name a face the design declares, which travels with it.
@@ -1448,7 +1454,7 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
   for (const [name, value] of Object.entries(block.brand)) {
     const refusal = designBrandTokenRefusal(name, value, declared);
     if (refusal !== undefined) {
-      reject("design-brand-refused", `Canvas design ${block.blockId} brand ${refusal}.`);
+      reject("design-brand-refused", `Artifact design ${block.blockId} brand ${refusal}.`);
     }
   }
 }
@@ -1466,20 +1472,20 @@ function validateDesignLibraries(block: Extract<CanvasBlock, { readonly kind: "d
   ) {
     reject(
       "design-library-refused",
-      `Canvas design ${block.blockId} has a script written as JSX; set runsScript and name "react" in libraries to run it.`,
+      `Artifact design ${block.blockId} has a script written as JSX; set runsScript and name "react" in libraries to run it.`,
     );
   }
   if (libraries.length === 0) return;
   if (block.runsScript !== true) {
     reject(
       "design-library-refused",
-      `Canvas design ${block.blockId} names kit libraries but runs no script; set runsScript to use them.`,
+      `Artifact design ${block.blockId} names kit libraries but runs no script; set runsScript to use them.`,
     );
   }
   if (new Set(libraries).size !== libraries.length) {
     reject(
       "design-library-refused",
-      `Canvas design ${block.blockId} names a kit library twice; name each once.`,
+      `Artifact design ${block.blockId} names a kit library twice; name each once.`,
     );
   }
 }
@@ -1502,7 +1508,7 @@ function validateDiagramGroupNesting(
     if (!groupIds.has(parent)) {
       reject(
         "unknown-diagram-parent-group",
-        `Canvas diagram ${block.blockId} nests group ${group.groupId} inside a group it does not hold.`,
+        `Artifact diagram ${block.blockId} nests group ${group.groupId} inside a group it does not hold.`,
       );
     }
     parents.set(String(group.groupId), parent);
@@ -1514,7 +1520,7 @@ function validateDiagramGroupNesting(
       if (seen.has(cursor)) {
         reject(
           "diagram-group-nesting-cycle",
-          `Canvas diagram ${block.blockId} nests group ${group.groupId} inside itself.`,
+          `Artifact diagram ${block.blockId} nests group ${group.groupId} inside itself.`,
         );
       }
       seen.add(cursor);
@@ -1524,7 +1530,7 @@ function validateDiagramGroupNesting(
     if (depth > CANVAS_MAX_DIAGRAM_GROUP_DEPTH) {
       reject(
         "diagram-group-depth-exceeded",
-        `Canvas diagram ${block.blockId} nests group ${group.groupId} ${String(depth)} levels deep; the limit is ${String(CANVAS_MAX_DIAGRAM_GROUP_DEPTH)}.`,
+        `Artifact diagram ${block.blockId} nests group ${group.groupId} ${String(depth)} levels deep; the limit is ${String(CANVAS_MAX_DIAGRAM_GROUP_DEPTH)}.`,
       );
     }
   }
@@ -1549,7 +1555,7 @@ function validateDesign(
   if (runsScript && block.theme === "workspace" && block.size !== "document") {
     reject(
       "design-run-refused",
-      `Canvas design ${block.blockId} runs script at a device size; leave out theme "workspace" and style it in the design.`,
+      `Artifact design ${block.blockId} runs script at a device size; leave out theme "workspace" and style it in the design.`,
     );
   }
   // Motion is how long a recording of the running page lasts, so a design
@@ -1557,7 +1563,7 @@ function validateDesign(
   if (block.motion !== undefined && !runsScript) {
     reject(
       "design-run-refused",
-      `Canvas design ${block.blockId} sets motion but runs no script; set runsScript to animate it.`,
+      `Artifact design ${block.blockId} sets motion but runs no script; set runsScript to animate it.`,
     );
   }
   validateDesignBrand(block);
@@ -1568,7 +1574,7 @@ function validateDesign(
     if (assetIds.has(id)) {
       reject(
         "design-asset-refused",
-        `Canvas design ${block.blockId} declares the asset ${id} twice.`,
+        `Artifact design ${block.blockId} declares the asset ${id} twice.`,
       );
     }
     assetIds.add(id);
@@ -1580,15 +1586,15 @@ function validateDesign(
         continue;
       reject(
         "design-asset-refused",
-        `Canvas design ${block.blockId} asset ${id} names a kept copy; a design names a Project file, a capture, or a generated image.`,
+        `Artifact design ${block.blockId} asset ${id} names a kept copy; a design names a Project file, a capture, or a generated image.`,
       );
     }
     if (mode === "chat") {
       reject(
         "design-asset-refused",
         asset.source.kind === "project-file"
-          ? `Canvas design ${block.blockId} asset ${id} names a Project file. This Project has no folder. Use a generated image.`
-          : `Canvas design ${block.blockId} asset ${id} names a captured page. This thread keeps no captures. Use a generated image.`,
+          ? `Artifact design ${block.blockId} asset ${id} names a Project file. This Project has no folder. Use a generated image.`
+          : `Artifact design ${block.blockId} asset ${id} names a captured page. This thread keeps no captures. Use a generated image.`,
       );
     }
     if (asset.source.kind === "browser-capture") continue;
@@ -1598,14 +1604,14 @@ function validateDesign(
       if (!(error instanceof WorkConfinementRejected)) throw error;
       reject(
         "design-asset-refused",
-        `Canvas design ${block.blockId} asset ${id} path must be relative to the thread's folder and stay inside it.`,
+        `Artifact design ${block.blockId} asset ${id} path must be relative to the thread's folder and stay inside it.`,
       );
     }
   }
   if (block.styles !== undefined) {
     const refusal = canvasDesignStylesheetRefusal(block.styles, assetIds);
     if (refusal !== undefined) {
-      reject("design-markup-refused", `Canvas design ${block.blockId} stylesheet ${refusal}`);
+      reject("design-markup-refused", `Artifact design ${block.blockId} stylesheet ${refusal}`);
     }
   }
   const frameIds = new Set<string>();
@@ -1614,7 +1620,7 @@ function validateDesign(
     if (frameIds.has(id)) {
       reject(
         "duplicate-design-frame-id",
-        `Canvas design ${block.blockId} has two frames with the id ${id}.`,
+        `Artifact design ${block.blockId} has two frames with the id ${id}.`,
       );
     }
     frameIds.add(id);
@@ -1623,12 +1629,12 @@ function validateDesign(
     if (frame.html.length > CANVAS_MAX_DESIGN_MARKUP_LENGTH) {
       reject(
         "design-markup-refused",
-        `Canvas design ${block.blockId} frame ${id} draws its component instances past ${String(CANVAS_MAX_DESIGN_MARKUP_LENGTH)} characters; place them fewer times or make them smaller.`,
+        `Artifact design ${block.blockId} frame ${id} draws its component instances past ${String(CANVAS_MAX_DESIGN_MARKUP_LENGTH)} characters; place them fewer times or make them smaller.`,
       );
     }
     const refusal = canvasDesignMarkupRefusal(frame.html, assetIds, runsScript);
     if (refusal !== undefined) {
-      reject("design-markup-refused", `Canvas design ${block.blockId} frame ${id} ${refusal}`);
+      reject("design-markup-refused", `Artifact design ${block.blockId} frame ${id} ${refusal}`);
     }
   }
   validateDesignComponents(block, assetIds);
@@ -1649,7 +1655,7 @@ function validateDesignData(
   if (block.runsScript !== true) {
     reject(
       "design-data-refused",
-      `Canvas design ${block.blockId} reads tables or sheets but runs no script; set runsScript to read them.`,
+      `Artifact design ${block.blockId} reads tables or sheets but runs no script; set runsScript to read them.`,
     );
   }
   const names = new Set<string>();
@@ -1657,7 +1663,7 @@ function validateDesignData(
     if (names.has(source.name)) {
       reject(
         "design-data-refused",
-        `Canvas design ${block.blockId} names the data source ${source.name} twice.`,
+        `Artifact design ${block.blockId} names the data source ${source.name} twice.`,
       );
     }
     names.add(source.name);
@@ -1665,7 +1671,7 @@ function validateDesignData(
     if (target === undefined || (target.kind !== "table" && target.kind !== "spreadsheet")) {
       reject(
         "design-data-refused",
-        `Canvas design ${block.blockId} data source ${source.name} must name a table or a sheet in this Canvas.`,
+        `Artifact design ${block.blockId} data source ${source.name} must name a table or a sheet in this artifact.`,
       );
     }
   }
@@ -1685,13 +1691,16 @@ function validateDesignComponents(
     if (componentIds.has(id)) {
       reject(
         "design-markup-refused",
-        `Canvas design ${block.blockId} defines the component ${id} twice.`,
+        `Artifact design ${block.blockId} defines the component ${id} twice.`,
       );
     }
     componentIds.add(id);
     const refusal = designComponentRefusal(component, assetIds);
     if (refusal !== undefined) {
-      reject("design-markup-refused", `Canvas design ${block.blockId} component ${id} ${refusal}`);
+      reject(
+        "design-markup-refused",
+        `Artifact design ${block.blockId} component ${id} ${refusal}`,
+      );
     }
   }
   for (const frame of block.frames) {
@@ -1699,7 +1708,7 @@ function validateDesignComponents(
     if (refusal !== undefined) {
       reject(
         "design-markup-refused",
-        `Canvas design ${block.blockId} frame ${String(frame.frameId)} ${refusal}`,
+        `Artifact design ${block.blockId} frame ${String(frame.frameId)} ${refusal}`,
       );
     }
   }
@@ -1719,13 +1728,13 @@ function validateImageSource(
   if (block.keptImage !== undefined) {
     reject(
       "image-source-refused",
-      `Canvas image ${block.blockId} names a picture kept from a folder. This Project has no folder. Use a generated image.`,
+      `Artifact image ${block.blockId} names a picture kept from a folder. This Project has no folder. Use a generated image.`,
     );
   }
   if (block.browserCaptureId !== undefined) {
     reject(
       "image-source-refused",
-      `Canvas image ${block.blockId} names a captured page. This thread keeps no captures. Use a generated image.`,
+      `Artifact image ${block.blockId} names a captured page. This thread keeps no captures. Use a generated image.`,
     );
   }
 }
@@ -1752,7 +1761,7 @@ function validateDeck(
   block: Extract<CanvasBlock, { readonly kind: "deck" }>,
   blocks: ReadonlyArray<CanvasBlock>,
 ): void {
-  const name = `Canvas deck ${block.blockId}`;
+  const name = `Artifact deck ${block.blockId}`;
   if (block.slides.length > CANVAS_MAX_DECK_SLIDES) {
     reject(
       "deck-slides-budget-exceeded",
@@ -1786,7 +1795,7 @@ function validateDeck(
     if (kind === undefined) {
       reject(
         "dangling-deck-slide",
-        `${name} shows block ${String(slide.blockId)}, which the Canvas does not hold.`,
+        `${name} shows block ${String(slide.blockId)}, which the artifact does not hold.`,
       );
     }
     if (kind !== undefined && !isCanvasDeckSlideKind(kind)) {
@@ -1931,13 +1940,13 @@ function validateFlow(
   if (block.screens.length > CANVAS_MAX_FLOW_SCREENS) {
     reject(
       "flow-screens-budget-exceeded",
-      `Canvas flow ${block.blockId} places more than ${String(CANVAS_MAX_FLOW_SCREENS)} screens.`,
+      `Artifact flow ${block.blockId} places more than ${String(CANVAS_MAX_FLOW_SCREENS)} screens.`,
     );
   }
   if (block.edges.length > CANVAS_MAX_FLOW_EDGES) {
     reject(
       "flow-edges-budget-exceeded",
-      `Canvas flow ${block.blockId} holds more than ${String(CANVAS_MAX_FLOW_EDGES)} edges.`,
+      `Artifact flow ${block.blockId} holds more than ${String(CANVAS_MAX_FLOW_EDGES)} edges.`,
     );
   }
   const byId = new Map(blocks.map((candidate) => [String(candidate.blockId), candidate]));
@@ -1952,7 +1961,7 @@ function validateFlow(
     if (screenIds.has(screenId)) {
       reject(
         "duplicate-flow-screen",
-        `Canvas flow ${block.blockId} has two screens with the id ${screenId}.`,
+        `Artifact flow ${block.blockId} has two screens with the id ${screenId}.`,
       );
     }
     screenIds.add(screenId);
@@ -1960,13 +1969,13 @@ function validateFlow(
     if (placed === undefined) {
       reject(
         "dangling-flow-screen",
-        `Canvas flow ${block.blockId} places block ${String(screen.blockId)}, which the Canvas does not hold.`,
+        `Artifact flow ${block.blockId} places block ${String(screen.blockId)}, which the artifact does not hold.`,
       );
     }
     if (placed.kind !== "mockup" && placed.kind !== "design") {
       reject(
         "flow-screen-kind-refused",
-        `Canvas flow ${block.blockId} cannot place a ${placed.kind} block; a screen is a mockup or a design.`,
+        `Artifact flow ${block.blockId} cannot place a ${placed.kind} block; a screen is a mockup or a design.`,
       );
     }
     screensById.set(screenId, {
@@ -1978,7 +1987,7 @@ function validateFlow(
       if (placed.variants !== undefined && screen.variantId === undefined) {
         reject(
           "flow-screen-variant-missing",
-          `Canvas flow ${block.blockId} places mockup ${String(screen.blockId)} without naming one of its variants.`,
+          `Artifact flow ${block.blockId} places mockup ${String(screen.blockId)} without naming one of its variants.`,
         );
       }
       if (
@@ -1987,7 +1996,7 @@ function validateFlow(
       ) {
         reject(
           "flow-screen-variant-missing",
-          `Canvas flow ${block.blockId} places variant ${String(screen.variantId)}, which mockup ${String(screen.blockId)} does not declare.`,
+          `Artifact flow ${block.blockId} places variant ${String(screen.variantId)}, which mockup ${String(screen.blockId)} does not declare.`,
         );
       }
       continue;
@@ -1995,13 +2004,13 @@ function validateFlow(
     if (placed.runsScript === true) {
       reject(
         "flow-screen-design-refused",
-        `Canvas flow ${block.blockId} places design ${String(screen.blockId)}, which runs script; a flow screen is a static frame.`,
+        `Artifact flow ${block.blockId} places design ${String(screen.blockId)}, which runs script; a flow screen is a static frame.`,
       );
     }
     if (screen.frameId === undefined) {
       reject(
         "flow-screen-frame-missing",
-        `Canvas flow ${block.blockId} places design ${String(screen.blockId)} without naming one of its frames.`,
+        `Artifact flow ${block.blockId} places design ${String(screen.blockId)} without naming one of its frames.`,
       );
     }
     if (
@@ -2010,7 +2019,7 @@ function validateFlow(
     ) {
       reject(
         "flow-screen-frame-missing",
-        `Canvas flow ${block.blockId} places frame ${String(screen.frameId)}, which design ${String(screen.blockId)} does not hold.`,
+        `Artifact flow ${block.blockId} places frame ${String(screen.frameId)}, which design ${String(screen.blockId)} does not hold.`,
       );
     }
   }
@@ -2020,18 +2029,21 @@ function validateFlow(
     if (edgeIds.has(edgeId)) {
       reject(
         "duplicate-flow-edge",
-        `Canvas flow ${block.blockId} has two edges with the id ${edgeId}.`,
+        `Artifact flow ${block.blockId} has two edges with the id ${edgeId}.`,
       );
     }
     edgeIds.add(edgeId);
     if (!screenIds.has(String(edge.fromScreenId)) || !screenIds.has(String(edge.toScreenId))) {
       reject(
         "dangling-flow-edge",
-        `Canvas flow ${block.blockId} has an edge to a screen it does not hold.`,
+        `Artifact flow ${block.blockId} has an edge to a screen it does not hold.`,
       );
     }
     if (String(edge.fromScreenId) === String(edge.toScreenId)) {
-      reject("flow-edge-self", `Canvas flow ${block.blockId} has an edge from a screen to itself.`);
+      reject(
+        "flow-edge-self",
+        `Artifact flow ${block.blockId} has an edge from a screen to itself.`,
+      );
     }
     if (edge.fromNodeId === undefined) continue;
     const fromScreen = screensById.get(String(edge.fromScreenId));
@@ -2042,7 +2054,7 @@ function validateFlow(
       if (hotspot === undefined || !FLOW_HOTSPOT_COMPONENTS.has(hotspot.component)) {
         reject(
           "flow-hotspot-refused",
-          `Canvas flow ${block.blockId} edge ${edgeId} names a hotspot the screen's mockup does not offer; a hotspot is a button, list row, navigation item, tab, select, checkbox, or toggle.`,
+          `Artifact flow ${block.blockId} edge ${edgeId} names a hotspot the screen's mockup does not offer; a hotspot is a button, list row, navigation item, tab, select, checkbox, or toggle.`,
         );
       }
       continue;
@@ -2057,7 +2069,7 @@ function validateFlow(
     if (design === undefined) {
       reject(
         "flow-hotspot-refused",
-        `Canvas flow ${block.blockId} edge ${edgeId} names a hotspot on a screen that is neither a mockup nor a design.`,
+        `Artifact flow ${block.blockId} edge ${edgeId} names a hotspot on a screen that is neither a mockup nor a design.`,
       );
     }
     const frame =
@@ -2070,7 +2082,7 @@ function validateFlow(
     ) {
       reject(
         "flow-hotspot-refused",
-        `Canvas flow ${block.blockId} edge ${edgeId} names the anchor ${String(edge.fromNodeId)}, which the screen's design frame does not hold as a link to ${String(edge.toScreenId)}; write <a id="${String(edge.fromNodeId)}" href="#octant-flow:${String(edge.toScreenId)}"> on the element the person taps.`,
+        `Artifact flow ${block.blockId} edge ${edgeId} names the anchor ${String(edge.fromNodeId)}, which the screen's design frame does not hold as a link to ${String(edge.toScreenId)}; write <a id="${String(edge.fromNodeId)}" href="#octant-flow:${String(edge.toScreenId)}"> on the element the person taps.`,
       );
     }
   }
@@ -2079,7 +2091,7 @@ function validateFlow(
   if ((block.annotations ?? []).length > CANVAS_MAX_FLOW_ANNOTATIONS) {
     reject(
       "flow-annotations-budget-exceeded",
-      `Canvas flow ${block.blockId} pins more than ${String(CANVAS_MAX_FLOW_ANNOTATIONS)} callouts.`,
+      `Artifact flow ${block.blockId} pins more than ${String(CANVAS_MAX_FLOW_ANNOTATIONS)} callouts.`,
     );
   }
   const annotated = new Set<string>();
@@ -2088,20 +2100,20 @@ function validateFlow(
     if (!screenIds.has(id)) {
       reject(
         "dangling-flow-annotation",
-        `Canvas flow ${block.blockId} pins a callout to ${id}, which it does not hold.`,
+        `Artifact flow ${block.blockId} pins a callout to ${id}, which it does not hold.`,
       );
     }
     if (annotated.has(id)) {
       reject(
         "duplicate-flow-annotation",
-        `Canvas flow ${block.blockId} pins two callouts to ${id}.`,
+        `Artifact flow ${block.blockId} pins two callouts to ${id}.`,
       );
     }
     annotated.add(id);
     if (annotation.note.length > CANVAS_MAX_FLOW_ANNOTATION_LENGTH) {
       reject(
         "mockup-text-budget-exceeded",
-        `Canvas flow ${block.blockId} has a callout longer than ${String(CANVAS_MAX_FLOW_ANNOTATION_LENGTH)} characters.`,
+        `Artifact flow ${block.blockId} has a callout longer than ${String(CANVAS_MAX_FLOW_ANNOTATION_LENGTH)} characters.`,
       );
     }
   }
@@ -2117,7 +2129,7 @@ function validateSequence(block: Extract<CanvasBlock, { readonly kind: "sequence
   for (const participant of block.participants) {
     const id = String(participant.participantId);
     if (participants.has(id)) {
-      reject("duplicate-node-id", `Canvas sequence ${block.blockId} has duplicate participants.`);
+      reject("duplicate-node-id", `Artifact sequence ${block.blockId} has duplicate participants.`);
     }
     participants.add(id);
   }
@@ -2125,12 +2137,12 @@ function validateSequence(block: Extract<CanvasBlock, { readonly kind: "sequence
   for (const [index, message] of block.messages.entries()) {
     const id = String(message.messageId);
     if (messages.has(id)) {
-      reject("duplicate-edge-id", `Canvas sequence ${block.blockId} has duplicate messages.`);
+      reject("duplicate-edge-id", `Artifact sequence ${block.blockId} has duplicate messages.`);
     }
     if (!participants.has(String(message.from)) || !participants.has(String(message.to))) {
       reject(
         "dangling-edge",
-        `Canvas sequence ${block.blockId} has a message to a missing participant.`,
+        `Artifact sequence ${block.blockId} has a message to a missing participant.`,
       );
     }
     messages.set(id, index);
@@ -2139,13 +2151,13 @@ function validateSequence(block: Extract<CanvasBlock, { readonly kind: "sequence
   for (const activation of block.activations ?? []) {
     const id = String(activation.activationId);
     if (activations.has(id)) {
-      reject("duplicate-group-id", `Canvas sequence ${block.blockId} has duplicate activations.`);
+      reject("duplicate-group-id", `Artifact sequence ${block.blockId} has duplicate activations.`);
     }
     activations.add(id);
     if (!participants.has(String(activation.participantId))) {
       reject(
         "dangling-diagram-ref",
-        `Canvas sequence ${block.blockId} activates a missing participant.`,
+        `Artifact sequence ${block.blockId} activates a missing participant.`,
       );
     }
     const start = messages.get(String(activation.startMessageId));
@@ -2153,7 +2165,7 @@ function validateSequence(block: Extract<CanvasBlock, { readonly kind: "sequence
     if (start === undefined || end === undefined || start > end) {
       reject(
         "dangling-diagram-ref",
-        `Canvas sequence ${block.blockId} has an activation that does not span its messages in order.`,
+        `Artifact sequence ${block.blockId} has an activation that does not span its messages in order.`,
       );
     }
   }
@@ -2161,17 +2173,17 @@ function validateSequence(block: Extract<CanvasBlock, { readonly kind: "sequence
   for (const note of block.notes ?? []) {
     const id = String(note.noteId);
     if (notes.has(id)) {
-      reject("duplicate-group-id", `Canvas sequence ${block.blockId} has duplicate notes.`);
+      reject("duplicate-group-id", `Artifact sequence ${block.blockId} has duplicate notes.`);
     }
     notes.add(id);
     if (note.participantId !== undefined && !participants.has(String(note.participantId))) {
       reject(
         "dangling-diagram-ref",
-        `Canvas sequence ${block.blockId} notes a missing participant.`,
+        `Artifact sequence ${block.blockId} notes a missing participant.`,
       );
     }
     if (note.afterMessageId !== undefined && !messages.has(String(note.afterMessageId))) {
-      reject("dangling-diagram-ref", `Canvas sequence ${block.blockId} notes a missing message.`);
+      reject("dangling-diagram-ref", `Artifact sequence ${block.blockId} notes a missing message.`);
     }
   }
 }
@@ -2189,7 +2201,7 @@ function validateState(block: Extract<CanvasBlock, { readonly kind: "state" }>):
   for (const state of block.states) {
     const id = String(state.stateId);
     if (states.has(id)) {
-      reject("duplicate-node-id", `Canvas state diagram ${block.blockId} has duplicate states.`);
+      reject("duplicate-node-id", `Artifact state diagram ${block.blockId} has duplicate states.`);
     }
     states.set(id, {
       ...(state.role === undefined ? {} : { role: state.role }),
@@ -2202,13 +2214,13 @@ function validateState(block: Extract<CanvasBlock, { readonly kind: "state" }>):
     if (parent === undefined) {
       reject(
         "dangling-diagram-ref",
-        `Canvas state diagram ${block.blockId} nests a state it does not hold.`,
+        `Artifact state diagram ${block.blockId} nests a state it does not hold.`,
       );
     }
     if (parent.role === "initial" || parent.role === "final") {
       reject(
         "dangling-diagram-ref",
-        `Canvas state diagram ${block.blockId} nests a state inside an initial or final state.`,
+        `Artifact state diagram ${block.blockId} nests a state inside an initial or final state.`,
       );
     }
     const seen = new Set<string>([id]);
@@ -2218,7 +2230,7 @@ function validateState(block: Extract<CanvasBlock, { readonly kind: "state" }>):
       if (seen.has(current)) {
         reject(
           "state-nesting-cycle",
-          `Canvas state diagram ${block.blockId} nests a state inside itself.`,
+          `Artifact state diagram ${block.blockId} nests a state inside itself.`,
         );
       }
       seen.add(current);
@@ -2226,7 +2238,7 @@ function validateState(block: Extract<CanvasBlock, { readonly kind: "state" }>):
       if (depth > CANVAS_MAX_DEPTH) {
         reject(
           "depth-budget-exceeded",
-          `Canvas state diagram ${block.blockId} nests states deeper than ${CANVAS_MAX_DEPTH}.`,
+          `Artifact state diagram ${block.blockId} nests states deeper than ${CANVAS_MAX_DEPTH}.`,
         );
       }
       current = states.get(current)?.parentId;
@@ -2238,14 +2250,14 @@ function validateState(block: Extract<CanvasBlock, { readonly kind: "state" }>):
     if (transitions.has(id)) {
       reject(
         "duplicate-edge-id",
-        `Canvas state diagram ${block.blockId} has duplicate transitions.`,
+        `Artifact state diagram ${block.blockId} has duplicate transitions.`,
       );
     }
     transitions.add(id);
     if (!states.has(String(transition.source)) || !states.has(String(transition.target))) {
       reject(
         "dangling-edge",
-        `Canvas state diagram ${block.blockId} has a transition to a missing state.`,
+        `Artifact state diagram ${block.blockId} has a transition to a missing state.`,
       );
     }
   }
@@ -2264,14 +2276,14 @@ function validateEr(block: Extract<CanvasBlock, { readonly kind: "er" }>): void 
     if (entities.has(id)) {
       reject(
         "duplicate-node-id",
-        `Canvas entity relationship ${block.blockId} has duplicate entities.`,
+        `Artifact entity relationship ${block.blockId} has duplicate entities.`,
       );
     }
     entities.add(id);
     if (entity.attributes.length > CANVAS_MAX_ER_ATTRIBUTES_PER_ENTITY) {
       reject(
         "er-attribute-budget-exceeded",
-        `Canvas entity relationship ${block.blockId} has an entity with more than ${String(CANVAS_MAX_ER_ATTRIBUTES_PER_ENTITY)} attributes.`,
+        `Artifact entity relationship ${block.blockId} has an entity with more than ${String(CANVAS_MAX_ER_ATTRIBUTES_PER_ENTITY)} attributes.`,
       );
     }
     const attributes = new Set<string>();
@@ -2280,7 +2292,7 @@ function validateEr(block: Extract<CanvasBlock, { readonly kind: "er" }>): void 
       if (attributes.has(attributeId)) {
         reject(
           "duplicate-er-attribute-id",
-          `Canvas entity relationship ${block.blockId} repeats an attribute.`,
+          `Artifact entity relationship ${block.blockId} repeats an attribute.`,
         );
       }
       attributes.add(attributeId);
@@ -2292,14 +2304,14 @@ function validateEr(block: Extract<CanvasBlock, { readonly kind: "er" }>): void 
     if (relationships.has(id)) {
       reject(
         "duplicate-edge-id",
-        `Canvas entity relationship ${block.blockId} has duplicate relationships.`,
+        `Artifact entity relationship ${block.blockId} has duplicate relationships.`,
       );
     }
     relationships.add(id);
     if (!entities.has(String(relationship.source)) || !entities.has(String(relationship.target))) {
       reject(
         "dangling-edge",
-        `Canvas entity relationship ${block.blockId} has a relationship to a missing entity.`,
+        `Artifact entity relationship ${block.blockId} has a relationship to a missing entity.`,
       );
     }
   }
@@ -2314,14 +2326,14 @@ function validateSwimlane(block: Extract<CanvasBlock, { readonly kind: "swimlane
   if (block.lanes.length > CANVAS_MAX_SWIMLANE_LANES) {
     reject(
       "swimlane-lanes-budget-exceeded",
-      `Canvas swimlane ${block.blockId} has more than ${String(CANVAS_MAX_SWIMLANE_LANES)} lanes.`,
+      `Artifact swimlane ${block.blockId} has more than ${String(CANVAS_MAX_SWIMLANE_LANES)} lanes.`,
     );
   }
   const lanes = new Set<string>();
   for (const lane of block.lanes) {
     const id = String(lane.laneId);
     if (lanes.has(id)) {
-      reject("duplicate-swimlane-lane-id", `Canvas swimlane ${block.blockId} repeats a lane.`);
+      reject("duplicate-swimlane-lane-id", `Artifact swimlane ${block.blockId} repeats a lane.`);
     }
     lanes.add(id);
   }
@@ -2329,12 +2341,12 @@ function validateSwimlane(block: Extract<CanvasBlock, { readonly kind: "swimlane
   for (const step of block.steps) {
     const id = String(step.stepId);
     if (steps.has(id)) {
-      reject("duplicate-node-id", `Canvas swimlane ${block.blockId} has duplicate steps.`);
+      reject("duplicate-node-id", `Artifact swimlane ${block.blockId} has duplicate steps.`);
     }
     if (!lanes.has(String(step.laneId))) {
       reject(
         "unknown-swimlane-lane",
-        `Canvas swimlane ${block.blockId} places a step in a lane it does not hold.`,
+        `Artifact swimlane ${block.blockId} places a step in a lane it does not hold.`,
       );
     }
     steps.add(id);
@@ -2343,13 +2355,13 @@ function validateSwimlane(block: Extract<CanvasBlock, { readonly kind: "swimlane
   for (const connection of block.connections) {
     const id = String(connection.connectionId);
     if (connections.has(id)) {
-      reject("duplicate-edge-id", `Canvas swimlane ${block.blockId} has duplicate connections.`);
+      reject("duplicate-edge-id", `Artifact swimlane ${block.blockId} has duplicate connections.`);
     }
     connections.add(id);
     if (!steps.has(String(connection.source)) || !steps.has(String(connection.target))) {
       reject(
         "dangling-edge",
-        `Canvas swimlane ${block.blockId} has a connection to a missing step.`,
+        `Artifact swimlane ${block.blockId} has a connection to a missing step.`,
       );
     }
   }
@@ -2365,12 +2377,12 @@ function validateMindmap(block: Extract<CanvasBlock, { readonly kind: "mindmap" 
   for (const node of block.nodes) {
     const id = String(node.nodeId);
     if (parents.has(id)) {
-      reject("duplicate-node-id", `Canvas mind map ${block.blockId} has duplicate topics.`);
+      reject("duplicate-node-id", `Artifact mind map ${block.blockId} has duplicate topics.`);
     }
     if (node.note !== undefined && node.note.length > CANVAS_MAX_MINDMAP_NOTE_LENGTH) {
       reject(
         "mindmap-note-budget-exceeded",
-        `Canvas mind map ${block.blockId} has a note longer than ${String(CANVAS_MAX_MINDMAP_NOTE_LENGTH)} characters.`,
+        `Artifact mind map ${block.blockId} has a note longer than ${String(CANVAS_MAX_MINDMAP_NOTE_LENGTH)} characters.`,
       );
     }
     parents.set(id, node.parentId === undefined ? undefined : String(node.parentId));
@@ -2384,13 +2396,13 @@ function validateMindmap(block: Extract<CanvasBlock, { readonly kind: "mindmap" 
     if (!parents.has(parentId)) {
       reject(
         "dangling-mindmap-parent",
-        `Canvas mind map ${block.blockId} nests a topic it does not hold.`,
+        `Artifact mind map ${block.blockId} nests a topic it does not hold.`,
       );
     }
   }
   // One root: a forest is not a map a reader can follow from a single topic.
   if (parents.size > 0 && roots !== 1) {
-    reject("mindmap-roots", `Canvas mind map ${block.blockId} does not have exactly one root.`);
+    reject("mindmap-roots", `Artifact mind map ${block.blockId} does not have exactly one root.`);
   }
   for (const [id, parentId] of parents) {
     const seen = new Set<string>([id]);
@@ -2400,7 +2412,7 @@ function validateMindmap(block: Extract<CanvasBlock, { readonly kind: "mindmap" 
       if (seen.has(current)) {
         reject(
           "mindmap-nesting-cycle",
-          `Canvas mind map ${block.blockId} nests a topic inside itself.`,
+          `Artifact mind map ${block.blockId} nests a topic inside itself.`,
         );
       }
       seen.add(current);
@@ -2408,7 +2420,7 @@ function validateMindmap(block: Extract<CanvasBlock, { readonly kind: "mindmap" 
       if (depth > CANVAS_MAX_DEPTH) {
         reject(
           "depth-budget-exceeded",
-          `Canvas mind map ${block.blockId} nests topics deeper than ${CANVAS_MAX_DEPTH}.`,
+          `Artifact mind map ${block.blockId} nests topics deeper than ${CANVAS_MAX_DEPTH}.`,
         );
       }
       current = parents.get(current);
@@ -2444,7 +2456,7 @@ const MOCKUP_FIELD_COMPONENTS: ReadonlyArray<{
  * definition and nothing else, so it names one and holds no children.
  */
 function validateMockupLibrary(block: Extract<CanvasBlock, { readonly kind: "mockup" }>): void {
-  const name = `Canvas mockup ${block.blockId}`;
+  const name = `Artifact mockup ${block.blockId}`;
   const progressComponents = new Set(["progress", "slider", "stepper"]);
   const checkFields = (node: CanvasMockupNode, where: string): void => {
     const id = String(node.nodeId);
@@ -2593,7 +2605,7 @@ function validateMockup(
   validateMockupLibrary(block);
   const maxDepth = catalog ? CANVAS_MAX_MOCKUP_DEPTH : CANVAS_MOCKUP_LEGACY_MAX_DEPTH;
   const maxNodes = catalog ? CANVAS_MAX_MOCKUP_NODES : CANVAS_MOCKUP_LEGACY_MAX_NODES;
-  const name = `Canvas mockup ${block.blockId}`;
+  const name = `Artifact mockup ${block.blockId}`;
   if (block.title.length > CANVAS_MAX_MOCKUP_TEXT_LENGTH) {
     reject(
       "mockup-text-budget-exceeded",
@@ -2723,17 +2735,17 @@ export function validateCanvasPlanGraph(
   const phases = new Set<string>();
   for (const phase of block.phases) {
     if (phases.has(phase.phaseId)) {
-      reject("duplicate-plan-phase-id", `Canvas plan ${block.blockId} has duplicate phases.`);
+      reject("duplicate-plan-phase-id", `Artifact plan ${block.blockId} has duplicate phases.`);
     }
     phases.add(phase.phaseId);
   }
   const tasks = new Map<string, ReadonlyArray<string>>();
   for (const task of block.tasks) {
     if (tasks.has(task.taskId)) {
-      reject("duplicate-plan-task-id", `Canvas plan ${block.blockId} has duplicate tasks.`);
+      reject("duplicate-plan-task-id", `Artifact plan ${block.blockId} has duplicate tasks.`);
     }
     if (!phases.has(task.phaseId)) {
-      reject("unknown-plan-phase", `Canvas plan ${block.blockId} has a task in a missing phase.`);
+      reject("unknown-plan-phase", `Artifact plan ${block.blockId} has a task in a missing phase.`);
     }
     tasks.set(task.taskId, task.dependsOn ?? []);
   }
@@ -2742,7 +2754,7 @@ export function validateCanvasPlanGraph(
       if (dependency === taskId || !tasks.has(dependency)) {
         reject(
           "dangling-plan-dependency",
-          `Canvas plan ${block.blockId} has a task waiting on a task it does not hold.`,
+          `Artifact plan ${block.blockId} has a task waiting on a task it does not hold.`,
         );
       }
     }
@@ -2754,7 +2766,7 @@ export function validateCanvasPlanGraph(
   const visit = (taskId: string): void => {
     if (settled.has(taskId)) return;
     if (onPath.has(taskId)) {
-      reject("plan-dependency-cycle", `Canvas plan ${block.blockId} has circular dependencies.`);
+      reject("plan-dependency-cycle", `Artifact plan ${block.blockId} has circular dependencies.`);
     }
     onPath.add(taskId);
     for (const dependency of tasks.get(taskId) ?? []) visit(dependency);
@@ -2775,27 +2787,27 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
   if (block.nodes.length > CANVAS_MAX_TREEMAP_LEAVES) {
     reject(
       "node-budget-exceeded",
-      `Canvas treemap ${block.blockId} has more than ${String(CANVAS_MAX_TREEMAP_LEAVES)} nodes.`,
+      `Artifact treemap ${block.blockId} has more than ${String(CANVAS_MAX_TREEMAP_LEAVES)} nodes.`,
     );
   }
   const measures = new Set<string>();
   for (const measure of block.measures) {
     const id = String(measure.measureId);
     if (measures.has(id)) {
-      reject("duplicate-measure-id", `Canvas treemap ${block.blockId} has duplicate measures.`);
+      reject("duplicate-measure-id", `Artifact treemap ${block.blockId} has duplicate measures.`);
     }
     measures.add(id);
   }
   if (!measures.has(String(block.sizeBy))) {
     reject(
       "unknown-treemap-measure",
-      `Canvas treemap ${block.blockId} sizes by a measure it does not declare.`,
+      `Artifact treemap ${block.blockId} sizes by a measure it does not declare.`,
     );
   }
   if (!measures.has(String(block.colorBy))) {
     reject(
       "unknown-treemap-measure",
-      `Canvas treemap ${block.blockId} colours by a measure it does not declare.`,
+      `Artifact treemap ${block.blockId} colours by a measure it does not declare.`,
     );
   }
 
@@ -2804,7 +2816,7 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
   for (const node of block.nodes) {
     const id = String(node.nodeId);
     if (parents.has(id)) {
-      reject("duplicate-node-id", `Canvas treemap ${block.blockId} has duplicate nodes.`);
+      reject("duplicate-node-id", `Artifact treemap ${block.blockId} has duplicate nodes.`);
     }
     if (node.values !== undefined) valued.add(id);
     parents.set(id, node.parentId === undefined ? undefined : String(node.parentId));
@@ -2820,7 +2832,7 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
     if (!parents.has(parentId)) {
       reject(
         "dangling-treemap-parent",
-        `Canvas treemap ${block.blockId} nests a node it does not hold.`,
+        `Artifact treemap ${block.blockId} nests a node it does not hold.`,
       );
     }
     const siblings = childrenOf.get(parentId) ?? [];
@@ -2829,7 +2841,7 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
   }
   // One root: a forest draws no single whole to read.
   if (roots !== 1) {
-    reject("treemap-roots", `Canvas treemap ${block.blockId} does not have exactly one root.`);
+    reject("treemap-roots", `Artifact treemap ${block.blockId} does not have exactly one root.`);
   }
 
   for (const [id, parentId] of parents) {
@@ -2840,7 +2852,7 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
       if (seen.has(current)) {
         reject(
           "treemap-nesting-cycle",
-          `Canvas treemap ${block.blockId} nests a node inside itself.`,
+          `Artifact treemap ${block.blockId} nests a node inside itself.`,
         );
       }
       seen.add(current);
@@ -2848,7 +2860,7 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
       if (depth > CANVAS_MAX_TREEMAP_DEPTH) {
         reject(
           "depth-budget-exceeded",
-          `Canvas treemap ${block.blockId} nests deeper than ${String(CANVAS_MAX_TREEMAP_DEPTH)}.`,
+          `Artifact treemap ${block.blockId} nests deeper than ${String(CANVAS_MAX_TREEMAP_DEPTH)}.`,
         );
       }
       current = parents.get(current);
@@ -2862,13 +2874,13 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
     if (isLeaf && !carriesValues) {
       reject(
         "treemap-value-placement",
-        `Canvas treemap ${block.blockId} has a leaf with no value.`,
+        `Artifact treemap ${block.blockId} has a leaf with no value.`,
       );
     }
     if (!isLeaf && carriesValues) {
       reject(
         "treemap-value-placement",
-        `Canvas treemap ${block.blockId} puts a value on a group it sums instead.`,
+        `Artifact treemap ${block.blockId} puts a value on a group it sums instead.`,
       );
     }
   }
@@ -2880,13 +2892,13 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
       if (!measures.has(key)) {
         reject(
           "unknown-treemap-measure",
-          `Canvas treemap ${block.blockId} carries a value for a measure it does not declare.`,
+          `Artifact treemap ${block.blockId} carries a value for a measure it does not declare.`,
         );
       }
       if (!Number.isFinite(value) || value < 0) {
         reject(
           "treemap-negative-value",
-          `Canvas treemap ${block.blockId} has a value that is negative or not finite.`,
+          `Artifact treemap ${block.blockId} has a value that is negative or not finite.`,
         );
       }
     }
@@ -2894,7 +2906,7 @@ function validateTreemap(block: Extract<CanvasBlock, { readonly kind: "treemap" 
       if (!Object.prototype.hasOwnProperty.call(values, measure)) {
         reject(
           "treemap-value-placement",
-          `Canvas treemap ${block.blockId} has a leaf missing a declared measure.`,
+          `Artifact treemap ${block.blockId} has a leaf missing a declared measure.`,
         );
       }
     }
@@ -2912,26 +2924,26 @@ function validateHeatmap(block: Extract<CanvasBlock, { readonly kind: "heatmap" 
     if (block.rows.length > CANVAS_MAX_HEATMAP_ROWS) {
       reject(
         "heatmap-rows-budget-exceeded",
-        `Canvas heatmap ${block.blockId} has more than ${String(CANVAS_MAX_HEATMAP_ROWS)} rows.`,
+        `Artifact heatmap ${block.blockId} has more than ${String(CANVAS_MAX_HEATMAP_ROWS)} rows.`,
       );
     }
     if (block.columns.length > CANVAS_MAX_HEATMAP_COLUMNS) {
       reject(
         "heatmap-columns-budget-exceeded",
-        `Canvas heatmap ${block.blockId} has more than ${String(CANVAS_MAX_HEATMAP_COLUMNS)} columns.`,
+        `Artifact heatmap ${block.blockId} has more than ${String(CANVAS_MAX_HEATMAP_COLUMNS)} columns.`,
       );
     }
     if (block.cells.length > CANVAS_MAX_HEATMAP_CELLS) {
       reject(
         "heatmap-cells-budget-exceeded",
-        `Canvas heatmap ${block.blockId} has more than ${String(CANVAS_MAX_HEATMAP_CELLS)} cells.`,
+        `Artifact heatmap ${block.blockId} has more than ${String(CANVAS_MAX_HEATMAP_CELLS)} cells.`,
       );
     }
     const rows = new Set<string>();
     for (const row of block.rows) {
       const id = String(row.rowId);
       if (rows.has(id)) {
-        reject("duplicate-heatmap-row-id", `Canvas heatmap ${block.blockId} repeats a row.`);
+        reject("duplicate-heatmap-row-id", `Artifact heatmap ${block.blockId} repeats a row.`);
       }
       rows.add(id);
     }
@@ -2939,7 +2951,10 @@ function validateHeatmap(block: Extract<CanvasBlock, { readonly kind: "heatmap" 
     for (const column of block.columns) {
       const id = String(column.columnId);
       if (columns.has(id)) {
-        reject("duplicate-heatmap-column-id", `Canvas heatmap ${block.blockId} repeats a column.`);
+        reject(
+          "duplicate-heatmap-column-id",
+          `Artifact heatmap ${block.blockId} repeats a column.`,
+        );
       }
       columns.add(id);
     }
@@ -2948,27 +2963,27 @@ function validateHeatmap(block: Extract<CanvasBlock, { readonly kind: "heatmap" 
       if (!rows.has(String(cell.rowId))) {
         reject(
           "unknown-heatmap-row",
-          `Canvas heatmap ${block.blockId} has a cell on a row it does not hold.`,
+          `Artifact heatmap ${block.blockId} has a cell on a row it does not hold.`,
         );
       }
       if (!columns.has(String(cell.columnId))) {
         reject(
           "unknown-heatmap-column",
-          `Canvas heatmap ${block.blockId} has a cell on a column it does not hold.`,
+          `Artifact heatmap ${block.blockId} has a cell on a column it does not hold.`,
         );
       }
       const coordinate = `${String(cell.rowId)}\u0000${String(cell.columnId)}`;
       if (coordinates.has(coordinate)) {
         reject(
           "duplicate-heatmap-cell",
-          `Canvas heatmap ${block.blockId} lists one coordinate more than once.`,
+          `Artifact heatmap ${block.blockId} lists one coordinate more than once.`,
         );
       }
       coordinates.add(coordinate);
       if (cell.note !== undefined && cell.note.length > CANVAS_MAX_HEATMAP_NOTE_LENGTH) {
         reject(
           "heatmap-note-budget-exceeded",
-          `Canvas heatmap ${block.blockId} has a note longer than ${String(CANVAS_MAX_HEATMAP_NOTE_LENGTH)} characters.`,
+          `Artifact heatmap ${block.blockId} has a note longer than ${String(CANVAS_MAX_HEATMAP_NOTE_LENGTH)} characters.`,
         );
       }
     }
@@ -2978,7 +2993,7 @@ function validateHeatmap(block: Extract<CanvasBlock, { readonly kind: "heatmap" 
   if (block.days.length > CANVAS_MAX_HEATMAP_DAYS) {
     reject(
       "heatmap-days-budget-exceeded",
-      `Canvas heatmap ${block.blockId} has more than ${String(CANVAS_MAX_HEATMAP_DAYS)} days.`,
+      `Artifact heatmap ${block.blockId} has more than ${String(CANVAS_MAX_HEATMAP_DAYS)} days.`,
     );
   }
   const orderedDates = block.days.map((day) => day.date).sort();
@@ -2994,20 +3009,20 @@ function validateHeatmap(block: Extract<CanvasBlock, { readonly kind: "heatmap" 
     if (span > CANVAS_MAX_HEATMAP_DAYS) {
       reject(
         "heatmap-days-budget-exceeded",
-        `Canvas heatmap ${block.blockId} spans more than ${String(CANVAS_MAX_HEATMAP_DAYS)} days.`,
+        `Artifact heatmap ${block.blockId} spans more than ${String(CANVAS_MAX_HEATMAP_DAYS)} days.`,
       );
     }
   }
   const dates = new Set<string>();
   for (const day of block.days) {
     if (dates.has(day.date)) {
-      reject("duplicate-heatmap-date", `Canvas heatmap ${block.blockId} repeats a date.`);
+      reject("duplicate-heatmap-date", `Artifact heatmap ${block.blockId} repeats a date.`);
     }
     dates.add(day.date);
     if (day.note !== undefined && day.note.length > CANVAS_MAX_HEATMAP_NOTE_LENGTH) {
       reject(
         "heatmap-note-budget-exceeded",
-        `Canvas heatmap ${block.blockId} has a note longer than ${String(CANVAS_MAX_HEATMAP_NOTE_LENGTH)} characters.`,
+        `Artifact heatmap ${block.blockId} has a note longer than ${String(CANVAS_MAX_HEATMAP_NOTE_LENGTH)} characters.`,
       );
     }
   }
@@ -3024,7 +3039,7 @@ function validateBarList(block: Extract<CanvasBlock, { readonly kind: "bar-list"
   if (block.rows.length > CANVAS_MAX_BAR_LIST_ROWS) {
     reject(
       "bar-list-rows-budget-exceeded",
-      `Canvas bar list ${block.blockId} has more than ${String(CANVAS_MAX_BAR_LIST_ROWS)} rows.`,
+      `Artifact bar list ${block.blockId} has more than ${String(CANVAS_MAX_BAR_LIST_ROWS)} rows.`,
     );
   }
   const labels = new Set<string>();
@@ -3032,14 +3047,14 @@ function validateBarList(block: Extract<CanvasBlock, { readonly kind: "bar-list"
     if (labels.has(row.label)) {
       reject(
         "duplicate-bar-list-label",
-        `Canvas bar list ${block.blockId} lists one label more than once.`,
+        `Artifact bar list ${block.blockId} lists one label more than once.`,
       );
     }
     labels.add(row.label);
     if (!Number.isFinite(row.value) || row.value < 0) {
       reject(
         "bar-list-negative-value",
-        `Canvas bar list ${block.blockId} has a value that is negative or not finite.`,
+        `Artifact bar list ${block.blockId} has a value that is negative or not finite.`,
       );
     }
     if (
@@ -3048,7 +3063,7 @@ function validateBarList(block: Extract<CanvasBlock, { readonly kind: "bar-list"
     ) {
       reject(
         "bar-list-negative-value",
-        `Canvas bar list ${block.blockId} has a second value that is negative or not finite.`,
+        `Artifact bar list ${block.blockId} has a second value that is negative or not finite.`,
       );
     }
   }
@@ -3069,19 +3084,19 @@ function validateComparisonMatrix(
   if (block.options.length > CANVAS_MAX_MATRIX_OPTIONS) {
     reject(
       "matrix-options-budget-exceeded",
-      `Canvas comparison matrix ${block.blockId} has more than ${String(CANVAS_MAX_MATRIX_OPTIONS)} options.`,
+      `Artifact comparison matrix ${block.blockId} has more than ${String(CANVAS_MAX_MATRIX_OPTIONS)} options.`,
     );
   }
   if (block.criteria.length > CANVAS_MAX_MATRIX_CRITERIA) {
     reject(
       "matrix-criteria-budget-exceeded",
-      `Canvas comparison matrix ${block.blockId} has more than ${String(CANVAS_MAX_MATRIX_CRITERIA)} criteria.`,
+      `Artifact comparison matrix ${block.blockId} has more than ${String(CANVAS_MAX_MATRIX_CRITERIA)} criteria.`,
     );
   }
   if (block.cells.length > CANVAS_MAX_MATRIX_CELLS) {
     reject(
       "matrix-cells-budget-exceeded",
-      `Canvas comparison matrix ${block.blockId} has more than ${String(CANVAS_MAX_MATRIX_CELLS)} cells.`,
+      `Artifact comparison matrix ${block.blockId} has more than ${String(CANVAS_MAX_MATRIX_CELLS)} cells.`,
     );
   }
   const ids = new Set<string>();
@@ -3090,7 +3105,7 @@ function validateComparisonMatrix(
   for (const option of block.options) {
     const id = String(option.optionId);
     if (ids.has(id)) {
-      reject("duplicate-matrix-id", `Canvas comparison matrix ${block.blockId} repeats ${id}.`);
+      reject("duplicate-matrix-id", `Artifact comparison matrix ${block.blockId} repeats ${id}.`);
     }
     ids.add(id);
     options.add(id);
@@ -3098,7 +3113,7 @@ function validateComparisonMatrix(
   for (const criterion of block.criteria) {
     const id = String(criterion.criterionId);
     if (ids.has(id)) {
-      reject("duplicate-matrix-id", `Canvas comparison matrix ${block.blockId} repeats ${id}.`);
+      reject("duplicate-matrix-id", `Artifact comparison matrix ${block.blockId} repeats ${id}.`);
     }
     ids.add(id);
     criteria.add(id);
@@ -3106,7 +3121,7 @@ function validateComparisonMatrix(
   if (block.recommendedOptionId !== undefined && !options.has(String(block.recommendedOptionId))) {
     reject(
       "unknown-matrix-option",
-      `Canvas comparison matrix ${block.blockId} recommends an option it does not hold.`,
+      `Artifact comparison matrix ${block.blockId} recommends an option it does not hold.`,
     );
   }
   const coordinates = new Set<string>();
@@ -3114,20 +3129,20 @@ function validateComparisonMatrix(
     if (!options.has(String(cell.optionId))) {
       reject(
         "unknown-matrix-option",
-        `Canvas comparison matrix ${block.blockId} has a cell on an option it does not hold.`,
+        `Artifact comparison matrix ${block.blockId} has a cell on an option it does not hold.`,
       );
     }
     if (!criteria.has(String(cell.criterionId))) {
       reject(
         "unknown-matrix-criterion",
-        `Canvas comparison matrix ${block.blockId} has a cell on a criterion it does not hold.`,
+        `Artifact comparison matrix ${block.blockId} has a cell on a criterion it does not hold.`,
       );
     }
     const coordinate = `${String(cell.criterionId)}\u0000${String(cell.optionId)}`;
     if (coordinates.has(coordinate)) {
       reject(
         "duplicate-matrix-cell",
-        `Canvas comparison matrix ${block.blockId} lists one cell more than once.`,
+        `Artifact comparison matrix ${block.blockId} lists one cell more than once.`,
       );
     }
     coordinates.add(coordinate);
@@ -3138,7 +3153,7 @@ function validateComparisonMatrix(
     ) {
       reject(
         "matrix-score-out-of-range",
-        `Canvas comparison matrix ${block.blockId} has a score outside ${String(block.scoreRange.min)} to ${String(block.scoreRange.max)}.`,
+        `Artifact comparison matrix ${block.blockId} has a score outside ${String(block.scoreRange.min)} to ${String(block.scoreRange.max)}.`,
       );
     }
   }
@@ -3160,19 +3175,19 @@ function validateMath(block: Extract<CanvasBlock, { readonly kind: "math" }>): v
     if (source.length > CANVAS_MAX_MATH_SOURCE_LENGTH) {
       reject(
         "math-source-budget-exceeded",
-        `Canvas math ${block.blockId} has a formula longer than ${String(CANVAS_MAX_MATH_SOURCE_LENGTH)} characters.`,
+        `Artifact math ${block.blockId} has a formula longer than ${String(CANVAS_MAX_MATH_SOURCE_LENGTH)} characters.`,
       );
     }
     const refusal = canvasMathSourceRefusal(source);
     if (refusal !== undefined) {
-      reject("math-command-refused", `Canvas math ${block.blockId} ${refusal}`);
+      reject("math-command-refused", `Artifact math ${block.blockId} ${refusal}`);
     }
   }
   if (block.layout === "inline") {
     if (block.runs.length > CANVAS_MAX_MATH_RUNS) {
       reject(
         "math-runs-budget-exceeded",
-        `Canvas math ${block.blockId} has more than ${String(CANVAS_MAX_MATH_RUNS)} runs.`,
+        `Artifact math ${block.blockId} has more than ${String(CANVAS_MAX_MATH_RUNS)} runs.`,
       );
     }
     const length = block.runs.reduce(
@@ -3182,7 +3197,7 @@ function validateMath(block: Extract<CanvasBlock, { readonly kind: "math" }>): v
     if (length > CANVAS_MAX_MATH_PARAGRAPH_LENGTH) {
       reject(
         "math-paragraph-budget-exceeded",
-        `Canvas math ${block.blockId} is longer than ${String(CANVAS_MAX_MATH_PARAGRAPH_LENGTH)} characters.`,
+        `Artifact math ${block.blockId} is longer than ${String(CANVAS_MAX_MATH_PARAGRAPH_LENGTH)} characters.`,
       );
     }
   }
@@ -3200,7 +3215,7 @@ function validateMetric(block: Extract<CanvasBlock, { readonly kind: "metric" }>
   ) {
     reject(
       "metric-sparkline-budget-exceeded",
-      `Canvas metric ${block.blockId} has a sparkline longer than ${String(CANVAS_MAX_METRIC_SPARKLINE_POINTS)} points.`,
+      `Artifact metric ${block.blockId} has a sparkline longer than ${String(CANVAS_MAX_METRIC_SPARKLINE_POINTS)} points.`,
     );
   }
 }
@@ -3225,7 +3240,7 @@ function validateWhiteboard(
   for (const item of block.items) {
     const id = String(item.itemId);
     if (items.has(id)) {
-      reject("duplicate-node-id", `Canvas whiteboard ${block.blockId} repeats item ${id}.`);
+      reject("duplicate-node-id", `Artifact whiteboard ${block.blockId} repeats item ${id}.`);
     }
     items.add(id);
     if (item.type !== "image") continue;
@@ -3234,13 +3249,13 @@ function validateWhiteboard(
     if (target?.kind !== "image") {
       reject(
         "whiteboard-image-refused",
-        `Canvas whiteboard ${block.blockId} places ${imageId}, which is not an image block this Canvas holds.`,
+        `Artifact whiteboard ${block.blockId} places ${imageId}, which is not an image block this artifact holds.`,
       );
     }
     if (pictures.has(imageId)) {
       reject(
         "whiteboard-image-refused",
-        `Canvas whiteboard ${block.blockId} places image ${imageId} twice; a picture is placed once.`,
+        `Artifact whiteboard ${block.blockId} places image ${imageId} twice; a picture is placed once.`,
       );
     }
     const carried = [
@@ -3251,13 +3266,13 @@ function validateWhiteboard(
     if (carried.length > 0) {
       reject(
         "whiteboard-image-refused",
-        `Canvas whiteboard ${block.blockId} places image ${imageId}, which carries a ${carried.join(" and a ")} the board cannot show: remove it from the image block, or keep the image in the document instead of on the board.`,
+        `Artifact whiteboard ${block.blockId} places image ${imageId}, which carries a ${carried.join(" and a ")} the board cannot show: remove it from the image block, or keep the image in the document instead of on the board.`,
       );
     }
     if (!canvasImageBlockDrawsPicture(target)) {
       reject(
         "whiteboard-image-refused",
-        `Canvas whiteboard ${block.blockId} places image ${imageId}, which draws no picture: a board places a generated, kept, or captured image, so keep this one in the document.`,
+        `Artifact whiteboard ${block.blockId} places image ${imageId}, which draws no picture: a board places a generated, kept, or captured image, so keep this one in the document.`,
       );
     }
     pictures.add(imageId);
@@ -3266,19 +3281,19 @@ function validateWhiteboard(
   for (const connector of block.connectors ?? []) {
     const id = String(connector.connectorId);
     if (connectors.has(id)) {
-      reject("duplicate-edge-id", `Canvas whiteboard ${block.blockId} repeats connector ${id}.`);
+      reject("duplicate-edge-id", `Artifact whiteboard ${block.blockId} repeats connector ${id}.`);
     }
     connectors.add(id);
     if (!items.has(String(connector.from)) || !items.has(String(connector.to))) {
       reject(
         "dangling-edge",
-        `Canvas whiteboard ${block.blockId} connects an item it does not hold.`,
+        `Artifact whiteboard ${block.blockId} connects an item it does not hold.`,
       );
     }
     if (connector.from === connector.to) {
       reject(
         "whiteboard-self-connector",
-        `Canvas whiteboard ${block.blockId} connects an item to itself.`,
+        `Artifact whiteboard ${block.blockId} connects an item to itself.`,
       );
     }
   }
@@ -3288,7 +3303,7 @@ function validateWhiteboard(
     if (sections.has(id)) {
       reject(
         "duplicate-whiteboard-section-id",
-        `Canvas whiteboard ${block.blockId} repeats section ${id}.`,
+        `Artifact whiteboard ${block.blockId} repeats section ${id}.`,
       );
     }
     sections.add(id);
@@ -3306,26 +3321,26 @@ function validateMap(block: Extract<CanvasBlock, { readonly kind: "map" }>): voi
   if (block.markers.length === 0 && routes.length === 0 && block.center === undefined) {
     reject(
       "map-empty",
-      `Canvas map ${block.blockId} needs at least one marker, route, or explicit center.`,
+      `Artifact map ${block.blockId} needs at least one marker, route, or explicit center.`,
     );
   }
   if (block.markers.length > CANVAS_MAX_MAP_MARKERS) {
     reject(
       "map-markers-budget-exceeded",
-      `Canvas map ${block.blockId} has more than ${String(CANVAS_MAX_MAP_MARKERS)} markers.`,
+      `Artifact map ${block.blockId} has more than ${String(CANVAS_MAX_MAP_MARKERS)} markers.`,
     );
   }
   if (routes.length > CANVAS_MAX_MAP_ROUTES) {
     reject(
       "map-routes-budget-exceeded",
-      `Canvas map ${block.blockId} has more than ${String(CANVAS_MAX_MAP_ROUTES)} routes.`,
+      `Artifact map ${block.blockId} has more than ${String(CANVAS_MAX_MAP_ROUTES)} routes.`,
     );
   }
   const markerIds = new Set<string>();
   for (const marker of block.markers) {
     const id = String(marker.markerId);
     if (markerIds.has(id)) {
-      reject("duplicate-map-marker-id", `Canvas map ${block.blockId} repeats marker ${id}.`);
+      reject("duplicate-map-marker-id", `Artifact map ${block.blockId} repeats marker ${id}.`);
     }
     markerIds.add(id);
     if (
@@ -3336,20 +3351,23 @@ function validateMap(block: Extract<CanvasBlock, { readonly kind: "map" }>): voi
       marker.lng < -180 ||
       marker.lng > 180
     ) {
-      reject("unsafe-payload", `Canvas map ${block.blockId} marker ${id} has invalid coordinates.`);
+      reject(
+        "unsafe-payload",
+        `Artifact map ${block.blockId} marker ${id} has invalid coordinates.`,
+      );
     }
   }
   const routeIds = new Set<string>();
   for (const route of routes) {
     const id = String(route.routeId);
     if (routeIds.has(id)) {
-      reject("duplicate-map-route-id", `Canvas map ${block.blockId} repeats route ${id}.`);
+      reject("duplicate-map-route-id", `Artifact map ${block.blockId} repeats route ${id}.`);
     }
     routeIds.add(id);
     if (route.points !== undefined && route.points.length > CANVAS_MAX_MAP_ROUTE_POINTS) {
       reject(
         "map-route-points-budget-exceeded",
-        `Canvas map ${block.blockId} route ${id} has more than ${String(CANVAS_MAX_MAP_ROUTE_POINTS)} points.`,
+        `Artifact map ${block.blockId} route ${id} has more than ${String(CANVAS_MAX_MAP_ROUTE_POINTS)} points.`,
       );
     }
     if (route.markerIds !== undefined) {
@@ -3357,7 +3375,7 @@ function validateMap(block: Extract<CanvasBlock, { readonly kind: "map" }>): voi
         if (!markerIds.has(String(refId))) {
           reject(
             "dangling-map-route-marker",
-            `Canvas map ${block.blockId} route ${id} references unknown marker ${String(refId)}.`,
+            `Artifact map ${block.blockId} route ${id} references unknown marker ${String(refId)}.`,
           );
         }
       }
@@ -3366,7 +3384,7 @@ function validateMap(block: Extract<CanvasBlock, { readonly kind: "map" }>): voi
     if (resolvedPointCount < 2) {
       reject(
         "map-route-points-insufficient",
-        `Canvas map ${block.blockId} route ${id} needs at least two points or markerIds.`,
+        `Artifact map ${block.blockId} route ${id} needs at least two points or markerIds.`,
       );
     }
   }
@@ -3374,34 +3392,40 @@ function validateMap(block: Extract<CanvasBlock, { readonly kind: "map" }>): voi
 
 function enforceBudgets(usage: CanvasBudgetUsage): void {
   if (usage.maxDepth > CANVAS_MAX_DEPTH) {
-    reject("depth-budget-exceeded", `Canvas depth ${usage.maxDepth} exceeds ${CANVAS_MAX_DEPTH}.`);
+    reject(
+      "depth-budget-exceeded",
+      `Artifact depth ${usage.maxDepth} exceeds ${CANVAS_MAX_DEPTH}.`,
+    );
   }
   if (usage.blockCount > CANVAS_MAX_BLOCKS) {
-    reject("block-budget-exceeded", `Canvas block count exceeds ${CANVAS_MAX_BLOCKS}.`);
+    reject("block-budget-exceeded", `Artifact block count exceeds ${CANVAS_MAX_BLOCKS}.`);
   }
   if (usage.textBytes > CANVAS_MAX_TEXT_BYTES) {
-    reject("text-budget-exceeded", `Canvas text exceeds ${CANVAS_MAX_TEXT_BYTES} bytes.`);
+    reject("text-budget-exceeded", `Artifact text exceeds ${CANVAS_MAX_TEXT_BYTES} bytes.`);
   }
   if (usage.tableRows > CANVAS_MAX_TABLE_ROWS) {
-    reject("rows-budget-exceeded", `Canvas table rows exceed ${CANVAS_MAX_TABLE_ROWS}.`);
+    reject("rows-budget-exceeded", `Artifact table rows exceed ${CANVAS_MAX_TABLE_ROWS}.`);
   }
   if (usage.chartSeries > CANVAS_MAX_SERIES) {
-    reject("series-budget-exceeded", `Canvas series exceed ${CANVAS_MAX_SERIES}.`);
+    reject("series-budget-exceeded", `Artifact series exceed ${CANVAS_MAX_SERIES}.`);
   }
   if (usage.diagramNodes > CANVAS_MAX_DIAGRAM_NODES) {
-    reject("node-budget-exceeded", `Canvas diagram nodes exceed ${CANVAS_MAX_DIAGRAM_NODES}.`);
+    reject("node-budget-exceeded", `Artifact diagram nodes exceed ${CANVAS_MAX_DIAGRAM_NODES}.`);
   }
   if (usage.diagramEdges > CANVAS_MAX_DIAGRAM_EDGES) {
-    reject("edge-budget-exceeded", `Canvas diagram edges exceed ${CANVAS_MAX_DIAGRAM_EDGES}.`);
+    reject("edge-budget-exceeded", `Artifact diagram edges exceed ${CANVAS_MAX_DIAGRAM_EDGES}.`);
   }
   if (usage.imageCount > CANVAS_MAX_IMAGES) {
-    reject("image-budget-exceeded", `Canvas images exceed ${CANVAS_MAX_IMAGES}.`);
+    reject("image-budget-exceeded", `Artifact images exceed ${CANVAS_MAX_IMAGES}.`);
   }
   if (usage.videoCount > CANVAS_MAX_VIDEOS) {
-    reject("video-budget-exceeded", `Canvas videos exceed ${CANVAS_MAX_VIDEOS}.`);
+    reject("video-budget-exceeded", `Artifact videos exceed ${CANVAS_MAX_VIDEOS}.`);
   }
   if (usage.payloadBytes > CANVAS_MAX_PAYLOAD_BYTES) {
-    reject("payload-budget-exceeded", `Canvas payload exceeds ${CANVAS_MAX_PAYLOAD_BYTES} bytes.`);
+    reject(
+      "payload-budget-exceeded",
+      `Artifact payload exceeds ${CANVAS_MAX_PAYLOAD_BYTES} bytes.`,
+    );
   }
 }
 
@@ -3434,7 +3458,7 @@ function validateSpreadsheetSheetTools(definition: CanvasDefinition): void {
       ) {
         reject(
           "spreadsheet-tools-version-refused",
-          `Canvas spreadsheet ${block.blockId}: sheet validation, totals, banding, and data bars require Canvas schema version ${String(CANVAS_SHEET_TOOLS_SCHEMA_VERSION)}.`,
+          `Artifact spreadsheet ${block.blockId}: sheet validation, totals, banding, and data bars require artifact schema version ${String(CANVAS_SHEET_TOOLS_SCHEMA_VERSION)}.`,
         );
       }
       for (const column of sheet.columns) {
@@ -3447,7 +3471,7 @@ function validateSpreadsheetSheetTools(definition: CanvasDefinition): void {
         ) {
           reject(
             "spreadsheet-range-rule-refused",
-            `Canvas spreadsheet ${block.blockId}: column ${column.label} on sheet ${sheet.name} has a range rule with no bound or a minimum above its maximum.`,
+            `Artifact spreadsheet ${block.blockId}: column ${column.label} on sheet ${sheet.name} has a range rule with no bound or a minimum above its maximum.`,
           );
         }
       }
@@ -3468,11 +3492,11 @@ function validateFinishedDocumentVersion(definition: CanvasDefinition): void {
   if (definition.document === undefined && block === undefined) return;
   const what =
     block === undefined
-      ? "Canvas document setup"
-      : `Canvas block ${block.blockId}: a figure caption`;
+      ? "Artifact document setup"
+      : `Artifact block ${block.blockId}: a figure caption`;
   reject(
     "finished-document-version-refused",
-    `${what} requires Canvas schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
+    `${what} requires artifact schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
   );
 }
 
@@ -3492,7 +3516,7 @@ function validateDashboardToolsVersion(definition: CanvasDefinition): void {
   if (block !== undefined) {
     reject(
       "dashboard-tools-version-refused",
-      `Canvas block ${block.blockId}: dashboard filters and small multiples require Canvas schema version ${String(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION)}.`,
+      `Artifact block ${block.blockId}: dashboard filters and small multiples require artifact schema version ${String(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION)}.`,
     );
   }
 }
@@ -3500,13 +3524,16 @@ function validateDashboardToolsVersion(definition: CanvasDefinition): void {
 export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   const rawInspection = inspectCanvasPayload(input);
   if (rawInspection.maxDepth > CANVAS_MAX_DEPTH) {
-    reject("depth-budget-exceeded", `Canvas depth exceeds ${CANVAS_MAX_DEPTH}.`);
+    reject("depth-budget-exceeded", `Artifact depth exceeds ${CANVAS_MAX_DEPTH}.`);
   }
   if (rawInspection.textBytes > CANVAS_MAX_TEXT_BYTES) {
-    reject("text-budget-exceeded", `Canvas text exceeds ${CANVAS_MAX_TEXT_BYTES} bytes.`);
+    reject("text-budget-exceeded", `Artifact text exceeds ${CANVAS_MAX_TEXT_BYTES} bytes.`);
   }
   if (rawInspection.payloadBytes > CANVAS_MAX_PAYLOAD_BYTES) {
-    reject("payload-budget-exceeded", `Canvas payload exceeds ${CANVAS_MAX_PAYLOAD_BYTES} bytes.`);
+    reject(
+      "payload-budget-exceeded",
+      `Artifact payload exceeds ${CANVAS_MAX_PAYLOAD_BYTES} bytes.`,
+    );
   }
 
   const decoded = decodeDefinitionOrReject(input);
@@ -3521,7 +3548,7 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
       if (refusal !== undefined) {
         reject(
           "design-markup-refused",
-          `Canvas design ${block.blockId} frame ${String(frame.frameId)} ${refusal}`,
+          `Artifact design ${block.blockId} frame ${String(frame.frameId)} ${refusal}`,
         );
       }
     }
@@ -3571,7 +3598,7 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
     if (readings.some((value) => !(value > 0))) {
       reject(
         "chart-log-scale-refused",
-        `Canvas chart ${block.blockId} reads its sheet on a log scale, which places only positive values; a blank, zero, or negative cell in its ranges is not one.`,
+        `Artifact chart ${block.blockId} reads its sheet on a log scale, which places only positive values; a blank, zero, or negative cell in its ranges is not one.`,
       );
     }
   }
@@ -3607,7 +3634,7 @@ function validateDocumentReferences(definition: CanvasDefinition): void {
   if (unknown !== undefined) {
     reject(
       "unknown-cross-reference",
-      `Canvas block ${unknown.blockId} links to #block-${unknown.target}, which this document does not hold.`,
+      `Artifact block ${unknown.blockId} links to #block-${unknown.target}, which this document does not hold.`,
     );
   }
   validateFootnotes(definition, (blockId) =>
@@ -3620,7 +3647,7 @@ function validateDocumentReferences(definition: CanvasDefinition): void {
   if (malformed !== undefined) {
     reject(
       "malformed-inline-reference",
-      `Canvas block ${malformed.blockId} writes ${malformed.href}; name a Canvas or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>), and from Canvas schema version ${String(CANVAS_FILE_REFERENCES_SCHEMA_VERSION)} a file of the Canvas's Project as [its name](octant:file/<path>), the path relative to the Project's folder with each segment percent-encoded.`,
+      `Artifact block ${malformed.blockId} writes ${malformed.href}; name an artifact or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>), and from artifact schema version ${String(CANVAS_FILE_REFERENCES_SCHEMA_VERSION)} a file of the artifact's Project as [its name](octant:file/<path>), the path relative to the Project's folder with each segment percent-encoded.`,
     );
   }
 }
@@ -3644,20 +3671,20 @@ function validateFootnotes(
     if (held > CANVAS_DOCUMENT_MAX_FOOTNOTES) {
       reject(
         "footnotes-budget-exceeded",
-        `Canvas holds more than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTES)} footnotes.`,
+        `Artifact holds more than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTES)} footnotes.`,
       );
     }
     const text = canvasPlainReading(note.text, prose).trim();
     if (text.length === 0) {
       reject(
         "footnote-empty",
-        `Canvas block ${note.blockId} defines footnote [^${note.label}] with nothing to read.`,
+        `Artifact block ${note.blockId} defines footnote [^${note.label}] with nothing to read.`,
       );
     }
     if (text.length > CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH) {
       reject(
         "footnote-too-long",
-        `Canvas block ${note.blockId} writes footnote [^${note.label}] longer than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH)} characters.`,
+        `Artifact block ${note.blockId} writes footnote [^${note.label}] longer than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH)} characters.`,
       );
     }
   }
@@ -3678,7 +3705,7 @@ export function validateCanvasVersion(input: unknown): CanvasVersion {
     rawInspection.maxDepth > CANVAS_MAX_DEPTH ||
     rawInspection.payloadBytes > CANVAS_MAX_PAYLOAD_BYTES
   ) {
-    reject("payload-budget-exceeded", "Canvas version envelope exceeds the safe payload budget.");
+    reject("payload-budget-exceeded", "Artifact version envelope exceeds the safe payload budget.");
   }
   let version: CanvasVersion;
   try {
@@ -3687,12 +3714,12 @@ export function validateCanvasVersion(input: unknown): CanvasVersion {
     if (error instanceof CanvasPolicyRejected) throw error;
     const schemaRejection = declaredSchemaRejection(input);
     if (schemaRejection !== undefined) {
-      return reject(schemaRejection, "Canvas schema version is unsupported.");
+      return reject(schemaRejection, "Artifact schema version is unsupported.");
     }
-    return reject("invalid-schema", "Canvas version failed strict schema validation.");
+    return reject("invalid-schema", "Artifact version failed strict schema validation.");
   }
   if (version.schemaVersion !== version.definition.schemaVersion) {
-    reject("invalid-schema", "Canvas version and definition schema versions differ.");
+    reject("invalid-schema", "Artifact version and definition schema versions differ.");
   }
   validateCanvasDefinition(version.definition);
   return version;

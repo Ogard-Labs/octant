@@ -395,6 +395,9 @@ refuse by name on Windows.
   a control character, or one that would pass 259 characters under the longest
   possible user profile refuses the build. NSIS 3.13 is fetched per job and
   pinned by SHA-256, because the hosted Windows images carry none.
+- **Company name.** The installer and desktop executable show `Ogard Labs AS`
+  in file properties. Installed Apps shows the same company as publisher.
+  Octant checks the signer separately against the certificate name below.
 - **Signing.** Every Windows program in a release is signed with Authenticode
   through Azure Artifact Signing, in `release-windows.yml`, called by every
   release workflow. The job that builds runs the source with no credential

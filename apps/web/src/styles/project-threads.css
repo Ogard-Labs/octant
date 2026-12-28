@@ -560,7 +560,8 @@
 }
 
 /* The foot's headings are rows a person presses to open a group, so they take
-   a row's height and stand together like one short list. */
+   a row's height and stand together like one short list, open or folded in the
+   quiet ink of every other heading. */
 .sidebar-live-dock .activity-nav__group {
   gap: 0;
   margin-top: 0;
@@ -568,11 +569,6 @@
 
 .sidebar-live-dock .sidebar-fold {
   min-height: var(--oct-space-8);
-  color: var(--oct-fg-2);
-}
-
-.sidebar-live-dock .sidebar-fold[aria-expanded="true"] {
-  color: var(--oct-fg-strong);
 }
 
 .sidebar-live-dock .sidebar-fold:hover {

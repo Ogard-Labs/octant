@@ -8,7 +8,7 @@ import {
   type CoordinatorWorkerLevel,
 } from "@octant/contracts";
 import { coordinatorDoneWhenItemKey } from "@octant/domain";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -32,6 +32,9 @@ export interface CoordinatorDoneWhenEditor {
   readonly defaultRepository?: string | undefined;
   readonly onSave: (bounds: CoordinatorBounds, doneWhen: CoordinatorDoneWhen | undefined) => void;
 }
+
+/** The dialog's one name, whether the coordinator runs already or is being created. */
+const TITLE = "Coordinator limits";
 
 type DoneWhenKind = CoordinatorDoneWhenItem["kind"];
 
@@ -64,7 +67,7 @@ function formatDoneWhenItem(
  * coordinator. Saving hands back all three bounds; a bound left at its default
  * is not sent, so it keeps following the default.
  *
- * The New coordinator draft opens the same dialog with `workerLevel`, since
+ * A coordinator draft's Limits opens the same dialog with `workerLevel`, since
  * the host takes the workers' level only on the command that makes the thread
  * a coordinator; a running coordinator's dialog never offers it.
  */
@@ -73,6 +76,11 @@ export function CoordinatorBoundsDialog(props: {
   readonly bounds: CoordinatorBounds | undefined;
   readonly workerLevel?: CoordinatorWorkerLevelChoice;
   readonly doneWhen?: CoordinatorDoneWhenEditor;
+  /**
+   * What else belongs to the choice, under its rows. `leaveFor` goes somewhere
+   * else from here: it saves what is set first, so nothing is lost on the way.
+   */
+  readonly more?: (leaveFor: (go: () => void) => void) => ReactNode;
   readonly onSave: (bounds: CoordinatorBounds, workerLevel?: CoordinatorWorkerLevelChoice) => void;
   readonly onClose: () => void;
 }) {
@@ -89,7 +97,6 @@ export function CoordinatorBoundsDialog(props: {
   );
   const [doneWhenError, setDoneWhenError] = useState<string>();
   const cancel = useRef<HTMLButtonElement>(null);
-  const label = props.workerLevel === undefined ? "Coordinator limits" : "Coordinator settings";
   const doneWhen = props.doneWhen;
 
   const addItem = () => {
@@ -166,12 +173,12 @@ export function CoordinatorBoundsDialog(props: {
       className="coordinator-bounds-dialog"
       describedBy="coordinator-bounds-dialog-detail"
       initialFocus={cancel}
-      label={label}
+      label={TITLE}
       labelledBy="coordinator-bounds-dialog-title"
       onClose={props.onClose}
       open
     >
-      <OctantDialogHeader title={label} titleId="coordinator-bounds-dialog-title" />
+      <OctantDialogHeader title={TITLE} titleId="coordinator-bounds-dialog-title" />
       <p className="oct-row-detail" id="coordinator-bounds-dialog-detail">
         {props.workerLevel === undefined
           ? `${props.title}: how often this coordinator and its workers wake for each other, and how many workers it starts. Changes apply from the next wake or start.`
@@ -339,6 +346,10 @@ export function CoordinatorBoundsDialog(props: {
           )}
         </section>
       )}
+      {props.more?.((go) => {
+        save();
+        go();
+      })}
       <OctantDialogFooter>
         <OctantButton onClick={props.onClose} ref={cancel} type="button" variant="outline">
           Cancel

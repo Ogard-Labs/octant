@@ -38,7 +38,7 @@ describe("admitting a tag command", () => {
     expect(admitted).toEqual({
       kind: "rejected",
       code: "duplicate-tag",
-      message: "Canvas already carries this tag.",
+      message: "Artifact already carries this tag.",
     });
   });
 
@@ -66,7 +66,7 @@ describe("admitting a tag command", () => {
     expect(admitted).toEqual({
       kind: "rejected",
       code: "unknown-tag",
-      message: "Canvas does not carry this tag.",
+      message: "Artifact does not carry this tag.",
     });
   });
 
@@ -74,7 +74,7 @@ describe("admitting a tag command", () => {
     expect(admitCanvasTagCommand({ kind: "canvas-tag-rename" }, EMPTY_CANVAS_TAG_STATE)).toEqual({
       kind: "rejected",
       code: "malformed-request",
-      message: "Canvas tag command is malformed.",
+      message: "Artifact tag command is malformed.",
     });
   });
 });

@@ -96,7 +96,7 @@ describe("Canvas revision contracts", () => {
       decodeCanvasReviseResult({
         kind: "denied",
         denialCode: "stale-version",
-        message: "Canvas head version changed.",
+        message: "Artifact head version changed.",
       }),
     ).toMatchObject({ kind: "denied", denialCode: "stale-version" });
   });

@@ -67,21 +67,21 @@ function holdsTag(state: CanvasTagState, tag: CanvasTagName): boolean {
 export function admitCanvasTagCommand(input: unknown, state: CanvasTagState): CanvasTagAdmitResult {
   const decoded = decodeCanvasTagCommand(input);
   if (decoded._tag === "Failure") {
-    return reject("malformed-request", "Canvas tag command is malformed.");
+    return reject("malformed-request", "Artifact tag command is malformed.");
   }
   const command = decoded.success;
   if (command.tag.length > CANVAS_TAG_MAX_CHARS) {
-    return reject("oversized-payload", "Canvas tag exceeds the allowed length.");
+    return reject("oversized-payload", "Artifact tag exceeds the allowed length.");
   }
   switch (command.kind) {
     case "canvas-tag-add": {
       if (holdsTag(state, command.tag)) {
-        return reject("duplicate-tag", "Canvas already carries this tag.");
+        return reject("duplicate-tag", "Artifact already carries this tag.");
       }
       if (state.tags.length >= CANVAS_MAX_TAGS_PER_CANVAS) {
         return reject(
           "tag-budget-exceeded",
-          `A Canvas carries at most ${CANVAS_MAX_TAGS_PER_CANVAS} tags.`,
+          `An artifact carries at most ${CANVAS_MAX_TAGS_PER_CANVAS} tags.`,
         );
       }
       return {
@@ -96,7 +96,7 @@ export function admitCanvasTagCommand(input: unknown, state: CanvasTagState): Ca
     }
     case "canvas-tag-remove": {
       if (!holdsTag(state, command.tag)) {
-        return reject("unknown-tag", "Canvas does not carry this tag.");
+        return reject("unknown-tag", "Artifact does not carry this tag.");
       }
       return {
         kind: "accepted",

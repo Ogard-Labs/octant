@@ -881,7 +881,7 @@ async function handleCanvasSnapshot(
   try {
     body = await request.json();
   } catch {
-    return failure("AgentRun canvas snapshot body is invalid.", 400, origin);
+    return failure("AgentRun artifact snapshot body is invalid.", 400, origin);
   }
   let parentThreadId: AgentRunParentThreadId;
   try {
@@ -895,7 +895,7 @@ async function handleCanvasSnapshot(
       windowId,
     }))
   ) {
-    return failure("AgentRun canvas snapshot is not authorized for this thread.", 403, origin);
+    return failure("AgentRun artifact snapshot is not authorized for this thread.", 403, origin);
   }
 
   const candidates = dependencies.persistence.listCenterCandidates({
@@ -934,7 +934,7 @@ async function handleCanvasSnapshot(
     return json(
       decodeAgentRunCanvasSnapshotResult({
         kind: "denied",
-        message: "Canvas is unavailable on this host.",
+        message: "Artifact is unavailable on this host.",
       }),
       200,
       origin,

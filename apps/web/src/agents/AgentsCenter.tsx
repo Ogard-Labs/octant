@@ -145,7 +145,7 @@ export function AgentsCenter(props: AgentsCenterProps) {
         controller.setNotice(result.message);
         return;
       }
-      controller.setNotice("Saved the graph as a Canvas.");
+      controller.setNotice("Saved the graph as an artifact.");
       props.onOpenCanvas?.({
         mode: result.mode,
         title: result.title,
@@ -156,7 +156,7 @@ export function AgentsCenter(props: AgentsCenterProps) {
       controller.setNotice(
         error instanceof AgentRunClientFailure
           ? error.message
-          : "This computer could not save this graph as a Canvas.",
+          : "This computer could not save this graph as an artifact.",
       );
     } finally {
       setSavingCanvas(false);
@@ -351,7 +351,7 @@ function AgentsCenterToolbar(props: {
             <OctantMenuPositioner align="end" className="outline-none window-no-drag">
               <OctantMenuPopup aria-label="More actions" className="min-w-[12rem]">
                 <OctantMenuItem disabled={props.savingCanvas === true} onClick={props.onSaveCanvas}>
-                  Save as Canvas
+                  Save as artifact
                 </OctantMenuItem>
               </OctantMenuPopup>
             </OctantMenuPositioner>

@@ -139,7 +139,7 @@ export class CanvasChoiceAnswerService {
       return decodeCanvasChoiceAnswersOutcome({
         kind: "unavailable",
         canvasId,
-        reason: "Canvas is unavailable. Reopen it from the Project.",
+        reason: "Artifact is unavailable. Reopen it from the Project.",
       });
     }
     if (!this.#authorize(entry, context, project)) {
@@ -201,7 +201,7 @@ export class CanvasChoiceAnswerService {
       return {
         kind: "denied",
         denialCode: "malformed-request",
-        message: "Canvas answers change is malformed.",
+        message: "Artifact answers change is malformed.",
       };
     }
     const entry = this.#projection.getById(canvasId);
@@ -209,14 +209,14 @@ export class CanvasChoiceAnswerService {
       return {
         kind: "denied",
         denialCode: "unavailable",
-        message: "Canvas is unavailable. Reopen it from the Project.",
+        message: "Artifact is unavailable. Reopen it from the Project.",
       };
     }
     if (!this.#authorize(entry, context, project)) {
       return {
         kind: "denied",
         denialCode: "unauthorized",
-        message: "Canvas answers are not authorized in this workspace.",
+        message: "Artifact answers are not authorized in this workspace.",
       };
     }
     const state = this.#stateFor(canvasId);

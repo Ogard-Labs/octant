@@ -13,10 +13,9 @@ import { useMinuteTick } from "../polling/useMinuteTick";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { Plus, SlidersHorizontal } from "../ui/icons";
+import { Plus, SlidersHorizontal, SquarePen } from "../ui/icons";
 import { ActivityTimeframeField } from "./CodeHomeActivity";
 import { homeDetail, homeGreeting, type HomeThreadCounts } from "./homeCounts";
-import { setHomeComposerSlot } from "./homeComposerSlot";
 import { waitingRequestCount } from "./homeOutline";
 import { HomeSectionsView, type HomeArranging } from "./sections/HomeSectionsView";
 import { HomeWidgetGallery } from "./sections/HomeWidgetGallery";
@@ -27,8 +26,10 @@ export interface HomePageProps {
   /** The person's Home choices: the sections, their order and the activity timeframe. */
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
-  /** The counts New thread's foot line shows, so the two never disagree. */
+  /** The rail's own counts, so the two never disagree. */
   readonly counts: HomeThreadCounts;
+  /** Starts a thread, as the sidebar's New thread does. */
+  readonly onNewThread: () => void;
   /** The person's name from their profile, which the greeting takes the first of. */
   readonly displayName?: string | undefined;
 }
@@ -44,10 +45,11 @@ function sameSections(left: HomeSections, right: HomeSections): boolean {
 }
 
 /**
- * Home is one page: a greeting over what the window counts, the New thread
- * composer, then what needs the person, what works and what
- * finished, with the plan's limits and the week's numbers beside them.
- * Customize arranges that same page rather than another view of it.
+ * Home is one page, the same in every mode and Project: a greeting over what
+ * the window counts, then what needs the person, what works and what
+ * finished, with the plan's limits and the week's numbers beside them. It is
+ * read, not written in: New thread opens the page to write on. Customize
+ * arranges that same page rather than another view of it.
  */
 export function HomePage(props: HomePageProps) {
   // The sections as they stood when the page opened, and then as the person
@@ -97,11 +99,10 @@ export function HomePage(props: HomePageProps) {
     props.sources.board.reread();
   };
   const now = useMinuteTick().getTime();
-  // Opened from New thread's foot or by the chord in its composer, focus sat
-  // in the workspace this page hides and fell to the body: Tab started again
-  // at the window's top and a screen reader heard nothing of the page. The
-  // title takes it then, and hands it to the composer once that stands here;
-  // focus anywhere still shown (the rail's Home) stays.
+  // Opened by the chord in a composer, focus sat in the workspace this page
+  // hides and fell to the body: Tab started again at the window's top and a
+  // screen reader heard nothing of the page. The title takes it then; focus
+  // anywhere still shown (the rail's Home) stays.
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const focused = document.activeElement;
@@ -211,14 +212,20 @@ export function HomePage(props: HomePageProps) {
         ) : (
           <SurfaceHeader
             actions={
-              <OctantIconButton
-                label="Customize Home"
-                onClick={() => switchArranging(true)}
-                ref={customizeRef}
-                type="button"
-              >
-                <SlidersHorizontal aria-hidden="true" size={16} />
-              </OctantIconButton>
+              <>
+                <OctantIconButton
+                  label="Customize Home"
+                  onClick={() => switchArranging(true)}
+                  ref={customizeRef}
+                  type="button"
+                >
+                  <SlidersHorizontal aria-hidden="true" size={16} />
+                </OctantIconButton>
+                <OctantButton onClick={props.onNewThread} type="button" variant="secondary">
+                  <SquarePen aria-hidden="true" size={16} />
+                  <span>New thread</span>
+                </OctantButton>
+              </>
             }
             detail={homeDetail(now, props.counts, requests)}
             refresh={{
@@ -235,7 +242,6 @@ export function HomePage(props: HomePageProps) {
       }
       measure="list"
     >
-      <div className="home-composer" inert={arranging} ref={setHomeComposerSlot} />
       <HomeSectionsView
         arranging={arranging ? arrangingSections : undefined}
         counts={props.counts}

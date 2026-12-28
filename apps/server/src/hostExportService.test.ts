@@ -583,10 +583,10 @@ describe("host export", () => {
           listCanvases: () => [
             {
               ...THREAD_OWNED_CANVAS,
-              title: `Canvas ${fakeKey}`,
+              title: `Artifact ${fakeKey}`,
               definition: {
                 ...THREAD_OWNED_CANVAS.definition,
-                title: `Canvas ${issued}`,
+                title: `Artifact ${issued}`,
                 blocks: [
                   {
                     ...THREAD_OWNED_CANVAS.definition.blocks[0],

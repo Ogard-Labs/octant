@@ -86,6 +86,7 @@ import {
   gear16,
   gitBranch16,
   gitMerge16,
+  gitMergeQueue16,
   gitPullRequest16,
   gitPullRequest24,
   gitPullRequestClosed16,
@@ -97,6 +98,7 @@ import {
   hash16,
   history16,
   home16,
+  home24,
   hourglass16,
   idBadge16,
   image16,
@@ -354,6 +356,7 @@ export const Gauge = /* @__PURE__ */ makeIcon("gauge", { 16: meter16 });
 export const GitBranch = /* @__PURE__ */ makeIcon("git-branch", { 16: gitBranch16 });
 export const GitFork = /* @__PURE__ */ makeIcon("git-fork", { 16: repoForked16 });
 export const GitMerge = /* @__PURE__ */ makeIcon("git-merge", { 16: gitMerge16 });
+export const GitMergeQueue = /* @__PURE__ */ makeIcon("git-merge-queue", { 16: gitMergeQueue16 });
 export const GitPullRequest = /* @__PURE__ */ makeIcon("git-pull-request", {
   16: gitPullRequest16,
   24: gitPullRequest24,
@@ -369,7 +372,7 @@ export const GraduationCap = /* @__PURE__ */ makeIcon("graduation-cap", { 16: mo
 export const GripVertical = /* @__PURE__ */ makeIcon("grip-vertical", { 16: grabber16 });
 export const Hash = /* @__PURE__ */ makeIcon("hash", { 16: hash16 });
 export const History = /* @__PURE__ */ makeIcon("history", { 16: history16 });
-export const House = /* @__PURE__ */ makeIcon("house", { 12: home16, 16: home16 });
+export const House = /* @__PURE__ */ makeIcon("house", { 12: home16, 16: home16, 24: home24 });
 export const Image = /* @__PURE__ */ makeIcon("image", { 16: image16 });
 export const Images = /* @__PURE__ */ makeIcon("images", { 16: images16, 24: images24 });
 export const Inbox = /* @__PURE__ */ makeIcon("inbox", { 16: inbox16, 24: inbox24 });

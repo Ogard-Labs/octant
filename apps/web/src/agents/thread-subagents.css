@@ -47,7 +47,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oct-fg-2);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   white-space: nowrap;
   text-overflow: ellipsis;
 }

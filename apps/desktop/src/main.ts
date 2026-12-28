@@ -6706,7 +6706,7 @@ async function stopHostForQuit(): Promise<void> {
   if (hostResult.status === "rejected") throw hostResult.reason;
   if (prototypeResult.status === "rejected") throw prototypeResult.reason;
   if (prototypeResult.value?.status === "failed") {
-    throw new Error(`Canvas prototype shutdown failed: ${prototypeResult.value.reason}.`);
+    throw new Error(`Artifact prototype shutdown failed: ${prototypeResult.value.reason}.`);
   }
   // Native close can retain an OS launch after its deadline. Report failure
   // only after every sibling has settled, so quit never records it as clean.

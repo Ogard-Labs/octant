@@ -428,7 +428,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const chooseContinuationPhone = useContext(PhoneContinuationContext);
   const [homePinStatus, setHomePinStatus] = useState<string | undefined>(undefined);
   const [definition, setDefinition] = useState<CanvasDefinition | undefined>(undefined);
-  const [message, setMessage] = useState("Loading canvas…");
+  const [message, setMessage] = useState("Loading artifact…");
   const [history, setHistory] = useState<ReadonlyArray<CanvasVersionHistoryEntry>>([]);
   const [historyState, setHistoryState] = useState<"loading" | "ready" | "unavailable">("loading");
   const [tipVersionId, setTipVersionId] = useState<string>("");
@@ -645,8 +645,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           const detail = error instanceof Error ? error.message.trim() : "";
           setMessage(
             detail.length > 0
-              ? `Could not load this canvas: ${detail}`
-              : "Could not load this canvas.",
+              ? `Could not load this artifact: ${detail}`
+              : "Could not load this artifact.",
           );
         }
         return { kind: "failed" };
@@ -705,7 +705,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       clearCanvas(
         outcome.kind === "unavailable"
           ? outcome.reason
-          : "Canvas is not authorized in this workspace.",
+          : "Artifact is not authorized in this workspace.",
       );
       return { kind: "unavailable" };
     },
@@ -777,7 +777,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       clearCanvas(
         outcome.kind === "unavailable"
           ? outcome.reason
-          : "Canvas is not authorized in this workspace.",
+          : "Artifact is not authorized in this workspace.",
       );
     }
   }, [clearCanvas, props.client, props.tab.canvasId]);
@@ -815,7 +815,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setDefinition(undefined);
       setSelectedVersionId(undefined);
       setTipVersionId("");
-      setMessage("This computer's canvas client is unavailable.");
+      setMessage("This computer's artifact client is unavailable.");
       return () => {
         alive = false;
         loadToken.current += 1;
@@ -831,7 +831,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     setSelectedVersionId(undefined);
     setTipVersionId("");
     setHistory([]);
-    setMessage("Loading canvas…");
+    setMessage("Loading artifact…");
     setShares(undefined);
     setExportOffers(undefined);
     void loadCanvas(props.tab.initialVersionId).then((loaded) => {
@@ -1271,7 +1271,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               const commitCanvasId = props.tab.canvasId;
               const baseDefinition = definitionRef.current;
               if (baseDefinition === undefined) {
-                return { kind: "denied", message: "The Canvas is still loading. Try again." };
+                return { kind: "denied", message: "The artifact is still loading. Try again." };
               }
               const blocks = baseDefinition.blocks.map((block) =>
                 String(block.blockId) === String(blockId) && block.kind === "flow"
@@ -1688,7 +1688,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         return {
           kind: "denied",
           denialCode: "unavailable",
-          message: "Canvas refresh is unavailable on this computer.",
+          message: "Artifact refresh is unavailable on this computer.",
         };
       }
       const result = await refresh(request);
@@ -1705,7 +1705,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         return {
           kind: "denied",
           denialCode: "cancelled",
-          message: "Canvas refresh cancellation is unavailable on this computer.",
+          message: "Artifact refresh cancellation is unavailable on this computer.",
         };
       }
       const result = await cancelRefresh(request);
@@ -2026,7 +2026,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         return {
           kind: "denied",
           denialCode: "unavailable",
-          message: "Canvas sharing is unavailable on this computer.",
+          message: "Artifact sharing is unavailable on this computer.",
         };
       }
       const result = await share(request);
@@ -2043,7 +2043,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         return {
           kind: "denied",
           denialCode: "unavailable",
-          message: "Canvas share revoke is unavailable on this computer.",
+          message: "Artifact share revoke is unavailable on this computer.",
         };
       }
       const result = await revokeShare(request);
@@ -2061,7 +2061,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const prepareExportInTheme = useCallback(
     (request: CanvasExportPrepareRequest): Promise<CanvasExportPrepareResult> => {
       if (prepareExport === undefined) {
-        return Promise.reject(new Error("Canvas export is unavailable on this computer."));
+        return Promise.reject(new Error("Artifact export is unavailable on this computer."));
       }
       return prepareExport(holdsDesign ? withWorkspaceFrameTheme(request) : request);
     },
@@ -2127,7 +2127,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           requestedPick !== versionPick.current ||
           (current !== selectedVersionId && current !== lastCommitRef.current?.versionId)
         ) {
-          setHtmlFileMessage("The Canvas changed. Choose the version to review again.");
+          setHtmlFileMessage("The artifact changed. Choose the version to review again.");
           return;
         }
         setDialog(action);
@@ -2261,7 +2261,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         setHtmlFileMessage(
           loaded.kind === "failed"
             ? "A deck was added, but reloading the latest view failed."
-            : "A deck was added from this Canvas's screens and numbers.",
+            : "A deck was added from this artifact's screens and numbers.",
         );
       } else {
         setHtmlFileMessage(result.message);
@@ -2322,8 +2322,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }
         setHtmlFileMessage(
           agentEdits === "suggest"
-            ? "The agent's changes to this Canvas now wait for your review."
-            : "The agent now edits this Canvas directly.",
+            ? "The agent's changes to this artifact now wait for your review."
+            : "The agent now edits this artifact directly.",
         );
         return;
       }
@@ -2357,7 +2357,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         return {
           kind: "unavailable" as const,
           denialCode: "unavailable" as const,
-          message: "Canvas share access is unavailable on this computer.",
+          message: "Artifact share access is unavailable on this computer.",
         };
       }
       const result = await accessShare(request);
@@ -2612,7 +2612,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             send: async (turn) => {
               const [first, ...more] = turn.selections;
               if (first === undefined) {
-                return { status: "refused" as const, message: "The design is not on the Canvas." };
+                return {
+                  status: "refused" as const,
+                  message: "The design is not on the artifact.",
+                };
               }
               return enqueueCanvasCommentTurn(studioQueue, {
                 mode: reviseBase.mode,
@@ -2745,10 +2748,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <>
         {props.renderArtifactHeader?.(props.tab.title, null)}
         {loading ? (
-          <OctantEmpty eyebrow="Canvas" state="loading" title={props.tab.title} />
+          <OctantEmpty eyebrow="Artifact" state="loading" title={props.tab.title} />
         ) : (
           <OctantEmpty
-            eyebrow="Canvas unavailable"
+            eyebrow="Artifact unavailable"
             message={message}
             state="warning"
             title={props.tab.title}
@@ -2983,7 +2986,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           if (!saved) {
             return {
               status: "refused",
-              message: "The Canvas could not save your changes, so the thread was not asked.",
+              message: "The artifact could not save your changes, so the thread was not asked.",
             };
           }
           const committed = lastCommitRef.current;
@@ -3068,13 +3071,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     queueClient === undefined
       ? {
           kind: "read-only",
-          reason: "This window cannot send to this Canvas's thread.",
+          reason: "This window cannot send to this artifact's thread.",
           ...answersField,
         }
       : reviseBase === null || selectedVersionId === undefined
         ? {
             kind: "read-only",
-            reason: "This Canvas's thread cannot be reached from here.",
+            reason: "This artifact's thread cannot be reached from here.",
             ...answersField,
           }
         : String(selectedVersionId) !== tipVersionId || expectedSequence < headSequence
@@ -4044,7 +4047,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           selectionMode="action"
           trigger={<Ellipsis aria-hidden="true" size={16} />}
           triggerClassName="canvas-workspace-tab__overflow"
-          triggerLabel="More Canvas actions"
+          triggerLabel="More artifact actions"
           value=""
         />
       )}
@@ -4391,7 +4394,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {dialog === "refine" ? (
           <OctantDialog
             describedBy={CANVAS_REFINE_DESCRIPTION_ID}
-            label="Refine canvas"
+            label="Refine artifact"
             labelledBy={CANVAS_REFINE_TITLE_ID}
             onClose={() => setDialog(undefined)}
             open
@@ -4410,7 +4413,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <OctantDialogPresence>
         {dialog === "network" ? (
           <OctantDialog
-            label="Canvas network"
+            label="Artifact network"
             labelledBy="canvas-network-title"
             onClose={() => setDialog(undefined)}
             open
@@ -4418,7 +4421,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             {/* No answers to give: the switch is the dialog, so the close mark ends it. */}
             <OctantDialogHeader
               onClose={() => setDialog(undefined)}
-              title="Canvas network"
+              title="Artifact network"
               titleId="canvas-network-title"
             />
             <CanvasNetworkPanel network={network} />
@@ -4587,7 +4590,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {dialog === "refresh" ? (
           <OctantDialog
             describedBy="canvas-refresh-description"
-            label="Refresh canvas"
+            label="Refresh artifact"
             labelledBy="canvas-refresh-title"
             onClose={() => setDialog(undefined)}
             open
@@ -4608,7 +4611,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {dialog === "share" ? (
           <OctantDialog
             className="canvas-workspace-tab__share-dialog"
-            label="Share canvas"
+            label="Share artifact"
             labelledBy="canvas-share-title"
             // The panel's sentence describes the dialog only while the panel
             // stands.
@@ -4724,7 +4727,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <OctantDialog
             className="canvas-workspace-tab__share-dialog"
             describedBy="canvas-export-description"
-            label={dialog === "save-copy" ? "Save a copy" : "Export canvas"}
+            label={dialog === "save-copy" ? "Save a copy" : "Export artifact"}
             labelledBy="canvas-export-title"
             onClose={() => setDialog(undefined)}
             open

@@ -28,7 +28,7 @@ describe("inline references in a document", () => {
         {children}
       </CanvasInlineReferencesContext.Provider>
     ));
-    const reference = await screen.findByRole("button", { name: "Open Canvas Q3 plan" });
+    const reference = await screen.findByRole("button", { name: "Open artifact Q3 plan" });
     expect(reference).toHaveTextContent("the plan");
     expect(references.check).toHaveBeenCalledWith(CANVAS);
     fireEvent.click(reference);
@@ -46,7 +46,7 @@ describe("inline references in a document", () => {
     ));
     await vi.waitFor(() => expect(references.check).toHaveBeenCalled());
     await vi.waitFor(() => expect(container).toHaveTextContent("Read the plan and the review."));
-    expect(screen.queryByRole("button", { name: /Open Canvas/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Open artifact/ })).toBeNull();
     expect(container.querySelector('[href^="octant:"]')).toBeNull();
   });
 

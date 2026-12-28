@@ -160,7 +160,7 @@ describe("whiteboard layout", () => {
     expect(outline.groups[0]?.entries).toEqual([
       "Setup asks for a Project before showing anything",
       "Nobody finds the import button",
-      "An empty Canvas looks broken",
+      "An empty artifact looks broken",
     ]);
     expect(outline.groups[3]?.entries).toEqual(["First ten minutes"]);
     expect(outline.links[0]).toBe(

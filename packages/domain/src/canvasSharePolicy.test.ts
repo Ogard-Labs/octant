@@ -1325,7 +1325,7 @@ describe("Canvas share policy", () => {
         block.kind === "design",
     );
     if (liveDesign === undefined || sharedDesign === undefined) {
-      throw new Error("Expected the design in the Canvas and in its share.");
+      throw new Error("Expected the design in the artifact and in its share.");
     }
     const inOctant = canvasDesignPageData(liveDesign, live);
     expect(inOctant.sources.budget).toMatchObject({

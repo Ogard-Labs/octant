@@ -451,12 +451,14 @@ describe("WindowChrome", () => {
     expect(projectName).toContain("color: var(--oct-fg-strong);");
     expect(projectName).toContain("font-weight: var(--oct-weight-strong);");
     expect(projectName).not.toMatch(/text-transform|letter-spacing|mono/);
-    // A thread row spends colour on its state mark and the Project's mark only:
-    // a running turn's mark takes its tone and its word stays quiet, a wait on
-    // the person takes the warning tone in both, and the title is the one name in the row: regular in
+    // A thread row spends colour on its state and the Project's mark only: a
+    // running turn's word takes its mark's blue at the line's own weight, a wait
+    // on the person takes the warning tone, and the title is the one name in the row: regular in
     // the reading ink, one step down when the thread is idle, and the strong
     // ink at medium weight on the selected row alone.
-    expect(styles).not.toContain('.sidebar-navigation__thread-state-word[data-activity="working"]');
+    expect(shellStyles).toMatch(
+      /\.sidebar-navigation__thread-state-word\[data-activity="working"\],[^{]*\{\s*color: var\(--oct-in-progress\);\s*\}/,
+    );
     expect(cssRule('.sidebar-navigation__thread-state-word[data-activity="attention"]')).toContain(
       "var(--octant-warning-text)",
     );
@@ -466,7 +468,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(
       cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
-    ).toContain("color: var(--oct-fg);");
+    ).toContain("color: var(--oct-muted);");
     // A thread that is running, waiting or unread stands out
     // by weight, so an idle title stays regular.
     expect(
@@ -860,7 +862,7 @@ describe("WindowChrome", () => {
     expect(shellStyles).not.toContain("thread-lineage)");
     // With a pointer it comes with the actions, and what it covers fades.
     expect(shellStyles).toMatch(
-      /\[data-has-lineage="true"\]:is\([^{]*\)\s*\.sidebar-navigation__thread-main\s*\{\s*mask-image: linear-gradient\(to left, transparent 78px, black 98px\);\s*\}/,
+      /\[data-has-lineage="true"\]:is\([^{]*\)\s*:is\(\.sidebar-navigation__thread-main, \.sidebar-navigation__thread-line\[data-line="top"\]\)\s*\{\s*mask-image: linear-gradient\(\s*to left,\s*transparent calc\(var\(--thread-actions-room, 52px\) \+ 26px\)/,
     );
   });
 
@@ -939,7 +941,7 @@ describe("WindowChrome", () => {
     ];
     const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
     const veiled =
-      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\([^)]*\) \)) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-stage-page\)\);/.exec(
+      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\([^)]*\) \), \.settings-layer) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-stage-page\)\);/.exec(
         flattened,
       )?.[1] ?? "";
     expect(veiled).toContain(

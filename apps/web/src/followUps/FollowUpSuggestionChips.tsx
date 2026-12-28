@@ -506,10 +506,11 @@ function newThreadTargetFor(
 
 /**
  * The next tasks the latest reply suggested, as cards at the foot of the
- * thread, just above the composer. Clicking a destination starts it directly
- * without making the person hit Send again in a new thread: New thread / New
- * worktree creates the thread and sends the prompt on the suggesting model,
- * Do it here sends or queues it in this thread, and Skip hides that card.
+ * thread, just above the composer. The three answers name what happens, never
+ * the mechanics: New thread starts one and sends the prompt on the suggesting
+ * model, without making the person hit Send again; Do it here sends or queues
+ * it in this thread; Skip hides that card. Whether the new thread gets its own
+ * worktree is the card's small heading to say.
  */
 export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
   const { client, threadId } = props;
@@ -743,22 +744,18 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
             <OctantButton
               disabled={disabled}
               onClick={() => void activate(suggestion, newTarget, "new")}
-              size="xs"
+              size="sm"
               type="button"
               variant={prefersHere ? "secondary" : "default"}
             >
-              {busyHere === "new"
-                ? "Starting…"
-                : newTarget === "new-worktree"
-                  ? "New worktree"
-                  : "New thread"}
+              {busyHere === "new" ? "Starting…" : "New thread"}
             </OctantButton>
           );
         const hereButton = (
           <OctantButton
             disabled={disabled}
             onClick={() => void activate(suggestion, "same-thread", "here")}
-            size="xs"
+            size="sm"
             type="button"
             variant={prefersHere ? "default" : "secondary"}
           >
@@ -789,7 +786,7 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
               <OctantButton
                 disabled={disabled}
                 onClick={() => void skip(suggestion)}
-                size="xs"
+                size="sm"
                 type="button"
                 variant="ghost"
               >

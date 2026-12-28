@@ -150,7 +150,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
         <p className="canvas-share__note">Public links are off on this computer.</p>
       )}
       {list.shares.length === 0 ? (
-        <p className="canvas-share__note">No public link is published from this canvas.</p>
+        <p className="canvas-share__note">No public link is published from this artifact.</p>
       ) : (
         <ul className="canvas-share__list">
           {list.shares.map((share) => (

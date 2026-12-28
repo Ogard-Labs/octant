@@ -59,7 +59,12 @@ back to full 140px past the column's edge. Ridges dims each cell after printing
 so even a two-shade crest stays faint behind the centred prompt and its
 suggestions. Under the sidebar, where a
 ground runs there, every scene keeps a third, before the sidebar's own ground lies
-over it (below). A ground whose scope is the start
+over it (below). All of that is for a ground behind start screens only. Behind
+everything each surface brings its own calm (a thread's and a page's veil, a start
+screen's wash, the sidebar's colour), so a scene and the ASCII field are drawn at full
+strength all over. Dimmed there as well, a scene kept a thirtieth of its ink down the
+middle of a thread or a page and less in the sidebar, and seemed to be missing (maintainer
+report, 2026-12-28). A ground whose scope is the start
 screens is one layer in the window, a level under the sidebar
 and the panes. A picture on a start screen keeps 24% of its strength at the
 centre so its colour shows through the frosted prompt. This ground is shown
@@ -97,14 +102,14 @@ bare ground, so a picture that started at the rail drew
 that edge through the rows; it runs from every edge of the window, and the sidebar's
 own colour lies over it at 90% up to the stage, so it is a whisper behind the
 names and the sidebar stays the darker of the two grounds. A drawn
-ground dims itself to a third there first. It runs under the sidebar only where the
+ground behind start screens dims itself to a third there first. It runs under the sidebar only where the
 list can be read over it: not on a phone, not with the sidebar hidden, not under
 Glass, and
 not under reduced transparency or increased contrast, which start the ground at the
 stage. On every other page the sidebar sits on
 its plain ground. With the sidebar hidden the page's ground reaches the window's left
 edge and the picture with it: whole behind the rail where it shows behind start
-screens only, and stepped back to 10% there where it runs behind every page, easing in
+screens only, and stepped back to the sidebar's share there where it runs behind every page, easing in
 over 24px past the rail. A thread is read on a veil there, and at full strength beside it the picture drew
 a strip of itself down the window's edge. Ridges keeps the sky behind the heading
 and its subtitle empty, so the sun sits low toward a corner and no cell lies under text. Motion is slow: ridges drift
@@ -160,7 +165,7 @@ replaced stays in the saved settings and is not written to the file. Importing o
 names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a pixel
 ground's Picture photo is dropped (the Picture scene then draws Drift), and a sidebar photo gives way to
 the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not
-on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is. Behind the start screen's content column, across its full width and height, the field is dimmed to a third of its
+on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is. Behind the start screen's content column, across its full width and height, a field shown behind start screens only is dimmed to a third of its
 strength (a quarter on a light page; and under the sidebar where it runs there), and comes back to full strength 140px past the column's
 edge, so the heading, the cards and the composer stay on a calm page. The glyphs are painted once into a layer (a few per cent swap each
 frame), and a frame only rewrites one alpha value per cell, so the cost does not
@@ -188,16 +193,53 @@ in the dark (the page colour under the mask is what the ground fades into), and
 the dim behind the content column stays beside it, because the greeting and the
 lists sit in that column. A person
 may instead put the ground behind every page, on the stage,
-and under the sidebar too when they ask for it. Under the sidebar it is as faint as a start screen's there. With the window opaque it runs from the window's edges with the sidebar's colour over it at 90% (`--octant-sidebar-keep`). Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 10% left of the stage's edge and eases in over 24px past it ([Translucency](../../DESIGN.md#translucency)). Every
+and under the sidebar too when they ask for it. The sidebar lets through ten eighteenths of what a page does (`--octant-sidebar-keep`: 90% where a page keeps 82%, 73% where it keeps 52%). With the window opaque the ground runs from the window's edges with the sidebar's colour over it at that share. Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to the same share left of the stage's edge and eases in over 24px past it ([Translucency](../../DESIGN.md#translucency)). Every
 surface that shows text or information softens it beneath one uniform
-edge-to-edge reading veil, the page's colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread (a Chat, Work or Code thread, a
-side chat, an agent's own thread), a Project's page, and every destination page
-(Home, Inbox, Board, Archive, Review, Projects, Agents, Automations, Artifacts, Image
-generator). A pane's veil is the colour of what it lies on at 82%, with the window
-opaque and under Glass alike. It starts at the stage's top edge, under
-the pane's header, because a veil that started below the header drew it as a band; a destination page under Glass
-takes the page's own see-through ground ([Translucency](../../DESIGN.md#translucency)) at 82%, and the application ground steps down to an eighth while a page is
-up. A veil of the coat alone would leave 15% of a white picture and desktop behind a page's rows in dark Strong, where the page's ground leaves 10%. A start screen (a welcome or a new thread) is the one exception and
+edge-to-edge reading veil in the page's colour (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread (a Chat, Work or Code thread, a
+side chat, an agent's own thread), a Project's page, every destination page
+(Home, Inbox, To-dos, Board, Archive, Review, Pull requests, Issues, Projects, Agents, Automations, Artifacts, Image
+generator) and Settings. The veil is the page's opaque colour at that share, with the window
+opaque and under Glass alike, and the ground keeps its strength behind all of them. It starts at the stage's top edge, under
+the pane's header, because a veil that started below the header drew it as a band.
+_Why one veil._ Until 2026-12-28 a page under Glass laid a veil of its own see-through
+ground, which cannot quiet a picture, so the picture itself stepped down to an eighth
+while a page was up, and Settings painted the page over it whole. A person who had put a
+background behind everything saw it in threads and nowhere else (maintainer request,
+2026-12-27).
+
+**How thick the veil is.** As thin as the ground and the theme allow, from 40% to 90%
+(`readingVeil.ts`). The ground works it out and the document carries it
+(`--octant-ground-veil`), and the page keeps 82% until it has.
+
+- A picture may move the page by 18 greys in dark and 29 in light over all but a
+  twentieth of it, the step wooden planks make, which reads as a surface to stand on. Its
+  brightest points in dark, or darkest in light, may move it by 33 and 46 over all but a fiftieth,
+  and never past where the theme's secondary ink reads at 4.5:1 (all 22 presets and
+  every built-in picture, `readingVeil.test.ts`). A built-in picture's tones ride with the
+  app. A photo's are read once it has loaded, from a small print of it with its own
+  effect, and its strength counts.
+- What Octant draws itself is as bright as its ink, so each has one veil:
+
+  | Ground                         | Dark | Light |
+  | ------------------------------ | ---- | ----- |
+  | Drift                          | 40%  | 40%   |
+  | Burst                          | 42%  | 40%   |
+  | Ridges                         | 78%  | 70%   |
+  | Your picture, printed as cells | 75%  | 40%   |
+  | Flowing colour                 | 64%  | 40%   |
+  | ASCII field                    | 52%  | 45%   |
+
+_Why not one thickness._ Every ground lay under 82% until 2026-12-28. That quiets bright
+planks and leaves nothing of a night sky or of the ASCII field, whose ink is at most 15%
+opaque, so a person who had picked one saw a plain page. In a tinted theme it was too thin
+the other way: over a bright picture the quiet text read at 3.7:1.
+
+**Quiet text over a ground.** A page's meta ink takes the secondary ink, and so do a
+transcript's times in an opaque window, except over the ASCII field, which is too faint to
+need it. The sidebar's does over a picture, and in a light window over a scene or Flowing
+colour shown behind everything, where Ridges greyed its times to 3.9:1.
+
+A start screen (a welcome or a new thread) is the one exception and
 stays open on the ground, but only its stage, with the ground behind start
 screens or behind everything: behind everything never shows less than behind
 start screens (with Glass off the pane fill under a start screen hid the ground
@@ -205,7 +247,7 @@ on Code Home, seen 2026-11-29). With the window opaque the shell lays one solid
 fill under the stage's column, and a veil over that fill would hide the ground
 whole. So with the ground behind everything the fill goes clear while every pane
 in the stage is a start screen, a thread or a Project's page, and while a
-destination page covers the panes, whatever they hold: each surface then lies on
+destination page or Settings covers the panes, whatever they hold: each surface then lies on
 the ground under exactly one veil. The rule names the pane kinds the contract
 writes (`WorkspaceTab`), and `translucencyContract.test.ts` places every one of
 them, so a kind that is renamed or added cannot lose the ground unseen. Under
@@ -248,12 +290,16 @@ half instead, maintainer decision 2026-11-28). Its pane lays it from the stage's
 edge, as it lays a thread's veil: laid by the start screen itself, which starts under
 the stage's top row, it began with a hard line across the stage there (2026-12-03). The
 wash comes in over that row, because the stage starts a step under the window's top edge
-and a wash at full strength left the step as a faint line. Every line of text the start
-screen sets straight on the ground (the question, its hint, the row of controls
-under the composer's box, and the list's section headers) also carries a
+and a wash at full strength left the step as a faint line. The question, the note under
+it and the way to the tour also carry a
 thin glow in the page's colour, in either material: under Glass Strong, Ridges'
-full-strength dither ran under "Needs you", and at a 900px window the
-characters ran behind the hint and the tray (maintainer request, 2026-11-29).
-The glow covers, blurs and recolours nothing else. A
+full-strength dither ran under a start screen's words, and at a 900px window the
+characters ran behind the hint (maintainer request, 2026-11-29).
+The glow covers, blurs and recolours nothing else. The line under the composer's box
+(the computer, the worktree, who may do what) is set in a quiet ink past the wash's end,
+and no glow carries a quiet ink over a bright picture: it read at 1.8:1 over an aurora. So
+it lies on a soft strip, the page's colour at 84%, feathered 8px past its words, whichever
+setting put the ground there, and takes the secondary ink, except over the ASCII field
+(2026-12-28). A
 conversation pane's header shares the conversation's reading surface, edge to edge, so
 no text sits straight on a busy photo.

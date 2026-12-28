@@ -448,9 +448,8 @@ describe("ShellSidebar", () => {
     },
   );
 
-  it("starts ordinary threads and coordinators separately when only Code is enabled", async () => {
+  it("starts every thread from one button when only Code is enabled", async () => {
     const user = userEvent.setup();
-    const onNewCoordinator = vi.fn();
     const newThread = vi.fn();
     render(
       <ShellSidebar
@@ -458,7 +457,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onNewCoordinator={onNewCoordinator}
         threadSearch={{
           query: "",
           onQueryChange: vi.fn(),
@@ -475,14 +473,11 @@ describe("ShellSidebar", () => {
     const search = screen.getByRole("button", { name: "Search threads" });
     expect(search).toHaveTextContent("Search");
     expect(search.parentElement).toContainElement(bandButton("New thread"));
-    expect(search.parentElement).toContainElement(bandButton("New coordinator"));
     await user.click(bandButton("New thread"));
     expect(newThread).toHaveBeenCalledOnce();
-    expect(onNewCoordinator).not.toHaveBeenCalled();
+    // One way to start: a coordinator is a choice on the page it opens.
     expect(screen.queryByRole("button", { name: "New thread options" })).toBeNull();
-    await user.click(bandButton("New coordinator"));
-    expect(onNewCoordinator).toHaveBeenCalledOnce();
-    expect(newThread).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "New coordinator" })).toBeNull();
   });
 
   it("draws Search as its icon where Home joins the head, so the head stays one row", () => {
@@ -1261,7 +1256,7 @@ describe("ShellSidebar", () => {
 
     const more = screen.getByRole("button", { name: "More destinations" });
     const newTask = bandButton("New thread");
-    // More is the last destination row: after the rows, before the Project tree.
+    // More is the last destination row: after the rows, before the threads.
     expect(newTask.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     await user.click(more);
@@ -1450,7 +1445,7 @@ describe("ShellSidebar", () => {
       expect(within(rail).queryByRole("button", { name })).toBeNull();
     }
     // How the list is arranged is the list's own choice, not a place to go.
-    for (const name of ["List", "Project tree"]) {
+    for (const name of ["Activity", "Groups"]) {
       expect(within(rail).queryByRole("button", { name })).toBeNull();
     }
     // The menu-only destinations have left the account menu, so the collapsed
@@ -1475,7 +1470,7 @@ describe("ShellSidebar", () => {
         railBeside
         settings={defaultShellSettings()}
         whatsNew={{
-          content: { version: "1.2.0", headline: "Quieter rail" },
+          content: { headline: "Quieter rail", changes: 0 },
           onDismiss,
           onOpenNotes: vi.fn(),
         }}
@@ -1524,7 +1519,7 @@ describe("ShellSidebar", () => {
     // The rail does not repeat what the sidebar beside it already offers.
     expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
-    expect(within(rail).queryByRole("button", { name: "Project tree" })).toBeNull();
+    expect(within(rail).queryByRole("button", { name: "Activity" })).toBeNull();
     // And the sidebar does not repeat the rail's places and counts.
     expect(within(sidebar).queryByRole("button", { name: "Pull requests" })).toBeNull();
     expect(within(sidebar).queryByRole("button", { name: /^Inbox/ })).toBeNull();
@@ -1701,7 +1696,7 @@ describe("ShellSidebar", () => {
       projectSection: null,
       settings: defaultShellSettings(),
       whatsNew: {
-        content: { version: "0.2.0", headline: "Canvas comments" },
+        content: { headline: "Artifact comments", changes: 5 },
         onDismiss: vi.fn(),
         onOpenNotes: vi.fn(),
       },

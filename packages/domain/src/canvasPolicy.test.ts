@@ -113,7 +113,7 @@ const baseDefinition: CanvasDefinition = decodeCanvasDefinition({
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "heading",
       level: 1,
-      text: "Safe Canvas",
+      text: "Safe artifact",
     },
   ],
 });
@@ -841,7 +841,7 @@ describe("mockup catalog", () => {
         screen({}, [{ nodeId: "title", component: "heading", label: "Settings", on: true }]),
       ),
     ).toBe(
-      "mockup-field-refused: Canvas mockup catalog gives heading title the on field; only toggle, checkbox, list-row draw it.",
+      "mockup-field-refused: Artifact mockup catalog gives heading title the on field; only toggle, checkbox, list-row draw it.",
     );
     expectPolicyCode(
       () =>
@@ -1130,7 +1130,7 @@ describe("design frames", () => {
     expect(
       refusalOf(design([{ frameId: "pay", html: "<p>Hi</p><script>alert(1)</script>" }])),
     ).toBe(
-      "design-markup-refused: Canvas design design frame pay uses a <script> element; design frames run no script and load no other document.",
+      "design-markup-refused: Artifact design design frame pay uses a <script> element; design frames run no script and load no other document.",
     );
     expect(
       refusalOf(design([{ frameId: "pay", html: '<button onclick="go()">Pay</button>' }])),

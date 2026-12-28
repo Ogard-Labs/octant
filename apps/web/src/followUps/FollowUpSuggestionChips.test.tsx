@@ -92,9 +92,14 @@ describe("FollowUpSuggestionChips", () => {
     );
 
     const card = await screen.findByRole("article", { name: "Add tests" });
-    expect(within(card).getByRole("button", { name: "Do it here" })).toBeVisible();
-    expect(within(card).getByRole("button", { name: "Skip" })).toBeVisible();
-    await userEvent.click(within(card).getByRole("button", { name: "New worktree" }));
+    // The answers name what happens; where the new thread runs is the heading's.
+    expect(within(card).getByText("New thread · own worktree")).toBeVisible();
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["New thread", "Do it here", "Skip"]);
+    await userEvent.click(within(card).getByRole("button", { name: "New thread" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(client.preview).not.toHaveBeenCalled();
     expect(client.activate.mock.calls[0]).toEqual([
@@ -134,7 +139,7 @@ describe("FollowUpSuggestionChips", () => {
       />,
     );
 
-    await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New thread" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(onCreated).toHaveBeenCalledWith({
       mode: "code",
@@ -239,9 +244,9 @@ describe("FollowUpSuggestionChips", () => {
         />
       </ComposerNotices>,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New thread" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("target-unavailable");
-    expect(screen.getByRole("button", { name: "New worktree" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New thread" })).toBeVisible();
   });
 
   it("keeps open suggestions in Environment's Suggested tasks card, and shows no card without them", async () => {
@@ -581,7 +586,7 @@ describe("FollowUpSuggestionChips", () => {
     expect(client.suggestions).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to New chat when a Chat reply suggests a worktree target", async () => {
+  it("starts a plain new thread when a Chat reply suggests a worktree target", async () => {
     const chatThread = "00000000-0000-4000-8000-000000000029";
     const onCreated = vi.fn();
     const client = {
@@ -613,8 +618,9 @@ describe("FollowUpSuggestionChips", () => {
         threadId={chatThread}
       />,
     );
-    const button = await screen.findByRole("button", { name: "New thread" });
-    expect(screen.queryByRole("button", { name: "New worktree" })).not.toBeInTheDocument();
+    const card = await screen.findByRole("article", { name: "Add tests" });
+    expect(card).not.toHaveTextContent(/worktree/);
+    const button = within(card).getByRole("button", { name: "New thread" });
     await userEvent.click(button);
     expect(client.activate).toHaveBeenCalledWith(chatThread, {
       turnId,
@@ -684,7 +690,7 @@ describe("FollowUpSuggestionChips", () => {
         />
       </ComposerNotices>,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New thread" }));
     await waitFor(() =>
       expect(onCreated).toHaveBeenCalledWith({
         mode: "code",

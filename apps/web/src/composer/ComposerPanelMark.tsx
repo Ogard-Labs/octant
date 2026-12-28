@@ -6,8 +6,8 @@ import { useComposerPopupOffset } from "./composerPopupOffset";
 
 /**
  * A panel the plus menu opens, with its mark in the strip. The mark stands
- * there while the panel is open or what it sets is on, or always when it is
- * `standing`; it holds the panel in place, and opens it again.
+ * there while the panel is open or what it sets is on; it holds the panel in
+ * place, and opens it again.
  */
 export function ComposerPanelMark(props: {
   /** The menu's key for the action. */
@@ -17,11 +17,6 @@ export function ComposerPanelMark(props: {
   readonly icon: ReactNode;
   /** What is set, on the strip. Absent while nothing is. */
   readonly set?: { readonly name: string; readonly label: string } | undefined;
-  /**
-   * The mark stands in the strip with nothing set too, where the strip has room
-   * for its name; a narrow strip leaves it to the plus menu.
-   */
-  readonly standing?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -51,7 +46,7 @@ export function ComposerPanelMark(props: {
       onOpenChange(true);
     },
   });
-  const marked = open || set !== undefined || props.standing === true;
+  const marked = open || set !== undefined;
   const wasOpen = useRef(false);
   const composerOffset = useComposerPopupOffset(open, place);
   useLayoutEffect(() => {
@@ -86,9 +81,6 @@ export function ComposerPanelMark(props: {
             </>
           }
           triggerClassName="composer-mark"
-          {...(props.standing === true && !open && set === undefined
-            ? { triggerDataAttributes: { "data-standing": "true" } }
-            : {})}
           triggerDisabled={props.disabled === true}
           triggerLabel={set?.label ?? props.action}
           triggerVariant="ghost"

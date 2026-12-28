@@ -35,7 +35,7 @@ const HOST_OPT_OUT_VARIABLES =
 
 /** What the switch does, with the data that leaves this computer in the same sentence. */
 const PUBLISHES =
-  "Lets threads with folder access publish to your claude.ai account instead of a Canvas; a page published leaves this computer.";
+  "Lets threads with folder access publish to your claude.ai account instead of an Octant artifact. Published pages leave this computer.";
 
 export function ClaudeArtifactDeliverySetting(props: ClaudeArtifactDeliverySettingProps) {
   const [confirming, setConfirming] = useState(false);
@@ -54,9 +54,9 @@ export function ClaudeArtifactDeliverySetting(props: ClaudeArtifactDeliverySetti
           <>
             {unsupportedReason === HOST_OPT_OUT ? `${HOST_OPT_OUT_VARIABLES} ` : null}
             {unsupportedReason === undefined ? null : `${PUBLISHES} `}
-            This account’s threads can publish documents, reports, and pages. Canvas stays the
-            default; each thread chooses artifacts for itself. Claude asks before every publish, and
-            Plan never publishes.
+            This account’s threads can publish documents, reports, and pages. Octant artifacts stay
+            the default; each thread chooses for itself. Claude asks before every publish, and Plan
+            never publishes.
           </>
         }
         label="Enable Claude artifacts"

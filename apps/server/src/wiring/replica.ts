@@ -466,7 +466,7 @@ export function wireReplica(deps: ReplicaDependencies) {
       if (result.kind === "denied") return { kind: "denied", message: result.message };
       // The person's own synced edit is never held as a suggestion.
       if (result.kind !== "accepted") {
-        return { kind: "denied", message: "The Canvas held the edit as a suggestion." };
+        return { kind: "denied", message: "The artifact held the edit as a suggestion." };
       }
       const revised = persistence.canvasProjection.getById(canvasId)?.currentVersion;
       return revised === undefined

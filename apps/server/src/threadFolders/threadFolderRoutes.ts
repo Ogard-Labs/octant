@@ -101,7 +101,7 @@ export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDe
     if (!principalActsAsHostPerson(principal)) {
       return failure(
         "unauthorized",
-        "Thread folders can be seen and changed only by you, from a window on this computer or a device you paired.",
+        "Groups can be seen and changed only by you, from a window on this computer or a device you paired.",
         403,
         origin,
         allowedHttpOrigin,

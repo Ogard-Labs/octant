@@ -3796,7 +3796,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           </OctantDialogPresence>
 
           {props.canvasClient === undefined || view === undefined ? null : (
-            <div className="thread-column">
+            <div className="thread-column thread-foot">
               <CanvasThreadReferenceCardList
                 cards={threadCanvases.cards.filter(
                   (card) => !canvasPlacement.placed.has(String(card.canvasId)),
@@ -3811,30 +3811,32 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           {!displayReady ||
           imageClient === undefined ||
           props.imageGenerationProfiles === undefined ? null : (
-            <GeneratedImageJobs
-              canSaveToProject
-              client={imageClient}
-              jobs={threadImages.jobs.filter((job) => !imagePlacement.placed.has(String(job.id)))}
-              onAttach={(file) => attachments.attach([file])}
-              onEnqueued={threadImages.refresh}
-              onSaveToProject={saveGeneratedImage}
-              profiles={props.imageGenerationProfiles}
-              scopeId={decodeImageGenerationScopeId(String(thread.id))}
+            <div className="thread-column thread-foot thread-foot--images">
+              <GeneratedImageJobs
+                canSaveToProject
+                client={imageClient}
+                jobs={threadImages.jobs.filter((job) => !imagePlacement.placed.has(String(job.id)))}
+                onAttach={(file) => attachments.attach([file])}
+                onEnqueued={threadImages.refresh}
+                onSaveToProject={saveGeneratedImage}
+                profiles={props.imageGenerationProfiles}
+                scopeId={decodeImageGenerationScopeId(String(thread.id))}
+                threadKind="code-thread"
+              />
+            </div>
+          )}
+          <div className="thread-column thread-foot">
+            {!displayReady || props.browserAutomationClient === undefined ? null : (
+              <BrowserCaptureList
+                client={props.browserAutomationClient}
+                threadId={decodeBrowserThreadId(String(thread.id))}
+              />
+            )}
+            <ThreadVideoClips
+              scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               threadKind="code-thread"
             />
-          )}
-          {!displayReady || props.browserAutomationClient === undefined ? null : (
-            <BrowserCaptureList
-              className="thread-column"
-              client={props.browserAutomationClient}
-              threadId={decodeBrowserThreadId(String(thread.id))}
-            />
-          )}
-          <ThreadVideoClips
-            className="thread-column"
-            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-            threadKind="code-thread"
-          />
+          </div>
           {/* A server's sign-in is a notice of the composer's, not a card in
               the stack: nothing waits on the answer, and dismissing it asks
               the host nothing. */}
@@ -4092,14 +4094,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         ? [
                             {
                               value: "canvas",
-                              label: "Use Canvas instead of Claude artifacts",
+                              label: "Use Octant artifacts instead of Claude artifacts",
                               disabled: deliveryChanging,
                             },
                           ]
                         : [
                             {
                               value: "native-artifacts",
-                              label: "Use Claude artifacts instead of Canvas",
+                              label: "Use Claude artifacts instead of Octant artifacts",
                               disabled: deliveryChanging,
                             },
                           ]
@@ -4115,7 +4117,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         <span className="thread-info__value">
                           {thread.documentDelivery === "native-artifacts"
                             ? "Claude artifacts"
-                            : "Canvas"}
+                            : "Artifact"}
                         </span>
                         <ChevronDown aria-hidden="true" size={12} />
                       </>

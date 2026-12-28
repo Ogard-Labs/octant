@@ -74,7 +74,7 @@
 .board-branch-preview__row label {
   min-width: 0;
   gap: var(--oct-space-2);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .board-branch-preview__order {

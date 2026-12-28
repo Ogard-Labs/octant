@@ -78,6 +78,12 @@ function Assert-Installed {
   }
   $key = Get-ItemProperty -LiteralPath $octantUninstallKey
   if ($key.DisplayName -cne $octantProduct) { throw 'The Apps list entry has the wrong name' }
+  if ($key.Publisher -cne 'Ogard Labs AS') { throw 'The Apps list entry has the wrong publisher' }
+  foreach ($path in @($octantInstaller, $octantExe)) {
+    if ([System.Diagnostics.FileVersionInfo]::GetVersionInfo($path).CompanyName -cne 'Ogard Labs AS') {
+      throw "Wrong company in the file properties of $path"
+    }
+  }
   if ($key.UninstallString -cne ('"' + $octantUninstaller + '"')) { throw 'The Apps list entry runs another uninstaller' }
   if ($key.QuietUninstallString -cne ('"' + $octantUninstaller + '" /S')) { throw 'The quiet uninstall entry is wrong' }
   if ($key.InstallLocation -cne $octantInstall) { throw 'The Apps list entry names another folder' }

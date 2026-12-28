@@ -76,7 +76,7 @@ function createHarnessCanvasClient(): CanvasClient {
       return {
         kind: "unavailable",
         canvasId,
-        reason: "Canvas is no longer available in this Project.",
+        reason: "Artifact is no longer available in this Project.",
       };
     },
     history: async (canvasId) =>
@@ -174,7 +174,7 @@ function CanvasInventoryHarness() {
           projectId={canvasInventoryProjectId}
         />
       </section>
-      <section data-canvas-inventory-evidence="tabs" aria-label="Canvas workspace tabs">
+      <section data-canvas-inventory-evidence="tabs" aria-label="Artifact workspace tabs">
         <ul>
           {tabs.map((tab) => (
             <li key={String(tab.canvasId)}>
@@ -206,7 +206,7 @@ function CanvasInventoryHarness() {
       </section>
       <section data-canvas-inventory-evidence="workspace" data-reload-token={reloadToken}>
         {activeTab === undefined ? (
-          <p data-canvas-inventory-evidence="empty">No canvas tab selected.</p>
+          <p data-canvas-inventory-evidence="empty">No artifact tab selected.</p>
         ) : (
           <CanvasWorkspaceTab
             key={`${String(activeTab.canvasId)}-${reloadToken}`}
@@ -445,7 +445,7 @@ function ExportHarness() {
 
 const params = new URL(location.href).searchParams;
 const root = document.getElementById("root");
-if (!root) throw new Error("Canvas inventory browser evidence root is missing");
+if (!root) throw new Error("Artifact inventory browser evidence root is missing");
 
 createRoot(root).render(
   <StrictMode>

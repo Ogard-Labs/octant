@@ -92,7 +92,7 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
       }}
     >
       <OctantDialogHeader
-        description="Pictures this Canvas's thread generated. The picture goes after the text as its own block."
+        description="Pictures this artifact's thread generated. The picture goes after the text as its own block."
         descriptionId={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
         title="Insert a picture"
         titleId={CANVAS_IMAGE_PICKER_TITLE_ID}

@@ -392,7 +392,7 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, runtime, service } = openHarness();
     const projectId = "c1000000-0000-4000-8000-0000000000a1";
     const canvasId = "c1000000-0000-4000-8000-0000000000a3";
-    seedChatThread(journal, connection, ids.thread, "Has a canvas", "body");
+    seedChatThread(journal, connection, ids.thread, "Has an artifact", "body");
     appendCanvas(journal, canvasId, projectId, ids.thread);
     expect(runtime.canvasProjection.getById(decodeCanvasId(canvasId))).toBeDefined();
     await service.purge(
@@ -406,7 +406,7 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, canvasNetwork, service } = openHarness();
     const canvasId = decodeCanvasId("c1000000-0000-4000-8000-0000000000a3");
     const keptCanvasId = decodeCanvasId("c1000000-0000-4000-8000-0000000000a4");
-    seedChatThread(journal, connection, ids.thread, "Has a canvas", "body");
+    seedChatThread(journal, connection, ids.thread, "Has an artifact", "body");
     appendCanvas(journal, String(canvasId), "c1000000-0000-4000-8000-0000000000a1", ids.thread);
     canvasNetwork.set(canvasId, true);
     canvasNetwork.set(keptCanvasId, true);
@@ -451,7 +451,7 @@ describe("ThreadRetentionService", () => {
   it("erases the Canvas a purged Chat thread outside every Project owned, from the journal and the live projection", async () => {
     const { connection, journal, runtime, service } = openHarness();
     const canvasId = "c1000000-0000-4000-8000-0000000000a5";
-    seedChatThread(journal, connection, ids.thread, "Has its own canvas", "body");
+    seedChatThread(journal, connection, ids.thread, "Has its own artifact", "body");
     appendCanvas(journal, canvasId, null, ids.thread);
     expect(
       runtime.canvasProjection.byThread({ mode: "chat", projectId: null, threadId: ids.thread }),
@@ -531,7 +531,7 @@ function appendCanvas(
     sequence: 1,
     definition: {
       schemaVersion: CANVAS_SCHEMA_VERSION,
-      title: "Erasable Canvas",
+      title: "Erasable artifact",
       provenance,
       sourceManifest: [],
       blocks: [
@@ -938,7 +938,7 @@ describe("workflow records in a purge", () => {
       quiesceWorkflows,
       workThreads: [{ id: String(ids.thread), projectId, updatedAt: earlier }],
       purgeCanvasFiles: () => {
-        if (failFiles) throw new Error("The Canvas folder could not be removed.");
+        if (failFiles) throw new Error("The artifact folder could not be removed.");
       },
     });
     seedProject(connection, projectId);

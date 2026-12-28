@@ -64,7 +64,7 @@ export function authorizeCanvasAction(input: {
   try {
     request = decodeCanvasActionRequest(input.request);
   } catch {
-    reject("malformed-request", "Canvas action request is malformed.");
+    reject("malformed-request", "Artifact action request is malformed.");
   }
   // Defense in depth: the decoded command literal is already constrained by the
   // contract union, but re-assert allowlist membership so the domain set stays
@@ -72,45 +72,45 @@ export function authorizeCanvasAction(input: {
   if (!isAllowlistedCanvasCommand(request.block.command.command)) {
     reject(
       "unknown-command",
-      `Canvas command '${request.block.command.command}' is not on the Octant allowlist.`,
+      `Artifact command '${request.block.command.command}' is not on the Octant allowlist.`,
     );
   }
   const provenance = input.current.definition.provenance;
   if (String(request.canvasId) !== String(input.current.canvasId)) {
-    reject("scope-mismatch", "Canvas action does not match the Canvas.");
+    reject("scope-mismatch", "Artifact action does not match the artifact.");
   }
   if (request.expectedSequence !== input.current.sequence) {
-    reject("stale-version", "Canvas action expected sequence is stale.");
+    reject("stale-version", "Artifact action expected sequence is stale.");
   }
   if (request.hostId !== provenance.hostId) {
-    reject("scope-mismatch", "Canvas action host does not match the Canvas.");
+    reject("scope-mismatch", "Artifact action host does not match the artifact.");
   }
   if (input.context.hostId !== undefined && request.hostId !== input.context.hostId) {
-    reject("scope-mismatch", "Canvas action host does not match the active host.");
+    reject("scope-mismatch", "Artifact action host does not match the active host.");
   }
   if (request.mode !== provenance.mode) {
-    reject("mode-mismatch", "Canvas action mode does not match the Canvas.");
+    reject("mode-mismatch", "Artifact action mode does not match the artifact.");
   }
   if (input.context.mode !== request.mode) {
-    reject("mode-mismatch", "Canvas action mode does not match the active workspace.");
+    reject("mode-mismatch", "Artifact action mode does not match the active workspace.");
   }
   if (String(request.originThreadId) !== String(provenance.threadId)) {
-    reject("origin-thread-mismatch", "Canvas action thread does not match the Canvas.");
+    reject("origin-thread-mismatch", "Artifact action thread does not match the artifact.");
   }
   if (String(input.context.projectId ?? "") !== String(provenance.projectId ?? "")) {
-    reject("scope-mismatch", "Canvas action Project does not match the active workspace.");
+    reject("scope-mismatch", "Artifact action Project does not match the active workspace.");
   }
   if (
     input.context.workspace !== undefined &&
     !sameWorkspace(request.workspace, input.context.workspace)
   ) {
-    reject("scope-mismatch", "Canvas action workspace does not match the active server scope.");
+    reject("scope-mismatch", "Artifact action workspace does not match the active server scope.");
   }
   if (String(request.providerInstanceId) !== String(provenance.providerInstanceId)) {
-    reject("unauthorized", "Canvas action provider is no longer authorized.");
+    reject("unauthorized", "Artifact action provider is no longer authorized.");
   }
   if (request.modelId !== provenance.modelId) {
-    reject("unauthorized", "Canvas action model is no longer authorized.");
+    reject("unauthorized", "Artifact action model is no longer authorized.");
   }
   try {
     clampCanvasAuthority({
@@ -120,7 +120,7 @@ export function authorizeCanvasAction(input: {
   } catch (error) {
     reject(
       "unauthorized",
-      error instanceof Error ? error.message : "Canvas action authority is invalid.",
+      error instanceof Error ? error.message : "Artifact action authority is invalid.",
     );
   }
   return request;
@@ -142,12 +142,12 @@ export function evaluateCanvasActionApproval(
   approval: CanvasActionApproval,
 ): void {
   if (approval.kind === "denied") {
-    reject("approval-denied", "The Canvas action was explicitly denied.");
+    reject("approval-denied", "The artifact action was explicitly denied.");
   }
   if (capability.requiresApproval && approval.kind !== "approved") {
     reject(
       "approval-required",
-      "This Canvas action creates a new thread and requires explicit approval.",
+      "This artifact action creates a new thread and requires explicit approval.",
     );
   }
 }

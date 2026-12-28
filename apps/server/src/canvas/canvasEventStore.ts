@@ -185,7 +185,7 @@ export class CanvasEventStore {
     try {
       this.#actor = decodeActor(options.actor);
     } catch {
-      throw new CanvasEventStoreError("invalid", "Canvas event actor is invalid.");
+      throw new CanvasEventStoreError("invalid", "Artifact event actor is invalid.");
     }
   }
 
@@ -211,7 +211,7 @@ export class CanvasEventStore {
     } catch (error) {
       throw new CanvasEventStoreError(
         "invalid",
-        policyReason(error, "Canvas create append is invalid."),
+        policyReason(error, "Artifact create append is invalid."),
       );
     }
 
@@ -251,7 +251,7 @@ export class CanvasEventStore {
       aggregateId,
       version.sequence,
       CANVAS_CREATED,
-      "Canvas create",
+      "Artifact create",
     );
   }
 
@@ -281,7 +281,7 @@ export class CanvasEventStore {
     } catch (error) {
       throw new CanvasEventStoreError(
         "invalid",
-        policyReason(error, "Canvas version append is invalid."),
+        policyReason(error, "Artifact version append is invalid."),
       );
     }
 
@@ -317,7 +317,7 @@ export class CanvasEventStore {
       aggregateId,
       next.sequence,
       CANVAS_VERSION_APPENDED,
-      "Canvas version append",
+      "Artifact version append",
     );
   }
 
@@ -351,7 +351,7 @@ export class CanvasEventStore {
       aggregateId,
       1,
       CANVAS_REFRESH_RECEIPT_RECORDED,
-      "Canvas refresh receipt",
+      "Artifact refresh receipt",
       CANVAS_REFRESH_AGGREGATE_TYPE,
     );
   }
@@ -386,7 +386,7 @@ export class CanvasEventStore {
       aggregateId,
       1,
       CANVAS_ACTION_RECEIPT_RECORDED,
-      "Canvas action receipt",
+      "Artifact action receipt",
       CANVAS_ACTION_AGGREGATE_TYPE,
     );
   }
@@ -444,7 +444,7 @@ export class CanvasEventStore {
         throw new Error("invalid cursor");
       }
     } catch {
-      throw new CanvasEventStoreError("invalid", "Canvas replay is invalid.");
+      throw new CanvasEventStoreError("invalid", "Artifact replay is invalid.");
     }
 
     const events: EventEnvelope[] = [];
@@ -651,11 +651,11 @@ export class CanvasEventStore {
     if (error instanceof ConcurrencyConflict) {
       return new CanvasEventStoreError(
         "invalid",
-        "Canvas expected version does not match the current head.",
+        "Artifact expected version does not match the current head.",
       );
     }
     if (error instanceof DuplicateEventIdentity) {
-      return new CanvasEventStoreError("invalid", "Canvas event identity is already committed.");
+      return new CanvasEventStoreError("invalid", "Artifact event identity is already committed.");
     }
     throw error;
   }
@@ -703,7 +703,7 @@ function recordsMarks(
 
 /** Why nothing was written, and what the person can do: the check can pass on a second try. */
 export const UNREADABLE_MARK_MESSAGE =
-  "The Canvas could not be checked for outside content, so nothing was written. Try again.";
+  "The artifact could not be checked for outside content, so nothing was written. Try again.";
 
 function unreadableMark(): CanvasEventStoreError {
   return new CanvasEventStoreError("unreadable-mark", UNREADABLE_MARK_MESSAGE);

@@ -7,7 +7,7 @@ export const THREAD_SHARE_COPY = {
   linkLead: (host: string) => t`Nothing leaves ${host} until you share the copy.`,
   linkSteps: (createLink: string): ReadonlyArray<string> => [
     t(
-      "Octant copies the newest messages of this thread, without files or tool records, into a private Canvas and opens it.",
+      "Octant copies the newest messages of this thread, without files or tool records, into a private artifact and opens it.",
     ),
     t("Review the copy there."),
     t`Under Public links, choose ${createLink}.`,
@@ -19,7 +19,7 @@ export const THREAD_SHARE_COPY = {
   linkNotAllowed: (host: string) =>
     t`${host} doesn’t let this phone prepare a public link. Pair the phone on that computer with Full access.`,
   linkFailed: t(
-    "Couldn’t confirm the copy. Look under Canvases for it before you make another. Nothing was published.",
+    "Couldn’t confirm the copy. Look under Artifacts for it before you make another. Nothing was published.",
   ),
   cancel: t("Cancel"),
 

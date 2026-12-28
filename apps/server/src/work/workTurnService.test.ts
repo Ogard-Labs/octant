@@ -4084,7 +4084,7 @@ describe("WorkTurnService", () => {
     const fixture = serviceFixture({
       nativeConversation: true,
       octantInstructionBlocks: () => [
-        { kind: "person-instructions", key: "octant-person-instructions", text: "Use Canvas." },
+        { kind: "person-instructions", key: "octant-person-instructions", text: "Use artifact." },
         { kind: "project-instructions", key: "octant-project-instructions:p", text: "Ship." },
       ],
       personMemoryBlock: () => "Remembered: prefers tables.",
@@ -4149,7 +4149,7 @@ describe("WorkTurnService", () => {
       kind: "accepted",
     });
     await fixture.waitForIdle();
-    expect(runs).toEqual(["Make a slide deck in a new Canvas: launch review"]);
+    expect(runs).toEqual(["Make a slide deck in a new artifact: launch review"]);
     expect(admitPrompt).toHaveBeenCalledWith(
       expect.objectContaining({ mode: "work", threadId: String(ids.thread) }),
     );
@@ -4199,7 +4199,7 @@ describe("WorkTurnService", () => {
     const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
     const fixture = serviceFixture({
       octantInstructionBlocks: () => [
-        { kind: "person-instructions", key: "octant-person-instructions", text: "Use Canvas." },
+        { kind: "person-instructions", key: "octant-person-instructions", text: "Use artifact." },
       ],
       turnRuntime: {
         run: async (input) => {
@@ -4215,7 +4215,7 @@ describe("WorkTurnService", () => {
     expect(contexts[0]).toContainEqual({
       kind: "person-instructions",
       key: "octant-person-instructions",
-      text: "Use Canvas.",
+      text: "Use artifact.",
     });
   });
 

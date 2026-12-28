@@ -69,7 +69,7 @@ export function createThreadFolderHostPort(
         if (error instanceof ThreadFolderServiceError) {
           return { status: error.category, message: error.message };
         }
-        return { status: "failed", message: "Could not complete thread folder request." };
+        return { status: "failed", message: "Could not complete the thread group request." };
       }
     },
     createProposal: (proposalInput) => {
@@ -97,7 +97,7 @@ export function createThreadFolderHostPort(
         if (error instanceof ThreadFolderServiceError) {
           return { status: error.category, message: error.message };
         }
-        return { status: "failed", message: "Could not complete thread folder request." };
+        return { status: "failed", message: "Could not complete the thread group request." };
       }
     },
   };

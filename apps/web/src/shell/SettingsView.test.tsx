@@ -2221,12 +2221,12 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("region", { name: "Row preview" })).toBeVisible();
     const views = screen.getByRole("group", { name: "Sidebar view" });
-    await user.click(within(views).getByRole("button", { name: "Project tree" }));
-    // A Project tree row sits under its Project, so it offers no Project icon or name.
+    await user.click(within(views).getByRole("button", { name: "Projects" }));
+    // A row there sits under its Project, so it offers no Project icon or name.
     expect(screen.queryByRole("button", { name: "Hide Project name" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Show Project name" })).toBeNull();
 
-    // Hiding Branch on Project tree rows leaves the list untouched and keeps legacy properties in sync.
+    // Hiding Branch there leaves the other view untouched and keeps legacy properties in sync.
     await user.click(screen.getByRole("button", { name: "Hide Branch" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -2238,8 +2238,8 @@ describe("SettingsView", () => {
       }),
     );
 
-    // Switching to List edits the list's rows independently.
-    await user.click(within(views).getByRole("button", { name: "List" }));
+    // Activity's rows are edited on their own.
+    await user.click(within(views).getByRole("button", { name: "Activity" }));
     await user.click(screen.getByRole("button", { name: "Hide Time and status" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -2296,10 +2296,20 @@ describe("SettingsView", () => {
     expect(rule).not.toMatch(/overflow|ellipsis/);
   });
 
-  it("keeps the page and its list on the opaque workspace base, including under Glass", () => {
+  it("keeps the page and its list on the workspace base, and goes clear with every other page under Glass", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8").replace(
       /\s+/g,
       " ",
+    );
+    const shell = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ");
+    const clear =
+      /\.shell-frame > \.workspace-layer :is\( ([^)]*\.inbox-layer[^)]*) \) \{ background: transparent; \}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(clear.split(", ")).toEqual(
+      expect.arrayContaining([".settings-layer", ".settings-view"]),
     );
     expect(styles).toMatch(
       /\.settings-view \{[^}]*background: var\(--octant-panel-opaque, var\(--octant-app-background\)\);/,
@@ -2678,7 +2688,7 @@ describe("SettingsView", () => {
     expectOpen("Sidebar");
     const projects = within(screen.getByRole("group", { name: "Sidebar view" })).getByRole(
       "button",
-      { name: "Project tree" },
+      { name: "Projects" },
     );
     expect(projects).toHaveFocus();
     expect(projects).toHaveAttribute("aria-pressed", "true");
@@ -4179,17 +4189,17 @@ describe("SettingsView", () => {
     }
   });
 
-  it("shows Thread folders as off by default under Settings › Experimental, revealing sub-settings only when turned on", async () => {
+  it("keeps Thread groups on the Sidebar page, off by default, with its own choices only once it is on", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     const { rerender } = renderSettings({ onSettingsChange });
-    navigateTo("Experimental");
+    navigateTo("Sidebar");
 
-    const mainSwitch = screen.getByRole("switch", { name: "Thread folders" });
+    const mainSwitch = screen.getByRole("switch", { name: "Thread groups" });
     expect(mainSwitch).not.toBeChecked();
-    expectOpen("Experimental");
-    expect(screen.queryByRole("switch", { name: "Let agents propose folders" })).toBeNull();
-    expect(screen.queryByRole("switch", { name: "Auto-file new threads" })).toBeNull();
+    expectOpen("Sidebar");
+    expect(screen.queryByRole("switch", { name: "Let agents suggest groups" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Sort new threads into groups" })).toBeNull();
 
     await user.click(mainSwitch);
     expect(onSettingsChange).toHaveBeenCalledWith({ threadFoldersEnabled: true });
@@ -4202,8 +4212,8 @@ describe("SettingsView", () => {
       />,
     );
 
-    const agentProposalsSwitch = screen.getByRole("switch", { name: "Let agents propose folders" });
-    const autoFileSwitch = screen.getByRole("switch", { name: "Auto-file new threads" });
+    const agentProposalsSwitch = screen.getByRole("switch", { name: "Let agents suggest groups" });
+    const autoFileSwitch = screen.getByRole("switch", { name: "Sort new threads into groups" });
     expect(agentProposalsSwitch).toBeChecked();
     expect(autoFileSwitch).not.toBeChecked();
 

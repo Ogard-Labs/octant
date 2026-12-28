@@ -327,7 +327,7 @@ function ThreadCanvasItem({
           }
           readOnlyReason={
             !provenanceMatches
-              ? t("Open this Canvas in its owning thread to answer.")
+              ? t("Open this artifact in its owning thread to answer.")
               : !props.canMutate
                 ? t("This session cannot send answers to this thread.")
                 : undefined

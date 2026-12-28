@@ -20,9 +20,9 @@ import type {
 } from "../shell/hostBridge";
 
 export interface WhatsNewCardContent {
-  readonly version: string;
   readonly headline: string;
-  readonly summary?: string;
+  /** How many changes the notes list; 0 when they are written as plain text. */
+  readonly changes: number;
 }
 
 /**
@@ -50,34 +50,16 @@ export interface WhatsNewController {
 }
 
 /**
- * The headline is the notes' first non-empty line; the summary is the next
- * paragraph. The notes stay plain text, so a build with a single paragraph
- * gets a card with a headline alone.
+ * The headline is the notes' first non-empty line, and `changes` how many list
+ * items follow it. The notes stay plain text, so a build without a list gets a
+ * card with a headline alone.
  */
-export function whatsNewCardContent(version: string, text: string): WhatsNewCardContent {
-  const lines = text.split("\n");
-  const headlineIndex = lines.findIndex((line) => line.trim().length > 0);
-  if (headlineIndex < 0) return { version, headline: "" };
-  const headline = (lines[headlineIndex] ?? "").trim();
-  const summary = lines
-    .slice(headlineIndex + 1)
-    .join("\n")
-    .split(/\n\s*\n/)
-    .map((block) =>
-      block
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0)
-        // A list reads on the card as its items, one after another.
-        .reduce((joined, line) => {
-          const item = /^[-*•] /.test(line);
-          const words = item ? line.slice(2) : line;
-          if (joined.length === 0) return words;
-          return `${joined}${item ? " · " : " "}${words}`;
-        }, ""),
-    )
-    .find((paragraph) => paragraph.length > 0);
-  return { version, headline, ...(summary === undefined ? {} : { summary }) };
+export function whatsNewCardContent(text: string): WhatsNewCardContent {
+  const [headline = "", ...rest] = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  return { headline, changes: rest.filter((line) => /^[-*•] /.test(line)).length };
 }
 
 /**
@@ -142,7 +124,7 @@ export function useWhatsNewAfterUpdate(options: {
     () =>
       due === undefined || due.announcements !== undefined
         ? undefined
-        : whatsNewCardContent(due.version, due.text),
+        : whatsNewCardContent(due.text),
     [due],
   );
   // One controller until something in it changes. The sidebar takes it as a
