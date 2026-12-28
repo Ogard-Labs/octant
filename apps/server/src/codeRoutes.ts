@@ -1707,6 +1707,22 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
+          // A merge is the person's: the merge routes admit no other device, and
+          // sending the same merge as an operation is no way around them.
+          if (
+            operation.kind === "merge-pull-request" &&
+            (callerAuthority !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Only you, from a window or a device paired at Full access, can merge a pull request.",
+              },
+              403,
+              origin,
+            );
+          }
           const operationActRefusal = hubIntroduced
             ? await hubActOperationRefusal(operation)
             : undefined;

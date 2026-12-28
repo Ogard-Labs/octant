@@ -1245,7 +1245,8 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   device can merge yet, one the host knows only through the hub's roster
   included: the merge routes are in no remote action catalogue, so the host
   refuses such a device before it reads the switch below, with an unlock or
-  without one (2026-12-28;
+  without one. The same merge sent as a Code operation is refused from it too,
+  where **Agents may merge** used to let it through (2026-12-28;
   [Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
   **Owner unlock before a phone or browser merges** is a host switch, off by
   default and set only from a window on that host
