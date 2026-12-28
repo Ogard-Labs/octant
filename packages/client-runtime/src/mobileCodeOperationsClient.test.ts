@@ -249,7 +249,13 @@ describe("mobile pull-request merge", () => {
       transportFor({ refresh: detailView(), switches: switchesView }),
       target,
     );
-    expect(ready).toEqual({ headSha: head, mergeable: true, mergeWhenReady: { status: "off" } });
+    expect(ready).toEqual({
+      headSha: head,
+      headBranch: "feature/a",
+      baseBranch: "main",
+      mergeable: true,
+      mergeWhenReady: { status: "off" },
+    });
     const conflicting = await loadMobilePullRequestMergeState(
       transportFor({
         refresh: detailView({ mergeability: "conflicting" }),
