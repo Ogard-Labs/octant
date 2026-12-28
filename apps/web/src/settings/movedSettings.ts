@@ -69,7 +69,7 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
 
 /** Settings with no row of their own, by the page that explains them. */
 const PAGE_OF_UNLISTED_SETTINGS: ReadonlyMap<string, SettingsSectionId> = new Map([
-  ["chat-searxng-url", "integrations"],
+  ["text-searxng-url", "integrations"],
   ["mode-switcher", "sidebar"],
   ["vision-reviewer", "navigator"],
 ]);

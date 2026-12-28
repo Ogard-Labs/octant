@@ -102,6 +102,15 @@ describe("buildFolderlessMarkdownExport", () => {
     );
   });
 
+  it("uses a thread name when the title has no filename characters", () => {
+    const view = viewFixture();
+    const exported = buildFolderlessMarkdownExport({
+      view: viewFixture({ thread: { ...view.thread, title: "💡" } }),
+      connectionStatus: "connected",
+    });
+    expect(exported.fileName).toBe("octant-thread.md");
+  });
+
   it("exports the whole conversation with its provenance and claims no gaps", () => {
     const exported = buildFolderlessMarkdownExport({
       view: viewFixture(),

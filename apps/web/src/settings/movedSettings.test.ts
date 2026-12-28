@@ -516,6 +516,15 @@ describe("a link written for an earlier Settings layout", () => {
     });
   });
 
+  it("opens Integrations for a saved search service link", () => {
+    const link = decodeSettingsDeepLink({ section: "chat", setting: "chat-searxng-url" });
+    expect(currentSettingsLink(link)).toEqual({
+      section: "integrations",
+      setting: "text-searxng-url",
+    });
+    expect(publishedLink(link).setting).toBe("chat-searxng-url");
+  });
+
   it("leaves a link to a setting General and Appearance kept where it was", () => {
     for (const link of [
       { section: "general", setting: settingId("user-profile") },

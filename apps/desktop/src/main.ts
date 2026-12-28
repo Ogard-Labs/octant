@@ -2055,7 +2055,7 @@ function installTrustedRendererRequestHeaders(): void {
         hostInteractionTraceEnabled() &&
         isFolderlessThreadBootstrapRequest(details.url, context.serverOrigin)
       ) {
-        markHostInteraction("renderer", "chat-bootstrap-sent");
+        markHostInteraction("renderer", "thread-bootstrap-sent");
       }
       callback({
         requestHeaders: decorateTrustedRendererHeaders({
@@ -2070,7 +2070,7 @@ function installTrustedRendererRequestHeaders(): void {
   if (!hostInteractionTraceEnabled()) return;
   const folderlessThreadBootstrapSettled = (
     details: { readonly url: string; readonly webContentsId?: number },
-    name: "chat-bootstrap-answered" | "chat-bootstrap-failed",
+    name: "thread-bootstrap-answered" | "thread-bootstrap-failed",
   ) => {
     const context =
       details.webContentsId === undefined
@@ -2085,11 +2085,11 @@ function installTrustedRendererRequestHeaders(): void {
   };
   session.defaultSession.webRequest.onCompleted(
     { urls: ["http://*/*", "https://*/*"] },
-    (details) => folderlessThreadBootstrapSettled(details, "chat-bootstrap-answered"),
+    (details) => folderlessThreadBootstrapSettled(details, "thread-bootstrap-answered"),
   );
   session.defaultSession.webRequest.onErrorOccurred(
     { urls: ["http://*/*", "https://*/*"] },
-    (details) => folderlessThreadBootstrapSettled(details, "chat-bootstrap-failed"),
+    (details) => folderlessThreadBootstrapSettled(details, "thread-bootstrap-failed"),
   );
 }
 

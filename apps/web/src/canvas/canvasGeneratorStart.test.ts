@@ -19,7 +19,7 @@ function request(overrides: Partial<CanvasGeneratorRequest> = {}): CanvasGenerat
     title: "New look",
     prompt: "Make a new look for my artifacts.",
     selection,
-    place: { kind: "chat" },
+    place: { kind: "folderless" },
     pictures: [],
     ...overrides,
   };

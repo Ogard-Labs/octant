@@ -2517,7 +2517,7 @@ function OrdinaryFolderlessWorkspace(
             />
           </PendingRequests>
           {readOnly ? (
-            <ComposerNoticePill alone idPrefix="chat-read-only" notices={paneNotices} />
+            <ComposerNoticePill alone idPrefix="text-read-only" notices={paneNotices} />
           ) : null}
           <FolderlessComposer
             agentThreadId={

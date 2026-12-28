@@ -24,6 +24,7 @@ const rows = [
   ["chat-personality", "text-personality"],
   ["chat-research-enabled", "text-research-enabled"],
   ["chat-research-backend", "text-research-backend"],
+  ["chat-searxng-url", "text-searxng-url"],
   ["chat-restart-continuation", "text-restart-continuation"],
   ["work-default-model", "folder-default-model"],
   ["work-default-access", "folder-default-access"],

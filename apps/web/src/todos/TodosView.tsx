@@ -942,7 +942,7 @@ function TodoStartControl(props: {
   }
   const valueOf = (target: TodoStartTarget) =>
     target.kind === THREAD_ROUTE.text
-      ? "chat"
+      ? "no-project"
       : `project:${target.hostId ?? String(props.hostId)}:${target.projectId}`;
   return (
     <OctantMenu

@@ -29,7 +29,7 @@ import { CanvasPictureThumb } from "./CanvasPictureThumb";
 
 /** Where the generator's thread opens: an ordinary text thread, or the current Project. */
 export type CanvasGeneratorPlace =
-  | { readonly kind: "chat" }
+  | { readonly kind: "folderless" }
   | {
       readonly kind: "project";
       readonly mode: FolderBoundRoute;
@@ -251,7 +251,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
         place:
           inProject && project !== undefined
             ? { kind: "project", mode: project.mode, projectId: project.projectId }
-            : { kind: "chat" },
+            : { kind: "folderless" },
         pictures: chosen.map((picture) => picture.file),
       });
     } catch {
@@ -332,9 +332,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                 onValueChange={(value) => choosePlace(value === "project")}
                 options={[
                   { id: "project", label: placeName },
-                  { id: "chat", label: "A new thread without a folder" },
+                  { id: "folderless", label: "A new thread without a folder" },
                 ]}
-                value={inProject ? "project" : "chat"}
+                value={inProject ? "project" : "folderless"}
               />
             </>
           )}

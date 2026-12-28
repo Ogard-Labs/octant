@@ -197,5 +197,5 @@ function exportFileSlug(title: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  return slug.length === 0 ? "octant-chat" : slug;
+  return slug.length === 0 ? "octant-thread" : slug;
 }
