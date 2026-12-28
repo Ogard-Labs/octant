@@ -80,9 +80,11 @@ export function useSidebarRowProperties(): SidebarRowPropertyVisibility {
  * standalone outside the sidebar, in which case rows fall back to the default
  * 3-line arrangement.
  */
-type PresentedRowLayout = SidebarRowLayout & {
+export type PresentedRowLayout = SidebarRowLayout & {
   /** The list's default row, drawn at the list's own type and insets. */
   readonly activityFeed?: boolean;
+  /** The one line of a snoozed, settled or archived thread: its linked work is one short mark. */
+  readonly resting?: boolean;
 };
 
 export const SidebarRowLayoutContext = createContext<PresentedRowLayout | undefined>(undefined);

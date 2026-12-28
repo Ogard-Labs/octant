@@ -28,6 +28,7 @@ import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
 import { StatusGlyph } from "../ui/StatusGlyph";
 import { StatusMark } from "../ui/StatusMark";
 import type { ThreadCheckoutChip, ThreadProviderIdentity } from "../shell/navigationModel";
+import type { PresentedRowLayout } from "../shell/sidebarRowProperties";
 
 type ThreadRowPullRequest = ThreadBoardPullRequestSummaries["items"][number];
 
@@ -446,7 +447,7 @@ function fitTitleWords(title: HTMLSpanElement | null) {
 export function SidebarThreadRowContent(props: {
   readonly title: string;
   /** Optional slot-based row layout; absent keeps the built-in three-line shape. */
-  readonly layout?: SidebarRowLayout & { readonly activityFeed?: boolean };
+  readonly layout?: PresentedRowLayout;
   /** Names the outside agent that started the thread, when one did. */
   readonly threadId?: string;
   readonly provider?: ThreadProviderIdentity;
@@ -627,7 +628,11 @@ export function SidebarThreadRowContent(props: {
   // The list's own row has the computer, the issue and the provider on one line
   // with it, so a thread that worked through many pull requests says how many
   // more there are beside the newest one's mark. Its number is in the tooltip.
-  const foldsNumber = props.layout?.activityFeed === true && (props.morePullRequests ?? 0) > 0;
+  // The one line of a thread at rest has the title there too, so its mark
+  // stands without a number or a key, and counts only what comes after it.
+  const resting = props.layout?.resting === true;
+  const foldsNumber =
+    resting || (props.layout?.activityFeed === true && (props.morePullRequests ?? 0) > 0);
 
   const pullRequestChecksNote = (checks: ThreadRowPullRequest["checks"] | undefined): string =>
     checks === undefined || checks === "unknown" ? "" : ` · ${CHECKS_WORDS[checks]}`;
@@ -698,6 +703,12 @@ export function SidebarThreadRowContent(props: {
   // (a number, then "+2"): one ticket, the key of the issue it belongs to, then how many
   // others it wrote to. Two tickets side by side read as two marks of one kind.
   const issuesWordsForChip = issuesWords(props.issueKey, issueCount);
+  const moreIssues =
+    issueCount <= 0 ? null : (
+      <span aria-hidden="true" className="sidebar-navigation__thread-issue-more">
+        +{String(issueCount)}
+      </span>
+    );
   const issuesNode =
     issuesWordsForChip === undefined ? null : (
       <span
@@ -721,12 +732,12 @@ export function SidebarThreadRowContent(props: {
         <Issue aria-hidden="true" size={16} />
         {props.issueKey === undefined ? (
           <span aria-hidden="true">{String(issueCount)}</span>
+        ) : resting ? (
+          moreIssues
         ) : (
           <span aria-hidden="true" className="sidebar-navigation__thread-issue">
             <span className="sidebar-navigation__thread-issue-key">{props.issueKey.reference}</span>
-            {issueCount <= 0 ? null : (
-              <span className="sidebar-navigation__thread-issue-more">+{String(issueCount)}</span>
-            )}
+            {moreIssues}
           </span>
         )}
       </span>
@@ -1069,6 +1080,7 @@ export function SidebarThreadRowContent(props: {
       <span
         className="sidebar-navigation__thread-copy"
         data-custom-layout="true"
+        data-resting={resting ? "true" : undefined}
         data-row-height={layout.rowHeight}
       >
         {resolvedLines.map(({ key, configured, items }) => {
@@ -1147,7 +1159,7 @@ export function SidebarThreadRowContent(props: {
               {key === "top" && foldTimeOntoTop ? (
                 <span className="sidebar-navigation__thread-end">
                   {props.state === undefined ? (
-                    drawsProvider ? (
+                    drawsProvider && sidebarRowLayoutHasField(layout, "provider") ? (
                       provider
                     ) : null
                   ) : (

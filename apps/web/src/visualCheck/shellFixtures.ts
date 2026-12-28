@@ -18,6 +18,7 @@ import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import type { ThreadGroupsController } from "../projects/threadGroupStore";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadSearchContentHit } from "../shell/threadSearchViewModel";
 import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
 import type { WindowControlsProps } from "../shell/WindowControls";
@@ -107,6 +108,116 @@ export const SHELL_THREADS = [
     title: "Round prices on the order page",
     unread: true,
     updatedAt: "2026-08-17T15:00:00.000Z",
+  },
+];
+
+/** `count` pull requests in one state, the newest one first. */
+function pullRequests(number: number, state: "open" | "merged", count = 1) {
+  return {
+    items: Array.from({ length: count }, (_, index) => ({
+      identity: {
+        projectId: CODE_PROJECT.id,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: number - index,
+      },
+      title: `Pull request ${String(number - index)}`,
+      state,
+      checks: "passing" as const,
+      review: "approved" as const,
+      mergeability: "mergeable" as const,
+      freshness: "fresh" as const,
+      readyToMerge: false,
+    })),
+    hiddenCount: 0,
+  };
+}
+
+const SNOOZED = {
+  shelf: "snoozed",
+  snooze: { until: "2026-08-19T08:00:00.000Z", at: "2026-08-18T08:00:00.000Z" },
+  updatedAt: "2026-08-18T08:00:00.000Z",
+  provider: { displayName: "Claude", driverKind: "claude" },
+} as const;
+
+const SETTLED = {
+  shelf: "completed",
+  provider: { displayName: "Codex", driverKind: "codex" },
+} as const;
+
+/**
+ * Threads the person put away: snoozed for hours, for days, until checks finish
+ * and with no end, then settled. Among them are a title too long for its row,
+ * two that start alike, linked work of each kind, a result nobody has read and
+ * a thread in no Project.
+ */
+export const SHELL_RESTING_THREADS: ReadonlyArray<ThreadNavigationItem> = [
+  {
+    ...SNOOZED,
+    projectId: String(CODE_PROJECT.id),
+    threadId: "shell-snoozed-hours",
+    title: "Compare the two upload libraries",
+    wakeLabel: "23h",
+    touchedIssues: {
+      items: ["OCT-701", "OCT-702", "OCT-703"].map((identifier) => ({
+        forge: "linear",
+        identifier,
+        observedAt: VISUAL_NOW,
+      })),
+      hiddenCount: 0,
+    },
+  },
+  {
+    ...SNOOZED,
+    projectId: String(STOREFRONT.id),
+    threadId: "shell-snoozed-days",
+    title: "Ask the supplier for the new price list and the delivery dates",
+    wakeLabel: "7d",
+  },
+  {
+    ...SNOOZED,
+    projectId: String(CODE_PROJECT.id),
+    threadId: "shell-snoozed-checks",
+    title: "Update the toolchain",
+    wakeLabel: "Checks",
+    pullRequests: pullRequests(1188, "open"),
+  },
+  {
+    ...SNOOZED,
+    threadId: "shell-snoozed-no-end",
+    title: "Think about a second warehouse",
+    wakeLabel: "∞",
+  },
+  {
+    ...SETTLED,
+    projectId: String(CODE_PROJECT.id),
+    threadId: "shell-settled-merged",
+    title: "Add a shortcut for the board",
+    updatedAt: "2026-08-18T08:41:00.000Z",
+    pullRequests: pullRequests(1201, "merged"),
+  },
+  {
+    ...SETTLED,
+    projectId: String(STOREFRONT.id),
+    threadId: "shell-settled-document",
+    title: "Cart prototype (document size)",
+    updatedAt: "2026-08-18T05:00:00.000Z",
+    pullRequests: pullRequests(96, "merged", 3),
+  },
+  {
+    ...SETTLED,
+    projectId: String(STOREFRONT.id),
+    threadId: "shell-settled-phone",
+    title: "Cart prototype (phone size)",
+    updatedAt: "2026-08-17T20:00:00.000Z",
+    unread: true,
+  },
+  {
+    ...SETTLED,
+    projectId: String(CODE_PROJECT.id),
+    threadId: "shell-settled-retries",
+    title: "Check the retry limits",
+    updatedAt: "2026-08-15T07:00:00.000Z",
   },
 ];
 

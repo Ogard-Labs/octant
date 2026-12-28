@@ -49,6 +49,7 @@ import {
   groupProjectsForView,
   isDefaultActivityRow,
   resolveSidebarRowLayouts,
+  restingSidebarRowLayout,
   sidebarRowLayoutHasField,
   sidebarRowPropertiesFromLayouts,
   sortProjectsForView,
@@ -623,6 +624,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     const defaultRow = props.rowLayouts === undefined || isDefaultActivityRow(layout);
     return { ...layout, ...(defaultRow ? { activityFeed: true } : {}) };
   }, [arrangement, resolvedRowLayouts, props.rowLayouts]);
+  // Threads at rest are looked up, not worked through, so each takes one line
+  // at the foot in every arrangement, whatever the rows above it draw.
+  const restingRowLayout = useMemo(() => {
+    const view = activityView ? "activity" : "projects";
+    return { ...restingSidebarRowLayout(resolvedRowLayouts[view], view), resting: true };
+  }, [activityView, resolvedRowLayouts]);
   const snoozedThreads = everyListedThread?.filter((thread) => thread.shelf === "snoozed") ?? [];
   const completedThreads =
     everyListedThread?.filter((thread) => thread.shelf === "completed") ?? [];
@@ -1667,30 +1674,33 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                       </SidebarRowPropertiesContext.Provider>
                     </SidebarRowLayoutContext.Provider>
                   )}
-                  {renderShelf(snoozedShelf)}
-                  {renderShelf(settledShelf)}
-                  {archivedChoice?.shown !== true || props.archivedThreads === undefined ? null : (
-                    <LazyPartBoundary what="the archived threads">
-                      <Suspense fallback={null}>
-                        <ArchivedThreadsGroup
-                          {...(props.activeThreadId === undefined
-                            ? {}
-                            : { activeThreadId: props.activeThreadId })}
-                          {...(props.openThreadIds === undefined
-                            ? {}
-                            : { openThreadIds: props.openThreadIds })}
-                          collapsedLimit={SIDEBAR_THREAD_LIMIT}
-                          folds={folds}
-                          listedThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
-                          {...(props.onOpenArchive === undefined
-                            ? {}
-                            : { onOpenArchive: props.onOpenArchive })}
-                          projectNameForThread={projectNameForThread}
-                          source={props.archivedThreads}
-                        />
-                      </Suspense>
-                    </LazyPartBoundary>
-                  )}
+                  <SidebarRowLayoutContext.Provider value={restingRowLayout}>
+                    {renderShelf(snoozedShelf)}
+                    {renderShelf(settledShelf)}
+                    {archivedChoice?.shown !== true ||
+                    props.archivedThreads === undefined ? null : (
+                      <LazyPartBoundary what="the archived threads">
+                        <Suspense fallback={null}>
+                          <ArchivedThreadsGroup
+                            {...(props.activeThreadId === undefined
+                              ? {}
+                              : { activeThreadId: props.activeThreadId })}
+                            {...(props.openThreadIds === undefined
+                              ? {}
+                              : { openThreadIds: props.openThreadIds })}
+                            collapsedLimit={SIDEBAR_THREAD_LIMIT}
+                            folds={folds}
+                            listedThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
+                            {...(props.onOpenArchive === undefined
+                              ? {}
+                              : { onOpenArchive: props.onOpenArchive })}
+                            projectNameForThread={projectNameForThread}
+                            source={props.archivedThreads}
+                          />
+                        </Suspense>
+                      </LazyPartBoundary>
+                    )}
+                  </SidebarRowLayoutContext.Provider>
                 </div>
               ) : null}
             </nav>

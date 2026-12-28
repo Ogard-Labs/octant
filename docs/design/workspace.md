@@ -665,26 +665,24 @@ so are settled threads once the time set in Settings has passed. Restore
 brings one back."). It has no button: nothing is done from an empty archive.
 A tab restored on an archived Code thread reads that thread by id to name it.
 
-Under the state headings, Working is a heading of the list in its own place
-after Needs you, and **Snoozed** and **Settled** are its last two groups. A running thread changes
-state on its own, so it moves between headings as its turns start and end; the
-headings say where it went (maintainer decision, 2026-12-23). With the
-headings off there is nothing to say so, and Working (followed by the threads
-waiting on pull requests), Snoozed and Settled sit together at the foot of the
-sidebar, in that order. That foot stays in sight while the list above scrolls,
-takes at most 40% of the sidebar's height and scrolls inside itself beyond
-that, with a hairline above it and no ground of its own: the list scrolls
-above it, never under it, because an opaque ground drew a slab on the
+**Working** (followed by the threads waiting on pull requests), **Snoozed** and
+**Settled** sit together at the foot of the sidebar, in that order, with the
+state headings on or off (maintainer decision, 2026-12-26). A running thread
+changes state on its own as its turns start and end, so what runs keeps one
+place while the list above scrolls. In the Project tree a running thread stays
+under its Project, and the foot holds Snoozed and Settled (maintainer request,
+2026-11-24). The foot takes at most half the sidebar's height and scrolls inside
+itself beyond that, with no line over it and no ground of its own: the list
+scrolls above it, never under it, because an opaque ground drew a slab on the
 translucent sidebar (the narrow drawer scrolls as one column, so there the
 foot sticks and paints the drawer's opaque ground). Its headings are the
-list's own headings and its rows the list's rows; the hairline alone sets it
-off. A thread waiting on an approval or an answer is not working and stands
-under Needs you, with its Permission or Input word and how long it has waited.
-A pinned thread and a coordinator keep their place under Pinned while they
-run. Settled rows are the compact
-shelf rows, each with how long ago it settled. With no threads above it, the
-foot alone is the sidebar's list. The Project tree keeps Snoozed and Settled
-below its Project groups (maintainer request, 2026-11-24). Every group folds
+list's own headings. Working's rows are the list's rows, and a snoozed or
+settled thread takes one line, with the time until it wakes or how long ago it
+last moved (maintainer request, 2026-12-28). A thread waiting on an approval or
+an answer is not working and stands under Needs you, with its Permission or
+Input word and how long it has waited. A pinned thread and a coordinator keep
+their place under Pinned while they run. With no threads above it, the foot
+alone is the sidebar's list. Every group folds
 from its heading or its Project's row, keeps its count, still shows the thread
 the workspace has open, and stays as the person left it across a restart
 ([Workspace presentation: Sidebar](workspace-presentation.md#sidebar)).
@@ -1274,7 +1272,8 @@ kept on this device, adds an **Archived** group after Settled in every view
 the group reads the newest of each kind from the host's archive pages, as the
 Archive page does, and only while it is shown. It reads again when a thread joins
 or leaves the sidebar, so one just archived appears and one just restored goes. A
-row opens its thread or offers **Restore**, with Undo, and nothing else: it is not
+row is the one line a settled thread takes. It opens its thread or offers
+**Restore**, with Undo, and nothing else: it is not
 dragged and takes no part in a selection. Eight rows, then **Show more (n)**, and
 **Open Archive** for the rest. The heading counts them once every page is read; while
 the host says older ones remain it shows no number, since it does not say how
@@ -1525,9 +1524,9 @@ supply the day period on a 12-hour clock.
 **Wake** and Undo. The last four-digit UTC instant,
 `9999-12-31T23:59:59.999Z`, keeps the required timestamp readable for
 existing journals and paired clients. Check waits use the same time with
-a separate record identifying the request. For an ordinary snooze, show
-**Indefinitely** in place of a countdown. Usage-limit resets keep their
-own rules.
+a separate record identifying the request. For an ordinary snooze, the row
+shows **∞** in place of a countdown, and its tooltip and name say "Snoozed
+indefinitely". Usage-limit resets keep their own rules.
 
 After a divider, **Custom…** opens a local date and time for the named thread
 or the captured selection. Start at 09:00 tomorrow, preview the local zone

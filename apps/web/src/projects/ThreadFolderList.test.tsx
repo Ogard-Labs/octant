@@ -432,6 +432,34 @@ describe("groups in the sidebar", () => {
     },
   );
 
+  it("keeps a settled thread at the foot on one line, under rows that take three", async () => {
+    window.localStorage.setItem("octant.sidebar.activity-view.v1.code", "folders");
+    const { groups } = await openThreadGroups();
+    render(
+      <ProjectSidebarSection
+        {...SIDEBAR}
+        ownGroups={{ controller: groups(), agentProposalsEnabled: false, onTurnOn: vi.fn() }}
+        threads={[
+          ...SIDEBAR.threads,
+          {
+            completedAt: NOW,
+            mode: "code",
+            shelf: "completed",
+            threadId: "t-2",
+            title: "Shipped the fix",
+            updatedAt: NOW,
+          },
+        ]}
+      />,
+    );
+    const lines = (name: RegExp) =>
+      screen.getByRole("button", { name }).querySelectorAll("[data-line]");
+    expect(await screen.findByText("Ungrouped")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Settled 1" }));
+    expect(lines(/^Shipped the fix/)).toHaveLength(1);
+    expect(lines(/^Open thread/).length).toBeGreaterThan(1);
+  });
+
   it("says why a group could not be changed", async () => {
     const { groups } = await openThreadGroups();
     const dismissNotice = vi.fn();

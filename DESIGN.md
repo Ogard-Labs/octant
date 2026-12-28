@@ -1782,7 +1782,10 @@ and **Settled** are docked at the foot of the sidebar, in both arrangements and 
 Headings off as well, so what runs keeps one place while the list scrolls (maintainer
 decision, 2026-12-26). The foot has no line over it; an open group shows its rows
 there, and the three together take half the sidebar's height at most and scroll
-inside it. A heading and its count are in the muted ink, open or folded; Needs you and Finished
+inside it. Under Snoozed, Settled and Archived a thread takes one line in every
+arrangement, 36px (26px in Compact): the Project's mark, the title, one short mark of
+its linked work, and the time it wakes or last moved
+(maintainer request, 2026-12-28). A heading and its count are in the muted ink, open or folded; Needs you and Finished
 lead with a dot in their state's tone, folded or open, and the words and
 counts stay quiet, so a colour in the list always means a state. No heading stands over an
 empty group, and with nothing pinned or in any state the list has no caption at
@@ -1790,13 +1793,9 @@ all. Every group folds, in both arrangements, and a folded one keeps its count
 and the open thread's row; a folded Project, Pinned or Earlier also shows one
 mark for each state inside it. With
 Headings off the unpinned rows are one run whatever Projects they hold. Every
-row names its Project under its title (maintainer decisions, 2026-12-20 and 2026-12-26): the same Project on every row is what tells a
-list of threads from a list of titles. The computer is named only when it is
-another one (maintainer decision, 2026-12-23), since this computer's name on
-every row said nothing and cost each a line: a row is two lines, about 57px, and
-a third appears only for linked work, a branch or worktree, running marks or
-another computer
-([Workspace](docs/design/workspace-presentation.md#sidebar)). A thread's pane header is the
+row says its Project, by its mark and name or, at rest, by its mark (maintainer decisions,
+2026-12-20 and 2026-12-28): the same Project on every row is what tells a list of threads from
+a list of titles ([Workspace](docs/design/workspace-presentation.md#sidebar)). A thread's pane header is the
 same breadcrumb in the stage's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
 thread's title at medium weight in the strong ink. A pane that shows a

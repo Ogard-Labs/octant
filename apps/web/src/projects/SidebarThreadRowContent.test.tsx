@@ -1,4 +1,5 @@
 import { DEFAULT_SIDEBAR_ROW_LAYOUTS } from "@octant/contracts/shell";
+import { restingSidebarRowLayout } from "@octant/domain";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
@@ -734,6 +735,54 @@ describe("SidebarThreadRowContent default layout", () => {
       expect(container.querySelector(".sidebar-navigation__thread-age")).toBeNull();
       unmount();
     }
+  });
+});
+
+describe("SidebarThreadRowContent at rest", () => {
+  const layout = {
+    ...restingSidebarRowLayout(DEFAULT_SIDEBAR_ROW_LAYOUTS.activity, "activity"),
+    resting: true,
+  };
+  const issueKey = { reference: "OCT-1001", name: "Linear issue OCT-1001, Phone app" };
+
+  it("ends its one line in the time, after its state's mark with the word in the tooltip, and no provider's mark", () => {
+    const row = {
+      age: { label: "13h" },
+      layout,
+      projectId: "20000000-0000-4000-8000-0000000000aa",
+      projectName: "Octant",
+      provider: { displayName: "Codex", driverKind: "codex" },
+      title: "Search flow",
+    };
+    const { container, rerender } = render(<SidebarThreadRowContent {...row} />);
+    for (const stands of [{}, { state: ready }]) {
+      rerender(<SidebarThreadRowContent {...row} {...stands} />);
+      expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
+      expect(container).toHaveTextContent(/^OCSearch flow13h$/);
+      expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+    }
+    expect(screen.getByTitle("Finished").querySelector("svg")).not.toBeNull();
+  });
+
+  it("draws its linked work as one short mark and names it whole in the tooltip", () => {
+    const row = { age: { label: "4h" }, layout, projectName: "Octant", title: "Phone app" };
+    const { rerender } = render(<SidebarThreadRowContent {...row} pullRequest={pullRequest} />);
+    const mark = (name: string) => screen.getByRole("img", { name });
+    expect(mark("pull request #1205 open")).toHaveTextContent(/^$/);
+    expect(mark("pull request #1205 open")).toHaveAttribute("title", "Pull request #1205 · open");
+
+    rerender(<SidebarThreadRowContent {...row} morePullRequests={2} pullRequest={pullRequest} />);
+    expect(mark("pull request #1205 open and 2 more pull requests")).toHaveTextContent(/^\+2$/);
+
+    rerender(<SidebarThreadRowContent {...row} issueKey={issueKey} />);
+    expect(mark("issue OCT-1001")).toHaveTextContent(/^$/);
+    expect(mark("issue OCT-1001")).toHaveAttribute("title", issueKey.name);
+
+    rerender(<SidebarThreadRowContent {...row} issueCount={3} issueKey={issueKey} />);
+    expect(mark("issue OCT-1001 and 3 issues")).toHaveTextContent(/^\+3$/);
+
+    rerender(<SidebarThreadRowContent {...row} issueCount={25} />);
+    expect(mark("25 issues")).toHaveTextContent(/^25$/);
   });
 });
 

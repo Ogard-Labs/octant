@@ -402,10 +402,10 @@ line), Time and status, Project icon and Project name (Activity only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Working agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
-keeping a snooze's remaining time or **Indefinitely** pinned at the end of
-the top line. This label can grow beyond the usual action slot so the full
-word stays visible. A thread's state word still ends that line. A small clock
-distinguishes the wake label from elapsed time. The hover card, tooltip and accessible
+keeping a snooze's remaining time pinned at the end of the top line, or **∞**
+for a snooze with no end. This label can grow beyond the usual action slot so a
+word such as **Checks** stays whole. A thread's state word still ends that line.
+A small clock distinguishes the wake label from elapsed time. The hover card, tooltip and accessible
 name give the local wake date and time or say the snooze is indefinite,
 including when a state such as **Working** is present. In the hover card,
 lead with a clock and the wake time directly below the title. Put **Last active**
@@ -428,10 +428,10 @@ to four lines. On hover or keyboard focus, the first action on a Snoozed row
 is **Wake** with the same ringing bell used in the menus. Keep **Settle**
 beside it and leave Pin or Unpin in the menus.
 When desktop actions appear, the trailing wake label yields
-its space even if a provider mark follows it. Never reflow the title or move
-the provider mark on hover. On touch and at widths up to 560px, keep the
-overflow button in its own 32px slot with 4px on each side. The wake label
-and provider mark stay visible beside it.
+its space, and so does the provider's mark where the row has one. Never reflow
+the title on hover. On touch and at widths up to 560px, keep the overflow button
+in its own 32px slot with 4px on each side. What ends the row stays visible
+beside it.
 
 **Projects filter.** **Projects** in the Project view filters chooses Active,
 Archived or All Projects. Lifecycle belongs to a Project, so the Archived
@@ -454,8 +454,8 @@ creation actions are independent. See [Coordinators](workspace.md#coordinators).
 
 **The default row** in the list gives every thread three lines: where it belongs
 and how it stands, what it is, then where it runs and what it carries (maintainer
-decision, 2026-12-27). That holds in Working, Snoozed and Settled too, so rows keep
-one height and a list is read down its middle lines. A saved copy of an earlier
+decision, 2026-12-27). That holds in Working too, so rows keep one height and a list is
+read down its middle lines; a thread at rest takes one (below). A saved copy of an earlier
 built-in row, the default or Detailed, is not an arrangement of the person's own,
 so it draws the new row, with the provider's mark as they left it. A row draws the
 lines its layout lists; Fit each thread leaves a line out when it is empty for that
@@ -494,10 +494,30 @@ and 8px top and bottom insets (4px in Compact). Scale the lines with the
 interface type, round each to a whole pixel and measure the resulting row
 for scrolling.
 
+**A thread at rest takes one line** (maintainer request, 2026-12-28). A row under
+Snoozed, Settled or Archived at the foot is looked up, not worked through, so in every
+arrangement, and however the rows above it are laid out, it is its Project's mark, its
+title, one short mark of its linked work, its state's mark and its time.
+
+- It carries the Project's mark in the Project tree too, since it stands outside its
+  Project there. The name is in the tooltip.
+- The linked work is the newest pull request, or without one the issue: the glyph in its
+  colour and how many more there are ("+2"), with no number or key. In the narrowest
+  sidebar it leaves the line before the title gives way.
+- A snoozed thread's time is a small clock and how long until it wakes ("23h"),
+  **Checks** while it waits for them, or **∞** for a snooze with no end. A settled or
+  archived thread's is how long ago it last moved.
+- The computer, the provider and the rest are on the hover card. The row's one name still
+  says the Project, the linked work, the state and the wake time in full.
+- A fact the person hid from the view's rows is not drawn here either. The customizer
+  changes nothing else about these rows, says so under its fields, and leaves threads at
+  rest out of **Your threads**.
+
 In the Project tree the row omits the Project's name, which its heading says, and
 names only remote computers. The pull request stands before the issue there too. A
 thread with nothing to say of where it lives or what it carries is one line: the
-title, then its state's mark and its time, or the provider's mark and the time. The
+title, then its state's mark and its time, or the time after the provider's mark where the
+layout has it. The
 state's word stays in the tooltip and the accessible name there, so the title keeps the
 width. A thread that starts or stops being in a state never changes its row's height.
 The row's hover actions are Snooze, which opens the snooze times, and Settle; a
@@ -748,7 +768,8 @@ decorative shortcuts.
 the sidebar's own parts: **Pinned** on top and **Ungrouped** last are headings, a
 group's own row is a Project's row (chevron, mark, name in the strong ink, count at
 the end), its threads are the list's rows with their Project's name, and Working,
-Snoozed and Settled keep their places at the foot (maintainer decision, 2026-12-27).
+Snoozed and Settled keep their places and their rows at the foot (maintainer decision,
+2026-12-27).
 The head reads **Groups** and carries Collapse all, the filter, **Ask an agent to
 organize** (while agents may suggest groups and there is one) and **New group**. A
 group's mark is an icon, an emoji or up to three letters on a 20px tile in one of
@@ -825,8 +846,9 @@ heading, what waits on the person first and every other thread newest first. Wit
 nothing pinned it is one run with no heading at all. **Working** (with the threads
 that wait on a pull request), **Snoozed** and **Settled** are docked at the foot of
 the sidebar, in every arrangement, so what runs keeps one place while the list
-scrolls. The foot has no line over it. An open group shows its rows there, and the
-three together take half the sidebar's height at most and scroll inside it. With
+scrolls. The foot has no line over it. An open group shows its rows there, one line each
+under Snoozed and Settled, and the three together take half the sidebar's height at most
+and scroll inside it. With
 nothing at the foot the list scrolls to the window's bottom edge.
 
 **Settings › Sidebar › Headings in the thread list** groups the run under state
