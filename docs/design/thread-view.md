@@ -623,7 +623,10 @@ keeps the last column and is drawn under the pointer, for the keyboard and while
 the row is open. The state word stays in the row's accessible name and in text only
 a screen reader reads.
 
-A tool's name is the tool's own display name. The host's internal kinds, which
+A tool's name is the tool's own display name. Octant's own tools read as plain
+words in the app's terms (2026-12-28): `octant_threads` is "Threads" and
+`octant_canvas` is "Artifact". A provider's tool Octant does not know keeps the
+name its provider gave it. The host's internal kinds, which
 are kebab-case ("provider-tool"), read as words ("Provider tool"), and an
 `mcp__server__tool` name reads "tool (server)". Thinking says "Thought for 12s"
 when the turn recorded how long reasoning ran ("Thought briefly" under a
@@ -1293,7 +1296,9 @@ are drawn as this line.
 - **What this thread's agent sent** to another thread stands at the left edge
   of its turn, one line for each message: "Sent to <title>", how it begins, and
   what the host answered: "Delivered", "Left for its next turn", "Sent", or
-  "Refused" with the reason under a name that begins "Not sent to". It comes
+  "Refused" with the reason under a name that begins "Not sent to". A thread
+this window cannot name is "another thread" in both: why it cannot be opened is
+not known here, and the reason says it when the host does (2026-12-28). It comes
   from the receipt on the tool step. It does not fold into the turn's finished
   steps and shows at every Reply detail.
 - **What reads the person's own prompts leaves these out.** ArrowUp does not

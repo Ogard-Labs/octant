@@ -262,9 +262,7 @@ export function sentMessageTitle(
   }
   const thread = threadName(place);
   if (thread === undefined) {
-    return refused
-      ? say`Not sent to a thread you cannot open here`
-      : say`Sent to a thread you cannot open here`;
+    return refused ? say`Not sent to another thread` : say`Sent to another thread`;
   }
   return refused ? say`Not sent to ${thread}` : say`Sent to ${thread}`;
 }
