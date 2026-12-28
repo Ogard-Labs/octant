@@ -11,7 +11,7 @@ import {
   type SidebarBackgroundMetadata,
 } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
-import { DEFAULT_CHARACTER_SET } from "@octant/domain/theme-policy";
+import { DEFAULT_CHARACTER_SET, resolveAppBackground } from "@octant/domain/theme-policy";
 import { AppBackgroundSettings, type BackgroundImageLibrary } from "./AppBackgroundSettings";
 
 afterEach(cleanup);
@@ -30,6 +30,12 @@ const dials = {
   effectCell: DEFAULT_APP_BACKGROUND.effectCell,
   effectTones: DEFAULT_APP_BACKGROUND.effectTones,
   ...(DEFAULT_APP_BACKGROUND.scene === undefined ? {} : { scene: DEFAULT_APP_BACKGROUND.scene }),
+};
+/** What a row keeps of the pixel ground a fresh install opens on, once another takes its place. */
+const leftPixels = {
+  remembered: {
+    pixels: { print: { effectCell: dials.effectCell, effectTones: dials.effectTones } },
+  },
 };
 
 function photo(id: string, displayName: string): SidebarBackgroundMetadata {
@@ -131,6 +137,7 @@ describe("AppBackgroundSettings", () => {
     // A first photo starts as a picture of ours does: whole, with no print over it.
     expect(onChange).toHaveBeenLastCalledWith({
       ...dials,
+      ...leftPixels,
       kind: "photo",
       backgroundId: PHOTO_ID,
       effect: "none",
@@ -154,6 +161,7 @@ describe("AppBackgroundSettings", () => {
     await user.click(source("Pictures"));
     expect(onChange).toHaveBeenLastCalledWith({
       ...dials,
+      ...leftPixels,
       kind: "builtin",
       presetId: preset.id,
     });
@@ -281,7 +289,7 @@ describe("AppBackgroundSettings", () => {
 
     await user.click(source("ASCII"));
 
-    expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "characters" });
+    expect(onChange).toHaveBeenLastCalledWith({ ...dials, ...leftPixels, kind: "characters" });
   });
 
   it("saves flowing color as the ground in one choice, then stills the field", async () => {
@@ -296,7 +304,7 @@ describe("AppBackgroundSettings", () => {
     );
 
     await user.click(source("Flowing"));
-    expect(onChange).toHaveBeenLastCalledWith({ ...dials, kind: "flowing" });
+    expect(onChange).toHaveBeenLastCalledWith({ ...dials, ...leftPixels, kind: "flowing" });
 
     const field = { ...DEFAULT_APP_BACKGROUND, kind: "flowing" as const };
     rerender(<AppBackgroundSettings background={field} library={library()} onChange={onChange} />);
@@ -985,7 +993,7 @@ describe("AppBackgroundSettings", () => {
     });
   });
 
-  describe("bringing back what None put aside", () => {
+  describe("bringing back the ground a person left", () => {
     /** The rows over a background they can really change, as the window holds it. */
     function openBackground(
       background: Parameters<typeof decodeAppBackground>[0],
@@ -1016,11 +1024,52 @@ describe("AppBackgroundSettings", () => {
       return {
         leave: unmount,
         saved,
+        user,
         choose: async (name: string) => {
           await user.click(source(name));
         },
+        /** Chooses a source and waits for the ground it brings. */
+        bring: async (name: string) => {
+          const before = saved.length;
+          await user.click(source(name));
+          await waitFor(() => expect(saved.length).toBeGreaterThan(before));
+        },
+        /** Changes how the ground in use is drawn, as a person does to try it. */
+        tune: async (group: string, choice: string) => {
+          await openAdjust(user);
+          const options = within(screen.getByRole("group", { name: group }));
+          await user.click(options.getByRole("button", { name: choice }));
+        },
       };
     }
+
+    /** What a row draws. Only a photo is drawn at the photo's strength. */
+    function drawn(background: unknown) {
+      const { photoOpacity, ...ground } = resolveAppBackground({
+        ...DEFAULT_THEME_SETTINGS,
+        appBackground: decodeAppBackground(background),
+      });
+      return ground.kind === "photo" ? { ...ground, photoOpacity } : ground;
+    }
+
+    /** A photo from before the effects existed: 42%, under a dither no row names. */
+    const oldPhoto = { kind: "photo", backgroundId: PHOTO_ID };
+    const tunedPhoto = {
+      ...oldPhoto,
+      photoOpacity: 71,
+      effect: "pixelate",
+      effectCell: 6,
+      effectTones: 5,
+      motion: "wave",
+    };
+    /** A setting to change on each ground, unlike the photos' own. */
+    const trying = {
+      Pictures: ["Background effect", "ASCII"],
+      Pixels: ["Background effect", "Dither"],
+      ASCII: ["Background motion", "Still"],
+      Flowing: ["Background motion", "Still"],
+    } as const;
+    const others = Object.keys(trying) as ReadonlyArray<keyof typeof trying>;
 
     it.each([
       [
@@ -1066,6 +1115,121 @@ describe("AppBackgroundSettings", () => {
       expect(view.saved.at(-1)).toEqual(decodeAppBackground(background));
     });
 
+    it.each(
+      others.flatMap((other) => [
+        ["from before the effects", other, oldPhoto] as const,
+        ["a person has tuned", other, tunedPhoto] as const,
+      ]),
+    )("draws a photo %s as it was after %s, whatever was set there", async (_, other, ground) => {
+      const view = openBackground(ground);
+      const [group, option] = trying[other];
+
+      await view.bring(other);
+      await view.tune(group, option);
+      await view.bring("Your photo");
+
+      expect(drawn(view.saved.at(-1))).toEqual(drawn(ground));
+    });
+
+    it("knows the photo and its print again once Settings has been closed", async () => {
+      const view = openBackground(tunedPhoto);
+      await view.bring("Pictures");
+      view.leave();
+
+      const again = openBackground(view.saved.at(-1));
+      const tile = source("Your photo").querySelector(".app-backdrop__photo");
+      expect(tile).toHaveAttribute("data-effect", "pixelate");
+      expect(tile).toHaveStyle({ opacity: "0.71" });
+      await again.bring("Your photo");
+
+      expect(drawn(again.saved.at(-1))).toEqual(drawn(tunedPhoto));
+    });
+
+    it("starts a first photo whole and with no effect, and leaves the ground before it its own", async () => {
+      const field = { kind: "pixels", scene: "ridges", effect: "pixelate", effectTones: 6 };
+      const view = openBackground(field);
+
+      await view.choose("Your photo");
+      expect(view.saved).toHaveLength(0);
+      await view.user.click(await screen.findByRole("radio", { name: "harbour.png" }));
+      expect(drawn(view.saved.at(-1))).toMatchObject({
+        kind: "photo",
+        photoOpacity: 1,
+        effect: { kind: "none" },
+      });
+
+      await view.bring("Pixels");
+      expect(drawn(view.saved.at(-1))).toEqual(drawn(field));
+    });
+
+    it.each([
+      ["a picture", "Pictures", { kind: "builtin", presetId: "lofoten-night" }, "Pixels"],
+      ["the pixel ground of a fresh install", "Pixels", DEFAULT_APP_BACKGROUND, "Pictures"],
+      [
+        "a pixel ground from before scenes",
+        "Pixels",
+        { kind: "pixels", motion: "still" },
+        "Pictures",
+      ],
+      [
+        "a photo in pixels",
+        "Pixels",
+        { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID },
+        "Pictures",
+      ],
+    ])(
+      "draws %s as it was after an effect was tried on another ground",
+      async (_, name, ground, other) => {
+        const view = openBackground(ground);
+
+        await view.bring(other);
+        await view.tune("Background effect", "Pixelate");
+        view.leave();
+        const again = openBackground(view.saved.at(-1));
+        await again.bring(name);
+
+        expect(drawn(again.saved.at(-1))).toEqual(drawn(ground));
+      },
+    );
+
+    it.each([
+      ["a fresh install", DEFAULT_APP_BACKGROUND],
+      ["an old photo", oldPhoto],
+      [
+        "a picture printed as ASCII",
+        { kind: "builtin", presetId: "lofoten-night", effect: "ascii" },
+      ],
+      ["a photo None put aside", { kind: "none", previous: oldPhoto }],
+      ["a photo in pixels", { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID }],
+    ])("draws on every tile what choosing it brings, from %s", async (_, ground) => {
+      const drawing = (name: string) => {
+        const tile = source(name).querySelector<HTMLElement>(".app-backdrop");
+        const layer = tile?.querySelector<HTMLElement>(":scope > *");
+        return {
+          ground: tile?.dataset["octantAppBackdrop"],
+          scene: tile?.dataset["scene"],
+          effect: layer?.dataset["effect"],
+          strength: layer?.style.opacity,
+          picture: layer?.style.getPropertyValue("--app-backdrop-image"),
+        };
+      };
+      for (const name of ["Pictures", "Your photo", "Pixels", "ASCII", "Flowing"]) {
+        const view = openBackground(ground);
+        const before = drawing(name);
+        if (before.ground !== undefined && source(name).getAttribute("aria-checked") !== "true") {
+          await view.bring(name);
+          expect(drawing(name)).toEqual(before);
+        }
+        view.leave();
+      }
+    });
+
+    it("shows the outline on a tile whose photo can no longer be read", async () => {
+      openBackground(oldPhoto, { fetch: vi.fn(async () => Promise.reject(new Error("gone"))) });
+
+      await waitFor(() => expect(source("Your photo").querySelector("svg")).toBeInTheDocument());
+    });
+
     it("starts another source from its own defaults, not from what None put aside", async () => {
       const view = openBackground({ kind: "builtin", presetId: "soft-glow" });
 
@@ -1076,17 +1240,54 @@ describe("AppBackgroundSettings", () => {
       expect(view.saved.at(-1)).not.toHaveProperty("presetId");
     });
 
-    it("asks for a photo again when the remembered one has left the library", async () => {
-      const list = vi.fn(async () => []);
-      const view = openBackground({ kind: "photo", backgroundId: PHOTO_ID }, { list });
+    it.each([
+      ["None", "none"],
+      ["Flowing", "flowing"],
+    ])(
+      "asks for a photo again after %s when the remembered one has left the library",
+      async (other, kind) => {
+        const list = vi.fn(async () => []);
+        const view = openBackground({ kind: "photo", backgroundId: PHOTO_ID }, { list });
 
-      await view.choose("None");
+        await view.choose(other);
+        await view.choose("Your photo");
+
+        expect(await screen.findByRole("img", { name: "No photo chosen" })).toBeVisible();
+        await waitFor(() => expect(list).toHaveBeenCalled());
+        expect(view.saved).toHaveLength(1);
+        expect(view.saved.at(-1)).toMatchObject({ kind });
+      },
+    );
+
+    it("brings the pixel ground back without a photo that has left the library", async () => {
+      const view = openBackground(
+        { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID },
+        { list: vi.fn(async () => []) },
+      );
+
+      await view.bring("Pictures");
+      await view.bring("Pixels");
+
+      expect(view.saved.at(-1)).toMatchObject({ kind: "pixels", scene: "picture" });
+      expect(view.saved.at(-1)).not.toHaveProperty("backgroundId");
+    });
+
+    it("keeps a setting changed while the library answers for the photo", async () => {
+      const answers: Array<(photos: ReadonlyArray<SidebarBackgroundMetadata>) => void> = [];
+      const view = openBackground(oldPhoto, {
+        list: () => new Promise((resolve) => answers.push(resolve)),
+      });
+      await view.bring("Flowing");
+
       await view.choose("Your photo");
+      await view.tune("Where the background shows", "Everything");
+      await act(async () => {
+        for (const answer of answers) answer([photo(PHOTO_ID, "harbour.png")]);
+      });
 
-      expect(await screen.findByRole("img", { name: "No photo chosen" })).toBeVisible();
-      await waitFor(() => expect(list).toHaveBeenCalled());
-      expect(view.saved).toHaveLength(1);
-      expect(view.saved.at(-1)).toMatchObject({ kind: "none" });
+      await waitFor(() =>
+        expect(view.saved.at(-1)).toMatchObject({ kind: "photo", scope: "everywhere" }),
+      );
     });
 
     it("keeps the remembered photo when the library cannot be read", async () => {

@@ -126,7 +126,7 @@ holds its first frame, the same one on every load. A click on a start screen sen
 through it at twenty-four frames a second for under two seconds. The effect
 (Pixelate or Dither), cell size, shade count and scope are set as for any print,
 and Settings › Appearance lists the ASCII field and the Pixel ground
-side by side, the latter with its scene; choosing it from another ground opens Ridges at four shades. Flowing is a drawn ground of large, soft, edgeless
+side by side, the latter with its scene; choosing it for the first time opens Ridges, at four shades unless the person has set another count. Flowing is a drawn ground of large, soft, edgeless
 colour that drifts like ink in water, and only when a person picks it. Four
 stops are taken from the theme's accent in OKLCH — a near-black deep tone, a
 dark saturated reading of the accent, a brighter accent tone, and a vivid glow
@@ -156,20 +156,23 @@ contrast and reduced motion behave as before, and a row without these values dra
 A still sample beside the editable characters puts foreground text over the
 current valid set on an opaque surface. Increased contrast hides the pattern,
 just as it does on the page.
-A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). A person's first photo is shown as a built-in picture is, whole and with no effect, and **Photo
-strength** draws it fainter (2026-12-28; until then it started at 42% under a dither). A photo saved before keeps
-the strength and effect it has. It is the person's own picture, so it has no light print: a dark one stays dark in a
-light window. The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. The plain
-page also keeps which ground it replaced (its kind, and the picture or photo it
-named), saved with the theme so it holds across a restart. Picking its tile on
-Settings › Appearance again brings that ground back as it was: the same picture, its
-dials and where it shows. A remembered photo is not showing, so it can be removed;
-picking a tile then shows that kind's default, as it does for a plain page that
-replaced nothing. The switch to a plain page is the first tile, **None**, and has
+A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). A person's first photo is shown as a built-in picture is, whole, at full strength and with no effect, and **Photo
+strength** draws it fainter (2026-12-28; until then it started at 42% under a dither). A photo they have used before
+keeps the strength and effect it has, and comes back with both after any other ground. It is the person's own picture, so it has no light print: a dark one stays dark in a
+light window. The host refuses to delete a photo while it is showing.
+_A ground comes back as it was left._ Each ground keeps what it draws, a picture or a photo
+included, and an effect, cell size, shade count and motion of its own, saved with the theme so
+they hold across a restart. Picking its tile on Settings › Appearance again brings it back with
+them, after the plain page as after any other ground (2026-12-28; until then all grounds shared
+one effect, so a print tried on one followed to the next). Where the ground shows is one choice for them all. A ground picked for
+the first time starts with the effect and motion in use, except that a first photo has no
+effect. A photo put aside for another ground before then, still at 42%, cannot be told from a
+first one and comes back whole. A remembered photo is not showing, so it can be removed;
+picking its tile then asks for another. The switch to a plain page is the first tile, **None**, and has
 no row of its own: a second switch for one choice let a person lose their picture
 to a click meant for the look (maintainer decision, 2026-12-23). Settings › Appearance shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
-A theme file carries the whole ground, and a plain page as a plain page: what it
-replaced stays in the saved settings and is not written to the file. Importing one on a computer whose photo library lacks the photo it
+A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left
+before it stay in the saved settings and are not written to the file. Importing one on a computer whose photo library lacks the photo it
 names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a pixel
 ground's Picture photo is dropped (the Picture scene then draws Drift), and a sidebar photo gives way to
 the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not

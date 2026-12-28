@@ -4,7 +4,9 @@ import {
   type AppBackgroundCharacterPattern,
   type AppBackgroundEffect,
   type AppBackgroundPercent,
+  type AppBackgroundPrint,
   type AppBackgroundScene,
+  type RememberedAppBackgrounds,
   type SidebarBackgroundMetadata,
 } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
@@ -16,7 +18,7 @@ import {
   resolveAppBackground,
 } from "@octant/domain/theme-policy";
 import { Check, Image as ImageIcon, X } from "../ui/icons";
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -55,6 +57,7 @@ export interface AppBackgroundSettingsProps {
 }
 
 type Choice = "builtin" | "photo" | "characters" | "pixels" | "flowing" | "none";
+type GroundKind = Exclude<Choice, "none">;
 
 /** A ground saved as the retired dot pattern draws nothing, and says so. */
 function choiceFor(kind: AppBackground["kind"]): Choice {
@@ -102,6 +105,16 @@ function presetName(title: string): string {
   return title.replace(/\s+animated$/i, "");
 }
 
+/** How the ground in use is printed and whether it moves. */
+function printOf(background: AppBackground): AppBackgroundPrint {
+  return {
+    ...(background.effect === undefined ? {} : { effect: background.effect }),
+    effectCell: background.effectCell,
+    effectTones: background.effectTones,
+    ...(background.motion === undefined ? {} : { motion: background.motion }),
+  };
+}
+
 /** Every stored dial travels with every kind, so a switch between a
  * built-in, a photo, and none never loses one or leaks kind-specific IDs. */
 function carry(background: AppBackground) {
@@ -114,10 +127,8 @@ function carry(background: AppBackground) {
     photoOpacity: background.photoOpacity,
     scope: background.scope,
     coversSidebar: background.coversSidebar,
-    ...(background.effect === undefined ? {} : { effect: background.effect }),
-    effectCell: background.effectCell,
-    effectTones: background.effectTones,
-    ...(background.motion === undefined ? {} : { motion: background.motion }),
+    ...printOf(background),
+    ...(background.remembered === undefined ? {} : { remembered: background.remembered }),
     ...(background.scene === undefined ? {} : { scene: background.scene }),
     ...(background.characterSet === undefined ? {} : { characterSet: background.characterSet }),
     ...(background.characterDensity === undefined
@@ -167,11 +178,34 @@ function plainAppBackground(background: AppBackground): AppBackground {
   }
 }
 
-/** The ground a plain page replaced, dials and all, or undefined when it remembers none. */
-function previousAppBackground(background: AppBackground): AppBackground | undefined {
-  return background.kind !== "none" || background.previous === undefined
-    ? undefined
-    : { ...carry(background), ...background.previous };
+/**
+ * Every ground a row knows, as the person last had it: the ones they have left,
+ * and the one in use, which on a plain page is the one it replaced.
+ */
+function knownGrounds(background: AppBackground): RememberedAppBackgrounds {
+  const left = background.remembered;
+  const ground = background.kind === "none" ? background.previous : background;
+  const print = printOf(background);
+  switch (ground?.kind) {
+    case "builtin":
+      return { ...left, builtin: { presetId: ground.presetId, print } };
+    case "photo":
+      return { ...left, photo: { backgroundId: ground.backgroundId, print } };
+    case "pixels":
+      return {
+        ...left,
+        pixels: {
+          ...(ground.backgroundId === undefined ? {} : { backgroundId: ground.backgroundId }),
+          print,
+        },
+      };
+    case "characters":
+      return { ...left, characters: { print } };
+    case "flowing":
+      return { ...left, flowing: { print } };
+    default:
+      return { ...left };
+  }
 }
 
 /** The photo a ground cannot be drawn without. */
@@ -222,23 +256,78 @@ function currentEffect(background: AppBackground): AppBackgroundEffect {
   return background.kind === "photo" && background.photoDithered ? "dither" : "none";
 }
 
-/** The pixel field is always printed, so it offers only the two prints. */
 /**
- * The dials a photo ground starts with. A first photo is shown as a picture of
- * ours is, whole and as it is: the stored dials say 42% and a dither, which is
- * how a photo saved before the effects existed is still drawn.
+ * The dials `kind` takes over with: the print it was left with or, the first
+ * time, the print in use. A first photo is shown as a picture of ours is instead,
+ * whole and as it is: the stored dials say 42% and a dither, which is how a photo
+ * saved before the effects existed is still drawn.
  */
-function photoDials(background: AppBackground) {
-  const dials = carry(background);
-  const untouched = dials.photoOpacity === DEFAULT_THEME_SETTINGS.appBackground.photoOpacity;
-  if (background.kind === "photo") return dials;
+function dialsFor(kind: GroundKind, background: AppBackground) {
+  const { [kind]: own, ...others } = knownGrounds(background);
+  const { effect: _effect, motion: _motion, remembered: _remembered, ...rest } = carry(background);
+  const dials = {
+    ...rest,
+    ...(own?.print ?? printOf(background)),
+    ...(Object.keys(others).length === 0 ? {} : { remembered: others }),
+  };
+  if (own !== undefined) return dials;
+  const untouched = DEFAULT_THEME_SETTINGS.appBackground;
+  // Another strength says a photo was shown before its print was remembered.
+  if (kind === "photo" && dials.photoOpacity === untouched.photoOpacity) {
+    return { ...dials, effect: "none" as const, photoOpacity: 100 as AppBackgroundPercent };
+  }
+  if (kind === "pixels") {
+    return {
+      ...dials,
+      scene: dials.scene ?? ("ridges" as const),
+      effectTones: dials.effectTones === untouched.effectTones ? FIELD_TONES : dials.effectTones,
+    };
+  }
+  return dials;
+}
+
+/**
+ * The ground a tile draws, which is the one choosing it brings: as the person
+ * last had it, or as it starts. Undefined for a photo until there is one.
+ */
+function groundFor(kind: GroundKind, background: AppBackground): AppBackground | undefined {
+  const dials = dialsFor(kind, background);
+  const { builtin, photo, pixels } = knownGrounds(background);
+  switch (kind) {
+    case "builtin":
+      return { ...dials, kind, presetId: builtin?.presetId ?? FIRST_PICTURE };
+    case "photo": {
+      const backgroundId = photo?.backgroundId ?? pixels?.backgroundId;
+      return backgroundId === undefined ? undefined : { ...dials, kind, backgroundId };
+    }
+    case "pixels":
+      return pixels?.backgroundId === undefined
+        ? { ...dials, kind }
+        : { ...dials, kind, backgroundId: pixels.backgroundId };
+    case "characters":
+    case "flowing":
+      return { ...dials, kind };
+  }
+}
+
+/**
+ * The pixel ground in another scene. Your picture prints the photo it had, else
+ * the one the person last used as a ground, and is undefined until there is one.
+ */
+function sceneFor(scene: AppBackgroundScene, background: AppBackground): AppBackground | undefined {
+  const { photo, pixels } = knownGrounds(background);
+  const backgroundId =
+    pixels?.backgroundId ?? (scene === "picture" ? photo?.backgroundId : undefined);
+  if (scene === "picture" && backgroundId === undefined) return undefined;
   return {
-    ...dials,
-    effect: dials.effect ?? ("none" as const),
-    ...(untouched ? { photoOpacity: 100 as AppBackgroundPercent } : {}),
+    ...carry(background),
+    kind: "pixels",
+    scene,
+    ...(backgroundId === undefined ? {} : { backgroundId }),
   };
 }
 
+/** The pixel field is always printed, so it offers only the two prints. */
 const FIELD_EFFECTS = [
   { id: "pixelate", label: "Pixelate" },
   { id: "dither", label: "Dither" },
@@ -266,20 +355,6 @@ const EFFECTS = [
   { id: "dither", label: "Dither" },
   { id: "ascii", label: "ASCII" },
 ] as const satisfies ReadonlyArray<{ id: AppBackgroundEffect; label: string }>;
-
-/** The picture a ground names, whether it is drawn now or None put it aside. */
-function rememberedPicture(background: AppBackground): BuiltinPresetId | undefined {
-  if (background.kind === "builtin") return background.presetId;
-  return background.kind === "none" && background.previous?.kind === "builtin"
-    ? background.previous.presetId
-    : undefined;
-}
-
-/** The photo a ground names, whether it is drawn now or None put it aside. */
-function rememberedPhoto(background: AppBackground): SidebarBackgroundMetadata["id"] | undefined {
-  const ground = background.kind === "none" ? background.previous : background;
-  return ground?.kind === "photo" || ground?.kind === "pixels" ? ground.backgroundId : undefined;
-}
 
 /**
  * The background on Settings › Appearance: a tile for each ground, drawn by
@@ -342,12 +417,6 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
     selectedId !== null ||
     (choice === "pixels" && field && scene === "picture");
   const showBuiltin = choice === "builtin" || selectedPresetId !== null;
-  // The picture and the photo a tile draws are the ones choosing it brings:
-  // the one in use, else the last one this page has seen.
-  const lastPicture = useRef<BuiltinPresetId>(FIRST_PICTURE);
-  lastPicture.current = rememberedPicture(background) ?? lastPicture.current;
-  const lastPhoto = useRef<SidebarBackgroundMetadata["id"]>(undefined);
-  lastPhoto.current = rememberedPhoto(background) ?? lastPhoto.current;
   const showDials = choiceFor(background.kind) !== "none";
   const picture = background.kind === "builtin" || background.kind === "photo";
   const savedEffect = currentEffect(background);
@@ -403,13 +472,13 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   }, [library, showPhoto]);
 
   // Bringing a photo back reads the library first, so the answer lands only
-  // while the page is still plain, no newer choice has replaced it and the row
-  // is still on screen.
+  // while the ground it replaces still shows, no newer choice has replaced it
+  // and the row is still on screen.
   const latestChoice = useRef(0);
-  const shownKind = useRef(background.kind);
+  const shown = useRef(background);
   useEffect(() => {
-    shownKind.current = background.kind;
-  }, [background.kind]);
+    shown.current = background;
+  }, [background]);
   useEffect(
     () => () => {
       latestChoice.current += 1;
@@ -417,74 +486,52 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
     [],
   );
 
-  const choose = (kind: string) => {
+  const bring = (ground: (from: AppBackground) => AppBackground | undefined) => {
     latestChoice.current += 1;
     const press = latestChoice.current;
-    // The source None put aside comes back as it was: the same picture or
-    // photo, with its dials.
-    const previous = previousAppBackground(background);
-    const photoId = previous === undefined ? undefined : requiredPhotoId(previous);
-    if (previous === undefined || previous.kind !== kind) {
-      chooseAnew(kind);
-    } else if (photoId === undefined || library === undefined) {
-      setChoice(choiceFor(previous.kind));
-      setStatus(undefined);
-      props.onChange(previous);
-    } else {
-      setChoice(choiceFor(previous.kind));
-      setStatus(undefined);
-      void library
-        .list()
-        .then(
-          (listed) => listed.some((candidate) => String(candidate.id) === photoId),
-          // A library that cannot be read keeps the photo, as an import does.
-          () => true,
-        )
-        .then((kept) => {
-          if (press !== latestChoice.current || shownKind.current !== "none") return;
-          if (kept) props.onChange(previous);
-          else chooseAnew(kind);
-        });
+    setStatus(undefined);
+    const next = ground(background);
+    // A photo ground without a photo is nothing, so it is saved once one is picked.
+    if (next === undefined) return;
+    const photoId = requiredPhotoId(next);
+    if (photoId === undefined || library === undefined) {
+      props.onChange(next);
+      return;
     }
+    void library
+      .list()
+      .then(
+        (listed) => listed.some((candidate) => String(candidate.id) === photoId),
+        // A library that cannot be read keeps the photo, as an import does.
+        () => true,
+      )
+      .then((kept) => {
+        if (press !== latestChoice.current || shown.current.kind !== background.kind) return;
+        // A dial may have moved while the library was read.
+        const now = ground(shown.current);
+        if (now === undefined) return;
+        if (kept) {
+          props.onChange(now);
+        } else if (now.kind === "pixels") {
+          const { backgroundId: _gone, ...rest } = now;
+          props.onChange(rest);
+        }
+      });
   };
 
-  const chooseAnew = (kind: string) => {
-    if (kind === "pixels") {
-      setChoice(kind);
-      setStatus(undefined);
-      // Arriving from another ground opens Ridges, drawn for four shades; a
-      // person's own shade count and scene are kept when they come back.
-      const tones = background.effectTones === 8 ? FIELD_TONES : background.effectTones;
-      props.onChange({
-        ...carry(background),
-        kind,
-        scene: background.scene ?? "ridges",
-        effectTones: tones,
-      });
-      return;
-    }
-    if (kind === "none" || kind === "characters" || kind === "flowing") {
-      setChoice(kind);
-      setStatus(undefined);
-      props.onChange(
-        kind === "none" ? plainAppBackground(background) : { ...carry(background), kind },
-      );
-      return;
-    }
-    if (kind === "builtin") {
-      // The tile shows a picture, so a click on it draws that one, and the
-      // catalog opens beside it for another.
+  const choose = (kind: Choice) => {
+    setChoice(kind);
+    // The tile shows a picture, so a click on it draws that one, and the
+    // catalog opens beside it for another, unless None had put it aside.
+    if (kind === "builtin" && !(background.kind === "none" && background.previous?.kind === kind)) {
       setCatalogOpen(true);
-      pickBuiltin(lastPicture.current);
-      return;
     }
-    // A photo ground without a photo is nothing, so it is saved once one is picked.
-    if (kind === "photo") setChoice("photo");
+    bring((from) => (kind === "none" ? plainAppBackground(from) : groundFor(kind, from)));
   };
 
   const pickBuiltin = (presetId: BuiltinPresetId) => {
     setStatus(undefined);
-    props.onChange({ ...carry(background), kind: "builtin", presetId });
+    props.onChange({ ...dialsFor("builtin", background), kind: "builtin", presetId });
   };
 
   // Under the pixel ground a photo is the Picture scene's, printed in two
@@ -492,7 +539,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const withPhoto = (backgroundId: SidebarBackgroundMetadata["id"]): AppBackground =>
     choice === "pixels" && field
       ? { ...carry(background), kind: "pixels", scene: "picture", backgroundId }
-      : { ...photoDials(background), kind: "photo", backgroundId };
+      : { ...dialsFor("photo", background), kind: "photo", backgroundId };
 
   const pick = (photo: SidebarBackgroundMetadata) => {
     setStatus(undefined);
@@ -545,38 +592,6 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
 
   const current = photos.find((photo) => String(photo.id) === selectedId);
   const fetcher = library?.fetch ?? NO_PHOTO;
-  /** The ground a source's tile draws: the person's own tuning on that ground. */
-  const sourceGround = (source: Choice): AppBackground | undefined => {
-    const dials = carry(background);
-    switch (source) {
-      case "none":
-        return undefined;
-      case "builtin":
-        return { ...dials, kind: source, presetId: lastPicture.current };
-      case "photo":
-        return lastPhoto.current === undefined
-          ? undefined
-          : { ...photoDials(background), kind: source, backgroundId: lastPhoto.current };
-      case "pixels":
-        return field ? background : { ...dials, kind: source, scene: dials.scene ?? "ridges" };
-      case "characters":
-      case "flowing":
-        return { ...dials, kind: source };
-    }
-  };
-  /** The same field in another scene; Your picture needs a photo to print. */
-  const sceneGround = (id: AppBackgroundScene): AppBackground | undefined => {
-    if (id === "picture" && lastPhoto.current === undefined) return undefined;
-    return {
-      ...carry(background),
-      kind: "pixels",
-      scene: id,
-      effect,
-      ...(id === "picture" && lastPhoto.current !== undefined
-        ? { backgroundId: lastPhoto.current }
-        : {}),
-    };
-  };
   const shownWhere = background.scope === "everywhere" ? "Everything" : "Start screens";
   const effectName = (field ? FIELD_EFFECTS : EFFECTS).find((option) => option.id === effect);
   const adjustState = [
@@ -609,7 +624,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
             {SOURCES.map((source) => (
               <GroundTile
                 fetcher={fetcher}
-                ground={sourceGround(source.id)}
+                ground={source.id === "none" ? undefined : groundFor(source.id, background)}
                 key={source.id}
                 label={source.label}
                 missingPhoto={source.id === "photo"}
@@ -818,7 +833,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                   {SCENES.map((option) => (
                     <GroundTile
                       fetcher={fetcher}
-                      ground={sceneGround(option.id)}
+                      ground={sceneFor(option.id, background)}
                       key={option.id}
                       label={option.label}
                       missingPhoto={option.id === "picture"}
@@ -1128,6 +1143,22 @@ function GroundTile(props: {
   readonly missingPhoto?: boolean;
   readonly fetcher: BackgroundImageFetcher;
 }) {
+  // A photo that has left the library draws nothing, so the outline stands in for it.
+  const { fetcher } = props;
+  const [unread, setUnread] = useState(false);
+  const read = useCallback<BackgroundImageFetcher>(
+    async (id) => {
+      try {
+        const photo = await fetcher(id);
+        setUnread(false);
+        return photo;
+      } catch (error) {
+        setUnread(true);
+        throw error;
+      }
+    },
+    [fetcher],
+  );
   const resolved =
     props.ground === undefined
       ? undefined
@@ -1142,7 +1173,7 @@ function GroundTile(props: {
       <span aria-hidden="true" className="settings-ground-tile__page" data-octant-ground-sample>
         {resolved === undefined ? null : (
           <AppBackdrop
-            fetcher={props.fetcher}
+            fetcher={read}
             placement="sample"
             resolved={{
               ...resolved,
@@ -1153,7 +1184,9 @@ function GroundTile(props: {
             }}
           />
         )}
-        {resolved === undefined && props.missingPhoto === true ? <ImageIcon size={16} /> : null}
+        {unread || (resolved === undefined && props.missingPhoto === true) ? (
+          <ImageIcon size={16} />
+        ) : null}
         <span className="settings-ground-tile__composer" />
       </span>
       <span aria-hidden="true" className="settings-ground-tile__label">
