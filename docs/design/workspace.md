@@ -2711,24 +2711,26 @@ Keep the proposal available to copy and never automatically replay a save.
 they opened and, where they differ, as they are now. It is offered after a
 conflict, after a save that could not be confirmed, and when the preview shows a
 newer file. Reload saves nothing. **Save** waits until the preview shows the
-reloaded version, and with nothing typed the dialog follows the file
-(2026-12-28).
+reloaded version. With nothing typed the dialog shows the words the place has
+now, new ones too, when everything around it is as it was. Otherwise it asks the
+person to choose the place again (2026-12-28).
 
-A proposal is only ever saved to the place it was written for, whatever the
-place is: a paragraph, a sheet cell, or a slide's title, line, table cell or
-notes. After a reload that is certain in two cases. The place keeps its number,
-holds the words it had when it was opened, and nothing was added or removed
-around it. Or those words stand once in the file, then and now, beside what they
-stood beside, and the dialog follows them to their new number. A value goes by
-what names it. Words that stand twice, such as a status, count only under the
-paragraph they stood under. A sheet row or slide that changed is the same one by
-its other words, and is another one when its label or title stands elsewhere now:
-a sheet that was sorted and refreshed can show the same number in the same cell
-for another row. A place that already holds the proposal has nothing to save. In
-every other case (the words stand twice, the place is gone, another app reworded
-it) **Save** is not offered. The dialog says that Octant can't tell where the
-change belongs, or that the file no longer has the place, and offers
-**Copy change**, so the person chooses the place again (2026-12-28).
+A proposal is only ever saved to the place it was written for: a paragraph, a
+sheet cell, or a slide's title, line, table cell or notes. The place keeps its
+number. After a reload **Save** is offered only when the file reads word for word
+as it did, from its start to the end of the place's row or slide, apart from the
+place itself, which must hold the words the proposal was made to. A place that
+already holds the proposal has nothing to save. A paragraph counts with the 62
+after it, because a row of a Word table has at most 63 cells and the text the
+window gets shows no tables. What changed further down does not matter.
+
+Octant does not follow words to a new number or know a row again by them. What
+names a place, such as a column heading, a label or a slide's title, can stand
+anywhere above it or beside it, and nobody would see a save land in the wrong
+row. The cost is a few clicks. After any change above the place, even one row put
+in, the dialog says that the file changed around it, or that the file no longer
+has it, and offers **Copy change**, so the person chooses the place again
+(2026-12-28).
 
 The existing source route reads the complete editable text separately
 from the preview. Require the same package digest as the view and match by

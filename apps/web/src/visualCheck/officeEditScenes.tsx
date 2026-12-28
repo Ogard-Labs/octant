@@ -27,11 +27,9 @@ const REWORDED = [
   "Sales grew 14% in the third quarter, led by the new storefront.",
   ...PARAGRAPHS.slice(1),
 ];
-/** The file once another app has changed a paragraph further down. */
-const CHANGED_BELOW = [
-  ...PARAGRAPHS.slice(0, 2),
-  "The next review is on 21 October, with every owner and date in the launch checklist.",
-];
+/** The file once another app has added a paragraph at its end, or one above the edited one. */
+const ADDED_BELOW = [...PARAGRAPHS, "The wholesale list is attached."];
+const ADDED_ABOVE = ["Quarterly review", ...PARAGRAPHS];
 const PROPOSAL = "Sales grew 15% in the third quarter.";
 
 const MANIFEST = buildManifest({
@@ -54,7 +52,8 @@ function changedFileClient(after: readonly string[] = PARAGRAPHS): PreviewClient
     const sourceVersion = changed
       ? { ...MANIFEST.sourceVersion, contentSha256: decodeContentSha256("9".repeat(64)) }
       : MANIFEST.sourceVersion;
-    return { kind: "limited-fidelity", manifest: { ...MANIFEST, sourceVersion } } as const;
+    const bounds = { ...MANIFEST.bounds, blocks: paragraphs().length };
+    return { kind: "limited-fidelity", manifest: { ...MANIFEST, sourceVersion, bounds } } as const;
   };
   return {
     open: async () => outcome(),
@@ -66,7 +65,7 @@ function changedFileClient(after: readonly string[] = PARAGRAPHS): PreviewClient
           sequence: at,
           descriptor: { kind: "document", blockIndex: at },
           payload: { kind: "document", text },
-          isFinal: at === PARAGRAPHS.length - 1,
+          isFinal: at === paragraphs().length - 1,
         }),
         sourceVersion: outcome().manifest.sourceVersion,
       })),
@@ -189,12 +188,12 @@ export const OFFICE_EDIT_RENDERERS = [
   },
   {
     id: "office-edit-reloaded",
-    render: () => <OfficeEditConflictScene after={CHANGED_BELOW} reload />,
+    render: () => <OfficeEditConflictScene after={ADDED_BELOW} reload />,
     settled: drawn('.octant-form-dialog .callout[data-tone="neutral"]'),
   },
   {
     id: "office-edit-misplaced",
-    render: () => <OfficeEditConflictScene after={REWORDED} reload />,
+    render: () => <OfficeEditConflictScene after={ADDED_ABOVE} reload />,
     settled: drawn(".octant-form-dialog .callout__actions"),
   },
 ];

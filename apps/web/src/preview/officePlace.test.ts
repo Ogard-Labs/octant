@@ -3,196 +3,237 @@ import { officePlaceNow } from "./officePlace";
 import { officeFields, replaceOfficeField, type OfficeSelection } from "./officeSelection";
 import { cellAddress } from "./workbookSelection";
 
-const workbookCell = { worksheet: 1, sheetId: 7, worksheetName: "Costs" };
-const paragraph = (index: number): OfficeSelection => ({ kind: "document", index, text: "" });
-const cell = (row: number, column: number): OfficeSelection => ({
-  kind: "workbook",
-  address: cellAddress(row, column),
-  workbookCell: { ...workbookCell, row, column },
-});
-const slide = (number: number): OfficeSelection => ({
-  kind: "slides",
-  slide: number,
-  notes: "",
-  slideText: "",
-  tables: [],
-});
+/** What the preview would select and, on a slide, which of its texts. */
+type Place = readonly [selection: OfficeSelection, label?: string];
+
+const paragraph = (index: number): Place => [{ kind: "document", index, text: "" }];
+const cell = (row: number, column: number): Place => [
+  {
+    kind: "workbook",
+    address: cellAddress(row, column),
+    workbookCell: { worksheet: 1, sheetId: 7, worksheetName: "Costs", row, column },
+  },
+];
+const slide = (number: number, label: string): Place => [
+  { kind: "slides", slide: number, notes: "", slideText: "", tables: [] },
+  label,
+];
+
+function placeIn(source: string, [selection, label]: Place) {
+  const field = officeFields(source, selection).find((entry) => !label || entry.label === label);
+  if (field === undefined) throw new Error("The place to edit is missing.");
+  return { selection, field };
+}
 
 const unsure = "not offered";
 const landed = "already there";
 
-/** The whole file as Save would write it, or why Save is not offered. */
-function saved(
-  before: string,
-  selection: OfficeSelection,
-  label: string | undefined,
-  after: string,
-  change: string,
-): string {
-  const fields = officeFields(before, selection);
-  const field = label === undefined ? fields[0] : fields.find((entry) => entry.label === label);
-  if (field === undefined) throw new Error("The place to edit is missing.");
-  const place = officePlaceNow(before, after, { selection, field }, change);
-  if (place === undefined) return unsure;
-  if (place.field.value === change) return landed;
-  return replaceOfficeField(after, place.selection, place.field, change);
+/** The whole file as Save would write it after a reload, or why Save is not offered. */
+function saved(before: string, place: Place, after: string, change = "Mine"): string {
+  const now = officePlaceNow(before, after, placeIn(before, place), change);
+  if (now === undefined) return unsure;
+  if (now.field.value === change) return landed;
+  return replaceOfficeField(after, now.selection, now.field, change);
 }
 
-/** One list of texts, written as each kind of place the dialog edits. */
-const kinds: readonly {
-  readonly kind: string;
-  readonly source: (texts: readonly string[]) => string;
-  readonly place: (index: number) => readonly [OfficeSelection, string | undefined];
-}[] = [
+/** The words the dialog shows after a reload with nothing typed. */
+function shown(before: string, place: Place, after: string): string | undefined {
+  const edited = placeIn(before, place);
+  return officePlaceNow(before, after, edited, edited.field.value)?.field.value;
+}
+
+/** The place, a text that belongs with it, and whole rows, slides or paragraphs around them. */
+interface Copy {
+  readonly above: readonly string[];
+  readonly value: string;
+  readonly beside: string;
+  readonly below: readonly string[];
+}
+// The same word stands above and below: only the number tells the places apart.
+const first: Copy = { above: ["Open"], value: "Open", beside: "May", below: ["Open"] };
+
+const deck =
+  (own: (value: string, beside: string) => string) =>
+  ({ above, value, beside, below }: Copy) =>
+    [
+      ...above.map((text) => `# ${text}`),
+      own(value, beside),
+      ...below.map((text) => `# ${text}`),
+    ].join("\n---\n");
+const kinds: readonly { kind: string; place: Place; write: (copy: Copy) => string }[] = [
   {
     kind: "paragraph",
-    source: (texts) => texts.join("\n"),
-    place: (index) => [paragraph(index), undefined],
+    place: paragraph(1),
+    write: ({ above, value, beside, below }) =>
+      [...above, value, ...Array<string>(61).fill("Text"), beside, ...below].join("\n"),
   },
   {
     kind: "sheet cell",
-    source: (texts) => texts.join("\n"),
-    place: (index) => [cell(index + 1, 1), undefined],
+    place: cell(2, 2),
+    write: ({ above, value, beside, below }) =>
+      [...above, `Rent,${value},${beside}`, ...below].join("\n"),
   },
   {
     kind: "slide title",
-    source: (texts) => texts.map((text) => `# ${text}`).join("\n---\n"),
-    place: (index) => [slide(index + 1), "Title"],
+    place: slide(2, "Title"),
+    write: deck((value, beside) => `# ${value}\n- ${beside}`),
   },
   {
-    kind: "bullet line",
-    source: (texts) => ["# Plan", ...texts.map((text) => `- ${text}`)].join("\n"),
-    place: (index) => [slide(1), `Line ${index + 1}`],
+    kind: "slide line",
+    place: slide(2, "Line 1"),
+    write: deck((value, beside) => `# Plan\n- ${value}\n> ${beside}`),
   },
   {
     kind: "text box line",
-    source: (texts) => texts.map((text, index) => `@1.${index + 1}/256.3 ${text}`).join("\n"),
-    place: (index) => [slide(1), `Text box 1, line ${index + 1}`],
+    place: slide(2, "Text box 1, line 1"),
+    write: deck((value, beside) => `@1.1/257.2 ${value}\n@2.1/257.3 ${beside}`),
   },
   {
     kind: "slide table cell",
-    source: (texts) => texts.map((text, index) => `|1.${index + 1}.1/256.7 ${text}`).join("\n"),
-    place: (index) => [slide(1), `Table 1, row ${index + 1}, column 1`],
+    place: slide(2, "Table 1, row 1, column 1"),
+    write: deck((value, beside) => `|1.1.1/257.7 ${value}\n|1.1.2/257.7 ${beside}`),
   },
   {
     kind: "speaker notes",
-    source: (texts) => texts.map((text) => `# Plan\n> ${text}`).join("\n---\n"),
-    place: (index) => [slide(index + 1), "Speaker notes"],
+    place: slide(2, "Speaker notes"),
+    write: deck((value, beside) => `# ${beside}\n> ${value}`),
   },
 ];
 
-const twins = ["TBD", "Budget", "TBD"];
-const prices = ["Intro", "Price is 10", "End"];
+describe.each(kinds)("a change to a $kind after the file changed", ({ place, write }) => {
+  const before = write(first);
+  const after = (now: Partial<Copy>) => write({ ...first, ...now });
 
-describe.each(kinds)("a change to a $kind after the file changed", ({ source, place }) => {
-  const save = (before: readonly string[], index: number, after: readonly string[]) => {
-    const [selection, label] = place(index);
-    return saved(source(before), selection, label, source(after), "Mine");
-  };
-
-  it("is written where the same text still stands", () => {
-    expect(save(twins, 0, ["TBD", "Budget 2026", "TBD"])).toBe(
-      source(["Mine", "Budget 2026", "TBD"]),
-    );
-    expect(save(twins, 2, ["Kim", "Budget", "TBD"])).toBe(source(["Kim", "Budget", "Mine"]));
+  it("is offered at its number whatever changed after its row, slide or paragraphs", () => {
+    for (const below of [["Kim"], ["Kim", "Open"], ["Open", "Kim"], []])
+      expect(saved(before, place, after({ below }))).toBe(after({ below, value: "Mine" }));
   });
 
-  it("follows a text that stands once and got another number", () => {
-    expect(save(prices, 1, ["Intro", "New heading", "Price is 10", "End"])).toBe(
-      source(["Intro", "New heading", "Mine", "End"]),
-    );
-    expect(save(prices, 1, ["Intro", "End", "Price is 10"])).toBe(source(["Intro", "End", "Mine"]));
+  it("is not offered once its own words, a text beside it or anything above changed", () => {
+    for (const now of [
+      { value: "Done" },
+      { beside: "June" },
+      { above: ["Kim"] },
+      { above: ["Kim", "Open"] },
+      { above: [] },
+    ])
+      expect(saved(before, place, after(now))).toBe(unsure);
   });
 
-  it("never lands on another one with the same words", () => {
-    expect(save(twins, 0, ["Kim", "Budget", "TBD"])).toBe(unsure);
-    expect(save(twins, 0, ["New", "TBD", "Budget", "TBD"])).toBe(unsure);
-    expect(save(["TBD", "TBD", "End"], 1, ["TBD", "End"])).toBe(unsure);
-    expect(save(["TBD", "Budget"], 0, ["Kim", "Budget", "TBD"])).toBe(unsure);
+  it("has nothing to save only where the same place holds it already", () => {
+    expect(saved(before, place, after({ value: "Mine", below: [] }))).toBe(landed);
+    expect(saved(before, place, after({ value: "Mine", beside: "June" }))).toBe(unsure);
+    expect(saved(before, place, after({ value: "Mine", above: ["Kim"] }))).toBe(unsure);
   });
 
-  it("never lands on what took the number of a deleted or reworded one", () => {
-    expect(save(prices, 1, ["Intro", "End"])).toBe(unsure);
-    expect(save(prices, 1, ["Intro", "Price is 12", "End"])).toBe(unsure);
-    expect(save(prices, 1, ["Intro", "New heading", "Price is 12", "End"])).toBe(unsure);
-    expect(save(prices, 2, ["Intro"])).toBe(unsure);
-  });
-
-  it("is found again when a save nobody heard about had reached the file", () => {
-    expect(save(twins, 0, ["Mine", "Budget", "TBD"])).toBe(landed);
-    expect(save(twins, 0, ["New", "Mine", "Budget", "TBD"])).toBe(landed);
-    expect(save(twins, 0, ["Kim", "Budget", "Mine"])).toBe(unsure);
+  it("shows the new words of the same place, and none of another, while nothing is typed", () => {
+    expect(shown(before, place, after({ value: "Done", below: [] }))).toBe("Done");
+    expect(shown(before, place, after({ beside: "June" }))).toBeUndefined();
+    expect(shown(before, place, after({ above: ["Kim"] }))).toBeUndefined();
   });
 });
 
-describe("a change to a value under its label", () => {
-  it("never lands on the value of a row put in since", () => {
-    const table = ["Rent", "12", "Total", "26"].join("\n");
-    const row = ["Rent", "13", "Food", "12", "Total", "25"].join("\n");
-    expect(saved(table, paragraph(1), undefined, row, "Mine")).toBe(unsure);
-    expect(saved("Rent,12", cell(1, 2), undefined, "Rent,13\nFood,12", "Mine")).toBe(unsure);
-    const deck = "|1.1.1/256.7 Rent\n|1.1.2/256.7 12";
-    const deckRow = "|1.1.1/256.7 Rent\n|1.1.2/256.7 13\n|1.2.1/256.7 Food\n|1.2.2/256.7 12";
-    expect(saved(deck, slide(1), "Table 1, row 1, column 2", deckRow, "Mine")).toBe(unsure);
-  });
+const sales = "Region,Product,Status,Sold\nNorth,Apples,Open,118\nSouth,Apples,Open,131";
+const people = (one: string, two: string) =>
+  [
+    `@1.1/256.2 ${one}\n@2.1/256.3 Open\n@3.1/256.4 Weekly status`,
+    `@1.1/257.2 ${two}\n@2.1/257.3 Closed\n@3.1/257.4 Weekly status`,
+  ].join("\n---\n");
 
-  it("never lands on the row that took its place with the same value", () => {
-    const costs = "Rent,12,May\nFood,14,June";
-    expect(saved(costs, cell(1, 2), undefined, "Food,12,June\nRent,12,May", "Mine")).toBe(unsure);
-    expect(saved("Rent,TBD\nFood,TBD", cell(1, 2), undefined, "Fuel,TBD\nFood,TBD", "Mine")).toBe(
-      unsure,
-    );
-  });
-
-  it("never lands on another row or slide after they were sorted and refreshed", () => {
-    const save = (before: string, after: string) =>
-      saved(before, cell(1, 2), undefined, after, "Mine");
-    expect(save("Rent,12\nFood,900", "Food,12\nRent,13")).toBe(unsure);
-    expect(save("Rent,12,Open\nFood,900,Open", "Food,12,Open\nRent,13,Open")).toBe(unsure);
-    // Its own words elsewhere in the row are no sign that the row is the same.
-    expect(save("Rent,12,12", "Food,12,")).toBe(unsure);
-    const deck = "# Goals\n- Yes\n- Kim\n---\n# Costs\n- No\n- Kim";
-    const sorted = "# Costs\n- Yes\n- Kim\n---\n# Goals\n- No\n- Kim";
-    expect(saved(deck, slide(1), "Line 1", sorted, "Mine")).toBe(unsure);
-  });
-
-  it("never lands on a status whose paragraph above is another now", () => {
-    const tasks = "Kim\nOpen\nOla\nOpen";
-    expect(saved(tasks, paragraph(1), undefined, "Eva\nOpen\nOla\nOpen", "Mine")).toBe(unsure);
-    expect(saved(tasks, paragraph(1), undefined, "Kim\nOpen\nEva\nOpen", "Mine")).toBe(
-      "Kim\nMine\nEva\nOpen",
-    );
-  });
-
-  it("knows a label, a title and a phrase though all beside them changed", () => {
-    expect(saved("Rent,12", cell(1, 1), undefined, "Rent,13", "Mine")).toBe("Mine,13");
-    expect(saved("# Budget\n- Costs", slide(1), "Title", "# Budget\n- Travel", "Mine")).toBe(
-      "# Mine\n- Travel",
-    );
-    const phrase = "Ask all three partners";
-    expect(saved(`Rent,${phrase}`, cell(1, 2), undefined, `Fuel,${phrase}`, "Mine")).toBe(
-      "Fuel,Mine",
-    );
-  });
-
-  it("follows its row and an added column, and stays when values swap in the row", () => {
-    const row = 'Rent,12,"May, June"';
-    expect(saved(row, cell(1, 2), undefined, 'Costs\nRent,12,"May, June"', "Mine")).toBe(
-      'Costs\nRent,Mine,"May, June"',
-    );
-    expect(saved(row, cell(1, 2), undefined, 'Rent,New,12,"May, June"', "Mine")).toBe(
-      'Rent,New,Mine,"May, June"',
-    );
-    expect(saved("Rent,12,14", cell(1, 2), undefined, "Rent,14,12", "Mine")).toBe(unsure);
-  });
+it.each<{ what: string; before: string; place: Place; after: string; change?: string }>([
+  {
+    what: "a sheet sorted by another column",
+    before: sales,
+    place: cell(2, 3),
+    after: "Region,Product,Status,Sold\nSouth,Apples,Open,140\nNorth,Apples,Open,121",
+  },
+  {
+    what: "a sort that put a row there which holds the same change",
+    before: sales,
+    place: cell(2, 3),
+    after: "Region,Product,Status,Sold\nSouth,Apples,Closed,140\nNorth,Apples,Open,121",
+    change: "Closed",
+  },
+  {
+    what: "a sheet whose months rolled on",
+    before: "Item,May,June\nRent,1200,1200\nFood,410,395",
+    place: cell(2, 2),
+    after: "Item,June,July\nRent,1200,1200\nFood,395,420",
+  },
+  {
+    what: "a Word table whose rows changed order",
+    before: "Region\nProduct\nStatus\nNorth\nApples\nOpen\nSouth\nApples\nOpen",
+    place: paragraph(5),
+    after: "Region\nProduct\nStatus\nSouth\nApples\nOpen\nNorth\nApples\nOpen",
+  },
+  {
+    what: "a Word table where one name took another's place",
+    before: "Name\nStatus\nKim\nOpen\nOla\nDone",
+    place: paragraph(3),
+    after: "Name\nStatus\nEva\nOpen\nOla\nDone",
+  },
+  {
+    what: "text boxes made again in another order",
+    before: people("Kim", "Ola"),
+    place: slide(1, "Text box 2, line 1"),
+    after: people("Ola", "Kim"),
+  },
+  {
+    what: "text boxes made again under new notes",
+    before: people("Kim", "Ola"),
+    place: slide(1, "Speaker notes"),
+    after: people("Ola", "Kim"),
+  },
+  {
+    what: "another name beside a long status",
+    before: "Name,Status\nKim,Ready for review\nOla,Open",
+    place: cell(2, 2),
+    after: "Name,Status\nEva,Ready for review\nOla,Open",
+  },
+  {
+    what: "a row put in above a status that stands many times",
+    before: "Task,Status\nDesign,Open\nTest,Open",
+    place: cell(3, 2),
+    after: "Task,Status\nPlan,Done\nDesign,Open\nTest,Open",
+  },
+  {
+    what: "a heading and a paragraph put in above a sentence that stands once",
+    before: "Plan\nThe launch checklist names an owner and a date for every open item.\nEnd",
+    place: paragraph(1),
+    after:
+      "Plan\nRisks\nTwo suppliers are late.\nThe launch checklist names an owner and a date for every open item.\nEnd",
+  },
+])("offers no Save after $what", ({ before, place, after, change }) => {
+  expect(saved(before, place, after, change)).toBe(unsure);
 });
 
-it("adds notes to the slide they were written for, and to no slide put in its place", () => {
-  const deck = "# Plan\n- Goals\n---\n# Budget\n- Costs";
-  const notes = (after: string) => saved(deck, slide(2), "Speaker notes", after, "Mine");
-  expect(notes("# Plan\n- Goals\n---\n# Budget 2026\n- Costs\n- Travel")).toBe(
-    "# Plan\n- Goals\n---\n# Budget 2026\n- Costs\n- Travel\n> Mine",
+it("counts the 62 paragraphs after one with it, and lets a document that ended sooner go on", () => {
+  const lines = ["Open", ...Array.from({ length: 63 }, (_, index) => `Text ${index + 1}`)];
+  const reworded = (index: number) => lines.map((line, at) => (at === index ? "New" : line));
+  const save = (after: readonly string[]) =>
+    saved(lines.join("\n"), paragraph(0), after.join("\n"));
+  expect(save(reworded(62))).toBe(unsure);
+  expect(save(reworded(63))).toBe(["Mine", ...reworded(63).slice(1)].join("\n"));
+
+  expect(saved("Plan\nOpen", paragraph(1), "Plan\nOpen\nKim")).toBe("Plan\nMine\nKim");
+  expect(saved("Plan\nOpen\nKim", paragraph(1), "Plan\nOpen")).toBe(unsure);
+});
+
+it("reads a sheet's row past commas, quotes and line breaks inside its cells", () => {
+  const sheet = 'Rent,12,"May, June\nand ""July"""\nFood,14';
+  const save = (after: string, change?: string) => saved(sheet, cell(1, 2), after, change);
+  expect(save(`${sheet}\nFuel,9`)).toBe(`${sheet.replace("12", "Mine")}\nFuel,9`);
+  expect(save(sheet.replace("July", "Juli"))).toBe(unsure);
+  expect(save(sheet.replace("12", '"12, paid"'), "12, paid")).toBe(landed);
+});
+
+it("counts a slide's notes with the slide, also the first ones", () => {
+  const plan = "# Plan\n- Goals\n---\n# Costs";
+  const noted = "# Plan\n- Goals\n> Kim\n---\n# Costs";
+  expect(saved(plan, slide(1, "Line 1"), noted)).toBe(unsure);
+  expect(saved(plan, slide(1, "Speaker notes"), noted)).toBe(unsure);
+  expect(saved(plan, slide(1, "Speaker notes"), noted, "Kim")).toBe(landed);
+  expect(saved(plan, slide(1, "Speaker notes"), `${plan}\n> Kim`)).toBe(
+    "# Plan\n- Goals\n> Mine\n---\n# Costs\n> Kim",
   );
-  expect(notes("# Plan\n- Goals\n---\n# Team\n- Kim")).toBe(unsure);
-  expect(notes("# New\n---\n# Plan\n- Goals\n---\n# Budget\n- Costs")).toBe(unsure);
 });

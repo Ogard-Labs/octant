@@ -68,27 +68,22 @@ type Again =
       readonly there: OfficePlace | undefined;
     };
 
-async function readAgain(
-  read: (selection: OfficeSelection) => Promise<PreviewTextReply | undefined>,
+function readAgain(
+  source: PreviewTextReply | undefined,
   before: string,
   edited: OfficePlace,
   change: string,
-): Promise<Again> {
-  const sheet = edited.selection.kind === "workbook";
-  let source = await read(edited.selection);
+): Again {
   // The host opens no sheet for a cell that is empty now or holds a formula.
-  if (sheet && source?.kind === "unsupported") return { kind: "closed" };
+  if (edited.selection.kind === "workbook" && source?.kind === "unsupported")
+    return { kind: "closed" };
   if (source?.kind !== "ready") return { kind: "unread" };
-  const { text, fileKey } = source;
-  const place = officePlaceNow(before, text, edited, change);
-  // A sheet is read for one cell. One that moved is read again, so the host
-  // checks Save against the cell it writes to.
-  if (sheet && place && selectionLabel(place.selection) !== selectionLabel(edited.selection)) {
-    source = await read(place.selection);
-    if (source?.kind === "unsupported") return { kind: "closed" };
-    if (source?.kind !== "ready" || source.fileKey !== fileKey) return { kind: "unread" };
-  }
-  return { kind: "read", source, place, there: officePlaceAt(text, edited) };
+  return {
+    kind: "read",
+    source,
+    place: officePlaceNow(before, source.text, edited, change),
+    there: officePlaceAt(source.text, edited),
+  };
 }
 
 export function OfficeEditButton({ manifest, selection }: Edit) {
@@ -367,13 +362,13 @@ function ReviewOfficeEdit({
   };
   /** Reads the file as it is now and shows the words it has at this place. */
   const readNow = async (edited: Field): Promise<Again> => {
-    const again = await readAgain(
-      (at) => text(sourceRequest(manifest.target, at)).catch(() => undefined),
+    const again = readAgain(
+      await text(sourceRequest(manifest.target, selection)).catch(() => undefined),
       source.text,
       { selection, field: edited },
       draft,
     );
-    const now = again.kind === "read" ? (again.place ?? again.there) : undefined;
+    const now = again.kind === "read" ? again.there : undefined;
     if (live.current)
       setLatest(
         again.kind === "read" && now
@@ -402,8 +397,7 @@ function ReviewOfficeEdit({
     const newer = again.kind === "read" ? again : undefined;
     // Save waits until the preview behind the dialog shows this version too.
     if (shown !== newer?.source.fileKey) refresh();
-    // With nothing typed there is nothing to misplace: the dialog follows the file.
-    const now = newer?.place ?? (dirty ? undefined : newer?.there);
+    const now = newer?.place;
     if (!newer || !now) {
       setConflict(true);
       setLost(newer && !newer.there ? "gone" : "unsure");
@@ -487,8 +481,8 @@ function ReviewOfficeEdit({
           ? "The file no longer has this place. Copy your change, then choose where it belongs."
           : "The file no longer has this place. Choose another in the file."
         : dirty
-          ? "Octant can't tell where this change belongs now. Copy it, then choose the place again in the file."
-          : "Octant can't tell where this text is now. Choose the place again in the file.",
+          ? "The file changed around this place, so Octant can't tell where your change belongs now. Copy it, then choose the place again in the file."
+          : "The file changed around this place. Choose it again in the file.",
     );
   const standing: Notice | undefined =
     notice ??

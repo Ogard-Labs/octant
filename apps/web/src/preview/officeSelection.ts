@@ -67,7 +67,7 @@ const notePrefix = "\n> ";
 export const slideBreak = "\n---\n";
 
 /** The slide's title, lines, boxes and table cells, and last its notes. */
-export function slideFields(source: string, slide: number): Field[] {
+function slideFields(source: string, slide: number): Field[] {
   let start = 0;
   for (let i = 1; i < slide; i++) {
     const at = source.indexOf(slideBreak, start);

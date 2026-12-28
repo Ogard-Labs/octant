@@ -518,7 +518,7 @@ it("reloads a changed file under the proposed text, and saves only when asked", 
   const { user, text } = view;
   await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
   await user.type(await edit(), " proposal");
-  const newer = changeWordFile(view, ["Draft", "Changed elsewhere"]);
+  const newer = changeWordFile(view, ["Draft", "Notes", "Added elsewhere"]);
   text.mockResolvedValueOnce({ kind: "conflict" }).mockResolvedValue(newer);
   await user.click(button("Save"));
   await user.click(await screen.findByRole("button", { name: "Reload file" }));
@@ -531,11 +531,11 @@ it("reloads a changed file under the proposed text, and saves only when asked", 
   expect(screen.queryByRole("button", { name: "Reload file" })).toBeNull();
   expect(saves(text)).toHaveLength(1);
 
-  text.mockResolvedValueOnce({ ...saved, text: "Draft proposal\nChanged elsewhere" });
+  text.mockResolvedValueOnce({ ...saved, text: "Draft proposal\nNotes\nAdded elsewhere" });
   await user.click(button("Save"));
   expect(saves(text)[1]).toEqual({
     revision: newer.revision,
-    text: "Draft proposal\nChanged elsewhere",
+    text: "Draft proposal\nNotes\nAdded elsewhere",
   });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
@@ -555,7 +555,11 @@ it("offers to copy the change, and no Save, when it can't tell where the change 
   expect(screen.queryByRole("button", { name: "Copy change" })).toBeNull();
   await user.click(await screen.findByRole("button", { name: "Reload file" }));
 
-  expect(await screen.findByText(/can't tell where this change belongs now/)).toBeVisible();
+  expect(
+    await screen.findByText(
+      "The file changed around this place, so Octant can't tell where your change belongs now. Copy it, then choose the place again in the file.",
+    ),
+  ).toBeVisible();
   expect(screen.getByRole("dialog", { name: "Edit paragraph 1" })).toBeVisible();
   expect(screen.getByRole("region", { name: "Original" })).toHaveTextContent("TBD");
   expect(currentFile()).toHaveTextContent("Kim");
@@ -571,7 +575,7 @@ it("offers to copy the change, and no Save, when it can't tell where the change 
   await user.keyboard("{Escape}");
   expect(screen.getByText(/Choose Cancel to discard/)).toBeVisible();
   await user.type(await edit(), ".");
-  expect(screen.getByText(/can't tell where this change belongs now/)).toBeVisible();
+  expect(screen.getByText(/can't tell where your change belongs now/)).toBeVisible();
   expect(saveButton()).toBeNull();
 });
 
@@ -593,25 +597,29 @@ it("selects the change for copying by hand when the clipboard refuses it", async
   expect([field.selectionStart, field.selectionEnd]).toEqual([0, "Draft proposal".length]);
 });
 
-it("follows a paragraph that moved, and keeps the proposal when its place is gone", async () => {
+it("keeps the proposal and asks for the place again when its paragraph moved or is gone", async () => {
   const view = fixture();
   const { user, text } = view;
-  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  (await screen.findByRole("article")).focus();
+  await user.keyboard("{ArrowDown}");
+  await user.click(button("Edit paragraph 2"));
   await user.type(await edit(), " proposal");
   text
     .mockResolvedValueOnce({ kind: "conflict" })
     .mockResolvedValue(changeWordFile(view, ["New first line", "Draft", "Notes"]));
   await user.click(button("Save"));
   await user.click(await screen.findByRole("button", { name: "Reload file" }));
-  expect(await screen.findByRole("dialog", { name: "Edit paragraph 2" })).toBeVisible();
-  await waitFor(() => expect(button("Save")).toBeEnabled());
+  expect(await screen.findByText(/can't tell where your change belongs now/)).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Edit paragraph 2" })).toBeVisible();
+  expect(currentFile()).toHaveTextContent("Draft");
+  expect(await edit()).toHaveValue("Notes proposal");
+  expect(saveButton()).toBeNull();
 
-  text.mockResolvedValueOnce({ kind: "conflict" }).mockResolvedValue({ ...ready, text: "Other" });
-  await user.click(button("Save"));
-  await user.click(await screen.findByRole("button", { name: "Reload file" }));
+  text.mockResolvedValue({ ...ready, text: "Other" });
+  await user.click(button("Reload file"));
   expect(await screen.findByText(/no longer has this place/)).toBeVisible();
   expect(currentFile()).toBeNull();
-  expect(await edit()).toHaveValue("Draft proposal");
+  expect(await edit()).toHaveValue("Notes proposal");
   expect(button("Copy change")).toBeVisible();
   expect(saveButton()).toBeNull();
 });
@@ -647,7 +655,7 @@ it("shows after a reload that an unconfirmed save had reached the file", async (
   });
 });
 
-it("follows the file when nothing was typed, and has nothing to save", async () => {
+it("shows the new words of the same place when nothing was typed, with nothing to save", async () => {
   const view = fixture();
   const { user, text } = view;
   const refresh = await screen.findByRole("button", { name: "Refresh preview" });
@@ -670,6 +678,30 @@ it("follows the file when nothing was typed, and has nothing to save", async () 
   text.mockResolvedValueOnce({ ...saved, text: "Changed elsewhere too\nNotes" });
   await user.click(button("Save"));
   expect(saves(text)).toEqual([{ revision: newer.revision, text: "Changed elsewhere too\nNotes" }]);
+});
+
+it("asks for the place again when nothing was typed and another row has its number", async () => {
+  const lines = ["Kim", "Open", "Ola", "Open"];
+  const view = fixture(word, wordChunks(lines));
+  const { user, text } = view;
+  text.mockResolvedValue({ ...ready, text: lines.join("\n") });
+  const refresh = await screen.findByRole("button", { name: "Refresh preview" });
+  screen.getByRole("article").focus();
+  await user.keyboard("{ArrowDown}");
+  await user.click(button("Edit paragraph 2"));
+  await edit();
+  text.mockResolvedValue(changeWordFile(view, ["Ola", "Open", "Kim", "Open"]));
+  fireEvent.click(refresh);
+  await user.click(await screen.findByRole("button", { name: "Reload file" }));
+
+  expect(
+    await screen.findByText("The file changed around this place. Choose it again in the file."),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Copy change" })).toBeNull();
+  await user.type(await edit(), "ed");
+  expect(saveButton()).toBeNull();
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  expect(saves(text)).toEqual([]);
 });
 
 it("shows the file's current words only while they are the last ones known", async () => {
@@ -696,7 +728,7 @@ it("shows the file's current words only while they are the last ones known", asy
   await waitFor(() => expect(currentFile()).toBeNull());
 });
 
-it("reads a sheet again for a cell that moved, and saves against that cell", async () => {
+it("asks for the cell again when a row was put in above it, and keeps the proposal", async () => {
   const view = workbookEditor("work");
   const { user, text, request } = view;
   text.mockResolvedValue({ ...ready, text: "Total,4" });
@@ -704,21 +736,18 @@ it("reads a sheet again for a cell that moved, and saves against that cell", asy
   await user.click(screen.getByRole("gridcell", { name: "4" }));
   await user.click(button("Edit B1"));
   await user.type(await edit(), "0");
-  const newer = changeFile(view, view.manifest, view.chunks, "Month,May\nTotal,4");
-  const moved = { ...request, workbookCell: { ...request.workbookCell, row: 2 } };
-  const revision = "8".repeat(64);
-  text.mockImplementation(async ({ change, workbookCell }) =>
-    change ? { kind: "conflict" } : workbookCell?.row === 2 ? { ...newer, revision } : newer,
-  );
+  text
+    .mockResolvedValueOnce({ kind: "conflict" })
+    .mockResolvedValue(changeFile(view, view.manifest, view.chunks, "Month,May\nTotal,4"));
   await user.click(button("Save"));
   await user.click(await screen.findByRole("button", { name: "Reload file" }));
-  expect(await screen.findByRole("dialog", { name: "Edit B2 on sheet 2" })).toBeVisible();
-  await waitFor(() => expect(button("Save")).toBeEnabled());
-  await user.click(button("Save"));
-  expect(text).toHaveBeenCalledWith({
-    ...moved,
-    change: { revision, text: "Month,May\nTotal,40" },
-  });
+  expect(await screen.findByText(/can't tell where your change belongs now/)).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Edit B1 on sheet 2" })).toBeVisible();
+  expect(currentFile()).toHaveTextContent("May");
+  expect(await edit()).toHaveValue("40");
+  expect(button("Copy change")).toBeVisible();
+  expect(saveButton()).toBeNull();
+  expect(text).toHaveBeenLastCalledWith(request);
 });
 
 it("can't tell where a change belongs once its cell is empty or a formula", async () => {
@@ -732,12 +761,12 @@ it("can't tell where a change belongs once its cell is empty or a formula", asyn
   text.mockResolvedValueOnce({ kind: "conflict" }).mockResolvedValue({ kind: "unsupported" });
   await user.click(button("Save"));
   await user.click(await screen.findByRole("button", { name: "Reload file" }));
-  expect(await screen.findByText(/can't tell where this change belongs now/)).toBeVisible();
+  expect(await screen.findByText(/can't tell where your change belongs now/)).toBeVisible();
   expect(currentFile()).toBeNull();
   expect(await edit()).toHaveValue("40");
   expect(saveButton()).toBeNull();
   await user.type(await edit(), "{Backspace}");
-  expect(screen.getByText(/can't tell where this text is now/)).toBeVisible();
+  expect(screen.getByText(/changed around this place\. Choose it again/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Copy change" })).toBeNull();
 });
 
