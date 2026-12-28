@@ -435,6 +435,16 @@ describe("the interface says things in plain words", () => {
     ).toEqual([]);
   });
 
+  // docs/design/settings.md: a row's sentence holds whatever its value is, and
+  // one that is Off, Never or the provider's own has no length to point at.
+  it("never points at a length the setting may not have", () => {
+    expect(
+      sentencesSaying(/\bfor this long\b|\bthis full\b/i).filter((sentence) =>
+        SETTINGS_IN_PLAIN_WORDS.test(sentence),
+      ),
+    ).toEqual([]);
+  });
+
   // DESIGN.md, Plain words: a loading state is its title alone. A message
   // under a spinner repeated its title on thirty screens ("Loading workspace"
   // over "Loading workspace."). A state that is only sometimes loading passes

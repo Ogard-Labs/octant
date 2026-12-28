@@ -337,7 +337,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           key: "workflowRunsActiveLimit",
           id: "workflow-runs-active",
           label: "Workflow runs at once",
-          description: "A new workflow run waits in line until one of the running ones ends.",
+          description: "Past this many, a new workflow run waits in line until one ends.",
           defaultValue: DEFAULT_WORKFLOW_RUNS_ACTIVE,
           max: MAX_WORKFLOW_RUNS_ACTIVE_SETTING,
         },
@@ -616,7 +616,7 @@ export function OctantLimitsSettings(
               ))}
               {missed ? (
                 <LimitLine
-                  description="A wake-up that was due while Octant was closed runs once when it opens again."
+                  description="Runs a wake-up that was due while Octant was closed, once, when it opens again."
                   focusedSetting={props.focusedSetting}
                   more="Off, it waits for you to run or cancel it."
                   id="thread-wakeups-run-missed"

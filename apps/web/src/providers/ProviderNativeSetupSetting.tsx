@@ -127,7 +127,7 @@ export function ProviderOwnMemorySetting(props: ProviderOwnMemorySettingProps) {
   const settingId = `provider-${props.instance.id}-own-memory`;
   return (
     <SettingRow
-      description={`${name} keeps and uses its own memory in this account’s Work and Code threads.`}
+      description={`Lets ${name} keep its own memory in this account’s Work and Code threads.`}
       more={
         <>
           On by default. {name} decides what it remembers and carries it across Projects; Octant

@@ -98,6 +98,12 @@ describe("Automatic model calls", () => {
       /named after its first message, or by a model that reads the start of it/,
     );
     await chooseSelectFieldOption(user, source, "API provider");
+    // An endpoint on this computer takes no key, so the line speaks of none.
+    expect(
+      screen.getByText(
+        "Choose a model from Model endpoints. Its provider may charge for each title.",
+      ),
+    ).toBeVisible();
     const api = screen.getByRole("combobox", { name: "API provider model" });
     await user.click(api);
     expect(screen.queryByRole("option", { name: "ChatGPT plan · Plan mini" })).toBeNull();

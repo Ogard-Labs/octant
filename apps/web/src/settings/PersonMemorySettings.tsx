@@ -41,7 +41,7 @@ export const PERSON_MEMORY_FACT =
   "Your preferences, how you work and what you worked on, learned from what you write. New threads start knowing them, and it stays on this computer by default.";
 
 export const PERSON_MEMORY_PROVIDER_NOTE =
-  "New threads on any provider get these notes, so what a thread on one provider learned can reach another.";
+  "Gives these notes to new threads on any provider, not only the one they came from.";
 
 const KIND_LABEL: Record<PersonMemoryKind, string> = {
   preference: "Preference",

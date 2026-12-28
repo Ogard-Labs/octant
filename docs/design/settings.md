@@ -837,8 +837,10 @@ Each sentence is whole and says what the setting does for the person ("Lets an a
 save files from web pages."), never the mechanism behind it: an endpoint, a runtime, a
 wake, a prompt cache. A condition is written out with the name of the choice it hangs
 on ("With Strict on, Octant asks you before each download."), since "Only Strict below
-Full access asks first" took a second reading (2026-12-28). A setting renamed for this
-is still found in Settings search by its old name.
+Full access asks first" took a second reading (2026-12-28). It holds whatever the setting
+is, its default first: a switch's says what on does, and a value that can be Off, Never or
+the provider's own is never "this long" (2026-12-28). A setting renamed for this is still
+found in Settings search by its old name.
 
 **Settings › Limits** opens on one row that says whether anything was changed:
 "All limits are at their defaults", or "3 changed" with **Show changed**, which

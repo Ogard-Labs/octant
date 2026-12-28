@@ -19,7 +19,7 @@ export function StalledTurnSettings({
     <SettingsSection title="Stalled turns">
       <div className="setgroup">
         <SettingRow
-          description="Tells you when a provider has said nothing for this long in the middle of its work."
+          description="How long a provider may be silent in the middle of its work before you are told."
           more="With Strict on, Octant also stops the turn."
           focused={focusedSetting === settingId("stalled-turn-limit")}
           label="Stalled-turn limit"
@@ -53,7 +53,7 @@ export function StalledTurnSettings({
             />
           </SettingRow>
           <SettingRow
-            description="How long a quiet command or tool may run before the limit above starts to count."
+            description="How long a quiet command or tool gets before a stalled-turn limit starts."
             focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
             label="Time allowed for a running tool"
             scope="host"
@@ -67,7 +67,7 @@ export function StalledTurnSettings({
             />
           </SettingRow>
           <SettingRow
-            description="Stops a dev server and other background work when its thread is quiet this long."
+            description="How long a quiet thread keeps its dev server and other background work."
             focused={focusedSetting === settingId("background-session-idle-limit")}
             label="Background work limit"
             scope="host"

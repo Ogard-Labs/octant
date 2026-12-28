@@ -408,7 +408,7 @@ export function AppUpdateSettings(
       {nightly ? null : <NightlyInstallRow bridge={bridge} channel={channel} ring={state?.ring} />}
 
       <SettingRow
-        description={`${productName} looks for new versions by itself instead of waiting for you to ask.`}
+        description={`Lets ${productName} look for new versions by itself instead of waiting for you to ask.`}
         more="Off, it contacts the update service only when you check."
         label="Automatic checks"
         scope="app"
