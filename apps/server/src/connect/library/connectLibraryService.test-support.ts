@@ -4,7 +4,7 @@
 // what those show is in maps, by its name.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -31,7 +31,10 @@ import { applyMigrations, MIGRATIONS } from "../../persistence/migrations";
 import { catchUpProjection, ProjectionRegistry } from "../../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../../persistence/sqlitePort";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
-import { ReplicaArtifactProjection } from "../../replica/replicaArtifactProjection";
+import {
+  ReplicaArtifactProjection,
+  replicaVersionsBefore,
+} from "../../replica/replicaArtifactProjection";
 import {
   ReplicaArtifactImport,
   replicaSyncedLibraryEntries,
@@ -45,6 +48,7 @@ import {
 } from "../../replica/replicaMembershipProjection";
 import { ConnectLibraryService, type ConnectLibraryHost } from "./connectLibraryService";
 import { localArtifactSyncFacts } from "../../replica/syncedArtifactService";
+import { LibraryStore } from "./connectLibraryStore";
 import { TestComputer, TestService } from "./connectLibrarySync.test-support";
 
 const PROJECT = "30000000-0000-4000-8000-000000000001";
@@ -265,6 +269,8 @@ export class TestHost {
           ? undefined
           : { version, isCurrent: version === versions.at(-1) };
       },
+      madeFrom: (canvasId, versionId) =>
+        replicaVersionsBefore(this.artifacts.state(), canvasId as CanvasId, versionId),
       isPlan: () => this.isPlan,
       recorded: async () => undefined,
       googleFaces: async () => [],
@@ -388,6 +394,21 @@ export class TestHost {
 
   // What it has.
 
+  /** All that its library keeps of the files there, which outlives what they were about. */
+  libraryText(): string {
+    const folder = join(this.#folder, "library");
+    return readdirSync(folder)
+      .filter((name) => name.endsWith(".sqlite"))
+      .map((name) => {
+        const store = new LibraryStore(join(folder, name));
+        const all = [...store.rows].flatMap(([row, files]) =>
+          [...files].map(([number, kept]) => [kept, store.signed(row, number)?.text]),
+        );
+        store.close();
+        return JSON.stringify(all);
+      })
+      .join("\n");
+  }
   /** Every version that came through sync or went out by it, by its title. */
   synced(): ReadonlyArray<string> {
     return this.artifacts

@@ -4,6 +4,7 @@ import {
   canvasEnclosures,
   canvasFontFaceName,
   canvasFontFaceOf,
+  canvasShows,
   isCanvasFontFaceOf,
 } from "./canvasEnclosures";
 
@@ -59,6 +60,24 @@ describe("what a version shows", () => {
   it("is nothing for one of text, or one without a design system", () => {
     expect(namesOf(definition([{ kind: "rich-text", text: "Plan" }]))).toEqual([]);
     expect(canvasEnclosures({ blocks: [] } as unknown as CanvasDefinition)).toEqual([]);
+  });
+
+  it("tells of any name whether it is of something that the version shows", () => {
+    const shows = canvasShows(
+      definition(
+        [{ kind: "image", generatedImageId: IMAGE }],
+        [{ family: "Inter", source: { kind: "google-font", weights: [400] } }],
+      ),
+    );
+    const names = [
+      `generated-image:${IMAGE}`,
+      canvasFontFaceName("Inter", { weight: "100 900", style: "normal" }),
+      canvasFontFaceName("Inter", { weight: "700", style: "normal" }),
+      canvasFontFaceName("Inter", { weight: "400", style: "italic" }),
+      `generated-image:${CAPTURE}`,
+      "project-file:plans/secret.png",
+    ];
+    expect(names.map(shows)).toEqual([true, true, false, false, false, false]);
   });
 
   it("tells one font apart from the same with other weights", () => {

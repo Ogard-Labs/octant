@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -18,6 +19,7 @@ import { CANVAS_SHOWN_BY, CanvasEnclosureStore } from "./canvasEnclosureStore";
 const CANVAS = "11111111-1111-4111-8111-111111111111";
 const ROW = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER_ROW = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const OTHER = "22222222-2222-4222-8222-222222222222";
 const DAY_MS = 24 * 60 * 60_000;
 const PICTURE = "generated-image:cover";
 const HERO = "project-file:hero.png";
@@ -101,6 +103,29 @@ describe("what is kept with an artifact", () => {
     expect(store.has(CANVAS, sha256)).toBe(false);
   });
 
+  it("is looked over once more where its file was written to since", async () => {
+    const [bytes, other] = [randomBytes(2_000), randomBytes(2_000)];
+    const { sha256 = "" } = store.keepBytes(CANVAS, bytes) ?? {};
+    for (let turn = 0; turn < 2; turn += 1) {
+      expect(await store.isIntact(CANVAS, sha256)).toBe(true);
+    }
+    writeFileSync(join(folder, CANVAS, sha256), other);
+    expect(await store.isIntact(CANVAS, sha256)).toBe(false);
+  });
+
+  it("is looked for once more where the version was made here, when the disk lost it", async () => {
+    const [cover, other] = [randomBytes(300), randomBytes(300)];
+    for (const bytes of [cover, other]) store.keepBytes(CANVAS, bytes);
+    const { here } = CANVAS_SHOWN_BY;
+    store.tell(version("v1"), [nameIt(PICTURE, cover)], here, { isAll: true });
+    store.tell(version("v2"), [nameIt(PICTURE, other)], here, { isAll: true });
+    rmSync(join(folder, CANVAS, digestOf(cover)));
+    expect(await store.read(CANVAS, digestOf(cover))).toBeUndefined();
+    restart();
+    const isCollected = (versionId: string) => store.isCollected(CANVAS, versionId);
+    expect(["v1", "v2"].map(isCollected)).toEqual([false, true]);
+  });
+
   it("is a video under a second name, and nothing where that is not what it was said to be", async () => {
     const bytes = randomBytes(5_000);
     const clip = join(folder, "clip.mp4");
@@ -149,6 +174,23 @@ describe("what is kept with an artifact", () => {
     store = open();
     expect(existsSync(join(folder, "index.sqlite.broken"))).toBe(true);
     expect(store.keepBytes(CANVAS, randomBytes(100))).toBeDefined();
+  });
+
+  it("goes on in memory and leaves its index as it is when the disk only fails just now", () => {
+    const bytes = randomBytes(100);
+    store.tell(version("v1"), [nameIt(PICTURE, bytes)], CANVAS_SHOWN_BY.here, { isAll: true });
+    store.close();
+    // Nothing can be written beside it.
+    const beside = join(folder, "index.sqlite-wal");
+    mkdirSync(beside);
+    store = open();
+    expect(store.find(CANVAS, "v1", PICTURE)).toBeUndefined();
+    expect(store.keepBytes(CANVAS, bytes)).toBeDefined();
+    store.close();
+    rmSync(beside, { recursive: true });
+    store = open();
+    expect(existsSync(join(folder, "index.sqlite.broken"))).toBe(false);
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
   });
 });
 
@@ -224,6 +266,49 @@ describe("what comes in pieces", () => {
     const other = { canvasId: CANVAS, sha256, bytes: video.byteLength + 1, from: second };
     store.pieces.keep(ROW, other, video.subarray(second, second + CONNECT_LIBRARY_PIECE_BYTES));
     expect(store.isWrong(CANVAS, sha256, ROW)).toBe(true);
+  });
+
+  it("never takes the place of what is here, whatever is said of its length", async () => {
+    const small = randomBytes(500);
+    const sha256 = digestOf(small);
+    store.keepBytes(CANVAS, small);
+    store.tell(version("v1"), [nameIt(PICTURE, small)], CANVAS_SHOWN_BY.here, { isAll: true });
+    for (const [row, bytes] of [
+      [ROW, 3 * CONNECT_LIBRARY_PIECE_BYTES],
+      [OTHER_ROW, 400],
+    ] as const) {
+      const longer = { canvasId: CANVAS, sha256, bytes, from: 0 };
+      const data = randomBytes(Math.min(bytes, CONNECT_LIBRARY_PIECE_BYTES));
+      store.pieces.keep(row, longer, data);
+      expect(store.isWrong(CANVAS, sha256, row)).toBe(true);
+    }
+    expect(await store.read(CANVAS, sha256)).toEqual(new Uint8Array(small));
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
+    // The word of whoever said the length goes for nothing either.
+    const longer = { ...nameIt(HERO, small), bytes: 3 * CONNECT_LIBRARY_PIECE_BYTES };
+    store.tell(version("v2", 2), [longer], CANVAS_SHOWN_BY.sender);
+    expect(store.find(CANVAS, "v2", HERO)).toMatchObject({ status: "here", bytes: 500 });
+    expect(store.offers().flatMap(({ things }) => things.map(({ bytes }) => bytes))).toEqual([
+      500, 500,
+    ]);
+  });
+
+  it("takes room for what is left of it, and not for all of it each time", async () => {
+    // Enough for all of it, and less than that once some of it is here.
+    freeBytes = 1024 ** 3 + video.byteLength;
+    pieces(video, ROW, [first]);
+    freeBytes -= CONNECT_LIBRARY_PIECE_BYTES;
+    store.tell(version("v1"), [nameIt("video:waves", video)], CANVAS_SHOWN_BY.sender);
+    const left = video.byteLength - CONNECT_LIBRARY_PIECE_BYTES;
+    expect(store.coming(() => true)).toEqual({ things: 1, bytes: left, hasRoom: true });
+    expect(lacks(video, ROW, second)).toBe(true);
+    // Of another row nothing is here yet.
+    expect(lacks(video, OTHER_ROW, second)).toBe(false);
+    pieces(video, ROW, [second]);
+    freeBytes -= CONNECT_LIBRARY_PIECE_BYTES;
+    pieces(video, ROW, [third]);
+    await store.whenIdle();
+    expect(store.has(CANVAS, digestOf(video))).toBe(true);
   });
 
   it("never lies anywhere but in the folder of its artifact", () => {
@@ -317,6 +402,17 @@ describe("what a version shows", () => {
     expect(store.coming(() => true).hasRoom).toBe(false);
     expect([...store.namesOf(CANVAS)].sort()).toEqual([PICTURE, HERO].sort());
   });
+
+  it("is said of the versions that one was made from by nobody but whom they are from", () => {
+    store.tell(version("v1", 1), [nameIt(PICTURE, cover), nameIt(HERO, cover)], sender);
+    store.tell(version("v2", 2), [nameIt(HERO, other)], here);
+    store.tell(version("v3", 3), [nameIt(HERO, cover), nameIt("video:waves", other)], another);
+    const shown = store.shownBy(CANVAS, ["v3", "v2", "v1", "v0"]);
+    expect([...shown].map(([name, { sha256 }]) => [name, sha256])).toEqual([
+      [HERO, digestOf(other)],
+      [PICTURE, digestOf(cover)],
+    ]);
+  });
 });
 
 describe("an artifact that goes", () => {
@@ -344,16 +440,42 @@ describe("an artifact that goes", () => {
     expect(store.has(CANVAS, digestOf(cover))).toBe(true);
   });
 
-  it("is swept away a day later when it went while Octant was off, or never came", () => {
-    const known = randomUUID();
-    store.keepBytes(CANVAS, cover);
-    store.keepBytes(known, cover);
+  it("is swept away when Octant starts, and a day after it came where no version did", () => {
+    const [known, deleted] = [randomUUID(), randomUUID()];
+    for (const canvasId of [CANVAS, known, deleted]) store.keepBytes(canvasId, cover);
+    store.came([version("v1", 1, deleted)]);
     const isKnown = (canvasId: string) => canvasId === known;
+    const isHere = () =>
+      [CANVAS, known, deleted].map((canvasId) => store.has(canvasId, digestOf(cover)));
     store.sweep(isKnown);
-    expect(store.has(CANVAS, digestOf(cover))).toBe(true);
+    // One that had a version here was deleted. Of the other that may still be on its way.
+    expect(isHere()).toEqual([true, true, false]);
     now += DAY_MS;
     store.sweep(isKnown);
-    expect(store.has(CANVAS, digestOf(cover))).toBe(false);
-    expect(store.has(known, digestOf(cover))).toBe(true);
+    expect(isHere()).toEqual([false, true, false]);
+  });
+
+  it("goes for good also where the disk did not let go of it at first", () => {
+    for (const canvasId of [CANVAS, OTHER]) store.keepBytes(canvasId, cover);
+    const [kept, left] = [join(folder, OTHER), join(folder, CANVAS)];
+    store.forget([CANVAS]);
+    // As when a file of it was open somewhere, or Octant stopped in the middle.
+    mkdirSync(left);
+    writeFileSync(join(left, digestOf(cover)), cover);
+    writeFileSync(join(kept, `${digestOf(cover)}.new`), cover);
+    restart();
+    store.sweep(() => true);
+    expect(existsSync(left)).toBe(false);
+    expect(readdirSync(kept)).toEqual([digestOf(cover)]);
+  });
+
+  it("never keeps whoever deletes it from going on, and leaves no name of it behind", () => {
+    writeFileSync(join(folder, "index.sqlite.broken"), "project-file:plans/secret.png");
+    store.keepBytes(CANVAS, cover);
+    store.forget([CANVAS]);
+    expect(existsSync(join(folder, "index.sqlite.broken"))).toBe(false);
+    store.close();
+    expect(() => store.forget([OTHER])).not.toThrow();
+    store = open();
   });
 });

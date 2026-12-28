@@ -23,7 +23,10 @@ import type { LibraryEnclosedFile } from "@octant/domain/connect-library-enclosu
 import type { LibraryStanding } from "@octant/domain/connect-library-standing";
 import { libraryDeleted } from "@octant/domain/connect-library-writing";
 import type { ReplicaMembershipNode } from "@octant/domain/replica-membership-policy";
-import { MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH } from "../../replica/replicaArtifactEvents";
+import {
+  MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH,
+  REPLICA_FINAL_ARTIFACT_REFUSALS,
+} from "../../replica/replicaArtifactEvents";
 import type {
   ReplicaArtifactState,
   ReplicaSyncedVersion,
@@ -292,12 +295,42 @@ export function libraryReads(
   });
 }
 
-/** What working out the deletions takes beside the library itself. */
-export interface LibraryDeletionsGiven {
+/** What artifact sync has here of what is in the library. */
+interface LibrarySynced {
   readonly holds: ReplicaMembershipState["holds"];
   readonly artifacts: ReplicaArtifactState;
   /** The version of an artifact that stands in a thread here. */
   readonly standsHere: (canvasId: string) => string | undefined;
+}
+
+/**
+ * Artifacts that a person deleted here for good: sync has had a version of
+ * each, and knows nothing of them any more.
+ */
+export function libraryPurged(
+  store: LibraryStore,
+  { artifacts, holds, standsHere }: LibrarySynced,
+): ReadonlySet<string> {
+  const purged = new Set<string>();
+  const isRefused = ({ instanceId, sequence }: Slot) =>
+    [...REPLICA_FINAL_ARTIFACT_REFUSALS].some((reason) =>
+      artifacts.refusalRecorded(instanceId, sequence, reason),
+    );
+  for (const [row, files] of store.rows) {
+    for (const [number, kept] of files) {
+      if (kept.kind !== "locked" || kept.about?.versionId === undefined) continue;
+      const { canvasId } = kept.about;
+      const slot = slotOf(row, number);
+      if (!holds(slot.instanceId, slot.sequence) || isRefused(slot)) continue;
+      const isHere = artifacts.artifact(canvasId as CanvasId) ?? standsHere(canvasId);
+      if (isHere === undefined) purged.add(canvasId);
+    }
+  }
+  return purged;
+}
+
+/** What working out the deletions takes beside the library itself. */
+export interface LibraryDeletionsGiven extends LibrarySynced {
   /** What the computer that writes a row is called. */
   readonly nameOf: (row: string) => string;
 }

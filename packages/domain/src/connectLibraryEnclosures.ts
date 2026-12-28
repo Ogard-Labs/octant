@@ -48,6 +48,9 @@ export const libraryPieceStarts = (bytes: number): ReadonlyArray<number> =>
 export const libraryNameMayChange = (name: string): boolean => name.startsWith("project-file:");
 
 const at = (canvasId: string, what: string): string => `${canvasId}/${what}`;
+/** One that says another length of the same bytes speaks of something that never was. */
+const whatOf = (canvasId: string, { bytes, sha256 }: Omit<LibraryThing, "name">): string =>
+  `${canvasId}/${sha256}/${String(bytes)}`;
 
 function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   const found = map.get(key) ?? make();
@@ -55,64 +58,64 @@ function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   return found;
 }
 
+/** What a list says, by name, and every digest in it. */
+interface Said {
+  readonly byName: ReadonlyMap<string, string>;
+  readonly digests: ReadonlySet<string>;
+}
+
+/** A list never changes, and it is asked about each time that anything comes or goes. */
+const SAID = new WeakMap<ReadonlyArray<LibraryThing>, Said>();
+function saidIn(things: ReadonlyArray<LibraryThing>): Said {
+  const had = SAID.get(things);
+  if (had !== undefined) return had;
+  const byName = new Map<string, string>();
+  // The first word stays, as it does with whoever reads the list.
+  for (const { name, sha256 } of things) if (!byName.has(name)) byName.set(name, sha256);
+  const said = { byName, digests: new Set(byName.values()) };
+  SAID.set(things, said);
+  return said;
+}
+
 /** What the library has of the things that artifacts show. */
 export class LibraryEnclosed {
-  /** By artifact and version: each name with the digests that lists give it. */
-  readonly #ofVersion = new Map<string, Map<string, Set<string>>>();
-  /** The same over all versions of an artifact. */
-  readonly #ofArtifact = new Map<string, Map<string, Set<string>>>();
-  /** By artifact and digest: the rows whose lists name it, and how large it is. */
-  readonly #named = new Map<string, { readonly bytes: number; readonly rows: Set<string> }>();
-  /** By artifact and digest: where the pieces of it begin that each row has. */
+  /** By artifact: the rows that its lists are in, and what they say. */
+  readonly #lists = new Map<string, Array<{ readonly row: string; readonly said: () => Said }>>();
+  /** By artifact and version: what the lists of that version say. */
+  readonly #ofVersion = new Map<string, Array<() => Said>>();
+  /** By artifact, digest and length: where the pieces of it begin that each row has. */
   readonly #pieces = new Map<string, Map<string, Set<number>>>();
 
   constructor(files: Iterable<LibraryEnclosedFile>) {
     for (const file of files) {
       const { canvasId, row } = file;
       if (file.kind === "piece") {
-        const rows = entryOf(this.#pieces, at(canvasId, file.sha256), () => new Map());
+        const rows = entryOf(this.#pieces, whatOf(canvasId, file), () => new Map());
         entryOf(rows, row, () => new Set<number>()).add(file.from);
         continue;
       }
-      const ofVersion = entryOf(this.#ofVersion, at(canvasId, file.versionId), () => new Map());
-      const ofArtifact = entryOf(this.#ofArtifact, canvasId, () => new Map());
-      for (const { bytes, name, sha256 } of file.things) {
-        entryOf(ofVersion, name, () => new Set<string>()).add(sha256);
-        entryOf(ofArtifact, name, () => new Set<string>()).add(sha256);
-        const named = entryOf(this.#named, at(canvasId, sha256), () => ({
-          bytes,
-          rows: new Set<string>(),
-        }));
-        named.rows.add(row);
-      }
+      // Read only once somebody asks about that artifact.
+      const said = () => saidIn(file.things);
+      entryOf(this.#lists, canvasId, () => []).push({ row, said });
+      entryOf(this.#ofVersion, at(canvasId, file.versionId), () => []).push(said);
     }
   }
 
-  /**
-   * Whether a computer that reads the library can tell that a version shows
-   * this: a list of that version says so, or the name means one thing always,
-   * and every list of the artifact that has it says the same by it.
-   */
-  tells(canvasId: string, versionId: string, thing: LibraryThing): boolean {
-    const { name, sha256 } = thing;
-    if (this.#ofVersion.get(at(canvasId, versionId))?.get(name)?.has(sha256) === true) return true;
-    const isNamed = this.#ofArtifact.get(canvasId)?.has(name) === true;
-    return isNamed && !libraryNameMayChange(name) && this.agrees(canvasId, thing);
+  /** Whether a computer that reads the library can tell that a version shows this by that name. */
+  tells(canvasId: string, versionId: string, { name, sha256 }: LibraryThing): boolean {
+    const lists = this.#ofVersion.get(at(canvasId, versionId)) ?? [];
+    return lists.some((said) => said().byName.get(name) === sha256);
   }
 
-  /** Whether no list of the artifact says anything else by that name. */
-  agrees(canvasId: string, { name, sha256 }: LibraryThing): boolean {
-    const all = this.#ofArtifact.get(canvasId)?.get(name);
-    return all === undefined || (all.size === 1 && all.has(sha256));
-  }
-
-  /** Rows with a list that names it. */
-  namedBy = (canvasId: string, sha256: string): Iterable<string> =>
-    this.#named.get(at(canvasId, sha256))?.rows ?? [];
+  /** Rows with a list of the artifact that names it. */
+  namedBy = (canvasId: string, sha256: string): ReadonlyArray<string> =>
+    (this.#lists.get(canvasId) ?? []).flatMap(({ row, said }) =>
+      said().digests.has(sha256) ? [row] : [],
+    );
 
   /** Where the pieces of it begin that a row does not have. */
   lacks(canvasId: string, thing: Omit<LibraryThing, "name">, row: string): ReadonlyArray<number> {
-    const has = this.#pieces.get(at(canvasId, thing.sha256))?.get(row);
+    const has = this.#pieces.get(whatOf(canvasId, thing))?.get(row);
     return libraryPieceStarts(thing.bytes).filter((from) => has?.has(from) !== true);
   }
 
@@ -122,7 +125,7 @@ export class LibraryEnclosed {
     thing: Omit<LibraryThing, "name">,
     isWrong: (row: string) => boolean,
   ): boolean {
-    const rows = this.#pieces.get(at(canvasId, thing.sha256))?.keys() ?? [];
+    const rows = this.#pieces.get(whatOf(canvasId, thing))?.keys() ?? [];
     return [...rows].some((row) => !isWrong(row) && this.lacks(canvasId, thing, row).length === 0);
   }
 }
@@ -140,6 +143,8 @@ export interface LibraryEnclosuresDue {
     readonly bytes: number;
     /** Where the pieces begin that are still to go. */
     readonly lacks: ReadonlyArray<number>;
+    /** Those of the versions that show it. */
+    readonly versionIds: ReadonlyArray<string>;
   }>;
 }
 
@@ -163,33 +168,39 @@ export function libraryEnclosuresDue(given: {
 }): LibraryEnclosuresDue {
   const { answersFor, enclosed, isWrong, row, versions } = given;
   const says: Array<LibraryEnclosuresDue["says"][number]> = [];
-  const sends = new Map<string, LibraryEnclosuresDue["sends"][number]>();
-  /** What the lists that are about to go say, so that one goes for all that show the same. */
-  const said = new Map<string, string>();
+  /** What each thing lacks, or nothing where it is all there or cannot be sent. */
+  const sends = new Map<
+    string,
+    { readonly lacks: ReadonlyArray<number>; readonly versionIds: string[]; isOwn: boolean } & Pick<
+      LibraryEnclosuresDue["sends"][number],
+      "bytes" | "canvasId" | "sha256"
+    >
+  >();
   for (const { canvasId, things, versionId } of versions) {
-    const untold: LibraryThing[] = [];
-    for (const thing of things) {
-      const { bytes, name, sha256 } = thing;
-      const isSaidNow =
-        !libraryNameMayChange(name) &&
-        said.get(at(canvasId, name)) === sha256 &&
-        enclosed.agrees(canvasId, thing);
-      const isTold = isSaidNow || enclosed.tells(canvasId, versionId, thing);
-      if (!isTold) {
-        untold.push(thing);
-        if (!said.has(at(canvasId, name))) said.set(at(canvasId, name), sha256);
-      }
-      const isOwn = !isTold || [...enclosed.namedBy(canvasId, sha256)].some(answersFor);
-      const key = at(canvasId, sha256);
-      if (!isOwn || sends.has(key)) continue;
-      if (enclosed.hasAll(canvasId, thing, (each) => isWrong(canvasId, sha256, each))) continue;
-      const lacks = enclosed.lacks(canvasId, thing, row);
-      // One that it sent wrongly it cannot send again in the same row.
-      if (lacks.length > 0) sends.set(key, { canvasId, sha256, bytes, lacks });
-    }
+    // Each version has a list of its own: whoever deleted the earlier ones here for good, or
+    // never had them, still learns what this one shows.
+    const untold = things.filter((thing) => !enclosed.tells(canvasId, versionId, thing));
     if (untold.length > 0) says.push({ canvasId, versionId, things: untold });
+    const isUntold = new Set(untold);
+    for (const thing of things) {
+      const { bytes, sha256 } = thing;
+      const due = entryOf(sends, whatOf(canvasId, thing), () => {
+        const isThere = enclosed.hasAll(canvasId, thing, (each) => isWrong(canvasId, sha256, each));
+        // One that it sent wrongly it cannot send again in the same row.
+        const lacks = isThere ? [] : enclosed.lacks(canvasId, thing, row);
+        const isOwn = lacks.length > 0 && enclosed.namedBy(canvasId, sha256).some(answersFor);
+        return { canvasId, sha256, bytes, lacks, versionIds: [], isOwn };
+      });
+      due.versionIds.push(versionId);
+      due.isOwn ||= isUntold.has(thing);
+    }
   }
-  return { says, sends: [...sends.values()] };
+  return {
+    says,
+    sends: [...sends.values()].flatMap(({ isOwn, ...due }) =>
+      isOwn && due.lacks.length > 0 ? [due] : [],
+    ),
+  };
 }
 
 /** What is around the bytes of a piece, about: its text, and what every locked file has. */

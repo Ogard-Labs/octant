@@ -306,13 +306,19 @@ export class LibraryStore {
     return this.#textOf(row, number).text ?? undefined;
   }
 
-  /** The person deleted here for good what it holds. That it was there, and its digests, stay. */
+  /**
+   * The person deleted here for good what it holds. That it was there stays,
+   * and which artifact and version it was of, and its digests and sizes.
+   */
   forgetText(row: string, number: number): void {
     const kept = this.file(row, number);
     if (kept?.kind !== "locked" || kept.forgotten === true) return;
     const textDigest = kept.textDigest ?? this.#digestOf(row, number);
+    const { encloses } = kept;
     const forgotten: KeptLockedFile = {
       ...kept,
+      // What it names are files of the person's Projects.
+      ...(encloses?.kind === "shows" ? { encloses: { ...encloses, things: [] } } : {}),
       forgotten: true,
       ...(textDigest === undefined ? {} : { textDigest }),
     };

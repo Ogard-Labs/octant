@@ -138,6 +138,7 @@ import {
   ReplicaArtifactSyncService,
   replicaSyncedLibraryEntries,
 } from "../replica/replicaArtifactSyncService";
+import { replicaVersionsBefore } from "../replica/replicaArtifactProjection";
 import type { ReplicaMembershipState } from "../replica/replicaMembershipProjection";
 import { localArtifactSyncFacts } from "../replica/syncedArtifactService";
 import { resolveWebAssetsPath } from "../webAssetsPath";
@@ -579,6 +580,12 @@ export function wireCanvas(deps: CanvasDependencies) {
         ? undefined
         : { version, isCurrent: version.versionId === entry?.currentVersion.versionId };
     },
+    madeFrom: (canvasId, versionId) =>
+      replicaVersionsBefore(
+        persistence.replicaArtifactProjection.state(),
+        decodeCanvasId(canvasId),
+        versionId,
+      ),
     isPlan: (provenance) => isPlanProvenance(provenance),
     recorded: (canvasId, versionId) => canvasVersionImages.recordForVersion(canvasId, versionId),
     googleFaces: (font) => canvasFontCatalog.downloadedFaces(font),

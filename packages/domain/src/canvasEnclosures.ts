@@ -78,6 +78,15 @@ export function isCanvasFontFaceOf(
   return weights.some((each) => least <= each && each <= most);
 }
 
+/** Whether a name is of a face that a Google font was declared with. */
+export function isCanvasFontNameOf(
+  font: Extract<CanvasEnclosure, { readonly kind: "google-font" }>,
+  name: string,
+): boolean {
+  const face = canvasFontFaceOf(name, font.family);
+  return face !== undefined && isCanvasFontFaceOf(font, face);
+}
+
 function fontOf({ family, source }: CanvasDesignFont): CanvasEnclosure | undefined {
   if (source.kind === "project-file") {
     return { kind: "font-file", name: canvasFontFileName(source.path), path: source.path };
@@ -124,4 +133,14 @@ export function canvasEnclosures(
   }
   for (const font of definition.designSystem?.fonts ?? []) add(fontOf(font));
   return [...found.values()];
+}
+
+/** Tells of a name whether a version shows something by it. */
+export function canvasShows(
+  definition: Pick<CanvasDefinition, "blocks" | "designSystem">,
+): (name: string) => boolean {
+  const all = canvasEnclosures(definition);
+  const names = new Set(all.map(({ name }) => name));
+  const fonts = all.filter((each) => each.kind === "google-font");
+  return (name) => names.has(name) || fonts.some((font) => isCanvasFontNameOf(font, name));
 }

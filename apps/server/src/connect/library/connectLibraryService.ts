@@ -50,6 +50,7 @@ import {
   libraryDeletions,
   libraryFilesOf,
   libraryMembership,
+  libraryPurged,
   libraryReads,
   libraryRoom,
   libraryRowMember,
@@ -373,6 +374,19 @@ export class ConnectLibraryService {
       pieces,
       identity: host.identity(),
     });
+    const { artifacts } = this.#options;
+    // Deleted while nobody was signed in, or just before Octant stopped.
+    computer.forgetArtifacts(
+      libraryPurged(store, {
+        holds: artifacts.membership().holds,
+        artifacts: artifacts.state(),
+        standsHere: artifacts.standsHere,
+      }),
+    );
+    const enclosures = new LibraryEnclosures(this.#options.enclosures, {
+      othersHadTheirTurn: () =>
+        opened.on !== undefined && this.#now() - Date.parse(opened.on.at) >= OTHERS_TURN_MS,
+    });
     const sync = new LibrarySync({
       computer,
       store,
@@ -382,11 +396,8 @@ export class ConnectLibraryService {
       circleIsNewer: host.circleIsNewer,
       matched: host.matched,
       isOn: () => isStill() && opened.on !== undefined,
+      isHeldBack: (encloses) => enclosures.isHeldBack(encloses),
       now: this.#now,
-    });
-    const enclosures = new LibraryEnclosures(this.#options.enclosures, {
-      othersHadTheirTurn: () =>
-        opened.on !== undefined && this.#now() - Date.parse(opened.on.at) >= OTHERS_TURN_MS,
     });
     opened.engine = { computer, sync, client, enclosures };
     this.#membership = undefined;
@@ -876,6 +887,7 @@ export class ConnectLibraryService {
 
   /** Sends what is here of them, and looks for those of one version after another. */
   async #encloseAll(): Promise<void> {
+    const { artifacts } = this.#options;
     const { collector, store } = this.#options.enclosures;
     let left: ReadonlyArray<CanvasMadeVersion> | undefined;
     for (;;) {
@@ -885,13 +897,15 @@ export class ConnectLibraryService {
       const view = this.#viewNow();
       const engine = this.#open()?.engine;
       if (view === undefined || engine === undefined) return;
-      left ??= engine.enclosures.uncollected(view, this.#options.artifacts.state());
+      left ??= engine.enclosures.uncollected(view, artifacts.state());
       const { revision } = store;
       while (store.revision === revision) {
         const [version, ...others] = left;
         if (version === undefined || !this.isOn) return;
         left = others;
-        await collector.collect(version);
+        // It may have been deleted for good since that list was made.
+        const isHere = artifacts.state().artifact(version.canvasId as CanvasId) !== undefined;
+        if (isHere) await collector.collect(version);
       }
     }
   }
@@ -1338,7 +1352,7 @@ export class ConnectLibraryService {
 
   /** The person deleted these artifacts here for good. */
   forgetArtifacts(canvasIds: ReadonlyArray<string>): void {
-    if (canvasIds.length === 0 || this.#open() === undefined) return;
+    if (canvasIds.length === 0) return;
     void this.#next(async () => {
       const opened = this.#open();
       const engine = opened === undefined ? undefined : await this.#engine(opened);

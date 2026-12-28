@@ -141,6 +141,8 @@ export interface LibraryPieces {
   readonly read: (row: string, piece: LibraryPiece) => Uint8Array | undefined;
   /** Whether it should come once more. */
   readonly lacks: (row: string, piece: LibraryPiece) => boolean;
+  /** Whether a version that is here shows it. */
+  readonly isShown: (canvasId: string, sha256: string) => boolean;
 }
 
 /** What goes into its row beside changes: what a version shows, or a piece of that. */
@@ -352,6 +354,8 @@ export class LibraryComputer {
       const isSame = kept.kind !== "shut" && kept.file.digest === had.file.digest;
       if (isSame) {
         this.#store.setSent(row, number, true);
+        const isWantedAgain = had.kind === "locked" && had.forgotten === true && this.#wants(had);
+        if (isWantedAgain && signed !== undefined) this.#put(place, kept, { signed });
         this.#keepPiece(row, had, signed);
         return "kept";
       }
@@ -370,8 +374,19 @@ export class LibraryComputer {
 
   #keepPiece(row: string, kept: KeptLibraryFile, signed: LibrarySignedText | undefined): void {
     if (kept.kind !== "locked" || kept.encloses?.kind !== "piece") return;
-    const isWanted = kept.forgotten !== true && signed?.data !== undefined;
-    if (isWanted) this.#pieces.keep(row, kept.encloses, signed.data);
+    if (signed?.data !== undefined && this.#wants(kept)) {
+      this.#pieces.keep(row, kept.encloses, signed.data);
+    }
+  }
+
+  /**
+   * Whether the bytes of a piece are to be here. Those of an artifact that a
+   * person deleted here for good are not, unless a version that came after
+   * that shows them.
+   */
+  #wants({ encloses, forgotten }: KeptLockedFile): boolean {
+    if (encloses?.kind !== "piece") return false;
+    return forgotten !== true || this.#pieces.isShown(encloses.canvasId, encloses.sha256);
   }
 
   /** Opens what was there without its key and has it now, so much at a time. */
@@ -872,7 +887,7 @@ export class LibraryComputer {
       const lost = counts.filter((file) => {
         const kept = this.#store.file(row, file.number);
         if (kept?.kind !== "locked" || kept.encloses?.kind !== "piece") return false;
-        const isGone = kept.forgotten === true || isDeleted(row, file);
+        const isGone = !this.#wants(kept) || isDeleted(row, file);
         return kept.sent && !isGone && this.#pieces.lacks(row, kept.encloses);
       });
       if (lost.length > 0)

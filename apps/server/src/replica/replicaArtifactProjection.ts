@@ -171,6 +171,30 @@ export interface ReplicaArtifactState {
   readonly withdrawnAt: (canvasId: CanvasId) => CanvasVersionId | undefined;
 }
 
+/** Every version that one was made from, through any chain of them, nearest first. */
+export function replicaVersionsBefore(
+  { artifact, outbox }: Pick<ReplicaArtifactState, "artifact" | "outbox">,
+  canvasId: CanvasId,
+  versionId: string,
+): ReadonlyArray<string> {
+  const madeFrom = new Map<string, ReadonlyArray<string>>();
+  for (const { artifact: of, bundle, parents } of outbox) {
+    if (String(of.canvasId) !== String(canvasId)) continue;
+    madeFrom.set(
+      String(bundle.octant.versionId),
+      parents.map((parent) => String(parent.versionId)),
+    );
+  }
+  for (const each of artifact(canvasId)?.versions ?? []) {
+    madeFrom.set(String(each.versionId), each.parentVersionIds.map(String));
+  }
+  const found = new Set([versionId]);
+  // Those that are added on the way are gone through as well.
+  for (const each of found) for (const before of madeFrom.get(each) ?? []) found.add(before);
+  found.delete(versionId);
+  return [...found];
+}
+
 interface MutableArtifact {
   canvasId: CanvasId;
   originHostId: ReplicaArtifactRecord["originHostId"];

@@ -325,6 +325,8 @@ export class TestComputer {
   /** The signed list as far as its host has read it. */
   circle: ConnectCircle | undefined;
   isOn = true;
+  /** The threads of its artifacts are in Plan. */
+  isPlan = false;
   mostParts: number | undefined;
   /** How much its disk has to spare. */
   freeBytes = Number.MAX_SAFE_INTEGER;
@@ -391,6 +393,7 @@ export class TestComputer {
       circle: async () => this.circle,
       circleIsNewer: () => undefined,
       isOn: () => this.isOn,
+      isHeldBack: () => this.isPlan,
       matched: () => this.matched,
       now: () => this.#service.now,
       ...(this.mostParts === undefined ? {} : { mostParts: this.mostParts }),

@@ -10,12 +10,13 @@ import {
   CONNECT_LIBRARY_MAX_SHOWN,
   type ConnectLibraryPiece,
 } from "@octant/contracts/connect-library";
-import { canvasEnclosures } from "@octant/domain/canvas-enclosures";
+import { canvasEnclosures, canvasShows } from "@octant/domain/canvas-enclosures";
 import {
   LibraryEnclosed,
   libraryEnclosuresDue,
   libraryListRoom,
   libraryPiecesRoom,
+  type LibraryEncloses,
   type LibraryEnclosuresDue,
 } from "@octant/domain/connect-library-enclosures";
 import type {
@@ -37,7 +38,10 @@ import {
 /** Where this computer keeps them, and what finds those of its own artifacts. */
 export interface ConnectLibraryEnclosures {
   readonly store: CanvasEnclosureStore;
-  readonly collector: Pick<CanvasEnclosureCollector, "collect" | "isWorth" | "measure" | "onMore">;
+  readonly collector: Pick<
+    CanvasEnclosureCollector,
+    "collect" | "isHeldBack" | "isWorth" | "measure" | "onMore"
+  >;
 }
 
 interface Memo<A> {
@@ -53,9 +57,11 @@ export class LibraryEnclosures {
   readonly #collector: ConnectLibraryEnclosures["collector"];
   /** Versions and lists that the store was told of. */
   readonly #settled = new Set<string>();
-  /** Files that were looked over before any of them went out. */
-  readonly #intact = new Set<string>();
-  /** Files that the disk gave back otherwise a moment later. They wait until Octant starts again. */
+  /**
+   * Files that the disk does not give back as they are, and whatever went out
+   * and does not count. They wait until Octant starts again, and keep nothing
+   * else waiting.
+   */
   readonly #passedOver = new Set<string>();
   readonly #othersHadTheirTurn: () => boolean;
   #sentLast: string | undefined;
@@ -131,7 +137,10 @@ export class LibraryEnclosures {
       const member = memberOf(shows.row);
       const isSender = member !== undefined && member === memberOf(version.row);
       const by = isSender ? CANVAS_SHOWN_BY.sender : CANVAS_SHOWN_BY.another;
-      this.#store.tell(version, shows.things, by);
+      // Whatever else a list names is nothing that the version could show.
+      const isShown = canvasShows(version.definition);
+      const things = shows.things.filter(({ name }) => isShown(name));
+      this.#store.tell(version, things, by);
     }
   }
 
@@ -191,14 +200,46 @@ export class LibraryEnclosures {
         },
         isWrong: this.#store.isWrong,
       });
-      return { says, sends: sends.filter((each) => !this.#passedOver.has(fileOf(each))) };
+      const isLeft = (each: { readonly canvasId: string } & Partial<Named>) =>
+        !this.#passedOver.has(nameOf(each));
+      return { says: says.filter(isLeft), sends: sends.filter(isLeft) };
     });
     return this.#due.value;
   }
 
-  /** The disk gave back something else than was just read from it. */
+  /** It cannot go out as it is, or went and does not count. */
   passOver(what: LibraryEnclosing): void {
-    if ("piece" in what) this.#passedOver.add(fileOf(what.piece));
+    this.#passedOver.add(nameOf("piece" in what ? what.piece : what.shows));
+  }
+
+  /**
+   * Whether it was signed before the thread of every version that shows it was
+   * put in Plan here, or before that was deleted. Then it does not go out.
+   */
+  isHeldBack(encloses: LibraryEncloses): boolean {
+    const { canvasId } = encloses;
+    if (encloses.kind === "shows") {
+      return this.#collector.isHeldBack(canvasId, encloses.versionId);
+    }
+    return this.#store
+      .offers()
+      .every(
+        (each) =>
+          each.canvasId !== canvasId ||
+          !each.things.some(({ sha256 }) => sha256 === encloses.sha256) ||
+          this.#collector.isHeldBack(canvasId, each.versionId),
+      );
+  }
+
+  /** Tells what may go out now, as `isHeldBack` does of one that was signed. */
+  #mayGo(): (canvasId: string, versionIds: ReadonlyArray<string>) => boolean {
+    const known = new Map<string, boolean>();
+    return (canvasId, versionIds) =>
+      versionIds.some((versionId) => {
+        const mayGo = known.get(versionId) ?? !this.#collector.isHeldBack(canvasId, versionId);
+        known.set(versionId, mayGo);
+        return mayGo;
+      });
   }
 
   /** It is there. The same once more would mean that it did not count, and go on for ever. */
@@ -208,17 +249,20 @@ export class LibraryEnclosures {
 
   /** The next of it that has room there, or `waits` where nothing has that is still to go. */
   async next(view: LibraryView): Promise<LibraryEnclosing | "waits" | undefined> {
-    const what = await this.#next(view);
-    const isAgain = typeof what === "object" && keyOf(what) === this.#sentLast;
-    return isAgain ? undefined : what;
+    for (;;) {
+      const what = await this.#next(view);
+      if (typeof what !== "object" || keyOf(what) !== this.#sentLast) return what;
+      this.passOver(what);
+    }
   }
 
   async #next(view: LibraryView): Promise<LibraryEnclosing | "waits" | undefined> {
     const { sync } = view;
     const row = view.computer.row ?? "";
+    const mayGo = this.#mayGo();
     for (;;) {
       const { says, sends } = this.#lacking(view);
-      const [say] = says;
+      const say = says.find(({ canvasId, versionId }) => mayGo(canvasId, [versionId]));
       if (say !== undefined) {
         const things = say.things.slice(0, CONNECT_LIBRARY_MAX_SHOWN);
         if (!sync.hasRoomFor(libraryListRoom(things))) return "waits";
@@ -230,23 +274,20 @@ export class LibraryEnclosures {
           },
         };
       }
-      const send = sends.find(({ bytes, lacks }) =>
-        sync.hasRoomFor(libraryPiecesRoom(bytes, lacks)),
-      );
-      if (send === undefined) return sends.length > 0 ? "waits" : undefined;
+      let waits = false;
+      const send = sends.find(({ bytes, canvasId, lacks, versionIds }) => {
+        if (!mayGo(canvasId, versionIds)) return false;
+        waits = true;
+        return sync.hasRoomFor(libraryPiecesRoom(bytes, lacks));
+      });
+      if (send === undefined) return waits ? "waits" : undefined;
       const { bytes, canvasId, lacks, sha256 } = send;
-      const key = fileOf(send);
       const piece = { canvasId, sha256, bytes, from: lacks[0] ?? 0 };
-      const isIntact = this.#intact.has(key) || (await this.#store.isIntact(canvasId, sha256));
+      const isIntact = await this.#store.isIntact(canvasId, sha256);
       const data = isIntact ? this.#store.pieces.read(row, piece) : undefined;
-      if (data !== undefined) {
-        this.#intact.add(key);
-        return { piece: piece as ConnectLibraryPiece, data };
-      }
-      this.#intact.delete(key);
-      // Looked over anew, the store lets go of one that is not here any more.
-      await this.#store.isIntact(canvasId, sha256);
-      if (this.#store.has(canvasId, sha256)) return undefined;
+      if (data !== undefined) return { piece: piece as ConnectLibraryPiece, data };
+      // The store let go of one that is not here any more. Any other does not read just now.
+      if (this.#store.has(canvasId, sha256)) this.#passedOver.add(nameOf(piece));
     }
   }
 
@@ -254,7 +295,9 @@ export class LibraryEnclosures {
   status(view: LibraryView): ConnectLibraryHostStatus["enclosures"] {
     const toSend = { things: 0, bytes: 0 };
     const withoutRoom = { things: 0, bytes: 0 };
-    for (const { bytes, lacks } of this.#lacking(view).sends) {
+    const mayGo = this.#mayGo();
+    for (const { bytes, canvasId, lacks, versionIds } of this.#lacking(view).sends) {
+      if (!mayGo(canvasId, versionIds)) continue;
       const room = libraryPiecesRoom(bytes, lacks);
       const of = view.sync.hasRoomFor(room) ? toSend : withoutRoom;
       of.things += 1;
@@ -272,7 +315,12 @@ export class LibraryEnclosures {
   }
 }
 
-const fileOf = ({ canvasId, sha256 }: { readonly canvasId: string; readonly sha256: string }) =>
-  `${canvasId}/${sha256}`;
+interface Named {
+  readonly versionId: string;
+  readonly sha256: string;
+}
+/** Of the list of a version, or of all the pieces of one file. */
+const nameOf = ({ canvasId, sha256, versionId }: { readonly canvasId: string } & Partial<Named>) =>
+  `${canvasId}/${sha256 ?? versionId ?? ""}`;
 const keyOf = (what: LibraryEnclosing): string =>
   JSON.stringify("shows" in what ? what.shows : what.piece);

@@ -71,19 +71,20 @@ describe("what is still to be sent of what artifacts show", () => {
     });
   });
 
-  it("is one list for all versions that show the same picture", () => {
+  it("is a list for each version that shows a picture, and its bytes once", () => {
     const versions = [
       ["v3", cover],
       ["v2", cover],
       ["v1", cover],
     ] as const;
-    expect(due([], versions).says).toEqual([["v3", cover.name]]);
-    // A later version needs none.
+    const says = versions.map(([versionId, { name }]) => [versionId, name]);
+    expect(due([], versions)).toEqual({ says, sends: [["c0", 0]] });
+    // Whoever deleted the first one for good learns by it what the others show.
     const there = [lists("a", "v1", cover), piece("a", cover)];
-    expect(due(there, versions)).toEqual({ says: [], sends: [] });
+    expect(due(there, versions)).toEqual({ says: says.slice(0, 2), sends: [] });
   });
 
-  it("is a list for each version that shows a file of the Project, and its bytes once", () => {
+  it("is a list of what a file of the Project was then, and the bytes of each once", () => {
     const later = thing(hero.name, "41");
     expect(
       due(
@@ -107,12 +108,43 @@ describe("what is still to be sent of what artifacts show", () => {
     });
   });
 
-  it("is said for the very version where the lists do not agree", () => {
+  it("is said once more where another list has something else for that version", () => {
     const other = thing(cover.name, "ff");
-    const there = [lists("a", "v1", cover), lists("b", "v2", other), piece("a", cover)];
+    const there = [lists("b", "v3", other), piece("a", cover)];
     expect(due(there, [["v3", cover]]).says).toEqual([["v3", cover.name]]);
     const said = [...there, lists("a", "v3", cover)];
     expect(due(said, [["v3", cover]]).says).toEqual([]);
+    // Within one list the first word is what everybody reads.
+    expect(due([lists("a", "v3", other, cover)], [["v3", cover]]).says).toEqual([
+      ["v3", cover.name],
+    ]);
+  });
+
+  it("is all of it where the pieces that are there are said to be of another length", () => {
+    const longer = { ...cover, bytes: 3 * PIECE };
+    const there = [
+      lists("a", "v1", cover),
+      lists("b", "v1", longer),
+      ...libraryPieceStarts(longer.bytes).map((from) => piece("b", longer, from)),
+    ];
+    expect(due(there, [["v1", cover]]).sends).toEqual([["c0", 0]]);
+  });
+
+  it("names the versions that show it, and is read of the artifacts in question only", () => {
+    const things = [cover];
+    const unread = () => {
+      throw new Error("Nobody asked about that one.");
+    };
+    const other = { ...lists("b", "w1"), canvasId: "other" };
+    Object.defineProperty(other, "things", { get: unread });
+    const { sends } = libraryEnclosuresDue({
+      row: "a",
+      enclosed: new LibraryEnclosed([lists("a", "v1", cover), other]),
+      versions: ["v2", "v1"].map((versionId) => ({ canvasId: "page", versionId, things })),
+      answersFor: (row) => row === "a",
+      isWrong: () => false,
+    });
+    expect(sends.map(({ versionIds }) => versionIds)).toEqual([["v2", "v1"]]);
   });
 
   it("is left to the computer that said it, unless that writes nothing more", () => {

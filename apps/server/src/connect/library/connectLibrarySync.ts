@@ -19,7 +19,7 @@ import {
   type ConnectLibraryState,
 } from "@octant/contracts/connect-library-store";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
-import { libraryHasRoomFor } from "@octant/domain/connect-library-enclosures";
+import { libraryHasRoomFor, type LibraryEncloses } from "@octant/domain/connect-library-enclosures";
 import type { LibraryExtent, LibraryGap } from "@octant/domain/connect-library-rows";
 import {
   compareConnectCircles,
@@ -58,6 +58,8 @@ export interface LibrarySyncOptions {
   readonly matched: () => Iterable<string>;
   /** Whether the person has it on here, which they may change at any time. */
   readonly isOn: () => boolean;
+  /** Whether that of what artifacts show stays on this computer now, also where it was signed. */
+  readonly isHeldBack: (encloses: LibraryEncloses) => boolean;
   readonly now: () => number;
   /** Only tests have a smaller one. */
   readonly mostParts?: number;
@@ -674,7 +676,8 @@ export class LibrarySync {
     if (typeof there === "string") return there;
     for (const number of mine) {
       if (there(number)) continue;
-      const goesOn = () => !this.#isChange({ row, number }) || this.#options.isOn();
+      const isChange = this.#store.file(row, number)?.kind === "locked";
+      const goesOn = () => !isChange || this.#options.isOn();
       if (!goesOn()) {
         // Nothing of its own goes in past that place, and what it has to say does not wait for it.
         if (isOwn && number > (head?.newest ?? 0)) return this.#lose();
@@ -741,14 +744,15 @@ export class LibrarySync {
   }
 
   /**
-   * While it is off here, no change goes out any more. One that was signed
-   * before and did not get there is taken back, unless the service has it
-   * after all and only its answer was lost.
+   * While it is off here, no change goes out any more, and what an artifact
+   * shows does not while its thread is in Plan. One that was signed before and
+   * did not get there is taken back, unless the service has it after all and
+   * only its answer was lost.
    */
   async keepBack(): Promise<LibraryStop | undefined> {
     const computer = this.#computer;
-    const next = () => computer.waiting().find((place) => this.#isChange(place));
-    for (let place = next(); place !== undefined && !this.#options.isOn(); place = next()) {
+    const next = () => computer.waiting().find((place) => !this.#mayGo(place));
+    for (let place = next(); place !== undefined; place = next()) {
       const { number, row } = place;
       const { mark } = this.#vault;
       if (mark?.row === row && mark.number >= number) {
@@ -762,7 +766,7 @@ export class LibrarySync {
         if (isOther) return "new-row";
         if (next()?.number !== number) continue;
         await this.#vault.back({ row, number: number - 1 });
-        if (this.#options.isOn()) return undefined;
+        if (next()?.number !== number) continue;
       }
       computer.takeBack(place);
       if (next()?.number === number) return "broken";
@@ -770,8 +774,12 @@ export class LibrarySync {
     return undefined;
   }
 
-  #isChange({ number, row }: { readonly row: string; readonly number: number }): boolean {
-    return this.#store.file(row, number)?.kind === "locked";
+  /** Whether it may go out just now, which can change while it waits. Key files always do. */
+  #mayGo({ number, row }: { readonly row: string; readonly number: number }): boolean {
+    const kept = this.#store.file(row, number);
+    if (kept?.kind !== "locked") return true;
+    if (!this.#options.isOn()) return false;
+    return kept.encloses === undefined || !this.#options.isHeldBack(kept.encloses);
   }
 
   /** Whether it is of the pictures, videos and fonts, which wait where texts still go. */
@@ -790,8 +798,13 @@ export class LibrarySync {
       const [place] = computer.waiting();
       if (place === undefined) return undefined;
       // It may be turned off at any time: since the one before went out, or while this one waits.
-      const goesOn = () => !this.#isChange(place) || this.#options.isOn();
-      if (!goesOn()) return "waits";
+      const goesOn = () => this.#mayGo(place);
+      if (!goesOn()) {
+        if (!this.#options.isOn()) return "waits";
+        const notKept = await this.keepBack();
+        if (notKept !== undefined) return notKept;
+        continue;
+      }
       const file = computer.outgoing(place);
       if (file === undefined) return this.#lose();
       // Known before it goes out, so a copy from before that is never taken for what is there.

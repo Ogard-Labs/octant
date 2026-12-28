@@ -18,8 +18,7 @@ import { sniffWoff2FontBytes } from "@octant/domain";
 import {
   canvasEnclosures,
   canvasFontFaceName,
-  canvasFontFaceOf,
-  isCanvasFontFaceOf,
+  isCanvasFontNameOf,
   type CanvasEnclosure,
   type CanvasFontFace,
 } from "@octant/domain/canvas-enclosures";
@@ -50,6 +49,8 @@ export interface CanvasEnclosureCollectorOptions {
     canvasId: string,
     versionId: string,
   ) => { readonly version: CanvasVersion; readonly isCurrent: boolean } | undefined;
+  /** The versions that one was made from, as far as this computer knows them, nearest first. */
+  readonly madeFrom: (canvasId: string, versionId: string) => Iterable<string>;
   /** A thread in Plan lets nothing of its artifacts out. */
   readonly isPlan: (provenance: CanvasProvenance) => boolean;
   /** The digests that the files of a Project had when a version was made that shows them. */
@@ -119,8 +120,13 @@ export class CanvasEnclosureCollector {
       this.#plain.add(key);
       return false;
     }
+    return !this.isHeldBack(canvasId, versionId);
+  }
+
+  /** Whether the thread that it stands in here is in Plan now, so that nothing of it goes out. */
+  isHeldBack(canvasId: string, versionId: string): boolean {
     const found = this.#options.inThread(canvasId, versionId);
-    return found === undefined || !this.#options.isPlan(found.version.definition.provenance);
+    return found !== undefined && this.#options.isPlan(found.version.definition.provenance);
   }
 
   /** Keeps all of what it shows that is here. */
@@ -141,6 +147,7 @@ export class CanvasEnclosureCollector {
     const inThread = this.#options.inThread(canvasId, versionId);
     const isCurrent = inThread?.isCurrent ?? isNewest;
     const things: LibraryThing[] = [];
+    let before: ReadonlyMap<string, CanvasEnclosedBytes> | undefined;
     let isAll = true;
     for (const each of canvasEnclosures(definition)) {
       let of: ReadonlyArray<LibraryThing> = [];
@@ -152,11 +159,17 @@ export class CanvasEnclosureCollector {
         }
         of = await this.#keep(canvasId, asMade);
       }
-      if (of.length === 0) of = this.#cameAlong(each, version, isCurrent);
+      if (of.length === 0) {
+        const { madeFrom } = this.#options;
+        before ??= this.#store.shownBy(canvasId, [versionId, ...madeFrom(canvasId, versionId)]);
+        of = cameAlong(each, before, isCurrent);
+      }
       if (of.length === 0) isAll = false;
       things.push(...of);
     }
     this.#store.tell(version, things, CANVAS_SHOWN_BY.here, isAll ? { isAll } : {});
+    // Should the disk lose any of it, it is worth looking for once more.
+    if (isAll) this.#tried.delete(keyOf(version));
   }
 
   /** Reads it where Octant has it, by what the version's thread may read. */
@@ -231,28 +244,6 @@ export class CanvasEnclosureCollector {
     return things;
   }
 
-  /** What the artifact showed by that name when it came from another computer. */
-  #cameAlong(
-    each: CanvasEnclosure,
-    { canvasId, versionId }: CanvasMadeVersion,
-    isCurrent: boolean,
-  ): ReadonlyArray<LibraryThing> {
-    const names =
-      each.kind === "google-font"
-        ? [...this.#store.namesOf(canvasId)].filter((name) => {
-            const face = canvasFontFaceOf(name, each.family);
-            return face !== undefined && isCanvasFontFaceOf(each, face);
-          })
-        : [each.name];
-    return names.flatMap((name) => {
-      // An earlier version of this computer's own may have shown something else.
-      if (!isCurrent && libraryNameMayChange(name)) return [];
-      const found = this.#store.find(canvasId, versionId, name);
-      const what = found?.status === "comes" ? found.said : found;
-      return what === undefined ? [] : [{ name, sha256: what.sha256, bytes: what.bytes }];
-    });
-  }
-
   /**
    * Tells of one version after another how much there is of what it shows and
    * none before it did.
@@ -274,4 +265,22 @@ export class CanvasEnclosureCollector {
       return bytes;
     };
   }
+}
+
+/** What it is in the versions that this one was made from, which brought it along. */
+function cameAlong(
+  each: CanvasEnclosure,
+  before: ReadonlyMap<string, CanvasEnclosedBytes>,
+  isCurrent: boolean,
+): ReadonlyArray<LibraryThing> {
+  const names =
+    each.kind === "google-font"
+      ? [...before.keys()].filter((name) => isCanvasFontNameOf(each, name))
+      : [each.name];
+  return names.flatMap((name) => {
+    const what = before.get(name);
+    // An earlier version of this computer's own may have shown something else.
+    const isUnsure = !isCurrent && libraryNameMayChange(name);
+    return what === undefined || isUnsure ? [] : [{ name, ...what }];
+  });
 }

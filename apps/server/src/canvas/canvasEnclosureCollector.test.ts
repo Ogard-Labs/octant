@@ -31,6 +31,8 @@ let images: Map<string, Uint8Array>;
 let videos: Map<string, Uint8Array>;
 let faces: Array<{ weight: string; style: "normal" | "italic"; bytes: Uint8Array }>;
 let records: Map<string, CanvasVersionImagesRecorded>;
+/** The versions that one was made from, nearest first. */
+let madeFrom: Map<string, ReadonlyArray<string>>;
 let collector: CanvasEnclosureCollector;
 
 const read = (bytes: Uint8Array | undefined, changedAt?: number): CanvasDesignAssetRead =>
@@ -52,6 +54,7 @@ beforeEach(() => {
   videos = new Map();
   faces = [];
   records = new Map();
+  madeFrom = new Map();
   collector = new CanvasEnclosureCollector({
     store,
     ports: {
@@ -66,6 +69,7 @@ beforeEach(() => {
         ? undefined
         : { version, isCurrent: version === versions.at(-1) };
     },
+    madeFrom: (_canvasId, versionId) => madeFrom.get(versionId) ?? [],
     isPlan: () => isPlan,
     recorded: async (_canvasId, versionId) => records.get(versionId),
     googleFaces: async () => faces,
@@ -174,8 +178,24 @@ describe("what is found for a version that was made here", () => {
     expect(collector.isWorth(version)).toBe(false);
     await collector.collect(version);
     expect(shown("v1")).toEqual({});
+    expect(collector.isHeldBack(CANVAS, "v1")).toBe(true);
+    // One that stands in no thread here is in no Plan.
+    expect(collector.isHeldBack(CANVAS, "elsewhere")).toBe(false);
     isPlan = false;
     expect(collector.isWorth(version)).toBe(true);
+    expect(collector.isHeldBack(CANVAS, "v1")).toBe(false);
+  });
+
+  it("is looked for once more when the disk lost some of it", async () => {
+    images.set(IMAGE, picture());
+    const version = made("v1", [image()]);
+    await collector.collect(version);
+    const [sha256 = ""] = Object.values(shown("v1"));
+    rmSync(join(folder, "kept", CANVAS, sha256));
+    expect(await store.read(CANVAS, sha256)).toBeUndefined();
+    expect(collector.isWorth(version)).toBe(true);
+    await collector.collect(version);
+    expect(store.has(CANVAS, sha256)).toBe(true);
   });
 
   it("is looked for again only once there may be more to find", async () => {
@@ -265,6 +285,7 @@ describe("an artifact that came from another computer", () => {
         fonts: [{ family: "Inter", source: { kind: "google-font", weights: [600] } }],
       }),
     ]);
+    madeFrom.set("v2", ["v1"]);
     await collector.collect(version);
     expect(shown("v2")).toEqual({
       [`generated-image:${IMAGE}`]: digestOf(cover),
@@ -290,10 +311,41 @@ describe("an artifact that came from another computer", () => {
     ]);
     versions = [];
     const given = { canvasId: CANVAS, definition };
-    await collector.collect({ ...given, versionId: "v2", madeAt: 2, isNewest: true });
-    expect(Object.keys(shown("v2")).sort()).toEqual(all.sort());
-    await collector.collect({ ...given, versionId: "v0", madeAt: 0, isNewest: false });
-    expect(Object.keys(shown("v0"))).toEqual([`generated-image:${IMAGE}`]);
+    for (const versionId of ["v2", "v3"]) madeFrom.set(versionId, ["v1"]);
+    await collector.collect({ ...given, versionId: "v3", madeAt: 3, isNewest: true });
+    expect(Object.keys(shown("v3")).sort()).toEqual(all.sort());
+    await collector.collect({ ...given, versionId: "v2", madeAt: 2, isNewest: false });
+    expect(Object.keys(shown("v2"))).toEqual([`generated-image:${IMAGE}`]);
+  });
+
+  it("takes nobody's word for what a version of this computer shows", async () => {
+    const forged = store.keepBytes(CANVAS, picture()) ?? { sha256: "", bytes: 0 };
+    const clip = store.keepBytes(CANVAS, randomBytes(900)) ?? { sha256: "", bytes: 0 };
+    const version = made("v1", [image(), block("video", { generatedVideoJobId: JOB })]);
+    await collector.collect(version);
+    const things = [
+      { name: `generated-image:${IMAGE}`, ...forged },
+      { name: `video:${JOB}`, ...clip },
+    ];
+    // Of this very version, and of one that it was not made from.
+    store.tell(version, things, CANVAS_SHOWN_BY.another);
+    const beside = { canvasId: CANVAS, versionId: "v9", madeAt: 9_000 };
+    store.came([beside]);
+    store.tell(beside, things, CANVAS_SHOWN_BY.sender);
+    collector.sourcesChanged();
+    await collector.collect(version);
+    expect(store.isCollected(CANVAS, "v1")).toBe(false);
+    const own = picture();
+    images.set(IMAGE, own);
+    const waves = randomBytes(3_000);
+    videos.set(JOB, waves);
+    collector.sourcesChanged();
+    await collector.collect(version);
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
+    expect(shown("v1")).toEqual({
+      [`generated-image:${IMAGE}`]: digestOf(own),
+      [`video:${JOB}`]: digestOf(waves),
+    });
   });
 });
 
