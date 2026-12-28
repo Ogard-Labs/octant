@@ -1,0 +1,45 @@
+/* A box that scrolls says there is more by fading its content over the last
+   24px toward the edge it continues past, and draws no fade at an edge it has
+   reached. `markScrollFade` writes which edges those are. It is a mask, so it
+   reads on any ground. Imported by the part that scrolls, never by the
+   start-up styles. */
+.scroll-fade[data-more] {
+  --scroll-fade-to: bottom;
+  --scroll-fade-start: 0px;
+  --scroll-fade-end: 0px;
+  /* Three layers: the content that fades, and what is left when the inside is
+     taken from the whole, so a border and a focus ring stay complete. */
+  mask:
+    linear-gradient(
+        to var(--scroll-fade-to),
+        transparent,
+        black var(--scroll-fade-start),
+        black calc(100% - var(--scroll-fade-end)),
+        transparent
+      )
+      padding-box add,
+    linear-gradient(black, black) border-box no-clip exclude,
+    linear-gradient(black, black) padding-box;
+}
+.scroll-fade:is([data-more="start"], [data-more="both"]) {
+  --scroll-fade-start: var(--oct-space-6);
+}
+.scroll-fade:is([data-more="end"], [data-more="both"]) {
+  --scroll-fade-end: var(--oct-space-6);
+}
+/* A sheet or lines that run past the right edge fade there alone: at the left
+   stand a sheet's row numbers, which do not scroll. */
+.scroll-fade--inline[data-more] {
+  --scroll-fade-to: right;
+  --scroll-fade-start: 0px;
+}
+
+/* Increased contrast keeps every word at full ink. */
+html[data-octant-increased-contrast="true"] .scroll-fade[data-more] {
+  mask: none;
+}
+@media (forced-colors: active) {
+  .scroll-fade.scroll-fade[data-more] {
+    mask: none;
+  }
+}

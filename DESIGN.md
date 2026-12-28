@@ -1309,6 +1309,11 @@ or doubles it; `--octant-focus-ring` is never the indicator.
   translucent surface for its opaque colour.
 - Every app form is `noValidate`; Octant owns validation, association and
   focus. A refused server command is never a silent no-op.
+- A list, a sheet or lines of text cut by the box they scroll in fade over the
+  last 24px at the edge they continue past, and at no edge they have reached
+  (`scroll-fade`, `ui/scrollFade.ts`; 2026-12-28). A sheet fades at its right
+  edge alone, since its row numbers stand at the left. Increased contrast draws
+  no fade.
 - One scrollbar for every product scroller (`styles.css`): a thin thumb in
   `--octant-border-strong`, `--octant-divider-strong` under the pointer, no
   track, forced-colours fallback.

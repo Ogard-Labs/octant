@@ -9,6 +9,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { Check } from "../ui/icons";
+import { scrollFadeRef } from "../ui/scrollFade";
 import {
   canvasSuggestionChangeView,
   canvasSuggestionChangesSentence,
@@ -287,7 +288,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
         title="Suggested changes"
         titleId={CANVAS_SUGGESTION_REVIEW_TITLE_ID}
       />
-      <div className="canvas-suggestion-review__body">
+      <div className="canvas-suggestion-review__body scroll-fade" ref={scrollFadeRef}>
         {suggestion.earlierDecisionsCleared === true ? (
           <OctantAlert
             className="canvas-suggestion-review__replaced"
