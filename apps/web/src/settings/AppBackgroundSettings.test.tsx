@@ -1242,6 +1242,26 @@ describe("AppBackgroundSettings", () => {
       );
     });
 
+    it("shows no photo on the Your picture tile while the pixel ground has none to print", async () => {
+      // Your picture was chosen before there was a photo; the one added since is Your photo's.
+      const view = openBackground({ kind: "pixels", scene: "picture" });
+      await view.choose("Your photo");
+      await view.user.click(await screen.findByRole("radio", { name: "harbour.png" }));
+      await view.bring("Pixels");
+      expect(drawn(view.saved.at(-1))).toMatchObject({ kind: "pixels", scene: "drift" });
+      await openAdjust(view.user);
+
+      const scenes = within(screen.getByRole("radiogroup", { name: "Pixel ground scene" }));
+      const tile = scenes.getByRole("radio", { name: "Your picture" });
+      expect(tile).toBeChecked();
+      expect(tile.querySelector(".app-backdrop")).not.toBeInTheDocument();
+      expect(tile.querySelector("svg")).toBeInTheDocument();
+
+      await view.user.click(screen.getByRole("radio", { name: "harbour.png" }));
+      expect(drawn(view.saved.at(-1))).toMatchObject({ scene: "picture", backgroundId: PHOTO_ID });
+      expect(tile.querySelector(".app-backdrop")).toHaveAttribute("data-scene", "picture");
+    });
+
     it("shows Dither on the pixel ground when the picture before it was printed as ASCII", async () => {
       const view = openBackground({ kind: "builtin", presetId: "lofoten-night", effect: "ascii" });
 

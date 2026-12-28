@@ -834,7 +834,13 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                   {SCENES.map((option) => (
                     <GroundTile
                       fetcher={fetcher}
-                      ground={sceneFor(option.id, background)}
+                      // Chosen without a photo, Your picture draws none until one
+                      // is picked, so its tile shows no other ground's photo.
+                      ground={
+                        option.id === "picture" && scene === "picture" && selectedId === null
+                          ? undefined
+                          : sceneFor(option.id, background)
+                      }
                       key={option.id}
                       label={option.label}
                       missingPhoto={option.id === "picture"}
