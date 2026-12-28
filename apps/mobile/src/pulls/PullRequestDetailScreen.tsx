@@ -2696,7 +2696,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         url: observed?.url,
                       })
                     }
-                    testID="mobile-pr-start-code-thread"
+                    testID="mobile-pr-start-thread"
                   />
                 ) : null}
               </ListSection>

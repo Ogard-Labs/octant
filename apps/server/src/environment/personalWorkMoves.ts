@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstat, realpath, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -102,7 +103,7 @@ export function workMoveCommand(move: PersonalMove, threadId: string, title: str
   if (!move.work) throw new Error("Missing Project.");
   const { project, source } = move.work;
   return decodeFolderThreadCommand({
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId,
     projectId: project.projectId,
     bindingRevisionId: project.bindingRevisionId,

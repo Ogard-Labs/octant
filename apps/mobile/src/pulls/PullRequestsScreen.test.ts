@@ -600,7 +600,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     const description = seen("mobile-pr-description")?.textContent ?? "";
     expect(description).toContain("☑");
     expect(description).toContain("☐");
-    expect(seen("mobile-pr-start-code-thread")).toBeDefined();
+    expect(seen("mobile-pr-start-thread")).toBeDefined();
 
     await press("mobile-pr-tab-changes");
     expect(seen("mobile-pr-commit-0")).toBeDefined();
@@ -956,13 +956,13 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await press("mobile-pr-row-812");
     expect(seen("mobile-pr-host-stale")).toBeDefined();
     expect(seen("mobile-pr-merge-open")).toBeUndefined();
-    expect(seen("mobile-pr-start-code-thread")).toBeUndefined();
+    expect(seen("mobile-pr-start-thread")).toBeUndefined();
 
     rateLimited = false;
     await press("mobile-pr-refresh");
     expect(seen("mobile-pr-host-stale")).toBeUndefined();
     expect(seen("mobile-pr-merge-open")).toBeDefined();
-    expect(seen("mobile-pr-start-code-thread")).toBeDefined();
+    expect(seen("mobile-pr-start-thread")).toBeDefined();
 
     await press("mobile-pr-tab-conversation");
     await press("mobile-pr-action-approve");

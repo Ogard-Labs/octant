@@ -239,7 +239,7 @@ export const PullRequestReviewProjectSettings = Schema.Struct({
 export type PullRequestReviewProjectSettings = typeof PullRequestReviewProjectSettings.Type;
 
 /**
- * Per-Code-thread override for pull request review. `inherit` follows the
+ * Per-thread override for pull request review. `inherit` follows the
  * owning Code Project's setting; `enabled` or `disabled` overrides it for this
  * thread only.
  */

@@ -134,6 +134,7 @@ export * from "./localServers";
 export * from "./remoteServerGrants";
 export * from "./remotePortForwards";
 export * from "./modes";
+export * from "./threadProtocol";
 export * from "./multiModelPool";
 export * from "./nativeHarnessRouting";
 export * from "./imageDescription";

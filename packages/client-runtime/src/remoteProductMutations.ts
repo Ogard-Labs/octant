@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { RemoteConnectionError } from "./remoteConnection";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
 import { canExecuteRemoteProductMutation } from "./remoteShellHealth";
@@ -113,7 +114,7 @@ export async function exerciseRemoteChatMutation(input: {
     method: "POST",
     path: "/api/chat/commands",
     body: JSON.stringify({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: settings.version,
       ...(settings.defaultProviderInstanceId === undefined
         ? {}
@@ -169,7 +170,7 @@ export async function exerciseRemoteWorkMutation(input: {
     method: "POST",
     path: "/api/work/threads/commands",
     body: JSON.stringify({
-      kind: "rename-work-thread",
+      kind: THREAD_COMMAND.folder.rename,
       threadId: thread.id,
       expectedVersion: thread.version,
       title: thread.title,
@@ -209,7 +210,7 @@ export async function exerciseRemoteCodeMutation(input: {
     method: "POST",
     path: "/api/code/commands",
     body: JSON.stringify({
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: settings.version,
       defaultExecutionPolicy: settings.defaultExecutionPolicy,
       defaultPermissionPersistence: settings.defaultPermissionPersistence,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { postWithTypedClaim } from "./typedClaim";
 import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
 import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
@@ -534,7 +535,7 @@ async function openCheckoutThread(
       created =
         workspace === "managed-worktree"
           ? await executeCodeCommand(input.transport, {
-              kind: "create-managed-code-thread",
+              kind: THREAD_COMMAND.checkout.createManaged,
               threadId,
               projectId: input.project.projectId,
               bindingRevisionId: prepared.bindingRevisionId,
@@ -556,7 +557,7 @@ async function openCheckoutThread(
               ...issueContextFields(input),
             })
           : await executeCodeCommand(input.transport, {
-              kind: "create-code-thread",
+              kind: THREAD_COMMAND.checkout.create,
               thread: decodeThreadWithCheckout({
                 id: threadId,
                 projectId: input.project.projectId,
@@ -683,7 +684,7 @@ export async function createMobileCodeFromPrompt(input: {
   if (input.coordinator === true && thread.coordinator !== true) {
     try {
       const promoted = await executeCodeCommand(input.transport, {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: thread.id,
         expectedVersion: thread.version,
         coordinator: true,
@@ -733,7 +734,7 @@ export async function createMobileCodeFromPrompt(input: {
         body: prompt,
         headers: {
           "content-type": "text/plain; charset=utf-8",
-          "x-octant-code-thread-id": String(thread.id),
+          [THREAD_HEADERS.checkout.threadId]: String(thread.id),
         },
         contentType: "text/plain; charset=utf-8",
       }),

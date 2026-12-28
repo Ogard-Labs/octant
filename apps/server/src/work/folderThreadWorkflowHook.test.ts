@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import type {
   FolderThreadBootstrap,
@@ -48,7 +49,7 @@ describe("withWorkflowLifecycle", () => {
       threads,
       workflows: { recordThreadLifecycle },
     });
-    const result = await wrapped.execute(windowId, { kind: "create-work-thread" });
+    const result = await wrapped.execute(windowId, { kind: THREAD_COMMAND.folder.create });
     expect(result).toEqual({ kind: "thread-created", thread: activeThread });
     expect(recordThreadLifecycle).toHaveBeenCalledWith({
       projectId: activeThread.projectId,
@@ -68,7 +69,7 @@ describe("withWorkflowLifecycle", () => {
       threads,
       workflows: { recordThreadLifecycle },
     });
-    await wrapped.execute(windowId, { kind: "change-work-thread-lifecycle" });
+    await wrapped.execute(windowId, { kind: THREAD_COMMAND.folder.changeLifecycle });
     expect(recordThreadLifecycle).toHaveBeenCalledWith({
       projectId: archivedThread.projectId,
       relatedThreadId: archivedThread.id,
@@ -87,7 +88,7 @@ describe("withWorkflowLifecycle", () => {
       threads,
       workflows: { recordThreadLifecycle },
     });
-    await wrapped.execute(windowId, { kind: "create-work-thread" });
+    await wrapped.execute(windowId, { kind: THREAD_COMMAND.folder.create });
     expect(recordThreadLifecycle).not.toHaveBeenCalled();
   });
 
@@ -102,7 +103,7 @@ describe("withWorkflowLifecycle", () => {
       workflows: { recordThreadLifecycle },
     });
 
-    await wrapped.execute(windowId, { kind: "rename-work-thread" });
+    await wrapped.execute(windowId, { kind: THREAD_COMMAND.folder.rename });
 
     expect(recordThreadLifecycle).not.toHaveBeenCalled();
   });
@@ -118,7 +119,7 @@ describe("withWorkflowLifecycle", () => {
       workflows: { recordThreadLifecycle },
     });
 
-    await wrapped.execute(windowId, { kind: "reopen-work-thread" });
+    await wrapped.execute(windowId, { kind: THREAD_COMMAND.folder.reopen });
 
     expect(recordThreadLifecycle).toHaveBeenCalledWith({
       projectId: activeThread.projectId,
@@ -144,7 +145,7 @@ describe("withWorkflowLifecycle", () => {
       threads,
       workflows: { recordThreadLifecycle },
     });
-    await expect(wrapped.execute(windowId, { kind: "create-work-thread" })).rejects.toThrow(
+    await expect(wrapped.execute(windowId, { kind: THREAD_COMMAND.folder.create })).rejects.toThrow(
       "thread service unavailable",
     );
     expect(recordThreadLifecycle).not.toHaveBeenCalled();
@@ -162,7 +163,7 @@ describe("withWorkflowLifecycle", () => {
       threads,
       workflows: { recordThreadLifecycle },
     });
-    const result = await wrapped.execute(windowId, { kind: "create-work-thread" });
+    const result = await wrapped.execute(windowId, { kind: THREAD_COMMAND.folder.create });
     expect(result).toEqual({ kind: "thread-created", thread: activeThread });
   });
 

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -73,7 +74,7 @@ async function setDefaults(host: RealWorkflowHost, on: boolean): Promise<void> {
   const work = await host.boot.json("/api/work/threads/bootstrap", "GET");
   const stored = isRecord(work) && isRecord(work.settings) ? work.settings : undefined;
   await host.boot.json("/api/work/threads/commands", "POST", {
-    kind: "update-work-settings",
+    kind: THREAD_COMMAND.folder.updateSettings,
     expectedVersion: typeof stored?.version === "number" ? stored.version : 0,
     defaultAccess: typeof stored?.defaultAccess === "string" ? stored.defaultAccess : "ask-first",
     restartContinuation: on,
@@ -417,7 +418,7 @@ async function ordinaryTurn(
   if (bindingRevisionId === undefined) throw new Error("The Project has no binding revision.");
   if (existingThread === undefined) {
     await host.boot.json("/api/work/threads/commands", "POST", {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId: host.projectId,
       title: "Ordinary thread",
@@ -432,7 +433,7 @@ async function ordinaryTurn(
   const requestId = randomUUID();
   const turnId = randomUUID();
   await host.boot.json("/api/work/turns", "POST", {
-    kind: "start-work-thread-turn",
+    kind: THREAD_COMMAND.folder.startTurn,
     requestId,
     threadId,
     turnId,
@@ -632,7 +633,7 @@ describe.each([
       // The person marked the thread Done.
       await supersededBy("[fx:done]", async (host, step) => {
         await host.boot.json("/api/work/threads/commands", "POST", {
-          kind: "confirm-work-thread-completion",
+          kind: THREAD_COMMAND.folder.confirmCompletion,
           threadId: step.threadId,
           expectedVersion: host.engine.host.work.readThread(step.threadId)?.version,
           deliveryTarget: host.engine.host.work.readThread(step.threadId)?.title,
@@ -651,7 +652,7 @@ describe.each([
         });
         await host.engine.host.work.prepareContinuation(step.threadId, step.requestId);
         await host.boot.json("/api/work/threads/commands", "POST", {
-          kind: "move-work-thread-account",
+          kind: THREAD_COMMAND.folder.moveAccount,
           threadId: step.threadId,
           expectedVersion: host.engine.host.work.readThread(step.threadId)?.version,
           providerInstanceId: other,
@@ -950,7 +951,7 @@ describe.each([
       const thread = host.engine.host.work.readThread(step.threadId);
 
       const refused = host.boot.json("/api/work/threads/commands", "POST", {
-        kind: "schedule-work-usage-resume",
+        kind: THREAD_COMMAND.folder.scheduleUsageResume,
         threadId: step.threadId,
         turnId: step.turnId,
         expectedVersion: thread?.version,
@@ -1149,7 +1150,7 @@ describe.each([
             configuration: { kind: "ollama-native-http", baseUrl: host.provider.baseUrl },
           });
           await host.boot.json("/api/work/threads/commands", "POST", {
-            kind: "set-work-thread-usage-limit-handoff",
+            kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
             threadId: step.threadId,
             expectedVersion: host.engine.host.work.readThread(step.threadId)?.version,
             providerInstanceId: other,
@@ -1197,13 +1198,13 @@ describe("a thread wait reading a real Work thread", () => {
     // The thread stays out when marked, so the mark is the only Done there is.
     const work = host.engine.host.work;
     await host.boot.json("/api/work/threads/commands", "POST", {
-      kind: "set-work-thread-auto-settle",
+      kind: THREAD_COMMAND.folder.setAutoSettle,
       threadId: turn.threadId,
       expectedVersion: work.readThread(turn.threadId)?.version,
       autoSettle: "never",
     });
     await host.boot.json("/api/work/threads/commands", "POST", {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: turn.threadId,
       expectedVersion: work.readThread(turn.threadId)?.version,
       deliveryTarget: work.readThread(turn.threadId)?.title,
@@ -1512,7 +1513,7 @@ describe("a workflow's Code turns", () => {
       resetsAt: later(HOUR_MS),
     });
     const refused = limited.boot.json("/api/code/commands", "POST", {
-      kind: "schedule-code-usage-resume",
+      kind: THREAD_COMMAND.checkout.scheduleUsageResume,
       threadId: stopped.threadId,
       expectedVersion: limited.engine.host.code?.readThread(stopped.threadId)?.version,
       operationId: stopped.operationId,

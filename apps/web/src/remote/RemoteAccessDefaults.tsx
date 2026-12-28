@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
@@ -335,7 +336,7 @@ function CodeDefaultMode(props: {
     setMessage(undefined);
     try {
       const result = await client.execute({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: settings.version,
         defaultExecutionPolicy: access.executionPolicy,
         defaultPermissionPersistence: settings.defaultPermissionPersistence,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import { decodeChatCommand, decodeCodeCommand, decodeFolderThreadCommand } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
@@ -84,7 +85,7 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
       if (method === "POST" && path === "/api/chat/commands") {
         const command = decodeChatCommand(body);
         lastChatCommand = command;
-        if (command.kind !== "update-chat-settings") {
+        if (command.kind !== THREAD_COMMAND.text.updateSettings) {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
         return Response.json({
@@ -97,7 +98,7 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
       }
       if (method === "POST" && path === "/api/work/threads/commands") {
         const command = decodeFolderThreadCommand(body);
-        if (command.kind !== "rename-work-thread") {
+        if (command.kind !== THREAD_COMMAND.folder.rename) {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
         return Response.json({
@@ -120,7 +121,7 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
       }
       if (method === "POST" && path === "/api/code/commands") {
         const command = decodeCodeCommand(body);
-        if (command.kind !== "update-code-settings") {
+        if (command.kind !== THREAD_COMMAND.checkout.updateSettings) {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
         return Response.json({
@@ -168,7 +169,7 @@ describe("remoteProductMutations", () => {
     await expect(exerciseRemoteChatSurface({ bridge })).resolves.toEqual({ ok: true });
     await expect(exerciseRemoteChatMutation({ bridge })).resolves.toEqual({ ok: true });
     expect(lastChatCommand).toMatchObject({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       providerFallback: {
         providerInstanceId: fallbackProviderInstanceId,
         modelId: "model-a",

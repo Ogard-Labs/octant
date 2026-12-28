@@ -24,6 +24,7 @@
 // when the direct connection failed before sending anything. Main runs the relay and its TLS, held to the same pin; the window
 // signs the relay's admission, and nothing else, with its device key.
 
+import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import type { KeptListenerConnections } from "@octant/client-runtime/kept-listener-connections";
 import type { ListenerConnection } from "@octant/client-runtime/pinned-listener-exchange";
 import {
@@ -393,7 +394,7 @@ const ALLOWED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   "x-octant-device-proof",
   "x-octant-csrf",
   "x-octant-command-id",
-  "x-octant-code-thread-id",
+  THREAD_HEADERS.checkout.threadId,
   "x-octant-hub-link",
   // A note this computer signed for the window, which only a hub member reads.
   HUB_WINDOW_NOTE_HEADER,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES,
@@ -60,9 +61,9 @@ import type {
 export interface ScriptedWorkflowWorkReceiver {
   /** A host-internal read of the thread, whatever its Project now allows. */
   readonly readThread: (threadId: string) => ThreadWithFolderGrant | undefined;
-  /** `create-work-thread` in the host's scope; throws the service's refusal. */
+  /** Create a thread with a folder grant in the host's scope. Propagate any refusal. */
   readonly createThread: (command: Readonly<Record<string, unknown>>) => Promise<void>;
-  /** `start-work-thread-turn` in the host's scope, answering a drain as a value. */
+  /** Start the turn in the host's scope, returning a drain as a value. */
   readonly startTurn: (
     command: Readonly<Record<string, unknown>>,
     options: WorkTurnStartOptions,
@@ -476,7 +477,7 @@ export function createScriptedWorkflowWorkLaunchPort(
       }
       try {
         await work.createThread({
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId: input.threadId,
           projectId: input.projectId,
           title:
@@ -609,7 +610,7 @@ export function createScriptedWorkflowWorkLaunchPort(
       try {
         admission = await work.startTurn(
           {
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             requestId: identity.requestId,
             threadId: input.threadId,
             turnId: identity.turnId,

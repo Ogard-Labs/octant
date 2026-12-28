@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { projectConversationId } from "./projectConversationBinding";
 import {
   ActorId,
@@ -608,7 +609,7 @@ export class CodePlannerService {
       dependencyBaseBranch = afterCheck.baseBranch;
       if (
         dependencyBaseBranch !== undefined &&
-        command.creation.kind !== "create-managed-code-thread"
+        command.creation.kind !== THREAD_COMMAND.checkout.createManaged
       ) {
         return {
           status: "refused",
@@ -641,7 +642,7 @@ export class CodePlannerService {
     );
     const creationCommand: CodePlannerThreadCreation =
       dependencyBaseBranch !== undefined &&
-      creationWithOptions.kind === "create-managed-code-thread"
+      creationWithOptions.kind === THREAD_COMMAND.checkout.createManaged
         ? {
             ...creationWithOptions,
             sourceBranch: dependencyBaseBranch,
@@ -843,7 +844,7 @@ export class CodePlannerService {
     ) {
       return creation;
     }
-    if (creation.kind === "create-managed-code-thread") {
+    if (creation.kind === THREAD_COMMAND.checkout.createManaged) {
       if (
         creation.modelOptionValues !== undefined ||
         String(creation.providerInstanceId) !== String(options.providerInstanceId) ||
@@ -878,7 +879,7 @@ export class CodePlannerService {
     const options = proposal.workerOptions;
     if (proposal.fromCoordinator !== true || options?.choice === undefined) return {};
     const created =
-      creation.kind === "create-managed-code-thread"
+      creation.kind === THREAD_COMMAND.checkout.createManaged
         ? { providerInstanceId: creation.providerInstanceId, modelId: creation.modelId }
         : {
             providerInstanceId: creation.thread.providerInstanceId,
@@ -1090,17 +1091,19 @@ function designationChanged(): CodePlannerCommandOutcome {
 }
 
 function creationProjectId(creation: CodePlannerThreadCreation): ProjectId {
-  return creation.kind === "create-managed-code-thread"
+  return creation.kind === THREAD_COMMAND.checkout.createManaged
     ? creation.projectId
     : creation.thread.projectId;
 }
 
 function creationLevel(creation: CodePlannerThreadCreation) {
-  return creation.kind === "create-managed-code-thread"
+  return creation.kind === THREAD_COMMAND.checkout.createManaged
     ? creation.executionPolicy
     : creation.thread.executionPolicy;
 }
 
 function createdThreadId(creation: CodePlannerThreadCreation): ThreadId {
-  return creation.kind === "create-managed-code-thread" ? creation.threadId : creation.thread.id;
+  return creation.kind === THREAD_COMMAND.checkout.createManaged
+    ? creation.threadId
+    : creation.thread.id;
 }

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
   AddRepositoryToComputerContext,
@@ -1135,7 +1136,7 @@ it.each([
         expect(JSON.parse(request.body)).toEqual(
           mode === "work"
             ? {
-                kind: "start-work-thread-turn",
+                kind: THREAD_COMMAND.folder.startTurn,
                 threadId: destinationThreadId,
                 requestId: next.submissionId,
                 turnId: next.submissionId,
@@ -1156,7 +1157,7 @@ it.each([
                 },
               }
             : {
-                kind: "send-chat-turn",
+                kind: THREAD_COMMAND.text.sendTurn,
                 threadId: destinationThreadId,
                 ...next,
                 prompt: "Review the draft",

@@ -13,6 +13,7 @@
 // window's own host signs, as the desktop window does: where that host is an
 // owner the member lists, the window reaches the member as its person.
 
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
@@ -278,7 +279,7 @@ function memberCodeRoutes(member: { current?: HubTestHost }) {
     service: {
       navigation: async () => ({ threads: started, activity: [], runtime: [] }),
       execute: async (_window: unknown, command: { readonly kind: string; thread?: unknown }) => {
-        if (command.kind === "create-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
           started.push(command.thread as { readonly projectId: string });
         }
         return { kind: "thread-created" };
@@ -386,7 +387,7 @@ async function readySession(desktop: ReturnType<typeof desktopWindow>, member: H
 
 function createIn(projectId: string): string {
   return JSON.stringify({
-    kind: "create-code-thread",
+    kind: THREAD_COMMAND.checkout.create,
     thread: { ...thread, id: crypto.randomUUID(), projectId },
   });
 }

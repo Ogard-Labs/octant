@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { NativeHarnessSlotId } from "@octant/contracts";
 import {
   DEFAULT_REVIEW_FLOWS_BOUNDS,
@@ -480,7 +481,10 @@ export function reviewFlowsFramingFor(reader: ReviewFlowsReader): ReviewFlowsFra
   if (reader.coordinates) return { kind: "coordinator" };
   if (reader.workerFlow !== undefined) return { kind: "worker", flow: reader.workerFlow };
   if (reader.worker === true) return undefined;
-  if (reader.useFlowsIn !== "every-code-thread" || reader.helperModels === undefined)
+  if (
+    reader.useFlowsIn !== THREAD_PROTOCOL.everyCheckoutThread ||
+    reader.helperModels === undefined
+  )
     return undefined;
   const agents = unnamedHelperModel({ ...reader.helperModels, coordinatorSide: false });
   return agents.kind === "model-roles" ? { kind: "ordinary-thread" } : undefined;

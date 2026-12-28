@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeCodeCheckoutId, decodeCodeRepositoryId } from "@octant/contracts/code";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { describe, expect, it } from "vitest";
@@ -493,7 +494,7 @@ describe("threadReachesCheckout and codeOperationReachScope", () => {
       "start-provider-turn",
       "start-terminal",
       "run-repository-test",
-      "rewind-code-thread",
+      THREAD_COMMAND.checkout.rewind,
       "run-scaffold",
     ]) {
       expect(codeOperationReachScope(kind)).toBe("primary-only");

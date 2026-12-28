@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import {
   decodeCodeBranchConflictQuery,
   decodeCodeBranchConflicts,
@@ -1945,7 +1946,7 @@ describe("Code thread follow-up contracts", () => {
 
   it("decodes manual and automatic open commands and completion commands", () => {
     const open = {
-      kind: "open-code-follow-up",
+      kind: THREAD_COMMAND.checkout.openFollowUp,
       threadId: ids.thread,
       expectedVersion: 0,
       reason: "Revisit after review",
@@ -1955,7 +1956,7 @@ describe("Code thread follow-up contracts", () => {
     expect(decodeCodeFollowUpCommand(open)).toEqual(open);
 
     const complete = {
-      kind: "complete-code-follow-up",
+      kind: THREAD_COMMAND.checkout.completeFollowUp,
       threadId: ids.thread,
       expectedVersion: 1,
       acknowledgedThroughSequence: 3,
@@ -2114,7 +2115,7 @@ it("decodes optional pullRequestLineNotesSource on start-provider-turn and rejec
 it("lets Rewind name a preview and a scope, never supply paths", () => {
   const command = {
     ...scope,
-    kind: "rewind-code-thread",
+    kind: THREAD_COMMAND.checkout.rewind,
     scope: "files",
     fromOperationId: ids.resourceOperation,
     previewOperationId: ids.approval,

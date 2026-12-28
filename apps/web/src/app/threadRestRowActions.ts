@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -249,7 +250,7 @@ export function threadRestRowActions(
         : mode === "chat"
           ? actions.setFolderlessThreadAutoSettle(decodeThreadId(threadId), autoSettle)
           : actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-              kind: "set-work-thread-auto-settle",
+              kind: THREAD_COMMAND.folder.setAutoSettle,
               threadId: decodeThreadId(threadId),
               expectedVersion,
               autoSettle,

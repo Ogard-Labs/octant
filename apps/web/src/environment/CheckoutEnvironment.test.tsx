@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import {
   decodeAggregateVersion,
@@ -893,7 +894,7 @@ describe("CheckoutEnvironment", () => {
     await waitFor(
       () =>
         expect(onExecute).toHaveBeenCalledWith({
-          kind: "change-code-thread-working-directory",
+          kind: THREAD_COMMAND.checkout.changeWorkingDirectory,
           threadId: checkoutThreadId,
           expectedVersion: 1,
           workingDirectory: "packages/app",
@@ -962,7 +963,7 @@ describe("CheckoutEnvironment", () => {
     await user.click(screen.getByRole("button", { name: "Apply working folder" }));
     expect(await screen.findByRole("button", { name: "Working folder docs" })).toBeVisible();
     expect(onExecute).toHaveBeenCalledWith({
-      kind: "change-code-thread-working-directory",
+      kind: THREAD_COMMAND.checkout.changeWorkingDirectory,
       threadId: checkoutThreadId,
       expectedVersion: 7,
       workingDirectory: "docs",

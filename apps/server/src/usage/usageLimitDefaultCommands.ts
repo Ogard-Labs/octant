@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_MODE, type ThreadStream } from "@octant/contracts/modes";
 /**
  * The mode commands the usage-limit defaults run: each mode's ordinary
@@ -58,7 +59,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
       if (stop.mode === "chat") {
         await ports.chat.execute(
           {
-            kind: "schedule-chat-usage-resume",
+            kind: THREAD_COMMAND.text.scheduleUsageResume,
             threadId: stop.threadId,
             expectedVersion,
             turnId: stop.turnId,
@@ -70,7 +71,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
         await ports.work.execute(
           ports.hostScope,
           {
-            kind: "schedule-work-usage-resume",
+            kind: THREAD_COMMAND.folder.scheduleUsageResume,
             threadId: stop.threadId,
             expectedVersion,
             turnId: stop.turnId,
@@ -81,7 +82,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
         await ports.code.execute(
           ports.hostScope,
           {
-            kind: "schedule-code-usage-resume",
+            kind: THREAD_COMMAND.checkout.scheduleUsageResume,
             threadId: decodeThreadId(stop.threadId),
             expectedVersion,
             operationId: decodeCodeOperationId(stop.turnId),
@@ -96,20 +97,28 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
       const context = { actor: hostActor };
       if (stop.mode === "chat") {
         await ports.chat.execute(
-          { kind: "snooze-chat-thread-at-usage-reset", threadId: stop.threadId, expectedVersion },
+          {
+            kind: THREAD_COMMAND.text.snoozeAtUsageReset,
+            threadId: stop.threadId,
+            expectedVersion,
+          },
           context,
         );
       } else if (stop.mode === "work") {
         await ports.work.execute(
           ports.hostScope,
-          { kind: "snooze-work-thread-at-usage-reset", threadId: stop.threadId, expectedVersion },
+          {
+            kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
+            threadId: stop.threadId,
+            expectedVersion,
+          },
           context,
         );
       } else {
         await ports.code.execute(
           ports.hostScope,
           {
-            kind: "snooze-code-thread-at-usage-reset",
+            kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
             threadId: decodeThreadId(stop.threadId),
             expectedVersion,
           } as never,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readCheckoutThreadsWithIssueHistory,
   readPullRequestSettleCandidates,
@@ -2074,7 +2075,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           // A failed adoption may have moved the thread on since it was made
           // (its outside-content mark), so archive the version it is at now.
           await codeService.execute(windowId, {
-            kind: "change-code-thread-lifecycle",
+            kind: THREAD_COMMAND.checkout.changeLifecycle,
             threadId: thread.id,
             expectedVersion:
               persistence.readThreadWithCheckout(thread.id)?.version ?? thread.version,
@@ -2800,7 +2801,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           const thread = persistence.readThreadWithCheckout(threadId);
           if (thread === undefined) return false;
           const result = await codeService.execute(windowId, {
-            kind: "change-code-thread-access",
+            kind: THREAD_COMMAND.checkout.changeAccess,
             threadId,
             expectedVersion: thread.version,
             executionPolicy,
@@ -4399,7 +4400,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         const moved = await codeService.execute(
           ROUTINE_HOST_SCOPE_ID,
           {
-            kind: "change-code-thread-provider",
+            kind: THREAD_COMMAND.checkout.changeProvider,
             threadId: worker.id,
             expectedVersion: worker.version,
             providerInstanceId: model.providerInstanceId,
@@ -5244,7 +5245,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         if (thread === undefined || builtCodeService === undefined) return false;
         try {
           await builtCodeService.execute(windowId, {
-            kind: "unlink-code-thread-pull-request",
+            kind: THREAD_COMMAND.checkout.unlinkPullRequest,
             threadId,
             expectedVersion: thread.version,
             owner: target.owner,

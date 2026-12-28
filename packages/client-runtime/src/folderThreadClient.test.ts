@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeUtcTimestamp,
@@ -440,7 +441,7 @@ describe("createFolderThreadClient", () => {
 
 function validCommand(): FolderThreadCommand {
   return {
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId,
     projectId,
     title: "Draft brief",

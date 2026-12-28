@@ -2,6 +2,7 @@
  * Proves mobile create+view Chat uses the same host-authenticated product path
  * as desktop follow-ups (journal/SQLite on a real host; fake server here).
  */
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import {
@@ -73,12 +74,12 @@ describe("mobile chat create over remote session", () => {
             title?: string;
             prompt?: string;
           };
-          if (payload.kind === "create-chat-thread") {
+          if (payload.kind === THREAD_COMMAND.text.create) {
             createdTitle = payload.title ?? "Untitled";
             threadVersion = 1;
             return Response.json({ kind: "thread-created", thread: thread() });
           }
-          if (payload.kind === "send-chat-turn") {
+          if (payload.kind === THREAD_COMMAND.text.sendTurn) {
             firstPrompt = payload.prompt ?? "";
             threadVersion = 2;
             return new Response(null, { status: 200 });

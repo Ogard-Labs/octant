@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { decodeMentionableThreadId } from "@octant/contracts";
@@ -142,10 +143,10 @@ describe("the ordinary composer on a paired computer", () => {
       }
       expect(chat.execute).not.toHaveBeenCalled();
       expect(code.execute).not.toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-code-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.checkout.create }),
       );
       expect(code.execute).not.toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-managed-code-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.checkout.createManaged }),
       );
     },
   );

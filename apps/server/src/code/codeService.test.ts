@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { CodeCheckWaits } from "./codeCheckWaits";
 import type { PullRequestSwitchForge } from "./codeProjectPullRequestSwitchService";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain/thread-completion-policy";
@@ -203,7 +204,10 @@ describe("a Code Project's highest level", () => {
   it("refuses a new thread above it, saying why, and writes nothing", async () => {
     const fixture = serviceFixture({ threads: [], project: limited("no-full-access") });
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: thread() }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: thread(),
+      }),
     ).rejects.toMatchObject({
       failure: {
         message:
@@ -213,7 +217,7 @@ describe("a Code Project's highest level", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: thread({ executionPolicy: "approval-gated", autoApprove: true }),
       }),
     ).resolves.toMatchObject({ kind: "thread-created", thread: { autoApprove: true } });
@@ -243,7 +247,7 @@ describe("a Code Project's highest level", () => {
     await expect(
       fixture.service.execute(
         ids.window,
-        { kind: "create-code-thread", thread: thread() },
+        { kind: THREAD_COMMAND.checkout.create, thread: thread() },
         undefined,
         { coordinatorThreadId: decodeThreadId(testUuid(9003)) },
       ),
@@ -255,7 +259,7 @@ describe("a Code Project's highest level", () => {
 
   it("refuses raising a thread, or what Plan returns to, above it, and still lets a thread be lowered", async () => {
     const change = {
-      kind: "change-code-thread-access",
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       permissionPersistence: "current-session",
@@ -292,7 +296,7 @@ describe("a Code Project's highest level", () => {
       project: limited("ask-first"),
     });
     const left = await fixture.service.execute(ids.window, {
-      kind: "change-code-thread-access",
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       executionPolicy: "approval-gated",
@@ -677,7 +681,7 @@ describe("CodeService reads", () => {
     const fixture = serviceFixture({ threads: [thread()], checkout: unavailable });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -1962,7 +1966,7 @@ describe("private thread folders and repository selections", () => {
     ownerAdmissionCurrent: () => true,
   };
   const read = {
-    kind: "read-code-thread-repositories",
+    kind: THREAD_COMMAND.checkout.readRepositories,
     threadId: ids.thread,
     expectedVersion: 1,
   };
@@ -1975,13 +1979,13 @@ describe("private thread folders and repository selections", () => {
     }).receiptId;
   const select = (store: BindingReceiptStore, path: string, version: number) => ({
     ...read,
-    kind: "select-code-thread-repository",
+    kind: THREAD_COMMAND.checkout.selectRepository,
     receiptId: receipt(store, path),
     expectedSelectionVersion: version,
   });
   const selectFolder = (store: BindingReceiptStore, path: string, version: number) => ({
     ...select(store, path, version),
-    kind: "select-code-thread-folder",
+    kind: THREAD_COMMAND.checkout.selectFolder,
   });
   it("requires a live owner and reserves the folder even after its first thread is archived", async () => {
     const fixture = serviceFixture({
@@ -1991,7 +1995,7 @@ describe("private thread folders and repository selections", () => {
       observedCheckout: plain,
     });
     const prepare = { kind: "prepare-code-project-checkout", projectId: ids.project };
-    const create = { kind: "create-code-thread", thread: thread() };
+    const create = { kind: THREAD_COMMAND.checkout.create, thread: thread() };
     for (const command of [prepare, create]) {
       await expect(fixture.service.execute(ids.window, command)).rejects.toMatchObject({
         failure: { category: "unauthorized" },
@@ -2043,7 +2047,7 @@ describe("private thread folders and repository selections", () => {
     await expect(
       fixture.service.execute(
         ids.window,
-        { kind: "create-code-thread", thread: thread() },
+        { kind: THREAD_COMMAND.checkout.create, thread: thread() },
         undefined,
         owner,
       ),
@@ -2188,7 +2192,7 @@ describe("private thread folders and repository selections", () => {
       await expect(
         host.execute({
           ...read,
-          kind: "remove-code-thread-repository",
+          kind: THREAD_COMMAND.checkout.removeRepository,
           expectedSelectionVersion: 2,
           checkoutId: view.repositories[0]?.checkoutId,
         }),
@@ -2199,7 +2203,7 @@ describe("private thread folders and repository selections", () => {
       ]);
       const access = {
         ...read,
-        kind: "set-code-thread-repository-access",
+        kind: THREAD_COMMAND.checkout.setRepositoryAccess,
         checkoutId: view.repositories[1]?.checkoutId,
       };
       await host.execute({ ...access, expectedSelectionVersion: 3, fileAccess: "edit" });
@@ -2215,7 +2219,7 @@ describe("private thread folders and repository selections", () => {
         await expect(
           host.execute({
             ...access,
-            kind: "open-code-thread-repository-file",
+            kind: THREAD_COMMAND.checkout.openRepositoryFile,
             expectedSelectionVersion: 5,
             relativePath: "file.txt",
           }),
@@ -2312,7 +2316,7 @@ describe("private thread folders and repository selections", () => {
       const grant = (repo: typeof one, version: number, fileAccess: "read" | "edit" | "inspect") =>
         host.execute({
           ...target(repo, version),
-          kind: "set-code-thread-repository-access",
+          kind: THREAD_COMMAND.checkout.setRepositoryAccess,
           fileAccess,
         });
       const grantAgent = (
@@ -2322,12 +2326,12 @@ describe("private thread folders and repository selections", () => {
       ) =>
         host.execute({
           ...target(repo, version),
-          kind: "set-code-thread-repository-agent-access",
+          kind: THREAD_COMMAND.checkout.setRepositoryAgentAccess,
           agentAccess,
         });
       const diff = (repo: typeof one, version: number, scope: "staged" | "unstaged") => ({
         ...target(repo, version),
-        kind: "read-code-thread-repository-diff",
+        kind: THREAD_COMMAND.checkout.readRepositoryDiff,
         scope,
       });
       const review = async (repo: typeof one, version: number, scope: "staged" | "unstaged") => {
@@ -2336,7 +2340,7 @@ describe("private thread folders and repository selections", () => {
           throw new Error("Missing index review receipt");
         return {
           ...target(repo, version),
-          kind: "update-code-thread-repository-index",
+          kind: THREAD_COMMAND.checkout.updateRepositoryIndex,
           scope,
           indexReceipt: result.indexReceipt,
         };
@@ -2344,12 +2348,12 @@ describe("private thread folders and repository selections", () => {
       const openFile = (repo: typeof one, version: number, relativePath = "file.txt") =>
         host.execute({
           ...target(repo, version),
-          kind: "open-code-thread-repository-file",
+          kind: THREAD_COMMAND.checkout.openRepositoryFile,
           relativePath,
         });
       const save = (repo: typeof one, version: number) => ({
         ...target(repo, version),
-        kind: "save-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.saveRepositoryFile,
         relativePath: "file.txt",
         text: "updated",
         expectedIdentity: { device: "1", inode: "2" },
@@ -2393,7 +2397,7 @@ describe("private thread folders and repository selections", () => {
       await expect(fromDevice(read)).resolves.toMatchObject({ repositories: [] });
       await expect(fromDevice(command)).rejects.toMatchObject(denied);
       await expect(
-        fromDevice({ ...host.target(host.one, 2), kind: "remove-code-thread-repository" }),
+        fromDevice({ ...host.target(host.one, 2), kind: THREAD_COMMAND.checkout.removeRepository }),
       ).rejects.toMatchObject(denied);
       await expect(host.select(path, 2)).rejects.toBeInstanceOf(CodeServiceError);
       await expect(host.fixture.service.execute(ids.window, command)).rejects.toMatchObject(denied);
@@ -2443,7 +2447,7 @@ describe("private thread folders and repository selections", () => {
       await expect(
         host.execute({
           ...diff,
-          kind: "update-code-thread-repository-index",
+          kind: THREAD_COMMAND.checkout.updateRepositoryIndex,
           indexReceipt: "A".repeat(43),
         }),
       ).rejects.toMatchObject(unavailable);
@@ -2468,7 +2472,7 @@ describe("private thread folders and repository selections", () => {
       const agent = (version: number, turn = thread()) =>
         host.fixture.service.repositoryAgentScope(ids.window, turn, version, () => true);
       const openFile = {
-        kind: "open-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.openRepositoryFile,
         checkoutId: two.checkoutId,
         relativePath: decodeCodeRelativePath("file.txt"),
       } as const;
@@ -2508,7 +2512,7 @@ describe("private thread folders and repository selections", () => {
         agent(6, plan).execute(
           {
             ...openFile,
-            kind: "save-code-thread-repository-file",
+            kind: THREAD_COMMAND.checkout.saveRepositoryFile,
             expectedIdentity: opened.metadata.identity,
             expectedDigest: opened.metadata.digest,
             text: "updated",
@@ -2552,7 +2556,10 @@ describe("private thread folders and repository selections", () => {
         failure: { category: "stale" },
       });
       expect(execute).not.toHaveBeenCalled();
-      await host.execute({ ...host.target(two, 4), kind: "remove-code-thread-repository" });
+      await host.execute({
+        ...host.target(two, 4),
+        kind: THREAD_COMMAND.checkout.removeRepository,
+      });
       host.restart();
       expect(selectedThreadRepositories(thread(), host.latest)).toMatchObject({
         version: 5,
@@ -2587,7 +2594,7 @@ describe("private thread folders and repository selections", () => {
         host.fixture.service.repositoryAgentScope(ids.window, turn, version, () => true);
       const signal = new AbortController().signal;
       const open = {
-        kind: "open-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.openRepositoryFile,
         checkoutId: one.checkoutId,
         relativePath: decodeCodeRelativePath("file.txt"),
       } as const;
@@ -2605,7 +2612,7 @@ describe("private thread folders and repository selections", () => {
       if (file.kind !== "thread-repository-file") throw new Error("Expected a file");
       const save = {
         ...open,
-        kind: "save-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.saveRepositoryFile,
         expectedIdentity: file.metadata.identity,
         expectedDigest: file.metadata.digest,
         text: "updated",
@@ -2615,7 +2622,11 @@ describe("private thread folders and repository selections", () => {
       });
       host.readDiff.mockResolvedValue(reviewedChanges);
       const diff = await reader.execute(
-        { kind: "read-code-thread-repository-diff", checkoutId: one.checkoutId, scope: "staged" },
+        {
+          kind: THREAD_COMMAND.checkout.readRepositoryDiff,
+          checkoutId: one.checkoutId,
+          scope: "staged",
+        },
         signal,
       );
       expect(diff).not.toHaveProperty("indexReceipt");
@@ -2752,7 +2763,10 @@ describe("private thread folders and repository selections", () => {
       });
       expect(host.readDiff).not.toHaveBeenCalled();
       host.observe.mockClear();
-      await host.execute({ ...host.target(parent, 5), kind: "remove-code-thread-repository" });
+      await host.execute({
+        ...host.target(parent, 5),
+        kind: THREAD_COMMAND.checkout.removeRepository,
+      });
       expect(host.observe).not.toHaveBeenCalled();
       host.restart();
       expect(selectedThreadRepositories(thread(), host.latest)).toEqual({
@@ -2961,7 +2975,7 @@ describe("private thread folders and repository selections", () => {
       await entered.promise;
       const removing = host.execute({
         ...host.target(one, 3),
-        kind: "remove-code-thread-repository",
+        kind: THREAD_COMMAND.checkout.removeRepository,
       });
       await vi.waitFor(() =>
         expect(selectedThreadRepositories(thread(), host.latest).version).toBe(4),
@@ -3240,7 +3254,7 @@ describe("private thread folders and repository selections", () => {
         const diff = (repo: typeof one, version: number, scope: "staged" | "unstaged") =>
           host.execute({
             ...host.target(repo, version),
-            kind: "read-code-thread-repository-diff",
+            kind: THREAD_COMMAND.checkout.readRepositoryDiff,
             scope,
           });
         host.updateIndex.mockImplementation(updateThreadRepositoryIndex);
@@ -3353,7 +3367,7 @@ describe("CodeService commands", () => {
       checkout: detached,
     });
     const result = await fixture.service.execute(ids.window, {
-      kind: "open-code-project-conversation",
+      kind: THREAD_COMMAND.checkout.openProjectConversation,
       projectId: ids.project,
       model: { providerInstanceId: ids.provider, modelId: "model-a" },
     });
@@ -3379,7 +3393,7 @@ describe("CodeService commands", () => {
     if (result.kind !== "project-conversation-opened") throw new Error("Expected opened thread.");
     fixture.persistence.readThreadWithCheckout.mockReturnValue(result.thread);
     const watched = await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator-done-when",
+      kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
       threadId: result.thread.id,
       expectedVersion: result.thread.version,
       doneWhen: decodeCoordinatorDoneWhen({
@@ -3537,9 +3551,12 @@ describe("CodeService commands", () => {
     };
     let host = openHost();
     try {
-      await host.service.execute(ids.window, { kind: "create-code-thread", thread: thread() });
       await host.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.create,
+        thread: thread(),
+      });
+      await host.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: ids.thread,
         expectedVersion: 1,
         coordinator: true,
@@ -3608,7 +3625,7 @@ describe("CodeService commands", () => {
       });
       const open = (windowId: typeof ids.window, projectId: ProjectId) =>
         host.service.execute(windowId, {
-          kind: "open-code-project-conversation",
+          kind: THREAD_COMMAND.checkout.openProjectConversation,
           projectId,
           model,
         });
@@ -3693,7 +3710,7 @@ describe("CodeService commands", () => {
       host = openHost();
       expect(
         await host.service.execute(ids.window, {
-          kind: "open-code-project-conversation",
+          kind: THREAD_COMMAND.checkout.openProjectConversation,
           projectId: ids.project,
         }),
       ).toEqual(first);
@@ -3784,9 +3801,9 @@ describe("CodeService commands", () => {
       );
       expect(readThreadWithCheckout(host.connection, ids.thread)?.coordinator).toBe(true);
       for (const command of [
-        { kind: "mark-code-thread-done" },
-        { kind: "change-code-thread-lifecycle", lifecycle: "archived" },
-        { kind: "set-code-thread-coordinator", coordinator: false },
+        { kind: THREAD_COMMAND.checkout.markDone },
+        { kind: THREAD_COMMAND.checkout.changeLifecycle, lifecycle: "archived" },
+        { kind: THREAD_COMMAND.checkout.setCoordinator, coordinator: false },
       ]) {
         await expect(
           host.service.execute(ids.window, {
@@ -3935,7 +3952,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 0,
         defaultExecutionPolicy: "plan",
         defaultPermissionPersistence: "project-default",
@@ -3972,7 +3989,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture();
     const chosen = { providerInstanceId: ids.provider, modelId: "model-a" };
     const saved = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 0,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -3982,14 +3999,14 @@ describe("CodeService commands", () => {
     if (saved.kind !== "settings-updated") throw new Error("Settings were not saved");
     fixture.persistence.readCodeSettings.mockReturnValue({ settings: saved.settings } as never);
     const kept = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "plan",
       defaultPermissionPersistence: "current-session",
     });
     expect(kept).toMatchObject({ settings: { defaultModel: chosen } });
     const cleared = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "plan",
       defaultPermissionPersistence: "current-session",
@@ -4003,7 +4020,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture();
 
     const turnedOff = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 0,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -4015,7 +4032,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1,
         defaultExecutionPolicy: "plan",
         defaultPermissionPersistence: "current-session",
@@ -4028,7 +4045,7 @@ describe("CodeService commands", () => {
   it("keeps the Windows terminal shell a person chose across later default changes, and stores nothing for Windows PowerShell", async () => {
     const fixture = serviceFixture();
     const defaults = {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
     } as const;
@@ -4065,7 +4082,7 @@ describe("CodeService commands", () => {
       },
     ) => {
       const result = await fixture.service.execute(ids.window, {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
         expectedVersion,
@@ -4087,7 +4104,7 @@ describe("CodeService commands", () => {
   it("stores worktree naming and cleanup choices, keeps them across later default changes, and stores nothing for the defaults", async () => {
     const fixture = serviceFixture();
     const defaults = {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
     } as const;
@@ -4150,7 +4167,7 @@ describe("CodeService commands", () => {
   it("keeps Android snapshot boot off until a person turns it on, then across later default changes", async () => {
     const fixture = serviceFixture();
     const defaults = {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
     } as const;
@@ -4197,7 +4214,7 @@ describe("CodeService commands", () => {
       modelId: "local-small",
     };
     const chosen = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 0,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -4209,7 +4226,7 @@ describe("CodeService commands", () => {
     fixture.persistence.readCodeSettings.mockReturnValue({ settings: chosen.settings } as never);
 
     const later = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "plan",
       defaultPermissionPersistence: "current-session",
@@ -4219,7 +4236,7 @@ describe("CodeService commands", () => {
     fixture.persistence.readCodeSettings.mockReturnValue({ settings: later.settings } as never);
 
     const cleared = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 2,
       defaultExecutionPolicy: "plan",
       defaultPermissionPersistence: "current-session",
@@ -4233,7 +4250,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture();
     const project = "00000000-0000-4000-8000-0000000000b1";
     const chosen = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 0,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -4245,7 +4262,7 @@ describe("CodeService commands", () => {
     fixture.persistence.readCodeSettings.mockReturnValue({ settings: chosen.settings } as never);
 
     const later = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "plan",
       defaultPermissionPersistence: "current-session",
@@ -4263,7 +4280,7 @@ describe("CodeService commands", () => {
     const project = "00000000-0000-4000-8000-0000000000b1";
     const other = "00000000-0000-4000-8000-0000000000b2";
     const defaults = {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
     } as const;
@@ -4305,7 +4322,7 @@ describe("CodeService commands", () => {
     const deviceId = "00000000-0000-4000-8000-0000000000d1";
     const device = { kind: "remote-device", actorId: deviceId, deviceId } as never;
     const otherSettings = {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 0,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -4363,7 +4380,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture();
 
     const updated = await fixture.service.execute(ids.window, {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 0,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -4392,7 +4409,10 @@ describe("CodeService commands", () => {
       } as never,
     });
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: spoofed }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: spoofed,
+      }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
@@ -4404,14 +4424,17 @@ describe("CodeService commands", () => {
       offeredExtensionIds: ["30000000-0000-4000-8000-000000000008"],
     } as never);
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: carried }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: carried,
+      }),
     ).resolves.toMatchObject({
       kind: "thread-created",
       thread: { offeredExtensionIds: [marked] },
     });
     const unmarked = serviceFixture({ threads: [] });
     const created = await unmarked.service.execute(ids.window, {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: carried,
     });
     expect(created).toMatchObject({ kind: "thread-created" });
@@ -4425,7 +4448,10 @@ describe("CodeService commands", () => {
       settings: { defaultStrict: true },
     } as never);
     await expect(
-      strictFixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      strictFixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).rejects.toMatchObject({
       failure: { category: "invalid", message: expect.stringMatching(/Strict/) },
     });
@@ -4433,7 +4459,10 @@ describe("CodeService commands", () => {
 
     const openFixture = serviceFixture({ threads: [] });
     await expect(
-      openFixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      openFixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toMatchObject({
       kind: "thread-created",
       thread: { executionPolicy: "full-access", fullAccessRunFlag: true },
@@ -4445,7 +4474,10 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [] });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toEqual({ kind: "thread-created", thread: created });
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -4476,7 +4508,10 @@ describe("CodeService commands", () => {
       await expect(
         fixture.service.execute(
           ids.window,
-          { kind: "create-code-thread", thread: thread({ executionPolicy: "approval-gated" }) },
+          {
+            kind: THREAD_COMMAND.checkout.create,
+            thread: thread({ executionPolicy: "approval-gated" }),
+          },
           undefined,
           { onCreationBoundary: boundary },
         ),
@@ -4489,7 +4524,7 @@ describe("CodeService commands", () => {
     const probe = reasoningProbe();
     const fixture = serviceFixture({ threads: [thread()], probeProvider: async () => probe });
     const result = await fixture.service.execute(ids.window, {
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -4512,7 +4547,7 @@ describe("CodeService commands", () => {
       });
       await expect(
         fixture.service.execute(ids.window, {
-          kind: "change-code-thread-provider",
+          kind: THREAD_COMMAND.checkout.changeProvider,
           threadId: ids.thread,
           expectedVersion: 1,
           providerInstanceId: ids.provider,
@@ -4532,7 +4567,7 @@ describe("CodeService commands", () => {
       });
     const byPerson = serviceFixture({ threads: [worker()] });
     const changed = await byPerson.service.execute(ids.window, {
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -4545,7 +4580,7 @@ describe("CodeService commands", () => {
     const restarted = await byHost.service.execute(
       ids.window,
       {
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
@@ -4575,7 +4610,7 @@ describe("CodeService commands", () => {
     const continued = await serviceFixture({ threads: [worker()] }).service.execute(
       ids.window,
       {
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
@@ -4596,7 +4631,7 @@ describe("CodeService commands", () => {
     });
     // A person's own move carries no reason, and neither does a thread a person started.
     const byPerson = await serviceFixture({ threads: [worker()] }).service.execute(ids.window, {
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -4608,7 +4643,7 @@ describe("CodeService commands", () => {
     const personThread = await serviceFixture({ threads: [thread()] }).service.execute(
       ids.window,
       {
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
@@ -4631,7 +4666,7 @@ describe("CodeService commands", () => {
       probeProvider: async () => reasoningProbe(),
     });
     const reset = await fixture.service.execute(ids.window, {
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -4643,7 +4678,7 @@ describe("CodeService commands", () => {
       threads: [thread({ modelOptionValues: { effort: "high" } })],
     });
     const changed = await switching.service.execute(ids.window, {
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -4664,7 +4699,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
@@ -4719,7 +4754,10 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [], profiles: [agentProfile()] });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toMatchObject({
       kind: "thread-created",
       thread: { executionPolicy: "approval-gated", profileId: ids.profile },
@@ -4794,7 +4832,10 @@ describe("CodeService commands", () => {
       const fixture = fixtureFromSource(true, record);
 
       await expect(
-        fixture.service.execute(ids.window, { kind: "create-code-thread", thread: forked }),
+        fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: forked,
+        }),
       ).resolves.toMatchObject({ kind: "thread-created" });
 
       expect(record).toHaveBeenCalledWith({
@@ -4813,7 +4854,10 @@ describe("CodeService commands", () => {
       const record = vi.fn<NonNullable<CodeServiceOptions["recordExternalContentIngestion"]>>();
       const fixture = fixtureFromSource(false, record);
 
-      await fixture.service.execute(ids.window, { kind: "create-code-thread", thread: forked });
+      await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: forked,
+      });
 
       expect(record).not.toHaveBeenCalled();
       expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
@@ -4823,7 +4867,10 @@ describe("CodeService commands", () => {
       const fixture = fixtureFromSource(true, () => ({ kind: "refused", reason: "malformed" }));
 
       await expect(
-        fixture.service.execute(ids.window, { kind: "create-code-thread", thread: forked }),
+        fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: forked,
+        }),
       ).rejects.toMatchObject({ failure: { category: "unavailable" } });
       expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     });
@@ -4847,7 +4894,10 @@ describe("CodeService commands", () => {
       await expect(
         fixture.service.execute(
           ids.window,
-          { kind: "create-code-thread", thread: thread({ executionPolicy: "approval-gated" }) },
+          {
+            kind: THREAD_COMMAND.checkout.create,
+            thread: thread({ executionPolicy: "approval-gated" }),
+          },
           undefined,
           { inheritedMark },
         ),
@@ -4874,7 +4924,10 @@ describe("CodeService commands", () => {
       await expect(
         fixture.service.execute(
           ids.window,
-          { kind: "create-code-thread", thread: thread({ executionPolicy: "approval-gated" }) },
+          {
+            kind: THREAD_COMMAND.checkout.create,
+            thread: thread({ executionPolicy: "approval-gated" }),
+          },
           undefined,
           { inheritedMark },
         ),
@@ -4908,7 +4961,7 @@ describe("CodeService commands", () => {
       taint: { externalContentIngested: true, ingestedSources: ["terminal-session"] },
     }));
     const command = {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: thread({ executionPolicy: "approval-gated" }),
       terminalSession,
     } as const;
@@ -4982,7 +5035,7 @@ describe("CodeService commands", () => {
     });
 
     await fixture.service.execute(ids.window, {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: thread({ executionPolicy: "approval-gated" }),
       issueContext: { owner: "octant", name: "octant", number: 7 },
     } as never);
@@ -5012,7 +5065,7 @@ describe("CodeService commands", () => {
     });
 
     await fixture.service.execute(ids.window, {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: thread({ executionPolicy: "approval-gated" }),
       issueContext: { owner: "octant", name: "octant", number: 7 },
     } as never);
@@ -5047,13 +5100,13 @@ describe("CodeService commands", () => {
     });
 
     await fixture.service.execute(ids.window, {
-      kind: "link-code-thread-issue",
+      kind: THREAD_COMMAND.checkout.linkIssue,
       threadId: ids.thread,
       reference: "acme/widgets#12",
     } as never);
     const listed = { forge: "github", owner: "acme", repository: "widgets", number: 3 } as const;
     await fixture.service.execute(ids.window, {
-      kind: "unlink-code-thread-issue",
+      kind: THREAD_COMMAND.checkout.unlinkIssue,
       threadId: ids.thread,
       issue: listed,
     } as never);
@@ -5075,7 +5128,7 @@ describe("CodeService commands", () => {
 
     // A pasted link keeps its own host; one nobody signed in to is refused.
     await fixture.service.execute(ids.window, {
-      kind: "link-code-thread-issue",
+      kind: THREAD_COMMAND.checkout.linkIssue,
       threadId: ids.thread,
       reference: "https://github.com/acme/widgets/issues/5",
     } as never);
@@ -5086,7 +5139,7 @@ describe("CodeService commands", () => {
       undefined,
     );
     const refused = await fixture.service.execute(ids.window, {
-      kind: "link-code-thread-issue",
+      kind: THREAD_COMMAND.checkout.linkIssue,
       threadId: ids.thread,
       reference: "https://ghe.other.example/acme/widgets/issues/5",
     } as never);
@@ -5109,7 +5162,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: thread({ executionPolicy: "approval-gated" }),
         issueContext: { owner: "octant", name: "octant", number: 7 },
         terminalSession: {
@@ -5130,7 +5183,10 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [], profiles: [agentProfile()] });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toEqual({
       kind: "thread-created",
       thread: {
@@ -5157,7 +5213,10 @@ describe("CodeService commands", () => {
     // the Project already allows; refusing here would refuse the narrower of
     // the two choices.
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toMatchObject({
       kind: "thread-created",
       thread: { executionPolicy: "approval-gated", profileId: ids.profile },
@@ -5180,7 +5239,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: created,
         approvalId: "00000000-0000-4000-8000-000000000088" as never,
       }),
@@ -5194,7 +5253,7 @@ describe("CodeService commands", () => {
     });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: thread({
           executionPolicy: "full-access",
           permissionPersistence: "project-default",
@@ -5226,7 +5285,7 @@ describe("CodeService commands", () => {
     );
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: thread({
           executionPolicy: "full-access",
           permissionPersistence: "project-default",
@@ -5237,7 +5296,7 @@ describe("CodeService commands", () => {
     // An explicit "off" in the request wins over the Project's default.
     const explicit = serviceFixture({ threads: [], project: sandboxedProject });
     const created = await explicit.service.execute(ids.window, {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: thread({
         executionPolicy: "full-access",
         permissionPersistence: "project-default",
@@ -5267,7 +5326,10 @@ describe("CodeService commands", () => {
     });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toMatchObject({
       kind: "thread-created",
       thread: {
@@ -5293,7 +5355,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [], profiles: [agentProfile()] });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: created,
     });
     expect(result).toMatchObject({ kind: "thread-created" });
@@ -5317,7 +5379,10 @@ describe("CodeService commands", () => {
     });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toMatchObject({
       thread: {
         profileContext: {
@@ -5344,7 +5409,10 @@ describe("CodeService commands", () => {
     });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
@@ -5360,7 +5428,10 @@ describe("CodeService commands", () => {
     });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
@@ -5376,7 +5447,10 @@ describe("CodeService commands", () => {
     });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
@@ -5400,7 +5474,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: created,
         approvalId: "00000000-0000-4000-8000-000000000088" as never,
       }),
@@ -5428,7 +5502,7 @@ describe("CodeService commands", () => {
     });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: created,
       approvalId: "00000000-0000-4000-8000-000000000088" as never,
     });
@@ -5453,14 +5527,17 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [], profiles: [] });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   describe("guardrail levels", () => {
     const raise = (permissionPersistence: "current-session" | "project-default") => ({
-      kind: "change-code-thread-access" as const,
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1 as never,
       executionPolicy: "full-access" as const,
@@ -5503,7 +5580,7 @@ describe("CodeService commands", () => {
         approve: false,
       });
       await guarded.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "approval-gated",
@@ -5550,7 +5627,7 @@ describe("CodeService commands", () => {
         approve: false,
       });
       await fixture.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "approval-gated",
@@ -5575,7 +5652,7 @@ describe("CodeService commands", () => {
       });
       await expect(
         fixture.service.execute(ids.window, {
-          kind: "change-code-thread-access",
+          kind: THREAD_COMMAND.checkout.changeAccess,
           threadId: ids.thread,
           expectedVersion: 1 as never,
           executionPolicy: "plan",
@@ -5584,7 +5661,7 @@ describe("CodeService commands", () => {
         }),
       ).rejects.toMatchObject({ failure: { category: "invalid" } });
       const planned = await fixture.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "plan",
@@ -5599,7 +5676,7 @@ describe("CodeService commands", () => {
         approve: false,
       });
       const back = await inPlan.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "auto-accept-edits",
@@ -5616,7 +5693,7 @@ describe("CodeService commands", () => {
           approve: false,
         });
         const result = await f.service.execute(ids.window, {
-          kind: "change-code-thread-access",
+          kind: THREAD_COMMAND.checkout.changeAccess,
           threadId: ids.thread,
           expectedVersion: 1 as never,
           executionPolicy: "full-access",
@@ -5640,7 +5717,7 @@ describe("CodeService commands", () => {
         approve: false,
       });
       const result = await f.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "full-access",
@@ -5659,7 +5736,7 @@ describe("CodeService commands", () => {
         approve: false,
       });
       const sandboxed = await raised.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "full-access",
@@ -5673,7 +5750,7 @@ describe("CodeService commands", () => {
         approve: false,
       });
       const result = await lowered.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "approval-gated",
@@ -5692,7 +5769,7 @@ describe("CodeService commands", () => {
         approve: false,
       });
       const unchanged = await kept.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "approval-gated",
@@ -5705,7 +5782,7 @@ describe("CodeService commands", () => {
         approve: false,
       });
       const result = await reset.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "approval-gated",
@@ -5723,7 +5800,7 @@ describe("CodeService commands", () => {
       const deviceId = "00000000-0000-4000-8000-0000000000d1";
       const device = { kind: "remote-device", actorId: deviceId, deviceId } as never;
       const raiseDefault = {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 0,
         defaultExecutionPolicy: "full-access",
         defaultPermissionPersistence: "current-session",
@@ -5760,7 +5837,7 @@ describe("CodeService commands", () => {
     it("journals a lowered default in Settings at the global scope", async () => {
       const fixture = serviceFixture({ threads: [] });
       await fixture.service.execute(ids.window, {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 0,
         defaultExecutionPolicy: "full-access",
         defaultPermissionPersistence: "current-session",
@@ -5776,7 +5853,7 @@ describe("CodeService commands", () => {
     it("drops the retired sandbox-off stamp a client or an old journal carries, so both old forms are Full access", async () => {
       const fixture = serviceFixture({ threads: [] });
       const created = await fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: { ...thread({ executionPolicy: "full-access" }), sandboxOff: true } as never,
       });
       expect(created).toMatchObject({ thread: { executionPolicy: "full-access" } });
@@ -5786,7 +5863,7 @@ describe("CodeService commands", () => {
         threads: [{ ...thread({ executionPolicy: "full-access" }), sandboxOff: true } as never],
       });
       const result = await lowered.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         executionPolicy: "approval-gated",
@@ -5813,7 +5890,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         executionPolicy: "full-access",
@@ -5839,7 +5916,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         executionPolicy: "full-access",
@@ -5867,7 +5944,10 @@ describe("CodeService commands", () => {
     });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toEqual({ kind: "thread-created", thread: created });
   });
 
@@ -5879,7 +5959,10 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [], approve: false, project: approvalGatedProject });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toEqual({ kind: "thread-created", thread: created });
   });
 
@@ -5892,7 +5975,10 @@ describe("CodeService commands", () => {
     });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).resolves.toMatchObject({ kind: "thread-created", thread: { executionPolicy: "plan" } });
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -5917,7 +6003,10 @@ describe("CodeService commands", () => {
     });
 
     await expect(
-      fixture.service.execute(ids.window, { kind: "create-code-thread", thread: created }),
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: created,
+      }),
     ).rejects.toMatchObject({ failure: { category: "stale" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
@@ -5927,7 +6016,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "rename-code-thread",
+        kind: THREAD_COMMAND.checkout.rename,
         threadId: ids.thread,
         expectedVersion: 1,
         title: "Rewrite the importer",
@@ -5941,7 +6030,7 @@ describe("CodeService commands", () => {
   it("records a default Browser profile for this task and refuses an archived task", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
     const changed = await fixture.service.execute(ids.window, {
-      kind: "change-code-thread-browser-profile",
+      kind: THREAD_COMMAND.checkout.changeBrowserProfile,
       threadId: ids.thread,
       expectedVersion: 1,
       browserTaskProfile: "personal",
@@ -5968,7 +6057,7 @@ describe("CodeService commands", () => {
       stale.service.execute(
         ids.window,
         {
-          kind: "change-code-thread-browser-profile",
+          kind: THREAD_COMMAND.checkout.changeBrowserProfile,
           threadId: ids.thread,
           expectedVersion: 1,
           browserTaskProfile: "personal",
@@ -5982,7 +6071,7 @@ describe("CodeService commands", () => {
     const archived = serviceFixture({ threads: [thread({ lifecycle: "archived" })] });
     await expect(
       archived.service.execute(ids.window, {
-        kind: "change-code-thread-browser-profile",
+        kind: THREAD_COMMAND.checkout.changeBrowserProfile,
         threadId: ids.thread,
         expectedVersion: 1,
         browserTaskProfile: "project",
@@ -5994,7 +6083,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture();
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-document-delivery",
+        kind: THREAD_COMMAND.checkout.changeDocumentDelivery,
         threadId: ids.thread,
         expectedVersion: 1,
         documentDelivery: "native-artifacts",
@@ -6010,7 +6099,7 @@ describe("CodeService commands", () => {
     const archived = serviceFixture({ threads: [thread({ lifecycle: "archived" })] });
     await expect(
       archived.service.execute(ids.window, {
-        kind: "change-code-thread-document-delivery",
+        kind: THREAD_COMMAND.checkout.changeDocumentDelivery,
         threadId: ids.thread,
         expectedVersion: 1,
         documentDelivery: "native-artifacts",
@@ -6025,14 +6114,14 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [] });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: thread({ executionPolicy: "approval-gated", documentDelivery: "native-artifacts" }),
       }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: thread({ executionPolicy: "approval-gated" }),
       }),
     ).resolves.toMatchObject({ kind: "thread-created" });
@@ -6042,7 +6131,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture();
 
     const pinned = await fixture.service.execute(ids.window, {
-      kind: "pin-code-thread",
+      kind: THREAD_COMMAND.checkout.pin,
       threadId: ids.thread,
       expectedVersion: 1,
       pinned: true,
@@ -6057,7 +6146,7 @@ describe("CodeService commands", () => {
     fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
 
     const unpinned = await fixture.service.execute(ids.window, {
-      kind: "pin-code-thread",
+      kind: THREAD_COMMAND.checkout.pin,
       threadId: ids.thread,
       expectedVersion: 2,
       pinned: false,
@@ -6071,7 +6160,7 @@ describe("CodeService commands", () => {
   it("makes a thread a coordinator with its wake switch on, and stops it again", async () => {
     const fixture = serviceFixture({ project: rememberedFullAccessProject });
     const made = await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator",
+      kind: THREAD_COMMAND.checkout.setCoordinator,
       threadId: ids.thread,
       expectedVersion: 1,
       coordinator: true,
@@ -6084,7 +6173,7 @@ describe("CodeService commands", () => {
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
     fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
     await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator",
+      kind: THREAD_COMMAND.checkout.setCoordinator,
       threadId: ids.thread,
       expectedVersion: 2,
       coordinator: false,
@@ -6098,7 +6187,7 @@ describe("CodeService commands", () => {
   it("journals the workers' level a person fixed while making a coordinator, and drops it when it stops", async () => {
     const fixture = serviceFixture({ project: rememberedFullAccessProject });
     const made = await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator",
+      kind: THREAD_COMMAND.checkout.setCoordinator,
       threadId: ids.thread,
       expectedVersion: 1,
       coordinator: true,
@@ -6115,7 +6204,7 @@ describe("CodeService commands", () => {
     // The level is fixed at creation: a later command cannot change it.
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: ids.thread,
         expectedVersion: 2,
         coordinator: true,
@@ -6123,7 +6212,7 @@ describe("CodeService commands", () => {
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator",
+      kind: THREAD_COMMAND.checkout.setCoordinator,
       threadId: ids.thread,
       expectedVersion: 2,
       coordinator: false,
@@ -6137,7 +6226,7 @@ describe("CodeService commands", () => {
     const current = thread({ coordinator: true, messageWake: true });
     const fixture = serviceFixture({ threads: [current] });
     const set = await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator-bounds",
+      kind: THREAD_COMMAND.checkout.setCoordinatorBounds,
       threadId: ids.thread,
       expectedVersion: 1,
       bounds: { wakesPerHour: 45, rounds: 4 },
@@ -6154,7 +6243,7 @@ describe("CodeService commands", () => {
     expect(stored.coordinatorBounds).toEqual({ wakesPerHour: 45, rounds: 4 });
     fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
     await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-message-wake",
+      kind: THREAD_COMMAND.checkout.setMessageWake,
       threadId: ids.thread,
       expectedVersion: 2,
       wake: false,
@@ -6165,7 +6254,7 @@ describe("CodeService commands", () => {
     fixture.persistence.readThreadWithCheckout.mockReturnValue(after);
     // Bounds with nothing set return every bound to its default.
     await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator-bounds",
+      kind: THREAD_COMMAND.checkout.setCoordinatorBounds,
       threadId: ids.thread,
       expectedVersion: 3,
       bounds: {},
@@ -6179,7 +6268,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [thread({})] });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator-bounds",
+        kind: THREAD_COMMAND.checkout.setCoordinatorBounds,
         threadId: ids.thread,
         expectedVersion: 1,
         bounds: { rounds: 4 },
@@ -6187,7 +6276,7 @@ describe("CodeService commands", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: ids.thread,
         expectedVersion: 1,
         coordinator: false,
@@ -6214,7 +6303,7 @@ describe("CodeService commands", () => {
       ],
     };
     const set = await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator-done-when",
+      kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
       threadId: ids.thread,
       expectedVersion: 1,
       doneWhen,
@@ -6235,7 +6324,7 @@ describe("CodeService commands", () => {
 
     // Preserved across coordinator bounds changes.
     await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator-bounds",
+      kind: THREAD_COMMAND.checkout.setCoordinatorBounds,
       threadId: ids.thread,
       expectedVersion: 2,
       bounds: { rounds: 5 },
@@ -6249,7 +6338,7 @@ describe("CodeService commands", () => {
 
     // Clearing omits the field from the journaled thread record.
     await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator-done-when",
+      kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
       threadId: ids.thread,
       expectedVersion: 3,
     });
@@ -6262,7 +6351,7 @@ describe("CodeService commands", () => {
       String(id) === String(ids.thread) ? { ...cleared, coordinatorDoneWhen: doneWhen } : worker,
     );
     await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-coordinator",
+      kind: THREAD_COMMAND.checkout.setCoordinator,
       threadId: ids.thread,
       expectedVersion: 4,
       coordinator: false,
@@ -6291,7 +6380,7 @@ describe("CodeService commands", () => {
     // Routine host scope and system actors are refused.
     await expect(
       fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -6300,7 +6389,7 @@ describe("CodeService commands", () => {
       fixture.service.execute(
         ids.window,
         {
-          kind: "set-code-thread-coordinator-done-when",
+          kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
           threadId: ids.thread,
           expectedVersion: 1,
         },
@@ -6312,7 +6401,7 @@ describe("CodeService commands", () => {
     // Waiting on itself, a designated planner, or a thread in another Project is refused.
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId: ids.thread,
         expectedVersion: 1,
         doneWhen: { items: [{ kind: "thread-done", threadId: ids.thread }] },
@@ -6336,7 +6425,7 @@ describe("CodeService commands", () => {
     );
     await expect(
       plannerFixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId: ids.thread,
         expectedVersion: 1,
         doneWhen: { items: [{ kind: "thread-done", threadId: plannerThreadId }] },
@@ -6344,7 +6433,7 @@ describe("CodeService commands", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId: ids.thread,
         expectedVersion: 1,
         doneWhen: { items: [{ kind: "thread-done", threadId: otherProjectThreadId }] },
@@ -6355,7 +6444,7 @@ describe("CodeService commands", () => {
     const ordinary = serviceFixture({ threads: [thread({})] });
     await expect(
       ordinary.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -6367,7 +6456,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ project: rememberedFullAccessProject });
     fixture.persistence.readThreadWithCheckout.mockReturnValue({ ...thread(), messageWake: true });
     const off = await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-restart-continuation",
+      kind: THREAD_COMMAND.checkout.setRestartContinuation,
       threadId: ids.thread,
       expectedVersion: 1,
       continueAfterRestart: false,
@@ -6384,7 +6473,7 @@ describe("CodeService commands", () => {
       fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
     fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
     await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-restart-continuation",
+      kind: THREAD_COMMAND.checkout.setRestartContinuation,
       threadId: ids.thread,
       expectedVersion: 2,
       continueAfterRestart: true,
@@ -6411,7 +6500,7 @@ describe("CodeService commands", () => {
     });
     const make = () =>
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: ids.thread,
         expectedVersion: 1,
         coordinator: true,
@@ -6429,7 +6518,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [already], project: rememberedFullAccessProject });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: already.id,
         expectedVersion: 1,
         coordinator: true,
@@ -6448,7 +6537,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [worker] });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: worker.id,
         expectedVersion: 1,
         coordinator: true,
@@ -6457,7 +6546,7 @@ describe("CodeService commands", () => {
     const plain = serviceFixture();
     await expect(
       plain.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator-wake",
+        kind: THREAD_COMMAND.checkout.setCoordinatorWake,
         threadId: ids.thread,
         expectedVersion: 1,
         wake: false,
@@ -6480,7 +6569,7 @@ describe("CodeService commands", () => {
     ]) {
       await expect(
         fixture.service.execute(ids.window, {
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: thread({ executionPolicy: "approval-gated", ...role }),
         }),
       ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
@@ -6512,7 +6601,7 @@ describe("CodeService commands", () => {
       defaultFlow: "Security",
     };
     const change = (next: unknown, expectedVersion = 1) => ({
-      kind: "set-code-thread-coordinator-choices" as const,
+      kind: THREAD_COMMAND.checkout.setCoordinatorChoices,
       threadId: ids.thread,
       expectedVersion,
       choices: next as never,
@@ -6555,7 +6644,7 @@ describe("CodeService commands", () => {
       const stored = journaled(fixture).events[0].payload.thread;
       fixture.persistence.readThreadWithCheckout.mockReturnValue(stored);
       await fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator-bounds",
+        kind: THREAD_COMMAND.checkout.setCoordinatorBounds,
         threadId: ids.thread,
         expectedVersion: 2,
         bounds: { rounds: 4 },
@@ -6564,7 +6653,7 @@ describe("CodeService commands", () => {
       expect(bounded.coordinatorChoices).toEqual(choices);
       fixture.persistence.readThreadWithCheckout.mockReturnValue(bounded);
       await fixture.service.execute(ids.window, {
-        kind: "set-code-thread-message-wake",
+        kind: THREAD_COMMAND.checkout.setMessageWake,
         threadId: ids.thread,
         expectedVersion: 3,
         wake: false,
@@ -6602,7 +6691,7 @@ describe("CodeService commands", () => {
         thread({ coordinator: true, messageWake: true, coordinatorChoices: choices as never }),
       );
       await fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId: ids.thread,
         expectedVersion: 1,
         coordinator: false,
@@ -6718,7 +6807,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [current] });
 
     const disabled = await fixture.service.execute(ids.window, {
-      kind: "change-code-thread-access",
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       executionPolicy: "approval-gated",
@@ -6742,7 +6831,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         executionPolicy: "auto-accept-edits",
@@ -6759,7 +6848,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 1,
         lifecycle: "archived",
@@ -6789,7 +6878,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         executionPolicy: "plan",
@@ -6805,7 +6894,7 @@ describe("CodeService commands", () => {
     const active = serviceFixture();
     await expect(
       active.service.execute(ids.window, {
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 1,
         lifecycle: "active",
@@ -6818,7 +6907,7 @@ describe("CodeService commands", () => {
     const archived = serviceFixture({ threads: [thread({ lifecycle: "archived" })] });
     await expect(
       archived.service.execute(ids.window, {
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 1,
         lifecycle: "active",
@@ -6840,7 +6929,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
@@ -6866,7 +6955,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-working-directory",
+        kind: THREAD_COMMAND.checkout.changeWorkingDirectory,
         threadId: ids.thread,
         expectedVersion: 1,
         workingDirectory: "packages/app",
@@ -6901,7 +6990,7 @@ describe("CodeService commands", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 1,
         lifecycle: "archived",
@@ -6971,7 +7060,7 @@ describe("CodeService replay and files", () => {
     const fixture = serviceFixture({ threads: [persisted], sessionAuthority });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "change-code-thread-access",
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       executionPolicy: "approval-gated",
@@ -7474,7 +7563,7 @@ describe("CodeService managed thread creation", () => {
   const managedThreadId = decodeThreadId("00000000-0000-4000-8000-000000001201");
   const managedCheckoutId = "00000000-0000-4000-8000-000000001202";
   const managedCommand = {
-    kind: "create-managed-code-thread",
+    kind: THREAD_COMMAND.checkout.createManaged,
     threadId: managedThreadId,
     projectId: ids.project,
     bindingRevisionId: ids.binding,
@@ -8549,7 +8638,7 @@ describe("CodeService checkout rebind", () => {
     );
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -8598,7 +8687,7 @@ describe("CodeService checkout rebind", () => {
     } as never);
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -8614,7 +8703,7 @@ describe("CodeService checkout rebind", () => {
     const fixture = serviceFixture({ threads: [thread()], observedCheckout: superseding });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -8639,7 +8728,7 @@ describe("CodeService checkout rebind", () => {
     });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -8665,7 +8754,7 @@ describe("CodeService checkout rebind", () => {
     });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -8683,7 +8772,7 @@ describe("CodeService checkout rebind", () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -8711,7 +8800,7 @@ describe("CodeService checkout rebind", () => {
     });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -8729,7 +8818,7 @@ describe("CodeService checkout rebind", () => {
     fixture.checkouts.observe.mockRejectedValue(new Error("repository unreadable"));
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "rebind-code-thread-checkout",
+      kind: THREAD_COMMAND.checkout.rebindCheckout,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -8750,7 +8839,7 @@ describe("CodeService checkout rebind", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "rebind-code-thread-checkout",
+        kind: THREAD_COMMAND.checkout.rebindCheckout,
         threadId: ids.unauthorizedThread,
         expectedVersion: 1,
       }),
@@ -8763,7 +8852,7 @@ describe("CodeService checkout rebind", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "rebind-code-thread-checkout",
+        kind: THREAD_COMMAND.checkout.rebindCheckout,
         threadId: ids.thread,
         expectedVersion: 0,
       }),
@@ -8826,7 +8915,7 @@ describe("moving a Code thread to another Project", () => {
 
   const move = (expectedVersion = 1) =>
     ({
-      kind: "move-code-thread",
+      kind: THREAD_COMMAND.checkout.move,
       threadId: ids.thread,
       expectedVersion,
       projectId: otherProject,
@@ -9034,7 +9123,7 @@ describe("merging a fork's conversation back", () => {
       const fixture = serviceFixture({ threads: [thread()], forkMergeBack: { merge } });
 
       const result = await fixture.service.execute(ids.window, {
-        kind: "merge-code-fork-context",
+        kind: THREAD_COMMAND.checkout.mergeForkContext,
         ...(policy === undefined ? {} : { contextInputPolicy: policy }),
         threadId: ids.thread,
         throughOperationId,
@@ -9060,7 +9149,7 @@ describe("merging a fork's conversation back", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "merge-code-fork-context",
+        kind: THREAD_COMMAND.checkout.mergeForkContext,
         threadId: ids.unauthorizedThread,
         throughOperationId,
       }),
@@ -9072,7 +9161,7 @@ describe("merging a fork's conversation back", () => {
     const fixture = serviceFixture({ threads: [thread()] });
     expect(
       await fixture.service.execute(ids.window, {
-        kind: "merge-code-fork-context",
+        kind: THREAD_COMMAND.checkout.mergeForkContext,
         threadId: ids.thread,
         throughOperationId,
       }),
@@ -10908,7 +10997,7 @@ describe("completing and snoozing a Code thread", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "complete-code-thread",
+        kind: THREAD_COMMAND.checkout.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -10930,7 +11019,7 @@ describe("completing and snoozing a Code thread", () => {
     running.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
     await expect(
       running.service.execute(ids.window, {
-        kind: "complete-code-thread",
+        kind: THREAD_COMMAND.checkout.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -10942,7 +11031,7 @@ describe("completing and snoozing a Code thread", () => {
     waiting.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("waiting"));
     await expect(
       waiting.service.execute(ids.window, {
-        kind: "complete-code-thread",
+        kind: THREAD_COMMAND.checkout.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -10957,7 +11046,7 @@ describe("completing and snoozing a Code thread", () => {
     const fixture = serviceFixture();
 
     const marked = await fixture.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -10977,7 +11066,7 @@ describe("completing and snoozing a Code thread", () => {
     const alreadyMarked = serviceFixture({ threads: [thread({ markedDoneAt: nowAt })] });
     await expect(
       alreadyMarked.service.execute(ids.window, {
-        kind: "mark-code-thread-done",
+        kind: THREAD_COMMAND.checkout.markDone,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -10986,7 +11075,7 @@ describe("completing and snoozing a Code thread", () => {
     });
 
     const reopened = await alreadyMarked.service.execute(ids.window, {
-      kind: "reopen-code-thread",
+      kind: THREAD_COMMAND.checkout.reopen,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11002,7 +11091,7 @@ describe("completing and snoozing a Code thread", () => {
     });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "mark-code-thread-done",
+        kind: THREAD_COMMAND.checkout.markDone,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -11021,7 +11110,7 @@ describe("completing and snoozing a Code thread", () => {
     const running = serviceFixture({ putAwayWhenDone: () => true });
     running.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
     const markedWhileRunning = await running.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11035,7 +11124,7 @@ describe("completing and snoozing a Code thread", () => {
     liveTurns.tracker(String(ids.thread), "code-navigation").begin(now);
     const justStarted = serviceFixture({ putAwayWhenDone: () => true, liveTurns });
     const markedAsTurnStarts = await justStarted.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11047,7 +11136,7 @@ describe("completing and snoozing a Code thread", () => {
       awaitsHarnessApproval: () => true,
     });
     const markedWhileApprovalWaits = await awaitingApproval.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11057,7 +11146,7 @@ describe("completing and snoozing a Code thread", () => {
 
     const off = serviceFixture({ putAwayWhenDone: () => false });
     const markedWithSettingOff = await off.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11077,7 +11166,7 @@ describe("completing and snoozing a Code thread", () => {
       reason: "never",
     });
     const marked = await never.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11088,7 +11177,7 @@ describe("completing and snoozing a Code thread", () => {
     const settledByPerson = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
     await expect(
       settledByPerson.service.execute(ids.window, {
-        kind: "complete-code-thread",
+        kind: THREAD_COMMAND.checkout.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -11103,7 +11192,7 @@ describe("completing and snoozing a Code thread", () => {
       threads: [thread({ completedAt: decodeUtcTimestamp(now), settledBy: "agent" })],
     });
     const set = await fixture.service.execute(ids.window, {
-      kind: "set-code-thread-auto-settle",
+      kind: THREAD_COMMAND.checkout.setAutoSettle,
       threadId: ids.thread,
       expectedVersion: 1,
       autoSettle: "never",
@@ -11114,7 +11203,7 @@ describe("completing and snoozing a Code thread", () => {
     });
 
     const reopened = await fixture.service.execute(ids.window, {
-      kind: "reopen-code-thread",
+      kind: THREAD_COMMAND.checkout.reopen,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11124,7 +11213,7 @@ describe("completing and snoozing a Code thread", () => {
 
     const lifted = serviceFixture({ threads: [thread({ autoSettle: "never" })] });
     const result = await lifted.service.execute(ids.window, {
-      kind: "set-code-thread-auto-settle",
+      kind: THREAD_COMMAND.checkout.setAutoSettle,
       threadId: ids.thread,
       expectedVersion: 1,
       autoSettle: "default",
@@ -11215,7 +11304,7 @@ describe("completing and snoozing a Code thread", () => {
     const held = serviceFixture({ putAwayWhenDone: () => true, unfinishedWork });
     await expect(
       held.service.execute(ids.window, {
-        kind: "complete-code-thread",
+        kind: THREAD_COMMAND.checkout.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -11233,7 +11322,7 @@ describe("completing and snoozing a Code thread", () => {
     expect(unfinishedWork).toHaveBeenCalledWith(String(ids.thread));
 
     const marked = await held.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11254,7 +11343,7 @@ describe("completing and snoozing a Code thread", () => {
     expect(held.persistence.journal.append).not.toHaveBeenCalled();
 
     const marked = await held.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11300,7 +11389,7 @@ describe("completing and snoozing a Code thread", () => {
   it("journals a person's unlink of a pull request on the thread, and refuses one from a routine", async () => {
     const fixture = serviceFixture();
     const unlink = {
-      kind: "unlink-code-thread-pull-request" as const,
+      kind: THREAD_COMMAND.checkout.unlinkPullRequest,
       threadId: ids.thread,
       expectedVersion: 1,
       owner: "octant",
@@ -11341,7 +11430,7 @@ describe("completing and snoozing a Code thread", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "unlink-code-thread-pull-request",
+        kind: THREAD_COMMAND.checkout.unlinkPullRequest,
         threadId: ids.thread,
         expectedVersion: 1,
         owner: "acme",
@@ -11369,7 +11458,7 @@ describe("completing and snoozing a Code thread", () => {
     });
     const setDoneWhen = (items: ReadonlyArray<Record<string, unknown>>) =>
       fixture.service.execute(ids.window, {
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId: ids.thread,
         expectedVersion: 1,
         doneWhen: decodeCoordinatorDoneWhen({ items }),
@@ -11398,7 +11487,7 @@ describe("completing and snoozing a Code thread", () => {
 
     await expect(
       fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-        kind: "mark-code-thread-done",
+        kind: THREAD_COMMAND.checkout.markDone,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -11443,7 +11532,7 @@ describe("completing and snoozing a Code thread", () => {
       readLatestFinishedReceipt: () => receipt(false),
     });
     const freshDone = await freshFixture.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11456,7 +11545,7 @@ describe("completing and snoozing a Code thread", () => {
       threads: [thread({ markedDoneAt: nowAt, completionReceiptId: receiptId as never })],
     });
     const reopened = await markedFixture.service.execute(ids.window, {
-      kind: "reopen-code-thread",
+      kind: THREAD_COMMAND.checkout.reopen,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11470,7 +11559,7 @@ describe("completing and snoozing a Code thread", () => {
       readLatestFinishedReceipt: () => receipt(true),
     });
     const staleDone = await staleFixture.service.execute(ids.window, {
-      kind: "mark-code-thread-done",
+      kind: THREAD_COMMAND.checkout.markDone,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -11487,7 +11576,7 @@ describe("completing and snoozing a Code thread", () => {
     const completed = serviceFixture({ threads: [thread({ completedAt: nowAt })] });
     await expect(
       completed.service.execute(ids.window, {
-        kind: "reopen-code-thread",
+        kind: THREAD_COMMAND.checkout.reopen,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -11506,7 +11595,7 @@ describe("completing and snoozing a Code thread", () => {
     });
     await expect(
       snoozed.service.execute(ids.window, {
-        kind: "wake-code-thread",
+        kind: THREAD_COMMAND.checkout.wake,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -11526,7 +11615,7 @@ describe("completing and snoozing a Code thread", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("running"));
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-code-thread",
+        kind: THREAD_COMMAND.checkout.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
         until: later,
@@ -11541,7 +11630,7 @@ describe("completing and snoozing a Code thread", () => {
     idle.persistence.readCheckoutThreadActivityTime.mockReturnValue(lastActivityAt);
     await expect(
       idle.service.execute(ids.window, {
-        kind: "snooze-code-thread",
+        kind: THREAD_COMMAND.checkout.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
         until: later,
@@ -11564,7 +11653,7 @@ describe("completing and snoozing a Code thread", () => {
     waiting.persistence.readCodeRuntimeWorks.mockReturnValue(providerTurn("waiting"));
     await expect(
       waiting.service.execute(ids.window, {
-        kind: "snooze-code-thread",
+        kind: THREAD_COMMAND.checkout.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
         until: later,
@@ -11574,7 +11663,7 @@ describe("completing and snoozing a Code thread", () => {
     const stale = serviceFixture();
     await expect(
       stale.service.execute(ids.window, {
-        kind: "snooze-code-thread",
+        kind: THREAD_COMMAND.checkout.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
         until: "2026-07-20T22:00:00.000Z",
@@ -11622,7 +11711,7 @@ describe("completing and snoozing a Code thread", () => {
     };
 
     await fixture.service.execute(ids.window, {
-      kind: "rename-code-thread",
+      kind: THREAD_COMMAND.checkout.rename,
       threadId: ids.thread,
       expectedVersion: 1,
       title: "Renamed, not worked on",
@@ -11633,7 +11722,7 @@ describe("completing and snoozing a Code thread", () => {
 
     clock = pinnedAt;
     await fixture.service.execute(ids.window, {
-      kind: "pin-code-thread",
+      kind: THREAD_COMMAND.checkout.pin,
       threadId: ids.thread,
       expectedVersion: 2,
       pinned: true,
@@ -11644,7 +11733,7 @@ describe("completing and snoozing a Code thread", () => {
 
     clock = snoozedAt;
     await fixture.service.execute(ids.window, {
-      kind: "snooze-code-thread",
+      kind: THREAD_COMMAND.checkout.snooze,
       threadId: ids.thread,
       expectedVersion: 3,
       until: later,
@@ -11682,7 +11771,7 @@ describe("completing and snoozing a Code thread", () => {
         return stored;
       };
       await fixture.service.execute(ids.window, {
-        kind: "complete-code-thread",
+        kind: THREAD_COMMAND.checkout.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       });
@@ -11690,7 +11779,7 @@ describe("completing and snoozing a Code thread", () => {
       const reopen = async (undoesSettle: true | undefined) => {
         clock = undoneAt;
         await fixture.service.execute(ids.window, {
-          kind: "reopen-code-thread",
+          kind: THREAD_COMMAND.checkout.reopen,
           threadId: ids.thread,
           expectedVersion: latest.version,
           ...(undoesSettle === undefined ? {} : { undoesSettle }),
@@ -11814,7 +11903,7 @@ describe("completing and snoozing a Code thread", () => {
       expect(held.persistence.journal.append).not.toHaveBeenCalled();
 
       const marked = await held.service.execute(ids.window, {
-        kind: "mark-code-thread-done",
+        kind: THREAD_COMMAND.checkout.markDone,
         threadId: ids.thread,
         expectedVersion: 1,
       });
@@ -12148,7 +12237,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "schedule-code-usage-resume",
+      kind: THREAD_COMMAND.checkout.scheduleUsageResume,
       threadId: ids.thread,
       expectedVersion: 1,
       operationId,
@@ -12184,7 +12273,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "schedule-code-usage-resume",
+        kind: THREAD_COMMAND.checkout.scheduleUsageResume,
         threadId: ids.thread,
         expectedVersion: 1,
         operationId,
@@ -12226,7 +12315,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "schedule-code-usage-resume",
+      kind: THREAD_COMMAND.checkout.scheduleUsageResume,
       threadId: ids.thread,
       expectedVersion: 1,
       operationId,
@@ -12307,7 +12396,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "cancel-code-usage-resume",
+      kind: THREAD_COMMAND.checkout.cancelUsageResume,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -12336,7 +12425,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "snooze-code-thread-at-usage-reset",
+      kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -12368,7 +12457,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "snooze-code-thread-at-usage-reset",
+      kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -12387,7 +12476,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-code-thread-at-usage-reset",
+        kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -12404,7 +12493,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-code-thread-at-usage-reset",
+        kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -12421,7 +12510,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-code-thread-at-usage-reset",
+        kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -12438,7 +12527,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "schedule-code-usage-resume",
+        kind: THREAD_COMMAND.checkout.scheduleUsageResume,
         threadId: ids.thread,
         expectedVersion: 1,
         operationId,
@@ -12536,7 +12625,7 @@ describe("moving a Code thread to another account", () => {
       ),
     );
   const move = {
-    kind: "move-code-thread-account",
+    kind: THREAD_COMMAND.checkout.moveAccount,
     threadId: ids.thread,
     expectedVersion: 1,
     providerInstanceId: personal,
@@ -12727,7 +12816,7 @@ describe("a Code snooze until checks finish", () => {
     headSha: "a".repeat(40),
   } as const;
   const command = {
-    kind: "snooze-code-thread-until-checks",
+    kind: THREAD_COMMAND.checkout.snoozeUntilChecks,
     threadId: ids.thread,
     expectedVersion: 1,
     target,
@@ -12821,7 +12910,7 @@ describe("a Code snooze until checks finish", () => {
     const path = join(directory, "journal.sqlite3");
     let host = open(path);
     try {
-      await host.execute({ kind: "create-code-thread", thread: thread() });
+      await host.execute({ kind: THREAD_COMMAND.checkout.create, thread: thread() });
       await expect(host.service.execute(ids.window, command)).rejects.toMatchObject({
         failure: { category: "unauthorized" },
       });
@@ -12871,7 +12960,11 @@ describe("a Code snooze until checks finish", () => {
           )
           .all(),
       ).toEqual([{ actor_kind: "local-user" }, { actor_kind: "system" }]);
-      await host.execute({ kind: "wake-code-thread", threadId: ids.thread, expectedVersion: 3 });
+      await host.execute({
+        kind: THREAD_COMMAND.checkout.wake,
+        threadId: ids.thread,
+        expectedVersion: 3,
+      });
       expect(await host.navigation()).not.toHaveProperty("checkWait");
     } finally {
       host.connection.close();
@@ -12882,10 +12975,10 @@ describe("a Code snooze until checks finish", () => {
   it("keeps an intervening rename and records the check wait only on a fresh retry", async () => {
     const host = open(":memory:");
     try {
-      await host.execute({ kind: "create-code-thread", thread: thread() });
+      await host.execute({ kind: THREAD_COMMAND.checkout.create, thread: thread() });
       host.observe.mockImplementationOnce(async () => {
         await host.execute({
-          kind: "rename-code-thread",
+          kind: THREAD_COMMAND.checkout.rename,
           threadId: ids.thread,
           expectedVersion: 1,
           title: "Review the importer",
@@ -12919,14 +13012,14 @@ describe("a Code snooze until checks finish", () => {
     try {
       await expect(
         host.execute({
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: {
             ...thread(),
             snooze: { at: now, until: INDEFINITE_SNOOZE_UNTIL, checkWaitGeneration: randomUUID() },
           },
         }),
       ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
-      await host.execute({ kind: "create-code-thread", thread: thread() });
+      await host.execute({ kind: THREAD_COMMAND.checkout.create, thread: thread() });
       host.observe.mockRejectedValueOnce(new Error("unavailable"));
       await expect(host.execute(command)).rejects.toMatchObject({ failure: { category: "stale" } });
       expect(host.waits.pending).toBe(false);
@@ -12936,12 +13029,12 @@ describe("a Code snooze until checks finish", () => {
     }
   });
 
-  it.each(["wake-code-thread", "mark-code-thread-done"] as const)(
+  it.each([THREAD_COMMAND.checkout.wake, THREAD_COMMAND.checkout.markDone] as const)(
     "honors %s during a read and leaves a stale runtime snapshot without an outcome",
     async (kind) => {
       const host = open(":memory:");
       try {
-        await host.execute({ kind: "create-code-thread", thread: thread() });
+        await host.execute({ kind: THREAD_COMMAND.checkout.create, thread: thread() });
         await host.execute(command);
         const oldNavigation = await host.service.navigation(ids.window);
         const [read] = host.waits.reads();
@@ -12951,7 +13044,7 @@ describe("a Code snooze until checks finish", () => {
         await read.deliver({ ...pending, checkSnooze: "failed" }, signal);
         expect(host.read(ids.thread)?.version).toBe(3);
         expect(host.read(ids.thread)?.snooze).toBeUndefined();
-        if (kind === "mark-code-thread-done") {
+        if (kind === THREAD_COMMAND.checkout.markDone) {
           expect(host.read(ids.thread)?.markedDoneAt).toBe(now);
           expect(host.read(ids.thread)?.completedAt).toBeUndefined();
         }
@@ -12967,7 +13060,7 @@ describe("a Code snooze until checks finish", () => {
   it("discards in-flight results after a replacement, including two generations in one clock tick", async () => {
     const host = open(":memory:");
     try {
-      await host.execute({ kind: "create-code-thread", thread: thread() });
+      await host.execute({ kind: THREAD_COMMAND.checkout.create, thread: thread() });
       await host.execute(command);
       const [original] = host.waits.reads();
       const first = host.read(ids.thread)?.snooze?.checkWaitGeneration;
@@ -12979,7 +13072,7 @@ describe("a Code snooze until checks finish", () => {
       expect(await host.navigation()).toMatchObject({ checkWait: { outcome: "waiting" } });
       const [next] = host.waits.reads();
       await host.execute({
-        kind: "snooze-code-thread",
+        kind: THREAD_COMMAND.checkout.snooze,
         threadId: ids.thread,
         expectedVersion: 3,
         until: INDEFINITE_SNOOZE_UNTIL,
@@ -13003,7 +13096,7 @@ describe("the model a Code thread's agents run on", () => {
     reasoning: "high",
   };
   const change = (helperModel: unknown, expectedVersion = 1) => ({
-    kind: "set-code-thread-helper-model" as const,
+    kind: THREAD_COMMAND.checkout.setHelperModel,
     threadId: ids.thread,
     expectedVersion,
     ...(helperModel === undefined ? {} : { helperModel }),
@@ -13084,7 +13177,10 @@ describe("the model a Code thread's agents run on", () => {
       await expect(
         started.service.execute(
           scope,
-          { kind: "create-code-thread", thread: thread({ helperModel: { kind: "thread-model" } }) },
+          {
+            kind: THREAD_COMMAND.checkout.create,
+            thread: thread({ helperModel: { kind: "thread-model" } }),
+          },
           undefined,
           context,
         ),
@@ -13157,7 +13253,10 @@ describe("the model a Code thread's agents run on", () => {
     await expect(
       chosen.service.execute(
         ids.window,
-        { kind: "create-code-thread", thread: thread({ helperModel: { kind: "thread-model" } }) },
+        {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: thread({ helperModel: { kind: "thread-model" } }),
+        },
         undefined,
         person,
       ),
@@ -13171,7 +13270,10 @@ describe("the model a Code thread's agents run on", () => {
     await expect(
       byCoordinator.service.execute(
         ids.window,
-        { kind: "create-code-thread", thread: thread({ helperModel: { kind: "thread-model" } }) },
+        {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: thread({ helperModel: { kind: "thread-model" } }),
+        },
         undefined,
         {
           ...person,
@@ -13184,7 +13286,7 @@ describe("the model a Code thread's agents run on", () => {
     // A host caller that names no choice starts a thread as before.
     const plain = serviceFixture({ threads: [] });
     const created = await plain.service.execute(ROUTINE_HOST_SCOPE_ID, {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: thread(),
     });
     expect(created).toMatchObject({ kind: "thread-created" });
@@ -13194,7 +13296,7 @@ describe("the model a Code thread's agents run on", () => {
   it("carries the choice on a start in a new worktree, and refuses it there from anyone but the person before any worktree is made", async () => {
     const resolvedHead = "a".repeat(40);
     const command = {
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       threadId: decodeThreadId("00000000-0000-4000-8000-000000001301"),
       projectId: ids.project,
       bindingRevisionId: ids.binding,

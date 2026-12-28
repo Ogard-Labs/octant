@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   CodeCommandResult,
   CodePlannerProposalCommand,
@@ -55,8 +56,11 @@ export async function createPlannerProposalTask(
     }
 > {
   const projectId =
-    creation.kind === "create-code-thread" ? creation.thread.projectId : creation.projectId;
-  const threadId = creation.kind === "create-code-thread" ? creation.thread.id : creation.threadId;
+    creation.kind === THREAD_COMMAND.checkout.create
+      ? creation.thread.projectId
+      : creation.projectId;
+  const threadId =
+    creation.kind === THREAD_COMMAND.checkout.create ? creation.thread.id : creation.threadId;
   if (
     review.proposal.status !== "pending" ||
     String(projectId) !== String(review.proposal.projectId)

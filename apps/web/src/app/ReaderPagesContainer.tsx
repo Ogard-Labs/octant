@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { pullRequestDescriptionDraft } from "./projectPullRequestReviewWiring";
 import { projectPullRequestKey } from "../code/projectPullRequestKey";
@@ -706,7 +707,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 return actions.completeFolderlessThread(decodeThreadId(entry.threadId));
               }
               return actions.tryWorkRestCommand(entry.threadId, (expectedVersion) => ({
-                kind: "complete-work-thread",
+                kind: THREAD_COMMAND.folder.complete,
                 threadId: decodeThreadId(entry.threadId),
                 expectedVersion,
               }));
@@ -737,7 +738,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 return actions.snoozeFolderlessThread(decodeThreadId(entry.threadId), until);
               }
               return actions.tryWorkRestCommand(entry.threadId, (expectedVersion) => ({
-                kind: "snooze-work-thread",
+                kind: THREAD_COMMAND.folder.snooze,
                 threadId: decodeThreadId(entry.threadId),
                 expectedVersion,
                 until: decodeUtcTimestamp(until),

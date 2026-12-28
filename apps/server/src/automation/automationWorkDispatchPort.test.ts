@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { type ThreadId, decodeThreadId } from "@octant/contracts/thread-id";
 import type {
@@ -605,7 +606,7 @@ describe("createAutomationWorkDispatchPort", () => {
     expect(port.available).toBe(true);
     expect(outcome).toEqual({ kind: "created", threadId, createdAt: now });
     expect(threads.execute).toHaveBeenCalledWith(scopeId, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId: run.definitionSnapshot.projectId,
       title: "Weekly summary",
@@ -725,7 +726,7 @@ describe("createAutomationWorkDispatchPort", () => {
     expect(turns.startFirstTurn).toHaveBeenCalledWith(
       scopeId,
       expect.objectContaining({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: run.firstTurnRequestId,
         threadId,
         prompt: run.definitionSnapshot.taskPrompt,

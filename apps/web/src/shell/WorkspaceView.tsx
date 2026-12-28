@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
 import "../styles/project-conversation.css";
@@ -2273,7 +2274,7 @@ function renderCodeTab(
           );
           if (worker === undefined) return;
           await codeController.execute({
-            kind: "complete-code-thread",
+            kind: THREAD_COMMAND.checkout.complete,
             threadId: worker.id,
             expectedVersion: worker.version,
           });
@@ -2641,7 +2642,7 @@ function renderCodeTab(
                 : {
                     onMoveToWorktree: async (branchName) => {
                       const result = await codeController.execute({
-                        kind: "move-code-thread-to-worktree",
+                        kind: THREAD_COMMAND.checkout.moveToWorktree,
                         threadId: activeThread.id,
                         expectedVersion: activeThread.version,
                         ...(branchName === undefined ? {} : { branchName }),
@@ -4391,8 +4392,11 @@ function threadPullRequestProps(
   const linkedIssues = entry?.linkedIssues;
   const changeLinks = async (
     command:
-      | { readonly kind: "link-code-thread-issue"; readonly reference: string }
-      | { readonly kind: "unlink-code-thread-issue"; readonly issue: LinkedIssueRef },
+      | { readonly kind: typeof THREAD_COMMAND.checkout.linkIssue; readonly reference: string }
+      | {
+          readonly kind: typeof THREAD_COMMAND.checkout.unlinkIssue;
+          readonly issue: LinkedIssueRef;
+        },
   ): Promise<string | undefined> => {
     const result = await codeController.execute({
       ...command,
@@ -4417,8 +4421,8 @@ function threadPullRequestProps(
     ...(summaries === undefined ? {} : { threadPullRequests: summaries }),
     ...(issues === undefined ? {} : { threadIssues: issues }),
     ...(linkedIssues === undefined ? {} : { linkedIssues }),
-    onLinkIssue: (reference) => changeLinks({ kind: "link-code-thread-issue", reference }),
-    onUnlinkIssue: (issue) => changeLinks({ kind: "unlink-code-thread-issue", issue }),
+    onLinkIssue: (reference) => changeLinks({ kind: THREAD_COMMAND.checkout.linkIssue, reference }),
+    onUnlinkIssue: (issue) => changeLinks({ kind: THREAD_COMMAND.checkout.unlinkIssue, issue }),
     onOpenThreadPage: (url: string) => openExternalUrl(hostBridge, url),
     ...(open === undefined ? {} : { onOpenThreadPullRequest: open }),
     onOpenThreadPullRequestOnGithub: (identity: ThreadBoardPullRequestIdentity) => {

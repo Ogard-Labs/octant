@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { StalledTurnScope } from "../providers/turnBudget";
@@ -2536,95 +2537,95 @@ export class ChatService {
         assertOrdinaryChat(this.#persistence.readThreadWithoutFolder(command.threadId));
       }
       if (
-        command.kind === "send-chat-turn" ||
-        command.kind === "retry-chat-turn" ||
-        command.kind === "resume-chat-turn" ||
-        command.kind === "deliver-chat-agent-result" ||
-        command.kind === "deliver-chat-side-task-report" ||
-        command.kind === "deliver-chat-helper-question"
+        command.kind === THREAD_COMMAND.text.sendTurn ||
+        command.kind === THREAD_COMMAND.text.retryTurn ||
+        command.kind === THREAD_COMMAND.text.resumeTurn ||
+        command.kind === THREAD_COMMAND.text.deliverAgentResult ||
+        command.kind === THREAD_COMMAND.text.deliverSideTaskReport ||
+        command.kind === THREAD_COMMAND.text.deliverHelperQuestion
       )
         this.#refuseUnattendedTurn(command.threadId, executionContext);
       switch (command.kind) {
-        case "create-chat-thread":
+        case THREAD_COMMAND.text.create:
           // A thread starts at Use Settings unless the person chose otherwise.
           if (command.helperModel !== undefined)
             this.#requireHelperModel(command.helperModel, executionContext);
           return await this.#createThread(command, executionContext?.inheritedMark);
-        case "set-chat-thread-helper-model":
+        case THREAD_COMMAND.text.setHelperModel:
           this.#requireHelperModel(command.helperModel, executionContext);
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#updateThread(command, executionContext?.actor),
           );
-        case "rename-chat-thread":
-        case "move-chat-thread":
-        case "change-chat-thread-lifecycle":
-        case "pin-chat-thread":
-        case "complete-chat-thread":
-        case "set-chat-thread-auto-settle":
-        case "reopen-chat-thread":
-        case "snooze-chat-thread":
-        case "wake-chat-thread":
-        case "change-chat-provider":
-        case "select-chat-multi-model-pool":
-        case "change-chat-research":
-        case "change-chat-instructions":
-        case "set-chat-thread-restart-continuation":
+        case THREAD_COMMAND.text.rename:
+        case THREAD_COMMAND.text.move:
+        case THREAD_COMMAND.text.changeLifecycle:
+        case THREAD_COMMAND.text.pin:
+        case THREAD_COMMAND.text.complete:
+        case THREAD_COMMAND.text.setAutoSettle:
+        case THREAD_COMMAND.text.reopen:
+        case THREAD_COMMAND.text.snooze:
+        case THREAD_COMMAND.text.wake:
+        case THREAD_COMMAND.text.changeProvider:
+        case THREAD_COMMAND.text.selectMultiModelPool:
+        case THREAD_COMMAND.text.changeResearch:
+        case THREAD_COMMAND.text.changeInstructions:
+        case THREAD_COMMAND.text.setRestartContinuation:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#updateThread(command, executionContext?.actor),
           );
-        case "move-chat-thread-account":
+        case THREAD_COMMAND.text.moveAccount:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#moveThreadAccount(command, executionContext?.actor),
           );
-        case "set-chat-thread-usage-limit-handoff":
+        case THREAD_COMMAND.text.setUsageLimitHandoff:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#updateThread(command, executionContext?.actor),
           );
-        case "update-chat-settings":
+        case THREAD_COMMAND.text.updateSettings:
           return await this.#updateThread(command, executionContext?.actor);
-        case "send-chat-turn":
+        case THREAD_COMMAND.text.sendTurn:
           return await this.#sendTurn(command, executionContext);
-        case "deliver-chat-agent-result":
+        case THREAD_COMMAND.text.deliverAgentResult:
           return await this.#deliverAgentResult(command, executionContext);
-        case "deliver-chat-side-task-report":
+        case THREAD_COMMAND.text.deliverSideTaskReport:
           return await this.#deliverSideTaskReport(command, executionContext);
-        case "deliver-chat-helper-question":
+        case THREAD_COMMAND.text.deliverHelperQuestion:
           return await this.#deliverHelperQuestion(command, executionContext);
-        case "rewind-chat-thread":
+        case THREAD_COMMAND.text.rewind:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#rewindThread(command),
           );
-        case "branch-chat-thread":
+        case THREAD_COMMAND.text.branch:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#branchThread(command),
           );
-        case "retry-chat-turn":
+        case THREAD_COMMAND.text.retryTurn:
           return await this.#retryTurn(command, executionContext);
-        case "resume-chat-turn":
+        case THREAD_COMMAND.text.resumeTurn:
           return await this.#resumeTurn(command, executionContext);
-        case "interrupt-chat-turn":
+        case THREAD_COMMAND.text.interruptTurn:
           return await this.#interruptTurn(command);
-        case "force-stop-chat-turn":
+        case THREAD_COMMAND.text.forceStopTurn:
           return await this.#forceStopTurn(command);
-        case "answer-chat-turn-question":
+        case THREAD_COMMAND.text.answerTurnQuestion:
           return await this.#answerTurnQuestion(
             command,
             executionContext?.initiator,
             executionContext,
           );
-        case "snooze-chat-thread-at-usage-reset":
+        case THREAD_COMMAND.text.snoozeAtUsageReset:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#snoozeAtUsageReset(command, executionContext?.actor),
           );
-        case "schedule-chat-usage-resume":
+        case THREAD_COMMAND.text.scheduleUsageResume:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#scheduleUsageResume(command, executionContext?.usageResumeOrigin),
           );
-        case "cancel-chat-usage-resume":
+        case THREAD_COMMAND.text.cancelUsageResume:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#cancelUsageResume(command),
           );
-        case "delete-chat-thread":
+        case THREAD_COMMAND.text.delete:
           await this.#withThreadAdmission(command.threadId, () => this.#requestDeletion(command));
           // Queue cleanup can wait for an admission that needs this thread lock.
           return await this.finalizePendingDeletion(command.threadId);
@@ -3220,7 +3221,10 @@ export class ChatService {
   }
 
   async #createThread(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "create-chat-thread" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.create }
+    >,
     inheritedMark: InheritedExternalContentMark | undefined,
   ): Promise<ChatCommandResult> {
     this.#assertReady();
@@ -3406,7 +3410,10 @@ export class ChatService {
    * either would be the silent account rotation the provider rules refuse.
    */
   async #moveThreadAccount(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "move-chat-thread-account" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.moveAccount }
+    >,
     actor: EventActor | undefined,
   ): Promise<ChatCommandResult> {
     this.#assertReady();
@@ -3430,7 +3437,7 @@ export class ChatService {
     }
     return await this.#updateThread(
       {
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: command.threadId,
         expectedVersion: command.expectedVersion,
         providerInstanceId: command.providerInstanceId,
@@ -3448,7 +3455,7 @@ export class ChatService {
     const threadId = decodeThreadId(
       "threadId" in command ? command.threadId : CHAT_SETTINGS_AGGREGATE_ID,
     );
-    if (command.kind === "update-chat-settings") {
+    if (command.kind === THREAD_COMMAND.text.updateSettings) {
       const timestamp = decodeTimestamp(this.#clock());
       let searxngBaseUrl: string | undefined;
       if (command.searxngBaseUrl !== undefined) {
@@ -3594,21 +3601,22 @@ export class ChatService {
     // A pin is admitted as Archive is: it adds no refusal of its own, so an
     // archived thread keeps a pin the person can still set or lift.
     const current =
-      command.kind === "change-chat-thread-lifecycle" || command.kind === "pin-chat-thread"
+      command.kind === THREAD_COMMAND.text.changeLifecycle ||
+      command.kind === THREAD_COMMAND.text.pin
         ? this.#requireLifecycleMutableThread(threadId)
         : this.#requireActiveThread(threadId);
     const timestamp = decodeTimestamp(this.#clock());
     let next = current;
-    if (command.kind === "pin-chat-thread") {
+    if (command.kind === THREAD_COMMAND.text.pin) {
       if (current.projectId !== undefined) this.#assertActiveChatProject(current.projectId);
       next = decodeThreadWithoutFolder(
         editThread(current, { kind: "pin", pinned: command.pinned }, timestamp),
       );
-    } else if (command.kind === "rename-chat-thread") {
+    } else if (command.kind === THREAD_COMMAND.text.rename) {
       next = decodeThreadWithoutFolder(
         editThread(current, { kind: "rename", title: command.title }, timestamp),
       );
-    } else if (command.kind === "set-chat-thread-restart-continuation") {
+    } else if (command.kind === THREAD_COMMAND.text.setRestartContinuation) {
       const off = !command.continueAfterRestart;
       if ((current.restartContinuationOff === true) === off) {
         return { kind: "thread-updated", thread: current };
@@ -3620,7 +3628,7 @@ export class ChatService {
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
-    } else if (command.kind === "set-chat-thread-helper-model") {
+    } else if (command.kind === THREAD_COMMAND.text.setHelperModel) {
       if (sameThreadHelperModel(current.helperModel, command.helperModel)) {
         return { kind: "thread-updated", thread: current };
       }
@@ -3631,7 +3639,7 @@ export class ChatService {
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
-    } else if (command.kind === "move-chat-thread") {
+    } else if (command.kind === THREAD_COMMAND.text.move) {
       if (command.projectId !== undefined) {
         this.#assertActiveChatProject(command.projectId);
       }
@@ -3641,7 +3649,7 @@ export class ChatService {
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
-    } else if (command.kind === "change-chat-thread-lifecycle") {
+    } else if (command.kind === THREAD_COMMAND.text.changeLifecycle) {
       // Restore takes back an Archive; an active thread has nothing to restore.
       if (command.lifecycle === "active" && current.lifecycle !== "archived") {
         throw new ChatServiceError({
@@ -3656,7 +3664,7 @@ export class ChatService {
               updatedAt: timestamp,
             })
           : decodeThreadWithoutFolder(editThread(current, { kind: "restore" }, timestamp));
-    } else if (command.kind === "complete-chat-thread") {
+    } else if (command.kind === THREAD_COMMAND.text.complete) {
       // Completing hides the row, so a running answer must finish first.
       // Chat's durable follow-up is the person's own mark as often as the
       // agent's question, so it never blocks putting a thread away.
@@ -3678,21 +3686,24 @@ export class ChatService {
       next = decodeThreadWithoutFolder(
         editThread(current, { kind: "settle", by: "person" }, timestamp),
       );
-    } else if (command.kind === "set-chat-thread-auto-settle") {
+    } else if (command.kind === THREAD_COMMAND.text.setAutoSettle) {
       next = decodeThreadWithoutFolder(
         editThread(current, { kind: "auto-settle", choice: command.autoSettle }, timestamp),
       );
-    } else if (command.kind === "reopen-chat-thread" || command.kind === "wake-chat-thread") {
+    } else if (
+      command.kind === THREAD_COMMAND.text.reopen ||
+      command.kind === THREAD_COMMAND.text.wake
+    ) {
       next = decodeThreadWithoutFolder(
         editThread(
           current,
-          command.kind === "reopen-chat-thread"
+          command.kind === THREAD_COMMAND.text.reopen
             ? { kind: "reopen", undoesSettle: command.undoesSettle }
             : { kind: "wake" },
           timestamp,
         ),
       );
-    } else if (command.kind === "snooze-chat-thread") {
+    } else if (command.kind === THREAD_COMMAND.text.snooze) {
       const executing = this.isTurnActive(current.id);
       const decision = decideSnoozeThread({
         lifecycle: current.lifecycle,
@@ -3722,7 +3733,7 @@ export class ChatService {
           timestamp,
         ),
       );
-    } else if (command.kind === "change-chat-provider") {
+    } else if (command.kind === THREAD_COMMAND.text.changeProvider) {
       const providerInstanceId = decodeProviderInstanceId(command.providerInstanceId);
       const targetProbe = await this.#probeProviderForChange(
         providerInstanceId,
@@ -3799,7 +3810,7 @@ export class ChatService {
               },
             }),
       });
-    } else if (command.kind === "select-chat-multi-model-pool") {
+    } else if (command.kind === THREAD_COMMAND.text.selectMultiModelPool) {
       // Data-layer seam only: selects/clears the thread's opt-in
       // multi-model pool. Per-candidate eligibility (readiness, mode,
       // Project, authority, capability, vendor, and cost policy) is
@@ -3839,7 +3850,7 @@ export class ChatService {
         const { multiModelPool: _clearedPool, ...withoutPool } = next;
         next = decodeThreadWithoutFolder(withoutPool);
       }
-    } else if (command.kind === "set-chat-thread-usage-limit-handoff") {
+    } else if (command.kind === THREAD_COMMAND.text.setUsageLimitHandoff) {
       const target =
         command.providerInstanceId === undefined
           ? undefined
@@ -3873,14 +3884,14 @@ export class ChatService {
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       });
-    } else if (command.kind === "change-chat-research") {
+    } else if (command.kind === THREAD_COMMAND.text.changeResearch) {
       next = changeChatResearch(current, {
         researchEnabled: command.researchEnabled,
         researchRouting: command.researchRouting,
         expectedVersion: command.expectedVersion,
         updatedAt: timestamp,
       });
-    } else if (command.kind === "change-chat-instructions") {
+    } else if (command.kind === THREAD_COMMAND.text.changeInstructions) {
       next = {
         ...current,
         personalityInstructions: command.personalityInstructions,
@@ -3961,7 +3972,10 @@ export class ChatService {
   }
 
   async #sendTurn(
-    sent: Extract<ReturnType<typeof decodeChatCommand>, { kind: "send-chat-turn" }>,
+    sent: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.sendTurn }
+    >,
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
     // A leading `/doc`, `/sheet`, `/deck` or `/design` is Octant's, never the
@@ -4271,7 +4285,10 @@ export class ChatService {
    * not a person sending.
    */
   async #deliverAgentResult(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "deliver-chat-agent-result" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.deliverAgentResult }
+    >,
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
     const accepted = await this.#withTurnAdmission(command.threadId, async () => {
@@ -4486,7 +4503,7 @@ export class ChatService {
   async #deliverSideTaskReport(
     command: Extract<
       ReturnType<typeof decodeChatCommand>,
-      { kind: "deliver-chat-side-task-report" }
+      { kind: typeof THREAD_COMMAND.text.deliverSideTaskReport }
     >,
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
@@ -4531,7 +4548,7 @@ export class ChatService {
   async #deliverHelperQuestion(
     command: Extract<
       ReturnType<typeof decodeChatCommand>,
-      { kind: "deliver-chat-helper-question" }
+      { kind: typeof THREAD_COMMAND.text.deliverHelperQuestion }
     >,
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
@@ -4816,7 +4833,10 @@ export class ChatService {
    * side effect, so a rewind computed against a stale transcript is refused.
    */
   async #rewindThread(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "rewind-chat-thread" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.rewind }
+    >,
   ): Promise<ChatCommandResult> {
     this.#assertReady();
     const thread = this.#requireActiveThread(command.threadId);
@@ -4879,7 +4899,10 @@ export class ChatService {
    * messages handed over as text, and says so.
    */
   async #branchThread(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "branch-chat-thread" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.branch }
+    >,
   ): Promise<ChatCommandResult> {
     this.#assertReady();
     const source = this.#requireActiveThread(command.threadId);
@@ -5509,7 +5532,10 @@ export class ChatService {
   }
 
   async #retryTurn(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "retry-chat-turn" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.retryTurn }
+    >,
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
     const accepted = await this.#withTurnAdmission(command.threadId, async () => {
@@ -5718,7 +5744,10 @@ export class ChatService {
    * subscribers refresh through the channel they already read.
    */
   async #scheduleUsageResume(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "schedule-chat-usage-resume" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.scheduleUsageResume }
+    >,
     origin: "default" | undefined,
   ): Promise<ChatCommandResult> {
     const thread = this.#requireActiveThread(command.threadId);
@@ -5813,7 +5842,7 @@ export class ChatService {
   async #snoozeAtUsageReset(
     command: Extract<
       ReturnType<typeof decodeChatCommand>,
-      { kind: "snooze-chat-thread-at-usage-reset" }
+      { kind: typeof THREAD_COMMAND.text.snoozeAtUsageReset }
     >,
     // The host's default snooze journals as the system, and a paired device's
     // as that device, as Work and Code record theirs.
@@ -5892,7 +5921,10 @@ export class ChatService {
   }
 
   async #cancelUsageResume(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "cancel-chat-usage-resume" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.cancelUsageResume }
+    >,
   ): Promise<ChatCommandResult> {
     const thread = this.#requireActiveThread(command.threadId);
     this.#assertExpectedThreadVersion(thread, command.expectedVersion);
@@ -5930,7 +5962,10 @@ export class ChatService {
   }
 
   async #resumeTurn(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "resume-chat-turn" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.resumeTurn }
+    >,
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
     const accepted = await this.#withTurnAdmission(command.threadId, async () => {
@@ -6165,7 +6200,10 @@ export class ChatService {
   }
 
   async #interruptTurn(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "interrupt-chat-turn" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.interruptTurn }
+    >,
   ): Promise<ChatCommandResult> {
     const thread = this.#requireActiveThread(command.threadId);
     const attempt = this.#readAttemptForTurn(
@@ -6211,7 +6249,10 @@ export class ChatService {
   }
 
   async #forceStopTurn(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "force-stop-chat-turn" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.forceStopTurn }
+    >,
   ): Promise<ChatCommandResult> {
     const thread = this.#requireActiveThread(command.threadId);
     const attempt = this.#readAttemptForTurn(
@@ -6288,7 +6329,10 @@ export class ChatService {
    * interrupted.
    */
   async #answerTurnQuestion(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "answer-chat-turn-question" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.answerTurnQuestion }
+    >,
     initiator: "user" | "agent" | undefined,
     context?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
@@ -6599,7 +6643,10 @@ export class ChatService {
   }
 
   async #requestDeletion(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "delete-chat-thread" }>,
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: typeof THREAD_COMMAND.text.delete }
+    >,
   ): Promise<void> {
     const thread = this.#persistence.readThreadWithoutFolder(command.threadId);
     if (thread === undefined) {
@@ -9662,7 +9709,7 @@ export class ChatService {
       try {
         await this.#updateThread(
           {
-            kind: "change-chat-provider",
+            kind: THREAD_COMMAND.text.changeProvider,
             threadId,
             expectedVersion: current.version,
             providerInstanceId: toId,
@@ -10571,9 +10618,9 @@ export class ChatService {
       "kind" in input &&
       typeof input.kind === "string" &&
       (input.kind.endsWith("-chat-work-item") ||
-        input.kind === "reorder-chat-work-items" ||
-        input.kind === "open-chat-follow-up" ||
-        input.kind === "complete-chat-follow-up")
+        input.kind === THREAD_COMMAND.text.reorderWorkItems ||
+        input.kind === THREAD_COMMAND.text.openFollowUp ||
+        input.kind === THREAD_COMMAND.text.completeFollowUp)
     );
   }
 

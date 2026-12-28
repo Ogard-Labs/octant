@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { PreparedProductFeedbackTurn } from "../browser/productFeedbackTurnPort";
 import { copiedMessageSender, messageSenderAfterEdit } from "@octant/domain/message-sender-policy";
@@ -3686,7 +3687,7 @@ export class WorkTurnService {
     }
     const requestKey = String(command.requestId);
     const controller = this.#turns.current(command.threadId, command.requestId)?.controller;
-    if (command.kind === "force-stop-work-turn") {
+    if (command.kind === THREAD_COMMAND.folder.forceStopTurn) {
       if (
         controller === undefined ||
         !controller.signal.aborted ||

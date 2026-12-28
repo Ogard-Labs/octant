@@ -5,6 +5,7 @@
  * provider, or reset fact that moved invalidates the resume rather than
  * resuming against stale evidence.
  */
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import {
@@ -235,7 +236,7 @@ export async function resendChatStoppedAttempt(
   try {
     await deps.chat.execute(
       {
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId,
         expectedVersion: decodeAggregateVersion(
           readAggregateVersion(deps.connection, "thread.text", String(threadId)),
@@ -378,7 +379,7 @@ export async function resendWorkStoppedTurn(
     const result = await deps.work.startFirstTurn(
       scopeId,
       {
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: decodeWorkTurnRequestId(deps.uuid()),
         threadId: thread.id,
         turnId: decodeWorkTurnId(deps.uuid()),

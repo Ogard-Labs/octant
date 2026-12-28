@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { BrowserDelegatedChildren } from "../browser/browserDelegatedChildren";
 import { BrowserSessionGrants } from "../browser/browserSessionGrants";
 import { request as httpRequest } from "node:http";
@@ -404,7 +405,7 @@ describe("terminal Browser grant", () => {
     [
       "an unknown thread, or a Work or Chat one",
       { threadId: decodeThreadId(ids.otherWindow) },
-      "not-a-code-thread",
+      THREAD_PROTOCOL.checkoutRequired,
     ],
     [
       "a window that cannot open the thread",

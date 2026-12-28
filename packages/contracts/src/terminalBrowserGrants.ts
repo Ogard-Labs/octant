@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -29,8 +30,8 @@ export type TerminalBrowserGrantId = typeof TerminalBrowserGrantId.Type;
 /**
  * Why the host would not mint, or would not switch off, a grant. Each reason is
  * one the person can act on: `not-local-window` is a paired device asking,
- * `not-a-code-thread` covers an unknown id and a Work or Chat thread alike (a
- * Work thread has no shell, and the answer must not say which it was),
+ * the checkout refusal covers both an unknown ID and a thread without
+ * a checkout, so the answer cannot disclose which one it was,
  * `thread-not-active` is an archived or put-away thread, `window-cannot-open-thread`
  * is a window that does not hold the thread's Project, `browser-unavailable` is a
  * host or thread that lends no Browser, `terminal-already-granted` is a second
@@ -40,7 +41,7 @@ export type TerminalBrowserGrantId = typeof TerminalBrowserGrantId.Type;
  */
 export const TerminalBrowserGrantRefusalReason = Schema.Literals([
   "not-local-window",
-  "not-a-code-thread",
+  THREAD_PROTOCOL.checkoutRequired,
   "thread-not-active",
   "window-cannot-open-thread",
   "browser-unavailable",

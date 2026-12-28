@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeCommand,
   decodeThreadWithCheckout,
@@ -128,7 +129,7 @@ export async function createFollowUp(
       const result = await dependencies.work.execute(
         windowId,
         {
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId,
           projectId: creation.projectId,
           title: creation.title,
@@ -147,7 +148,7 @@ export async function createFollowUp(
     const threadId = dependencies.uuid();
     const result = await dependencies.chat.execute(
       {
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: dependencies.hostId,
         threadId,
         title: creation.title,
@@ -165,7 +166,7 @@ export async function createFollowUp(
       alreadyOnModel ||
       (await dependencies.chat
         .execute({
-          kind: "change-chat-provider",
+          kind: THREAD_COMMAND.text.changeProvider,
           threadId,
           expectedVersion: result.thread.version,
           providerInstanceId: lead.providerInstanceId,
@@ -217,7 +218,7 @@ async function createCheckoutThread(
     const result = await dependencies.code.execute(
       input.windowId,
       decodeCodeCommand({
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
         projectId,
         bindingRevisionId: prepared.bindingRevisionId,
@@ -276,7 +277,7 @@ async function createCheckoutThread(
   });
   const result = await dependencies.code.execute(
     input.windowId,
-    decodeCodeCommand({ kind: "create-code-thread", thread }),
+    decodeCodeCommand({ kind: THREAD_COMMAND.checkout.create, thread }),
     undefined,
     inheritedMarkFor(dependencies, input.view, threadId),
   );

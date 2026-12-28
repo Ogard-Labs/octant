@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { PairedProjectRequest } from "../projects/addRepositoryToComputerContext";
 import { takenBranchNames } from "@octant/client-runtime/taken-branch-names";
 import type { CodeClient } from "@octant/client-runtime/code-client";
@@ -315,7 +316,7 @@ async function startInWorkProject(
   if (model === undefined) return "Choose a model available to this Project.";
   const title = selectedSession?.title.trim() || prompt;
   const created = await work.threadClient.execute({
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId: decodeThreadId(globalThis.crypto.randomUUID()),
     projectId: project.id,
     title: title.length > 60 ? `${title.slice(0, 57)}…` : title,
@@ -335,7 +336,7 @@ async function startInWorkProject(
   work.onCreated(created.thread);
   const started = await work.turnClient
     .startFirstTurn({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: decodeWorkTurnRequestId(crypto.randomUUID()),
       turnId: decodeWorkTurnId(crypto.randomUUID()),
       threadId: created.thread.id,

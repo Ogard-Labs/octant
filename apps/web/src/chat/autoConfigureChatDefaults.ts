@@ -1,7 +1,11 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ChatCommand, ChatSettings } from "@octant/contracts/chat";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 
-type UpdateChatSettingsCommand = Extract<ChatCommand, { kind: "update-chat-settings" }>;
+type UpdateChatSettingsCommand = Extract<
+  ChatCommand,
+  { kind: typeof THREAD_COMMAND.text.updateSettings }
+>;
 
 /**
  * The command that changes only the default model, carrying every other Chat
@@ -17,7 +21,7 @@ export function chatDefaultModelCommand(
   selection: ModelPickerSelection,
 ): UpdateChatSettingsCommand {
   return {
-    kind: "update-chat-settings",
+    kind: THREAD_COMMAND.text.updateSettings,
     expectedVersion: settings.version,
     defaultProviderInstanceId: selection.providerInstanceId,
     defaultModelId: selection.modelId,

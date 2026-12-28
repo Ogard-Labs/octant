@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,7 +49,7 @@ function createHarness(
   const chatService = {
     execute: vi.fn(async (command: Record<string, unknown>) => {
       chatCommands.push(command);
-      if (command["kind"] === "create-chat-thread") {
+      if (command["kind"] === THREAD_COMMAND.text.create) {
         const id = decodeThreadId(String(command["threadId"]));
         const now = "2026-12-01T10:00:00.000Z" as UtcTimestamp;
         const created: ThreadWithoutFolder = {
@@ -67,7 +68,7 @@ function createHarness(
         threads.set(String(id), created);
         return { kind: "thread-created", thread: created };
       }
-      if (command["kind"] === "change-chat-provider") {
+      if (command["kind"] === THREAD_COMMAND.text.changeProvider) {
         if (options?.beforeChangeProvider !== undefined) {
           await options.beforeChangeProvider();
         }
@@ -349,7 +350,9 @@ describe("Zen Navigator wiring", () => {
     });
     expect(panelResponse?.status).toBe(200);
     expect(
-      harness.chatCommands.filter((command) => command["kind"] === "change-chat-provider"),
+      harness.chatCommands.filter(
+        (command) => command["kind"] === THREAD_COMMAND.text.changeProvider,
+      ),
     ).toHaveLength(1);
   });
 });

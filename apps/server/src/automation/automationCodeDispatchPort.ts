@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   automationFollowUpTurnPrompt,
@@ -195,7 +196,7 @@ async function createManagedThread(
 
   try {
     const created = await options.codeService.execute(input.scopeId, {
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       threadId: input.threadId,
       projectId: snapshot.projectId,
       bindingRevisionId: snapshot.binding.bindingRevisionId,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import type { ThreadFollowUpSuggestions } from "@octant/contracts";
 import {
@@ -30,7 +31,7 @@ function dependencies(
       execute: async (command: unknown) => {
         calls.push(command);
         const { kind, threadId } = command as { kind: string; threadId: string };
-        return kind === "create-chat-thread"
+        return kind === THREAD_COMMAND.text.create
           ? ({ kind: "thread-created", thread: { id: threadId, version: 1 } } as never)
           : ({ kind: "thread-updated", thread: { id: threadId, version: 2 } } as never);
       },
@@ -98,8 +99,8 @@ describe("follow-up creation", () => {
       onSuggestingModel: true,
     });
     expect(calls).toMatchObject([
-      { kind: "create-chat-thread", title: "Add tests", projectId },
-      { kind: "change-chat-provider", modelId: "frontier-large", expectedVersion: 1 },
+      { kind: THREAD_COMMAND.text.create, title: "Add tests", projectId },
+      { kind: THREAD_COMMAND.text.changeProvider, modelId: "frontier-large", expectedVersion: 1 },
     ]);
   });
 
@@ -109,7 +110,8 @@ describe("follow-up creation", () => {
         chat: {
           execute: async (command: unknown) => {
             const { kind, threadId } = command as { kind: string; threadId: string };
-            if (kind === "change-chat-provider") throw new Error("Provider is unavailable.");
+            if (kind === THREAD_COMMAND.text.changeProvider)
+              throw new Error("Provider is unavailable.");
             return { kind: "thread-created", thread: { id: threadId, version: 1 } } as never;
           },
         },
@@ -138,7 +140,7 @@ describe("follow-up creation", () => {
     expect(created.kind).toBe("created");
     expect(calls).toMatchObject([
       {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         projectId,
         bindingRevisionId: "00000000-0000-4000-8000-0000000000c1",
         modelId: "frontier-large",
@@ -218,7 +220,7 @@ describe("follow-up creation", () => {
       created: { threadId: "00000000-0000-4000-8000-000000000099" },
     });
     expect(calls.at(-1)).toMatchObject({
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: {
         executionPolicy: "approval-gated",
         modelId: "frontier-large",
@@ -266,7 +268,10 @@ describe("follow-up creation", () => {
       deliveryTarget: { branchIntent: string; proposedOutcome?: string };
       sourceBranch: string;
     };
-    expect(created).toMatchObject({ kind: "create-managed-code-thread", sourceBranch: "main" });
+    expect(created).toMatchObject({
+      kind: THREAD_COMMAND.checkout.createManaged,
+      sourceBranch: "main",
+    });
     expect(created.deliveryTarget.branchIntent).not.toBe("feature/parent");
     expect(created.deliveryTarget.branchIntent).toMatch(/^octant\//);
     expect(created.deliveryTarget.proposedOutcome).toBeUndefined();
@@ -295,7 +300,7 @@ describe("follow-up creation", () => {
         chat: {
           execute: async (command: unknown, context?: unknown) => {
             const { kind, threadId } = command as { kind: string; threadId: string };
-            if (kind === "create-chat-thread") contexts.push({ mode: "chat", context });
+            if (kind === THREAD_COMMAND.text.create) contexts.push({ mode: "chat", context });
             return { kind: "thread-created", thread: { id: threadId, version: 1 } } as never;
           },
         },
@@ -326,7 +331,7 @@ describe("follow-up creation", () => {
             }
             contexts.push({ mode: command.kind, context });
             return (
-              command.kind === "create-managed-code-thread"
+              command.kind === THREAD_COMMAND.checkout.createManaged
                 ? { kind: "managed-thread-created", thread: { id: "created" } }
                 : { kind: "thread-created", thread: { id: "created" } }
             ) as never;
@@ -353,8 +358,8 @@ describe("follow-up creation", () => {
     expect(contexts).toEqual([
       { mode: "chat", context: mark },
       { mode: "work", context: mark },
-      { mode: "create-code-thread", context: mark },
-      { mode: "create-managed-code-thread", context: mark },
+      { mode: THREAD_COMMAND.checkout.create, context: mark },
+      { mode: THREAD_COMMAND.checkout.createManaged, context: mark },
     ]);
 
     contexts.length = 0;

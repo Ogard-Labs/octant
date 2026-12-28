@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import {
   changeMobileDefaultLevel,
@@ -81,7 +82,7 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/code/commands",
         body: {
-          kind: "change-code-thread-access",
+          kind: THREAD_COMMAND.checkout.changeAccess,
           threadId: checkoutThread.id,
           expectedVersion: 6,
           executionPolicy: "full-access",
@@ -104,7 +105,7 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: "change-work-thread-access",
+          kind: THREAD_COMMAND.folder.changeAccess,
           threadId: folderThread.id,
           expectedVersion: 3,
           access: "full-access",
@@ -146,7 +147,7 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: "change-work-thread-access",
+          kind: THREAD_COMMAND.folder.changeAccess,
           threadId: folderThread.id,
           expectedVersion: 3,
           access: "plan",
@@ -292,7 +293,7 @@ describe("the Project and default levels on the phone", () => {
       {
         path: "/api/code/commands",
         body: {
-          kind: "update-code-settings",
+          kind: THREAD_COMMAND.checkout.updateSettings,
           expectedVersion: 9,
           defaultExecutionPolicy: "full-access",
           defaultPermissionPersistence: "current-session",
@@ -314,7 +315,7 @@ describe("the Project and default levels on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: "update-work-settings",
+          kind: THREAD_COMMAND.folder.updateSettings,
           expectedVersion: 5,
           defaultProviderInstanceId: workSettings.defaultProviderInstanceId,
           defaultModelId: "model-a",
@@ -333,7 +334,10 @@ describe("the Project and default levels on the phone", () => {
         level: "plan",
       }),
     ).toEqual({ status: "changed" });
-    expect(sent[0]?.body).toMatchObject({ kind: "update-work-settings", defaultAccess: "plan" });
+    expect(sent[0]?.body).toMatchObject({
+      kind: THREAD_COMMAND.folder.updateSettings,
+      defaultAccess: "plan",
+    });
   });
 
   it("reports the host's refusal of a Project or default level from a restricted session", async () => {

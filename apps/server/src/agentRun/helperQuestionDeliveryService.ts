@@ -11,6 +11,7 @@
  * What it holds lives in memory: a restart settles every waiting question,
  * so nothing is delivered for one asked before boot.
  */
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -684,7 +685,7 @@ export function createChatHelperQuestionDeliveryPort(input: {
       try {
         const thread = input.chat.read(threadId).thread;
         const result = await input.chat.execute({
-          kind: "deliver-chat-helper-question",
+          kind: THREAD_COMMAND.text.deliverHelperQuestion,
           threadId: thread.id,
           expectedVersion: thread.version,
           requests: mark.requests,
@@ -729,7 +730,7 @@ export function createWorkHelperQuestionDeliveryPort(input: {
         return { kind: "deferred", detail: "The parent thread cannot take a turn now." };
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: decodeWorkTurnRequestId(input.uuid()),
           threadId: thread.id,
           turnId: decodeWorkTurnId(input.uuid()),

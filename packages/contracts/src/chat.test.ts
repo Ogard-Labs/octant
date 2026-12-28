@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { Schema } from "effect";
 import type { ProviderSessionId } from "./providers";
@@ -170,7 +171,7 @@ describe("chat contracts", () => {
       { projectId: ids.project },
       { issueContext: {} },
       { threadId: ids.thread },
-      { kind: "create-chat-thread" },
+      { kind: THREAD_COMMAND.text.create },
     ]) {
       expect(() => decodeToolsOffChatCreation({ ...creation, ...extra })).toThrow();
     }
@@ -181,7 +182,7 @@ describe("chat contracts", () => {
       prompt: "Hello",
     };
     expect(decodeToolsOffChatMessage(text)).toEqual(text);
-    const create = { kind: "create-tools-off-chat-thread", ...creation };
+    const create = { kind: THREAD_COMMAND.text.createToolsOff, ...creation };
     for (const reviewedEndpointDigest of [null, "a".repeat(64)]) {
       const reviewed = { ...create, reviewedEndpointDigest };
       expect(decodeChatRouteCommand(reviewed)).toEqual(reviewed);
@@ -189,7 +190,7 @@ describe("chat contracts", () => {
     expect(() =>
       decodeChatRouteCommand({ ...create, reviewedEndpointDigest: "invalid" }),
     ).toThrow();
-    const send = { kind: "send-tools-off-chat-turn", ...text };
+    const send = { kind: THREAD_COMMAND.text.sendToolsOffTurn, ...text };
     for (const command of [create, send]) {
       expect(decodeChatRouteCommand(command)).toEqual(command);
       expect(() => decodeChatCommand(command)).toThrow();
@@ -199,9 +200,9 @@ describe("chat contracts", () => {
     expect(() => decodeChatRouteCommand({ ...create, projectId: ids.project })).toThrow();
     expect(() => decodeChatRouteCommand({ ...send, attachmentIds: [] })).toThrow();
     expect(() => decodeChatRouteCommand({ ...send, submissionId: undefined })).toThrow();
-    expect(() => decodeChatRouteCommand({ ...create, kind: "create-chat-thread" })).toThrow();
+    expect(() => decodeChatRouteCommand({ ...create, kind: THREAD_COMMAND.text.create })).toThrow();
     expect(() =>
-      decodeChatRouteCommand({ ...text, kind: "send-chat-turn", toolsOff: true }),
+      decodeChatRouteCommand({ ...text, kind: THREAD_COMMAND.text.sendTurn, toolsOff: true }),
     ).toThrow();
     for (const extra of [
       { toolsOff: false },
@@ -218,9 +219,11 @@ describe("chat contracts", () => {
       expect(() => decodeToolsOffChatMessage({ ...text, ...extra })).toThrow();
     }
     expect(() =>
-      decodeChatCommand({ kind: "create-chat-thread", title, toolsOff: true }),
+      decodeChatCommand({ kind: THREAD_COMMAND.text.create, title, toolsOff: true }),
     ).toThrow();
-    expect(() => decodeChatCommand({ kind: "send-chat-turn", ...text, toolsOff: false })).toThrow();
+    expect(() =>
+      decodeChatCommand({ kind: THREAD_COMMAND.text.sendTurn, ...text, toolsOff: false }),
+    ).toThrow();
     expect(() => decodeChatCommand(creation)).toThrow();
     expect(() => decodeChatCommand(text)).toThrow();
   });
@@ -575,7 +578,7 @@ describe("chat contracts", () => {
   it("decodes a structurally valid retry for domain policy evaluation", () => {
     expect(() =>
       decodeChatCommand({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId: ids.thread,
         turnId: ids.turn,
         attemptId: ids.attempt,
@@ -586,16 +589,16 @@ describe("chat contracts", () => {
 
   it("decodes a structurally valid resume-chat-turn command", () => {
     const decoded = decodeChatCommand({
-      kind: "resume-chat-turn",
+      kind: THREAD_COMMAND.text.resumeTurn,
       threadId: ids.thread,
       turnId: ids.turn,
       attemptId: ids.attempt,
       expectedVersion: 4,
     });
-    expect(decoded.kind).toBe("resume-chat-turn");
+    expect(decoded.kind).toBe(THREAD_COMMAND.text.resumeTurn);
     expect(() =>
       decodeChatCommand({
-        kind: "resume-chat-turn",
+        kind: THREAD_COMMAND.text.resumeTurn,
         threadId: ids.thread,
         turnId: ids.turn,
         attemptId: ids.attempt,
@@ -607,7 +610,7 @@ describe("chat contracts", () => {
 
   it("decodes a structurally valid answer-chat-turn-question command", () => {
     const decoded = decodeChatCommand({
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: ids.thread,
       turnId: ids.turn,
       attemptId: ids.attempt,
@@ -615,10 +618,10 @@ describe("chat contracts", () => {
       answer: "Approve",
       expectedVersion: 4,
     });
-    expect(decoded.kind).toBe("answer-chat-turn-question");
+    expect(decoded.kind).toBe(THREAD_COMMAND.text.answerTurnQuestion);
     expect(() =>
       decodeChatCommand({
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId: ids.thread,
         turnId: ids.turn,
         attemptId: ids.attempt,
@@ -830,20 +833,20 @@ describe("chat contracts", () => {
   it("decodes create-chat-thread with title and optional project only", () => {
     expect(
       decodeChatCommand({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: "New thread",
       }).kind,
-    ).toBe("create-chat-thread");
+    ).toBe(THREAD_COMMAND.text.create);
     expect(
       decodeChatCommand({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: "Host-compatible internal thread",
         hostId: "local",
       }).kind,
-    ).toBe("create-chat-thread");
+    ).toBe(THREAD_COMMAND.text.create);
     expect(() =>
       decodeChatCommand({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: "New thread",
         hostId: "local",
         providerInstanceId: ids.provider,
@@ -851,34 +854,34 @@ describe("chat contracts", () => {
     ).toThrow();
     expect(
       decodeChatCommand({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: "From an issue",
         issueContext: { owner: "octant", name: "octant", number: 7 },
       }),
     ).toMatchObject({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       issueContext: { owner: "octant", name: "octant", number: 7 },
     });
     expect(
       decodeChatCommand({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: "From a Linear issue",
         linearIssueContext: { id: "11111111-1111-4111-8111-111111111111" },
       }),
     ).toMatchObject({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       linearIssueContext: { id: "11111111-1111-4111-8111-111111111111" },
     });
     expect(() =>
       decodeChatCommand({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: "From an issue",
         issueContext: { owner: "octant", name: "octant", number: 7, body: "assembled" },
       }),
     ).toThrow();
     expect(() =>
       decodeChatCommand({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: "From a Linear issue",
         linearIssueContext: {
           id: "11111111-1111-4111-8111-111111111111",
@@ -892,17 +895,17 @@ describe("chat contracts", () => {
     for (const lifecycle of ["active", "archived"] as const) {
       expect(
         decodeChatCommand({
-          kind: "change-chat-thread-lifecycle",
+          kind: THREAD_COMMAND.text.changeLifecycle,
           threadId: ids.thread,
           expectedVersion: 1,
           lifecycle,
         }).kind,
-      ).toBe("change-chat-thread-lifecycle");
+      ).toBe(THREAD_COMMAND.text.changeLifecycle);
     }
     for (const lifecycle of ["deleting", "deleted"] as const) {
       expect(() =>
         decodeChatCommand({
-          kind: "change-chat-thread-lifecycle",
+          kind: THREAD_COMMAND.text.changeLifecycle,
           threadId: ids.thread,
           expectedVersion: 1,
           lifecycle,
@@ -914,18 +917,18 @@ describe("chat contracts", () => {
   it("decodes ChatCommand variants and rejects unknown kinds or fields", () => {
     expect(
       decodeChatCommand({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: ids.thread,
         expectedVersion: 3,
         prompt: "Hello",
         attachmentIds: [ids.attachment],
         extensionSelections: [extensionSelection],
       }).kind,
-    ).toBe("send-chat-turn");
+    ).toBe(THREAD_COMMAND.text.sendTurn);
 
     expect(() =>
       decodeChatCommand({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: ids.thread,
         expectedVersion: 3,
         prompt: "Too many attachments",
@@ -937,17 +940,17 @@ describe("chat contracts", () => {
     // at turn time, never as transcript text the browser resolved.
     expect(
       decodeChatCommand({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: ids.thread,
         expectedVersion: 3,
         prompt: "Compare this with that thread",
         threadMentionIds: [ids.thread],
       }).kind,
-    ).toBe("send-chat-turn");
+    ).toBe(THREAD_COMMAND.text.sendTurn);
 
     expect(() =>
       decodeChatCommand({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: ids.thread,
         expectedVersion: 3,
         prompt: "Too many mentions",
@@ -960,7 +963,7 @@ describe("chat contracts", () => {
 
     expect(
       decodeChatCommand({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 2,
         defaultProviderInstanceId: ids.provider,
         defaultModelId: "model-a",
@@ -968,11 +971,11 @@ describe("chat contracts", () => {
         defaultResearchRouting: "searxng",
         defaultPersonalityInstructions: "Be helpful.",
       }).kind,
-    ).toBe("update-chat-settings");
+    ).toBe(THREAD_COMMAND.text.updateSettings);
 
     expect(
       decodeChatCommand({
-        kind: "add-chat-work-item",
+        kind: THREAD_COMMAND.text.addWorkItem,
         threadId: ids.thread,
         expectedVersion: 1,
         itemId: ids.workItem,
@@ -981,18 +984,18 @@ describe("chat contracts", () => {
         position: 0,
         origin: "user",
       }).kind,
-    ).toBe("add-chat-work-item");
+    ).toBe(THREAD_COMMAND.text.addWorkItem);
 
     expect(
       decodeChatCommand({
-        kind: "open-chat-follow-up",
+        kind: THREAD_COMMAND.text.openFollowUp,
         threadId: ids.thread,
         expectedVersion: 1,
         reason: "Needs review",
         origin: "manual",
         triggerSequence: 5,
       }).kind,
-    ).toBe("open-chat-follow-up");
+    ).toBe(THREAD_COMMAND.text.openFollowUp);
 
     expect(() =>
       decodeChatCommand({
@@ -1015,19 +1018,21 @@ describe("chat contracts", () => {
     ).toThrow();
 
     const command = decodeChatCommand({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
       modelId: "model-a",
       modelOptionValues: { effort: "low" },
     });
-    expect(command.kind === "change-chat-provider" && command.modelOptionValues).toEqual({
+    expect(
+      command.kind === THREAD_COMMAND.text.changeProvider && command.modelOptionValues,
+    ).toEqual({
       effort: "low",
     });
     expect(() =>
       decodeChatCommand({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
@@ -1227,21 +1232,21 @@ describe("chat contracts", () => {
 
     it("decodes select-chat-multi-model-pool to set or clear the thread's pool", () => {
       const select = decodeChatCommand({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: ids.thread,
         expectedVersion: 4,
         pool: poolFixture,
       });
-      expect(select.kind).toBe("select-chat-multi-model-pool");
+      expect(select.kind).toBe(THREAD_COMMAND.text.selectMultiModelPool);
       const clear = decodeChatCommand({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: ids.thread,
         expectedVersion: 4,
       });
-      expect(clear.kind).toBe("select-chat-multi-model-pool");
+      expect(clear.kind).toBe(THREAD_COMMAND.text.selectMultiModelPool);
       expect(() =>
         decodeChatCommand({
-          kind: "select-chat-multi-model-pool",
+          kind: THREAD_COMMAND.text.selectMultiModelPool,
           threadId: ids.thread,
           expectedVersion: 4,
           pool: poolFixture,
@@ -1350,7 +1355,7 @@ describe("chat contracts", () => {
 
     it("requires an expected version on rewind and branch and refuses extra authority fields", () => {
       const rewind = {
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId: ids.thread,
         expectedVersion: 3,
         turnId: ids.turn,
@@ -1360,7 +1365,7 @@ describe("chat contracts", () => {
       expect(() => decodeChatCommand({ ...rewind, providerInstanceId: "x" })).toThrow();
 
       const branch = {
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: ids.thread,
         expectedVersion: 3,
         turnId: ids.turn,
@@ -1487,9 +1492,9 @@ describe("Chat thread rest commands", () => {
 
   it("decodes complete, reopen, snooze, and wake, and refuses a snooze with no wake time", () => {
     for (const kind of [
-      "complete-chat-thread",
-      "reopen-chat-thread",
-      "wake-chat-thread",
+      THREAD_COMMAND.text.complete,
+      THREAD_COMMAND.text.reopen,
+      THREAD_COMMAND.text.wake,
     ] as const) {
       expect(decodeChatCommand({ kind, threadId, expectedVersion: 1 })).toEqual({
         kind,
@@ -1499,28 +1504,33 @@ describe("Chat thread rest commands", () => {
     }
     expect(
       decodeChatCommand({
-        kind: "snooze-chat-thread",
+        kind: THREAD_COMMAND.text.snooze,
         threadId,
         expectedVersion: 1,
         until: "2026-01-02T09:00:00.000Z",
       }),
-    ).toMatchObject({ kind: "snooze-chat-thread", until: "2026-01-02T09:00:00.000Z" });
+    ).toMatchObject({ kind: THREAD_COMMAND.text.snooze, until: "2026-01-02T09:00:00.000Z" });
     expect(() =>
-      decodeChatCommand({ kind: "snooze-chat-thread", threadId, expectedVersion: 1 }),
+      decodeChatCommand({ kind: THREAD_COMMAND.text.snooze, threadId, expectedVersion: 1 }),
     ).toThrow();
   });
 
   it("decodes a pin and an unpin, and refuses a pin that does not say which", () => {
     for (const pinned of [true, false]) {
       expect(
-        decodeChatCommand({ kind: "pin-chat-thread", threadId, expectedVersion: 1, pinned }),
-      ).toEqual({ kind: "pin-chat-thread", threadId, expectedVersion: 1, pinned });
+        decodeChatCommand({ kind: THREAD_COMMAND.text.pin, threadId, expectedVersion: 1, pinned }),
+      ).toEqual({ kind: THREAD_COMMAND.text.pin, threadId, expectedVersion: 1, pinned });
     }
     expect(() =>
-      decodeChatCommand({ kind: "pin-chat-thread", threadId, expectedVersion: 1 }),
+      decodeChatCommand({ kind: THREAD_COMMAND.text.pin, threadId, expectedVersion: 1 }),
     ).toThrow();
     expect(() =>
-      decodeChatCommand({ kind: "pin-chat-thread", threadId, expectedVersion: 1, pinned: "yes" }),
+      decodeChatCommand({
+        kind: THREAD_COMMAND.text.pin,
+        threadId,
+        expectedVersion: 1,
+        pinned: "yes",
+      }),
     ).toThrow();
   });
 

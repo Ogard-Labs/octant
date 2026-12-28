@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import type { WindowId, WorkTurnLookupResult, WorkTurnStreamFrame } from "@octant/contracts";
 import { decodeWorkTurnRequestId, decodeWorkTurnId } from "@octant/contracts";
@@ -64,7 +65,7 @@ function harness(
     usage,
     folderThreadsEnabled: options.folderThreadsEnabled ?? (() => true),
     command: (input) => ({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: `77777777-0000-4000-8000-00000000000${(n += 1)}`,
       threadId: input.threadId,
       turnId,

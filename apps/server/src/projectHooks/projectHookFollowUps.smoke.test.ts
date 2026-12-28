@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -259,7 +260,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
             ).toMatchObject({ kind: "provider-created" });
             const thread = decodeFolderThreadCommandResult(
               await json("/api/work/threads/commands", "POST", {
-                kind: "create-work-thread",
+                kind: THREAD_COMMAND.folder.create,
                 threadId,
                 projectId,
                 title: "Review file changes",
@@ -276,7 +277,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
 
             const turn = decodeWorkTurnLookupResult(
               await json("/api/work/turns", "POST", {
-                kind: "start-work-thread-turn",
+                kind: THREAD_COMMAND.folder.startTurn,
                 requestId,
                 threadId,
                 turnId: randomUUID(),

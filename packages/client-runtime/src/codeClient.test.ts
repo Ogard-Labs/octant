@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   decodeCodeLanguageDocumentRequest,
@@ -154,7 +155,7 @@ describe("code client", () => {
       provenance: { receiptId, mode: "local", branch: "development", resolvedHead },
     };
     const command = decodeCodeCommand({
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       threadId: ids.thread,
       projectId: ids.project,
       bindingRevisionId: ids.bindingRevision,
@@ -327,7 +328,7 @@ describe("code client", () => {
     });
     await expect(
       client.execute({
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: ids.thread as never,
         expectedVersion: 1 as never,
         lifecycle: "archived",
@@ -1083,7 +1084,7 @@ describe("code client", () => {
 
   it("executes a Code follow-up command and decodes the updated marker", async () => {
     const command = {
-      kind: "complete-code-follow-up",
+      kind: THREAD_COMMAND.checkout.completeFollowUp,
       threadId: ids.thread,
       expectedVersion: 3,
       acknowledgedThroughSequence: 7,
@@ -1120,7 +1121,7 @@ describe("code client", () => {
     const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
 
     await expect(
-      client.executeFollowUp({ kind: "open-code-follow-up" } as never),
+      client.executeFollowUp({ kind: THREAD_COMMAND.checkout.openFollowUp } as never),
     ).rejects.toMatchObject({ category: "invalid" });
     expect(fetch).not.toHaveBeenCalled();
   });

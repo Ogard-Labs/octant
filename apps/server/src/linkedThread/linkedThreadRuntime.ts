@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunAuthority,
   ThreadWithoutFolder,
@@ -104,7 +105,7 @@ export function createLinkedThreadRuntime(
           let createdThreadId: LinkedThreadTargetThreadId | undefined;
           try {
             const created = await options.chat.execute({
-              kind: "create-chat-thread",
+              kind: THREAD_COMMAND.text.create,
               threadId: decodeThreadId(target.threadId),
               hostId: preview.targetScope.hostId,
               ...(projectId === undefined ? {} : { projectId }),
@@ -118,7 +119,7 @@ export function createLinkedThreadRuntime(
               thread.modelId !== preview.routingReceipt.selectedModelId
             ) {
               const changed = await options.chat.execute({
-                kind: "change-chat-provider",
+                kind: THREAD_COMMAND.text.changeProvider,
                 threadId: thread.id,
                 expectedVersion: thread.version,
                 providerInstanceId: preview.routingReceipt.selectedProviderInstanceId,
@@ -129,7 +130,7 @@ export function createLinkedThreadRuntime(
             }
             await options.chat.execute(
               {
-                kind: "send-chat-turn",
+                kind: THREAD_COMMAND.text.sendTurn,
                 threadId: thread.id,
                 expectedVersion: thread.version,
                 prompt: target.prompt,

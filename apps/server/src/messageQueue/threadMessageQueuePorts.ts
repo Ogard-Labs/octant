@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -657,7 +658,7 @@ export function createThreadMessageQueuePort(
             deps.chat
               .execute(
                 {
-                  kind: "send-chat-turn",
+                  kind: THREAD_COMMAND.text.sendTurn,
                   threadId: thread.id,
                   expectedVersion: thread.version,
                   submissionId: input.messageId,
@@ -697,7 +698,7 @@ export function createThreadMessageQueuePort(
           const result = await deps.work.startFirstTurn(
             input.windowId,
             {
-              kind: "start-work-thread-turn",
+              kind: THREAD_COMMAND.folder.startTurn,
               requestId: input.messageId,
               turnId: input.messageId,
               threadId: thread.id,

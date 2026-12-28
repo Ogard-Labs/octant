@@ -1,3 +1,4 @@
+import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
 import {
@@ -64,7 +65,7 @@ export interface WorkTurnClient extends Partial<ProjectHookClient> {
   ): AsyncGenerator<WorkTurnStreamFrame>;
   /**
    * Hand the host one image for a thread's next turn. The host answers with
-   * the reference a `start-work-thread-turn` names by id; nothing about the
+   * the reference the next turn names by ID. Nothing about the
    * bytes is decided here.
    */
   putAttachment(input: {
@@ -252,9 +253,9 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
           headers: {
             "content-type": input.mediaType,
             "x-octant-window-capability": options.windowCapability,
-            "x-octant-work-thread-id": String(input.threadId),
-            "x-octant-work-attachment-id": String(input.attachmentId),
-            "x-octant-work-display-name": encodeURIComponent(input.displayName),
+            [THREAD_HEADERS.folder.threadId]: String(input.threadId),
+            [THREAD_HEADERS.folder.attachmentId]: String(input.attachmentId),
+            [THREAD_HEADERS.folder.displayName]: encodeURIComponent(input.displayName),
           },
           body: input.bytes as unknown as BodyInit,
         });

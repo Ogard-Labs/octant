@@ -1,3 +1,4 @@
+import { THREAD_HEADERS, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import { postWithTypedClaim } from "./typedClaim";
 import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
@@ -173,7 +174,7 @@ export function mobileCoordinatorProposalPort(
           body: text,
           headers: {
             "content-type": "text/plain; charset=utf-8",
-            "x-octant-code-thread-id": String(threadId),
+            [THREAD_HEADERS.checkout.threadId]: String(threadId),
           },
           contentType: "text/plain; charset=utf-8",
         }),
@@ -1000,7 +1001,7 @@ export async function sendMobileCodeTurn(input: {
       body: prompt,
       headers: {
         "content-type": "text/plain; charset=utf-8",
-        "x-octant-code-thread-id": String(thread.id),
+        [THREAD_HEADERS.checkout.threadId]: String(thread.id),
       },
       contentType: "text/plain; charset=utf-8",
     }),
@@ -1439,7 +1440,7 @@ const TERMINAL_BROWSER_GRANT_REFUSALS: Readonly<Record<TerminalBrowserGrantRefus
   {
     "not-local-window":
       "Only the person at a window on this computer can change Browser access for a terminal.",
-    "not-a-code-thread": "This terminal cannot use the Browser.",
+    [THREAD_PROTOCOL.checkoutRequired]: "This terminal cannot use the Browser.",
     "thread-not-active":
       "This thread is archived or settled, so its terminal cannot change Browser access.",
     "window-cannot-open-thread": "This session cannot open this thread's Project.",

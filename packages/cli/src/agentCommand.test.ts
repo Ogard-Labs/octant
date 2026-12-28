@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1526,8 +1527,11 @@ describe("octant agent Chat lead question", () => {
         if (request.path === "/api/chat/commands") {
           const body = request.body as { kind?: string };
           posted.push(body);
-          if (body.kind === "send-chat-turn") sent = true;
-          if (body.kind === "answer-chat-turn-question" || body.kind === "interrupt-chat-turn") {
+          if (body.kind === THREAD_COMMAND.text.sendTurn) sent = true;
+          if (
+            body.kind === THREAD_COMMAND.text.answerTurnQuestion ||
+            body.kind === THREAD_COMMAND.text.interruptTurn
+          ) {
             answered = true;
           }
           return { status: 200, body: {} };
@@ -1550,9 +1554,11 @@ describe("octant agent Chat lead question", () => {
     expect(result.stdout).toContain("? Which database?");
     expect(result.stdout).toContain("  1. sqlite — one file, no server");
     expect(result.stdout).toContain("  2. postgres");
-    expect(result.posted.filter((body) => body.kind === "answer-chat-turn-question")).toEqual([
+    expect(
+      result.posted.filter((body) => body.kind === THREAD_COMMAND.text.answerTurnQuestion),
+    ).toEqual([
       {
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId,
         expectedVersion: 4,
         turnId,
@@ -1567,16 +1573,18 @@ describe("octant agent Chat lead question", () => {
   it("stops the parked turn when stdin ends before an answer, instead of waiting forever", async () => {
     const result = await run({ json: false, typed: "" });
     expect(result.stderr).toContain("Input ended before the question was answered");
-    expect(result.posted.map((body) => body.kind)).toContain("interrupt-chat-turn");
-    expect(result.posted.map((body) => body.kind)).not.toContain("answer-chat-turn-question");
+    expect(result.posted.map((body) => body.kind)).toContain(THREAD_COMMAND.text.interruptTurn);
+    expect(result.posted.map((body) => body.kind)).not.toContain(
+      THREAD_COMMAND.text.answerTurnQuestion,
+    );
   });
 
   it("asks again after a blank line rather than leaving the turn parked", async () => {
     const result = await run({ json: false, typed: "\n2\n" });
     expect(result.stdout.match(/\? Which database\?/g)).toHaveLength(2);
-    expect(result.posted.filter((body) => body.kind === "answer-chat-turn-question")).toMatchObject(
-      [{ answer: "postgres" }],
-    );
+    expect(
+      result.posted.filter((body) => body.kind === THREAD_COMMAND.text.answerTurnQuestion),
+    ).toMatchObject([{ answer: "postgres" }]);
   });
 
   it("asks a provider's question set one question at a time and sends one response", async () => {
@@ -1615,7 +1623,9 @@ describe("octant agent Chat lead question", () => {
     expect(result.stdout).toContain("Question 1 of 2: Grid or list?");
     expect(result.stdout).toContain("Choose one option by number");
     expect(result.stdout).toContain("Question 2 of 2: How dense?");
-    const answers = result.posted.filter((body) => body.kind === "answer-chat-turn-question");
+    const answers = result.posted.filter(
+      (body) => body.kind === THREAD_COMMAND.text.answerTurnQuestion,
+    );
     expect(answers).toHaveLength(1);
     expect(JSON.parse(String(answers[0]?.answer))).toEqual({
       version: 1,
@@ -1638,7 +1648,9 @@ describe("octant agent Chat lead question", () => {
       options: ["sqlite", "postgres"],
       status: "pending",
     });
-    expect(result.posted.find((body) => body.kind === "answer-chat-turn-question")).toMatchObject({
+    expect(
+      result.posted.find((body) => body.kind === THREAD_COMMAND.text.answerTurnQuestion),
+    ).toMatchObject({
       answer: "use sqlite",
     });
   });

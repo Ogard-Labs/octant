@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   decodeNativeHarnessRoutingConfiguration,
   type NativeHarnessRoutingSettings,
@@ -38,7 +39,9 @@ const modelRoles = decodeNativeHarnessRoutingConfiguration({
   jobSlots: [],
 });
 
-const flowsIn = (useFlowsIn: "coordinator-threads" | "every-code-thread" | undefined) =>
+const flowsIn = (
+  useFlowsIn: "coordinator-threads" | typeof THREAD_PROTOCOL.everyCheckoutThread | undefined,
+) =>
   decodeReviewFlowsDocument({
     flows: [
       {
@@ -67,7 +70,7 @@ function sources(input: {
   readonly byProject?: ReviewFlowsByProject;
 }): ReviewFlowsBlockSources {
   return {
-    document: () => input.document ?? flowsIn("every-code-thread"),
+    document: () => input.document ?? flowsIn(THREAD_PROTOCOL.everyCheckoutThread),
     modelRoles: () => modelRoles,
     helperAgents: () => true,
     byProject: () => input.byProject,

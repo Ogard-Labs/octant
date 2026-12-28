@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import {
   decodeThreadWithFolderGrant,
@@ -197,7 +198,7 @@ describe("Work thread routes", () => {
     const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
     const route = routeFixture({ execute });
     const command = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId,
       title: "Draft brief",
@@ -231,7 +232,7 @@ describe("Work thread routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "change-work-thread-document-delivery",
+          kind: THREAD_COMMAND.folder.changeDocumentDelivery,
           threadId,
           expectedVersion: 1,
           documentDelivery,
@@ -274,7 +275,7 @@ describe("Work thread routes", () => {
     );
     const remoteDeviceId = "73000000-0000-4000-8000-000000000030";
     const create = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId,
       title: "Draft brief",
@@ -310,7 +311,7 @@ describe("Work thread routes", () => {
     // even with Act naming a Project a fork from such a device is refused.
     const forked = await route(
       fromIntroduced({
-        kind: "fork-work-thread",
+        kind: THREAD_COMMAND.folder.fork,
         threadId: "73000000-0000-4000-8000-000000000040",
         sourceThreadId: threadId,
         throughRequestId: "73000000-0000-4000-8000-000000000041",
@@ -360,13 +361,13 @@ describe("Work thread routes", () => {
       return remote;
     };
     const raiseThread = {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId,
       expectedVersion: 1,
       access: "full-access",
     };
     const raiseDefault = {
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: 1,
       defaultAccess: "full-access",
     };
@@ -409,7 +410,7 @@ describe("Work thread routes", () => {
     expect((await route(from(runFlag, paired)))?.status).toBe(403);
     expect((await route(from(runFlag, { origin: AGENT_ACCESS_ORIGIN })))?.status).toBe(403);
     const createRunFlag = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId,
       title: "Draft brief",
@@ -440,7 +441,7 @@ describe("Work thread routes", () => {
     expect(localCreate?.status).toBe(200);
     expect(execute).toHaveBeenLastCalledWith(
       expect.anything(),
-      expect.objectContaining({ kind: "create-work-thread", fullAccessRunFlag: true }),
+      expect.objectContaining({ kind: THREAD_COMMAND.folder.create, fullAccessRunFlag: true }),
       { actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" } },
     );
   });
@@ -475,7 +476,7 @@ describe("Work thread routes", () => {
       return remote;
     };
     const create = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId,
       title: "Draft brief",
@@ -486,13 +487,13 @@ describe("Work thread routes", () => {
     };
     const commands = [
       {
-        kind: "set-work-thread-helper-model",
+        kind: THREAD_COMMAND.folder.setHelperModel,
         threadId,
         expectedVersion: 1,
         helperModel: { kind: "thread-model" },
       },
       // Returning to Use Settings is the person's change too.
-      { kind: "set-work-thread-helper-model", threadId, expectedVersion: 1 },
+      { kind: THREAD_COMMAND.folder.setHelperModel, threadId, expectedVersion: 1 },
       { ...create, helperModel: { kind: "thread-model" } },
     ];
     for (const command of commands) {
@@ -557,7 +558,7 @@ describe("Work thread routes", () => {
       return remote;
     };
     const access = (level: string) => ({
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId,
       expectedVersion: 1,
       access: level,
@@ -566,7 +567,7 @@ describe("Work thread routes", () => {
     for (const raise of [
       access("full-access"),
       {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId,
         projectId: thread().projectId,
         title: "New",
@@ -576,7 +577,11 @@ describe("Work thread routes", () => {
         hostId: "local",
         access: "full-access",
       },
-      { kind: "update-work-settings", expectedVersion: 1, defaultAccess: "full-access" },
+      {
+        kind: THREAD_COMMAND.folder.updateSettings,
+        expectedVersion: 1,
+        defaultAccess: "full-access",
+      },
     ]) {
       const refused = await route(fromDevice(raise));
       expect(refused?.status).toBe(403);
@@ -622,7 +627,7 @@ describe("Work thread routes", () => {
       return remote;
     };
     const strict = (value: boolean | null) => ({
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId,
       expectedVersion: 1,
       access: "ask-first",
@@ -633,7 +638,7 @@ describe("Work thread routes", () => {
       strict(false),
       strict(null),
       {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 1,
         defaultAccess: "ask-first",
         defaultStrict: false,
@@ -655,38 +660,38 @@ describe("Work thread routes", () => {
     const remoteDeviceId = "73000000-0000-4000-8000-000000000040";
     const commands = [
       {
-        kind: "change-work-thread-access",
+        kind: THREAD_COMMAND.folder.changeAccess,
         threadId,
         expectedVersion: 1,
         access: "ask-first",
         strict: false,
       },
       {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 1,
         defaultAccess: "ask-first",
         defaultStrict: false,
       },
       {
-        kind: "set-work-thread-restart-continuation",
+        kind: THREAD_COMMAND.folder.setRestartContinuation,
         threadId,
         expectedVersion: 1,
         continueAfterRestart: false,
       },
       {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 1,
         defaultAccess: "ask-first",
         restartContinuation: false,
       },
       {
-        kind: "move-work-thread-account",
+        kind: THREAD_COMMAND.folder.moveAccount,
         threadId,
         expectedVersion: 1,
         providerInstanceId: "73000000-0000-4000-8000-000000000042",
       },
       {
-        kind: "set-work-thread-usage-limit-handoff",
+        kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
         threadId,
         expectedVersion: 1,
         providerInstanceId: "73000000-0000-4000-8000-000000000042",
@@ -738,7 +743,7 @@ describe("Work thread routes", () => {
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000040";
     const command = {
-      kind: "set-work-thread-message-wake",
+      kind: THREAD_COMMAND.folder.setMessageWake,
       threadId,
       expectedVersion: 1,
       wake: true,
@@ -774,7 +779,7 @@ describe("Work thread routes", () => {
     expect((await route(from("host-person")))?.status).toBe(200);
     expect(execute).toHaveBeenLastCalledWith(
       remoteDeviceId,
-      expect.objectContaining({ kind: "set-work-thread-message-wake" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.folder.setMessageWake }),
       { actor: { kind: "remote-device", actorId: remoteDeviceId, deviceId: remoteDeviceId } },
     );
 
@@ -803,7 +808,7 @@ describe("Work thread routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId,
           projectId,
           title: "Draft brief",
@@ -926,7 +931,7 @@ describe("Work thread routes", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              kind: "rename-work-thread",
+              kind: THREAD_COMMAND.folder.rename,
               threadId,
               expectedVersion: 1,
               title: "Renamed",
@@ -1037,7 +1042,7 @@ describe("Work thread routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "change-work-thread-lifecycle",
+          kind: THREAD_COMMAND.folder.changeLifecycle,
           threadId,
           expectedVersion: 1,
           lifecycle: "archived",

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { AggregateVersion } from "@octant/contracts/events";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import { decodeChatAttachmentId } from "@octant/contracts/chat";
@@ -78,7 +79,7 @@ export async function startCanvasGeneratorThread(
   const { chat, chatProjectId } = port;
   const { prompt } = request;
   const created = await chat.execute({
-    kind: "create-chat-thread",
+    kind: THREAD_COMMAND.text.create,
     title: request.title,
     ...(chatProjectId === undefined ? {} : { projectId: chatProjectId }),
   });
@@ -89,7 +90,7 @@ export async function startCanvasGeneratorThread(
   const { providerInstanceId, modelId } = request.selection;
   if (thread.providerInstanceId !== providerInstanceId || thread.modelId !== modelId) {
     const changed = await chat.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: thread.id,
       expectedVersion: thread.version,
       providerInstanceId,
@@ -130,7 +131,7 @@ export async function startCanvasGeneratorThread(
       ? undefined
       : await chat
           .execute({
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: thread.id,
             expectedVersion,
             prompt,

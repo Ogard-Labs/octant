@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
@@ -101,7 +102,7 @@ describe("default modes on a browser the host's own person paired", () => {
 
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 4,
         defaultExecutionPolicy: "full-access",
         defaultPermissionPersistence: "current-session",
@@ -170,7 +171,7 @@ describe("default modes on a browser the host's own person paired", () => {
 
     await waitFor(() =>
       expect(executeWork).toHaveBeenCalledWith({
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 7,
         defaultAccess: "full-access",
       }),
@@ -298,7 +299,7 @@ describe("default modes on a browser the host's own person paired", () => {
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "update-code-settings",
+          kind: THREAD_COMMAND.checkout.updateSettings,
           externalEditor: { kind: "cursor" },
         }),
       ),

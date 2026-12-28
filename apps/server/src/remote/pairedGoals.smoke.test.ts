@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,7 +95,7 @@ it(
               // A Side Chat is a Chat, which a computer makes only once it has a
               // default model for one, whoever asks.
               await host.json("/api/chat/commands", "POST", {
-                kind: "update-chat-settings",
+                kind: THREAD_COMMAND.text.updateSettings,
                 expectedVersion: 0,
                 defaultProviderInstanceId: providerInstanceId,
                 defaultModelId: FIXTURE_MODEL,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import {
   ThreadFields,
   ThreadWorkspaceFields,
@@ -172,7 +173,7 @@ const FolderThreadCommandFields = {
 } as const;
 
 export const CreateFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("create-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.create),
   /** An explicit initial level, admitted and journaled with creation. */
   access: Schema.optional(WorkAccess),
   threadId: ThreadId,
@@ -215,7 +216,7 @@ export type CreateFolderThreadCommand = typeof CreateFolderThreadCommand.Type;
  * model from its own records and starts the fork at Ask first.
  */
 export const ForkFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("fork-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.fork),
   /** The new thread's id. */
   threadId: ThreadId,
   sourceThreadId: ThreadId,
@@ -228,22 +229,22 @@ export const ForkFolderThreadCommand = Schema.Struct({
 export type ForkFolderThreadCommand = typeof ForkFolderThreadCommand.Type;
 
 export const RenameFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("rename-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.rename),
   ...FolderThreadCommandFields,
   title: NonEmptyTrimmedString,
 });
 export type RenameFolderThreadCommand = typeof RenameFolderThreadCommand.Type;
 
 export const ChangeFolderThreadLifecycleCommand = Schema.Struct({
-  kind: Schema.Literal("change-work-thread-lifecycle"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.changeLifecycle),
   ...FolderThreadCommandFields,
   lifecycle: Schema.Literals(["active", "archived"]),
 });
 export type ChangeFolderThreadLifecycleCommand = typeof ChangeFolderThreadLifecycleCommand.Type;
 
-/** Pin the thread to the top of the sidebar, or unpin it; as `pin-code-thread`. */
+/** Pin the thread to the top of the sidebar, or unpin it. */
 export const PinFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("pin-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.pin),
   ...FolderThreadCommandFields,
   pinned: Schema.Boolean,
 });
@@ -255,19 +256,19 @@ export type PinFolderThreadCommand = typeof PinFolderThreadCommand.Type;
  * disappears with work in flight.
  */
 export const CompleteFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("complete-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.complete),
   ...FolderThreadCommandFields,
 });
 export type CompleteFolderThreadCommand = typeof CompleteFolderThreadCommand.Type;
 /** Choose whether the host may settle this thread on its own. `default` lifts Never. */
 export const SetFolderThreadAutoSettleCommand = Schema.Struct({
-  kind: Schema.Literal("set-work-thread-auto-settle"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.setAutoSettle),
   ...FolderThreadCommandFields,
   autoSettle: Schema.Literals(["default", "never"]),
 });
 export type SetFolderThreadAutoSettleCommand = typeof SetFolderThreadAutoSettleCommand.Type;
 export const ReopenFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("reopen-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.reopen),
   ...FolderThreadCommandFields,
   /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
   ...ThreadReopenFields,
@@ -275,13 +276,13 @@ export const ReopenFolderThreadCommand = Schema.Struct({
 export type ReopenFolderThreadCommand = typeof ReopenFolderThreadCommand.Type;
 /** Hide the thread until `until`; the host refuses a wake time that is not ahead. */
 export const SnoozeFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("snooze-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.snooze),
   ...FolderThreadCommandFields,
   until: UtcTimestamp,
 });
 export type SnoozeFolderThreadCommand = typeof SnoozeFolderThreadCommand.Type;
 export const WakeFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("wake-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.wake),
   ...FolderThreadCommandFields,
 });
 export type WakeFolderThreadCommand = typeof WakeFolderThreadCommand.Type;
@@ -292,7 +293,7 @@ export type WakeFolderThreadCommand = typeof WakeFolderThreadCommand.Type;
  * unknown or already past. Carries no `until`: the client never supplies it.
  */
 export const SnoozeFolderThreadAtUsageResetCommand = Schema.Struct({
-  kind: Schema.Literal("snooze-work-thread-at-usage-reset"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.snoozeAtUsageReset),
   ...FolderThreadCommandFields,
 });
 export type SnoozeFolderThreadAtUsageResetCommand =
@@ -304,7 +305,7 @@ export type SnoozeFolderThreadAtUsageResetCommand =
  * anything else acting as the host, and Code has no such command.
  */
 export const ConfirmFolderThreadCompletionCommand = Schema.Struct({
-  kind: Schema.Literal("confirm-work-thread-completion"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.confirmCompletion),
   ...FolderThreadCommandFields,
   /** The thread title at the time of the legacy action. */
   deliveryTarget: NonEmptyTrimmedString,
@@ -319,7 +320,7 @@ export const ConfirmFolderThreadCompletionCommand = Schema.Struct({
 export type ConfirmFolderThreadCompletionCommand = typeof ConfirmFolderThreadCompletionCommand.Type;
 
 export const ChangeFolderThreadWorkingDirectoryCommand = Schema.Struct({
-  kind: Schema.Literal("change-work-thread-working-directory"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.changeWorkingDirectory),
   ...FolderThreadCommandFields,
   workingDirectory: ThreadWorkingDirectory,
   workingFolderId: Schema.optional(ProjectWorkingFolderId),
@@ -333,14 +334,14 @@ export type ChangeFolderThreadWorkingDirectoryCommand =
  * host refuses any other Project and a thread with a turn in flight.
  */
 export const MoveFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("move-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.move),
   ...FolderThreadCommandFields,
   projectId: ProjectId,
 });
 export type MoveFolderThreadCommand = typeof MoveFolderThreadCommand.Type;
 
 export const ChangeFolderThreadProviderCommand = Schema.Struct({
-  kind: Schema.Literal("change-work-thread-provider"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.changeProvider),
   ...FolderThreadCommandFields,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
@@ -355,7 +356,7 @@ export type ChangeFolderThreadProviderCommand = typeof ChangeFolderThreadProvide
  * the disclosed conversation handoff.
  */
 export const MoveFolderThreadAccountCommand = Schema.Struct({
-  kind: Schema.Literal("move-work-thread-account"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.moveAccount),
   ...FolderThreadCommandFields,
   providerInstanceId: ProviderInstanceId,
 });
@@ -366,7 +367,7 @@ export type MoveFolderThreadAccountCommand = typeof MoveFolderThreadAccountComma
  * for the thread. Absent `providerInstanceId` turns it off.
  */
 export const SetFolderThreadUsageLimitHandoffCommand = Schema.Struct({
-  kind: Schema.Literal("set-work-thread-usage-limit-handoff"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.setUsageLimitHandoff),
   ...FolderThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
   /** "And continue there"; `false` clears it, absent keeps it for the same account. */
@@ -376,7 +377,7 @@ export type SetFolderThreadUsageLimitHandoffCommand =
   typeof SetFolderThreadUsageLimitHandoffCommand.Type;
 
 export const ChangeFolderThreadBrowserProfileCommand = Schema.Struct({
-  kind: Schema.Literal("change-work-thread-browser-profile"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.changeBrowserProfile),
   ...FolderThreadCommandFields,
   browserTaskProfile: BrowserProfileChoice,
 });
@@ -390,7 +391,7 @@ export type ChangeFolderThreadBrowserProfileCommand =
  * choose Canvas.
  */
 export const ChangeFolderThreadDocumentDeliveryCommand = Schema.Struct({
-  kind: Schema.Literal("change-work-thread-document-delivery"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.changeDocumentDelivery),
   ...FolderThreadCommandFields,
   documentDelivery: ThreadDocumentDelivery,
 });
@@ -405,7 +406,7 @@ export type ChangeFolderThreadDocumentDeliveryCommand =
  * owner-device unlock can change the level through the owner posture route.
  */
 export const ChangeFolderThreadAccessCommand = Schema.Struct({
-  kind: Schema.Literal("change-work-thread-access"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.changeAccess),
   ...FolderThreadCommandFields,
   access: WorkAccess,
   /**
@@ -439,7 +440,7 @@ export type ChangeFolderThreadAccessCommand = typeof ChangeFolderThreadAccessCom
  * the thread's stream so every client and the host scheduler see it.
  */
 export const ScheduleWorkUsageResumeCommand = Schema.Struct({
-  kind: Schema.Literal("schedule-work-usage-resume"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.scheduleUsageResume),
   ...FolderThreadCommandFields,
   // Work turns depend on the access schema here, so keep the turn brand inline.
   turnId: brandedUuid("WorkTurnId"),
@@ -450,7 +451,7 @@ export type ScheduleWorkUsageResumeCommand = typeof ScheduleWorkUsageResumeComma
  * Withdraws the thread's pending usage-resume opt-in before it fires.
  */
 export const CancelWorkUsageResumeCommand = Schema.Struct({
-  kind: Schema.Literal("cancel-work-usage-resume"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.cancelUsageResume),
   ...FolderThreadCommandFields,
 });
 export type CancelWorkUsageResumeCommand = typeof CancelWorkUsageResumeCommand.Type;
@@ -501,7 +502,7 @@ export const WorkSettings = Schema.Struct({
 export type WorkSettings = typeof WorkSettings.Type;
 
 export const UpdateWorkSettingsCommand = Schema.Struct({
-  kind: Schema.Literal("update-work-settings"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.updateSettings),
   expectedVersion: AggregateVersion,
   defaultProviderInstanceId: Schema.optional(ProviderInstanceId),
   defaultModelId: Schema.optional(ProviderModelId),
@@ -530,7 +531,7 @@ export type UpdateWorkSettingsCommand = typeof UpdateWorkSettingsCommand.Type;
 
 /** The thread's Continue after restart switch; only a person at a local window. */
 export const SetFolderThreadRestartContinuationCommand = Schema.Struct({
-  kind: Schema.Literal("set-work-thread-restart-continuation"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.setRestartContinuation),
   ...FolderThreadCommandFields,
   continueAfterRestart: Schema.Boolean,
 });
@@ -539,7 +540,7 @@ export type SetFolderThreadRestartContinuationCommand =
 
 /** The thread's Wake when a message arrives switch; only a person at a local window. */
 export const SetFolderThreadMessageWakeCommand = Schema.Struct({
-  kind: Schema.Literal("set-work-thread-message-wake"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.setMessageWake),
   ...FolderThreadCommandFields,
   wake: Schema.Boolean,
 });
@@ -552,7 +553,7 @@ export type SetFolderThreadMessageWakeCommand = typeof SetFolderThreadMessageWak
  * coordinator and on a worker.
  */
 export const SetFolderThreadHelperModelCommand = Schema.Struct({
-  kind: Schema.Literal("set-work-thread-helper-model"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.setHelperModel),
   ...FolderThreadCommandFields,
   helperModel: Schema.optional(ThreadHelperModel),
 });
@@ -560,7 +561,7 @@ export type SetFolderThreadHelperModelCommand = typeof SetFolderThreadHelperMode
 
 /** A worker thread's Wake for coordinator switch; only a person at a local window or paired device. */
 export const SetFolderThreadCoordinatorWakeCommand = Schema.Struct({
-  kind: Schema.Literal("set-work-thread-coordinator-wake"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.setCoordinatorWake),
   ...FolderThreadCommandFields,
   wake: Schema.Boolean,
 });
@@ -588,7 +589,7 @@ export const decodeWorkProjectConversationBound = Schema.decodeUnknownSync(
  * thread creation so concurrent opens resolve one conversation.
  */
 export const OpenWorkProjectConversationCommand = Schema.Struct({
-  kind: Schema.Literal("open-work-project-conversation"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.openProjectConversation),
   projectId: ProjectId,
   model: Schema.optional(
     Schema.Struct({

@@ -1,3 +1,4 @@
+import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { CodeEvidenceReference, decodeHostAnswer } from "@octant/contracts";
 import {
@@ -101,7 +102,7 @@ export async function answerCodeRequest(
       bytes: new TextEncoder().encode(selected ?? text),
       headers: {
         "content-type": "text/plain; charset=utf-8",
-        "x-octant-code-thread-id": String(request.threadId),
+        [THREAD_HEADERS.checkout.threadId]: String(request.threadId),
       },
     });
     if (staged.status !== 200) return refusalMessage(staged, "The answer could not be staged.");

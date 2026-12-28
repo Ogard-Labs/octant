@@ -55,6 +55,6 @@ export function joinCheckoutThreadNavigationPullRequests(input: {
 export function joinFolderBoardPullRequests(): ThreadBoardPullRequestSummaries {
   // Promotions are Project-scoped today, so they cannot prove which Work
   // thread produced a Code thread. Fail closed until the contract carries an
-  // authoritative Work-thread relationship.
+  // authoritative folder thread relationship.
   return { items: [], hiddenCount: 0 };
 }

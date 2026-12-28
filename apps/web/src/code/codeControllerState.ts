@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ThreadReadSync } from "../threads/threadReadSync";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -542,7 +543,7 @@ export function applyResult(
         if (entry.threadId !== thread.id) return entry;
         if (
           generation !== undefined &&
-          command?.kind === "snooze-code-thread-until-checks" &&
+          command?.kind === THREAD_COMMAND.checkout.snoozeUntilChecks &&
           command.threadId === thread.id
         ) {
           return {
@@ -670,8 +671,8 @@ export function commandReloadsThread(command: CodeCommand, threadId: ThreadId): 
   return (
     "threadId" in command &&
     command.threadId === threadId &&
-    command.kind !== "change-code-thread-provider" &&
-    command.kind !== "change-code-thread-document-delivery"
+    command.kind !== THREAD_COMMAND.checkout.changeProvider &&
+    command.kind !== THREAD_COMMAND.checkout.changeDocumentDelivery
   );
 }
 

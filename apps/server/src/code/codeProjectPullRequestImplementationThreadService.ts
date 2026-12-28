@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type ThreadId,
@@ -384,7 +385,7 @@ export class CodeProjectPullRequestImplementationThreadService {
     const created = await this.#deps.createManagedThread(
       windowId,
       {
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
         projectId: command.projectId,
         bindingRevisionId: latestBinding.revisionId,

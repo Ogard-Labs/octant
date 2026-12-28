@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -388,7 +389,7 @@ describe("a thread's background work", () => {
 describe("the thread wait client", () => {
   it("stops babysitting as Auto-fix, naming the wait the person saw", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ kind: "code-thread-pull-request-wait-stopped", stopped: true }),
+      Response.json({ kind: THREAD_PROTOCOL.pullRequestWaitStopped, stopped: true }),
     );
     const stopped = await createThreadWaitClient({
       serverUrl: "http://127.0.0.1:1/",
@@ -399,7 +400,7 @@ describe("the thread wait client", () => {
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(url).toBe("http://127.0.0.1:1/api/code-thread-waits/stop");
     expect(JSON.parse(String(init?.body))).toEqual({
-      kind: "stop-code-thread-pull-request-wait",
+      kind: THREAD_COMMAND.checkout.stopPullRequestWait,
       threadId,
       wait: "auto-fix",
       target,

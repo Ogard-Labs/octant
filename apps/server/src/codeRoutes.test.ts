@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
@@ -549,7 +550,7 @@ describe("Code routes", () => {
       },
     );
     const command = {
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       threadId,
       projectId,
       bindingRevisionId,
@@ -693,7 +694,7 @@ describe("Code routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "read-code-thread-repositories",
+          kind: THREAD_COMMAND.checkout.readRepositories,
           threadId,
           expectedVersion: 1,
           ...fields,
@@ -720,19 +721,19 @@ describe("Code routes", () => {
     expect((await route(fromDevice("host-person", "read-only")))?.status).toBe(403);
     expect((await route(fromDevice("host-person", "full", AGENT_ACCESS_ORIGIN)))?.status).toBe(403);
     for (const operation of [
-      { kind: "set-code-thread-repository-access", fileAccess: "edit" },
-      { kind: "open-code-thread-repository-file", relativePath: "file.txt" },
+      { kind: THREAD_COMMAND.checkout.setRepositoryAccess, fileAccess: "edit" },
+      { kind: THREAD_COMMAND.checkout.openRepositoryFile, relativePath: "file.txt" },
       {
-        kind: "save-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.saveRepositoryFile,
         relativePath: "file.txt",
         text: "updated",
         expectedIdentity: { device: "1", inode: "2" },
         expectedDigest: "a".repeat(64),
       },
-      { kind: "read-code-thread-repository-diff", scope: "unstaged" },
-      { kind: "set-code-thread-repository-agent-access", agentAccess: "read" },
+      { kind: THREAD_COMMAND.checkout.readRepositoryDiff, scope: "unstaged" },
+      { kind: THREAD_COMMAND.checkout.setRepositoryAgentAccess, agentAccess: "read" },
       {
-        kind: "update-code-thread-repository-index",
+        kind: THREAD_COMMAND.checkout.updateRepositoryIndex,
         scope: "unstaged",
         indexReceipt: "A".repeat(43),
       },
@@ -747,7 +748,7 @@ describe("Code routes", () => {
       );
     }
     const checkCommand = {
-      kind: "snooze-code-thread-until-checks",
+      kind: THREAD_COMMAND.checkout.snoozeUntilChecks,
       target: {
         projectId,
         forge: "github",
@@ -809,14 +810,14 @@ describe("Code routes", () => {
       return remote;
     };
     const raiseThread = {
-      kind: "change-code-thread-access",
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId,
       expectedVersion: 1,
       executionPolicy: "full-access",
       permissionPersistence: "project-default",
     };
     const raiseDefault = {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "full-access",
       defaultPermissionPersistence: "current-session",
@@ -954,7 +955,7 @@ describe("Code routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "change-code-thread-access",
+          kind: THREAD_COMMAND.checkout.changeAccess,
           threadId,
           expectedVersion: 1,
           executionPolicy,
@@ -990,24 +991,34 @@ describe("Code routes", () => {
     const route = routeFixture({ execute });
     const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
     const commands = [
-      { kind: "open-code-project-conversation", projectId },
+      { kind: THREAD_COMMAND.checkout.openProjectConversation, projectId },
       { kind: "read-code-project-report-page", projectId },
-      { kind: "set-code-thread-coordinator", threadId, expectedVersion: 1, coordinator: true },
       {
-        kind: "set-code-thread-coordinator",
+        kind: THREAD_COMMAND.checkout.setCoordinator,
+        threadId,
+        expectedVersion: 1,
+        coordinator: true,
+      },
+      {
+        kind: THREAD_COMMAND.checkout.setCoordinator,
         threadId,
         expectedVersion: 1,
         coordinator: true,
         workerLevel: "full-access",
       },
       {
-        kind: "set-code-thread-coordinator-bounds",
+        kind: THREAD_COMMAND.checkout.setCoordinatorBounds,
         threadId,
         expectedVersion: 1,
         bounds: { wakesPerHour: 600, rounds: 100, startsPerHour: 600 },
       },
-      { kind: "set-code-thread-message-wake", threadId, expectedVersion: 1, wake: true },
-      { kind: "set-code-thread-coordinator-wake", threadId, expectedVersion: 1, wake: false },
+      { kind: THREAD_COMMAND.checkout.setMessageWake, threadId, expectedVersion: 1, wake: true },
+      {
+        kind: THREAD_COMMAND.checkout.setCoordinatorWake,
+        threadId,
+        expectedVersion: 1,
+        wake: false,
+      },
     ];
     const from = (command: unknown, admittedBy?: "host-person" | "hub-roster") => {
       const remote = request("/api/code/commands", {
@@ -1035,7 +1046,7 @@ describe("Code routes", () => {
         const refused = await route(from(command, restricted));
         expect(refused?.status).toBe(403);
         const action =
-          command.kind === "open-code-project-conversation"
+          command.kind === THREAD_COMMAND.checkout.openProjectConversation
             ? "open the Project conversation"
             : command.kind === "read-code-project-report-page"
               ? "read Project reports"
@@ -1082,7 +1093,7 @@ describe("Code routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "set-code-thread-coordinator-choices",
+          kind: THREAD_COMMAND.checkout.setCoordinatorChoices,
           threadId,
           expectedVersion: 1,
           choices: { reviewFlows: "off", defaultFlow: "Security" },
@@ -1142,7 +1153,7 @@ describe("Code routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "unlink-code-thread-pull-request",
+          kind: THREAD_COMMAND.checkout.unlinkPullRequest,
           threadId,
           expectedVersion: 1,
           owner: "acme",
@@ -1320,14 +1331,17 @@ describe("Code routes", () => {
     };
     const commands = [
       {
-        kind: "set-code-thread-helper-model",
+        kind: THREAD_COMMAND.checkout.setHelperModel,
         threadId,
         expectedVersion: 1,
         helperModel: { kind: "thread-model" },
       },
       // Returning to Use Settings is the person's change too.
-      { kind: "set-code-thread-helper-model", threadId, expectedVersion: 1 },
-      { kind: "create-code-thread", thread: { ...thread, helperModel: { kind: "thread-model" } } },
+      { kind: THREAD_COMMAND.checkout.setHelperModel, threadId, expectedVersion: 1 },
+      {
+        kind: THREAD_COMMAND.checkout.create,
+        thread: { ...thread, helperModel: { kind: "thread-model" } },
+      },
     ];
     for (const command of commands) {
       for (const device of [
@@ -1355,7 +1369,12 @@ describe("Code routes", () => {
     }
     // Only a command that sets the choice carries the mark.
     const renamed = await route(
-      send({ kind: "rename-code-thread", threadId, expectedVersion: 1, title: "Renamed" }),
+      send({
+        kind: THREAD_COMMAND.checkout.rename,
+        threadId,
+        expectedVersion: 1,
+        title: "Renamed",
+      }),
     );
     expect(renamed?.status).toBe(200);
     expect(execute.mock.lastCall?.at(3)).not.toHaveProperty("fromPerson");
@@ -1369,7 +1388,11 @@ describe("Code routes", () => {
       const sent = request("/api/code/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "link-code-thread-issue", threadId, reference: "ENG-12" }),
+        body: JSON.stringify({
+          kind: THREAD_COMMAND.checkout.linkIssue,
+          threadId,
+          reference: "ENG-12",
+        }),
       });
       if (admittedBy === undefined) return sent;
       bindPrincipalRouteContext(sent, {
@@ -1405,7 +1428,7 @@ describe("Code routes", () => {
     const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
     const commands = [
       {
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId,
         expectedVersion: 1,
         doneWhen: {
@@ -1420,7 +1443,7 @@ describe("Code routes", () => {
         },
       },
       {
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId,
         expectedVersion: 2,
       },
@@ -1488,7 +1511,7 @@ describe("Code routes", () => {
     const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
     const commands = [
       {
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId,
         expectedVersion: 1,
         executionPolicy: "approval-gated",
@@ -1496,27 +1519,27 @@ describe("Code routes", () => {
         strict: false,
       },
       {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1,
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
         defaultStrict: false,
       },
       {
-        kind: "set-code-thread-restart-continuation",
+        kind: THREAD_COMMAND.checkout.setRestartContinuation,
         threadId,
         expectedVersion: 1,
         continueAfterRestart: false,
       },
       {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1,
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
         restartContinuation: true,
       },
       {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1,
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
@@ -1537,18 +1560,18 @@ describe("Code routes", () => {
         kind: "run-code-worktree-cleanup-sweep",
       },
       {
-        kind: "move-code-thread-account",
+        kind: THREAD_COMMAND.checkout.moveAccount,
         threadId,
         expectedVersion: 1,
         providerInstanceId: "00000000-0000-4000-8000-000000000943",
       },
       {
-        kind: "set-code-thread-usage-limit-handoff",
+        kind: THREAD_COMMAND.checkout.setUsageLimitHandoff,
         threadId,
         expectedVersion: 1,
         providerInstanceId: "00000000-0000-4000-8000-000000000943",
       },
-      { kind: "move-code-thread-to-worktree", threadId, expectedVersion: 1 },
+      { kind: THREAD_COMMAND.checkout.moveToWorktree, threadId, expectedVersion: 1 },
     ];
     const from = (command: unknown, admittedBy?: "host-person" | "hub-roster") => {
       const remote = request("/api/code/commands", {
@@ -1598,7 +1621,7 @@ describe("Code routes", () => {
     const route = routeFixture({ execute });
     const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
     const body = JSON.stringify({
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -1641,7 +1664,7 @@ describe("Code routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "update-code-settings",
+          kind: THREAD_COMMAND.checkout.updateSettings,
           expectedVersion: 1,
           defaultExecutionPolicy: "approval-gated",
           defaultPermissionPersistence: "current-session",
@@ -1705,7 +1728,7 @@ describe("Code routes", () => {
     const route = routeFixture({ execute });
     const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
     const command = {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -1788,7 +1811,7 @@ describe("Code routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "change-code-thread-document-delivery",
+          kind: THREAD_COMMAND.checkout.changeDocumentDelivery,
           threadId,
           expectedVersion: 1,
           documentDelivery,
@@ -1824,7 +1847,7 @@ describe("Code routes", () => {
     const remoteDeviceId = "00000000-0000-4000-8000-000000000950";
     const create = (terminalSession?: { provider: "claude"; sessionId: string }) =>
       JSON.stringify({
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: { ...thread, executionPolicy: "approval-gated" },
         ...(terminalSession === undefined ? {} : { terminalSession }),
       });
@@ -1892,7 +1915,7 @@ describe("Code routes", () => {
     const remoteDeviceId = "00000000-0000-4000-8000-000000000960";
     const create = (projectId: string) =>
       JSON.stringify({
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: { ...thread, projectId, executionPolicy: "approval-gated" },
       });
     const from = (body: string, admittedBy?: "host-person") => {
@@ -1929,7 +1952,7 @@ describe("Code routes", () => {
     const fork = await route(
       from(
         JSON.stringify({
-          kind: "fork-code-thread",
+          kind: THREAD_COMMAND.checkout.fork,
           threadId: "21000000-0000-4000-8000-0000000000aa",
           sourceThreadId: threadId,
           throughOperationId: "22000000-0000-4000-8000-0000000000aa",
@@ -2172,7 +2195,7 @@ describe("Code routes", () => {
     const route = routeFixture({ execute });
     const remoteDeviceId = "00000000-0000-4000-8000-000000000952";
     const body = JSON.stringify({
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: { ...thread, executionPolicy: "full-access", fullAccessRunFlag: true },
     });
     const fromDevice = (origin: string) => {

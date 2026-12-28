@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   type OctantMode,
@@ -45,7 +46,7 @@ export async function forkAgentThread(
       path: "/api/code/commands",
       method: "POST",
       body: {
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         threadId,
         sourceThreadId: snapshot.id,
         throughOperationId: turn.id,
@@ -61,7 +62,7 @@ export async function forkAgentThread(
       path: "/api/chat/commands",
       method: "POST",
       body: {
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: snapshot.id,
         expectedVersion: snapshot.version,
         turnId: turn.id,

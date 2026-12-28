@@ -1,3 +1,4 @@
+import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
   MAX_WORK_ATTACHMENT_BYTES,
   WorkTurnFailure as WorkTurnFailureSchema,
@@ -58,8 +59,13 @@ import { WorkTurnServiceError, type WorkTurnStartOptions } from "./work/workTurn
 
 const JSON_BODY_LIMIT = 1_048_576;
 const METHODS = "GET, POST, PUT, DELETE, OPTIONS";
-const HEADERS =
-  "content-type, x-octant-window-capability, x-octant-work-thread-id, x-octant-work-attachment-id, x-octant-work-display-name";
+const HEADERS = [
+  "content-type",
+  "x-octant-window-capability",
+  THREAD_HEADERS.folder.threadId,
+  THREAD_HEADERS.folder.attachmentId,
+  THREAD_HEADERS.folder.displayName,
+].join(", ");
 const decodeWorkTurnFailure = Schema.decodeUnknownSync(WorkTurnFailureSchema);
 
 export interface WorkTurnRouteService {
@@ -766,9 +772,9 @@ function readAttachmentUpload(request: Request): {
   readonly displayName: string;
   readonly mediaType: WorkAttachmentMediaType;
 } {
-  const threadHeader = request.headers.get("x-octant-work-thread-id");
-  const attachmentHeader = request.headers.get("x-octant-work-attachment-id");
-  const encodedDisplayName = request.headers.get("x-octant-work-display-name");
+  const threadHeader = request.headers.get(THREAD_HEADERS.folder.threadId);
+  const attachmentHeader = request.headers.get(THREAD_HEADERS.folder.attachmentId);
+  const encodedDisplayName = request.headers.get(THREAD_HEADERS.folder.displayName);
   if (threadHeader === null || threadHeader.trim() === "") {
     throw new WorkTurnRouteRejected("Work attachment requires a thread identity.", 400);
   }

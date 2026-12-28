@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { CodeProjection, readCodeRuntimeWorkAggregateVersion } from "../persistence/codeProjection";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -411,7 +412,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       for (const id of [50, 51]) {
         expect(
           await fixture.runtime.execute(windowId, {
-            kind: "rewind-code-thread",
+            kind: THREAD_COMMAND.checkout.rewind,
             operationId: operationId(id),
             threadId,
             checkoutId,
@@ -427,7 +428,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       expect(readFileSync(join(checkoutRoot, "README.md"), "utf8")).toBe("after the second turn\n");
 
       const folder = {
-        kind: "rewind-code-thread",
+        kind: THREAD_COMMAND.checkout.rewind,
         operationId: operationId(33),
         previewOperationId: operationId(32),
         fileScope: "folder",
@@ -499,7 +500,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       // A conversation-only rewind leaves the files exactly as they are.
       expect(
         await fixture.runtime.execute(windowId, {
-          kind: "rewind-code-thread",
+          kind: THREAD_COMMAND.checkout.rewind,
           operationId: operationId(36),
           threadId,
           checkoutId,
@@ -650,7 +651,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       });
     const rewind = (id: number, previewId: number) =>
       ({
-        kind: "rewind-code-thread",
+        kind: THREAD_COMMAND.checkout.rewind,
         scope: "both",
         operationId: operationId(id),
         filesOperationId: operationId(id + 100),
@@ -850,7 +851,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
       });
 
       const refused = await fixture.runtime.execute(windowId, {
-        kind: "rewind-code-thread",
+        kind: THREAD_COMMAND.checkout.rewind,
         operationId: operationId(42),
         threadId,
         checkoutId,
@@ -871,7 +872,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
 
       // Conversation-only rewind still succeeds and leaves files intact.
       const rewound = await fixture.runtime.execute(windowId, {
-        kind: "rewind-code-thread",
+        kind: THREAD_COMMAND.checkout.rewind,
         operationId: operationId(44),
         threadId,
         checkoutId,

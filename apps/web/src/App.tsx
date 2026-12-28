@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { FirstSendAttempt, FirstSendSource } from "./composer/firstSendStore";
 import type { FirstSendIdentity } from "./composer/firstSend";
@@ -9660,7 +9661,7 @@ function LaunchedShell(
   function wakeFolderThreadIfDue(navigationId: string) {
     if (workPaneThreads.find((row) => row.threadId === navigationId)?.woke === true) {
       void runWorkRestCommand(navigationId, "wake the thread", (expectedVersion) => ({
-        kind: "wake-work-thread",
+        kind: THREAD_COMMAND.folder.wake,
         threadId: decodeThreadId(navigationId),
         expectedVersion,
       }));
@@ -9768,7 +9769,7 @@ function LaunchedShell(
       const model = firstSelectableProviderSelection(groups);
       try {
         const opened = await folderThreadClient.execute({
-          kind: "open-work-project-conversation",
+          kind: THREAD_COMMAND.folder.openProjectConversation,
           projectId: project.id,
           ...(model === undefined
             ? {}
@@ -9809,7 +9810,7 @@ function LaunchedShell(
       resolveDraftProviderSelection(groups, codeDraftPreferredSelection) ??
       firstSelectableProviderSelection(groups);
     const opened = await codeController.execute({
-      kind: "open-code-project-conversation",
+      kind: THREAD_COMMAND.checkout.openProjectConversation,
       projectId: project.id,
       ...(model === undefined
         ? {}
@@ -10434,7 +10435,7 @@ function LaunchedShell(
         ? candidateChatProjectId
         : undefined;
     const createdThread = await chatController.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       title,
       ...(activeChatProjectId === undefined ? {} : { projectId: activeChatProjectId }),
     });
@@ -11007,7 +11008,7 @@ function LaunchedShell(
     if (!toolsOffStart || !resolveDraftProviderSelection(textOnlyGroups, selection)) return false;
     if (
       refuseUnlessCreatableDestination({
-        action: "create-tools-off-chat-thread",
+        action: THREAD_COMMAND.text.createToolsOff,
         onlyThisHost: true,
         onRefuse: draft.onRefuse,
       }) === undefined
@@ -11018,7 +11019,7 @@ function LaunchedShell(
     try {
       const created = await chatController.execute(
         {
-          kind: "create-tools-off-chat-thread",
+          kind: THREAD_COMMAND.text.createToolsOff,
           toolsOff: true,
           title: draft.title,
           providerInstanceId: selection.providerInstanceId,
@@ -11140,7 +11141,7 @@ function LaunchedShell(
     let worktreeLaunch: ReturnType<typeof trackWorktreeLaunch> | undefined;
     try {
       const destinationHostId = refuseUnlessCreatableDestination({
-        action: "create-code-thread",
+        action: THREAD_COMMAND.checkout.create,
         requiredCapability: "code",
         onlyThisHost: true,
         onRefuse: (reason) => showDraftError(reason),
@@ -11307,7 +11308,8 @@ function LaunchedShell(
         return false;
       }
       const command = plan.command;
-      const binding = command.kind === "create-code-thread" ? command.thread.checkoutId : undefined;
+      const binding =
+        command.kind === THREAD_COMMAND.checkout.create ? command.thread.checkoutId : undefined;
       if (attempt) await attempt.creating(project.id, binding);
       else if (plannerReview === undefined)
         attempt = await reserveFirstSend(
@@ -11322,7 +11324,7 @@ function LaunchedShell(
       let created: Awaited<ReturnType<typeof codeController.execute>>;
       if (
         serverProject === undefined &&
-        command.kind === "create-managed-code-thread" &&
+        command.kind === THREAD_COMMAND.checkout.createManaged &&
         input.presentation !== undefined
       ) {
         const { trackWorktreeLaunch } = await import("./code/WorktreeLaunchProgress");
@@ -11343,8 +11345,8 @@ function LaunchedShell(
         });
       else {
         if (
-          command.kind !== "create-code-thread" &&
-          command.kind !== "create-managed-code-thread"
+          command.kind !== THREAD_COMMAND.checkout.create &&
+          command.kind !== THREAD_COMMAND.checkout.createManaged
         ) {
           showDraftError("This proposal cannot use that creation command.");
           return false;
@@ -11676,7 +11678,7 @@ function LaunchedShell(
         };
         const result = await chatController.execute(
           {
-            kind: "create-chat-thread",
+            kind: THREAD_COMMAND.text.create,
             threadId: decodeThreadId(attempt.threadId),
             title,
             ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
@@ -11714,7 +11716,7 @@ function LaunchedShell(
         ) {
           const changed = await chatController.execute(
             {
-              kind: "change-chat-provider",
+              kind: THREAD_COMMAND.text.changeProvider,
               threadId: thread.id,
               expectedVersion: thread.version,
               providerInstanceId: draftSelection.providerInstanceId,
@@ -11766,7 +11768,7 @@ function LaunchedShell(
           await attempt.dispatch();
           const sent = await chatController.execute(
             {
-              kind: "send-chat-turn",
+              kind: THREAD_COMMAND.text.sendTurn,
               submissionId,
               ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
               ...(draftExtensionSelections.length === 0
@@ -11799,7 +11801,7 @@ function LaunchedShell(
         stay?.report({ status: "started", threadId: String(thread.id) });
       } else if (mode === "code") {
         const destinationHostId = refuseUnlessCreatableDestination({
-          action: "create-code-thread",
+          action: THREAD_COMMAND.checkout.create,
           requiredCapability: "code",
           onlyThisHost: true,
           onRefuse: (reason) => setDraftError(reason),
@@ -11913,7 +11915,7 @@ function LaunchedShell(
         let creationRefused = false;
         const created = await codeController.execute(
           {
-            kind: "create-code-thread",
+            kind: THREAD_COMMAND.checkout.create,
             thread,
             ...(terminalSession === undefined ? {} : { terminalSession }),
           },
@@ -11957,7 +11959,7 @@ function LaunchedShell(
         }
       } else if (mode === "work") {
         const destinationHostId = refuseUnlessCreatableDestination({
-          action: "create-work-thread",
+          action: THREAD_COMMAND.folder.create,
           requiredCapability: "work",
           onRefuse: (reason) => showDraftError(reason),
         });
@@ -12072,7 +12074,7 @@ function LaunchedShell(
             bindingRevisionId,
           );
         const created = await folderThreadClient.execute({
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId: decodeThreadId(attempt.threadId),
           projectId: project.id,
           title,
@@ -12114,7 +12116,7 @@ function LaunchedShell(
           const attachmentIds = await stageWorkImages(created.thread.id, images ?? []);
           await attempt.dispatch();
           const started = await workTurnClient.startFirstTurn({
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             ...(computerUseSelection === undefined || onServer ? {} : { computerUseSelection }),
             ...(extensionSelections === undefined || extensionSelections.length === 0
               ? {}
@@ -13763,7 +13765,7 @@ function LaunchedShell(
                         { when },
                       )
                     : actions.tryWorkRestCommand(moveRequest.threadId, (expectedVersion) => ({
-                        kind: "move-work-thread",
+                        kind: THREAD_COMMAND.folder.move,
                         threadId: decodeThreadId(moveRequest.threadId),
                         expectedVersion,
                         projectId: decodeProjectId(projectId),

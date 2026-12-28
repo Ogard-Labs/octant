@@ -39,7 +39,10 @@ Desktop Settings has independent visibility switches for the first two.
 Hiding either scope preserves its data. **Side Chat** names a separate feature.
 
 The API routes `chat`, `work` and `code` identify the existing formats for
-these bindings. Versioned commands and links retain their spelling. On the
+these bindings. Host and client code select operations by resource binding
+through the shared [thread protocol](../../packages/contracts/src/threadProtocol.ts).
+Its published command names, attachment headers and links stay readable by
+installed clients. A route by itself grants no permissions. On the
 first start after upgrade the host [migrates the saved threads and settings](journal-and-replay.md#thread-snapshots).
 Opening a row restores its history and layout and checks its current
 Project, files and permissions.

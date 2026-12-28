@@ -202,6 +202,7 @@
     "./device-host": "./src/deviceHost.ts",
     "./thread-checkpoints": "./src/threadCheckpoints.ts",
     "./thread": "./src/thread.ts",
+    "./thread-protocol": "./src/threadProtocol.ts",
     "./thread-id": "./src/threadId.ts",
     "./thread-responses": "./src/threadResponses.ts",
     "./thread-creation": "./src/threadCreation.ts",

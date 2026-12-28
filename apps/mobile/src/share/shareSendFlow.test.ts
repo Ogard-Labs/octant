@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -346,7 +347,10 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
           ? (JSON.parse(request.body) as Record<string, unknown>)
           : undefined;
       calls.push({ method: request.method, path: request.path, body: parsedBody });
-      if (request.path === "/api/chat/commands" && parsedBody?.kind === "create-chat-thread") {
+      if (
+        request.path === "/api/chat/commands" &&
+        parsedBody?.kind === THREAD_COMMAND.text.create
+      ) {
         return new Response(JSON.stringify({ kind: "thread-created", thread: threadPayload }));
       }
       if (request.path === "/api/chat/attachments") {
@@ -363,7 +367,10 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
           }),
         );
       }
-      if (request.path === "/api/chat/commands" && parsedBody?.kind === "send-chat-turn") {
+      if (
+        request.path === "/api/chat/commands" &&
+        parsedBody?.kind === THREAD_COMMAND.text.sendTurn
+      ) {
         return new Response(JSON.stringify({ kind: "turn-accepted" }));
       }
       if (request.path.startsWith("/api/chat/threads/")) {
@@ -416,7 +423,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
       `GET /api/chat/threads/${threadId}`,
     ]);
     const sendTurnBody = calls[2]?.body as Record<string, unknown>;
-    expect(sendTurnBody.kind).toBe("send-chat-turn");
+    expect(sendTurnBody.kind).toBe(THREAD_COMMAND.text.sendTurn);
     expect(sendTurnBody.attachmentIds).toEqual([attachmentId]);
     expect(sendTurnBody).not.toHaveProperty("typedByPerson");
     expect(cleanupSpy).toHaveBeenCalledTimes(1);
@@ -503,7 +510,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     const transport = makeTransport(HOST_READY.hostId, (request) => {
       if (request.method === "POST" && request.path === "/api/chat/commands") {
         const payload = JSON.parse(String(request.body ?? "{}")) as { readonly kind?: string };
-        if (payload.kind === "create-chat-thread") {
+        if (payload.kind === THREAD_COMMAND.text.create) {
           return new Response(
             JSON.stringify({
               kind: "thread-created",

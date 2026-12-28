@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import "./code-terminal-pane.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useDockBarControls } from "../shell/dockBarControls";
@@ -1193,7 +1194,8 @@ function browserGrantRefusal(grant: TerminalBrowserGrantOutcome | undefined): st
 const REFUSALS: Readonly<Record<TerminalBrowserGrantRefusalReason, string>> = {
   "not-local-window":
     "Only the person at a window on this computer can let a terminal use the Browser.",
-  "not-a-code-thread": "Open the Browser from a terminal in a thread with a checkout.",
+  [THREAD_PROTOCOL.checkoutRequired]:
+    "Open the Browser from a terminal in a thread with a checkout.",
   "thread-not-active":
     "This thread is archived or settled, so its terminal cannot use the Browser.",
   "window-cannot-open-thread": "This window cannot open this thread's Project.",

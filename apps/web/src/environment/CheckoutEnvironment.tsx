@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ThreadActivityEnvironment } from "../threadActivity/ThreadActivityEnvironment";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type {
@@ -753,7 +754,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             value={workingDirectory}
             onApply={async (nextWorkingDirectory) => {
               const result = await props.onExecute?.({
-                kind: "change-code-thread-working-directory",
+                kind: THREAD_COMMAND.checkout.changeWorkingDirectory,
                 threadId: props.tab.threadId,
                 expectedVersion: folderVersion,
                 workingDirectory: nextWorkingDirectory,

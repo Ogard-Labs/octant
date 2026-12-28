@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { AnyAttachmentMediaType, NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES } from "./attachmentMediaType";
 import {
   NonEmptyTrimmedString,
@@ -398,7 +399,7 @@ export const WorkTurnState = Schema.Struct({
 export type WorkTurnState = typeof WorkTurnState.Type;
 
 export const StartFolderThreadTurnCommand = Schema.Struct({
-  kind: Schema.Literal("start-work-thread-turn"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.startTurn),
   /** Send only as the first turn on the reviewed thread, Project and provider. */
   expectedFirstTurn: Schema.optional(
     Schema.Struct({
@@ -476,7 +477,7 @@ export const StartFolderThreadTurnCommand = Schema.Struct({
 export type StartFolderThreadTurnCommand = typeof StartFolderThreadTurnCommand.Type;
 
 export const CancelWorkTurnCommand = Schema.Struct({
-  kind: Schema.Literals(["cancel-work-turn", "force-stop-work-turn"]),
+  kind: Schema.Literals([THREAD_COMMAND.folder.cancelTurn, THREAD_COMMAND.folder.forceStopTurn]),
   requestId: WorkTurnRequestId,
   threadId: ThreadId,
   turnId: WorkTurnId,
@@ -742,7 +743,7 @@ export type WorkTurnUpdated = typeof WorkTurnUpdated.Type;
  * they are. `rewindId` names the journaled removal, so a retry answers from it.
  */
 export const RewindFolderThreadCommand = Schema.Struct({
-  kind: Schema.Literal("rewind-work-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.folder.rewind),
   rewindId: WorkTurnRequestId,
   threadId: ThreadId,
   /** The first turn the rewind removes; every later turn goes with it. */

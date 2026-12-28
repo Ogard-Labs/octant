@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { MAX_PROVIDER_ATTACHMENTS, decodeProviderSessionId } from "@octant/contracts";
 import {
   decodeWorkTurnAuthority,
@@ -80,7 +81,7 @@ describe("WorkTurnRuntime", () => {
       answerTool: () => Effect.void,
     };
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -188,7 +189,7 @@ describe("WorkTurnRuntime", () => {
       },
     };
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -282,7 +283,7 @@ describe("WorkTurnRuntime", () => {
 
     const outcome = await new WorkTurnRuntime().run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -356,7 +357,7 @@ describe("WorkTurnRuntime", () => {
 
     const outcome = await new WorkTurnRuntime().run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -429,7 +430,7 @@ describe("WorkTurnRuntime", () => {
         } as never),
     };
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -497,7 +498,7 @@ describe("WorkTurnRuntime", () => {
         } as never),
     };
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -562,7 +563,7 @@ describe("WorkTurnRuntime", () => {
       { ...envelope, kind: "completed" },
     ];
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -691,7 +692,7 @@ describe("WorkTurnRuntime", () => {
       { ...envelope, kind: "completed" },
     ];
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -840,7 +841,7 @@ describe("WorkTurnRuntime", () => {
         } as never),
     };
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -932,7 +933,7 @@ describe("WorkTurnRuntime", () => {
         } as never),
     };
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -1034,7 +1035,7 @@ describe("WorkTurnRuntime", () => {
         },
       };
       const command = decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -1124,7 +1125,7 @@ describe("WorkTurnRuntime", () => {
       };
       const outcome = await new WorkTurnRuntime().run({
         command: decodeStartFolderThreadTurnCommand({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,
@@ -1211,7 +1212,7 @@ describe("WorkTurnRuntime", () => {
     };
     const outcome = await new WorkTurnRuntime({ timeoutMs: 1_000 }).run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -1307,7 +1308,7 @@ describe("WorkTurnRuntime", () => {
     };
     const outcome = await new WorkTurnRuntime({ timeoutMs: 1_000 }).run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -1419,7 +1420,7 @@ describe("WorkTurnRuntime", () => {
     };
     const outcome = await new WorkTurnRuntime({ timeoutMs: 1_000 }).run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -1524,7 +1525,7 @@ describe("WorkTurnRuntime", () => {
       };
       await new WorkTurnRuntime({ timeoutMs: 1_000 }).run({
         command: decodeStartFolderThreadTurnCommand({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,
@@ -1617,7 +1618,7 @@ describe("WorkTurnRuntime", () => {
       };
       await new WorkTurnRuntime({ timeoutMs: 1_000 }).run({
         command: decodeStartFolderThreadTurnCommand({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,
@@ -1706,7 +1707,7 @@ describe("WorkTurnRuntime", () => {
     const outcome = await new WorkTurnRuntime({ timeoutMs: 1_000 }).run({
       onToolSteps: (steps) => stepUpdates.push(steps),
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -1784,7 +1785,7 @@ describe("WorkTurnRuntime", () => {
     };
     await new WorkTurnRuntime({ timeoutMs: 1_000 }).run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -1844,7 +1845,7 @@ describe("WorkTurnRuntime", () => {
     };
     const outcome = await new WorkTurnRuntime({ timeoutMs: 80 }).run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -1940,7 +1941,7 @@ describe("WorkTurnRuntime", () => {
     };
     const outcome = await new WorkTurnRuntime({ stalledTurnLimitMs: () => 10 }).run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -1988,7 +1989,7 @@ describe("WorkTurnRuntime", () => {
       };
       await new WorkTurnRuntime({ timeoutMs: 10 }).run({
         command: decodeStartFolderThreadTurnCommand({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,
@@ -2056,7 +2057,7 @@ describe("WorkTurnRuntime", () => {
     const deltas: string[] = [];
     const outcome = await new WorkTurnRuntime({ timeoutMs: 200 }).run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -2126,7 +2127,7 @@ describe("WorkTurnRuntime", () => {
 
     await new WorkTurnRuntime().run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -2192,7 +2193,7 @@ describe("WorkTurnRuntime", () => {
     const turn = (access?: "ask-first" | "auto-accept-edits" | "plan") =>
       new WorkTurnRuntime().run({
         command: decodeStartFolderThreadTurnCommand({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,
@@ -2261,7 +2262,7 @@ describe("WorkTurnRuntime", () => {
 
     await new WorkTurnRuntime().run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -2309,7 +2310,7 @@ describe("WorkTurnRuntime", () => {
     controller.abort();
     const outcome = await new WorkTurnRuntime().run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -2335,7 +2336,7 @@ describe("WorkTurnRuntime", () => {
 
   describe("a session the host keeps past its turn", () => {
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -2568,7 +2569,7 @@ describe("WorkTurnRuntime", () => {
     const at = (seconds: number) => decodeTimestamp(new Date(base + seconds * 1000).toISOString());
     const command = () =>
       decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -2911,7 +2912,7 @@ describe("WorkTurnRuntime", () => {
       };
       const outcome = new WorkTurnRuntime({ timeoutMs: 2_000 }).run({
         command: decodeStartFolderThreadTurnCommand({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,
@@ -3057,7 +3058,7 @@ describe("WorkTurnRuntime", () => {
     let runs = 0;
     const outcome = await new WorkTurnRuntime().run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -3136,7 +3137,7 @@ describe("WorkTurnRuntime", () => {
     let runs = 0;
     const outcome = await new WorkTurnRuntime().run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -3217,7 +3218,7 @@ describe("WorkTurnRuntime", () => {
       };
       return new WorkTurnRuntime().run({
         command: decodeStartFolderThreadTurnCommand({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,
@@ -3293,7 +3294,7 @@ describe("WorkTurnRuntime", () => {
     };
     const outcome = await new WorkTurnRuntime({ stalledTurnLimitMs: () => 15 }).run({
       command: decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -3339,7 +3340,7 @@ describe("WorkTurnRuntime", () => {
 
     const command = () =>
       decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -3588,7 +3589,7 @@ describe("WorkTurnRuntime", () => {
   describe("provider auto-review and Strict outside-content withdrawal", () => {
     const baseCommand = () =>
       decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,

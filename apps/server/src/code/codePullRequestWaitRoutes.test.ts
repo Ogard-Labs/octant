@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { decodeThreadId, decodeWindowId } from "@octant/contracts";
 import {
@@ -49,7 +50,7 @@ const stop = (
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
     body: JSON.stringify({
-      kind: "stop-code-thread-pull-request-wait",
+      kind: THREAD_COMMAND.checkout.stopPullRequestWait,
       threadId,
       wait: "watch",
       target,
@@ -77,7 +78,7 @@ describe("Code thread pull-request wait routes", () => {
 
     const stopped = await handle(stop());
     expect(await stopped?.json()).toEqual({
-      kind: "code-thread-pull-request-wait-stopped",
+      kind: THREAD_PROTOCOL.pullRequestWaitStopped,
       stopped: true,
     });
     expect(stopThreadWait).toHaveBeenCalledWith({

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -391,7 +392,7 @@ describe("continuing a thread on the account it was handed to", () => {
     expect(startFirstTurn).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
       expect.objectContaining({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         prompt: "Keep going.",
         authority: expect.objectContaining({ providerInstanceId: ids.target }),
       }),
@@ -417,7 +418,7 @@ describe("continuing a thread on the account it was handed to", () => {
     await expect(run(chatStop)).resolves.toEqual({ kind: "continued", at: NOW });
     expect(execute).toHaveBeenCalledOnce();
     expect(execute.mock.calls[0]?.[0]).toMatchObject({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       attemptId: ids.attempt,
       turnId: ids.turn,
     });

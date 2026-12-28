@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import type {
   CodeBranchConflictQuery,
   CodeBranchConflicts,
@@ -695,7 +696,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         throw invalidCommand();
       }
       const progress =
-        validated.kind === "create-managed-code-thread" ? onWorktreeProgress : undefined;
+        validated.kind === THREAD_COMMAND.checkout.createManaged ? onWorktreeProgress : undefined;
       const readWorktreeCreation =
         progress === undefined ? undefined : (await import("./codeWorktreeCreationStream")).default;
       const response = await requestRaw(
@@ -715,7 +716,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       if (
         readWorktreeCreation !== undefined &&
         progress !== undefined &&
-        validated.kind === "create-managed-code-thread" &&
+        validated.kind === THREAD_COMMAND.checkout.createManaged &&
         response.ok &&
         response.headers.get("content-type")?.split(";", 1)[0] === "application/x-ndjson"
       ) {
@@ -1375,7 +1376,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           headers: {
             ...headers,
             "content-type": "text/plain; charset=utf-8",
-            "x-octant-code-thread-id": String(threadId),
+            [THREAD_HEADERS.checkout.threadId]: String(threadId),
           },
           body: text,
         },
@@ -1403,9 +1404,9 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           headers: {
             ...headers,
             "content-type": input.mediaType,
-            "x-octant-code-thread-id": String(input.threadId),
-            "x-octant-code-attachment-id": String(input.attachmentId),
-            "x-octant-code-display-name": encodeURIComponent(input.displayName),
+            [THREAD_HEADERS.checkout.threadId]: String(input.threadId),
+            [THREAD_HEADERS.checkout.attachmentId]: String(input.attachmentId),
+            [THREAD_HEADERS.checkout.displayName]: encodeURIComponent(input.displayName),
           },
           body: input.bytes as unknown as BodyInit,
         },
@@ -1551,7 +1552,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           headers: {
             ...headers,
             "content-type": "text/plain; charset=utf-8",
-            "x-octant-code-thread-id": String(input.threadId),
+            [THREAD_HEADERS.checkout.threadId]: String(input.threadId),
             "x-octant-code-checkout-id": String(input.checkoutId),
             "x-octant-code-relative-path": encodeURIComponent(input.path),
             "x-octant-code-file-device": input.expectedIdentity.device,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeCodeCheckoutId, decodeThreadRepositoryResult } from "@octant/contracts/code";
 import { decodeAggregateVersion } from "@octant/contracts/events";
@@ -89,7 +90,7 @@ async function setup(initial: object = selection, plan = false) {
     expect(screen.getByRole("button", { name: "Attach repository" })).toBeEnabled(),
   );
   expect(execute).toHaveBeenCalledWith(
-    { kind: "read-code-thread-repositories", threadId, expectedVersion: 7 },
+    { kind: THREAD_COMMAND.checkout.readRepositories, threadId, expectedVersion: 7 },
     expect.any(AbortSignal),
   );
   const setVersion = (version: number) => rerender(dialog(version));
@@ -156,7 +157,7 @@ describe("thread folder and repository controls", () => {
     expect(execute).toHaveBeenNthCalledWith(
       2,
       {
-        kind: "select-code-thread-repository",
+        kind: THREAD_COMMAND.checkout.selectRepository,
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 1,
@@ -173,7 +174,7 @@ describe("thread folder and repository controls", () => {
     expect(execute).toHaveBeenNthCalledWith(
       4,
       {
-        kind: "remove-code-thread-repository",
+        kind: THREAD_COMMAND.checkout.removeRepository,
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 2,
@@ -203,7 +204,7 @@ describe("thread folder and repository controls", () => {
     expect(execute).toHaveBeenNthCalledWith(
       2,
       {
-        kind: "select-code-thread-folder",
+        kind: THREAD_COMMAND.checkout.selectFolder,
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 0,
@@ -223,7 +224,7 @@ describe("thread folder and repository controls", () => {
     expect(execute).toHaveBeenNthCalledWith(
       4,
       {
-        kind: "remove-code-thread-repository",
+        kind: THREAD_COMMAND.checkout.removeRepository,
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 1,
@@ -253,7 +254,7 @@ describe("thread folder and repository controls", () => {
       expect(execute).toHaveBeenNthCalledWith(
         2,
         {
-          kind: "set-code-thread-repository-agent-access",
+          kind: THREAD_COMMAND.checkout.setRepositoryAgentAccess,
           threadId,
           expectedVersion: 7,
           expectedSelectionVersion: 2,
@@ -269,7 +270,7 @@ describe("thread folder and repository controls", () => {
       expect(execute).toHaveBeenNthCalledWith(
         4,
         {
-          kind: "set-code-thread-repository-access",
+          kind: THREAD_COMMAND.checkout.setRepositoryAccess,
           threadId,
           expectedVersion: 7,
           expectedSelectionVersion: 3,
@@ -309,7 +310,7 @@ describe("thread folder and repository controls", () => {
     expect(execute).toHaveBeenNthCalledWith(
       2,
       {
-        kind: "set-code-thread-repository-agent-access",
+        kind: THREAD_COMMAND.checkout.setRepositoryAgentAccess,
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 2,
@@ -368,7 +369,7 @@ describe("thread folder and repository controls", () => {
       await user.click(section.getByRole("button", { name: "Unstaged changes" }));
       expect(execute).toHaveBeenLastCalledWith(
         {
-          kind: "read-code-thread-repository-diff",
+          kind: THREAD_COMMAND.checkout.readRepositoryDiff,
           threadId,
           expectedVersion: 7,
           expectedSelectionVersion: 2,
@@ -428,7 +429,7 @@ describe("thread folder and repository controls", () => {
       expect(execute).toHaveBeenNthCalledWith(
         3,
         {
-          kind: "update-code-thread-repository-index",
+          kind: THREAD_COMMAND.checkout.updateRepositoryIndex,
           threadId,
           expectedVersion: 7,
           expectedSelectionVersion: 2,
@@ -440,7 +441,7 @@ describe("thread folder and repository controls", () => {
       );
       await waitFor(() => expect(execute).toHaveBeenCalledTimes(4));
       expect(execute).toHaveBeenLastCalledWith(
-        { kind: "read-code-thread-repositories", threadId, expectedVersion: 7 },
+        { kind: THREAD_COMMAND.checkout.readRepositories, threadId, expectedVersion: 7 },
         expect.any(AbortSignal),
       );
       expect(screen.queryByText(reviewed.diff.text)).toBeNull();
@@ -508,7 +509,7 @@ describe("thread folder and repository controls", () => {
     await user.click(section.getByRole("button", { name: "Open file" }));
     expect(execute).toHaveBeenLastCalledWith(
       {
-        kind: "open-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.openRepositoryFile,
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 2,
@@ -540,7 +541,7 @@ describe("thread folder and repository controls", () => {
     await user.click(section.getByRole("button", { name: "Save file" }));
     expect(execute).toHaveBeenLastCalledWith(
       {
-        kind: "save-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.saveRepositoryFile,
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 2,

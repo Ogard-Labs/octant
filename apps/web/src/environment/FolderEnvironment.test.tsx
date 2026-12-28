@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import {
   decodeThreadId,
@@ -252,7 +253,7 @@ describe("FolderEnvironment", () => {
     await waitFor(
       () =>
         expect(client.execute).toHaveBeenCalledWith({
-          kind: "change-work-thread-working-directory",
+          kind: THREAD_COMMAND.folder.changeWorkingDirectory,
           threadId,
           expectedVersion: 1,
           workingDirectory: "research/brief",

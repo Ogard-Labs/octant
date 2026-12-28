@@ -472,7 +472,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     projects: projectService,
     activeContextResolver: (windowId: WindowId, target?: PreviewTarget) =>
       resolvePreviewActiveContext(shellService.bootstrap(windowId), target),
-    // Plan mode is a Code-thread execution policy: hide and server-enforce
+    // Plan mode is a checkout execution policy. Hide and server-enforce
     // every host handoff flag for plan-mode threads so Finder reveal,
     // Quick Look, and open-external can never be commanded from a read-only
     // thread even when a renderer capability flag slipped through.

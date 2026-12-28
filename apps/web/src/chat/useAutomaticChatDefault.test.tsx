@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createChatClient } from "@octant/client-runtime/chat-client";
 import { decodeChatSettings, type ChatBootstrap } from "@octant/contracts/chat";
 import { act, cleanup, renderHook } from "@testing-library/react";
@@ -155,7 +156,7 @@ describe("useAutomaticChatDefault", () => {
     const { updatedAt: _updatedAt, version: _version, ...choice } = chosen;
     act(() => {
       void result.current.updateSettings({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 0,
         ...choice,
       } as never);

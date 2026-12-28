@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { DeviceOwnership } from "../deviceOwnership";
 import { PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
 import { OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
@@ -810,7 +811,7 @@ describe("CodeOperationRuntime", () => {
       effect: {
         kind: "operation",
         command: {
-          kind: "rewind-code-thread",
+          kind: THREAD_COMMAND.checkout.rewind,
           threadId,
           checkoutId,
           operationId: operationId(9),
@@ -1653,7 +1654,7 @@ describe("CodeOperationRuntime", () => {
       });
       await expect(
         fixture.runtime.execute(windowId, {
-          kind: "rewind-code-thread",
+          kind: THREAD_COMMAND.checkout.rewind,
           operationId: operationId(61),
           threadId,
           checkoutId: movedCheckoutId,
@@ -3691,7 +3692,7 @@ describe("CodeOperationRuntime", () => {
       await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
       const rewind = (scope: "conversation" | "both", id: number) =>
         fixture.runtime.execute(windowId, {
-          kind: "rewind-code-thread",
+          kind: THREAD_COMMAND.checkout.rewind,
           operationId: operationId(id),
           threadId,
           checkoutId,
@@ -15437,7 +15438,7 @@ describe("CodeOperationRuntime", () => {
 
 describe("managed Code creation approval", () => {
   const managedCommand = {
-    kind: "create-managed-code-thread" as const,
+    kind: THREAD_COMMAND.checkout.createManaged,
     threadId: decodeThreadId("90000000-0000-4000-8000-000000000009"),
     projectId: thread().projectId,
     bindingRevisionId: thread().bindingRevisionId,
@@ -15466,7 +15467,7 @@ describe("managed Code creation approval", () => {
 
     await expect(
       fixture.runtime.prepareApproval(windowId, {
-        effect: { kind: "create-managed-code-thread-full-access", command: managedCommand },
+        effect: { kind: THREAD_PROTOCOL.managedFullAccess, command: managedCommand },
       }),
     ).resolves.toBeUndefined();
     expect(managedThreadCreation.prepare).not.toHaveBeenCalled();
@@ -15493,7 +15494,7 @@ describe("managed Code creation approval", () => {
       managedThreadCreation: managedThreadCreation as never,
     });
     const request = {
-      effect: { kind: "create-managed-code-thread-full-access" as const, command: managedCommand },
+      effect: { kind: THREAD_PROTOCOL.managedFullAccess, command: managedCommand },
     };
     const challenge = await fixture.runtime.prepareApproval(windowId, request);
     expect(challenge).toMatchObject({
@@ -16323,7 +16324,7 @@ describe("provider switch handoff", () => {
 
   function rewindFrom(from: number, scope: "conversation" | "files" | "both" = "conversation") {
     return {
-      kind: "rewind-code-thread" as const,
+      kind: THREAD_COMMAND.checkout.rewind,
       operationId: operationId(90),
       threadId,
       checkoutId,

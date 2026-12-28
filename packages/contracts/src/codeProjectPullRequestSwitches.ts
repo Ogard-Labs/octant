@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
@@ -327,7 +328,7 @@ export type ThreadPullRequestWaits = typeof ThreadPullRequestWaits.Type;
 
 /** The person stops one of a thread's own waits. Babysitting stops as Auto-fix. */
 export const StopThreadPullRequestWait = Schema.Struct({
-  kind: Schema.Literal("stop-code-thread-pull-request-wait"),
+  kind: Schema.Literal(THREAD_COMMAND.checkout.stopPullRequestWait),
   threadId: ThreadId,
   wait: Schema.Literals(["watch", "auto-fix"]),
   target: CodeProjectPullRequestForgeTarget,
@@ -336,7 +337,7 @@ export const StopThreadPullRequestWait = Schema.Struct({
 export type StopThreadPullRequestWait = typeof StopThreadPullRequestWait.Type;
 
 export const StopThreadPullRequestWaitResult = Schema.Struct({
-  kind: Schema.Literal("code-thread-pull-request-wait-stopped"),
+  kind: Schema.Literal(THREAD_PROTOCOL.pullRequestWaitStopped),
   /** False when that wait had already ended, or a later one took its place. */
   stopped: Schema.Boolean,
 });

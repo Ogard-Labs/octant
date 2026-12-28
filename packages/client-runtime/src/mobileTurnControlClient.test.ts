@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
@@ -58,7 +59,7 @@ describe("stopping a turn from the phone", () => {
     expect(sent).toEqual([
       {
         path: "/api/work/turns/cancel",
-        body: { kind: "cancel-work-turn", requestId, threadId, turnId },
+        body: { kind: THREAD_COMMAND.folder.cancelTurn, requestId, threadId, turnId },
       },
     ]);
   });

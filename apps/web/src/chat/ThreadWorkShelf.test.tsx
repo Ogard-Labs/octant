@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeThreadWorkItemId,
@@ -121,7 +122,7 @@ describe("ThreadWorkShelf", () => {
     await user.click(screen.getByRole("button", { name: "Save Confirm the design" }));
 
     expect(onEdit).toHaveBeenCalledWith({
-      kind: "edit-chat-work-item",
+      kind: THREAD_COMMAND.text.editWorkItem,
       threadId,
       expectedVersion: version,
       itemId,
@@ -131,7 +132,7 @@ describe("ThreadWorkShelf", () => {
 
     await user.click(screen.getByRole("button", { name: "Complete Draft the release note" }));
     expect(onComplete).toHaveBeenCalledWith({
-      kind: "complete-chat-work-item",
+      kind: THREAD_COMMAND.text.completeWorkItem,
       threadId,
       expectedVersion: version,
       itemId: currentItems[1]!.id,
@@ -145,7 +146,7 @@ describe("ThreadWorkShelf", () => {
 
     await user.click(screen.getByRole("button", { name: "Complete follow-up" }));
     expect(onCompleteFollowUp).toHaveBeenCalledWith({
-      kind: "complete-chat-follow-up",
+      kind: THREAD_COMMAND.text.completeFollowUp,
       threadId,
       expectedVersion: 9,
       acknowledgedThroughSequence: 8,

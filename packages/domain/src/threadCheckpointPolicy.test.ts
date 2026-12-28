@@ -135,7 +135,7 @@ describe("restoring from a checkpoint", () => {
       thread: chatFacts,
     });
     expect(decision).toEqual({
-      status: "branches-chat",
+      status: "branches-thread",
       threadId: ids.folderlessThread,
       turnId: ids.chatTurn,
     });
@@ -147,7 +147,7 @@ describe("restoring from a checkpoint", () => {
       thread: codeFacts,
     });
     expect(decision).toEqual({
-      status: "creates-code-thread",
+      status: "creates-thread-with-checkout",
       sourceThreadId: ids.checkoutThread,
       operationId: ids.operation,
       revision,

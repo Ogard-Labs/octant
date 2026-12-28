@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
 import type { TodoClient, TodoListHostClient } from "@octant/client-runtime/todo-client";
 import { decodeProjectSummary } from "@octant/contracts/projects";
@@ -232,10 +233,10 @@ describe("starting a thread from a to-do", () => {
         }),
       );
       expect(chatApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-chat-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
       );
       expect(chatApi.execute).not.toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "send-chat-turn" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
       );
       finishLink?.(
         linkOutcome === "saved"
@@ -244,7 +245,7 @@ describe("starting a thread from a to-do", () => {
       );
       await waitFor(() =>
         expect(chatApi.execute).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: "send-chat-turn" }),
+          expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
         ),
       );
     },
@@ -306,7 +307,7 @@ describe("starting a thread from a to-do", () => {
 
     await waitFor(() =>
       expect(chatApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-chat-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
       ),
     );
     expect(change).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "link-todo-thread" }));

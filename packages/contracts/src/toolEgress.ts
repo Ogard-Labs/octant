@@ -10,6 +10,7 @@
  * field that is not named here.
  */
 
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateId, EventActorDeviceId, UtcTimestamp } from "./events";
@@ -447,7 +448,7 @@ export const ToolEgressCommand = Schema.Union([
 export type ToolEgressCommand = typeof ToolEgressCommand.Type;
 
 export const ToolEgressCommandRefusalReason = Schema.Literals([
-  "not-a-code-thread",
+  THREAD_PROTOCOL.checkoutRequired,
   "thread-tainted",
   "needs-local-window",
   "invalid-host",

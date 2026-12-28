@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { type ThreadStream } from "@octant/contracts/modes";
 import {
   readToolEnabledThreadWithoutFolder,
@@ -1102,7 +1103,7 @@ export function continueChatTurns(deps: ChatRestartContinuationDependencies) {
         chat
           .execute(
             {
-              kind: "send-chat-turn",
+              kind: THREAD_COMMAND.text.sendTurn,
               threadId: thread.id,
               expectedVersion: thread.version,
               prompt,
@@ -1279,7 +1280,7 @@ function continueCutOffWorkTurns(deps: WorkRestartContinuationDependencies) {
         const result = await work.startFirstTurn(
           ROUTINE_HOST_SCOPE_ID,
           {
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             requestId: decodeWorkTurnRequestId(continuation),
             turnId: continuedTurnId,
             threadId: thread.id,

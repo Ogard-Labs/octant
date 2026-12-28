@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { AUTOMATION_FOLLOW_UP_TURN_HEADING } from "@octant/contracts";
 import type {
@@ -196,7 +197,7 @@ describe("Code routine threads", () => {
       scopeId,
     });
     expect(asked.execute.mock.calls[0]?.[1]).toMatchObject({
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       executionPolicy: "approval-gated",
     });
 
@@ -208,7 +209,7 @@ describe("Code routine threads", () => {
       scopeId,
     });
     expect(optedIn.execute.mock.calls[0]?.[1]).toMatchObject({
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       executionPolicy: "full-access",
     });
   });

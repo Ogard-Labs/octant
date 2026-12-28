@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeWorkTurnAuthority,
@@ -43,7 +44,7 @@ describe("createWorkTurnClient", () => {
     });
     await expect(
       client.startFirstTurn({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -133,7 +134,7 @@ describe("createWorkTurnClient", () => {
 
     await expect(
       client.startFirstTurn({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -147,7 +148,7 @@ describe("createWorkTurnClient", () => {
     });
     await expect(
       client.cancelFirstTurn({
-        kind: "cancel-work-turn",
+        kind: THREAD_COMMAND.folder.cancelTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,

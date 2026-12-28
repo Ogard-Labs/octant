@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "./threadProtocol";
 import { MAX_REPO_LESSON_CORRECTION } from "./repoLessons";
 import {
   GuidString,
@@ -1117,7 +1118,7 @@ const PreviewCodeRewind = Schema.Struct({
  * the record that removes them from the thread.
  */
 const RewindCheckoutThread = Schema.Struct({
-  kind: Schema.Literal("rewind-code-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.checkout.rewind),
   ...OperationScope,
   fromOperationId: CodeOperationId,
   scope: CodeRewindScope,
@@ -2802,7 +2803,7 @@ export const MAX_CHECKOUT_THREAD_METADATA_VIEW_SIZE = 5_000;
 export const MAX_CHECKOUT_THREAD_METADATA_RECOVERY_REASONS = 8;
 
 /**
- * Whether a piece of derived Code-thread metadata reflects a successful live
+ * Whether a piece of derived checkout thread metadata reflects a successful live
  * observation (`fresh`) or a last-known value that could not be refreshed
  * (`stale`). Cached observations retain that distinction on replay.
  */
@@ -3031,7 +3032,7 @@ export type CheckoutThreadFollowUp = typeof CheckoutThreadFollowUp.Type;
  * acknowledged marker exactly once.
  */
 export const OpenCodeFollowUpCommand = Schema.Struct({
-  kind: Schema.Literal("open-code-follow-up"),
+  kind: Schema.Literal(THREAD_COMMAND.checkout.openFollowUp),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   reason: NonEmptyTrimmedString,
@@ -3046,7 +3047,7 @@ export type OpenCodeFollowUpCommand = typeof OpenCodeFollowUpCommand.Type;
  * reopen it, but a previously acknowledged sequence never does.
  */
 export const CompleteCodeFollowUpCommand = Schema.Struct({
-  kind: Schema.Literal("complete-code-follow-up"),
+  kind: Schema.Literal(THREAD_COMMAND.checkout.completeFollowUp),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   acknowledgedThroughSequence: NonNegativeInt,
@@ -3276,7 +3277,7 @@ const APPROVAL_GATED_OPERATION_KINDS = new Set([
   "discard-git-changes",
   "restore-git-checkpoint",
   // A rewind that puts files back is approved as the restore it performs.
-  "rewind-code-thread",
+  THREAD_COMMAND.checkout.rewind,
   "commit-git",
   "switch-git-branch",
   "create-git-branch",
@@ -3312,7 +3313,7 @@ export const CodeApprovalEffect = Schema.Union([
     ),
   }),
   Schema.Struct({
-    kind: Schema.Literal("create-managed-code-thread-full-access"),
+    kind: Schema.Literal(THREAD_PROTOCOL.managedFullAccess),
     command: CreateManagedCheckoutThreadCommand.check(
       Schema.makeFilter((command) => command.executionPolicy === "full-access"),
     ),

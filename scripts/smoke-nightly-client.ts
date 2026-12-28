@@ -33,6 +33,7 @@
 // when no Electron is available. Every process it starts is tracked by PID and
 // verified gone before it exits; the throwaway folder is removed.
 
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer as createHttpServer, type Server } from "node:http";
@@ -570,7 +571,7 @@ async function createFixtureThread(
     if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
       throw new Error("Bootstrap returned an invalid Chat settings version.");
     const settings = await hostRequest(page, "/api/chat/commands", {
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: version,
       defaultProviderInstanceId: input.providerInstanceId,
       defaultModelId: FIXTURE_MODEL_ID,
@@ -584,7 +585,7 @@ async function createFixtureThread(
     throw new Error(`Settings: ${JSON.stringify(settings)}`);
   }
   const created = await hostRequest(page, "/api/chat/commands", {
-    kind: "create-chat-thread",
+    kind: THREAD_COMMAND.text.create,
     title: input.title,
   });
   if (created.status !== 200) throw new Error(`Thread: ${JSON.stringify(created)}`);
@@ -782,7 +783,7 @@ try {
         const view = await hostRequest(page, `/api/chat/threads/${threadId}`);
         const version = record(record(view.body).thread).version;
         const turn = await hostRequest(page, "/api/chat/commands", {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId,
           expectedVersion: version,
           prompt: "Prove the Nightly client.",
@@ -876,7 +877,7 @@ try {
         const threadId = randomUUID();
         const now = new Date().toISOString();
         const thread = await hostRequest(current, "/api/code/commands", {
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: {
             id: threadId,
             projectId,

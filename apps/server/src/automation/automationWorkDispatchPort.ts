@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   automationDispatchPromptText,
   automationFileContext,
@@ -100,7 +101,7 @@ export type AutomationServerReach =
 
 /**
  * Production Work adapter for Automation A4. Creates Project-bound threads
- * through the ordinary `create-work-thread` path and starts/recovers the
+ * through the ordinary folder grant checks and starts/recovers the
  * first provider turn through {@link WorkTurnService.startFirstTurn}, which
  * owns request-id idempotency for the occurrence's first-turn identity.
  */
@@ -150,7 +151,7 @@ async function createFolderThread(
 
   try {
     const created = await options.threads.execute(input.scopeId, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: input.threadId,
       projectId: snapshot.projectId,
       title,
@@ -225,7 +226,7 @@ async function startOrRecover(
   let command: ReturnType<typeof decodeStartFolderThreadTurnCommand>;
   try {
     command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: decodeWorkTurnRequestId(String(input.firstTurnRequestId)),
       threadId: input.threadId,
       turnId,

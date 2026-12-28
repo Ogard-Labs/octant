@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -346,13 +347,13 @@ describe("Chat routes", () => {
       request("/api/chat/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "create-chat-thread", title: "Browser thread" }),
+        body: JSON.stringify({ kind: THREAD_COMMAND.text.create, title: "Browser thread" }),
       }),
     );
 
     expect(response?.status).toBe(200);
     expect(execute).toHaveBeenCalledWith(
-      { kind: "create-chat-thread", title: "Browser thread" },
+      { kind: THREAD_COMMAND.text.create, title: "Browser thread" },
       { windowId, actor: expect.objectContaining({ kind: "local-user" }), initiator: "user" },
     );
   });
@@ -364,7 +365,11 @@ describe("Chat routes", () => {
       request("/api/chat/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "create-chat-thread", title: "Forged host", hostId: "local" }),
+        body: JSON.stringify({
+          kind: THREAD_COMMAND.text.create,
+          title: "Forged host",
+          hostId: "local",
+        }),
       }),
     );
 
@@ -464,13 +469,13 @@ describe("Chat routes", () => {
     const remoteDeviceId = "73000000-0000-4000-8000-000000000050";
     const commands = [
       {
-        kind: "set-chat-thread-restart-continuation",
+        kind: THREAD_COMMAND.text.setRestartContinuation,
         threadId: threadFixture.id,
         expectedVersion: 1,
         continueAfterRestart: false,
       },
       {
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultResearchEnabled: false,
         defaultResearchRouting: "automatic",
@@ -478,13 +483,13 @@ describe("Chat routes", () => {
         restartContinuation: false,
       },
       {
-        kind: "move-chat-thread-account",
+        kind: THREAD_COMMAND.text.moveAccount,
         threadId: threadFixture.id,
         expectedVersion: 1,
         providerInstanceId: "73000000-0000-4000-8000-000000000052",
       },
       {
-        kind: "set-chat-thread-usage-limit-handoff",
+        kind: THREAD_COMMAND.text.setUsageLimitHandoff,
         threadId: threadFixture.id,
         expectedVersion: 1,
         providerInstanceId: "73000000-0000-4000-8000-000000000052",
@@ -537,14 +542,14 @@ describe("Chat routes", () => {
     const route = routeFixture({ execute });
     const commands = [
       {
-        kind: "set-chat-thread-helper-model",
+        kind: THREAD_COMMAND.text.setHelperModel,
         threadId: threadFixture.id,
         expectedVersion: 1,
         helperModel: { kind: "thread-model" },
       },
       // Returning to Use Settings is the person's change too.
-      { kind: "set-chat-thread-helper-model", threadId: threadFixture.id, expectedVersion: 1 },
-      { kind: "create-chat-thread", title: "Chosen", helperModel: { kind: "thread-model" } },
+      { kind: THREAD_COMMAND.text.setHelperModel, threadId: threadFixture.id, expectedVersion: 1 },
+      { kind: THREAD_COMMAND.text.create, title: "Chosen", helperModel: { kind: "thread-model" } },
     ];
     const post = (command: unknown) =>
       request("/api/chat/commands", {
@@ -579,8 +584,11 @@ describe("Chat routes", () => {
     }
     // A start that names no choice is not the person's alone.
     expect(
-      (await route(asDevice(post({ kind: "create-chat-thread", title: "Plain" }), "hub-roster")))
-        ?.status,
+      (
+        await route(
+          asDevice(post({ kind: THREAD_COMMAND.text.create, title: "Plain" }), "hub-roster"),
+        )
+      )?.status,
     ).toBe(200);
   });
 
@@ -591,9 +599,9 @@ describe("Chat routes", () => {
     };
     const target = { threadId: threadFixture.id, expectedVersion: 1 };
     for (const command of [
-      { kind: "send-chat-turn", ...target, prompt: "Write for a while." },
-      { kind: "retry-chat-turn", ...target, ...turnIds },
-      { kind: "resume-chat-turn", ...target, ...turnIds },
+      { kind: THREAD_COMMAND.text.sendTurn, ...target, prompt: "Write for a while." },
+      { kind: THREAD_COMMAND.text.retryTurn, ...target, ...turnIds },
+      { kind: THREAD_COMMAND.text.resumeTurn, ...target, ...turnIds },
     ]) {
       const reply = Promise.withResolvers<void>();
       const accepted = { kind: "thread-updated", thread: threadFixture };
@@ -658,7 +666,7 @@ describe("Chat routes", () => {
       expect((await route(message))?.status).toBe(200);
       return (execute.mock.lastCall?.[1] as { readonly sender?: unknown } | undefined)?.sender;
     };
-    const message = { kind: "send-chat-turn", ...target, prompt: "Book the venue." };
+    const message = { kind: THREAD_COMMAND.text.sendTurn, ...target, prompt: "Book the venue." };
 
     for (const headers of [{}, { prefer: "respond-async" }]) {
       expect(await senderOf(asDevice(post(message, headers), "agent", "Release bot"))).toEqual({
@@ -671,7 +679,7 @@ describe("Chat routes", () => {
     }
     // A retry runs the stored message again, which keeps the sender it has.
     const retry = {
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       ...target,
       turnId: "73000000-0000-4000-8000-000000000061",
       attemptId: "73000000-0000-4000-8000-000000000062",
@@ -693,7 +701,7 @@ describe("Chat routes", () => {
         method: "POST",
         headers: { "content-type": "application/json", prefer: "respond-async" },
         body: JSON.stringify({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: threadFixture.id,
           expectedVersion: 1,
           prompt: "Too late.",
@@ -721,7 +729,7 @@ describe("Chat routes", () => {
           method: "POST",
           headers: { "content-type": "application/json", accept },
           body: JSON.stringify({
-            kind: "answer-chat-turn-question",
+            kind: THREAD_COMMAND.text.answerTurnQuestion,
             threadId,
             expectedVersion: 1,
             turnId: "73000000-0000-4000-8000-000000000061",
@@ -745,7 +753,7 @@ describe("Chat routes", () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated", thread: threadFixture }));
     const route = routeFixture({ execute });
     const command = {
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: threadFixture.id,
       expectedVersion: 1,
       turnId: "73000000-0000-4000-8000-000000000061",
@@ -805,7 +813,7 @@ describe("Chat routes", () => {
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000060";
     const command = {
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: threadFixture.id,
       expectedVersion: 1,
       turnId: "73000000-0000-4000-8000-000000000061",
@@ -844,7 +852,7 @@ describe("Chat routes", () => {
     ] as const) {
       expect((await route(sent))?.status).toBe(200);
       expect(execute).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: "answer-chat-turn-question" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.answerTurnQuestion }),
         expect.objectContaining({ initiator }),
       );
     }
@@ -858,7 +866,7 @@ describe("Chat routes", () => {
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000070";
     const send = (typedByPerson: boolean) => ({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: threadFixture.id,
       expectedVersion: 1,
       prompt: "I prefer short answers.",
@@ -1451,14 +1459,14 @@ describe("Chat routes", () => {
 
 const toolsOffCommands = [
   {
-    kind: "create-tools-off-chat-thread",
+    kind: THREAD_COMMAND.text.createToolsOff,
     toolsOff: true,
     providerInstanceId: threadFixture.providerInstanceId,
     modelId: "local:latest",
     title: "Plain",
   },
   {
-    kind: "send-tools-off-chat-turn",
+    kind: THREAD_COMMAND.text.sendToolsOffTurn,
     threadId,
     expectedVersion: 1,
     submissionId: "73000000-0000-4000-8000-000000000052",
@@ -1712,7 +1720,11 @@ describe("Chat mutations from a hub-introduced device", () => {
     expect(
       (
         await route(
-          postCommand({ kind: "create-chat-thread", title: "Allowed", projectId: namedProject }),
+          postCommand({
+            kind: THREAD_COMMAND.text.create,
+            title: "Allowed",
+            projectId: namedProject,
+          }),
         )
       )?.status,
     ).toBe(200);
@@ -1720,7 +1732,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       (
         await route(
           postCommand({
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: namedThreadId,
             expectedVersion: 2,
             prompt: "hi",
@@ -1732,7 +1744,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       (
         await route(
           postCommand({
-            kind: "retry-chat-turn",
+            kind: THREAD_COMMAND.text.retryTurn,
             threadId: namedThreadId,
             expectedVersion: 2,
             turnId,
@@ -1745,7 +1757,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       (
         await route(
           postCommand({
-            kind: "resume-chat-turn",
+            kind: THREAD_COMMAND.text.resumeTurn,
             threadId: namedThreadId,
             expectedVersion: 2,
             turnId,
@@ -1758,7 +1770,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       (
         await route(
           postCommand({
-            kind: "interrupt-chat-turn",
+            kind: THREAD_COMMAND.text.interruptTurn,
             threadId: namedThreadId,
             expectedVersion: 2,
             turnId,
@@ -1771,7 +1783,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       (
         await route(
           postCommand({
-            kind: "answer-chat-turn-question",
+            kind: THREAD_COMMAND.text.answerTurnQuestion,
             threadId: namedThreadId,
             expectedVersion: 2,
             turnId,
@@ -1786,18 +1798,23 @@ describe("Chat mutations from a hub-introduced device", () => {
 
     // Refused outside the named Act Project or without a Project.
     const refusedCases: ReadonlyArray<{ readonly body: unknown; readonly verb: string }> = [
-      { body: { kind: "create-chat-thread", title: "No project" }, verb: "start threads" },
+      { body: { kind: THREAD_COMMAND.text.create, title: "No project" }, verb: "start threads" },
       {
-        body: { kind: "create-chat-thread", title: "Other", projectId: otherProject },
+        body: { kind: THREAD_COMMAND.text.create, title: "Other", projectId: otherProject },
         verb: "start threads",
       },
       {
-        body: { kind: "send-chat-turn", threadId: otherThreadId, expectedVersion: 2, prompt: "hi" },
+        body: {
+          kind: THREAD_COMMAND.text.sendTurn,
+          threadId: otherThreadId,
+          expectedVersion: 2,
+          prompt: "hi",
+        },
         verb: "send turns",
       },
       {
         body: {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: unprojectedThreadId,
           expectedVersion: 2,
           prompt: "hi",
@@ -1806,7 +1823,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       },
       {
         body: {
-          kind: "interrupt-chat-turn",
+          kind: THREAD_COMMAND.text.interruptTurn,
           threadId: otherThreadId,
           expectedVersion: 2,
           turnId,
@@ -1816,7 +1833,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       },
       {
         body: {
-          kind: "answer-chat-turn-question",
+          kind: THREAD_COMMAND.text.answerTurnQuestion,
           threadId: otherThreadId,
           expectedVersion: 2,
           turnId,
@@ -1828,7 +1845,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       },
       {
         body: {
-          kind: "move-chat-thread",
+          kind: THREAD_COMMAND.text.move,
           threadId: namedThreadId,
           expectedVersion: 2,
           projectId: otherProject,
@@ -1837,7 +1854,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       },
       {
         body: {
-          kind: "update-chat-settings",
+          kind: THREAD_COMMAND.text.updateSettings,
           expectedVersion: 1,
           defaultResearchEnabled: false,
           defaultResearchRouting: "automatic",
@@ -1896,7 +1913,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       (
         await route(
           postCommand({
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: namedThreadId,
             expectedVersion: 2,
             prompt: "hi",
@@ -1909,7 +1926,7 @@ describe("Chat mutations from a hub-introduced device", () => {
         await route(
           postCommand(
             {
-              kind: "send-chat-turn",
+              kind: THREAD_COMMAND.text.sendTurn,
               threadId: otherThreadId,
               expectedVersion: 2,
               prompt: "hi",

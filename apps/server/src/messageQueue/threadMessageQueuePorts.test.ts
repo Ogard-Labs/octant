@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -384,13 +385,13 @@ describe("queued turn admission", () => {
         },
       });
       const created = await chat.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Queue version",
       });
       if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
       firstTurn = chat.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "First message",
@@ -819,7 +820,7 @@ describe("queued turn admission", () => {
     ).toEqual({ status: "accepted" });
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         submissionId: messageId,
         prompt: "Continue with the next part.",
         contextInputPolicy: "text-only",

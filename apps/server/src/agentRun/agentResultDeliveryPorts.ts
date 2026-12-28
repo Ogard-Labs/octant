@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
   decodeThreadId,
@@ -96,7 +97,7 @@ export function createWorkAgentResultDeliveryPort(
       }
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: decodeWorkTurnRequestId(input.uuid()),
           threadId: thread.id,
           turnId: decodeWorkTurnId(input.uuid()),

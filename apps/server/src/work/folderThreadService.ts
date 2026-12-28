@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   archivedThreadRows,
   decodeArchivedThreadsCursor,
@@ -447,6 +448,20 @@ export function workTurnFailed(turn: WorkTurnState): boolean {
     turn.carriedFrom === undefined
   );
 }
+
+const PROJECT_OWNED_ACTIONS: ReadonlySet<FolderThreadCommand["kind"]> = new Set<
+  FolderThreadCommand["kind"]
+>([
+  THREAD_COMMAND.folder.changeLifecycle,
+  THREAD_COMMAND.folder.complete,
+  THREAD_COMMAND.folder.confirmCompletion,
+  THREAD_COMMAND.folder.setAutoSettle,
+  THREAD_COMMAND.folder.rename,
+  THREAD_COMMAND.folder.pin,
+  THREAD_COMMAND.folder.snooze,
+  THREAD_COMMAND.folder.snoozeAtUsageReset,
+  THREAD_COMMAND.folder.move,
+]);
 
 export class FolderThreadServiceError extends Error {
   override readonly name = "FolderThreadServiceError";
@@ -1429,7 +1444,7 @@ export class FolderThreadService {
           "unavailable",
           "This thread is moving or has moved to another computer.",
         );
-      if (command.kind === "update-work-settings") {
+      if (command.kind === THREAD_COMMAND.folder.updateSettings) {
         const current = this.#currentSettings();
         if (current.version !== command.expectedVersion) {
           throw this.#failure("stale", "Settings changed. Reload and try again.");
@@ -1511,7 +1526,7 @@ export class FolderThreadService {
         this.#projection.applySettings({ kind: "settings-updated", settings });
         return { kind: "settings-updated", settings };
       }
-      if (command.kind === "create-work-thread") {
+      if (command.kind === THREAD_COMMAND.folder.create) {
         if (command.hostId !== "local") {
           throw this.#failure("unauthorized", "Thread host is not authorized.");
         }
@@ -1756,17 +1771,17 @@ export class FolderThreadService {
         return { kind: "thread-created", thread: created };
       }
 
-      if (command.kind === "open-work-project-conversation") {
+      if (command.kind === THREAD_COMMAND.folder.openProjectConversation) {
         return await this.#openProjectConversation(authenticatedWindowId, command, actor);
       }
 
-      if (command.kind === "fork-work-thread")
+      if (command.kind === THREAD_COMMAND.folder.fork)
         return await this.#fork(authenticatedWindowId, command, actor);
 
       // Done on a Work thread is a person's mark. A routine, goal round, or
       // child-run delivery acts as the host, never as the person.
       if (
-        command.kind === "confirm-work-thread-completion" &&
+        command.kind === THREAD_COMMAND.folder.confirmCompletion &&
         isRoutineHostScope(authenticatedWindowId)
       ) {
         throw this.#failure("unauthorized", "Only a person can mark a thread Done.");
@@ -1775,20 +1790,7 @@ export class FolderThreadService {
       if (current === undefined || current.lifecycle === "deleted") {
         throw this.#failure("invalid", "Thread was not found.");
       }
-      if (
-        this.#isProjectConversation(current) &&
-        [
-          "change-work-thread-lifecycle",
-          "complete-work-thread",
-          "confirm-work-thread-completion",
-          "set-work-thread-auto-settle",
-          "rename-work-thread",
-          "pin-work-thread",
-          "snooze-work-thread",
-          "snooze-work-thread-at-usage-reset",
-          "move-work-thread",
-        ].includes(command.kind)
-      ) {
+      if (this.#isProjectConversation(current) && PROJECT_OWNED_ACTIONS.has(command.kind)) {
         throw this.#failure(
           "invalid",
           "This conversation belongs to the Project and follows its lifecycle.",
@@ -1797,7 +1799,7 @@ export class FolderThreadService {
       // The mark holds queued messages, child results and resumes; a host
       // scope lifting it would let an agent start the turns the person closed.
       if (
-        command.kind === "reopen-work-thread" &&
+        command.kind === THREAD_COMMAND.folder.reopen &&
         current.completionConfirmed === true &&
         isRoutineHostScope(authenticatedWindowId)
       ) {
@@ -1809,8 +1811,8 @@ export class FolderThreadService {
       if (onServer) {
         await this.#projects.bootstrap(authenticatedWindowId);
         if (
-          command.kind === "move-work-thread" ||
-          command.kind === "change-work-thread-working-directory"
+          command.kind === THREAD_COMMAND.folder.move ||
+          command.kind === THREAD_COMMAND.folder.changeWorkingDirectory
         ) {
           throw this.#failure("unsupported", SERVER_THREAD_STAYS_IN_FOLDER);
         }
@@ -1829,7 +1831,7 @@ export class FolderThreadService {
       if (current.version !== command.expectedVersion) {
         throw this.#failure("stale", "Thread changed. Reload and try again.");
       }
-      if (command.kind === "pin-work-thread") {
+      if (command.kind === THREAD_COMMAND.folder.pin) {
         // Server Projects do not pass through the local Work Project list.
         const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
         if (!settings.folderThreadsEnabled)
@@ -1843,7 +1845,7 @@ export class FolderThreadService {
           throw this.#failure("stale", "This thread moved. Reload and try again.");
         }
       }
-      if (command.kind === "confirm-work-thread-completion") {
+      if (command.kind === THREAD_COMMAND.folder.confirmCompletion) {
         if (current.lifecycle !== "active") {
           throw this.#failure("invalid", "Only an active thread can confirm completion.");
         }
@@ -1910,22 +1912,22 @@ export class FolderThreadService {
       // (which clears the mark), archiving, renaming, putting away and
       // cancelling a scheduled resume stay open.
       if (current.completionConfirmed === true) {
-        if (command.kind === "change-work-thread-provider") {
+        if (command.kind === THREAD_COMMAND.folder.changeProvider) {
           throw this.#failure(
             "invalid",
             "This task is marked Done. Reopen it before changing its provider.",
           );
         }
-        if (command.kind === "schedule-work-usage-resume") {
+        if (command.kind === THREAD_COMMAND.folder.scheduleUsageResume) {
           throw this.#failure("invalid", "This task is marked Done. Reopen it before resuming it.");
         }
       }
-      if (command.kind === "move-work-thread") {
+      if (command.kind === THREAD_COMMAND.folder.move) {
         if (project === undefined)
           throw this.#failure("unsupported", SERVER_THREAD_STAYS_IN_FOLDER);
         return await this.#moveThread(authenticatedWindowId, current, project, command, actor);
       }
-      if (command.kind === "move-work-thread-account") {
+      if (command.kind === THREAD_COMMAND.folder.moveAccount) {
         const decision = decideProviderAccountMove({
           actor: isRoutineHostScope(authenticatedWindowId) ? undefined : actor,
           turnRunning: (await this.#restSignals(current.id)).executing,
@@ -1944,7 +1946,7 @@ export class FolderThreadService {
         return await this.execute(
           authenticatedWindowId,
           {
-            kind: "change-work-thread-provider",
+            kind: THREAD_COMMAND.folder.changeProvider,
             threadId: current.id,
             expectedVersion: command.expectedVersion,
             providerInstanceId: command.providerInstanceId,
@@ -1953,7 +1955,7 @@ export class FolderThreadService {
           executionContext,
         );
       }
-      if (command.kind === "set-work-thread-usage-limit-handoff") {
+      if (command.kind === THREAD_COMMAND.folder.setUsageLimitHandoff) {
         const target = command.providerInstanceId;
         const decision = decideUsageLimitHandoffSetting({
           actor: isRoutineHostScope(authenticatedWindowId) ? undefined : actor,
@@ -1993,7 +1995,7 @@ export class FolderThreadService {
         return { kind: "thread-updated", thread: updated };
       }
       const usageResumeUpdatedAt = decodeTimestamp(this.#clock());
-      if (command.kind === "schedule-work-usage-resume") {
+      if (command.kind === THREAD_COMMAND.folder.scheduleUsageResume) {
         if (current.lifecycle !== "active") {
           throw this.#failure("invalid", "Only an active thread can resume at reset.");
         }
@@ -2054,7 +2056,7 @@ export class FolderThreadService {
         this.#projection.apply({ kind: "thread-updated", thread: updated });
         return { kind: "thread-updated", thread: updated };
       }
-      if (command.kind === "cancel-work-usage-resume") {
+      if (command.kind === THREAD_COMMAND.folder.cancelUsageResume) {
         const scheduled = current.usageResume;
         if (scheduled === undefined || scheduled.status !== "scheduled") {
           throw this.#failure("invalid", "The thread has no scheduled resume to cancel.");
@@ -2083,7 +2085,7 @@ export class FolderThreadService {
         this.#projection.apply({ kind: "thread-updated", thread: updated });
         return { kind: "thread-updated", thread: updated };
       }
-      if (command.kind === "set-work-thread-restart-continuation") {
+      if (command.kind === THREAD_COMMAND.folder.setRestartContinuation) {
         const off = !command.continueAfterRestart;
         if ((current.restartContinuationOff === true) === off) {
           return { kind: "thread-updated", thread: current };
@@ -2102,7 +2104,7 @@ export class FolderThreadService {
         this.#projection.apply({ kind: "thread-updated", thread: updated });
         return { kind: "thread-updated", thread: updated };
       }
-      if (command.kind === "set-work-thread-message-wake") {
+      if (command.kind === THREAD_COMMAND.folder.setMessageWake) {
         if ((current.messageWake === true) === command.wake) {
           return { kind: "thread-updated", thread: current };
         }
@@ -2126,7 +2128,7 @@ export class FolderThreadService {
         this.#projection.apply({ kind: "thread-updated", thread: updated });
         return { kind: "thread-updated", thread: updated };
       }
-      if (command.kind === "set-work-thread-helper-model") {
+      if (command.kind === THREAD_COMMAND.folder.setHelperModel) {
         this.#requireHelperModel({
           authenticatedWindowId,
           executionContext,
@@ -2154,7 +2156,7 @@ export class FolderThreadService {
         this.#projection.apply({ kind: "thread-updated", thread: updated });
         return { kind: "thread-updated", thread: updated };
       }
-      if (command.kind === "set-work-thread-coordinator-wake") {
+      if (command.kind === THREAD_COMMAND.folder.setCoordinatorWake) {
         if (current.coordinatorThreadId === undefined) {
           throw this.#failure("invalid", "Only a worker thread has a coordinator to wake for.");
         }
@@ -2182,7 +2184,7 @@ export class FolderThreadService {
         this.#projection.apply({ kind: "thread-updated", thread: updated });
         return { kind: "thread-updated", thread: updated };
       }
-      if (command.kind === "change-work-thread-browser-profile") {
+      if (command.kind === THREAD_COMMAND.folder.changeBrowserProfile) {
         if (current.lifecycle !== "active")
           throw this.#failure(
             "invalid",
@@ -2216,7 +2218,7 @@ export class FolderThreadService {
         } else persist();
         return { kind: "thread-updated", thread: updated };
       }
-      if (command.kind === "change-work-thread-document-delivery") {
+      if (command.kind === THREAD_COMMAND.folder.changeDocumentDelivery) {
         if (current.lifecycle !== "active") {
           throw this.#failure(
             "invalid",
@@ -2245,7 +2247,7 @@ export class FolderThreadService {
         this.#projection.apply({ kind: "thread-updated", thread: updated });
         return { kind: "thread-updated", thread: updated };
       }
-      if (command.kind === "change-work-thread-access") {
+      if (command.kind === THREAD_COMMAND.folder.changeAccess) {
         if (current.lifecycle !== "active") {
           throw this.#failure("invalid", "Only an active thread can change its access.");
         }
@@ -2323,12 +2325,14 @@ export class FolderThreadService {
       // A provider change while the latest turn is parked on its account's
       // usage limit releases that stop; see `parkedStopReleased`.
       const limitParked =
-        command.kind === "change-work-thread-provider" ? this.#latestTurn(current.id) : undefined;
+        command.kind === THREAD_COMMAND.folder.changeProvider
+          ? this.#latestTurn(current.id)
+          : undefined;
       const releasedStopId =
         limitParked?.status === "waiting" && limitParked.failure?.usageLimit !== undefined
           ? String(limitParked.turnId)
           : undefined;
-      if (command.kind === "change-work-thread-provider") {
+      if (command.kind === THREAD_COMMAND.folder.changeProvider) {
         await this.#requireProviderModel(
           command.providerInstanceId,
           command.modelId,
@@ -2345,7 +2349,7 @@ export class FolderThreadService {
             },
           },
         );
-      } else if (command.kind === "change-work-thread-working-directory") {
+      } else if (command.kind === THREAD_COMMAND.folder.changeWorkingDirectory) {
         if (
           current.workingFolderId !== undefined &&
           String(command.workingDirectory) !== String(current.workingDirectory ?? ".")
@@ -2375,7 +2379,7 @@ export class FolderThreadService {
           throw this.#failure("invalid", "The working directory is unavailable.");
         }
       } else if (
-        command.kind === "change-work-thread-lifecycle" &&
+        command.kind === THREAD_COMMAND.folder.changeLifecycle &&
         current.lifecycle === command.lifecycle
       ) {
         throw this.#failure("invalid", "Thread already has that lifecycle.");
@@ -2385,16 +2389,16 @@ export class FolderThreadService {
         decodeThreadWithFolderGrant(editThread(current, change, at));
       let updated: ThreadWithFolderGrant;
       switch (command.kind) {
-        case "rename-work-thread":
+        case THREAD_COMMAND.folder.rename:
           updated = edit({ kind: "rename", title: command.title });
           break;
-        case "pin-work-thread":
+        case THREAD_COMMAND.folder.pin:
           updated = edit({ kind: "pin", pinned: command.pinned });
           break;
-        case "change-work-thread-lifecycle":
+        case THREAD_COMMAND.folder.changeLifecycle:
           updated = edit({ kind: command.lifecycle === "archived" ? "archive" : "restore" });
           break;
-        case "complete-work-thread": {
+        case THREAD_COMMAND.folder.complete: {
           const restSignals = await this.#restSignals(current.id);
           const decision = decideCompleteThread({
             lifecycle: current.lifecycle,
@@ -2412,19 +2416,19 @@ export class FolderThreadService {
           updated = edit({ kind: "settle", by: executionContext?.settledBy ?? "person" });
           break;
         }
-        case "reopen-work-thread":
+        case THREAD_COMMAND.folder.reopen:
           updated = edit({ kind: "reopen", undoesSettle: command.undoesSettle });
           break;
-        case "wake-work-thread":
+        case THREAD_COMMAND.folder.wake:
           updated = edit({ kind: "wake" });
           break;
-        case "snooze-work-thread":
-        case "snooze-work-thread-at-usage-reset": {
+        case THREAD_COMMAND.folder.snooze:
+        case THREAD_COMMAND.folder.snoozeAtUsageReset: {
           const restSignals = await this.#restSignals(current.id);
           const updatedAt = decodeTimestamp(this.#clock());
           // Only the journaled stop can supply a limit wake time. Its wait
           // belongs to the provider, so there is no question for the person.
-          const limited = command.kind === "snooze-work-thread-at-usage-reset";
+          const limited = command.kind === THREAD_COMMAND.folder.snoozeAtUsageReset;
           const until = limited ? this.#usageResetUntil(command) : command.until;
           const decision = decideSnoozeThread({
             lifecycle: current.lifecycle,
@@ -2452,10 +2456,10 @@ export class FolderThreadService {
           );
           break;
         }
-        case "set-work-thread-auto-settle":
+        case THREAD_COMMAND.folder.setAutoSettle:
           updated = edit({ kind: "auto-settle", choice: command.autoSettle });
           break;
-        case "change-work-thread-provider": {
+        case THREAD_COMMAND.folder.changeProvider: {
           const updatedAt = decodeTimestamp(this.#clock());
           const { modelOptionValues: _previousModelOptions, ...withoutModelOptions } = current;
           updated = decodeThreadWithFolderGrant({
@@ -2482,7 +2486,7 @@ export class FolderThreadService {
           });
           break;
         }
-        case "change-work-thread-working-directory":
+        case THREAD_COMMAND.folder.changeWorkingDirectory:
           updated = decodeThreadWithFolderGrant({
             ...current,
             workingDirectory: command.workingDirectory,
@@ -2505,7 +2509,7 @@ export class FolderThreadService {
         actor,
       );
       this.#projection.apply({ kind: "thread-updated", thread: updated });
-      if (command.kind === "change-work-thread-working-directory") {
+      if (command.kind === THREAD_COMMAND.folder.changeWorkingDirectory) {
         await this.#onWorkingDirectoryChanged({
           mode: "work",
           projectId: current.projectId,
@@ -2529,7 +2533,7 @@ export class FolderThreadService {
     authenticatedWindowId: WindowId,
     current: ThreadWithFolderGrant,
     source: Extract<Project, { readonly type: "work" }>,
-    command: Extract<FolderThreadCommand, { readonly kind: "move-work-thread" }>,
+    command: Extract<FolderThreadCommand, { readonly kind: typeof THREAD_COMMAND.folder.move }>,
     actor: EventActor,
   ): Promise<FolderThreadCommandResult> {
     // A routine acts as the host, never as the person; filing a thread is the person's call.
@@ -2711,7 +2715,7 @@ export class FolderThreadService {
    */
   async #createServerThread(
     authenticatedWindowId: WindowId,
-    command: Extract<FolderThreadCommand, { readonly kind: "create-work-thread" }>,
+    command: Extract<FolderThreadCommand, { readonly kind: typeof THREAD_COMMAND.folder.create }>,
     bindingRevisionId: BindingRevisionId,
     executionContext: FolderThreadExecutionContext | undefined,
   ): Promise<FolderThreadCommandResult> {
@@ -3204,7 +3208,7 @@ export class FolderThreadService {
         await this.execute(
           ROUTINE_HOST_SCOPE_ID,
           {
-            kind: "change-work-thread-provider",
+            kind: THREAD_COMMAND.folder.changeProvider,
             threadId: current.id,
             expectedVersion: current.version,
             providerInstanceId: handoff.providerInstanceId,
@@ -3336,7 +3340,10 @@ export class FolderThreadService {
    * the provider never disclosed a reset.
    */
   #usageResetUntil(
-    command: Extract<FolderThreadCommand, { readonly kind: "snooze-work-thread-at-usage-reset" }>,
+    command: Extract<
+      FolderThreadCommand,
+      { readonly kind: typeof THREAD_COMMAND.folder.snoozeAtUsageReset }
+    >,
   ): UtcTimestamp {
     const turn = this.#latestTurn(command.threadId);
     if (turn === undefined || turn.status !== "waiting" || turn.failure?.usageLimit === undefined) {
@@ -3362,7 +3369,10 @@ export class FolderThreadService {
 
   async #openProjectConversation(
     authenticatedWindowId: WindowId,
-    command: Extract<FolderThreadCommand, { kind: "open-work-project-conversation" }>,
+    command: Extract<
+      FolderThreadCommand,
+      { kind: typeof THREAD_COMMAND.folder.openProjectConversation }
+    >,
     actor: EventActor,
   ): Promise<FolderThreadCommandResult> {
     if (isRoutineHostScope(authenticatedWindowId)) {
@@ -3530,7 +3540,7 @@ export class FolderThreadService {
    */
   async #fork(
     authenticatedWindowId: WindowId,
-    command: Extract<FolderThreadCommand, { kind: "fork-work-thread" }>,
+    command: Extract<FolderThreadCommand, { kind: typeof THREAD_COMMAND.folder.fork }>,
     actor: EventActor,
   ): Promise<FolderThreadCommandResult> {
     const turnProjection = this.#turnProjection;

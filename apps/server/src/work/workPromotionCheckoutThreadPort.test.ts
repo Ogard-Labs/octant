@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeThreadId,
@@ -30,7 +31,7 @@ describe("createWorkPromotionCheckoutThreadPort", () => {
             },
           };
         }
-        if (command.kind === "create-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
           return {
             kind: "thread-created",
             thread: {

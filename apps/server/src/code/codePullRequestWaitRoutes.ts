@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type ThreadId, type EventActor, type WindowId } from "@octant/contracts";
 import {
   decodeStopThreadPullRequestWait,
@@ -13,8 +14,8 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthor
 import { allowedOrigin, headers, response } from "./codeSessionRoutes";
 
 const MAX_BODY_BYTES = 4_096;
-const WAITS_PATH = "/api/code-thread-waits";
-const STOP_WAIT_PATH = "/api/code-thread-waits/stop";
+const WAITS_PATH = THREAD_PROTOCOL.waits;
+const STOP_WAIT_PATH = THREAD_PROTOCOL.stopWait;
 
 /** What the routes need of a thread's pull-request waits; GitHub stays behind it. */
 export interface ThreadPullRequestWaitSource {
@@ -35,9 +36,8 @@ export interface CodePullRequestWaitRouteDependencies {
 }
 
 /**
- * `GET /api/code-thread-waits?threadId=` lists the pull requests a Code thread
- * waits on between turns, for a window that can open the thread.
- * `POST /api/code-thread-waits/stop` stops one of them, for the person.
+ * List pull requests the thread waits on between turns for a window
+ * that can open the thread. A person can stop an individual wait.
  */
 export function createCodePullRequestWaitRouteHandler(deps: CodePullRequestWaitRouteDependencies) {
   return async (request: Request): Promise<Response | undefined> => {
@@ -101,7 +101,7 @@ export function createCodePullRequestWaitRouteHandler(deps: CodePullRequestWaitR
       return response({ error: "This thread is not open to this window." }, 403, origin);
     const { kind: _kind, ...named } = command;
     const answer: StopThreadPullRequestWaitResult = {
-      kind: "code-thread-pull-request-wait-stopped",
+      kind: THREAD_PROTOCOL.pullRequestWaitStopped,
       stopped: deps.waits.stopThreadWait({ ...named, actor }),
     };
     return response(answer, 200, origin);

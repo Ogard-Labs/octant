@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -317,7 +318,7 @@ async function markThreadDone(host: RealWorkflowHost, threadId: string): Promise
   const thread = host.engine.host.work.readThread(threadId);
   if (thread === undefined) throw new Error("the thread is missing");
   await host.boot.json("/api/work/threads/commands", "POST", {
-    kind: "confirm-work-thread-completion",
+    kind: THREAD_COMMAND.folder.confirmCompletion,
     threadId,
     expectedVersion: thread.version,
     deliveryTarget: thread.title,

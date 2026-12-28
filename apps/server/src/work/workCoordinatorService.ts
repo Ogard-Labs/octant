@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   CorrelationId,
@@ -200,7 +201,7 @@ export class WorkCoordinatorServiceError extends Error {
  *
  * Strictly scoped to Work Projects and Work sibling threads: never converts
  * thread kinds, never creates Code worktrees, and routes every created worker
- * through the ordinary `create-work-thread` authority path.
+ * through the same folder grant checks as manual thread creation.
  */
 export class WorkCoordinatorService implements CoordinatorToolPort {
   readonly #options: WorkCoordinatorServiceOptions;
@@ -1064,7 +1065,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   }): Promise<ToolAnswer> {
     const workerId = decodeThreadId(input.assignmentId ?? this.#options.uuid());
     const creation: CreateFolderThreadCommand = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: workerId,
       projectId: input.caller.projectId,
       title: input.call.title,

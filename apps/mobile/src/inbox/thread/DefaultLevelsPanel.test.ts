@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -183,7 +184,7 @@ describe("Project and default access on a phone the host's own person paired", (
       {
         path: "/api/code/commands",
         body: expect.objectContaining({
-          kind: "update-code-settings",
+          kind: THREAD_COMMAND.checkout.updateSettings,
           defaultExecutionPolicy: "full-access",
           expectedVersion: 9,
         }),

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { resolve, sep } from "node:path";
@@ -418,7 +419,7 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
           ? { headers: { "x-octant-wait-for-dispatch": "1" } }
           : {}),
         body: {
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: randomUUID(),
           threadId,
           turnId: randomUUID(),
@@ -451,7 +452,7 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
         path: "/api/work/turns/cancel",
         method: "POST",
         body: {
-          kind: "cancel-work-turn",
+          kind: THREAD_COMMAND.folder.cancelTurn,
           requestId: String(running.requestId),
           threadId,
           turnId: String(running.turnId),
@@ -627,7 +628,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
         bytes: new TextEncoder().encode(prompt),
         headers: {
           "content-type": "text/plain; charset=utf-8",
-          "x-octant-code-thread-id": threadId,
+          [THREAD_HEADERS.checkout.threadId]: threadId,
         },
       });
       if (staged.status !== 200) {
@@ -811,7 +812,7 @@ export async function createAgentThread(
       path: "/api/chat/commands",
       method: "POST",
       body: {
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: input.title,
         ...(project === undefined ? {} : { projectId: String(project.id) }),
       },
@@ -902,7 +903,7 @@ export async function createAgentThread(
       path: "/api/work/threads/commands",
       method: "POST",
       body: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         ...(workAccess === undefined || workAccess === "plan" ? {} : { access: workAccess }),
         threadId,
         projectId: String(project.id),
@@ -931,7 +932,7 @@ export async function createAgentThread(
         path: "/api/work/threads/commands",
         method: "POST",
         body: {
-          kind: "change-work-thread-access",
+          kind: THREAD_COMMAND.folder.changeAccess,
           threadId,
           expectedVersion: 1,
           access: workAccess,
@@ -1025,7 +1026,7 @@ export async function createAgentThread(
     path: "/api/code/commands",
     method: "POST",
     body: {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: {
         id: threadId,
         projectId: String(project.id),

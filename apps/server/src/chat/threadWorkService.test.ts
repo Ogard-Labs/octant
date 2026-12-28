@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -160,7 +161,7 @@ describe("ThreadWorkService", () => {
 
     await expect(
       service.execute({
-        kind: "add-chat-work-item",
+        kind: THREAD_COMMAND.text.addWorkItem,
         threadId: decodeThreadId(ids.thread),
         expectedVersion: 0 as AggregateVersion,
         itemId: itemId("workItemA"),
@@ -186,7 +187,7 @@ describe("ThreadWorkService", () => {
 
       await expect(
         service.execute({
-          kind: "add-chat-work-item",
+          kind: THREAD_COMMAND.text.addWorkItem,
           threadId,
           expectedVersion: 0 as AggregateVersion,
           itemId: itemId("workItemA"),
@@ -198,7 +199,7 @@ describe("ThreadWorkService", () => {
       ).rejects.toMatchObject({ failure: { category: "invalid" } });
       await expect(
         service.execute({
-          kind: "open-chat-follow-up",
+          kind: THREAD_COMMAND.text.openFollowUp,
           threadId,
           expectedVersion: 0 as AggregateVersion,
           triggerSequence: 1,
@@ -217,7 +218,7 @@ describe("ThreadWorkService", () => {
     const threadId = decodeThreadId(ids.thread);
 
     await service.execute({
-      kind: "add-chat-work-item",
+      kind: THREAD_COMMAND.text.addWorkItem,
       threadId,
       expectedVersion: 0 as AggregateVersion,
       itemId: itemId("workItemA"),
@@ -227,7 +228,7 @@ describe("ThreadWorkService", () => {
       origin: "user",
     });
     await service.execute({
-      kind: "add-chat-work-item",
+      kind: THREAD_COMMAND.text.addWorkItem,
       threadId,
       expectedVersion: 1 as AggregateVersion,
       itemId: itemId("workItemB"),
@@ -243,7 +244,7 @@ describe("ThreadWorkService", () => {
 
     await expect(
       service.execute({
-        kind: "edit-chat-work-item",
+        kind: THREAD_COMMAND.text.editWorkItem,
         threadId,
         expectedVersion: 1 as AggregateVersion,
         itemId: itemId("workItemA"),
@@ -260,7 +261,7 @@ describe("ThreadWorkService", () => {
 
     await service.observeTrigger(trigger(5, "Blocked on approval", ids.triggerEvent));
     await service.execute({
-      kind: "complete-chat-follow-up",
+      kind: THREAD_COMMAND.text.completeFollowUp,
       threadId,
       expectedVersion: 1 as AggregateVersion,
       acknowledgedThroughSequence: 5,
@@ -350,7 +351,7 @@ describe("ThreadWorkService", () => {
 
     await service.observeTrigger(trigger(4, "Blocked on approval", ids.triggerEvent));
     await service.execute({
-      kind: "add-chat-work-item",
+      kind: THREAD_COMMAND.text.addWorkItem,
       threadId,
       expectedVersion: 0 as AggregateVersion,
       itemId: itemId("workItemA"),
@@ -360,7 +361,7 @@ describe("ThreadWorkService", () => {
       origin: "user",
     });
     await service.execute({
-      kind: "open-chat-follow-up",
+      kind: THREAD_COMMAND.text.openFollowUp,
       threadId,
       expectedVersion: 1 as AggregateVersion,
       triggerSequence: 6,

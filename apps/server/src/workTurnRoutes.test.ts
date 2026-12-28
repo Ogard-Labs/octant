@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeWindowId, HELD_STREAM_MEDIA_TYPE, type HubGrant } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
@@ -565,7 +566,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "cancel-work-turn",
+          kind: THREAD_COMMAND.folder.cancelTurn,
           requestId: "00000000-0000-4000-8000-0000000009d3",
           threadId: target,
           turnId: "00000000-0000-4000-8000-0000000009d4",
@@ -671,7 +672,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             requestId,
             threadId: target,
             turnId: "00000000-0000-4000-8000-0000000009d4",
@@ -685,7 +686,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            kind: "rewind-work-thread",
+            kind: THREAD_COMMAND.folder.rewind,
             rewindId: requestId,
             threadId: target,
             fromRequestId: requestId,
@@ -757,7 +758,7 @@ describe("Work turn Stop from a hub-introduced device", () => {
     const remoteDeviceId = "00000000-0000-4000-8000-0000000009e0";
     const turn = (typedByPerson: boolean) =>
       JSON.stringify({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         ...(typedByPerson ? { typedByPerson: true } : {}),
       });
     const post = (body: string) =>

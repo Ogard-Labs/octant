@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
   CodeEvidenceReference,
   CodeOperationResult,
@@ -363,7 +364,7 @@ export async function sendMovedMessage(input: {
     body: JSON.stringify(
       work
         ? {
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             threadId,
             requestId: next.submissionId,
             turnId: next.submissionId,
@@ -383,7 +384,7 @@ export async function sendMovedMessage(input: {
               modelId: preview.model,
             },
           }
-        : { kind: "send-chat-turn", threadId, ...next, prompt: instruction },
+        : { kind: THREAD_COMMAND.text.sendTurn, threadId, ...next, prompt: instruction },
     ),
   });
   if (!response.ok || !work) return response.ok;
@@ -428,7 +429,7 @@ export async function submitMovedCodeMessage(input: {
   const staged = await target.authenticatedFetch({
     method: "PUT",
     path: "/api/code/evidence",
-    headers: { "x-octant-code-thread-id": threadId },
+    headers: { [THREAD_HEADERS.checkout.threadId]: threadId },
     contentType: "text/plain; charset=utf-8",
     body: instruction,
     signal,

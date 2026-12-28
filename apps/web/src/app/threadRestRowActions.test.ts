@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeAggregateVersion } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
@@ -135,7 +136,7 @@ describe("Undo after a sidebar state change", () => {
     const undo = shell.tryWorkRestCommand.mock.calls[1]?.[1];
     const recorded = { settledFrom: { at: "2026-12-21T10:00:00.000Z", activityAt: "x" } };
     expect(undo?.(3 as never, recorded as never)).toMatchObject({
-      kind: "reopen-work-thread",
+      kind: THREAD_COMMAND.folder.reopen,
       undoesSettle: true,
     });
     // A host that predates the mark recorded no Settle for it, and would refuse the field.
@@ -223,7 +224,7 @@ describe("Undo after a sidebar state change", () => {
           title: "T",
         }).kind,
     );
-    expect(built).toEqual(["complete-work-thread", "reopen-work-thread"]);
+    expect(built).toEqual([THREAD_COMMAND.folder.complete, THREAD_COMMAND.folder.reopen]);
   });
 
   it("re-snoozes a woken thread only while its old wake time is still ahead", () => {
@@ -462,7 +463,7 @@ describe("Undo after a sidebar state change", () => {
     expect(
       shell.tryWorkRestCommand.mock.calls[1]?.[1](decodeAggregateVersion(8), {} as never),
     ).toMatchObject({
-      kind: "complete-work-thread",
+      kind: THREAD_COMMAND.folder.complete,
       expectedVersion: 7,
     });
   });
@@ -557,8 +558,8 @@ describe("Undo after a sidebar state change", () => {
       .slice(1)
       .map(([, build]) => build(decodeAggregateVersion(20), {} as never));
     expect(sent).toMatchObject([
-      { kind: "reopen-work-thread", expectedVersion: 11 },
-      { kind: "pin-work-thread", expectedVersion: 12 },
+      { kind: THREAD_COMMAND.folder.reopen, expectedVersion: 11 },
+      { kind: THREAD_COMMAND.folder.pin, expectedVersion: 12 },
     ]);
   });
 
@@ -581,8 +582,8 @@ describe("Undo after a sidebar state change", () => {
       call[1](4 as never, { title: "Quarterly report" } as never),
     );
     expect(built).toEqual([
-      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: true },
-      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false },
+      { kind: THREAD_COMMAND.folder.pin, threadId: WORK_ID, expectedVersion: 4, pinned: true },
+      { kind: THREAD_COMMAND.folder.pin, threadId: WORK_ID, expectedVersion: 4, pinned: false },
     ]);
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
   });
@@ -607,7 +608,11 @@ describe("Undo after a sidebar state change", () => {
     const built = shell.tryWorkRestCommand.mock.calls.map(
       (call) => call[1](4 as never, { title: "Quarterly report" } as never).kind,
     );
-    expect(built).toEqual(["complete-work-thread", "reopen-work-thread", "pin-work-thread"]);
+    expect(built).toEqual([
+      THREAD_COMMAND.folder.complete,
+      THREAD_COMMAND.folder.reopen,
+      THREAD_COMMAND.folder.pin,
+    ]);
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
   });
 
@@ -644,7 +649,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
     const undo = shell.tryWorkRestCommand.mock.calls[1]?.[1];
     expect(undo?.(7 as never, { title: "Quarterly report" } as never)).toEqual({
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: WORK_ID,
       expectedVersion: 4,
       deliveryTarget: "Quarterly report",
@@ -742,8 +747,8 @@ describe("Undo after one change to several selected threads", () => {
       call[1](4 as never, { title: "Quarterly report" } as never),
     );
     expect(built).toEqual([
-      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: true },
-      { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false },
+      { kind: THREAD_COMMAND.folder.pin, threadId: WORK_ID, expectedVersion: 4, pinned: true },
+      { kind: THREAD_COMMAND.folder.pin, threadId: WORK_ID, expectedVersion: 4, pinned: false },
     ]);
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
   });
@@ -790,13 +795,13 @@ describe("Archive and Restore", () => {
     );
     expect(built).toEqual([
       {
-        kind: "change-work-thread-lifecycle",
+        kind: THREAD_COMMAND.folder.changeLifecycle,
         threadId: WORK_ID,
         expectedVersion: 4,
         lifecycle: "archived",
       },
       {
-        kind: "change-work-thread-lifecycle",
+        kind: THREAD_COMMAND.folder.changeLifecycle,
         threadId: WORK_ID,
         expectedVersion: 4,
         lifecycle: "active",
@@ -896,9 +901,9 @@ describe("Archive and Restore", () => {
       (call) => call[1](5 as never, { title: "Quarterly report" } as never) as { kind: string },
     );
     expect(built.map((command) => command.kind)).toEqual([
-      "change-work-thread-lifecycle",
-      "confirm-work-thread-completion",
-      "change-work-thread-lifecycle",
+      THREAD_COMMAND.folder.changeLifecycle,
+      THREAD_COMMAND.folder.confirmCompletion,
+      THREAD_COMMAND.folder.changeLifecycle,
     ]);
   });
 

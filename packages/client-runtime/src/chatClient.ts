@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { sendWithTypedClaim } from "./typedClaim";
 import { threadFailureWords } from "./threadFailureWords";
 import {
@@ -228,8 +229,8 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       }
       if (
         toolsOffReadOnly &&
-        (validated.kind === "create-tools-off-chat-thread" ||
-          validated.kind === "send-tools-off-chat-turn")
+        (validated.kind === THREAD_COMMAND.text.createToolsOff ||
+          validated.kind === THREAD_COMMAND.text.sendToolsOffTurn)
       ) {
         throw new ChatClientFailure({
           category: "unauthorized",
@@ -242,7 +243,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
           request(
             fetch,
             new URL(
-              sent.kind === "answer-chat-turn-question" && sent.attachments !== undefined
+              sent.kind === THREAD_COMMAND.text.answerTurnQuestion && sent.attachments !== undefined
                 ? "/api/chat/question-files"
                 : "/api/chat/commands",
               options.baseUrl,
@@ -267,9 +268,9 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
           headers: {
             ...headers,
             "content-type": input.mediaType,
-            "x-octant-chat-thread-id": String(input.threadId),
-            "x-octant-chat-attachment-id": String(input.attachmentId),
-            "x-octant-chat-display-name": encodeURIComponent(input.displayName),
+            [THREAD_HEADERS.text.threadId]: String(input.threadId),
+            [THREAD_HEADERS.text.attachmentId]: String(input.attachmentId),
+            [THREAD_HEADERS.text.displayName]: encodeURIComponent(input.displayName),
           },
           body: bytes,
         },
@@ -287,7 +288,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
           method: "DELETE",
           headers: {
             ...headers,
-            "x-octant-chat-thread-id": String(input.threadId),
+            [THREAD_HEADERS.text.threadId]: String(input.threadId),
           },
         },
         decodeHostAnswer(ChatAttachment),
@@ -302,7 +303,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
         ).toString(),
         {
           method: "GET",
-          headers: { ...headers, "x-octant-chat-thread-id": String(input.threadId) },
+          headers: { ...headers, [THREAD_HEADERS.text.threadId]: String(input.threadId) },
         },
       );
       if (!response.ok) await rejectFailure(response);
@@ -317,7 +318,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
         ).toString(),
         {
           method: "GET",
-          headers: { ...headers, "x-octant-chat-thread-id": String(input.threadId) },
+          headers: { ...headers, [THREAD_HEADERS.text.threadId]: String(input.threadId) },
         },
       );
       if (!response.ok) await rejectFailure(response);

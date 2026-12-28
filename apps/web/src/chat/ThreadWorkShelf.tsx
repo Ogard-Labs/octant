@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   ThreadFollowUpCommand,
   ThreadFollowUp,
@@ -10,10 +11,22 @@ import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 
-type EditWorkItemCommand = Extract<ThreadWorkCommand, { kind: "edit-chat-work-item" }>;
-type CompleteWorkItemCommand = Extract<ThreadWorkCommand, { kind: "complete-chat-work-item" }>;
-type CancelWorkItemCommand = Extract<ThreadWorkCommand, { kind: "cancel-chat-work-item" }>;
-type CompleteFollowUpCommand = Extract<ThreadFollowUpCommand, { kind: "complete-chat-follow-up" }>;
+type EditWorkItemCommand = Extract<
+  ThreadWorkCommand,
+  { kind: typeof THREAD_COMMAND.text.editWorkItem }
+>;
+type CompleteWorkItemCommand = Extract<
+  ThreadWorkCommand,
+  { kind: typeof THREAD_COMMAND.text.completeWorkItem }
+>;
+type CancelWorkItemCommand = Extract<
+  ThreadWorkCommand,
+  { kind: typeof THREAD_COMMAND.text.cancelWorkItem }
+>;
+type CompleteFollowUpCommand = Extract<
+  ThreadFollowUpCommand,
+  { kind: typeof THREAD_COMMAND.text.completeFollowUp }
+>;
 
 export interface ThreadWorkShelfProps {
   /** Authoritative, decoded work-list aggregate version supplied by the caller. */
@@ -54,7 +67,7 @@ export function ThreadWorkShelf(props: ThreadWorkShelfProps) {
     const title = draftTitle.trim();
     if (title.length === 0 || props.onEdit === undefined) return;
     props.onEdit({
-      kind: "edit-chat-work-item",
+      kind: THREAD_COMMAND.text.editWorkItem,
       threadId: item.threadId,
       expectedVersion: props.aggregateVersion,
       itemId: item.id,
@@ -100,7 +113,7 @@ export function ThreadWorkShelf(props: ThreadWorkShelfProps) {
               <OctantButton
                 onClick={() =>
                   props.onCompleteFollowUp?.({
-                    kind: "complete-chat-follow-up",
+                    kind: THREAD_COMMAND.text.completeFollowUp,
                     threadId: props.followUp!.threadId,
                     expectedVersion: props.followUpVersion,
                     acknowledgedThroughSequence: props.followUp!.triggerSequence,
@@ -177,7 +190,7 @@ export function ThreadWorkShelf(props: ThreadWorkShelfProps) {
                       <OctantButton
                         onClick={() =>
                           props.onComplete?.({
-                            kind: "complete-chat-work-item",
+                            kind: THREAD_COMMAND.text.completeWorkItem,
                             threadId: item.threadId,
                             expectedVersion: props.aggregateVersion,
                             itemId: item.id,
@@ -193,7 +206,7 @@ export function ThreadWorkShelf(props: ThreadWorkShelfProps) {
                       <OctantButton
                         onClick={() =>
                           props.onCancel?.({
-                            kind: "cancel-chat-work-item",
+                            kind: THREAD_COMMAND.text.cancelWorkItem,
                             threadId: item.threadId,
                             expectedVersion: props.aggregateVersion,
                             itemId: item.id,

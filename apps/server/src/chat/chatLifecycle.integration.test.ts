@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { ChatAttachmentStore } from "./chatAttachmentStore";
@@ -461,13 +462,13 @@ describe("Chat lifecycle integration", () => {
       providerB: ["complete"],
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retry",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Fail on provider A",
@@ -477,7 +478,7 @@ describe("Chat lifecycle integration", () => {
     const attempt = turn.attempts[0]!;
     expect(attempt.outcome).toBe("interrupted");
     const handedOff = await fixture.service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: failed.thread.version,
       providerInstanceId: ids.providerB,
@@ -486,7 +487,7 @@ describe("Chat lifecycle integration", () => {
     if (handedOff.kind !== "thread-updated") throw new Error("Expected a provider handoff.");
 
     const retried = await fixture.service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: handedOff.thread.version,
       turnId: turn.id,
@@ -521,7 +522,7 @@ describe("Chat lifecycle integration", () => {
         originalInputsCurrent: () => originalsCurrent,
       });
       const created = await fixture.service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Retry admitted originals",
       });
@@ -534,21 +535,21 @@ describe("Chat lifecycle integration", () => {
         bytes: new TextEncoder().encode("original bytes"),
       });
       await fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: fixture.service.read(created.thread.id).thread.version,
         prompt: "Read the original.",
         attachmentIds: [attachment.id],
       });
       await fixture.service.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: created.thread.id,
         expectedVersion: fixture.service.read(created.thread.id).thread.version,
         providerInstanceId: ids.providerB,
         modelId: "model-b",
       });
       await fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: fixture.service.read(created.thread.id).thread.version,
         prompt: "Continue with those originals.",
@@ -569,7 +570,7 @@ describe("Chat lifecycle integration", () => {
       await fixture.restart();
       originalsCurrent = !revoke;
       const retry = fixture.service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId: created.thread.id,
         expectedVersion: fixture.service.read(created.thread.id).thread.version,
         turnId: failed.id,
@@ -594,13 +595,13 @@ describe("Chat lifecycle integration", () => {
   it("validates interrupt ownership before aborting another thread's attempt", async () => {
     const fixture = createFixture({ providerA: ["pending"] });
     const running = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Running",
     });
     if (running.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
     const pendingSend = fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: running.thread.id,
       expectedVersion: running.thread.version,
       prompt: "Keep running",
@@ -612,7 +613,7 @@ describe("Chat lifecycle integration", () => {
     const runningTurn = runningView.turns[0]!;
     const runningAttempt = runningTurn.attempts[0]!;
     const other = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Other",
     });
@@ -620,7 +621,7 @@ describe("Chat lifecycle integration", () => {
 
     await expect(
       fixture.service.execute({
-        kind: "interrupt-chat-turn",
+        kind: THREAD_COMMAND.text.interruptTurn,
         threadId: other.thread.id,
         expectedVersion: other.thread.version,
         turnId: crypto.randomUUID(),
@@ -634,7 +635,7 @@ describe("Chat lifecycle integration", () => {
     const afterInvalid = fixture.service.read(running.thread.id).turns[0]?.attempts[0];
     if (afterInvalid?.outcome === "streaming") {
       await fixture.service.execute({
-        kind: "interrupt-chat-turn",
+        kind: THREAD_COMMAND.text.interruptTurn,
         threadId: running.thread.id,
         expectedVersion: fixture.service.read(running.thread.id).thread.version,
         turnId: runningTurn.id,
@@ -649,7 +650,7 @@ describe("Chat lifecycle integration", () => {
   it("rejects a handoff to a target provider that is not ready", async () => {
     const fixture = createFixture({ providerBReadiness: "unavailable" });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Readiness-gated handoff",
     });
@@ -657,7 +658,7 @@ describe("Chat lifecycle integration", () => {
 
     await expect(
       fixture.service.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         providerInstanceId: ids.providerB,
@@ -673,14 +674,14 @@ describe("Chat lifecycle integration", () => {
       providerBProbeSequence: ["unavailable", "ready"],
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Settling provider",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
 
     const changed = await fixture.service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       providerInstanceId: ids.providerB,
@@ -698,7 +699,7 @@ describe("Chat lifecycle integration", () => {
       providerBProbeSequence: ["unavailable", "unavailable"],
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Unready provider",
     });
@@ -706,7 +707,7 @@ describe("Chat lifecycle integration", () => {
 
     await expect(
       fixture.service.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         providerInstanceId: ids.providerB,
@@ -720,14 +721,14 @@ describe("Chat lifecycle integration", () => {
   it("persists a checkpointed disconnected turn for replay after restart", async () => {
     const fixture = createFixture({ providerA: ["checkpoint-disconnect"] });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Restart-safe checkpoint",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
 
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Keep the checkpoint.",
@@ -758,13 +759,13 @@ describe("Chat lifecycle integration", () => {
   it("settles a restored waiting attempt before a restart continuation without delivering an old answer", async () => {
     const fixture = createFixture({ providerA: ["question"] });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Restart continuation",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
     const pending = fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Ask the question.",
@@ -800,7 +801,7 @@ describe("Chat lifecycle integration", () => {
     async ({ context, confirmed }) => {
       const fixture = createFixture({ providerA: ["question", "complete"] });
       const created = await fixture.service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Waiting question",
       });
@@ -809,7 +810,7 @@ describe("Chat lifecycle integration", () => {
       // The send parks on the provider's question and stays open on purpose —
       // the turn never settles before the restart.
       const pendingSend = fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Ask the question.",
@@ -853,7 +854,7 @@ describe("Chat lifecycle integration", () => {
 
       const answered = await fixture.service.execute(
         {
-          kind: "answer-chat-turn-question",
+          kind: THREAD_COMMAND.text.answerTurnQuestion,
           threadId: created.thread.id,
           expectedVersion: restored.thread.version,
           turnId: turn.id,
@@ -905,14 +906,14 @@ describe("Chat lifecycle integration", () => {
       providerAResumeCursorValue: "provider-session-42",
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Provider-owned waiting question",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
 
     const pendingSend = fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Ask before proceeding.",
@@ -933,7 +934,7 @@ describe("Chat lifecycle integration", () => {
     expect(attempt.outcome).toBe("waiting");
 
     await fixture.service.execute({
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: created.thread.id,
       expectedVersion: restored.thread.version,
       turnId: turn.id,
@@ -955,14 +956,14 @@ describe("Chat lifecycle integration", () => {
       providerA: ["question"],
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Unresumable waiting question",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
 
     const pendingSend = fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Ask the question.",
@@ -1022,7 +1023,7 @@ describe("Chat lifecycle integration", () => {
 
     await expect(
       restartedService.execute({
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId: created.thread.id,
         expectedVersion: restored.thread.version,
         turnId: turn.id,
@@ -1042,14 +1043,14 @@ describe("Chat lifecycle integration", () => {
   it("refuses to continue a secret question after restart and clears an orphaned question when the person sends a new message", async () => {
     const fixture = createFixture({ providerA: ["secret-question", "complete"] });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Secret waiting question",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
 
     const pendingSend = fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Ask for a token.",
@@ -1071,7 +1072,7 @@ describe("Chat lifecycle integration", () => {
     await expect(
       fixture.service.execute(
         {
-          kind: "answer-chat-turn-question",
+          kind: THREAD_COMMAND.text.answerTurnQuestion,
           threadId: created.thread.id,
           expectedVersion: restored.thread.version,
           turnId: turn.id,
@@ -1086,13 +1087,13 @@ describe("Chat lifecycle integration", () => {
     // And a fresh message supersedes a waiting question without leaving an old card.
     const nextFixture = createFixture({ providerA: ["question", "complete"] });
     const nextThread = await nextFixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Superseded waiting question",
     });
     if (nextThread.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
     const pendingNext = nextFixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: nextThread.thread.id,
       expectedVersion: nextThread.thread.version,
       prompt: "Ask before restart.",
@@ -1105,7 +1106,7 @@ describe("Chat lifecycle integration", () => {
     await nextFixture.restart();
     const afterRestart = nextFixture.service.read(nextThread.thread.id);
     await nextFixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: nextThread.thread.id,
       expectedVersion: afterRestart.thread.version,
       prompt: "Never mind, do something else.",
@@ -1124,7 +1125,7 @@ describe("Chat lifecycle integration", () => {
       providerB: ["complete", "complete"],
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Handoff lifecycle",
     });
@@ -1139,7 +1140,7 @@ describe("Chat lifecycle integration", () => {
     });
     const afterUpload = fixture.service.read(created.thread.id);
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: afterUpload.thread.version,
       prompt: "First provider turn.",
@@ -1151,7 +1152,7 @@ describe("Chat lifecycle integration", () => {
 
     const beforeCancellation = fixture.service.read(created.thread.id);
     const pendingSend = fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: beforeCancellation.thread.version,
       prompt: "Cancel this turn.",
@@ -1163,7 +1164,7 @@ describe("Chat lifecycle integration", () => {
     const pendingTurn = streaming.turns[1]!;
     const pendingAttempt = pendingTurn.attempts[0]!;
     await fixture.service.execute({
-      kind: "interrupt-chat-turn",
+      kind: THREAD_COMMAND.text.interruptTurn,
       threadId: created.thread.id,
       expectedVersion: streaming.thread.version,
       turnId: pendingTurn.id,
@@ -1178,7 +1179,7 @@ describe("Chat lifecycle integration", () => {
     const beforeRejectedHandoff = fixture.service.read(created.thread.id);
     await expect(
       fixture.service.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: created.thread.id,
         expectedVersion: beforeRejectedHandoff.thread.version,
         providerInstanceId: ids.providerB,
@@ -1189,7 +1190,7 @@ describe("Chat lifecycle integration", () => {
 
     const beforeHandoff = fixture.service.read(created.thread.id);
     const handedOff = await fixture.service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: beforeHandoff.thread.version,
       providerInstanceId: ids.providerB,
@@ -1214,7 +1215,7 @@ describe("Chat lifecycle integration", () => {
     });
 
     const searxng = await fixture.service.execute({
-      kind: "change-chat-research",
+      kind: THREAD_COMMAND.text.changeResearch,
       threadId: created.thread.id,
       expectedVersion: handedOff.thread.version,
       researchEnabled: true,
@@ -1225,7 +1226,7 @@ describe("Chat lifecycle integration", () => {
     const sendsBeforeRefusal = fixture.sentTurns.length;
     await expect(
       fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: searxng.thread.version,
         prompt: "Use configured search.",
@@ -1236,7 +1237,7 @@ describe("Chat lifecycle integration", () => {
     expect(fixture.sentTurns).toHaveLength(sendsBeforeRefusal);
     expect(fixture.service.read(created.thread.id).turns).toHaveLength(beforeRefusal.turns.length);
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: searxng.thread.version,
       prompt: "Use configured search.",
@@ -1286,7 +1287,7 @@ describe("Chat lifecycle integration", () => {
 
     const beforeNativeResearch = fixture.service.read(created.thread.id);
     const nativeResearch = await fixture.service.execute({
-      kind: "change-chat-research",
+      kind: THREAD_COMMAND.text.changeResearch,
       threadId: created.thread.id,
       expectedVersion: beforeNativeResearch.thread.version,
       researchEnabled: true,
@@ -1294,7 +1295,7 @@ describe("Chat lifecycle integration", () => {
     });
     if (nativeResearch.kind !== "thread-updated") throw new Error("Expected a research update.");
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: nativeResearch.thread.version,
       prompt: "Use native research.",
@@ -1305,7 +1306,7 @@ describe("Chat lifecycle integration", () => {
     });
 
     await fixture.service.execute({
-      kind: "add-chat-work-item",
+      kind: THREAD_COMMAND.text.addWorkItem,
       threadId: created.thread.id,
       expectedVersion: 0 as AggregateVersion,
       itemId: ids.workItem,
@@ -1315,7 +1316,7 @@ describe("Chat lifecycle integration", () => {
       origin: "user",
     });
     await fixture.service.execute({
-      kind: "open-chat-follow-up",
+      kind: THREAD_COMMAND.text.openFollowUp,
       threadId: created.thread.id,
       expectedVersion: 0 as AggregateVersion,
       triggerSequence: 9,
@@ -1337,7 +1338,7 @@ describe("Chat lifecycle integration", () => {
     ]);
     expect(restarted.followUp).toMatchObject({ state: "open", reason: "Review the handoff" });
     const archived = await fixture.service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: created.thread.id,
       expectedVersion: restarted.thread.version,
       lifecycle: "archived",
@@ -1349,13 +1350,13 @@ describe("Chat lifecycle integration", () => {
   it("resumes an interrupted purge after restart and leaves deleted content absent", async () => {
     const fixture = createFixture({ providerA: ["complete"] });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Purge lifecycle",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Delete this content.",
@@ -1374,7 +1375,7 @@ describe("Chat lifecycle integration", () => {
     `);
     await expect(
       fixture.service.execute({
-        kind: "delete-chat-thread",
+        kind: THREAD_COMMAND.text.delete,
         threadId: created.thread.id,
         expectedVersion: view.thread.version,
       }),
@@ -1447,7 +1448,7 @@ describe("Chat lifecycle integration", () => {
 
       await expect(
         fixture.service.execute({
-          kind: "create-chat-thread",
+          kind: THREAD_COMMAND.text.create,
           hostId: "local",
           title: "Same id",
           threadId: heldId,
@@ -1457,13 +1458,13 @@ describe("Chat lifecycle integration", () => {
       });
 
       const source = await fixture.service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Source",
       });
       if (source.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
       await fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: source.thread.id,
         expectedVersion: source.thread.version,
         prompt: "First question",
@@ -1473,7 +1474,7 @@ describe("Chat lifecycle integration", () => {
       if (turn === undefined) throw new Error("Expected a Chat turn.");
       await expect(
         fixture.service.execute({
-          kind: "branch-chat-thread",
+          kind: THREAD_COMMAND.text.branch,
           threadId: source.thread.id,
           expectedVersion: view.thread.version,
           turnId: turn.id,
@@ -1496,7 +1497,7 @@ describe("Chat lifecycle integration", () => {
       providerB: ["complete", "complete"],
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Restart attached files",
     });
@@ -1509,7 +1510,7 @@ describe("Chat lifecycle integration", () => {
       bytes: new TextEncoder().encode("replicas: 3\n"),
     });
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread.version,
       prompt: "Review this deployment",
@@ -1519,7 +1520,7 @@ describe("Chat lifecycle integration", () => {
     await fixture.restart();
 
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread.version,
       prompt: "Continue after restart",
@@ -1533,7 +1534,7 @@ describe("Chat lifecycle integration", () => {
 
     // Switching to provider B with explicit text-only keeps the excluded earlier file out of rebuilt history.
     await fixture.service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread.version,
       providerInstanceId: ids.providerB,
@@ -1547,7 +1548,7 @@ describe("Chat lifecycle integration", () => {
       bytes: new TextEncoder().encode("replicas: 5\n"),
     });
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread.version,
       prompt: "Switch without old files",
@@ -1562,7 +1563,7 @@ describe("Chat lifecycle integration", () => {
 
     // A follow-up turn on provider B carries the file attached after the switch, still excluding the pre-switch one.
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread.version,
       prompt: "Follow up on provider B",

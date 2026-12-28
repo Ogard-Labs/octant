@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
 import type { ThreadUsageLimited, AggregateVersion } from "@octant/contracts";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
@@ -1412,12 +1413,12 @@ export function useChatController(options: ChatControllerOptions) {
         setToolCatalogHandoffRequired(false);
       }
       lastExecuteError.current = undefined;
-      if (command.kind === "update-chat-settings") setSettingsMessage(undefined);
+      if (command.kind === THREAD_COMMAND.text.updateSettings) setSettingsMessage(undefined);
       try {
         if (
           "threadId" in command &&
           command.threadId !== undefined &&
-          command.kind !== "send-tools-off-chat-turn"
+          command.kind !== THREAD_COMMAND.text.sendToolsOffTurn
         ) {
           assertOrdinaryChat(command.threadId);
         }
@@ -1470,7 +1471,7 @@ export function useChatController(options: ChatControllerOptions) {
         ) {
           const currentView = activeViewRef.current;
           if (
-            command.kind === "change-chat-provider" &&
+            command.kind === THREAD_COMMAND.text.changeProvider &&
             result.kind === "thread-updated" &&
             currentView !== undefined &&
             String(currentView.thread.id) === String(result.thread.id)
@@ -1479,7 +1480,7 @@ export function useChatController(options: ChatControllerOptions) {
             // before returning; the background snapshot can arrive later.
             applyAuthoritativeView({ ...currentView, thread: result.thread }, false);
           }
-          if (command.kind === "send-chat-turn" && result.kind === "turn-created") {
+          if (command.kind === THREAD_COMMAND.text.sendTurn && result.kind === "turn-created") {
             // Merge the accepted turn immediately so the transcript shows it
             // without waiting for a full reload, and keep the live event stream
             // open so early attempt/response frames are not aborted and replayed
@@ -1541,10 +1542,10 @@ export function useChatController(options: ChatControllerOptions) {
           return undefined;
         }
         if (failureCategory(error) === "stale") {
-          if (command.kind === "update-chat-settings") settingsConflicts.current += 1;
+          if (command.kind === THREAD_COMMAND.text.updateSettings) settingsConflicts.current += 1;
           setStatus("conflict-reload");
           const reloaded = await loadBootstrap();
-          if (command.kind === "update-chat-settings") {
+          if (command.kind === THREAD_COMMAND.text.updateSettings) {
             setSettingsMessage(
               reloaded
                 ? "Text conversation settings changed elsewhere. Review the updated values and save again."
@@ -1557,7 +1558,7 @@ export function useChatController(options: ChatControllerOptions) {
         }
         setErrorMessage(failureMessage(error, CHAT_UNAVAILABLE));
         setToolCatalogHandoffRequired(failureCategory(error) === "tools-changed");
-        if (command.kind === "update-chat-settings")
+        if (command.kind === THREAD_COMMAND.text.updateSettings)
           setSettingsMessage(failureMessage(error, CHAT_UNAVAILABLE));
         return undefined;
       }
@@ -1576,7 +1577,7 @@ export function useChatController(options: ChatControllerOptions) {
 
   const updateSettings = useCallback(
     async (
-      command: Extract<ChatCommand, { kind: "update-chat-settings" }>,
+      command: Extract<ChatCommand, { kind: typeof THREAD_COMMAND.text.updateSettings }>,
       /** The window's own write: it stands down once the settings are newer than it is. */
       automatic?: { readonly onFailure: ChatFailureListener },
     ): Promise<boolean> => {
@@ -2038,9 +2039,9 @@ export function useChatController(options: ChatControllerOptions) {
       }
       const request = command(thread.version, thread);
       const tracksPin =
-        request.kind === "pin-chat-thread" ||
-        request.kind === "complete-chat-thread" ||
-        request.kind === "reopen-chat-thread";
+        request.kind === THREAD_COMMAND.text.pin ||
+        request.kind === THREAD_COMMAND.text.complete ||
+        request.kind === THREAD_COMMAND.text.reopen;
       const result = await execute(request);
       if (result !== undefined) {
         if (result.kind === "thread-updated") {
@@ -2070,7 +2071,7 @@ export function useChatController(options: ChatControllerOptions) {
   const completeThread = useCallback(
     (threadId: ThreadId, undoVersion?: AggregateVersion) =>
       restCommand(threadId, (expectedVersion) => ({
-        kind: "complete-chat-thread",
+        kind: THREAD_COMMAND.text.complete,
         threadId,
         expectedVersion: undoVersion ?? expectedVersion,
       })),
@@ -2085,7 +2086,7 @@ export function useChatController(options: ChatControllerOptions) {
       },
     ) =>
       restCommand(threadId, (expectedVersion, thread) => ({
-        kind: "reopen-chat-thread",
+        kind: THREAD_COMMAND.text.reopen,
         threadId,
         expectedVersion: options?.expectedVersion ?? expectedVersion,
         // Marked only where the host recorded the Settle; see reopenMayMarkSettleUndo.
@@ -2098,7 +2099,7 @@ export function useChatController(options: ChatControllerOptions) {
   const snoozeThread = useCallback(
     (threadId: ThreadId, until: string) =>
       restCommand(threadId, (expectedVersion) => ({
-        kind: "snooze-chat-thread",
+        kind: THREAD_COMMAND.text.snooze,
         threadId,
         expectedVersion,
         until: decodeUtcTimestamp(until),
@@ -2108,7 +2109,7 @@ export function useChatController(options: ChatControllerOptions) {
   const wakeThread = useCallback(
     (threadId: ThreadId) =>
       restCommand(threadId, (expectedVersion) => ({
-        kind: "wake-chat-thread",
+        kind: THREAD_COMMAND.text.wake,
         threadId,
         expectedVersion,
       })),
@@ -2118,7 +2119,7 @@ export function useChatController(options: ChatControllerOptions) {
   const setThreadPin = useCallback(
     (threadId: ThreadId, pinned: boolean, undoVersion?: AggregateVersion) =>
       restCommand(threadId, (expectedVersion) => ({
-        kind: "pin-chat-thread",
+        kind: THREAD_COMMAND.text.pin,
         threadId,
         expectedVersion: undoVersion ?? expectedVersion,
         pinned,
@@ -2129,7 +2130,7 @@ export function useChatController(options: ChatControllerOptions) {
   const archiveThread = useCallback(
     (threadId: ThreadId) =>
       restCommand(threadId, (expectedVersion) => ({
-        kind: "change-chat-thread-lifecycle",
+        kind: THREAD_COMMAND.text.changeLifecycle,
         threadId,
         expectedVersion,
         lifecycle: "archived",
@@ -2168,7 +2169,7 @@ export function useChatController(options: ChatControllerOptions) {
       });
       const wasRead = !read.markedUnread && current.lastSequence <= read.readSequence;
       const result = await execute({
-        kind: "change-chat-thread-lifecycle",
+        kind: THREAD_COMMAND.text.changeLifecycle,
         threadId,
         expectedVersion: current.thread.version,
         lifecycle: "active",
@@ -2205,7 +2206,7 @@ export function useChatController(options: ChatControllerOptions) {
   const setThreadAutoSettle = useCallback(
     (threadId: ThreadId, autoSettle: "default" | "never") =>
       restCommand(threadId, (expectedVersion) => ({
-        kind: "set-chat-thread-auto-settle",
+        kind: THREAD_COMMAND.text.setAutoSettle,
         threadId,
         expectedVersion,
         autoSettle,
@@ -2216,7 +2217,7 @@ export function useChatController(options: ChatControllerOptions) {
   const setThreadRestartContinuation = useCallback(
     (threadId: ThreadId, continueAfterRestart: boolean) =>
       restCommand(threadId, (expectedVersion) => ({
-        kind: "set-chat-thread-restart-continuation",
+        kind: THREAD_COMMAND.text.setRestartContinuation,
         threadId,
         expectedVersion,
         continueAfterRestart,
@@ -2232,7 +2233,7 @@ export function useChatController(options: ChatControllerOptions) {
   const sendBackTurn = useCallback(
     (threadId: ThreadId, prompt: string) =>
       restCommand(threadId, (expectedVersion) => ({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion,
         prompt,
@@ -2270,7 +2271,7 @@ export function useChatController(options: ChatControllerOptions) {
       if (firstPrompt === undefined) jumpToLatest();
       const result = await execute(
         {
-          kind: "send-tools-off-chat-turn",
+          kind: THREAD_COMMAND.text.sendToolsOffTurn,
           threadId: thread.id,
           expectedVersion: thread.version,
           submissionId,
@@ -2382,7 +2383,7 @@ export function useChatController(options: ChatControllerOptions) {
       if (clearsBeforeSend) composerDraftRef.current.clearFor(sendingThreadId);
       const revisionAfterClear = composerDraftRef.current.revisionFor(sendingThreadId);
       const result = await execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         ...(toolCatalogHandoff ? { toolCatalogHandoff: true } : {}),
         ...(sendOptions.contextInputPolicy === undefined
           ? {}

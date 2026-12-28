@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { managedMoveCommand } from "../environment/personalCodeMoves";
@@ -433,7 +434,7 @@ function sourceThread(): ThreadWithCheckout {
 }
 
 const managedCommand = {
-  kind: "create-managed-code-thread",
+  kind: THREAD_COMMAND.checkout.createManaged,
   threadId,
   projectId,
   bindingRevisionId,
@@ -488,7 +489,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
     });
 
     const result = await codeService.execute(windowId, {
-      kind: "fork-code-thread",
+      kind: THREAD_COMMAND.checkout.fork,
       threadId,
       sourceThreadId,
       throughOperationId: "60000000-0000-4000-8000-000000000071",
@@ -535,7 +536,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
 
     await expect(
       codeService.execute(windowId, {
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         threadId,
         sourceThreadId,
         throughOperationId: "60000000-0000-4000-8000-000000000071",
@@ -586,7 +587,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
 
     await expect(
       codeService.execute(windowId, {
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         threadId,
         sourceThreadId,
         throughOperationId: "60000000-0000-4000-8000-000000000071",
@@ -634,7 +635,7 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
 
     await expect(
       codeService.execute(windowId, {
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         threadId,
         sourceThreadId,
         throughOperationId: "60000000-0000-4000-8000-000000000071",
@@ -1078,7 +1079,7 @@ function forkingHarness(
 }
 
 const forkCommand = {
-  kind: "fork-code-thread",
+  kind: THREAD_COMMAND.checkout.fork,
   threadId,
   sourceThreadId,
   throughOperationId,
@@ -1500,7 +1501,7 @@ describe("moving a thread into its own worktree", () => {
   }
 
   const move = {
-    kind: "move-code-thread-to-worktree",
+    kind: THREAD_COMMAND.checkout.moveToWorktree,
     threadId: sourceThreadId,
     expectedVersion: 3,
   } as const;

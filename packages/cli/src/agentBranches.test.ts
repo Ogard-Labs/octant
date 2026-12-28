@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import {
   forkAgentThread,
@@ -75,7 +76,7 @@ describe("forks and checkpoints from the terminal", () => {
     expect(seen[0]).toMatchObject({
       path: "/api/code/commands",
       body: {
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         sourceThreadId: threadId,
         throughOperationId: "00000000-0000-4000-8000-000000000071",
         title: "Parser (fork)",

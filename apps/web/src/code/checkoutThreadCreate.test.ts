@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeProjectWorkingFolderId, decodeThreadWorkingDirectory } from "@octant/contracts";
 import {
   decodeCodeCommandResult,
@@ -124,7 +125,7 @@ describe("planCheckoutThreadCreate", () => {
     expect(result).toMatchObject({
       kind: "command",
       command: {
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         threadId: ids.thread,
         projectId: ids.project,
         bindingRevisionId: ids.binding,
@@ -135,7 +136,10 @@ describe("planCheckoutThreadCreate", () => {
         deliveryTarget: { branchIntent: "octant/abcd1234", confirmedAt: now },
       },
     });
-    if (result.kind === "command" && result.command.kind === "create-managed-code-thread") {
+    if (
+      result.kind === "command" &&
+      result.command.kind === THREAD_COMMAND.checkout.createManaged
+    ) {
       expect(result.command.repositories).toBeUndefined();
     }
   });
@@ -173,7 +177,7 @@ describe("planCheckoutThreadCreate", () => {
     expect(multiRepo).toMatchObject({
       kind: "command",
       command: {
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         repositories: [{ repositoryId: repoA }, { repositoryId: repoB }],
       },
     });
@@ -227,7 +231,7 @@ describe("planCheckoutThreadCreate", () => {
     expect(plainFolderMulti).toMatchObject({
       kind: "command",
       command: {
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         repositories: [{ repositoryId: repoA }, { repositoryId: repoB }],
       },
     });
@@ -238,7 +242,7 @@ describe("planCheckoutThreadCreate", () => {
     expect(result).toMatchObject({
       kind: "command",
       command: {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: {
           id: ids.thread,
           projectId: ids.project,
@@ -345,7 +349,9 @@ describe("planCheckoutThreadCreate", () => {
       const plain = planCheckoutThreadCreate({ ...input, composer: composer(workspace) });
       if (plain.kind !== "command") throw new Error("Expected a creation command.");
       const carrier =
-        plain.command.kind === "create-code-thread" ? plain.command.thread : plain.command;
+        plain.command.kind === THREAD_COMMAND.checkout.create
+          ? plain.command.thread
+          : plain.command;
       expect("helperModel" in carrier).toBe(false);
     }
   });
@@ -378,7 +384,7 @@ describe("planCheckoutThreadCreate", () => {
     expect(planPlainFolder(composer("current-checkout"))).toMatchObject({
       kind: "command",
       command: {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: {
           checkoutId: ids.checkout,
           executionPolicy: "approval-gated",
@@ -409,7 +415,7 @@ describe("planCheckoutThreadCreate", () => {
     const inherited = composer("managed-worktree", { worktreeFromDefault: true });
     expect(planPlainFolder(inherited)).toMatchObject({
       kind: "command",
-      command: { kind: "create-code-thread", thread: { checkoutId: ids.checkout } },
+      command: { kind: THREAD_COMMAND.checkout.create, thread: { checkoutId: ids.checkout } },
     });
     expect(planPlainFolder(composer("managed-worktree"))).toMatchObject({
       kind: "rejected",
@@ -460,7 +466,7 @@ describe("planCheckoutThreadCreate", () => {
     expect(result).toMatchObject({
       kind: "command",
       command: {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: {
           executionPolicy: "full-access",
           permissionPersistence: "project-default",
@@ -485,11 +491,11 @@ describe("planCheckoutThreadCreate", () => {
     } as never;
     expect(plan("current-checkout", remote)).toMatchObject({
       kind: "command",
-      command: { kind: "create-code-thread", thread: { checkoutId: ids.checkout } },
+      command: { kind: THREAD_COMMAND.checkout.create, thread: { checkoutId: ids.checkout } },
     });
     expect(plan("managed-worktree", remote)).toMatchObject({
       kind: "command",
-      command: { kind: "create-managed-code-thread", bindingRevisionId: ids.binding },
+      command: { kind: THREAD_COMMAND.checkout.createManaged, bindingRevisionId: ids.binding },
     });
   });
 });

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { Schema, Struct } from "effect";
 import { decodeHostAnswer } from "./hostAnswer";
 import { ThreadSnooze } from "./threadRest";
@@ -97,7 +98,12 @@ describe("a Code check snooze", () => {
     number: 123,
     headSha: "a".repeat(40),
   };
-  const command = { kind: "snooze-code-thread-until-checks", threadId, expectedVersion: 1, target };
+  const command = {
+    kind: THREAD_COMMAND.checkout.snoozeUntilChecks,
+    threadId,
+    expectedVersion: 1,
+    target,
+  };
 
   it("accepts an exact request and head but never a client generation, outcome or deadline", () => {
     expect(decodeCodeCommand(command)).toEqual(command);
@@ -133,7 +139,7 @@ describe("a Code check snooze", () => {
         },
       }),
     ).toEqual({ snooze, runtime });
-    const wake = { kind: "wake-code-thread", threadId, expectedVersion: 2 };
+    const wake = { kind: THREAD_COMMAND.checkout.wake, threadId, expectedVersion: 2 };
     expect(decodeCodeCommand(wake)).toEqual(wake);
   });
 

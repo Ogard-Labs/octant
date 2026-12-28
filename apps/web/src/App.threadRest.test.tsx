@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeProjectPullRequestView,
   decodeThreadWithCheckout,
@@ -127,7 +128,7 @@ describe("thread rest from the sidebar", () => {
     fireEvent.change(date, { target: { value: "2000-01-01" } });
     expect(submit).toBeDisabled();
     expect(api.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "snooze-code-thread" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.checkout.snooze }),
     );
     fireEvent.change(date, { target: { value: "2099-02-16" } });
     fireEvent.change(time, { target: { value: "13:45" } });
@@ -135,7 +136,7 @@ describe("thread rest from the sidebar", () => {
     await waitFor(() =>
       expect(api.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "snooze-code-thread",
+          kind: THREAD_COMMAND.checkout.snooze,
           threadId: checkoutThreadId,
           until: new Date(2099, 1, 16, 13, 45).toISOString(),
         }),
@@ -250,7 +251,7 @@ describe("thread rest from the sidebar", () => {
       expect(api.queryProjectPullRequests).toHaveBeenCalledWith(scoped);
       await waitFor(() =>
         expect(api.execute).toHaveBeenCalledExactlyOnceWith({
-          kind: "snooze-code-thread-until-checks",
+          kind: THREAD_COMMAND.checkout.snoozeUntilChecks,
           threadId: other.id,
           expectedVersion: other.version,
           target: { ...repository, forge, host, number: 12, headSha },
@@ -263,10 +264,10 @@ describe("thread rest from the sidebar", () => {
   );
 
   it.each([
-    ["checks", /^Until checks finish/, "snooze-code-thread-until-checks"],
-    ["time", /^In 1 hour/, "snooze-code-thread"],
-    ["legacy time", /^In 1 hour/, "snooze-code-thread"],
-    ["checks after Custom", /^Until checks finish/, "snooze-code-thread-until-checks"],
+    ["checks", /^Until checks finish/, THREAD_COMMAND.checkout.snoozeUntilChecks],
+    ["time", /^In 1 hour/, THREAD_COMMAND.checkout.snooze],
+    ["legacy time", /^In 1 hour/, THREAD_COMMAND.checkout.snooze],
+    ["checks after Custom", /^Until checks finish/, THREAD_COMMAND.checkout.snoozeUntilChecks],
   ] as const)(
     "keeps a newer snooze when an older %s choice is refused",
     async (label, name, kind) => {
@@ -357,7 +358,7 @@ describe("thread rest from the sidebar", () => {
 
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "snooze-code-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.checkout.snooze }),
       ),
     );
     expect(await screen.findByText("This thread is waiting on you.")).toBeVisible();
@@ -386,14 +387,14 @@ describe("thread rest from the sidebar", () => {
     const dialog = await screen.findByRole("dialog", { name: "Snooze until" }, snoozeDialogWait);
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(codeApi.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "snooze-code-thread" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.checkout.snooze }),
     );
     await userEvent.keyboard("{Control>}k{/Control}snooze");
     await userEvent.click(await screen.findByRole("option", { name: /^Snooze · In 1 hour/ }));
 
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "snooze-code-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.checkout.snooze }),
       ),
     );
     expect(await screen.findByText("This thread is waiting on you.")).toBeVisible();
@@ -436,7 +437,7 @@ describe("thread rest from the sidebar", () => {
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "pin-code-thread",
+          kind: THREAD_COMMAND.checkout.pin,
           threadId: checkoutThreadId,
           pinned: true,
         }),
@@ -536,7 +537,7 @@ describe("thread rest from the sidebar", () => {
 
     await waitFor(() =>
       expect(chatApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "snooze-chat-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.snooze }),
       ),
     );
     expect(await screen.findByText("This thread is waiting on you.")).toBeVisible();
@@ -550,8 +551,10 @@ describe("thread rest from the sidebar", () => {
   async function pinsUnpinsAndArchivesFromRow(input: {
     readonly title: RegExp;
     readonly threadId: string;
-    readonly pinCommand: "pin-chat-thread" | "pin-work-thread";
-    readonly archiveCommand: "change-chat-thread-lifecycle" | "change-work-thread-lifecycle";
+    readonly pinCommand: typeof THREAD_COMMAND.text.pin | typeof THREAD_COMMAND.folder.pin;
+    readonly archiveCommand:
+      | typeof THREAD_COMMAND.text.changeLifecycle
+      | typeof THREAD_COMMAND.folder.changeLifecycle;
     readonly execute: (...args: ReadonlyArray<never>) => unknown;
   }): Promise<void> {
     const openRowMenu = async () => {
@@ -606,14 +609,14 @@ describe("thread rest from the sidebar", () => {
     // commands change and every later read reports.
     let held = listed;
     const execute = vi.fn<ChatClient["execute"]>(async (command) => {
-      if (command.kind === "pin-chat-thread") {
+      if (command.kind === THREAD_COMMAND.text.pin) {
         const { pinned: _pinned, ...unpinned } = held;
         held = decodeThreadWithoutFolder({
           ...unpinned,
           ...(command.pinned ? { pinned: true } : {}),
           version: held.version + 1,
         });
-      } else if (command.kind === "change-chat-thread-lifecycle") {
+      } else if (command.kind === THREAD_COMMAND.text.changeLifecycle) {
         held = decodeThreadWithoutFolder({
           ...held,
           lifecycle: command.lifecycle,
@@ -663,8 +666,8 @@ describe("thread rest from the sidebar", () => {
     await pinsUnpinsAndArchivesFromRow({
       title: /Older chat/,
       threadId: oldFolderlessThreadId,
-      pinCommand: "pin-chat-thread",
-      archiveCommand: "change-chat-thread-lifecycle",
+      pinCommand: THREAD_COMMAND.text.pin,
+      archiveCommand: THREAD_COMMAND.text.changeLifecycle,
       execute,
     });
   });
@@ -685,14 +688,14 @@ describe("thread rest from the sidebar", () => {
     });
     const listed = () => (held.lifecycle === "active" ? [held] : []);
     const execute = vi.fn<FolderThreadClient["execute"]>(async (command) => {
-      if (command.kind === "pin-work-thread") {
+      if (command.kind === THREAD_COMMAND.folder.pin) {
         const { pinned: _pinned, ...unpinned } = held;
         held = decodeThreadWithFolderGrant({
           ...unpinned,
           ...(command.pinned ? { pinned: true } : {}),
           version: held.version + 1,
         });
-      } else if (command.kind === "change-work-thread-lifecycle") {
+      } else if (command.kind === THREAD_COMMAND.folder.changeLifecycle) {
         held = decodeThreadWithFolderGrant({
           ...held,
           lifecycle: command.lifecycle,
@@ -730,8 +733,8 @@ describe("thread rest from the sidebar", () => {
     await pinsUnpinsAndArchivesFromRow({
       title: /Draft brief/,
       threadId: folderThreadId,
-      pinCommand: "pin-work-thread",
-      archiveCommand: "change-work-thread-lifecycle",
+      pinCommand: THREAD_COMMAND.folder.pin,
+      archiveCommand: THREAD_COMMAND.folder.changeLifecycle,
       execute,
     });
   });
@@ -765,16 +768,16 @@ describe("thread rest from the sidebar", () => {
         }
         const { pinned: _pinned, completedAt: _completedAt, ...rest } = held;
         const version = held.version + 1;
-        if (command.kind === "complete-work-thread") {
+        if (command.kind === THREAD_COMMAND.folder.complete) {
           // Settling drops the pin.
           held = decodeThreadWithFolderGrant({
             ...rest,
             completedAt: "2026-07-26T10:00:00.000Z",
             version,
           });
-        } else if (command.kind === "reopen-work-thread") {
+        } else if (command.kind === THREAD_COMMAND.folder.reopen) {
           held = decodeThreadWithFolderGrant({ ...rest, version });
-        } else if (command.kind === "pin-work-thread") {
+        } else if (command.kind === THREAD_COMMAND.folder.pin) {
           held = decodeThreadWithFolderGrant({
             ...rest,
             ...(command.pinned ? { pinned: true } : {}),
@@ -830,7 +833,7 @@ describe("thread rest from the sidebar", () => {
       }
       await waitFor(() =>
         expect(execute).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: "complete-work-thread", expectedVersion: 1 }),
+          expect.objectContaining({ kind: THREAD_COMMAND.folder.complete, expectedVersion: 1 }),
         ),
       );
       if (onBoard) {
@@ -843,12 +846,16 @@ describe("thread rest from the sidebar", () => {
       await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
       await waitFor(() =>
         expect(execute).toHaveBeenLastCalledWith(
-          expect.objectContaining({ kind: "pin-work-thread", pinned: true, expectedVersion: 3 }),
+          expect.objectContaining({
+            kind: THREAD_COMMAND.folder.pin,
+            pinned: true,
+            expectedVersion: 3,
+          }),
         ),
       );
       expect(execute).toHaveBeenNthCalledWith(
         2,
-        expect.objectContaining({ kind: "reopen-work-thread", expectedVersion: 2 }),
+        expect.objectContaining({ kind: THREAD_COMMAND.folder.reopen, expectedVersion: 2 }),
       );
       await waitFor(() => expect(held).toMatchObject({ pinned: true, version: 4 }));
       expect(screen.queryByText("Work thread changed; reload and retry.")).not.toBeInTheDocument();

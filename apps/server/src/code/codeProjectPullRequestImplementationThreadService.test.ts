@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -178,7 +179,7 @@ describe("CodeProjectPullRequestImplementationThreadService", () => {
     });
     expect(createdCommands).toHaveLength(1);
     expect(createdCommands[0]).toMatchObject({
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       sourceRevision: fetchedOid,
       startFromOrigin: false,
       deliveryTarget: {

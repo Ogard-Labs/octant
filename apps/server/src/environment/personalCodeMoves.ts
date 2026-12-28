@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { movedThreadBranchIntent } from "../code/leftoverCreationSweep";
 import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
@@ -60,7 +61,7 @@ export function managedMoveCommand(
   if (!move.code) throw new Error("Missing checkout.");
   const { project, checkout } = move.code;
   return decodeCodeCommand({
-    kind: "create-managed-code-thread",
+    kind: THREAD_COMMAND.checkout.createManaged,
     threadId: destinationThreadId,
     projectId: project.projectId,
     bindingRevisionId: project.bindingRevisionId,

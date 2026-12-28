@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { sendSteeringFollowUp } from "./agentSteeringFollowUp";
 import { WORK_TURN_CAPABILITIES, decodeCancelWorkTurnCommand } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
@@ -163,7 +164,7 @@ function host(codeAccessPersistence: "current-session" | "project-default") {
           },
         };
       }
-      if (body.kind === "create-code-thread") {
+      if (body.kind === THREAD_COMMAND.checkout.create) {
         return { status: 200, body: { kind: "thread-created", thread: body.thread } };
       }
       return { status: 404, body: { message: `Unexpected ${request.path}` } };
@@ -172,7 +173,8 @@ function host(codeAccessPersistence: "current-session" | "project-default") {
   };
   const created = () =>
     seen.find(
-      (request) => (request.body as { kind?: string } | undefined)?.kind === "create-code-thread",
+      (request) =>
+        (request.body as { kind?: string } | undefined)?.kind === THREAD_COMMAND.checkout.create,
     )?.body as
       | {
           thread: {
@@ -291,7 +293,7 @@ function workHost() {
       if (request.path === "/api/shell/commands") return { status: 200, body: {} };
       if (request.path === "/api/work/threads/commands") {
         const body = request.body as { kind: string; access?: string; threadId?: string };
-        if (body.kind === "create-work-thread") {
+        if (body.kind === THREAD_COMMAND.folder.create) {
           const create = request.body as { threadId: string; title: string };
           return {
             status: 200,
@@ -314,7 +316,7 @@ function workHost() {
             },
           };
         }
-        if (body.kind === "change-work-thread-access") {
+        if (body.kind === THREAD_COMMAND.folder.changeAccess) {
           return {
             status: 200,
             body: {
@@ -518,7 +520,9 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     });
 
     expect(result).toMatchObject({ kind: "created", mode: "work", projectName: "Client" });
-    const change = fake.workCommands().find((command) => command.kind === "create-work-thread");
+    const change = fake
+      .workCommands()
+      .find((command) => command.kind === THREAD_COMMAND.folder.create);
     expect(change).toMatchObject({ access: "full-access" });
   });
 
@@ -534,7 +538,9 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     });
 
     expect(result).toMatchObject({ kind: "created", mode: "work" });
-    const change = fake.workCommands().find((command) => command.kind === "create-work-thread");
+    const change = fake
+      .workCommands()
+      .find((command) => command.kind === THREAD_COMMAND.folder.create);
     expect(change).toMatchObject({ access: "full-access", fullAccessSandbox: true });
   });
 
@@ -551,7 +557,7 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     expect(result).toMatchObject({ kind: "created", mode: "work" });
     const change = fake
       .workCommands()
-      .find((command) => command.kind === "change-work-thread-access");
+      .find((command) => command.kind === THREAD_COMMAND.folder.changeAccess);
     expect(change).toMatchObject({ access: "plan", expectedVersion: 1 });
   });
 
@@ -568,11 +574,15 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
 
     expect(result).toMatchObject({ kind: "created", mode: "work" });
     const commands = fake.workCommands();
-    expect(commands.find((command) => command.kind === "create-work-thread")).toMatchObject({
-      access: "full-access",
-      fullAccessRunFlag: true,
-    });
-    expect(commands.some((command) => command.kind === "change-work-thread-access")).toBe(false);
+    expect(commands.find((command) => command.kind === THREAD_COMMAND.folder.create)).toMatchObject(
+      {
+        access: "full-access",
+        fullAccessRunFlag: true,
+      },
+    );
+    expect(commands.some((command) => command.kind === THREAD_COMMAND.folder.changeAccess)).toBe(
+      false,
+    );
   });
 
   it("passes prepared file mentions into a Work turn command", async () => {
@@ -590,7 +600,7 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
         const response = await fake.session.send(request);
         if (
           request.path === "/api/work/threads/commands" &&
-          (request.body as { kind?: string }).kind === "create-work-thread"
+          (request.body as { kind?: string }).kind === THREAD_COMMAND.folder.create
         ) {
           createdThread = (response.body as { thread?: unknown }).thread;
         }
@@ -771,7 +781,7 @@ function chatHost(
       }
       if (request.path === "/api/chat/commands") {
         commands.push(request.body);
-        if ((request.body as { kind: string }).kind === "change-chat-provider") {
+        if ((request.body as { kind: string }).kind === THREAD_COMMAND.text.changeProvider) {
           return options.refuseSelection
             ? { status: 409, body: { message: "The selected account is unavailable." } }
             : { status: 200, body: { kind: "thread-updated", thread: folderlessThread } };
@@ -813,7 +823,7 @@ describe("a Chat thread in the terminal's window", () => {
     ).toMatchObject({ kind: "created" });
     expect(fake.probed).toHaveLength(2);
     expect(fake.commands.at(-1)).toMatchObject({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       providerInstanceId: "50000000-0000-4000-8000-000000000002",
     });
   });
@@ -854,9 +864,9 @@ describe("a Chat thread in the terminal's window", () => {
       }),
     ).toMatchObject({ kind: "created", mode: "chat" });
     expect(fake.commands).toEqual([
-      { kind: "create-chat-thread", title: "Account selection" },
+      { kind: THREAD_COMMAND.text.create, title: "Account selection" },
       {
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: folderlessThread.id,
         expectedVersion: 1,
         providerInstanceId: "50000000-0000-4000-8000-000000000002",
@@ -1069,7 +1079,7 @@ describe("a Chat lead's question in the terminal", () => {
       path: "/api/chat/commands",
       method: "POST",
       body: {
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId: folderlessThread.id,
         expectedVersion: 9,
         turnId: "61000000-0000-4000-8000-000000000001",
@@ -1614,7 +1624,12 @@ describe("stopping a Work turn from the terminal", () => {
 
     expect(outcome).toEqual({ kind: "interrupted" });
     expect(cancelled).toEqual([
-      { kind: "cancel-work-turn", requestId: request, threadId: folderThread, turnId: turn },
+      {
+        kind: THREAD_COMMAND.folder.cancelTurn,
+        requestId: request,
+        threadId: folderThread,
+        turnId: turn,
+      },
     ]);
   });
 });

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import type { MobileCodeProjectOption } from "./mobileCodeCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
@@ -713,7 +714,7 @@ export async function sendMobileWorkTurn(input: {
   let command: StartFolderThreadTurnCommand;
   try {
     command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: globalThis.crypto.randomUUID(),
       threadId: input.thread.id,
       turnId: globalThis.crypto.randomUUID(),
@@ -818,7 +819,7 @@ async function createFolderThreadOnHost(input: {
     method: "POST",
     path: "/api/work/threads/commands",
     body: JSON.stringify({
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId: input.projectId,
       title,
@@ -1213,7 +1214,7 @@ export async function approveMobileWorkCoordinatorProposal(input: {
     proposal.workerOptions?.providerInstanceId ?? coordinator.providerInstanceId;
   const modelId = proposal.workerOptions?.modelId ?? coordinator.modelId;
   const creation: CreateFolderThreadCommand = {
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId,
     hostId: LOCAL_HOST_ID,
     projectId: proposal.projectId,

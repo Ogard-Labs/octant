@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   type Thread,
@@ -163,7 +164,7 @@ export function createWorkSideTaskReportDeliveryPort(input: {
       }
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: decodeWorkTurnRequestId(input.uuid()),
           threadId: thread.id,
           turnId: decodeWorkTurnId(input.uuid()),
@@ -317,7 +318,7 @@ export function createChatSideTaskReportDeliveryPort(input: {
       try {
         const thread = input.chat.read(threadId).thread;
         const result = await input.chat.execute({
-          kind: "deliver-chat-side-task-report",
+          kind: THREAD_COMMAND.text.deliverSideTaskReport,
           threadId: thread.id,
           expectedVersion: thread.version,
           reportIds: reports.map((report) => report.reportId),

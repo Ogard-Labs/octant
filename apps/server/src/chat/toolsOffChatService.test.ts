@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { diagnosticBrief, diagnosticFacts } from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -248,14 +249,14 @@ async function hostFixture() {
       }),
     );
   const result = decodeChatCommandResult(
-    await (await post({ kind: "create-tools-off-chat-thread", ...creation }))?.json(),
+    await (await post({ kind: THREAD_COMMAND.text.createToolsOff, ...creation }))?.json(),
   );
   if (result.kind !== "thread-created") throw new Error("Expected a Tools off thread.");
   return {
     ...base,
     thread: result.thread,
     send: (input: ReturnType<typeof message>) =>
-      post({ kind: "send-tools-off-chat-turn", ...input }),
+      post({ kind: THREAD_COMMAND.text.sendToolsOffTurn, ...input }),
     revoke: () => windowAuthorityStore.revoke(windowId),
     spend,
     hidden,
@@ -687,13 +688,16 @@ describe("Tools off host commands", () => {
             // Account for the commands independently of broker checks during server startup.
             transport.mockClear();
             const selected = direct ? useApi(persistence) : creation;
-            const created = yield* command({ kind: "create-tools-off-chat-thread", ...selected });
+            const created = yield* command({
+              kind: THREAD_COMMAND.text.createToolsOff,
+              ...selected,
+            });
             expect(created.status).toBe(200);
             const result = decodeChatCommandResult(yield* Effect.promise(() => created.json()));
             if (result.kind !== "thread-created") throw new Error("Expected a thread.");
             expect(result.thread.toolsOff).toBe(true);
             const sent = yield* command({
-              kind: "send-tools-off-chat-turn",
+              kind: THREAD_COMMAND.text.sendToolsOffTurn,
               ...message(result.thread),
             });
             expect(sent.status).toBe(200);
@@ -993,7 +997,7 @@ describe("Tools off Chat", () => {
     const restored = second.ordinary.read(thread.id).thread;
     expect(restored.toolsOff).toBe(true);
     await expect(
-      second.ordinary.execute({ kind: "send-chat-turn", ...message(restored) }),
+      second.ordinary.execute({ kind: THREAD_COMMAND.text.sendTurn, ...message(restored) }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     const next = await second.service.send(message(restored, "Again"), signal);
     expect(next.attempts[0]?.providerSessionId).not.toBe(turn.attempts[0]?.providerSessionId);
@@ -1065,36 +1069,45 @@ describe("Tools off Chat", () => {
     const attempt = { ...target, turnId: randomUUID(), attemptId: randomUUID() };
     const attachmentId = decodeChatAttachmentId(randomUUID());
     for (const command of [
-      { kind: "send-chat-turn", ...target, prompt: "Plain" },
-      { kind: "send-chat-turn", ...target, prompt: "File", attachmentIds: [attachmentId] },
-      { kind: "retry-chat-turn", ...attempt },
-      { kind: "resume-chat-turn", ...attempt },
-      { kind: "deliver-chat-agent-result", ...target, runId: randomUUID() },
-      { kind: "branch-chat-thread", ...target, turnId: attempt.turnId, title: "Branch" },
+      { kind: THREAD_COMMAND.text.sendTurn, ...target, prompt: "Plain" },
       {
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.sendTurn,
+        ...target,
+        prompt: "File",
+        attachmentIds: [attachmentId],
+      },
+      { kind: THREAD_COMMAND.text.retryTurn, ...attempt },
+      { kind: THREAD_COMMAND.text.resumeTurn, ...attempt },
+      { kind: THREAD_COMMAND.text.deliverAgentResult, ...target, runId: randomUUID() },
+      { kind: THREAD_COMMAND.text.branch, ...target, turnId: attempt.turnId, title: "Branch" },
+      {
+        kind: THREAD_COMMAND.text.changeProvider,
         ...target,
         providerInstanceId: randomUUID(),
         modelId: "native",
       },
-      { kind: "move-chat-thread-account", ...target, providerInstanceId: randomUUID() },
-      { kind: "set-chat-thread-usage-limit-handoff", ...target, providerInstanceId: randomUUID() },
-      { kind: "select-chat-multi-model-pool", ...target },
-      { kind: "set-chat-thread-restart-continuation", ...target, continueAfterRestart: true },
+      { kind: THREAD_COMMAND.text.moveAccount, ...target, providerInstanceId: randomUUID() },
       {
-        kind: "change-chat-research",
+        kind: THREAD_COMMAND.text.setUsageLimitHandoff,
+        ...target,
+        providerInstanceId: randomUUID(),
+      },
+      { kind: THREAD_COMMAND.text.selectMultiModelPool, ...target },
+      { kind: THREAD_COMMAND.text.setRestartContinuation, ...target, continueAfterRestart: true },
+      {
+        kind: THREAD_COMMAND.text.changeResearch,
         ...target,
         researchEnabled: true,
         researchRouting: "automatic",
       },
       {
-        kind: "open-chat-follow-up",
+        kind: THREAD_COMMAND.text.openFollowUp,
         ...target,
         reason: "More",
         origin: "manual",
         triggerSequence: 1,
       },
-      { kind: "move-chat-thread", ...target, projectId: randomUUID() },
+      { kind: THREAD_COMMAND.text.move, ...target, projectId: randomUUID() },
     ]) {
       await expect(ordinary.execute(command)).rejects.toMatchObject({
         failure: { category: "unauthorized" },

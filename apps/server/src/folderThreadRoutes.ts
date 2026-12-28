@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
@@ -512,9 +513,9 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       // from such a device is refused while this host is in a hub, as the
       // Code route does.
       const startProjectId =
-        command.kind === "create-work-thread"
+        command.kind === THREAD_COMMAND.folder.create
           ? String(command.projectId)
-          : command.kind === "fork-work-thread"
+          : command.kind === THREAD_COMMAND.folder.fork
             ? ""
             : undefined;
       if (startProjectId !== undefined && boundPrincipalIsHubIntroduced(request)) {
@@ -525,7 +526,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
           // pointing at a grant change that would not help.
           const decision = scope?.decide(startProjectId);
           const message =
-            command.kind === "fork-work-thread" &&
+            command.kind === THREAD_COMMAND.folder.fork &&
             decision?.status === "refused" &&
             decision.kind === "project-not-named"
               ? "A device the hub introduced cannot fork a thread on this computer while it is in a hub."
@@ -535,15 +536,15 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       }
       if (
         boundPrincipalIsRestricted(request) &&
-        ((command.kind === "change-work-thread-access" &&
+        ((command.kind === THREAD_COMMAND.folder.changeAccess &&
           ((command.strict !== undefined &&
             (command.strict !== true || boundPrincipalIsAgent(request))) ||
             command.fullAccessSandbox !== undefined)) ||
-          (command.kind === "create-work-thread" &&
+          (command.kind === THREAD_COMMAND.folder.create &&
             ((command.strict !== undefined &&
               (command.strict !== true || boundPrincipalIsAgent(request))) ||
               command.fullAccessSandbox !== undefined)) ||
-          (command.kind === "update-work-settings" &&
+          (command.kind === THREAD_COMMAND.folder.updateSettings &&
             ((command.defaultStrict !== undefined &&
               (command.defaultStrict !== true || boundPrincipalIsAgent(request))) ||
               command.defaultFullAccessSandbox !== undefined)))
@@ -558,7 +559,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
           origin,
         );
 
-      if (command.kind === "change-work-thread-browser-profile") {
+      if (command.kind === THREAD_COMMAND.folder.changeBrowserProfile) {
         return failureResponse(
           {
             category: "unauthorized",
@@ -569,7 +570,7 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         );
       }
       if (
-        command.kind === "change-work-thread-document-delivery" &&
+        command.kind === THREAD_COMMAND.folder.changeDocumentDelivery &&
         refusesThreadDocumentDelivery(request, command.documentDelivery)
       ) {
         return failureResponse(
@@ -578,7 +579,10 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
           origin,
         );
       }
-      if (command.kind === "create-work-thread" && refusesTerminalSessionImport(request, command)) {
+      if (
+        command.kind === THREAD_COMMAND.folder.create &&
+        refusesTerminalSessionImport(request, command)
+      ) {
         return failureResponse(
           { category: "unauthorized", message: TERMINAL_SESSION_LOCAL_ONLY },
           403,
@@ -599,7 +603,8 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       // The per-run Full access flag is typed by the person on `octant agent`
       // at this host; no device and no agent grant sets it.
       if (
-        (command.kind === "change-work-thread-access" || command.kind === "create-work-thread") &&
+        (command.kind === THREAD_COMMAND.folder.changeAccess ||
+          command.kind === THREAD_COMMAND.folder.create) &&
         command.fullAccessRunFlag === true &&
         readPrincipalRouteContext(request)?.principal.kind === "remote-device"
       ) {
@@ -636,8 +641,8 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       // usage limit, is the person's own choice; a device that acts on this
       // host without the person's powers may not make it.
       if (
-        (command.kind === "move-work-thread-account" ||
-          command.kind === "set-work-thread-usage-limit-handoff") &&
+        (command.kind === THREAD_COMMAND.folder.moveAccount ||
+          command.kind === THREAD_COMMAND.folder.setUsageLimitHandoff) &&
         boundPrincipalIsRestricted(request)
       ) {
         return failureResponse(
@@ -651,7 +656,10 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       }
       // Whether a message may start a turn here unattended is the same kind
       // of choice, made where Code's switch is made.
-      if (command.kind === "set-work-thread-message-wake" && refusesFullAccessRaise(request)) {
+      if (
+        command.kind === THREAD_COMMAND.folder.setMessageWake &&
+        refusesFullAccessRaise(request)
+      ) {
         return failureResponse(
           { category: "unauthorized", message: MESSAGE_WAKE_LOCAL_ONLY },
           403,
@@ -659,9 +667,9 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
         );
       }
       if (
-        (command.kind === "open-work-project-conversation" ||
-          command.kind === "set-work-thread-coordinator-wake" ||
-          (command.kind === "update-work-settings" &&
+        (command.kind === THREAD_COMMAND.folder.openProjectConversation ||
+          command.kind === THREAD_COMMAND.folder.setCoordinatorWake ||
+          (command.kind === THREAD_COMMAND.folder.updateSettings &&
             (command.coordinatorStarting !== undefined ||
               command.coordinatorStartingByProject !== undefined ||
               command.coordinatorOpenWorkerLimit !== undefined))) &&
@@ -677,8 +685,8 @@ export function createFolderThreadRouteHandler(dependencies: FolderThreadRouteDe
       // window on this host or on a device they paired. An agent's grant and a
       // hub-introduced device may change a thread's model, never this.
       const setsHelperModel =
-        command.kind === "set-work-thread-helper-model" ||
-        (command.kind === "create-work-thread" && command.helperModel !== undefined);
+        command.kind === THREAD_COMMAND.folder.setHelperModel ||
+        (command.kind === THREAD_COMMAND.folder.create && command.helperModel !== undefined);
       const fromPerson = boundPrincipalIsThePerson(request);
       if (setsHelperModel && !fromPerson) {
         return failureResponse(
@@ -850,10 +858,10 @@ const WORK_FULL_ACCESS_LOCAL_ONLY = "Full access is chosen in the Octant window 
 /** Whether a command would put a Work thread, or new Work threads, at Full access. */
 function raisesWorkToFullAccess(command: FolderThreadCommand): boolean {
   switch (command.kind) {
-    case "create-work-thread":
-    case "change-work-thread-access":
+    case THREAD_COMMAND.folder.create:
+    case THREAD_COMMAND.folder.changeAccess:
       return command.access === "full-access";
-    case "update-work-settings":
+    case THREAD_COMMAND.folder.updateSettings:
       return command.defaultAccess === "full-access";
     default:
       return false;
@@ -866,11 +874,11 @@ const WORK_STRICT_LOCAL_ONLY =
 /** Whether a command could turn Strict off for a Thread or as Work's default. */
 function loosensWorkStrict(command: FolderThreadCommand): boolean {
   switch (command.kind) {
-    case "create-work-thread":
+    case THREAD_COMMAND.folder.create:
       return command.strict === false;
-    case "change-work-thread-access":
+    case THREAD_COMMAND.folder.changeAccess:
       return command.strict === false || command.strict === null;
-    case "update-work-settings":
+    case THREAD_COMMAND.folder.updateSettings:
       return command.defaultStrict === false;
     default:
       return false;
@@ -892,8 +900,9 @@ function refusesWorkCoordinatorAction(request: Request): boolean {
 
 function setsRestartContinuation(command: FolderThreadCommand): boolean {
   return (
-    command.kind === "set-work-thread-restart-continuation" ||
-    (command.kind === "update-work-settings" && command.restartContinuation !== undefined)
+    command.kind === THREAD_COMMAND.folder.setRestartContinuation ||
+    (command.kind === THREAD_COMMAND.folder.updateSettings &&
+      command.restartContinuation !== undefined)
   );
 }
 

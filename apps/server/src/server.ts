@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledChatView,
@@ -3324,7 +3325,7 @@ export function startOctantServer(
                   persistence.readCodeSettings()?.settings ??
                   (await codeService.bootstrap(input.windowId)).settings;
                 await codeService.execute(input.windowId, {
-                  kind: "update-code-settings",
+                  kind: THREAD_COMMAND.checkout.updateSettings,
                   expectedVersion: currentCodeSettings.version,
                   defaultExecutionPolicy: currentCodeSettings.defaultExecutionPolicy,
                   defaultPermissionPersistence: currentCodeSettings.defaultPermissionPersistence,

@@ -717,7 +717,7 @@ export const CodeProjectPullRequestStackRebaseRecordedV2 = Schema.Struct({
 export type CodeProjectPullRequestStackRebaseRecordedV2 =
   typeof CodeProjectPullRequestStackRebaseRecordedV2.Type;
 
-/** A GitHub pull request the person's work-thread command names. */
+/** A GitHub pull request the person selects for a new thread. */
 const GithubPullRequestTarget = {
   projectId: ProjectId,
   repositoryOwner: GithubRepositoryOwner,

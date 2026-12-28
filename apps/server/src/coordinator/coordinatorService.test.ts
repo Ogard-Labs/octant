@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeThreadWithCheckout,
@@ -180,7 +181,7 @@ function harness(
           bindingRevisionId: "70000000-0000-4000-8000-000000000001",
         } as never;
       }
-      if (command.kind === "create-managed-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.createManaged) {
         threads.set(
           String(command.threadId),
           checkoutThread(String(command.threadId), {
@@ -340,7 +341,7 @@ describe("starting workers", () => {
       isError: false,
     });
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({
       projectId: PROJECT,
@@ -372,7 +373,7 @@ describe("starting workers", () => {
     await h.service.start(startCall({}));
     expect(h.executed.map(({ command }) => command)).toContainEqual(
       expect.objectContaining({
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         sourceRevision: oid,
         startFromOrigin: false,
       }),
@@ -426,7 +427,7 @@ describe("starting workers", () => {
     h.outsideStrict.add(COORDINATOR);
     await h.service.start(startCall({}));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({ executionPolicy: "full-access" });
     expect(creation?.context).toMatchObject({
@@ -443,7 +444,7 @@ describe("starting workers", () => {
     h.marked.add(COORDINATOR);
     await h.service.start(startCall({}));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({ executionPolicy: "auto-accept-edits" });
     expect(creation?.context).toEqual({
@@ -464,7 +465,7 @@ describe("starting workers", () => {
     h.marked.add(COORDINATOR);
     await h.service.start(startCall({ level: "approval-gated" }));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({ executionPolicy: "full-access" });
     // The worker still starts marked: the fixed level lifts the cap, not the mark.
@@ -478,7 +479,7 @@ describe("starting workers", () => {
     h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CodeSettings;
     await h.service.start(startCall({}));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({
       deliveryTarget: { branchIntent: expect.stringMatching(/^henrik\/[a-z0-9]+$/) },
@@ -491,7 +492,7 @@ describe("starting workers", () => {
     h.branchNames.push("main", "henrik");
     await h.service.start(startCall({}));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({
       deliveryTarget: { branchIntent: expect.stringMatching(/^henrik-[a-z0-9]+$/) },
@@ -1866,9 +1867,11 @@ describe("coordinator playbook runs", () => {
     h.states.set(WORKER, "idle");
     await h.service.sweep();
 
-    const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+    const created = h.executed.find(
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
+    );
     expect(created).toBeDefined();
-    if (created?.command.kind === "create-managed-code-thread") {
+    if (created?.command.kind === THREAD_COMMAND.checkout.createManaged) {
       expect(created.command.sourceBranch).toBe("octant/worker-one");
       expect(created.command.title).toBe("Follow-on worker");
     }
@@ -2074,9 +2077,11 @@ describe("coordinator playbook runs", () => {
     // Once the follow-up finishes and capacity is available, retry and start the cross-provider review worker.
     h.states.set(WORKER, "idle");
     await h.service.sweep();
-    const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+    const created = h.executed.find(
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
+    );
     expect(created).toBeDefined();
-    if (created?.command.kind === "create-managed-code-thread") {
+    if (created?.command.kind === THREAD_COMMAND.checkout.createManaged) {
       expect(created.command.title).toMatch(/^Review:/);
       expect(String(created.command.providerInstanceId)).toBe(reviewerProvider);
     }
@@ -2149,10 +2154,10 @@ describe("coordinator playbook runs", () => {
     committedHarness.states.set(committedWorker, "idle");
     await committedHarness.service.sweep();
     const committedReview = committedHarness.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(committedReview).toBeDefined();
-    if (committedReview?.command.kind === "create-managed-code-thread") {
+    if (committedReview?.command.kind === THREAD_COMMAND.checkout.createManaged) {
       expect(String(committedReview.command.providerInstanceId)).toBe(reviewerProvider);
     }
   });
@@ -2211,7 +2216,7 @@ describe("coordinator playbook runs", () => {
     expect(
       h.executed.some(
         (entry) =>
-          entry.command.kind === "create-managed-code-thread" &&
+          entry.command.kind === THREAD_COMMAND.checkout.createManaged &&
           entry.command.title === "Staged follow-on",
       ),
     ).toBe(true);
@@ -2548,7 +2553,7 @@ describe("coordinator playbook runs", () => {
             bindingRevisionId: "70000000-0000-4000-8000-000000000001",
           } as never;
         }
-        if (command.kind === "create-managed-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.createManaged) {
           if (pauseFirst) {
             pauseFirst = false;
             firstCreateStarted?.();
@@ -2610,7 +2615,7 @@ describe("coordinator playbook runs", () => {
     await inFlightSweep;
     const createdWorkers = h.executed.filter(
       (entry) =>
-        entry.command.kind === "create-managed-code-thread" &&
+        entry.command.kind === THREAD_COMMAND.checkout.createManaged &&
         entry.command.title === "Crash-safe worker",
     );
     expect(createdWorkers.length).toBeGreaterThanOrEqual(1);
@@ -2644,7 +2649,7 @@ describe("coordinator playbook runs", () => {
 
     const created = h.executed.find(
       (entry) =>
-        entry.command.kind === "create-managed-code-thread" &&
+        entry.command.kind === THREAD_COMMAND.checkout.createManaged &&
         entry.command.title === "Host-admitted worker",
     );
     expect(created?.windowId).toBe(hostWindow);

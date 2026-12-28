@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -766,17 +767,17 @@ export function createFolderThreadLifecyclePort(
       }
       const fields = { threadId: target.id, expectedVersion: target.version };
       const command: FolderThreadCommand = pin
-        ? { kind: "pin-work-thread", ...fields, pinned: input.action === "pin" }
+        ? { kind: THREAD_COMMAND.folder.pin, ...fields, pinned: input.action === "pin" }
         : input.action === "snooze" && until !== undefined
-          ? { kind: "snooze-work-thread", ...fields, until }
+          ? { kind: THREAD_COMMAND.folder.snooze, ...fields, until }
           : input.action === "unsnooze"
-            ? { kind: "wake-work-thread", ...fields }
+            ? { kind: THREAD_COMMAND.folder.wake, ...fields }
             : input.action === "settle"
-              ? { kind: "complete-work-thread", ...fields }
+              ? { kind: THREAD_COMMAND.folder.complete, ...fields }
               : input.action === "unsettle"
-                ? { kind: "reopen-work-thread", ...fields }
+                ? { kind: THREAD_COMMAND.folder.reopen, ...fields }
                 : {
-                    kind: "change-work-thread-lifecycle",
+                    kind: THREAD_COMMAND.folder.changeLifecycle,
                     ...fields,
                     lifecycle: input.action === "archive" ? "archived" : "active",
                   };
@@ -829,7 +830,7 @@ export function createFolderThreadLifecyclePort(
       const refused = await runCommand(
         input.windowId,
         {
-          kind: "rename-work-thread",
+          kind: THREAD_COMMAND.folder.rename,
           threadId: current.id,
           expectedVersion: current.version,
           title,
@@ -918,7 +919,7 @@ export function createFolderThreadLifecyclePort(
       const refused = await runCommand(
         input.windowId,
         {
-          kind: "change-work-thread-provider",
+          kind: THREAD_COMMAND.folder.changeProvider,
           threadId: target.id,
           expectedVersion: target.version,
           providerInstanceId,
@@ -970,7 +971,7 @@ export function createFolderThreadLifecyclePort(
       const refused = await runCommand(
         input.windowId,
         {
-          kind: "fork-work-thread",
+          kind: THREAD_COMMAND.folder.fork,
           threadId: forkThreadId,
           sourceThreadId: target.id,
           throughRequestId,

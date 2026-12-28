@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ThreadNotesProvider } from "../threadNotes/ThreadNotes";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
 import { decodeThreadNotesResult } from "@octant/contracts";
@@ -550,7 +551,9 @@ describe("Chat Stop", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Stop response" }));
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "interrupt-chat-turn" }));
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: THREAD_COMMAND.text.interruptTurn }),
+    );
     // Nothing was asked of the host, so nothing is stopping: Stop stays usable.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Stop response" })).toBeEnabled(),
@@ -597,9 +600,9 @@ describe("Chat usage-limit strip", () => {
     await user.click(await within(messages).findByRole("button", { name: "Snooze until reset" }));
     await waitFor(() =>
       expect(execute.mock.calls.map(([command]) => command.kind)).toEqual([
-        "retry-chat-turn",
-        "schedule-chat-usage-resume",
-        "snooze-chat-thread-at-usage-reset",
+        THREAD_COMMAND.text.retryTurn,
+        THREAD_COMMAND.text.scheduleUsageResume,
+        THREAD_COMMAND.text.snoozeAtUsageReset,
       ]),
     );
   });
@@ -637,7 +640,7 @@ describe("Chat usage-limit strip", () => {
     expect(screen.queryByRole("button", { name: "Resume at reset" })).toBeNull();
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "cancel-chat-usage-resume" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.cancelUsageResume }),
       ),
     );
   });
@@ -767,7 +770,7 @@ describe("Chat questions", () => {
     await waitFor(() =>
       expect(controller.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "answer-chat-turn-question",
+          kind: THREAD_COMMAND.text.answerTurnQuestion,
           threadId,
           turnId,
           attemptId,
@@ -3059,7 +3062,7 @@ describe("ChatWorkspace", () => {
     );
     await chooseFromPlus(user, "Web research", "Automatic");
     expect(controller.execute).toHaveBeenCalledWith({
-      kind: "change-chat-research",
+      kind: THREAD_COMMAND.text.changeResearch,
       threadId: controller.activeView!.thread.id,
       expectedVersion: controller.activeView!.thread.version,
       researchEnabled: true,
@@ -3182,7 +3185,7 @@ describe("ChatWorkspace", () => {
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
     await user.click(await screen.findByRole("option", { name: "high" }));
     expect(controller.execute).toHaveBeenCalledWith({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId,
       expectedVersion: 3,
       providerInstanceId: providerId,
@@ -3194,7 +3197,7 @@ describe("ChatWorkspace", () => {
     await user.click(screen.getByRole("combobox", { name: "Speed" }));
     await user.click(await screen.findByRole("option", { name: "Default" }));
     expect(controller.execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "change-chat-provider", modelOptionValues: {} }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.changeProvider, modelOptionValues: {} }),
     );
 
     // A model that declares no options gets no option controls.
@@ -3262,7 +3265,7 @@ describe("ChatWorkspace", () => {
       releaseChange = resolve;
     });
     const execute = vi.fn(async (command: { readonly kind: string }) => {
-      if (command.kind === "change-chat-provider") await changeSettles;
+      if (command.kind === THREAD_COMMAND.text.changeProvider) await changeSettles;
       return {
         kind: "thread-updated",
         thread: {
@@ -3295,7 +3298,7 @@ describe("ChatWorkspace", () => {
     releaseChange();
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
     expect(execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "change-chat-research", expectedVersion: 4 }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.changeResearch, expectedVersion: 4 }),
     );
   });
 
@@ -3340,15 +3343,17 @@ describe("ChatWorkspace", () => {
 
     releaseSwitch();
     await waitFor(() =>
-      expect(commands.some((command) => command.kind === "change-chat-research")).toBe(true),
+      expect(commands.some((command) => command.kind === THREAD_COMMAND.text.changeResearch)).toBe(
+        true,
+      ),
     );
     // An effort chosen for model A cannot be applied to model B, and applying it
     // as written would name model A and switch the thread back to it, undoing
     // the switch the person made first. So the stale change is dropped, and the
     // version it would have consumed is still there for the next command.
     expect(commands.map((command) => command.kind)).toEqual([
-      "change-chat-provider",
-      "change-chat-research",
+      THREAD_COMMAND.text.changeProvider,
+      THREAD_COMMAND.text.changeResearch,
     ]);
     expect(commands[0]).toMatchObject({ modelId: "model-b", expectedVersion: 3 });
     expect(commands[1]).toMatchObject({ expectedVersion: 4 });
@@ -4783,7 +4788,7 @@ describe("ChatWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Apply pool" }));
 
     expect(execute).toHaveBeenCalledWith({
-      kind: "select-chat-multi-model-pool",
+      kind: THREAD_COMMAND.text.selectMultiModelPool,
       threadId: threadId as never,
       expectedVersion: 3 as never,
       pool: {
@@ -4831,7 +4836,7 @@ describe("ChatWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Use single model" }));
 
     expect(execute).toHaveBeenCalledWith({
-      kind: "select-chat-multi-model-pool",
+      kind: THREAD_COMMAND.text.selectMultiModelPool,
       threadId: threadId as never,
       expectedVersion: 3 as never,
       pool: undefined,
@@ -4854,7 +4859,7 @@ describe("ChatWorkspace", () => {
     const user = userEvent.setup();
     const setPendingDraft = vi.fn();
     const execute = vi.fn(async (command: ChatRouteCommand) =>
-      command.kind === "rewind-chat-thread"
+      command.kind === THREAD_COMMAND.text.rewind
         ? ({
             kind: "thread-rewound",
             thread: {
@@ -4884,7 +4889,7 @@ describe("ChatWorkspace", () => {
     await user.click(screen.getAllByRole("button", { name: "More actions" })[1]!);
     await user.click(await screen.findByRole("menuitem", { name: "Fork from here" }));
     expect(execute).toHaveBeenCalledWith({
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: threadId as never,
       expectedVersion: 3 as never,
       turnId: firstTurn,
@@ -4899,14 +4904,14 @@ describe("ChatWorkspace", () => {
     expect(dialog).toHaveTextContent(
       "This thread has no files. Rewind changes the conversation only.",
     );
-    expect(execute.mock.calls.some(([command]) => command.kind === "rewind-chat-thread")).toBe(
-      false,
-    );
+    expect(
+      execute.mock.calls.some(([command]) => command.kind === THREAD_COMMAND.text.rewind),
+    ).toBe(false);
 
     await user.click(within(dialog).getByRole("button", { name: "Rewind" }));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId: threadId as never,
         expectedVersion: 3 as never,
         turnId: secondTurn,
@@ -4993,7 +4998,7 @@ describe("ChatWorkspace", () => {
         await user.click(await screen.findByRole("button", { name: "Rewind" }));
       },
       expected: {
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         expectedVersion: 4,
         turnId,
       },
@@ -5003,7 +5008,7 @@ describe("ChatWorkspace", () => {
       act: async (user: ReturnType<typeof userEvent.setup>) => {
         await user.click(screen.getByRole("button", { name: "Retry failed response" }));
       },
-      expected: { kind: "retry-chat-turn", expectedVersion: 4, turnId, attemptId },
+      expected: { kind: THREAD_COMMAND.text.retryTurn, expectedVersion: 4, turnId, attemptId },
     },
   ])("$what on the version an option change already in flight reached", async (scenario) => {
     const user = userEvent.setup();
@@ -5014,7 +5019,7 @@ describe("ChatWorkspace", () => {
     });
     const execute = vi.fn(async (command: ChatRouteCommand) => {
       commands.push(command);
-      if (command.kind === "change-chat-provider") await changeSettles;
+      if (command.kind === THREAD_COMMAND.text.changeProvider) await changeSettles;
       return {
         kind: "thread-updated",
         thread: {
@@ -5041,7 +5046,7 @@ describe("ChatWorkspace", () => {
     // Sent on the rendered version, this would reach the host behind the option
     // change and be refused as stale — the person's revision or retry lost with
     // nothing to show for it. It waits for the option change instead.
-    expect(commands.map((command) => command.kind)).toEqual(["change-chat-provider"]);
+    expect(commands.map((command) => command.kind)).toEqual([THREAD_COMMAND.text.changeProvider]);
 
     releaseChange();
     await waitFor(() => expect(commands).toHaveLength(2));

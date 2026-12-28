@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   THREAD_DIALOGUE_TOOL_NAME,
   decodeThreadId,
@@ -152,7 +153,7 @@ export class ThreadDialogueService {
         const prompt = `Message from thread "${input.sourceTitle}":\n\n${request.message}`;
         const result = await this.#options.executeChat(
           {
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: targetThreadId,
             expectedVersion: targetView.thread.version,
             prompt,

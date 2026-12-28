@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import { couldNot, LazyPartBoundary } from "../shell/windowNotice";
 import { computerGroupId } from "../shell/sidebarFolds";
@@ -633,28 +634,28 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...rest.work,
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions.runWorkRestCommand(threadId, AUTO_SETTLE_ACT, (expectedVersion) => ({
-          kind: "set-work-thread-auto-settle",
+          kind: THREAD_COMMAND.folder.setAutoSettle,
           threadId: decodeThreadId(threadId),
           expectedVersion,
           autoSettle,
         })),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions.runWorkRestCommand(threadId, RESTART_ACT, (expectedVersion) => ({
-          kind: "set-work-thread-restart-continuation",
+          kind: THREAD_COMMAND.folder.setRestartContinuation,
           threadId: decodeThreadId(threadId),
           expectedVersion,
           continueAfterRestart,
         })),
       onSetMessageWake: (threadId, wake) =>
         void actions.runWorkRestCommand(threadId, WAKE_ACT, (expectedVersion) => ({
-          kind: "set-work-thread-message-wake",
+          kind: THREAD_COMMAND.folder.setMessageWake,
           threadId: decodeThreadId(threadId),
           expectedVersion,
           wake,
         })),
       onSetCoordinatorWake: (threadId, wake) =>
         void actions.runWorkRestCommand(threadId, WAKE_ACT, (expectedVersion) => ({
-          kind: "set-work-thread-coordinator-wake",
+          kind: THREAD_COMMAND.folder.setCoordinatorWake,
           threadId: decodeThreadId(threadId),
           expectedVersion,
           wake,

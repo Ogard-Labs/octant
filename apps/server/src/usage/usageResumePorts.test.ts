@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -491,9 +492,12 @@ describe("usage-resume ports", () => {
 
     const result = await ports.chat.dispatch(record());
     expect(result).toEqual({ kind: "dispatched" });
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "retry-chat-turn" }), {
-      limitRecovery: true,
-    });
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: THREAD_COMMAND.text.retryTurn }),
+      {
+        limitRecovery: true,
+      },
+    );
   });
 
   it("marks a Work limit recovery turn as the host's own dispatch", async () => {
@@ -515,7 +519,7 @@ describe("usage-resume ports", () => {
     expect(startFirstTurn).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
       expect.objectContaining({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         prompt: "Keep going.",
       }),
       // No level recorded: the turn followed its thread, and so does this.
@@ -798,7 +802,7 @@ describe("usage-resume ports", () => {
       await expect(ports.work.dispatch(record())).resolves.toEqual({ kind: "dispatched" });
       expect(startFirstTurn).toHaveBeenCalledWith(
         ROUTINE_HOST_SCOPE_ID,
-        expect.objectContaining({ kind: "start-work-thread-turn" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.folder.startTurn }),
         { limitRecovery: true, ...options },
       );
     }

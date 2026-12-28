@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
 import {
   decodePersonalMoveRequest,
@@ -260,7 +261,7 @@ async function finishParkedTurn(
       void service
         .execute(
           {
-            kind: "answer-chat-turn-question",
+            kind: THREAD_COMMAND.text.answerTurnQuestion,
             threadId,
             expectedVersion: view.thread.version,
             turnId: turn.id,
@@ -1585,7 +1586,7 @@ describe("ChatService", () => {
       const windowId = decodeWindowId("84000000-0000-4000-8000-0000000000ff");
       const prompt = "Name the release preparation thread";
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: prompt,
       });
@@ -1593,7 +1594,7 @@ describe("ChatService", () => {
       const threadId = created.thread.id;
       const sent = await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId,
           expectedVersion: created.thread.version,
           prompt,
@@ -1605,7 +1606,7 @@ describe("ChatService", () => {
       if (laterTurn) {
         await service.execute(
           {
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId,
             expectedVersion: service.read(threadId).thread.version,
             prompt: "Write the release notes",
@@ -1617,7 +1618,7 @@ describe("ChatService", () => {
       expect(titleFirstTurn).not.toHaveBeenCalled();
       await service.execute(
         {
-          kind: "retry-chat-turn",
+          kind: THREAD_COMMAND.text.retryTurn,
           threadId,
           expectedVersion: service.read(threadId).thread.version,
           turnId: sent.turn.id,
@@ -1649,14 +1650,14 @@ describe("ChatService", () => {
       } as ChatSettings,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Fallback onto Antigravity",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Keep going.",
@@ -1677,7 +1678,7 @@ describe("ChatService", () => {
     const window = decodeWindowId("84000000-0000-4000-8000-000000000011");
     const { service } = openFixture({ driverKindFor: () => "antigravity" });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Antigravity",
     });
@@ -1695,7 +1696,7 @@ describe("ChatService", () => {
       await expect(
         service.execute(
           {
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: created.thread.id,
             expectedVersion: current.thread.version,
             prompt: `Hello ${index}`,
@@ -1713,7 +1714,7 @@ describe("ChatService", () => {
     const window = decodeWindowId("84000000-0000-4000-8000-000000000011");
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Two senders",
     });
@@ -1724,7 +1725,7 @@ describe("ChatService", () => {
     const send = (context: Parameters<typeof service.execute>[1]) =>
       service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: service.read(created.thread.id).thread.version,
           prompt,
@@ -1765,7 +1766,7 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver } = openFixture({ verifyModelToolsOnFirstUse });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "First use",
     });
@@ -1773,7 +1774,7 @@ describe("ChatService", () => {
     expect(verifyModelToolsOnFirstUse).not.toHaveBeenCalled();
 
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -1792,14 +1793,14 @@ describe("ChatService", () => {
     const window = decodeWindowId("84000000-0000-4000-8000-000000000010");
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Browser in Chat",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Open the docs",
@@ -1866,7 +1867,7 @@ describe("ChatService", () => {
         }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Paired turn",
     });
@@ -1919,7 +1920,7 @@ describe("ChatService", () => {
       });
     try {
       const turn = send(first, "/api/chat/commands", {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Draw a lighthouse",
@@ -1961,11 +1962,15 @@ describe("ChatService", () => {
           : undefined,
     });
     for (const title of ["Artifact offered", "No artifact"]) {
-      const created = await service.execute({ kind: "create-chat-thread", hostId: "local", title });
+      const created = await service.execute({
+        kind: THREAD_COMMAND.text.create,
+        hostId: "local",
+        title,
+      });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: created.thread.version,
           prompt: "Write the memo",
@@ -1999,14 +2004,14 @@ describe("ChatService", () => {
     });
     for (const hostRun of [true, false]) {
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: hostRun ? "Routine run" : "No window",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: created.thread.version,
           prompt: "Write the weekly memo",
@@ -2043,14 +2048,14 @@ describe("ChatService", () => {
         ...(providerRuntimeRegistry === undefined ? {} : { providerRuntimeRegistry }),
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Claimed tools",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: created.thread.version,
           prompt: "Write the memo",
@@ -2075,7 +2080,7 @@ describe("ChatService", () => {
     providerRuntimeRegistry.setObservedState({ ...probe, commands: [{ name: "review" }] });
     const { service, fakeDriver } = openFixture({ probe, providerRuntimeRegistry });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Commands",
     });
@@ -2083,7 +2088,7 @@ describe("ChatService", () => {
     // Unlisted here: the list may be another Project's, and the runtime judges it.
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "/deploy now",
@@ -2101,7 +2106,7 @@ describe("ChatService", () => {
       admitPrompt: ({ prompt }) => admitComposerArtifactPrompt(prompt, () => deck),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Commands",
     });
@@ -2109,7 +2114,7 @@ describe("ChatService", () => {
     // Sent straight to the host, as an API client or another device would.
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "/deck launch review",
@@ -2127,7 +2132,7 @@ describe("ChatService", () => {
     deck = { canvasId: crypto.randomUUID(), title: "Launch review" };
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "/deck",
@@ -2170,14 +2175,14 @@ describe("ChatService", () => {
         }),
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "After restart",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: created.thread.version,
           prompt: "Write the memo",
@@ -2214,7 +2219,7 @@ describe("ChatService", () => {
       },
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Computer without a chip",
     });
@@ -2222,7 +2227,7 @@ describe("ChatService", () => {
     const send = async (prompt: string, expectedVersion: number) =>
       service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: expectedVersion as never,
           prompt,
@@ -2261,14 +2266,14 @@ describe("ChatService", () => {
       },
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "No app tools",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Open Notes",
@@ -2288,7 +2293,7 @@ describe("ChatService", () => {
     const threadId = "84000000-0000-4000-8000-000000000099" as ThreadId;
 
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       threadId,
       hostId: "local",
       title: "Linked reviewer",
@@ -2314,7 +2319,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "From an issue",
         issueContext: { owner: "octant", name: "octant", number: 7 },
@@ -2345,7 +2350,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "From a Linear issue",
         linearIssueContext: { id: "11111111-1111-4111-8111-111111111111" },
@@ -2377,7 +2382,7 @@ describe("ChatService", () => {
     });
 
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "From an issue",
       issueContext: { owner: "octant", name: "octant", number: 7 },
@@ -2390,12 +2395,12 @@ describe("ChatService", () => {
     const hidden = new Set<string>();
     const { service } = openFixture({ hiddenThreadIds: () => hidden });
     const listed = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Release notes",
     });
     const sidecar = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Side Chat about Release notes",
     });
@@ -2420,17 +2425,25 @@ describe("ChatService", () => {
       clock: () => new Date(Date.parse(now) + 1_000 * tick++).toISOString(),
     });
     const archive = async (title: string) => {
-      const created = await service.execute({ kind: "create-chat-thread", hostId: "local", title });
+      const created = await service.execute({
+        kind: THREAD_COMMAND.text.create,
+        hostId: "local",
+        title,
+      });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await service.execute({
-        kind: "change-chat-thread-lifecycle",
+        kind: THREAD_COMMAND.text.changeLifecycle,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         lifecycle: "archived",
       });
       return created.thread.id;
     };
-    await service.execute({ kind: "create-chat-thread", hostId: "local", title: "Still active" });
+    await service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Still active",
+    });
     const oldest = await archive("Oldest");
     const middle = await archive("Middle");
     const newest = await archive("Newest");
@@ -2438,7 +2451,7 @@ describe("ChatService", () => {
 
     const pin = (threadId: ThreadId, pinned: boolean) =>
       service.execute({
-        kind: "pin-chat-thread",
+        kind: THREAD_COMMAND.text.pin,
         threadId,
         pinned,
         expectedVersion: service.read(threadId).thread.version,
@@ -2475,7 +2488,7 @@ describe("ChatService", () => {
   it("tells a compaction that a turn on an archived thread would be refused", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Quiet title",
     });
@@ -2483,7 +2496,7 @@ describe("ChatService", () => {
     expect(service.turnStandingRefusal(created.thread.id)).toBeUndefined();
 
     await service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       lifecycle: "archived",
@@ -2495,20 +2508,20 @@ describe("ChatService", () => {
   it("finds a phrase that lives only in an archived message body", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Quiet title",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "The agent explained that migration in detail.",
     });
     const current = service.read(created.thread.id);
     await service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: created.thread.id,
       expectedVersion: current.thread.version,
       lifecycle: "archived",
@@ -2531,13 +2544,13 @@ describe("ChatService", () => {
     const hidden = new Set<string>();
     const { service } = openFixture({ hiddenThreadIds: () => hidden });
     const sidecar = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Ordinary title",
     });
     if (sidecar.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: sidecar.thread.id,
       expectedVersion: sidecar.thread.version,
       prompt: "secret phrase only in this sidecar body",
@@ -2553,14 +2566,14 @@ describe("ChatService", () => {
     const visibleThreadIds: ThreadId[] = [];
     for (let index = 0; index < 55; index += 1) {
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: `Visible ${index}`,
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       visibleThreadIds.push(created.thread.id);
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: `needle phrase in visible thread ${index}`,
@@ -2568,13 +2581,13 @@ describe("ChatService", () => {
     }
     for (let index = 0; index < 10; index += 1) {
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: `Hidden ${index}`,
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: `needle phrase in hidden thread ${index}`,
@@ -2611,7 +2624,7 @@ describe("ChatService", () => {
       },
     });
     const sidecar = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Side Chat about Release notes",
     });
@@ -2619,7 +2632,7 @@ describe("ChatService", () => {
 
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: sidecar.thread.id,
         expectedVersion: sidecar.thread.version,
         prompt: "What is this thread about?",
@@ -2644,7 +2657,7 @@ describe("ChatService", () => {
       resolveSideChatSourceContext: async () => ({ kind: "unreadable" }),
     });
     const sidecar = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Side Chat about Release notes",
     });
@@ -2653,7 +2666,7 @@ describe("ChatService", () => {
     await expect(
       service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: sidecar.thread.id,
           expectedVersion: sidecar.thread.version,
           prompt: "What is this thread about?",
@@ -2671,7 +2684,7 @@ describe("ChatService", () => {
       resolveSideChatSourceContext: async () => undefined,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Release notes",
     });
@@ -2679,7 +2692,7 @@ describe("ChatService", () => {
 
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Draft the notes",
@@ -2704,14 +2717,14 @@ describe("ChatService", () => {
     });
     const planSpy = vi.spyOn(contextHarness, "planTurn");
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Instructions",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Hello",
@@ -2732,7 +2745,7 @@ describe("ChatService", () => {
     const markTurnTyped = vi.fn();
     const { service } = openFixture({ markTurnTyped });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Typed",
     });
@@ -2740,7 +2753,7 @@ describe("ChatService", () => {
     const send = async (prompt: string, context?: { readonly typedByPerson?: true }) =>
       service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: service.read(created.thread.id).thread.version,
           prompt,
@@ -2777,7 +2790,7 @@ describe("ChatService", () => {
         access.markTurnTyped({ mode: "chat", threadId, projectId, turnId }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Typed",
     });
@@ -2785,7 +2798,7 @@ describe("ChatService", () => {
 
     const sent = await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "I typed this.",
@@ -2807,7 +2820,7 @@ describe("ChatService", () => {
       }),
     });
     const sidecar = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Side Chat about Release notes",
     });
@@ -2816,7 +2829,7 @@ describe("ChatService", () => {
     for (const prompt of ["What is it about?", "And who asked for it?"]) {
       await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: sidecar.thread.id,
           expectedVersion: service.read(sidecar.thread.id).thread.version,
           prompt,
@@ -2841,7 +2854,7 @@ describe("ChatService", () => {
       }),
     });
     const sidecar = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Side Chat about Release notes",
     });
@@ -2850,7 +2863,7 @@ describe("ChatService", () => {
     for (const prompt of ["What is it about?", "And who asked for it?"]) {
       await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: sidecar.thread.id,
           expectedVersion: service.read(sidecar.thread.id).thread.version,
           prompt,
@@ -2875,14 +2888,14 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Provider search",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "What shipped?",
@@ -2915,11 +2928,15 @@ describe("ChatService", () => {
     });
     const windowId = decodeWindowId("84000000-0000-4000-8000-000000000011");
     const sendIn = async (title: string, threadMentionIds?: ReadonlyArray<string>) => {
-      const created = await service.execute({ kind: "create-chat-thread", hostId: "local", title });
+      const created = await service.execute({
+        kind: THREAD_COMMAND.text.create,
+        hostId: "local",
+        title,
+      });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: created.thread.version,
           prompt: "Compare this with #[Release notes]",
@@ -2948,7 +2965,7 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Revoked queue admission",
     });
@@ -2965,7 +2982,7 @@ describe("ChatService", () => {
     const accepted = vi.fn();
     const send = service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Queue authority changed.",
@@ -2999,7 +3016,7 @@ describe("ChatService", () => {
   it("tells a caller the message is in before the provider starts the reply", async () => {
     const { service, fakeDriver } = openFixture({});
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Side task",
     });
@@ -3009,7 +3026,7 @@ describe("ChatService", () => {
 
     const answer = await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Compare hash maps and trees",
@@ -3054,7 +3071,7 @@ describe("ChatService", () => {
     });
     const planTurn = vi.spyOn(contextHarness, "planTurn");
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Launch plan",
     });
@@ -3062,7 +3079,7 @@ describe("ChatService", () => {
 
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Compare this with #[Release notes]",
@@ -3098,7 +3115,7 @@ describe("ChatService", () => {
     const turnId = view.turns[0]?.id;
     if (turnId === undefined) throw new Error("Expected a turn.");
     const branched = await service.execute({
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId,
@@ -3126,7 +3143,7 @@ describe("ChatService", () => {
     });
     const planTurn = vi.spyOn(contextHarness, "planTurn");
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Launch plan",
     });
@@ -3150,7 +3167,7 @@ describe("ChatService", () => {
 
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt,
@@ -3172,7 +3189,7 @@ describe("ChatService", () => {
     const turnId = view.turns[0]?.id;
     if (turnId === undefined) throw new Error("Expected a turn.");
     const branched = await service.execute({
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId,
@@ -3196,7 +3213,7 @@ describe("ChatService", () => {
         })),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Launch plan",
     });
@@ -3204,7 +3221,7 @@ describe("ChatService", () => {
 
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Compare this with #[Release notes]",
@@ -3215,7 +3232,7 @@ describe("ChatService", () => {
     const afterFirst = service.read(created.thread.id);
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: afterFirst.thread.version,
         prompt: "Now draft the summary",
@@ -3241,7 +3258,7 @@ describe("ChatService", () => {
         input.threadMentionIds.map((threadId) => ({ kind: "unreadable" as const, threadId })),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Launch plan",
     });
@@ -3249,7 +3266,7 @@ describe("ChatService", () => {
 
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Compare this with #[Release notes]",
@@ -3270,7 +3287,7 @@ describe("ChatService", () => {
     const resolveThreadMentionContext = vi.fn(async () => []);
     const { service, fakeDriver } = openFixture({ resolveThreadMentionContext });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Launch plan",
     });
@@ -3278,7 +3295,7 @@ describe("ChatService", () => {
 
     await service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Draft the notes",
@@ -3297,7 +3314,7 @@ describe("ChatService", () => {
     const textThreadsEnabled = { current: true };
     const { service, persistence } = openFixture({ textThreadsEnabled });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retained",
     });
@@ -3307,13 +3324,13 @@ describe("ChatService", () => {
 
     for (const command of [
       {
-        kind: "rename-chat-thread",
+        kind: THREAD_COMMAND.text.rename,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         title: "Blocked rename",
       },
       {
-        kind: "add-chat-work-item",
+        kind: THREAD_COMMAND.text.addWorkItem,
         threadId: created.thread.id,
         expectedVersion: 0,
         itemId: crypto.randomUUID(),
@@ -3323,7 +3340,7 @@ describe("ChatService", () => {
         origin: "user",
       },
       {
-        kind: "delete-chat-thread",
+        kind: THREAD_COMMAND.text.delete,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         confirmed: true,
@@ -3359,12 +3376,12 @@ describe("ChatService", () => {
   it("excludes archived Chat threads from the bootstrap navigation source", async () => {
     const { service } = openFixture();
     const active = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Active conversation",
     });
     const archived = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Archived conversation",
     });
@@ -3372,7 +3389,7 @@ describe("ChatService", () => {
       throw new Error("Expected thread-created results.");
     }
     await service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: archived.thread.id,
       expectedVersion: archived.thread.version,
       lifecycle: "archived",
@@ -3397,7 +3414,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Needs defaults",
       }),
@@ -3413,7 +3430,7 @@ describe("ChatService", () => {
   it("returns aggregate-head versions from bootstrap and search after attachment updates", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Aggregate list",
     });
@@ -3434,7 +3451,7 @@ describe("ChatService", () => {
   it("answers the same upload sent again without journaling it twice, and refuses other bytes under its id", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Repeated upload",
     });
@@ -3461,7 +3478,7 @@ describe("ChatService", () => {
   it("rejects zero-byte uploads before attachment journaling", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Empty upload",
     });
@@ -3485,7 +3502,7 @@ describe("ChatService", () => {
   it("preserves invalid thread-work failures through the Chat command boundary", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Work errors",
     });
@@ -3493,7 +3510,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "edit-chat-work-item",
+        kind: THREAD_COMMAND.text.editWorkItem,
         threadId: created.thread.id,
         expectedVersion: 0,
         itemId: crypto.randomUUID(),
@@ -3505,13 +3522,13 @@ describe("ChatService", () => {
   it("rejects stale sends before persisting content or context plans", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Stale send",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute({
-      kind: "rename-chat-thread",
+      kind: THREAD_COMMAND.text.rename,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       title: "Advanced",
@@ -3528,7 +3545,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Must not be planned",
@@ -3553,7 +3570,7 @@ describe("ChatService", () => {
     const webSearchReady = vi.fn(() => false);
     const { service, persistence } = openFixture({ webSearchReady });
     const result = await service.execute({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: 1,
       defaultResearchEnabled: false,
       defaultResearchRouting: "automatic",
@@ -3572,7 +3589,7 @@ describe("ChatService", () => {
     const disabled = openFixture({ providerEnabled: false });
     await expect(
       disabled.service.execute({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultProviderInstanceId: ids.provider,
         defaultModelId: "model-a",
@@ -3584,7 +3601,7 @@ describe("ChatService", () => {
 
     await expect(
       disabled.service.execute({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultResearchEnabled: false,
         defaultResearchRouting: "automatic",
@@ -3599,7 +3616,7 @@ describe("ChatService", () => {
     const { service } = openFixture();
     await expect(
       service.execute({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultProviderInstanceId: ids.provider,
         defaultModelId: "missing-model",
@@ -3617,7 +3634,7 @@ describe("ChatService", () => {
     });
     await expect(
       researchUnavailable.service.execute({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultProviderInstanceId: ids.provider,
         defaultModelId: "model-a",
@@ -3629,7 +3646,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultResearchEnabled: true,
         defaultResearchRouting: "automatic",
@@ -3638,7 +3655,7 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
     await expect(
       service.execute({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultProviderInstanceId: ids.provider,
         defaultModelId: "model-a",
@@ -3650,7 +3667,7 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
 
     const updated = await service.execute({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: 1,
       defaultProviderInstanceId: ids.provider,
       defaultModelId: "model-a",
@@ -3672,7 +3689,7 @@ describe("ChatService", () => {
       settings: { ...settings(), providerFallback: fallback } as ChatSettings,
     });
     const omitted = await seeded.service.execute({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: 1,
       defaultProviderInstanceId: ids.provider,
       defaultModelId: "model-a",
@@ -3685,7 +3702,7 @@ describe("ChatService", () => {
     expect(omitted.settings.providerFallback).toBeUndefined();
 
     const preserved = await openFixture().service.execute({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: 1,
       defaultProviderInstanceId: ids.provider,
       defaultModelId: "model-a",
@@ -3703,7 +3720,7 @@ describe("ChatService", () => {
       openFixture({
         providerEnabledFor: (providerInstanceId) => providerInstanceId !== fallbackProvider,
       }).service.execute({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultProviderInstanceId: ids.provider,
         defaultModelId: "model-a",
@@ -3716,7 +3733,7 @@ describe("ChatService", () => {
 
     await expect(
       openFixture({ missingProviderInstanceIds: [fallbackProvider] }).service.execute({
-        kind: "update-chat-settings",
+        kind: THREAD_COMMAND.text.updateSettings,
         expectedVersion: 1,
         defaultProviderInstanceId: ids.provider,
         defaultModelId: "model-a",
@@ -3731,7 +3748,7 @@ describe("ChatService", () => {
   it("copies authoritative Chat Settings into each new thread", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Settings snapshot",
     });
@@ -3751,7 +3768,7 @@ describe("ChatService", () => {
   it("rejects moving a thread into a missing Chat Project", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Project boundary",
     });
@@ -3759,7 +3776,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "move-chat-thread",
+        kind: THREAD_COMMAND.text.move,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         projectId: "84000000-0000-4000-8000-000000000099",
@@ -3771,7 +3788,7 @@ describe("ChatService", () => {
   it("moves a No-project Chat thread into a Chat Project without changing its kind, history or settings", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Filed later",
     });
@@ -3779,7 +3796,7 @@ describe("ChatService", () => {
     const before = service.read(created.thread.id);
 
     const moved = await service.execute({
-      kind: "move-chat-thread",
+      kind: THREAD_COMMAND.text.move,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       projectId: ids.project as never,
@@ -3801,7 +3818,7 @@ describe("ChatService", () => {
   it("rolls back user content when the turn event cannot commit", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Atomic content",
     });
@@ -3817,7 +3834,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Must roll back",
@@ -3835,7 +3852,7 @@ describe("ChatService", () => {
   it("removes finalized attachment bytes when the attachment event cannot commit", async () => {
     const { service, persistence, dataDirectory } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Atomic attachment",
     });
@@ -3887,7 +3904,7 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service, persistence } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Atomic assistant",
     });
@@ -3903,7 +3920,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Begin",
@@ -3947,7 +3964,7 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service, persistence } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Atomic citation",
     });
@@ -3962,7 +3979,7 @@ describe("ChatService", () => {
     `);
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Research",
@@ -3985,7 +4002,7 @@ describe("ChatService", () => {
     mkdtempSync(userProjectRoot);
 
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Hello",
       projectId: ids.project,
@@ -4007,7 +4024,7 @@ describe("ChatService", () => {
 
     const afterUpload = service.read(created.thread.id);
     const sendTurn = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: afterUpload.thread.version,
       prompt: "Say hello",
@@ -4076,7 +4093,7 @@ describe("ChatService", () => {
     );
     const { service, fakeDriver } = openFixture({ probe: textOnly, describeImages });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Images",
       projectId: ids.project,
@@ -4090,7 +4107,7 @@ describe("ChatService", () => {
       bytes: new Uint8Array([137, 80, 78, 71]),
     });
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "What is wrong?",
@@ -4110,7 +4127,7 @@ describe("ChatService", () => {
 
     // The next turn's history carries the words with the person's message.
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "And now?",
@@ -4141,7 +4158,7 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver } = openFixture({ probe: textOnly });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Files",
       projectId: ids.project,
@@ -4156,7 +4173,7 @@ describe("ChatService", () => {
     });
     expect(upload.mediaType).toBe("application/yaml");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Is this right?",
@@ -4193,7 +4210,7 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver, contextHarness } = openFixture({ probe: textOnly });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Rebuilt history files",
       projectId: ids.project,
@@ -4214,7 +4231,7 @@ describe("ChatService", () => {
       bytes: new Uint8Array(buildDocxFixture(["Rollout checklist"])),
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Is this right?",
@@ -4223,7 +4240,7 @@ describe("ChatService", () => {
 
     // Turn 2 rebuilds history on the host without a live provider session.
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Now bump replicas to 5.",
@@ -4268,7 +4285,7 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver } = openFixture({ probe: textOnly });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Bounded rebuilt files",
       projectId: ids.project,
@@ -4286,7 +4303,7 @@ describe("ChatService", () => {
       bytes: new TextEncoder().encode(olderText),
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "First log",
@@ -4300,14 +4317,14 @@ describe("ChatService", () => {
       bytes: new TextEncoder().encode(newerText),
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Second log",
       attachmentIds: [newerUpload.id],
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Compare both",
@@ -4349,7 +4366,7 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver, attachmentStore } = openFixture({ probe: textOnly });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Missing file rebuild",
       projectId: ids.project,
@@ -4363,7 +4380,7 @@ describe("ChatService", () => {
       bytes: new TextEncoder().encode("replicas: 3\n"),
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Check this config",
@@ -4374,7 +4391,7 @@ describe("ChatService", () => {
     await attachmentStore.remove(created.thread.id, upload.id);
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Follow up anyway",
@@ -4395,13 +4412,13 @@ describe("ChatService", () => {
     ) {
       const fixture = openFixture(options);
       const created = await fixture.service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Steered",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: firstPrompt,
@@ -4431,7 +4448,7 @@ describe("ChatService", () => {
       const attempt = turn?.attempts[0];
       if (turn === undefined || attempt === undefined) throw new Error("Expected an attempt.");
       await fixture.service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId: fixture.threadId,
         expectedVersion: view.thread.version,
         turnId: turn.id,
@@ -4484,7 +4501,7 @@ describe("ChatService", () => {
     it("a later turn's host-rebuilt history carries a steered message after its turn's message", async () => {
       const fixture = await chatWithSteeredTurn(undefined, "Build the report", ["Use staging."]);
       await fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: fixture.threadId,
         expectedVersion: fixture.service.read(fixture.threadId).thread.version,
         prompt: "Now summarise it",
@@ -4521,7 +4538,7 @@ describe("ChatService", () => {
       const turnId = view.turns[0]?.id;
       if (turnId === undefined) throw new Error("Expected a turn.");
       const branched = await fixture.service.execute({
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: fixture.threadId,
         expectedVersion: view.thread.version,
         turnId,
@@ -4542,7 +4559,7 @@ describe("ChatService", () => {
       if (turnId === undefined) throw new Error("Expected a turn.");
       const branchThreadId = "85000000-0000-4000-8000-0000000003f1";
       const branchCommand = {
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: fixture.threadId,
         expectedVersion: view.thread.version,
         turnId,
@@ -4596,7 +4613,7 @@ describe("ChatService", () => {
       resumableHostConversation: true,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retry attached files",
       projectId: ids.project,
@@ -4610,7 +4627,7 @@ describe("ChatService", () => {
       bytes: new TextEncoder().encode("stage: first\n"),
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "First step",
@@ -4624,7 +4641,7 @@ describe("ChatService", () => {
       bytes: new TextEncoder().encode("stage: second\n"),
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Second step",
@@ -4637,7 +4654,7 @@ describe("ChatService", () => {
       throw new Error("Expected second turn attempt.");
     }
     await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId: secondTurn.id,
@@ -4670,7 +4687,7 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver, contextHarness } = openFixture({ probe: textOnly });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Requested compaction attachments",
       projectId: ids.project,
@@ -4684,7 +4701,7 @@ describe("ChatService", () => {
       bytes: new TextEncoder().encode(`replicas: 3\n${"# note ".repeat(600)}`),
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Review this deployment",
@@ -4698,14 +4715,14 @@ describe("ChatService", () => {
       bytes: new TextEncoder().encode(`maxReplicas: 10\n${"# scale ".repeat(600)}`),
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Add autoscaling",
       attachmentIds: [secondUpload.id],
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Check readiness",
@@ -4758,7 +4775,7 @@ describe("ChatService", () => {
 
     // Turn 4 rebuilds history using the summary for compacted Turn 1 and raw attachment text for uncompacted Turn 2.
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Proceed with rollout",
@@ -4781,7 +4798,7 @@ describe("ChatService", () => {
   it("refuses a binary file the model cannot read before any turn is journaled", async () => {
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Files",
       projectId: ids.project,
@@ -4796,7 +4813,7 @@ describe("ChatService", () => {
     });
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "Unpack this",
@@ -4824,7 +4841,7 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Images",
       projectId: ids.project,
@@ -4839,7 +4856,7 @@ describe("ChatService", () => {
     });
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "What is wrong?",
@@ -4855,7 +4872,7 @@ describe("ChatService", () => {
   it("purges an unsent attachment but refuses to discard durable turn evidence", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Attachment drafts",
     });
@@ -4890,7 +4907,7 @@ describe("ChatService", () => {
     });
     const current = service.read(created.thread.id);
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: current.thread.version,
       prompt: "Use this evidence",
@@ -4908,7 +4925,7 @@ describe("ChatService", () => {
   it("refuses queued attachment discard and replacement before journaling, and retains it during recovery", async () => {
     const { service, attachmentStore, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Queued image",
     });
@@ -4965,7 +4982,7 @@ describe("ChatService", () => {
   it("recovers abandoned finalized drafts while retaining turn-referenced attachments", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Attachment recovery",
     });
@@ -4986,7 +5003,7 @@ describe("ChatService", () => {
     });
     const current = service.read(created.thread.id);
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: current.thread.version,
       prompt: "Retain this",
@@ -5015,7 +5032,7 @@ describe("ChatService", () => {
     mkdtempSync(userProjectRoot);
 
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Hello",
       projectId: ids.project,
@@ -5029,7 +5046,7 @@ describe("ChatService", () => {
     const targetId = decodePreviewTargetId("22222222-3333-4444-8555-666666666666");
     const afterCreate = service.read(created.thread.id);
     const sendTurn = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: afterCreate.thread.version,
       prompt: "Summarize the report",
@@ -5082,13 +5099,13 @@ describe("ChatService", () => {
       },
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Scratch",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -5104,14 +5121,14 @@ describe("ChatService", () => {
     const forLaunch = vi.fn(async () => scratch);
     const { service, fakeDriver } = openFixture({ runtimeScratch: { forLaunch } });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Scratch",
     });
     if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
 
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Say hello",
@@ -5128,7 +5145,7 @@ describe("ChatService", () => {
     const planSpy = vi.spyOn(contextHarness, "planTurn");
 
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Hello",
       projectId: ids.project,
@@ -5143,7 +5160,7 @@ describe("ChatService", () => {
     const versionId = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
     const afterCreate = service.read(created.thread.id);
     const sendTurn = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: afterCreate.thread.version,
       prompt: "Use the quarterly artifact",
@@ -5229,14 +5246,14 @@ describe("ChatService", () => {
       probe: searxngResearchProbe(),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Extensions",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Build this",
@@ -5289,14 +5306,14 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver, persistence } = openFixture({ resolveExtensionSelectionContext });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Blocked provider handoff",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Do not hand off",
@@ -5338,13 +5355,13 @@ describe("ChatService", () => {
       newThreadOfferIds: () => marks,
     });
     const before = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Started before the mark",
     });
     marks = [marked];
     const after = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Started after the mark",
     });
@@ -5355,7 +5372,7 @@ describe("ChatService", () => {
 
     marks = [];
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: after.thread.id,
       expectedVersion: after.thread.version,
       prompt: "Use what this thread started with",
@@ -5395,14 +5412,14 @@ describe("ChatService", () => {
       newThreadOfferIds: () => [marked],
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Marked, on a model without tools",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     expect(created.thread.offeredExtensionIds).toEqual([marked]);
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Answer without the marked connector",
@@ -5437,14 +5454,14 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver } = openFixture({ resolveExtensionSelectionContext });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Waiting handoff refusal",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Wait for the extension",
@@ -5464,14 +5481,14 @@ describe("ChatService", () => {
   it("reattaches an interrupted provider session via ProviderConnection.resume with the exact persisted resume cursor and becomes Waiting without sending", async () => {
     const { service, fakeDriver } = openFixture({ turnOutcome: "interrupted" });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Resume session",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Continue this",
@@ -5490,7 +5507,7 @@ describe("ChatService", () => {
     const sentTurnCount = fakeDriver.sentTurns.length;
 
     const resumed = await service.execute({
-      kind: "resume-chat-turn",
+      kind: THREAD_COMMAND.text.resumeTurn,
       threadId: created.thread.id,
       expectedVersion: interrupted.thread.version,
       turnId: sent.turn.id,
@@ -5546,14 +5563,14 @@ describe("ChatService", () => {
       resolveExtensionSelectionContext,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Blocked resume",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Do not resume",
@@ -5571,7 +5588,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "resume-chat-turn",
+        kind: THREAD_COMMAND.text.resumeTurn,
         threadId: created.thread.id,
         expectedVersion: interrupted.thread.version,
         turnId: sent.turn.id,
@@ -5674,14 +5691,14 @@ describe("ChatService", () => {
       },
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Strict drift boundary",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Do not resume strictly",
@@ -5702,7 +5719,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "resume-chat-turn",
+        kind: THREAD_COMMAND.text.resumeTurn,
         threadId: created.thread.id,
         expectedVersion: interrupted.thread.version,
         turnId: sent.turn.id,
@@ -5754,13 +5771,13 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "No cursor",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "No cursor",
@@ -5774,7 +5791,7 @@ describe("ChatService", () => {
     expect(interruptedAttempt.resumeCursor).toBeUndefined();
     await expect(
       service.execute({
-        kind: "resume-chat-turn",
+        kind: THREAD_COMMAND.text.resumeTurn,
         threadId: created.thread.id,
         expectedVersion: interrupted.thread.version,
         turnId: sent.turn.id,
@@ -5822,13 +5839,13 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver: staleResumeDriver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Stale resume",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Will go stale",
@@ -5842,7 +5859,7 @@ describe("ChatService", () => {
     expect(interruptedAttempt.resumeCursor).toBeDefined();
 
     const resumed = await service.execute({
-      kind: "resume-chat-turn",
+      kind: THREAD_COMMAND.text.resumeTurn,
       threadId: created.thread.id,
       expectedVersion: interrupted.thread.version,
       turnId: sent.turn.id,
@@ -5903,7 +5920,7 @@ describe("ChatService", () => {
         ...(resolveAppManagedTools === undefined ? {} : { resolveAppManagedTools }),
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Extension collision",
       });
@@ -5912,7 +5929,7 @@ describe("ChatService", () => {
       await expect(
         service.execute(
           {
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: created.thread.id,
             expectedVersion: created.thread.version,
             prompt: "Do not widen tool authority",
@@ -5959,7 +5976,7 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Bound extension tools",
     });
@@ -5968,7 +5985,7 @@ describe("ChatService", () => {
     await expect(
       service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: created.thread.version,
           prompt: "Use a bounded tool set",
@@ -6069,7 +6086,7 @@ describe("ChatService", () => {
       providerRuntimeRegistry: runtimeRegistry,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Generic extension handoff",
     });
@@ -6095,7 +6112,7 @@ describe("ChatService", () => {
     };
 
     const first = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Build once",
@@ -6105,7 +6122,7 @@ describe("ChatService", () => {
     const failed = service.read(created.thread.id);
     expect(failed.turns[0]?.attempts[0]?.outcome).toBe("failed");
     const retried = await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: failed.thread.version,
       turnId: first.turn.id,
@@ -6164,7 +6181,7 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver } = openFixture({ resolveExtensionSelectionContext });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Blocked extension",
     });
@@ -6181,7 +6198,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Do not load",
@@ -6230,7 +6247,7 @@ describe("ChatService", () => {
     });
     const { service, fakeDriver } = openFixture({ resolveExtensionSelectionContext });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Unavailable stored extension tool",
     });
@@ -6247,7 +6264,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Do not execute or inject source",
@@ -6309,7 +6326,7 @@ describe("ChatService", () => {
     const { service, fakeDriver, persistence } = openFixture({ resolveExtensionSelectionContext });
     records.current = persistence;
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Extension survives the send",
     });
@@ -6336,7 +6353,7 @@ describe("ChatService", () => {
     const sendWithSelection = async (prompt: string) => {
       const current = service.read(created.thread.id);
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: current.thread.version,
         prompt,
@@ -6359,7 +6376,7 @@ describe("ChatService", () => {
     expect(fakeDriver.sentTurns[0]?.tools.map(({ name }) => name)).toContain("build_project");
 
     const renamed = await service.execute({
-      kind: "rename-chat-thread",
+      kind: THREAD_COMMAND.text.rename,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       title: "Renamed after the chip was resolved",
@@ -6378,14 +6395,14 @@ describe("ChatService", () => {
     await expect(handoff()).resolves.toMatchObject({ selections: [selection] });
 
     await service.execute({
-      kind: "move-chat-thread",
+      kind: THREAD_COMMAND.text.move,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       projectId: ids.project as never,
     });
     await expect(handoff()).rejects.toMatchObject({ failure: { category: "unavailable" } });
     const other = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Archived after the chip was resolved",
     });
@@ -6410,7 +6427,7 @@ describe("ChatService", () => {
       });
     await expect(otherHandoff()).resolves.toMatchObject({ selections: [otherSelection] });
     await service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: other.thread.id,
       expectedVersion: service.read(other.thread.id).thread.version,
       lifecycle: "archived",
@@ -6444,14 +6461,14 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "One at a time",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const first = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "First response",
@@ -6461,7 +6478,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: current.version,
         prompt: "Second response",
@@ -6470,7 +6487,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "delete-chat-thread",
+        kind: THREAD_COMMAND.text.delete,
         threadId: created.thread.id,
         expectedVersion: current.version,
       }),
@@ -6516,14 +6533,14 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Cleanup guard",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const first = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Cancel me",
@@ -6533,7 +6550,7 @@ describe("ChatService", () => {
     const attempt = queued.turns[0]!.attempts[0]!;
 
     await service.execute({
-      kind: "interrupt-chat-turn",
+      kind: THREAD_COMMAND.text.interruptTurn,
       threadId: created.thread.id,
       expectedVersion: queued.thread.version,
       turnId: queued.turns[0]!.id,
@@ -6546,7 +6563,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: cancelled.thread.version,
         prompt: "Do not reuse scratch yet",
@@ -6585,13 +6602,13 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Stuck turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     void service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hang",
@@ -6606,14 +6623,14 @@ describe("ChatService", () => {
       attemptId: attempt.id,
     };
 
-    await service.execute({ kind: "interrupt-chat-turn", ...command });
+    await service.execute({ kind: THREAD_COMMAND.text.interruptTurn, ...command });
     expect(service.read(created.thread.id).turns[0]!.attempts[0]!.outcome).toBe("queued");
 
-    await service.execute({ kind: "force-stop-chat-turn", ...command });
+    await service.execute({ kind: THREAD_COMMAND.text.forceStopTurn, ...command });
     expect(killed).toEqual([String(attempt.providerSessionId)]);
     expect(service.read(created.thread.id).turns[0]!.attempts[0]!.outcome).toBe("cancelled");
     await expect(
-      service.execute({ kind: "force-stop-chat-turn", ...command }),
+      service.execute({ kind: THREAD_COMMAND.text.forceStopTurn, ...command }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
   });
 
@@ -6654,13 +6671,13 @@ describe("ChatService", () => {
       // as they are on a real host rather than all at once when the turn ends.
       const { service } = openFixture({ driver, clock: () => new Date().toISOString() });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Flooded turn",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       void service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Stream",
@@ -6669,7 +6686,7 @@ describe("ChatService", () => {
       const running = service.read(created.thread.id);
       const stopIssued = performance.now();
       await service.execute({
-        kind: "interrupt-chat-turn",
+        kind: THREAD_COMMAND.text.interruptTurn,
         threadId: created.thread.id,
         expectedVersion: running.thread.version,
         turnId: running.turns[0]!.id,
@@ -6714,13 +6731,13 @@ describe("ChatService", () => {
       } as unknown as ProviderDriver;
       const { service } = openFixture({ driver, stopConfirmationMs: 50 });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Shared process",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       void service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Hang",
@@ -6736,9 +6753,9 @@ describe("ChatService", () => {
       const attempt = () => service.read(created.thread.id).turns[0]!.attempts[0]!;
 
       await expect(
-        service.execute({ kind: "force-stop-chat-turn", ...command }),
+        service.execute({ kind: THREAD_COMMAND.text.forceStopTurn, ...command }),
       ).rejects.toMatchObject({ failure: { category: "unsupported" } });
-      await service.execute({ kind: "interrupt-chat-turn", ...command });
+      await service.execute({ kind: THREAD_COMMAND.text.interruptTurn, ...command });
       // Stop alone is not proof the runtime stopped, so the turn is not yet
       // recorded as cancelled.
       if (settled === "interrupted") expect(attempt().outcome).toBe("queued");
@@ -6759,21 +6776,21 @@ describe("ChatService", () => {
     const { service, contextHarness } = openFixture({ driver });
     const planTurn = vi.spyOn(contextHarness, "planTurn");
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Serialized planning",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const providerChange = service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       providerInstanceId: ids.provider,
       modelId: "model-a",
     });
     const staleSend = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Do not plan this stale request.",
@@ -6796,14 +6813,14 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Degraded change",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const updated = await service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       providerInstanceId: ids.provider,
@@ -6834,7 +6851,7 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Effort",
     });
@@ -6842,7 +6859,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         providerInstanceId: ids.provider,
@@ -6852,7 +6869,7 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
 
     const updated = await service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       providerInstanceId: ids.provider,
@@ -6864,7 +6881,7 @@ describe("ChatService", () => {
     expect(service.read(created.thread.id).thread.modelOptionValues).toEqual({ effort: "high" });
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: updated.thread.version,
       prompt: "Think hard",
@@ -6878,7 +6895,7 @@ describe("ChatService", () => {
     // A branch runs the same model, so it keeps the settings chosen for it.
     const afterSend = service.read(created.thread.id);
     const branched = await service.execute({
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: created.thread.id,
       expectedVersion: afterSend.thread.version,
       turnId: afterSend.turns[0]!.id,
@@ -6890,7 +6907,7 @@ describe("ChatService", () => {
     // Switching to a model that declares no such option drops the stale value.
     const afterTurn = service.read(created.thread.id);
     const switched = await service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: afterTurn.thread.version,
       providerInstanceId: ids.provider,
@@ -6929,14 +6946,14 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retired effort",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const updated = await service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       providerInstanceId: ids.provider,
@@ -6951,7 +6968,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: updated.thread.version,
         prompt: "Think hard",
@@ -6967,13 +6984,13 @@ describe("ChatService", () => {
   it("continues the native Chat session without replaying its prior messages", async () => {
     const { service, fakeDriver } = openFixture({ nativeConversation: true });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Native continuity",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Remember this conversation",
@@ -6984,7 +7001,7 @@ describe("ChatService", () => {
     const retainedFile = join(root, "native-session-context.txt");
     writeFileSync(retainedFile, "Retain this native state");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: first.thread.version,
       prompt: "Continue",
@@ -7012,20 +7029,20 @@ describe("ChatService", () => {
     ] as const) {
       const { service, fakeDriver } = openFixture(ownership);
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Fresh runs",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread.");
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Remember this conversation",
       });
       const first = service.read(created.thread.id);
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: first.thread.version,
         prompt: "Check the inbox",
@@ -7061,14 +7078,14 @@ describe("ChatService", () => {
         ...(clock === undefined ? {} : { clock }),
       });
       const created = await fixture.service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Harness continuity",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread.");
       await fixture.service
         .execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: created.thread.version,
           prompt: "Remember this conversation",
@@ -7076,7 +7093,7 @@ describe("ChatService", () => {
         .catch(() => undefined);
       const first = fixture.service.read(created.thread.id);
       await fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: first.thread.version,
         prompt: "Continue",
@@ -7123,7 +7140,7 @@ describe("ChatService", () => {
       const attempt = turn?.attempts[0];
       if (turn === undefined || attempt === undefined) throw new Error("Expected attempt.");
       await service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId,
         expectedVersion: view.thread.version,
         turnId: turn.id,
@@ -7146,14 +7163,14 @@ describe("ChatService", () => {
       const attempt = earlier?.attempts[0];
       if (earlier === undefined || attempt === undefined) throw new Error("Expected attempt.");
       await service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId,
         expectedVersion: view.thread.version,
         turnId: earlier.id,
         attemptId: attempt.id,
       });
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         prompt: "And now?",
@@ -7191,14 +7208,14 @@ describe("ChatService", () => {
         return submit(request);
       };
       const created = await fixture.service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Long harness conversation",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       for (let turn = 0; turn < turns; turn += 1) {
         const accepted = await fixture.service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion: fixture.service.read(created.thread.id).thread.version,
           prompt: `Turn ${turn}: ${"detail ".repeat(words)}`.trim(),
@@ -7287,20 +7304,20 @@ describe("ChatService", () => {
         }),
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Switch model",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread.");
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Remember this",
       });
       const first = service.read(created.thread.id);
       await service.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: created.thread.id,
         expectedVersion: first.thread.version,
         providerInstanceId: String(ids.provider),
@@ -7308,7 +7325,7 @@ describe("ChatService", () => {
       });
       const before = service.read(created.thread.id);
       const followUp = service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: before.thread.version,
         prompt: "Continue",
@@ -7335,13 +7352,13 @@ describe("ChatService", () => {
   it("retries a native Chat turn in its existing conversation", async () => {
     const { service, fakeDriver } = openFixture({ nativeConversation: true });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retry native",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Review this",
@@ -7351,7 +7368,7 @@ describe("ChatService", () => {
     const attempt = turn?.attempts[0];
     if (turn === undefined || attempt === undefined) throw new Error("Expected attempt.");
     await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: first.thread.version,
       turnId: turn.id,
@@ -7366,13 +7383,13 @@ describe("ChatService", () => {
   it("retries an attempt parked on a provider-reported usage limit", async () => {
     const { service, fakeDriver } = openFixture({ turnOutcome: "limited" });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7390,7 +7407,7 @@ describe("ChatService", () => {
     expect(attempt.usageLimit).toEqual({ kind: "exhausted" });
 
     const retried = await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: parked.thread.version,
       turnId: turn.id,
@@ -7416,13 +7433,13 @@ describe("ChatService", () => {
       usageLimitResetsAt: "2026-07-19T13:00:00.000Z",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7439,7 +7456,7 @@ describe("ChatService", () => {
     }
 
     const scheduled = await service.execute({
-      kind: "schedule-chat-usage-resume",
+      kind: THREAD_COMMAND.text.scheduleUsageResume,
       threadId: created.thread.id,
       expectedVersion: parked.thread.version,
       turnId: turn.id,
@@ -7457,12 +7474,12 @@ describe("ChatService", () => {
   it("gives one thread's sidebar row from a read of that thread alone, the same row the listing gives", async () => {
     const { service, persistence } = openFixture({});
     const first = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "First",
     });
     const second = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Second",
     });
@@ -7484,7 +7501,7 @@ describe("ChatService", () => {
     const { service, connection } = openFixture({});
     const oldest = "82100000-0000-4000-8000-000000000001";
     const template = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Template",
     });
@@ -7527,13 +7544,13 @@ describe("ChatService", () => {
       usageLimitResetsAt: "2099-01-02T09:00:00.000Z",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7553,7 +7570,7 @@ describe("ChatService", () => {
       throw new Error("Expected the parked attempt.");
     }
     await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: parked.thread.version,
       turnId: turn.id,
@@ -7589,7 +7606,7 @@ describe("ChatService", () => {
         armed.push(String(stop.attemptId));
         await service.execute(
           {
-            kind: "schedule-chat-usage-resume",
+            kind: THREAD_COMMAND.text.scheduleUsageResume,
             threadId: stop.threadId,
             expectedVersion: service.read(stop.threadId as never).thread.version,
             turnId: stop.turnId,
@@ -7604,7 +7621,7 @@ describe("ChatService", () => {
       defaults.onCommittedAppend(append),
     );
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
@@ -7623,7 +7640,7 @@ describe("ChatService", () => {
     const { service, created, parked, unsubscribe } = await defaultArmingFixture();
     // Sent with no person behind it, as a routine, a wake-up or a delivery sends one.
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7644,7 +7661,7 @@ describe("ChatService", () => {
       new Date().toISOString(),
     );
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Purged later",
     });
@@ -7663,7 +7680,7 @@ describe("ChatService", () => {
   it("a host retry that hits the limit again arms the default once more", async () => {
     const { service, created, armed, parked, unsubscribe } = await defaultArmingFixture();
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7677,7 +7694,7 @@ describe("ChatService", () => {
     // The scheduler's own retry at the reset.
     await service.execute(
       {
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId: created.thread.id,
         expectedVersion: first.thread.version,
         turnId: turn.id,
@@ -7699,13 +7716,13 @@ describe("ChatService", () => {
       usageLimitResetsAt: "2026-07-19T13:00:00.000Z",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7721,7 +7738,7 @@ describe("ChatService", () => {
       throw new Error("Expected the parked attempt.");
     }
     const scheduled = await service.execute({
-      kind: "schedule-chat-usage-resume",
+      kind: THREAD_COMMAND.text.scheduleUsageResume,
       threadId: created.thread.id,
       expectedVersion: parked.thread.version,
       turnId: turn.id,
@@ -7733,7 +7750,7 @@ describe("ChatService", () => {
     expect((await service.bootstrap()).threads).toEqual([armed.thread]);
 
     const cancelled = await service.execute({
-      kind: "cancel-chat-usage-resume",
+      kind: THREAD_COMMAND.text.cancelUsageResume,
       threadId: created.thread.id,
       expectedVersion: armed.thread.version,
     });
@@ -7746,13 +7763,13 @@ describe("ChatService", () => {
   it("refuses to schedule a resume for a parked attempt that discloses no reset", async () => {
     const { service } = openFixture({ nativeConversation: true, turnOutcome: "limited" });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7769,7 +7786,7 @@ describe("ChatService", () => {
     }
     await expect(
       service.execute({
-        kind: "schedule-chat-usage-resume",
+        kind: THREAD_COMMAND.text.scheduleUsageResume,
         threadId: created.thread.id,
         expectedVersion: parked.thread.version,
         turnId: turn.id,
@@ -7786,13 +7803,13 @@ describe("ChatService", () => {
       usageLimitResetsAt: "2099-01-02T09:00:00.000Z",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7804,7 +7821,7 @@ describe("ChatService", () => {
     const parked = service.read(created.thread.id);
 
     const snoozed = await service.execute({
-      kind: "snooze-chat-thread-at-usage-reset",
+      kind: THREAD_COMMAND.text.snoozeAtUsageReset,
       threadId: created.thread.id,
       expectedVersion: parked.thread.version,
     });
@@ -7833,13 +7850,13 @@ describe("ChatService", () => {
       usageLimitResetsAt: "2099-01-02T09:00:00.000Z",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7854,7 +7871,7 @@ describe("ChatService", () => {
     });
     await service.execute(
       {
-        kind: "snooze-chat-thread-at-usage-reset",
+        kind: THREAD_COMMAND.text.snoozeAtUsageReset,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
       },
@@ -7871,13 +7888,13 @@ describe("ChatService", () => {
       usageLimitResetsAt: "2099-01-02T09:00:00.000Z",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7893,7 +7910,7 @@ describe("ChatService", () => {
       throw new Error("Expected the parked attempt.");
     }
     const scheduled = await service.execute({
-      kind: "schedule-chat-usage-resume",
+      kind: THREAD_COMMAND.text.scheduleUsageResume,
       threadId: created.thread.id,
       expectedVersion: parked.thread.version,
       turnId: turn.id,
@@ -7903,7 +7920,7 @@ describe("ChatService", () => {
     const armed = service.read(created.thread.id);
 
     const snoozed = await service.execute({
-      kind: "snooze-chat-thread-at-usage-reset",
+      kind: THREAD_COMMAND.text.snoozeAtUsageReset,
       threadId: created.thread.id,
       expectedVersion: armed.thread.version,
     });
@@ -7913,7 +7930,7 @@ describe("ChatService", () => {
     expect(hidden.thread.usageResume?.status).toBe("scheduled");
 
     await service.execute({
-      kind: "cancel-chat-usage-resume",
+      kind: THREAD_COMMAND.text.cancelUsageResume,
       threadId: created.thread.id,
       expectedVersion: hidden.thread.version,
     });
@@ -7929,13 +7946,13 @@ describe("ChatService", () => {
       usageLimitResetsAt: "2099-01-02T09:00:00.000Z",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -7951,7 +7968,7 @@ describe("ChatService", () => {
       throw new Error("Expected the parked attempt.");
     }
     await service.execute({
-      kind: "schedule-chat-usage-resume",
+      kind: THREAD_COMMAND.text.scheduleUsageResume,
       threadId: created.thread.id,
       expectedVersion: parked.thread.version,
       turnId: turn.id,
@@ -7959,14 +7976,14 @@ describe("ChatService", () => {
     });
     const armed = service.read(created.thread.id);
     await service.execute({
-      kind: "snooze-chat-thread-at-usage-reset",
+      kind: THREAD_COMMAND.text.snoozeAtUsageReset,
       threadId: created.thread.id,
       expectedVersion: armed.thread.version,
     });
     const hidden = service.read(created.thread.id);
 
     await service.execute({
-      kind: "wake-chat-thread",
+      kind: THREAD_COMMAND.text.wake,
       threadId: created.thread.id,
       expectedVersion: hidden.thread.version,
     });
@@ -7978,13 +7995,13 @@ describe("ChatService", () => {
   it("refuses to hide a thread whose latest attempt is not waiting on a usage limit", async () => {
     const { service } = openFixture({ nativeConversation: true });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Ordinary turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Just talking",
@@ -7995,7 +8012,7 @@ describe("ChatService", () => {
     const view = service.read(created.thread.id);
     await expect(
       service.execute({
-        kind: "snooze-chat-thread-at-usage-reset",
+        kind: THREAD_COMMAND.text.snoozeAtUsageReset,
         threadId: created.thread.id,
         expectedVersion: view.thread.version,
       }),
@@ -8006,13 +8023,13 @@ describe("ChatService", () => {
   it("refuses to hide a thread when the limited stop discloses no reset", async () => {
     const { service } = openFixture({ nativeConversation: true, turnOutcome: "limited" });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -8024,7 +8041,7 @@ describe("ChatService", () => {
     const parked = service.read(created.thread.id);
     await expect(
       service.execute({
-        kind: "snooze-chat-thread-at-usage-reset",
+        kind: THREAD_COMMAND.text.snoozeAtUsageReset,
         threadId: created.thread.id,
         expectedVersion: parked.thread.version,
       }),
@@ -8039,13 +8056,13 @@ describe("ChatService", () => {
       usageLimitResetsAt: "2020-01-01T00:00:00.000Z",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Spend it",
@@ -8057,7 +8074,7 @@ describe("ChatService", () => {
     const parked = service.read(created.thread.id);
     await expect(
       service.execute({
-        kind: "snooze-chat-thread-at-usage-reset",
+        kind: THREAD_COMMAND.text.snoozeAtUsageReset,
         threadId: created.thread.id,
         expectedVersion: parked.thread.version,
       }),
@@ -8068,20 +8085,20 @@ describe("ChatService", () => {
   it("refuses to retry an older turn in a provider-owned conversation", async () => {
     const { service, fakeDriver } = openFixture({ nativeConversation: true });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retry native tail",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "First request",
     });
     const afterFirst = service.read(created.thread.id);
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: afterFirst.thread.version,
       prompt: "Second request",
@@ -8097,7 +8114,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId: created.thread.id,
         expectedVersion: beforeRetry.thread.version,
         turnId: firstTurn.id,
@@ -8120,13 +8137,13 @@ describe("ChatService", () => {
       turnOutcome: "interrupted",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Resume native tail",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
     const first = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "First request",
@@ -8143,7 +8160,7 @@ describe("ChatService", () => {
     }
 
     const second = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: afterFirst.thread.version,
       prompt: "Second request",
@@ -8157,7 +8174,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "resume-chat-turn",
+        kind: THREAD_COMMAND.text.resumeTurn,
         threadId: created.thread.id,
         expectedVersion: beforeResume.thread.version,
         turnId: firstTurn.id,
@@ -8176,13 +8193,13 @@ describe("ChatService", () => {
   it("sends accepted prior transcript and unresolved work as provider context", async () => {
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Context",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute({
-      kind: "add-chat-work-item",
+      kind: THREAD_COMMAND.text.addWorkItem,
       threadId: created.thread.id,
       expectedVersion: 0,
       itemId: crypto.randomUUID(),
@@ -8192,14 +8209,14 @@ describe("ChatService", () => {
       origin: "user",
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "First question",
     });
     const afterFirst = service.read(created.thread.id);
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: afterFirst.thread.version,
       prompt: "Second question",
@@ -8261,13 +8278,13 @@ describe("ChatService", () => {
       awaitsHarnessApproval: () => approvalWaiting,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Running answer",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sending = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Run the tests",
@@ -8312,13 +8329,13 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Abandoned reply",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "First question",
@@ -8329,7 +8346,7 @@ describe("ChatService", () => {
     expect(service.read(created.thread.id).turns[0]?.attempts[0]?.responseRefs).toHaveLength(1);
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Second question",
@@ -8349,13 +8366,13 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retried turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const first = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "First question",
@@ -8364,7 +8381,7 @@ describe("ChatService", () => {
     await until(() => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "failed");
     const failed = service.read(created.thread.id);
     await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: failed.thread.version,
       turnId: first.turn.id,
@@ -8375,7 +8392,7 @@ describe("ChatService", () => {
     );
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: "Second question",
@@ -8406,14 +8423,14 @@ describe("ChatService", () => {
     });
     const { service } = fixture;
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Budget",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const firstPrompt = `Turn 1: ${"detail ".repeat(170)}`.trim();
     const first = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: firstPrompt,
@@ -8422,7 +8439,7 @@ describe("ChatService", () => {
     await until(() => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "failed");
     const failed = service.read(created.thread.id);
     await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: failed.thread.version,
       turnId: first.turn.id,
@@ -8434,7 +8451,7 @@ describe("ChatService", () => {
     await untilThreadSlotReleased(fixture);
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       prompt: `Turn 2: ${"detail ".repeat(170)}`.trim(),
@@ -8475,14 +8492,14 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service, persistence } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Citations",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const configured = await service.execute({
-      kind: "change-chat-research",
+      kind: THREAD_COMMAND.text.changeResearch,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       researchEnabled: true,
@@ -8491,7 +8508,7 @@ describe("ChatService", () => {
     if (configured.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: configured.thread.version,
       prompt: "Research this",
@@ -8519,7 +8536,7 @@ describe("ChatService", () => {
   it("persists interrupted when managed scratch setup fails after turn creation", async () => {
     const { service, dataDirectory } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Scratch recovery",
     });
@@ -8530,7 +8547,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Do not remain queued",
@@ -8543,7 +8560,7 @@ describe("ChatService", () => {
   it("keeps reading a thread's own aggregate pages until a short batch ends the stream", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Paged replay",
     });
@@ -8614,12 +8631,12 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const first = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "First thread",
     });
     const second = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Second thread",
     });
@@ -8627,13 +8644,13 @@ describe("ChatService", () => {
       throw new Error("Expected thread-created results.");
     }
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: first.thread.id,
       expectedVersion: first.thread.version,
       prompt: "First",
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: second.thread.id,
       expectedVersion: second.thread.version,
       prompt: "Second",
@@ -8675,7 +8692,7 @@ describe("ChatService", () => {
       beforeAttachmentPurge,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Delete queued draft",
     });
@@ -8704,7 +8721,7 @@ describe("ChatService", () => {
       if (!append.events.some((event) => event.eventName === "chat.deletion-requested@1")) return;
       waitingAdmission = expect(
         service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: created.thread.id,
           expectedVersion,
           prompt: "Waiting queued send",
@@ -8714,7 +8731,7 @@ describe("ChatService", () => {
     try {
       await expect(
         service.execute({
-          kind: "delete-chat-thread",
+          kind: THREAD_COMMAND.text.delete,
           threadId: created.thread.id,
           expectedVersion: service.read(created.thread.id).thread.version,
         }),
@@ -8737,7 +8754,7 @@ describe("ChatService", () => {
       .mockResolvedValue(undefined);
     const { service, persistence, dataDirectory } = openFixture({ beforeAttachmentPurge });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retry deletion",
     });
@@ -8751,7 +8768,7 @@ describe("ChatService", () => {
     });
     await expect(
       service.execute({
-        kind: "delete-chat-thread",
+        kind: THREAD_COMMAND.text.delete,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
       }),
@@ -8780,7 +8797,7 @@ describe("ChatService", () => {
   it("blocks access after deletion is requested and purges managed content before deleted", async () => {
     const { service, persistence, dataDirectory } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Delete me",
     });
@@ -8791,7 +8808,7 @@ describe("ChatService", () => {
     const threadId = created.thread.id;
 
     const turn = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId,
       expectedVersion: created.thread.version,
       prompt: "persist me",
@@ -8811,7 +8828,7 @@ describe("ChatService", () => {
 
     const beforeDelete = service.read(threadId);
     const deleted = await service.execute({
-      kind: "delete-chat-thread",
+      kind: THREAD_COMMAND.text.delete,
       threadId,
       expectedVersion: beforeDelete.thread.version,
     });
@@ -8832,7 +8849,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: (beforeDelete.thread.version + 1) as AggregateVersion,
         prompt: "blocked",
@@ -8865,7 +8882,7 @@ describe("ChatService", () => {
     const sent: Array<SentTurn> = [];
     const { service } = openFixture({ driver: compactionDriver(sent) });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Regenerated answer",
     });
@@ -8874,7 +8891,7 @@ describe("ChatService", () => {
       throw new Error("Expected thread-created result.");
     }
     const turn = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "one",
@@ -8891,7 +8908,7 @@ describe("ChatService", () => {
     const original = before.turns[0]!.attempts[0]!;
     expect(original.outcome).toBe("completed");
     const regenerated = await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: before.thread.version,
       turnId: turn.turn.id,
@@ -8916,7 +8933,7 @@ describe("ChatService", () => {
     // And a later turn is briefed on the conversation as it now stands: one
     // answer for the turn, the newest one, never both.
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: after.thread.version,
       prompt: "two",
@@ -8946,14 +8963,14 @@ describe("ChatService", () => {
       } as ChatSettings,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Routed and waiting",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sending = service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Ask me anything",
@@ -8984,14 +9001,14 @@ describe("ChatService", () => {
       driverKindFor: () => "antigravity",
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Antigravity question",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sending = service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Ask me anything",
@@ -9006,7 +9023,7 @@ describe("ChatService", () => {
     const answer = (context: Parameters<typeof service.execute>[1]) =>
       service.execute(
         {
-          kind: "answer-chat-turn-question",
+          kind: THREAD_COMMAND.text.answerTurnQuestion,
           threadId: created.thread.id,
           expectedVersion: waiting.thread.version,
           turnId: waiting.turns[0]!.id,
@@ -9054,7 +9071,7 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Managed question",
     });
@@ -9062,7 +9079,7 @@ describe("ChatService", () => {
     const threadId = created.thread.id;
     const sending = service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: created.thread.version,
         prompt: "Ask for a layout.",
@@ -9090,7 +9107,7 @@ describe("ChatService", () => {
     const reply = (requestId: string) =>
       service.execute(
         {
-          kind: "answer-chat-turn-question",
+          kind: THREAD_COMMAND.text.answerTurnQuestion,
           ...pending.answer,
           answer,
           attachments: [{ ...file, requestId }],
@@ -9132,7 +9149,7 @@ describe("ChatService", () => {
       driver: questionDriver(sent, answered, acknowledgement.promise),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Provider question",
     });
@@ -9141,7 +9158,7 @@ describe("ChatService", () => {
     // questions, so the send runs alongside this test instead of before it.
     const sendPromise = service
       .execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Ask me anything",
@@ -9169,7 +9186,7 @@ describe("ChatService", () => {
     // A stale version is refused before anything reaches the provider.
     await expect(
       service.execute({
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId: created.thread.id,
         expectedVersion: (waiting.thread.version + 1) as never,
         turnId,
@@ -9181,7 +9198,7 @@ describe("ChatService", () => {
     // And so is an answer naming no open question.
     await expect(
       service.execute({
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId: created.thread.id,
         expectedVersion: waiting.thread.version,
         turnId,
@@ -9193,7 +9210,7 @@ describe("ChatService", () => {
 
     // The provider's own callback has no channel for a file, even from a person.
     const withFile = {
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: created.thread.id,
       expectedVersion: waiting.thread.version,
       turnId,
@@ -9229,7 +9246,7 @@ describe("ChatService", () => {
     expect(service.hasOpenQuestion({ ...question, attemptId: "another-attempt" })).toBe(false);
     expect(service.hasOpenQuestion({ ...question, requestId: "q-second" })).toBe(false);
     const answering = service.execute({
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       ...question,
       expectedVersion: waiting.thread.version,
       turnId,
@@ -9260,7 +9277,7 @@ describe("ChatService", () => {
     expect(service.hasOpenQuestion(question)).toBe(false);
     expect(service.hasOpenQuestion({ ...question, requestId: "q-second" })).toBe(true);
     const second = await service.execute({
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: created.thread.id,
       expectedVersion: service.read(created.thread.id).thread.version,
       turnId,
@@ -9290,7 +9307,7 @@ describe("ChatService", () => {
     // Answering again names no open question any more.
     await expect(
       service.execute({
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId: created.thread.id,
         expectedVersion: settled.thread.version,
         turnId,
@@ -9324,14 +9341,14 @@ describe("ChatService", () => {
       ]),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Calendar",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const { id, version } = created.thread;
     const send = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: id,
       expectedVersion: version,
       prompt: "Schedule a call",
@@ -9346,7 +9363,7 @@ describe("ChatService", () => {
       answers: [{ questionId: "q0", selectedOptionIds: ["o0"] }],
     });
     const command = {
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: id,
       expectedVersion: view.thread.version,
       turnId: turn.id,
@@ -9378,13 +9395,13 @@ describe("ChatService", () => {
       ]),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Secret question",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sendPromise = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Connect to the database",
@@ -9400,7 +9417,7 @@ describe("ChatService", () => {
       const view = service.read(created.thread.id);
       return service.execute(
         {
-          kind: "answer-chat-turn-question",
+          kind: THREAD_COMMAND.text.answerTurnQuestion,
           threadId: created.thread.id,
           expectedVersion: view.thread.version,
           turnId: view.turns[0]!.id,
@@ -9465,7 +9482,7 @@ describe("ChatService", () => {
   it("keeps saying an idle thread awaits its agent's approval, as after a restart took the turn", async () => {
     const { service } = openFixture({ awaitsHarnessApproval: () => true });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Restarted thread",
     });
@@ -9480,7 +9497,7 @@ describe("ChatService", () => {
   it("lists only an active Chat thread as one a Needs you row may name", async () => {
     const { service } = openFixture({});
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Listed thread",
     });
@@ -9495,14 +9512,14 @@ describe("ChatService", () => {
     const answered: Array<{ requestId: string; answer: string }> = [];
     const { service } = openFixture({ driver: questionDriver(sent, answered) });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Provider question",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     expect(service.listPendingQuestions()).toEqual([]);
     const sendPromise = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Ask me anything",
@@ -9531,7 +9548,11 @@ describe("ChatService", () => {
     expect(listed).not.toHaveProperty("projectId");
 
     await expect(
-      service.execute({ kind: "answer-chat-turn-question", ...listed.answer, answer: "Yes" }),
+      service.execute({
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
+        ...listed.answer,
+        answer: "Yes",
+      }),
     ).resolves.toMatchObject({ kind: "attempt-updated" });
     // The set's second question is a new request; the answered one is gone.
     await until(() => {
@@ -9545,7 +9566,7 @@ describe("ChatService", () => {
       throw new Error("Expected a Chat question.");
     }
     await service.execute({
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       ...second.answer,
       answer: "Resolve",
     });
@@ -9654,7 +9675,7 @@ describe("ChatService", () => {
       resolveExtensionSelectionContext,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retry handoff",
     });
@@ -9664,7 +9685,7 @@ describe("ChatService", () => {
     }
 
     const failedTurn = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "fail once",
@@ -9699,7 +9720,7 @@ describe("ChatService", () => {
     expect(supportIncident?.globalSequence).toBe((failedAttemptEvent?.globalSequence ?? 0) + 1);
 
     const retried = await service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId: turn.id,
@@ -9745,14 +9766,14 @@ describe("ChatService", () => {
       } as unknown as ProviderDriver,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Acquisition failure",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const accepted = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Start the provider.",
@@ -9800,13 +9821,13 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service, persistence } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Missing retry content",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Do not erase me",
@@ -9821,7 +9842,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId: created.thread.id,
         expectedVersion: view.thread.version,
         turnId: turn.id,
@@ -9861,14 +9882,14 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service, persistence } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Oversized output",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "grow too large",
@@ -9885,13 +9906,13 @@ describe("ChatService", () => {
   it("rejects cross-thread attachments before writing turn history", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Attachment policy",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const other = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Other thread",
     });
@@ -9906,7 +9927,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "blocked",
@@ -9919,13 +9940,13 @@ describe("ChatService", () => {
   it("rejects cross-thread attachment uploads before staging", async () => {
     const { service } = openFixture();
     const owner = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Owner thread",
     });
     if (owner.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const other = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Other thread",
     });
@@ -9953,13 +9974,13 @@ describe("ChatService", () => {
   it("rejects attachment uploads to archived threads before journaling", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Archived",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const archived = await service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       lifecycle: "archived",
@@ -9984,13 +10005,13 @@ describe("ChatService", () => {
   it("restores an archived thread to active so Chat can resume", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Restorable",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const archived = await service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       lifecycle: "archived",
@@ -9998,7 +10019,7 @@ describe("ChatService", () => {
     if (archived.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
 
     const restored = await service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: created.thread.id,
       expectedVersion: archived.thread.version,
       lifecycle: "active",
@@ -10009,7 +10030,7 @@ describe("ChatService", () => {
     // A thread that is not archived has nothing to restore.
     await expect(
       service.execute({
-        kind: "change-chat-thread-lifecycle",
+        kind: THREAD_COMMAND.text.changeLifecycle,
         threadId: created.thread.id,
         expectedVersion: restored.thread.version,
         lifecycle: "active",
@@ -10022,13 +10043,13 @@ describe("ChatService", () => {
   it("allows explicit provider-native research without an app executor", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Provider-native policy",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const configured = await service.execute({
-      kind: "change-chat-research",
+      kind: THREAD_COMMAND.text.changeResearch,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       researchEnabled: true,
@@ -10038,7 +10059,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: configured.thread.version,
         prompt: "research natively",
@@ -10050,13 +10071,13 @@ describe("ChatService", () => {
   it("rejects explicit SearXNG routing when SearXNG is not configured", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Research policy",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const configured = await service.execute({
-      kind: "change-chat-research",
+      kind: THREAD_COMMAND.text.changeResearch,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       researchEnabled: true,
@@ -10065,7 +10086,7 @@ describe("ChatService", () => {
     expect(configured.kind).toBe("thread-updated");
     if (configured.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
     await service.execute({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: 1,
       defaultProviderInstanceId: ids.provider,
       defaultModelId: "model-a",
@@ -10076,7 +10097,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: configured.thread.version,
         prompt: "blocked",
@@ -10097,7 +10118,7 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Automatic research policy",
     });
@@ -10105,7 +10126,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "blocked",
@@ -10149,7 +10170,7 @@ describe("ChatService", () => {
       },
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Conservative model limits",
     });
@@ -10157,7 +10178,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "use conservative limits",
@@ -10189,7 +10210,7 @@ describe("ChatService", () => {
       },
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Quota-only model facts",
     });
@@ -10197,7 +10218,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "keep the probed model capacity",
@@ -10217,7 +10238,7 @@ describe("ChatService", () => {
     });
     const { service, contextHarness, persistence } = fixture;
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Long conversation",
     });
@@ -10226,7 +10247,7 @@ describe("ChatService", () => {
     let version = created.thread.version;
     for (let turn = 0; turn < 4; turn += 1) {
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: version,
         prompt: `Turn ${turn}: ${"detail ".repeat(228)}`.trim(),
@@ -10294,7 +10315,7 @@ describe("ChatService", () => {
     const beforeDelete = service.read(created.thread.id);
     await expect(
       service.execute({
-        kind: "delete-chat-thread",
+        kind: THREAD_COMMAND.text.delete,
         threadId: created.thread.id,
         expectedVersion: beforeDelete.thread.version,
       }),
@@ -10330,7 +10351,7 @@ describe("ChatService", () => {
     });
     const { service, contextHarness } = fixture;
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Costly summary",
     });
@@ -10339,7 +10360,7 @@ describe("ChatService", () => {
     let version = created.thread.version;
     for (let turn = 0; turn < 4; turn += 1) {
       const accepted = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: version,
         prompt: `Turn ${turn}: ${"detail ".repeat(228)}`.trim(),
@@ -10413,13 +10434,13 @@ describe("ChatService", () => {
       });
       const { service, contextHarness } = fixture;
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Named by profile",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const accepted = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Hello",
@@ -10472,13 +10493,13 @@ describe("ChatService", () => {
     });
     const { service, contextHarness } = fixture;
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Reported without a maximum",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const accepted = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -10510,7 +10531,7 @@ describe("ChatService", () => {
     const fixture = openFixture({ probe, driver: compactionDriver(sent) });
     const { service, contextHarness } = fixture;
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Unsized model",
     });
@@ -10519,7 +10540,7 @@ describe("ChatService", () => {
     let version = created.thread.version;
     for (let turn = 0; turn < 4; turn += 1) {
       const accepted = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: version,
         prompt: `Turn ${turn}: ${"detail ".repeat(700)}`.trim(),
@@ -10613,7 +10634,7 @@ describe("ChatService", () => {
       };
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Replanned away",
     });
@@ -10622,7 +10643,7 @@ describe("ChatService", () => {
     let version = created.thread.version;
     for (let turn = 0; turn < 4; turn += 1) {
       const accepted = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: version,
         prompt: `Turn ${turn}: ${"detail ".repeat(228)}`.trim(),
@@ -10686,7 +10707,7 @@ describe("ChatService", () => {
       return ended;
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Wedged maintenance",
     });
@@ -10695,7 +10716,7 @@ describe("ChatService", () => {
     let version = created.thread.version;
     for (let turn = 0; turn < 2; turn += 1) {
       const accepted = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: version,
         prompt: `Turn ${turn}: ${"detail ".repeat(228)}`.trim(),
@@ -10757,7 +10778,7 @@ describe("ChatService", () => {
     });
     const { service, persistence } = fixture;
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Rewound after compaction",
     });
@@ -10766,7 +10787,7 @@ describe("ChatService", () => {
     let version = created.thread.version;
     for (let turn = 0; turn < 4; turn += 1) {
       const accepted = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: version,
         prompt: `Turn ${turn}: ${"detail ".repeat(228)}`.trim(),
@@ -10794,14 +10815,14 @@ describe("ChatService", () => {
     const rewoundTo = service.read(created.thread.id).turns[1]!;
     const before = sent.length;
     const rewind = await service.execute({
-      kind: "rewind-chat-thread",
+      kind: THREAD_COMMAND.text.rewind,
       threadId: created.thread.id,
       turnId: rewoundTo.id,
       expectedVersion: version,
     });
     if (rewind.kind !== "thread-rewound") throw new Error("Expected thread-rewound result.");
     const revision = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: rewind.thread.version,
       prompt: "Revised second turn",
@@ -10844,7 +10865,7 @@ describe("ChatService", () => {
     });
     const { service } = openFixture({ probe });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Metadata-light model",
     });
@@ -10852,7 +10873,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Use the fallback context limits.",
@@ -10864,7 +10885,7 @@ describe("ChatService", () => {
     const { service, contextHarness } = openFixture({ probe: probeFixture({ models: [] }) });
     const planTurn = vi.spyOn(contextHarness, "planTurn");
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Missing model",
     });
@@ -10872,7 +10893,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Do not accept this model.",
@@ -10896,7 +10917,7 @@ describe("ChatService", () => {
       } as ChatSettings,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Fallback route",
     });
@@ -10904,7 +10925,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Keep this conversation alive.",
@@ -10933,7 +10954,7 @@ describe("ChatService", () => {
       } as ChatSettings,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Unusable configuration",
     });
@@ -10941,7 +10962,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Keep going on the fallback.",
@@ -10973,13 +10994,13 @@ describe("ChatService", () => {
       } as ChatSettings,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Researching thread",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const configured = await service.execute({
-      kind: "change-chat-research",
+      kind: THREAD_COMMAND.text.changeResearch,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       researchEnabled: true,
@@ -10989,7 +11010,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: configured.thread.version,
         prompt: "Research this.",
@@ -11015,7 +11036,7 @@ describe("ChatService", () => {
       } as ChatSettings,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Unusable fallback",
     });
@@ -11023,7 +11044,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Report the real reason.",
@@ -11055,7 +11076,7 @@ describe("ChatService", () => {
       } as ChatSettings,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Disabled fallback",
     });
@@ -11063,7 +11084,7 @@ describe("ChatService", () => {
 
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Do not spawn the disabled runtime.",
@@ -11086,7 +11107,7 @@ describe("ChatService", () => {
       }),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Harness research",
     });
@@ -11100,7 +11121,7 @@ describe("ChatService", () => {
       ) => Promise<unknown>
     )(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Look it up",
@@ -11133,12 +11154,12 @@ describe("ChatService", () => {
     );
     const { service, fakeDriver } = openFixture({ resolveAppManagedTools });
     const ordinary = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Ordinary chat",
     });
     const assistant = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Navigator",
     });
@@ -11154,7 +11175,7 @@ describe("ChatService", () => {
       ) => Promise<unknown>
     )(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: ordinary.thread.id,
         expectedVersion: ordinary.thread.version,
         prompt: "ordinary",
@@ -11168,7 +11189,7 @@ describe("ChatService", () => {
       ) => Promise<unknown>
     )(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: assistant.thread.id,
         expectedVersion: assistant.thread.version,
         prompt: "assistant",
@@ -11205,7 +11226,7 @@ describe("ChatService", () => {
     );
     const { service, fakeDriver } = openFixture({ resolveAppManagedTools });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Coordinator",
     });
@@ -11218,7 +11239,7 @@ describe("ChatService", () => {
       ) => Promise<unknown>
     )(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "Ask the mentioned thread to investigate this.",
@@ -11236,13 +11257,13 @@ describe("ChatService", () => {
   it("reconciles a repeated Chat submission instead of creating a duplicate turn", async () => {
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retry-safe Chat",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const command = {
-      kind: "send-chat-turn" as const,
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       submissionId: "86000000-0000-4000-8000-000000000001" as never,
@@ -11287,13 +11308,13 @@ describe("ChatService", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Retry after failure",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const command = {
-      kind: "send-chat-turn" as const,
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       submissionId: "86000000-0000-4000-8000-000000000002" as never,
@@ -11410,13 +11431,13 @@ describe("ChatService", () => {
         gatherMultiModelRuntimeFacts,
       });
       const created = await fixture.service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Pooled thread",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const updated = await fixture.service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool(poolOverride),
@@ -11449,7 +11470,7 @@ describe("ChatService", () => {
       const send = (prompt: string, context?: Parameters<typeof service.execute>[1]) =>
         service.execute(
           {
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: thread.id,
             expectedVersion: service.read(thread.id).thread.version,
             prompt,
@@ -11489,13 +11510,13 @@ describe("ChatService", () => {
         },
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Pooled thread with Antigravity",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const updated = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool({
@@ -11507,7 +11528,7 @@ describe("ChatService", () => {
       const thread = updated.thread;
       const sent = await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: thread.id,
           expectedVersion: service.read(thread.id).thread.version,
           prompt: "Route me",
@@ -11527,7 +11548,7 @@ describe("ChatService", () => {
         p.candidates.map((candidate) => poolFacts(candidate)),
       );
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: thread.id,
         expectedVersion: thread.version,
         prompt: "Hello pool",
@@ -11557,7 +11578,7 @@ describe("ChatService", () => {
       // Settings chosen for the requested model. The fallback model declares
       // no such option, so it must run on provider defaults instead.
       const withEffort = await service.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: thread.id,
         expectedVersion: thread.version,
         providerInstanceId: ids.provider,
@@ -11566,7 +11587,7 @@ describe("ChatService", () => {
       });
       if (withEffort.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: thread.id,
         expectedVersion: withEffort.thread.version,
         prompt: "Hello fallback",
@@ -11593,7 +11614,7 @@ describe("ChatService", () => {
 
       await expect(
         service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: thread.id,
           expectedVersion: thread.version,
           prompt: "Hello waiting",
@@ -11628,7 +11649,7 @@ describe("ChatService", () => {
         { turnOutcome: "interrupted" },
       );
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: thread.id,
         expectedVersion: thread.version,
         prompt: "Hello retry",
@@ -11643,7 +11664,7 @@ describe("ChatService", () => {
       expect(attempt.modelId).toBe(fallbackModelId);
 
       const retried = await service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId: thread.id,
         turnId: turn.id,
         attemptId: attempt.id,
@@ -11663,7 +11684,7 @@ describe("ChatService", () => {
       );
 
       const firstSend = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: thread.id,
         expectedVersion: thread.version,
         prompt: "Turn one",
@@ -11674,7 +11695,7 @@ describe("ChatService", () => {
       expect(afterFirst.routeDecisions).toHaveLength(1);
 
       const changedPool = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: thread.id,
         expectedVersion: afterFirst.thread.version,
         pool: pool({
@@ -11684,7 +11705,7 @@ describe("ChatService", () => {
       if (changedPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
 
       const secondSend = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: thread.id,
         expectedVersion: changedPool.thread.version,
         prompt: "Turn two",
@@ -11705,7 +11726,7 @@ describe("ChatService", () => {
         p.candidates.map((candidate) => poolFacts(candidate)),
       );
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: thread.id,
         expectedVersion: thread.version,
         prompt: "Hello subscribe",
@@ -11726,13 +11747,13 @@ describe("ChatService", () => {
     it("uses the default production runtime-fact gatherer, deriving authority from the candidate provider instance so a disabled instance fails closed to Waiting", async () => {
       const { service } = openFixture({ providerEnabled: false });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Authority",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const updated = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool(),
@@ -11741,7 +11762,7 @@ describe("ChatService", () => {
 
       await expect(
         service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: updated.thread.id,
           expectedVersion: updated.thread.version,
           prompt: "Hello disabled",
@@ -11762,13 +11783,13 @@ describe("ChatService", () => {
     it("fails closed to an eligible fallback when a pooled model was removed or renamed from the probed catalog", async () => {
       const { service, fakeDriver } = openFixture();
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Removed model",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const updated = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool({
@@ -11779,7 +11800,7 @@ describe("ChatService", () => {
       if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
 
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: updated.thread.id,
         expectedVersion: updated.thread.version,
         prompt: "Hello removed model",
@@ -11811,7 +11832,7 @@ describe("ChatService", () => {
 
       await expect(
         service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: thread.id,
           expectedVersion: thread.version,
           prompt: "Hello phantom receipt",
@@ -11836,13 +11857,13 @@ describe("ChatService", () => {
         } as unknown as ProviderDriver,
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Disabled probe",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const updated = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool(),
@@ -11851,7 +11872,7 @@ describe("ChatService", () => {
 
       await expect(
         service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: updated.thread.id,
           expectedVersion: updated.thread.version,
           prompt: "Hello disabled probe",
@@ -11880,7 +11901,7 @@ describe("ChatService", () => {
         ],
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Narrow-only pool",
       });
@@ -11888,7 +11909,7 @@ describe("ChatService", () => {
 
       // Narrowing the Settings-defined default pool succeeds.
       const narrowed = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool(),
@@ -11899,7 +11920,7 @@ describe("ChatService", () => {
       // Widening beyond the defaults is rejected and nothing is persisted.
       await expect(
         service.execute({
-          kind: "select-chat-multi-model-pool",
+          kind: THREAD_COMMAND.text.selectMultiModelPool,
           threadId: created.thread.id,
           expectedVersion: narrowed.thread.version,
           pool: pool({
@@ -11915,7 +11936,7 @@ describe("ChatService", () => {
 
       // Clearing back to the single-model flow is always allowed.
       const restored = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: narrowed.thread.version,
         pool: undefined,
@@ -11956,13 +11977,13 @@ describe("ChatService", () => {
         },
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Priced fallback",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const updated = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool({
@@ -11980,7 +12001,7 @@ describe("ChatService", () => {
       if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
 
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: updated.thread.id,
         expectedVersion: updated.thread.version,
         prompt: "Fall back to mini",
@@ -12046,7 +12067,7 @@ describe("ChatService", () => {
         },
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Guarded fallback",
       });
@@ -12063,7 +12084,7 @@ describe("ChatService", () => {
       } as MultiModelPoolCandidate;
 
       const blockedPool = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool({
@@ -12075,7 +12096,7 @@ describe("ChatService", () => {
 
       await expect(
         service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: blockedPool.thread.id,
           expectedVersion: blockedPool.thread.version,
           prompt: "Should wait without opt-in",
@@ -12095,7 +12116,7 @@ describe("ChatService", () => {
 
       // Once the user opts into higher-cost fallback, the ready backup serves the turn.
       const optedInPool = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: blockedPool.thread.id,
         expectedVersion: afterBlocked.thread.version,
         pool: pool({
@@ -12106,7 +12127,7 @@ describe("ChatService", () => {
       if (optedInPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
 
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: optedInPool.thread.id,
         expectedVersion: optedInPool.thread.version,
         prompt: "Now allowed",
@@ -12146,13 +12167,13 @@ describe("ChatService", () => {
             : undefined,
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Disabled primary fallback",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const updated = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool({
@@ -12170,7 +12191,7 @@ describe("ChatService", () => {
       if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
 
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: updated.thread.id,
         expectedVersion: updated.thread.version,
         prompt: "Primary disabled",
@@ -12240,13 +12261,13 @@ describe("ChatService", () => {
         },
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Observed servedModelId cost rank",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const updated = await service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         pool: pool({
@@ -12270,7 +12291,7 @@ describe("ChatService", () => {
 
       await expect(
         service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: updated.thread.id,
           expectedVersion: updated.thread.version,
           prompt: "Must block pricier and unpriced served models",
@@ -12295,20 +12316,20 @@ describe("ChatService", () => {
     ) {
       const { service } = fixture;
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Rewind",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const first = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: prompts[0],
       });
       if (first.kind !== "turn-created") throw new Error("Expected turn-created result.");
       const second = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: prompts[1],
@@ -12333,7 +12354,7 @@ describe("ChatService", () => {
       );
 
       const rewound = await service.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId,
         expectedVersion: beforeRewind.thread.version,
         turnId: second.id,
@@ -12362,7 +12383,7 @@ describe("ChatService", () => {
 
       // The next message sees the kept turn and never the removed one.
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: afterRewind.thread.version,
         prompt: "Third question",
@@ -12381,7 +12402,7 @@ describe("ChatService", () => {
       const { service, fakeDriver } = fixture;
       const { threadId, first } = await twoTurnThread(fixture, ["One", "Two"]);
       await service.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         turnId: first.id,
@@ -12389,7 +12410,7 @@ describe("ChatService", () => {
       expect(activeChatTurns(service.read(threadId).turns)).toEqual([]);
 
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         prompt: "Fresh start",
@@ -12409,13 +12430,13 @@ describe("ChatService", () => {
       ]);
       const sessionsBefore = fakeDriver.startedSessionIds.length;
       await service.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         turnId: second.id,
       });
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         prompt: "After the rewind",
@@ -12440,7 +12461,7 @@ describe("ChatService", () => {
       const { service } = fixture;
       const { threadId, first, second } = await twoTurnThread(fixture, ["Kept", "Removed"]);
       const rewound = await service.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         turnId: second.id,
@@ -12449,7 +12470,7 @@ describe("ChatService", () => {
       const attempt = service.read(threadId).turns[0]!.attempts.at(-1)!;
 
       await service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId,
         expectedVersion: rewound.thread.version,
         turnId: first.id,
@@ -12462,7 +12483,7 @@ describe("ChatService", () => {
       // The retry started its own session from the kept conversation, so the
       // next message carries on from it rather than handing over again.
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         prompt: "After the retry",
@@ -12482,7 +12503,7 @@ describe("ChatService", () => {
       expect(service.searchTranscript("walrus").hits).toHaveLength(1);
 
       await service.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         turnId: second.id,
@@ -12512,7 +12533,7 @@ describe("ChatService", () => {
         "Second question",
       ]);
       await service.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId,
         expectedVersion: service.read(threadId).thread.version,
         turnId: second.id,
@@ -12535,7 +12556,7 @@ describe("ChatService", () => {
 
       await expect(
         service.execute({
-          kind: "rewind-chat-thread",
+          kind: THREAD_COMMAND.text.rewind,
           threadId,
           expectedVersion: (current - 1) as AggregateVersion,
           turnId: second.id,
@@ -12544,14 +12565,14 @@ describe("ChatService", () => {
       expect(activeChatTurns(service.read(threadId).turns)).toHaveLength(2);
 
       await service.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId,
         expectedVersion: current,
         turnId: first.id,
       });
       await expect(
         service.execute({
-          kind: "rewind-chat-thread",
+          kind: THREAD_COMMAND.text.rewind,
           threadId,
           expectedVersion: service.read(threadId).thread.version,
           turnId: second.id,
@@ -12616,14 +12637,14 @@ describe("ChatService", () => {
     it("branches a thread that carries the conversation and inherits scope from the server", async () => {
       const { service } = openFixture();
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Source",
         projectId: ids.project,
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const first = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "Carried question",
@@ -12631,7 +12652,7 @@ describe("ChatService", () => {
       });
       if (first.kind !== "turn-created") throw new Error("Expected turn-created result.");
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "Later question",
@@ -12639,7 +12660,7 @@ describe("ChatService", () => {
       const source = service.read(created.thread.id);
 
       const branched = await service.execute({
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: created.thread.id,
         expectedVersion: source.thread.version,
         turnId: first.turn.id,
@@ -12693,7 +12714,7 @@ describe("ChatService", () => {
       // A host-owned conversation is planned again from the journal, so the
       // branch takes its next message without the source's session.
       const followUp = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: branched.thread.id,
         expectedVersion: branch.thread.version,
         prompt: "Branch follow-up",
@@ -12710,20 +12731,20 @@ describe("ChatService", () => {
           removed && id === String(ids.provider) ? new Error("Provider removed") : undefined,
       });
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Removed provider",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "Carried question",
       });
       if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
       await service.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         providerInstanceId: replacement,
@@ -12736,7 +12757,7 @@ describe("ChatService", () => {
       // plans its history again from the journal, so the gone provider's
       // ownership does not matter.
       const branched = await service.execute({
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         turnId: sent.turn.id,
@@ -12746,7 +12767,7 @@ describe("ChatService", () => {
       if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
       await expect(
         service.execute({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: branchThreadId,
           expectedVersion: service.read(branchThreadId).thread.version,
           prompt: "Branch follow-up",
@@ -12757,20 +12778,20 @@ describe("ChatService", () => {
     it("a branch keeps the apps of the calls it carries", async () => {
       const { service, persistence } = openFixture();
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Source",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const first = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "Carried question",
       });
       if (first.kind !== "turn-created") throw new Error("Expected turn-created result.");
       await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "Later question",
@@ -12809,7 +12830,7 @@ describe("ChatService", () => {
       }
 
       const branched = await service.execute({
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: created.thread.id,
         expectedVersion: source.thread.version,
         turnId: first.turn.id,
@@ -12835,13 +12856,13 @@ describe("ChatService", () => {
     it("refuses a stale branch without creating a thread", async () => {
       const { service } = openFixture();
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Stale branch",
       });
       if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
       const sent = await service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: service.read(created.thread.id).thread.version,
         prompt: "Only question",
@@ -12851,7 +12872,7 @@ describe("ChatService", () => {
 
       await expect(
         service.execute({
-          kind: "branch-chat-thread",
+          kind: THREAD_COMMAND.text.branch,
           threadId: created.thread.id,
           expectedVersion: (service.read(created.thread.id).thread.version - 1) as AggregateVersion,
           turnId: sent.turn.id,
@@ -12987,14 +13008,14 @@ describe("ChatService provider session recovery", () => {
     } as unknown as ProviderDriver;
     const { service } = openFixture({ driver });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Keep active provider session",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     const running = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Keep this turn active",
@@ -13014,7 +13035,7 @@ describe("ChatService provider session recovery", () => {
       resumable: 0,
     });
     await service.execute({
-      kind: "interrupt-chat-turn",
+      kind: THREAD_COMMAND.text.interruptTurn,
       threadId: active.thread.id,
       expectedVersion: active.thread.version,
       turnId: turn.id,
@@ -13027,7 +13048,7 @@ describe("ChatService provider session recovery", () => {
   it("interrupts a stale streaming attempt while retaining its resume cursor", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Recover provider session",
     });
@@ -13108,7 +13129,7 @@ describe("ChatService provider session recovery", () => {
   it("interrupts every leftover streaming attempt on the same thread", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Recover stacked provider sessions",
     });
@@ -13198,7 +13219,7 @@ describe("ChatService provider session recovery", () => {
   it("retries a journal conflict once while reaping leftover sessions", async () => {
     const { service, persistence } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Recover after a version race",
     });
@@ -13301,7 +13322,11 @@ describe("ChatService provider session recovery", () => {
     const { service, persistence } = openFixture();
     const created = [];
     for (const title of ["Idle one", "Cut off", "Idle two"]) {
-      const result = await service.execute({ kind: "create-chat-thread", hostId: "local", title });
+      const result = await service.execute({
+        kind: THREAD_COMMAND.text.create,
+        hostId: "local",
+        title,
+      });
       if (result.kind !== "thread-created") throw new Error("Expected thread-created result.");
       created.push(result.thread);
     }
@@ -13337,12 +13362,12 @@ describe("ChatService provider session recovery", () => {
   it("isolates a non-conflict journal failure so remaining threads still recover", async () => {
     const { service, persistence } = openFixture();
     const failing = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Unreapable leftover session",
     });
     const recovering = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Recoverable leftover session",
     });
@@ -13384,12 +13409,12 @@ describe("ChatService provider session recovery", () => {
   it("isolates a second journal conflict so remaining threads still recover", async () => {
     const { service, persistence } = openFixture();
     const conflicting = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Conflicted leftover session",
     });
     const recovering = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Recoverable leftover session",
     });
@@ -13442,7 +13467,7 @@ describe("completing and snoozing a Chat thread", () => {
 
   async function createThread(service: ChatService) {
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Resting thread",
     });
@@ -13454,7 +13479,7 @@ describe("completing and snoozing a Chat thread", () => {
     const { service, persistence } = openFixture();
     const thread = await createThread(service);
     const completed = await service.execute({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId: thread.id,
       expectedVersion: thread.version,
     });
@@ -13464,7 +13489,7 @@ describe("completing and snoozing a Chat thread", () => {
     ).toBe(now);
 
     const reopened = await service.execute({
-      kind: "reopen-chat-thread",
+      kind: THREAD_COMMAND.text.reopen,
       threadId: thread.id,
       expectedVersion: service.read(thread.id).thread.version,
     });
@@ -13481,7 +13506,7 @@ describe("completing and snoozing a Chat thread", () => {
     const thread = await createThread(service);
     const settle = () =>
       service.execute({
-        kind: "complete-chat-thread",
+        kind: THREAD_COMMAND.text.complete,
         threadId: thread.id,
         expectedVersion: thread.version,
       });
@@ -13501,7 +13526,7 @@ describe("completing and snoozing a Chat thread", () => {
     const fixture = openFixture({ clock: () => clock });
     const thread = await createThread(fixture.service);
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: thread.id,
       expectedVersion: thread.version,
       prompt: "Summarize the changes.",
@@ -13509,7 +13534,7 @@ describe("completing and snoozing a Chat thread", () => {
     await finishParkedTurn(fixture.service, thread.id);
     clock = "2026-07-19T22:22:00.000Z";
     await fixture.service.execute({
-      kind: "snooze-chat-thread",
+      kind: THREAD_COMMAND.text.snooze,
       threadId: thread.id,
       expectedVersion: fixture.service.read(thread.id).thread.version,
       until: INDEFINITE_SNOOZE_UNTIL,
@@ -13527,7 +13552,7 @@ describe("completing and snoozing a Chat thread", () => {
       readChatNavigation(persistence.connection).find((row) => row.id === thread.id)?.snooze,
     ).toEqual(restored.snooze);
     await service.execute({
-      kind: "wake-chat-thread",
+      kind: THREAD_COMMAND.text.wake,
       threadId: thread.id,
       expectedVersion: restored.version,
     });
@@ -13538,7 +13563,7 @@ describe("completing and snoozing a Chat thread", () => {
     const { service, persistence } = openFixture();
     const thread = await createThread(service);
     const snoozed = await service.execute({
-      kind: "snooze-chat-thread",
+      kind: THREAD_COMMAND.text.snooze,
       threadId: thread.id,
       expectedVersion: thread.version,
       until: later,
@@ -13551,14 +13576,14 @@ describe("completing and snoozing a Chat thread", () => {
       readChatNavigation(persistence.connection).find((row) => row.id === thread.id)?.snooze,
     ).toEqual({ until: later, at: now });
     await service.execute({
-      kind: "wake-chat-thread",
+      kind: THREAD_COMMAND.text.wake,
       threadId: thread.id,
       expectedVersion: service.read(thread.id).thread.version,
     });
     expect(service.read(thread.id).thread).not.toHaveProperty("snooze");
     await expect(
       service.execute({
-        kind: "snooze-chat-thread",
+        kind: THREAD_COMMAND.text.snooze,
         threadId: thread.id,
         expectedVersion: service.read(thread.id).thread.version,
         until: "2020-01-01T00:00:00.000Z",
@@ -13570,12 +13595,12 @@ describe("completing and snoozing a Chat thread", () => {
     const { service } = openFixture();
     const thread = await createThread(service);
     await service.execute({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId: thread.id,
       expectedVersion: thread.version,
     });
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: thread.id,
       expectedVersion: service.read(thread.id).thread.version,
       prompt: "Back to this one.",
@@ -13599,7 +13624,7 @@ describe("completing and snoozing a Chat thread", () => {
     expect(persistence.journal.headSequence()).toBe(before);
     // An older host may already have marked the bound thread complete.
     await service.execute({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId: thread.id,
       expectedVersion: thread.version,
     });
@@ -13611,7 +13636,7 @@ describe("completing and snoozing a Chat thread", () => {
     const { service } = openFixture();
     const thread = await createThread(service);
     await service.execute({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId: thread.id,
       expectedVersion: thread.version,
     });
@@ -13629,7 +13654,7 @@ describe("completing and snoozing a Chat thread", () => {
 describe("pinning a Chat thread to the sidebar", () => {
   async function createThread(service: ChatService) {
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Pinned thread",
     });
@@ -13639,7 +13664,7 @@ describe("pinning a Chat thread to the sidebar", () => {
 
   const setPin = (service: ChatService, threadId: ThreadId, pinned: boolean) =>
     service.execute({
-      kind: "pin-chat-thread",
+      kind: THREAD_COMMAND.text.pin,
       threadId,
       expectedVersion: service.read(threadId).thread.version,
       pinned,
@@ -13671,7 +13696,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     const { service, persistence } = openFixture();
     const thread = await createThread(service);
     await service.execute({
-      kind: "move-chat-thread",
+      kind: THREAD_COMMAND.text.move,
       threadId: thread.id,
       expectedVersion: thread.version,
       projectId: ids.project,
@@ -13689,7 +13714,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     const thread = await createThread(fixture.service);
     await setPin(fixture.service, thread.id, true);
     await fixture.service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: thread.id,
       expectedVersion: fixture.service.read(thread.id).thread.version,
       lifecycle: "archived",
@@ -13701,7 +13726,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     expect(navigationRow(persistence.connection, thread.id)).toBeUndefined();
 
     await service.execute({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId: thread.id,
       expectedVersion: service.read(thread.id).thread.version,
       lifecycle: "active",
@@ -13716,7 +13741,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     await setPin(service, thread.id, true);
 
     await service.execute({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId: thread.id,
       expectedVersion: service.read(thread.id).thread.version,
     });
@@ -13724,7 +13749,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     expect(service.read(thread.id).thread).not.toHaveProperty("pinned");
 
     await service.execute({
-      kind: "reopen-chat-thread",
+      kind: THREAD_COMMAND.text.reopen,
       threadId: thread.id,
       expectedVersion: service.read(thread.id).thread.version,
     });
@@ -13756,7 +13781,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     const { service, persistence } = openFixture({ textThreadsEnabled });
     const thread = await createThread(service);
     await service.execute({
-      kind: "rename-chat-thread",
+      kind: THREAD_COMMAND.text.rename,
       threadId: thread.id,
       expectedVersion: thread.version,
       title: "Renamed elsewhere",
@@ -13765,7 +13790,7 @@ describe("pinning a Chat thread to the sidebar", () => {
 
     await expect(
       service.execute({
-        kind: "pin-chat-thread",
+        kind: THREAD_COMMAND.text.pin,
         threadId: thread.id,
         expectedVersion: thread.version,
         pinned: true,
@@ -13773,7 +13798,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     ).rejects.toMatchObject({ failure: { category: "stale" } });
     await expect(
       service.execute({
-        kind: "pin-chat-thread",
+        kind: THREAD_COMMAND.text.pin,
         threadId: decodeThreadId("84000000-0000-4000-8000-0000000000ee"),
         expectedVersion: 1,
         pinned: true,
@@ -13784,7 +13809,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     textThreadsEnabled.current = false;
     await expect(
       service.execute({
-        kind: "pin-chat-thread",
+        kind: THREAD_COMMAND.text.pin,
         threadId: thread.id,
         expectedVersion: thread.version + 1,
         pinned: true,
@@ -13808,7 +13833,7 @@ describe("a Chat thread a person only renamed, pinned or snoozed", () => {
     let clock = now;
     const { service, persistence } = openFixture({ clock: () => clock });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Quiet thread",
     });
@@ -13818,7 +13843,7 @@ describe("a Chat thread a person only renamed, pinned or snoozed", () => {
 
     clock = renamedAt;
     await service.execute({
-      kind: "rename-chat-thread",
+      kind: THREAD_COMMAND.text.rename,
       threadId,
       expectedVersion: thread().version,
       title: "Renamed, not answered",
@@ -13828,7 +13853,7 @@ describe("a Chat thread a person only renamed, pinned or snoozed", () => {
 
     clock = pinnedAt;
     await service.execute({
-      kind: "pin-chat-thread",
+      kind: THREAD_COMMAND.text.pin,
       threadId,
       expectedVersion: thread().version,
       pinned: true,
@@ -13838,7 +13863,7 @@ describe("a Chat thread a person only renamed, pinned or snoozed", () => {
 
     clock = snoozedAt;
     await service.execute({
-      kind: "snooze-chat-thread",
+      kind: THREAD_COMMAND.text.snooze,
       threadId,
       expectedVersion: thread().version,
       until: "2099-01-02T09:00:00.000Z",
@@ -13854,7 +13879,7 @@ describe("a Chat thread a person only renamed, pinned or snoozed", () => {
 
     clock = answeredAt;
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId,
       expectedVersion: thread().version,
       prompt: "Back to this one.",
@@ -13873,7 +13898,7 @@ describe("an Undo of a Chat thread's Settle", () => {
   async function settledThread(clock: { current: string }) {
     const fixture = openFixture({ clock: () => clock.current });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Settled, then taken back",
     });
@@ -13881,7 +13906,7 @@ describe("an Undo of a Chat thread's Settle", () => {
     const threadId = created.thread.id;
     clock.current = settledAt;
     await fixture.service.execute({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId,
       expectedVersion: created.thread.version,
     });
@@ -13889,7 +13914,7 @@ describe("an Undo of a Chat thread's Settle", () => {
     const reopen = async (undoesSettle: true | undefined) => {
       clock.current = undoneAt;
       await fixture.service.execute({
-        kind: "reopen-chat-thread",
+        kind: THREAD_COMMAND.text.reopen,
         threadId,
         expectedVersion: thread().version,
         ...(undoesSettle === undefined ? {} : { undoesSettle }),
@@ -13937,7 +13962,7 @@ describe("an Undo of a Chat thread's Settle", () => {
     const { service, threadId, thread, reopen } = await settledThread(clock);
     clock.current = answeredAt;
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId,
       expectedVersion: thread().version,
       prompt: "One more thing.",
@@ -14062,7 +14087,7 @@ describe("ChatService streamed delta batches", () => {
       finishResponse: finish.promise,
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Paused reply",
     });
@@ -14076,7 +14101,7 @@ describe("ChatService streamed delta batches", () => {
       `);
     }
     const sent = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -14104,13 +14129,13 @@ describe("ChatService streamed delta batches", () => {
     const { service, persistence } = openFixture({ driver: streamedReplyDriver(deltas) });
     const append = vi.spyOn(persistence.journal, "append");
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Batched burst",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -14146,13 +14171,13 @@ describe("ChatService streamed delta batches", () => {
     });
     const append = vi.spyOn(persistence.journal, "append");
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Windowed burst",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -14178,13 +14203,13 @@ describe("ChatService streamed delta bodies", () => {
   it("puts the body a delta appended on its frame, and only for subscribers that asked", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Streaming bodies",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -14224,13 +14249,13 @@ describe("ChatService streamed delta bodies", () => {
     const deltas = ["one ", "two ", "three ", "four ", "five."];
     const { service } = openFixture({ driver: streamedReplyDriver(deltas) });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Streamed burst",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -14281,13 +14306,13 @@ describe("ChatService tool steps", () => {
     const { service, persistence } = openFixture({ driver: toolCallingDriver() });
     const append = vi.spyOn(persistence.journal, "append");
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Tool call",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -14345,13 +14370,13 @@ describe("ChatService tool steps past the limit", () => {
       driver: toolCallingDriver(DEFAULT_THREAD_TOOL_STEPS_PER_TURN + 36),
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Many tool calls",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -14380,14 +14405,14 @@ describe("ChatService event stream slices", () => {
   it("streams the work and follow-up frames that journal on their own aggregates, in journal order", async () => {
     const { service } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Slices",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const thread = created.thread;
     await service.execute({
-      kind: "add-chat-work-item",
+      kind: THREAD_COMMAND.text.addWorkItem,
       threadId: thread.id,
       expectedVersion: 0 as AggregateVersion,
       itemId: "84000000-0000-4000-8000-0000000000e1" as ThreadWorkItemId,
@@ -14397,7 +14422,7 @@ describe("ChatService event stream slices", () => {
       origin: "user",
     });
     await service.execute({
-      kind: "open-chat-follow-up",
+      kind: THREAD_COMMAND.text.openFollowUp,
       threadId: thread.id,
       expectedVersion: 0 as AggregateVersion,
       triggerSequence: 1,
@@ -14424,13 +14449,13 @@ describe("compacting a Chat session", () => {
   it("holds a send while the session is compacted and streams the outcome to subscribers that asked", async () => {
     const { service, contextHarness, fakeDriver } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Compacting",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Hello",
@@ -14455,7 +14480,7 @@ describe("compacting a Chat session", () => {
     const version = service.read(created.thread.id).thread.version;
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: version,
         prompt: "Are you there?",
@@ -14497,7 +14522,7 @@ describe("compacting a Chat session", () => {
     expect(plain.length).toBe(asked.length - 1);
 
     const resent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: version,
       prompt: "Are you there?",
@@ -14511,13 +14536,13 @@ describe("resuming a Chat attempt around a compaction", () => {
     const fixture = openFixture({ turnOutcome: "interrupted" });
     const { service } = fixture;
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Resume around compaction",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Continue this",
@@ -14530,7 +14555,7 @@ describe("resuming a Chat attempt around a compaction", () => {
     const attempt = view.turns[0]?.attempts[0];
     if (attempt === undefined) throw new Error("Expected an interrupted attempt.");
     const resume = {
-      kind: "resume-chat-turn" as const,
+      kind: THREAD_COMMAND.text.resumeTurn,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId: sent.turn.id,
@@ -14586,7 +14611,7 @@ describe("a Chat turn being prepared", () => {
   it("counts as starting until its attempt is journaled, so a compaction cannot slip in before its plan", async () => {
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Preparing",
     });
@@ -14601,7 +14626,7 @@ describe("a Chat turn being prepared", () => {
     );
     expect(service.isTurnStarting(created.thread.id)).toBe(false);
     const send = service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Slow to prepare",
@@ -14685,7 +14710,7 @@ describe("agent result delivery", () => {
     async (lifecycle) => {
       const { service, persistence } = openFixture();
       const created = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Parent awaiting a child",
       });
@@ -14743,7 +14768,7 @@ describe("agent result delivery", () => {
         `);
       }
       const deletion = service.execute({
-        kind: "delete-chat-thread",
+        kind: THREAD_COMMAND.text.delete,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
       });
@@ -14780,7 +14805,7 @@ describe("agent result delivery", () => {
       agentRuns: { getById: (id) => runs.get(String(id)), resultText: (id) => `Result for ${id}` },
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
@@ -14792,7 +14817,7 @@ describe("agent result delivery", () => {
     const third = deliveryRunFor(created.thread.id, { id: "d1a1b000-0000-4000-8000-000000000006" });
     for (const run of [first, second, third]) runs.set(String(run.id), run);
     const command = {
-      kind: "deliver-chat-agent-result",
+      kind: THREAD_COMMAND.text.deliverAgentResult,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       runId: first.id,
@@ -14842,7 +14867,7 @@ describe("agent result delivery", () => {
       runGenerations: [{ runId: first.id, generation: 2 }],
     };
     const next = await fixture.service.execute({
-      kind: "deliver-chat-agent-result",
+      kind: THREAD_COMMAND.text.deliverAgentResult,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread?.version,
       runId: first.id,
@@ -14861,7 +14886,7 @@ describe("agent result delivery", () => {
       },
     });
     const createdOnRuns = await withRuns.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
@@ -14871,7 +14896,7 @@ describe("agent result delivery", () => {
     runs.set(String(run.id), run);
 
     const delivered = await withRuns.service.execute({
-      kind: "deliver-chat-agent-result",
+      kind: THREAD_COMMAND.text.deliverAgentResult,
       threadId: thread.id,
       expectedVersion: thread.version,
       runId: run.id,
@@ -14884,7 +14909,7 @@ describe("agent result delivery", () => {
 
     const refreshed = withRuns.service.read(thread.id).thread;
     const replayed = await withRuns.service.execute({
-      kind: "deliver-chat-agent-result",
+      kind: THREAD_COMMAND.text.deliverAgentResult,
       threadId: thread.id,
       expectedVersion: refreshed?.version ?? thread.version,
       runId: run.id,
@@ -14904,7 +14929,7 @@ describe("agent result delivery", () => {
       },
     });
     const created = await withRuns.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
@@ -14913,7 +14938,7 @@ describe("agent result delivery", () => {
     runs.set(String(run.id), run);
 
     const delivered = await withRuns.service.execute({
-      kind: "deliver-chat-agent-result",
+      kind: THREAD_COMMAND.text.deliverAgentResult,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       runId: run.id,
@@ -14936,13 +14961,13 @@ describe("agent result delivery", () => {
       },
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "Delegate a check",
@@ -14984,7 +15009,7 @@ describe("agent result delivery", () => {
     });
     const create = async (title: string) => {
       const result = await fixture.service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title,
       });
@@ -14995,7 +15020,7 @@ describe("agent result delivery", () => {
     const child = await create("Child");
     // The person hid the parent until later; a report runs under that snooze.
     const snoozed = await fixture.service.execute({
-      kind: "snooze-chat-thread",
+      kind: THREAD_COMMAND.text.snooze,
       threadId: parent.id,
       expectedVersion: parent.version,
       until: "2099-01-01T00:00:00.000Z",
@@ -15032,7 +15057,7 @@ describe("agent result delivery", () => {
     try {
       service.start();
       await fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: child.id,
         expectedVersion: child.version,
         prompt: "Check the docs.",
@@ -15044,7 +15069,7 @@ describe("agent result delivery", () => {
       expect(fixture.service.read(parent.id).thread.snooze).toEqual(parent.snooze);
       expect(fixture.fakeDriver.sentTurns[1]?.prompt).toContain('"text":"Fixture response"');
       const replay = {
-        kind: "deliver-chat-side-task-report",
+        kind: THREAD_COMMAND.text.deliverSideTaskReport,
         threadId: parent.id,
         expectedVersion: parent.version,
         reportIds: [reportId],
@@ -15126,7 +15151,7 @@ describe("agent result delivery", () => {
       },
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
@@ -15135,13 +15160,13 @@ describe("agent result delivery", () => {
     parentThreadId = String(parentId);
     const deliver = () =>
       fixture.service.execute({
-        kind: "deliver-chat-side-task-report",
+        kind: THREAD_COMMAND.text.deliverSideTaskReport,
         threadId: parentId,
         expectedVersion: fixture.service.read(parentId).thread?.version,
         reportIds: [reportId],
       });
     const sending = fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: parentId,
       expectedVersion: created.thread.version,
       prompt: "Check the docs.",
@@ -15179,13 +15204,13 @@ describe("agent result delivery", () => {
       },
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const wake = (requestId: string) => ({
-      kind: "deliver-chat-helper-question",
+      kind: THREAD_COMMAND.text.deliverHelperQuestion,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread.version,
       requests: [{ runId: "00000000-0000-4000-8000-0000000000e9", requestId }],
@@ -15231,7 +15256,7 @@ describe("agent result delivery", () => {
       },
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
@@ -15239,14 +15264,14 @@ describe("agent result delivery", () => {
     const threadId = created.thread.id;
     const wake = () =>
       fixture.service.execute({
-        kind: "deliver-chat-helper-question",
+        kind: THREAD_COMMAND.text.deliverHelperQuestion,
         threadId,
         expectedVersion: fixture.service.read(threadId).thread.version,
         requests: [{ runId: "00000000-0000-4000-8000-0000000000e9", requestId: question }],
       });
 
     await fixture.service.execute({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId,
       expectedVersion: fixture.service.read(threadId).thread.version,
     });
@@ -15255,7 +15280,7 @@ describe("agent result delivery", () => {
     expect(fixture.service.read(threadId).thread.completedAt).toBe(now);
 
     await fixture.service.execute({
-      kind: "reopen-chat-thread",
+      kind: THREAD_COMMAND.text.reopen,
       threadId,
       expectedVersion: fixture.service.read(threadId).thread.version,
     });
@@ -15272,14 +15297,14 @@ describe("agent result delivery", () => {
       sideTaskReports: { reportsForParent: () => [], recordIngestion: () => true },
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await expect(
       fixture.service.execute({
-        kind: "deliver-chat-side-task-report",
+        kind: THREAD_COMMAND.text.deliverSideTaskReport,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         reportIds: ["00000000-0000-4000-8000-0000000000d1"],
@@ -15295,14 +15320,14 @@ describe("agent result delivery", () => {
       },
     });
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await expect(
       service.execute({
-        kind: "deliver-chat-agent-result",
+        kind: THREAD_COMMAND.text.deliverAgentResult,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         runId: "d1a1b000-0000-4000-8000-000000000001",
@@ -15317,14 +15342,14 @@ describe("agent result delivery", () => {
       },
     });
     const second = await withRuns.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Parent",
     });
     if (second.kind !== "thread-created") throw new Error("Expected thread-created result.");
     await expect(
       withRuns.service.execute({
-        kind: "deliver-chat-agent-result",
+        kind: THREAD_COMMAND.text.deliverAgentResult,
         threadId: second.thread.id,
         expectedVersion: second.thread.version,
         runId: unfinished.id,
@@ -15340,13 +15365,13 @@ describe("a Chat thread made from a thread marked with outside content", () => {
   /** A source thread with one answered turn, ready to branch from. */
   async function sourceWithTurn(fixture: ReturnType<typeof openFixture>) {
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Source",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const sent = await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread.version,
       prompt: "Read this page",
@@ -15390,7 +15415,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
     branchThreadId: ThreadId,
   ) {
     return fixture.service.execute({
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: source.sourceId,
       expectedVersion: fixture.service.read(source.sourceId).thread.version,
       turnId: source.turnId,
@@ -15679,7 +15704,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     options?: { readonly projectId?: string; readonly originalDocument?: Uint8Array },
   ) {
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Moving conversation",
       ...(options?.projectId === undefined ? {} : { projectId: options.projectId }),
@@ -15696,7 +15721,7 @@ describe("handing a Chat conversation to a new provider session", () => {
             bytes: options.originalDocument,
           });
     const sent = await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: fixture.service.read(created.thread.id).thread.version,
       prompt: "Remember the walrus",
@@ -15740,7 +15765,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     providerInstanceId: string,
   ) {
     await fixture.service.execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId,
       expectedVersion: fixture.service.read(threadId).thread.version,
       providerInstanceId,
@@ -15754,7 +15779,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     prompt = "Continue",
   ) =>
     fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId,
       expectedVersion: fixture.service.read(threadId).thread.version,
       prompt,
@@ -15780,7 +15805,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     const threadId = await answeredThread(fixture);
     await fixture.service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: fixture.service.read(threadId).thread.version,
         prompt: "Scheduled follow-up",
@@ -15825,7 +15850,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     const submissionId = decodeChatSubmissionId("84000000-0000-4000-8000-000000000096");
     await fixture.service.execute({
       submissionId,
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId,
       expectedVersion: before.thread.version,
       prompt: "Use the new tools",
@@ -15843,7 +15868,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     expect(fixture.service.read(threadId).turns).toHaveLength(2);
     await expect(
       fixture.service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         submissionId,
         threadId,
         expectedVersion: fixture.service.read(threadId).thread.version,
@@ -15924,7 +15949,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     const sourceId = await answeredThread(fixture, { originalDocument: bytes });
     const source = fixture.service.read(sourceId);
     const result = await fixture.service.execute({
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: sourceId,
       turnId: source.turns[0]?.id,
       expectedVersion: source.thread.version,
@@ -16124,7 +16149,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       const turn = view.turns[position];
       if (turn === undefined) throw new Error("Expected a source turn");
       const result = await fixture.service.execute({
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId,
         turnId: turn.id,
         expectedVersion: view.thread.version,
@@ -16230,7 +16255,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       const mention = () =>
         service.execute(
           {
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: receiverId,
             expectedVersion: service.read(receiverId).thread.version,
             prompt: "Use this thread's context",
@@ -16289,7 +16314,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     const windowId = decodeWindowId("84000000-0000-4000-8000-0000000000ff");
     const transfer = fixture.service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId,
         expectedVersion: fixture.service.read(threadId).thread.version,
         prompt: "Continue",
@@ -16326,7 +16351,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     ) =>
       fixture.service.execute(
         {
-          kind: "move-chat-thread-account",
+          kind: THREAD_COMMAND.text.moveAccount,
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           providerInstanceId: otherNative,
@@ -16466,7 +16491,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       const fixture = openMoving({ nativeConversationFor: ownsConversation });
       const threadId = await answeredThread(fixture);
       await fixture.service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId,
         expectedVersion: fixture.service.read(threadId).thread.version,
         pool: {
@@ -16495,7 +16520,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     ) =>
       fixture.service.execute(
         {
-          kind: "set-chat-thread-usage-limit-handoff",
+          kind: THREAD_COMMAND.text.setUsageLimitHandoff,
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
@@ -16564,7 +16589,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       let accepted = 0;
       await fixture.service.execute(
         {
-          kind: "retry-chat-turn",
+          kind: THREAD_COMMAND.text.retryTurn,
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           turnId: limited?.turnId as never,
@@ -16609,7 +16634,7 @@ describe("handing a Chat conversation to a new provider session", () => {
 
       await fixture.service.execute(
         {
-          kind: "retry-chat-turn",
+          kind: THREAD_COMMAND.text.retryTurn,
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           turnId: limited?.turnId as never,
@@ -16668,14 +16693,14 @@ describe("handing a Chat conversation to a new provider session", () => {
       const threadId = await answeredThread(fixture);
       await expect(
         fixture.service.execute({
-          kind: "set-chat-thread-usage-limit-handoff",
+          kind: THREAD_COMMAND.text.setUsageLimitHandoff,
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           providerInstanceId: otherNative,
         }),
       ).rejects.toThrow("only when you ask for it");
       await fixture.service.execute({
-        kind: "select-chat-multi-model-pool",
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
         threadId,
         expectedVersion: fixture.service.read(threadId).thread.version,
         pool: {
@@ -16830,7 +16855,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     if (turn === undefined || attempt === undefined) throw new Error("Expected an attempt.");
 
     await fixture.service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId,
       expectedVersion: view.thread.version,
       turnId: turn.id,
@@ -16852,7 +16877,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       }),
     });
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Side Chat about Release notes",
     });
@@ -16861,7 +16886,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     const send = (prompt: string) =>
       fixture.service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId,
           expectedVersion: fixture.service.read(threadId).thread.version,
           prompt,
@@ -16963,7 +16988,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       const send = (prompt: string) =>
         service.execute(
           {
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: sidecarId,
             expectedVersion: service.read(sidecarId).thread.version,
             prompt,
@@ -17071,7 +17096,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       if (turn === undefined) throw new Error("Expected the stopped turn.");
 
       await fixture.service.execute({
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId,
         expectedVersion: view.thread.version,
         turnId: turn.id,
@@ -17100,7 +17125,7 @@ describe("handing a Chat conversation to a new provider session", () => {
 
       await expect(
         fixture.service.execute({
-          kind: "resume-chat-turn",
+          kind: THREAD_COMMAND.text.resumeTurn,
           threadId,
           expectedVersion: view.thread.version,
           turnId: turn.id,
@@ -17144,7 +17169,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       source: { readonly threadId: ThreadId; readonly firstTurnId: ChatTurnId },
     ) =>
       fixture.service.execute({
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: source.threadId,
         expectedVersion: fixture.service.read(source.threadId).thread.version,
         turnId: source.firstTurnId,
@@ -17210,7 +17235,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       } as never);
 
       await fixture.service.execute({
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId: source.threadId,
         expectedVersion: fixture.service.read(source.threadId).thread.version,
         turnId: tailTurn.id,
@@ -17370,7 +17395,7 @@ describe("person-returned Side Chat admission", () => {
     });
     try {
       const source = await service.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: "Source task",
       });
@@ -17387,7 +17412,7 @@ describe("person-returned Side Chat admission", () => {
       const sidecar = service.read(opened.sidecar.sidecarThreadId);
       await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: sidecar.thread.id,
           expectedVersion: sidecar.thread.version,
           prompt: "Summarize the source",
@@ -17471,7 +17496,7 @@ describe("person-returned Side Chat admission", () => {
       marked.add(String(sidecar.thread.id));
       const sent = await service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: source.thread.id,
           expectedVersion: source.thread.version,
           prompt: "Person edited the chosen excerpt",
@@ -17497,7 +17522,7 @@ describe("person-returned Side Chat admission", () => {
       await expect(
         service.execute(
           {
-            kind: "retry-chat-turn",
+            kind: THREAD_COMMAND.text.retryTurn,
             threadId: source.thread.id,
             expectedVersion: sourceNow.thread.version,
             turnId: sent.turn.id,
@@ -17512,7 +17537,7 @@ describe("person-returned Side Chat admission", () => {
       await expect(
         service.execute(
           {
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             threadId: source.thread.id,
             expectedVersion: service.read(source.thread.id).thread.version,
             prompt: "Keep edited excerpt",
@@ -17529,14 +17554,14 @@ describe("person-returned Side Chat admission", () => {
   it("fails closed when a typed return has no admission resolver, while ordinary no-ref sends still work", async () => {
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Source",
     });
     if (created.kind !== "thread-created") throw new Error("source");
     await expect(
       service.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
         prompt: "edited returned text",
@@ -17554,7 +17579,7 @@ describe("person-returned Side Chat admission", () => {
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
     expect(fakeDriver.sentTurns).toHaveLength(0);
     await service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
       expectedVersion: created.thread.version,
       prompt: "ordinary",
@@ -17575,7 +17600,7 @@ it("revalidates the exact returned reply before Chat resume instead of trusting 
     resolveSideChatReturns,
   });
   const created = await service.execute({
-    kind: "create-chat-thread",
+    kind: THREAD_COMMAND.text.create,
     hostId: "local",
     title: "Source",
   });
@@ -17591,7 +17616,7 @@ it("revalidates the exact returned reply before Chat resume instead of trusting 
     },
   ];
   const sent = await service.execute({
-    kind: "send-chat-turn",
+    kind: THREAD_COMMAND.text.sendTurn,
     threadId: created.thread.id,
     expectedVersion: created.thread.version,
     prompt: "Person edited reference",
@@ -17605,7 +17630,7 @@ it("revalidates the exact returned reply before Chat resume instead of trusting 
   const before = fakeDriver.sentTurns.length;
   await expect(
     service.execute({
-      kind: "resume-chat-turn",
+      kind: THREAD_COMMAND.text.resumeTurn,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId: sent.turn.id,
@@ -17638,7 +17663,7 @@ describe("continuing a Chat answer a restart cut off", () => {
     } = {},
   ) {
     const created = await fixture.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Answer cut off by a restart",
     });
@@ -17947,7 +17972,7 @@ describe("continuing a Chat answer a restart cut off", () => {
     // The hold only stops the host's own continuation; the person's is theirs.
     const current = fixture.service.read(thread.id).thread;
     await fixture.service.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: current.id,
       expectedVersion: current.version,
       prompt: RESTART_CONTINUATION_PROMPT,
@@ -17999,7 +18024,7 @@ describe("continuing a Chat answer a restart cut off", () => {
     const fixture = openFixture();
     const thread = await cutOffAnswer(fixture);
     await fixture.service.execute({
-      kind: "set-chat-thread-restart-continuation",
+      kind: THREAD_COMMAND.text.setRestartContinuation,
       threadId: thread.id,
       expectedVersion: fixture.service.read(thread.id).thread.version,
       continueAfterRestart: false,
@@ -18074,13 +18099,13 @@ it("refuses Chat retry and resume while the host is draining before an update, i
     },
   });
   const created = await fixture.service.execute({
-    kind: "create-chat-thread",
+    kind: THREAD_COMMAND.text.create,
     hostId: "local",
     title: "Drain test",
   });
   if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
   const sent = await fixture.service.execute({
-    kind: "send-chat-turn",
+    kind: THREAD_COMMAND.text.sendTurn,
     threadId: created.thread.id,
     expectedVersion: created.thread.version,
     prompt: "First attempt",
@@ -18096,7 +18121,7 @@ it("refuses Chat retry and resume while the host is draining before an update, i
   expect(drain.enter(10)).toEqual({ state: "drained" });
   await expect(
     fixture.service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId: sent.turn.id,
@@ -18107,7 +18132,7 @@ it("refuses Chat retry and resume while the host is draining before an update, i
   });
   await expect(
     fixture.service.execute({
-      kind: "resume-chat-turn",
+      kind: THREAD_COMMAND.text.resumeTurn,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId: sent.turn.id,
@@ -18124,7 +18149,7 @@ it("refuses Chat retry and resume while the host is draining before an update, i
   enterDrainDuringPrep = true;
   await expect(
     fixture.service.execute({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId: sent.turn.id,
@@ -18142,7 +18167,7 @@ it("refuses Chat retry and resume while the host is draining before an update, i
   enterDrainDuringPrep = true;
   await expect(
     fixture.service.execute({
-      kind: "resume-chat-turn",
+      kind: THREAD_COMMAND.text.resumeTurn,
       threadId: created.thread.id,
       expectedVersion: view.thread.version,
       turnId: sent.turn.id,
@@ -18256,7 +18281,7 @@ describe("moving a personal conversation", () => {
         childWorkGoing: () => access.busy,
       });
     const created = await laptop.service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Release notes",
     });
@@ -18264,7 +18289,7 @@ describe("moving a personal conversation", () => {
     const threadId = created.thread.id;
     if (citationUrl)
       await laptop.service.execute({
-        kind: "change-chat-research",
+        kind: THREAD_COMMAND.text.changeResearch,
         threadId,
         expectedVersion: created.thread.version,
         researchEnabled: true,
@@ -18273,7 +18298,7 @@ describe("moving a personal conversation", () => {
     const send = (attachmentId?: ReturnType<typeof decodeChatAttachmentId>) =>
       laptop.service.execute(
         {
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId,
           expectedVersion: laptop.service.read(threadId).thread.version,
           prompt: "Summarize our work",
@@ -18494,14 +18519,19 @@ describe("moving a personal conversation", () => {
       async function draft(prompt: string) {
         const { service } = laptop.local;
         const created = await service.execute({
-          kind: "create-chat-thread",
+          kind: THREAD_COMMAND.text.create,
           hostId: "local",
           title: prompt,
         });
         if (created.kind !== "thread-created") throw new Error("No conversation.");
         const threadId = created.thread.id;
         await service.execute(
-          { kind: "send-chat-turn", threadId, expectedVersion: created.thread.version, prompt },
+          {
+            kind: THREAD_COMMAND.text.sendTurn,
+            threadId,
+            expectedVersion: created.thread.version,
+            prompt,
+          },
           window,
         );
         return threadId;
@@ -18543,7 +18573,7 @@ describe("moving a personal conversation", () => {
       const id = decodeThreadId(done.destinationThreadId);
       const { service, fakeDriver } = box.local;
       const next = {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: id,
         expectedVersion: service.read(id).thread.version,
         prompt: "Write the summary",
@@ -18878,7 +18908,7 @@ describe("moving a personal conversation", () => {
     const turn = view.turns.at(-1);
     if (!turn) throw Error("Missing sent turn");
     await laptop.service.execute({
-      kind: "rewind-chat-thread",
+      kind: THREAD_COMMAND.text.rewind,
       threadId,
       expectedVersion: view.thread.version,
       turnId: turn.id,
@@ -19037,7 +19067,7 @@ describe("moving a personal conversation", () => {
     expect(view.contents.some((entry) => entry.body === "Summarize our work")).toBe(true);
     await laptop.service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: local,
         expectedVersion: view.thread.version,
         prompt: "Continue on the laptop",
@@ -19076,7 +19106,7 @@ describe("moving a personal conversation", () => {
       expect(await command(duplicate)).not.toHaveProperty("nextChat");
     }
     const next = {
-      kind: "send-chat-turn" as const,
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: id,
       ...receipt.nextChat,
       prompt: "Draft the conclusion",
@@ -19138,7 +19168,7 @@ describe("moving a personal conversation", () => {
     expect(box.fakeDriver.sentTurns).toHaveLength(0);
     await box.service.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: moved.thread.id,
         expectedVersion: moved.thread.version,
         prompt: "Continue here",
@@ -19260,7 +19290,7 @@ describe("the model a Chat thread's agents run on", () => {
 
   async function createThread(service: ChatService) {
     const created = await service.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       hostId: "local",
       title: "Agents' model",
     });
@@ -19280,7 +19310,7 @@ describe("the model a Chat thread's agents run on", () => {
   ) =>
     service.execute(
       {
-        kind: "set-chat-thread-helper-model",
+        kind: THREAD_COMMAND.text.setHelperModel,
         threadId,
         expectedVersion: options.expectedVersion ?? service.read(threadId).thread.version,
         ...(helperModel === undefined ? {} : { helperModel }),
@@ -19360,7 +19390,7 @@ describe("the model a Chat thread's agents run on", () => {
       await expect(
         service.execute(
           {
-            kind: "create-chat-thread",
+            kind: THREAD_COMMAND.text.create,
             hostId: "local",
             title: "Not the person's",
             helperModel: { kind: "thread-model" },
@@ -19401,14 +19431,19 @@ describe("the model a Chat thread's agents run on", () => {
   it("carries the person's choice on the creation command, checked as a later change is", async () => {
     const { service } = openFixture({ helperModelRolesSetUp: () => false });
     const created = await service.execute(
-      { kind: "create-chat-thread", hostId: "local", title: "Chosen", helperModel: pickedModel },
+      {
+        kind: THREAD_COMMAND.text.create,
+        hostId: "local",
+        title: "Chosen",
+        helperModel: pickedModel,
+      },
       person,
     );
     expect(created).toMatchObject({ kind: "thread-created", thread: { helperModel: pickedModel } });
     await expect(
       service.execute(
         {
-          kind: "create-chat-thread",
+          kind: THREAD_COMMAND.text.create,
           hostId: "local",
           title: "No roles yet",
           helperModel: { kind: "model-roles" },

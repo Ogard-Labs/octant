@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeHostAnswer,
   ProjectBootstrap,
@@ -101,7 +102,7 @@ export async function changeMobileThreadLevel(input: {
     const access = folderAccessOfMode(input.level);
     path = "/api/work/threads/commands";
     command = {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: subject.thread.id,
       expectedVersion: subject.thread.version,
       access,
@@ -110,7 +111,7 @@ export async function changeMobileThreadLevel(input: {
     const access = threadAccessOf(input.level);
     path = "/api/code/commands";
     command = {
-      kind: "change-code-thread-access",
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId: subject.thread.id,
       expectedVersion: subject.thread.version,
       executionPolicy: access.executionPolicy,
@@ -242,7 +243,7 @@ export async function changeMobileDefaultLevel(input: {
       input.transport,
       "/api/work/threads/commands",
       {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: settings.version,
         // The command replaces the default model too, so the one read is sent back.
         ...(settings.defaultProviderInstanceId === undefined ||
@@ -263,7 +264,7 @@ export async function changeMobileDefaultLevel(input: {
     input.transport,
     "/api/code/commands",
     {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: subject.settings.version,
       defaultExecutionPolicy: access.executionPolicy,
       defaultPermissionPersistence: subject.settings.defaultPermissionPersistence,

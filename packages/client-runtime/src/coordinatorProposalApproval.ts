@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeCommand,
   decodeCodeOperationCommand,
@@ -116,7 +117,7 @@ export async function approveCoordinatorProposal(input: {
   let creation: CodeCommand;
   try {
     creation = decodeCodeCommand({
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       threadId,
       projectId: proposal.projectId,
       bindingRevisionId: prepared.bindingRevisionId,
@@ -146,7 +147,7 @@ export async function approveCoordinatorProposal(input: {
   } catch {
     return { status: "refused", message: "The worker could not be described for this host." };
   }
-  if (creation.kind !== "create-managed-code-thread") {
+  if (creation.kind !== THREAD_COMMAND.checkout.createManaged) {
     return { status: "refused", message: "The worker could not be described for this host." };
   }
   const outcome = await input.port.executePlannerProposal({

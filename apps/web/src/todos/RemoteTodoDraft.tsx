@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readRemoteSessionStanding,
   RESTRICTED_REMOTE_SESSION,
@@ -278,7 +279,7 @@ export function RemoteTodoDraft(props: {
     try {
       if (mode === "chat") {
         const created = await clients.chat.execute({
-          kind: "create-chat-thread",
+          kind: THREAD_COMMAND.text.create,
           title: pairedTodoThreadTitle(prompt),
           ...(selectedProject === undefined ? {} : { projectId: selectedProject.id }),
         });
@@ -287,7 +288,7 @@ export function RemoteTodoDraft(props: {
         await link(String(created.thread.id));
         try {
           const selected = await clients.chat.execute({
-            kind: "change-chat-provider",
+            kind: THREAD_COMMAND.text.changeProvider,
             threadId: created.thread.id,
             expectedVersion: created.thread.version,
             providerInstanceId: model.providerInstanceId,
@@ -316,7 +317,7 @@ export function RemoteTodoDraft(props: {
           const submissionId = decodeChatSubmissionId(crypto.randomUUID());
           try {
             const sent = await clients.chat.execute({
-              kind: "send-chat-turn",
+              kind: THREAD_COMMAND.text.sendTurn,
               threadId: selected.thread.id,
               expectedVersion: currentVersion,
               submissionId,
@@ -342,7 +343,7 @@ export function RemoteTodoDraft(props: {
         }
       } else if (selectedProject?.type === "work") {
         const created = await clients.folderThread.execute({
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId: decodeThreadId(crypto.randomUUID()),
           projectId: selectedProject.id,
           bindingRevisionId: selectedProject.bindingRevisionId,
@@ -370,7 +371,7 @@ export function RemoteTodoDraft(props: {
             attachmentIds.push(attachmentId);
           }
           const started = await clients.workTurn.startFirstTurn({
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             requestId: decodeWorkTurnRequestId(crypto.randomUUID()),
             turnId: decodeWorkTurnId(crypto.randomUUID()),
             threadId: created.thread.id,

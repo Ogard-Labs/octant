@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,7 +86,7 @@ describe("CodeFollowUpService", () => {
   it("opens follow-up manually and reads it back durably", async () => {
     const { service } = fixture();
     const result = await service.execute({
-      kind: "open-code-follow-up",
+      kind: THREAD_COMMAND.checkout.openFollowUp,
       threadId,
       expectedVersion: 0 as AggregateVersion,
       reason: "Revisit after review",
@@ -106,7 +107,7 @@ describe("CodeFollowUpService", () => {
   it("completes only with matching acknowledgement and never clears on view", async () => {
     const { service } = fixture();
     await service.execute({
-      kind: "open-code-follow-up",
+      kind: THREAD_COMMAND.checkout.openFollowUp,
       threadId,
       expectedVersion: 0 as AggregateVersion,
       reason: "Approval requested: git-push",
@@ -117,7 +118,7 @@ describe("CodeFollowUpService", () => {
     // Wrong acknowledgement is rejected as invalid.
     await expect(
       service.execute({
-        kind: "complete-code-follow-up",
+        kind: THREAD_COMMAND.checkout.completeFollowUp,
         threadId,
         expectedVersion: 1 as AggregateVersion,
         acknowledgedThroughSequence: 4,
@@ -125,7 +126,7 @@ describe("CodeFollowUpService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
 
     const completed = await service.execute({
-      kind: "complete-code-follow-up",
+      kind: THREAD_COMMAND.checkout.completeFollowUp,
       threadId,
       expectedVersion: 1 as AggregateVersion,
       acknowledgedThroughSequence: 5,
@@ -177,7 +178,7 @@ describe("CodeFollowUpService", () => {
 
     // Acknowledge, then a strictly newer trigger reopens exactly once.
     await service.execute({
-      kind: "complete-code-follow-up",
+      kind: THREAD_COMMAND.checkout.completeFollowUp,
       threadId,
       expectedVersion: 1 as AggregateVersion,
       acknowledgedThroughSequence: 5,
@@ -210,7 +211,7 @@ describe("CodeFollowUpService", () => {
     const { service } = fixture({ lifecycle: "archived" });
     await expect(
       service.execute({
-        kind: "open-code-follow-up",
+        kind: THREAD_COMMAND.checkout.openFollowUp,
         threadId,
         expectedVersion: 0 as AggregateVersion,
         reason: "Blocked",
@@ -223,7 +224,7 @@ describe("CodeFollowUpService", () => {
     const other = decodeThreadId("20000000-0000-4000-8000-0000000000ff");
     await expect(
       missing.execute({
-        kind: "open-code-follow-up",
+        kind: THREAD_COMMAND.checkout.openFollowUp,
         threadId: other,
         expectedVersion: 0 as AggregateVersion,
         reason: "Blocked",
@@ -263,7 +264,7 @@ describe("CodeFollowUpService", () => {
     });
     expect(service.openForListedThreads([threadId])).toEqual(new Set([threadId]));
     await service.execute({
-      kind: "open-code-follow-up",
+      kind: THREAD_COMMAND.checkout.openFollowUp,
       threadId,
       expectedVersion: service.read(threadId).followUpVersion,
       origin: "automatic",
@@ -287,7 +288,7 @@ describe("CodeFollowUpService", () => {
   it("rebuilds follow-up state from the journal via projection reset", async () => {
     const { service, persistence } = fixture();
     await service.execute({
-      kind: "open-code-follow-up",
+      kind: THREAD_COMMAND.checkout.openFollowUp,
       threadId,
       expectedVersion: 0 as AggregateVersion,
       reason: "Approval requested: git-push",

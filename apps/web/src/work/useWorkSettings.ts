@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   AutoReviewer,
   ProviderInstanceId,
@@ -126,7 +127,7 @@ export function useWorkSettings(
       setMessage(undefined);
       try {
         const result = await current.execute({
-          kind: "update-work-settings",
+          kind: THREAD_COMMAND.folder.updateSettings,
           expectedVersion: saved.version,
           ...(model === undefined
             ? {}

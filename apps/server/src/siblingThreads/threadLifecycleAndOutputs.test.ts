@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -439,13 +440,13 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
             },
           } as never;
         }
-        if (cmd.kind === "create-managed-code-thread") {
+        if (cmd.kind === THREAD_COMMAND.checkout.createManaged) {
           return {
             kind: "managed-thread-created",
             thread: makeThread({ title: "New task" }),
           } as never;
         }
-        if (cmd.kind === "create-code-thread") {
+        if (cmd.kind === THREAD_COMMAND.checkout.create) {
           return { kind: "thread-created", thread: makeThread({ title: "New task" }) } as never;
         }
         return { kind: "thread-updated", thread: t } as never;
@@ -674,13 +675,13 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       askApproval,
       executeCodeCommand: async (_w, cmd) => {
         commands.push(cmd as unknown as Record<string, unknown>);
-        if (cmd.kind === "fork-code-thread") {
+        if (cmd.kind === THREAD_COMMAND.checkout.fork) {
           return {
             kind: "managed-thread-created",
             thread: makeThread({ id: cmd.threadId }),
           } as never;
         }
-        if (cmd.kind === "merge-code-fork-context") {
+        if (cmd.kind === THREAD_COMMAND.checkout.mergeForkContext) {
           return mergeBackRefused
             ? ({
                 kind: "fork-context-merge",
@@ -832,7 +833,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
         }),
       ).toMatchObject({ isError: true, result: { error: "action-denied" } });
       expect(askApproval).toHaveBeenCalledTimes(3);
-      expect(commands.some((cmd) => cmd.kind === "rename-code-thread")).toBe(false);
+      expect(commands.some((cmd) => cmd.kind === THREAD_COMMAND.checkout.rename)).toBe(false);
 
       // Fork refuses when no completed turn exists, then supplies required threadId + throughOperationId once one exists.
       posture = "full-access";
@@ -846,7 +847,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       const forked = await run({ operation: "transfer", action: "fork", title: "Branch fork" });
       expect(forked).toMatchObject({ isError: false, result: { status: "forked" } });
       expect(commands.at(-1)).toMatchObject({
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         threadId: "80000000-0000-4000-8000-000000000099",
         sourceThreadId: threadId,
         throughOperationId: completedOpId,
@@ -908,7 +909,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
         result: { error: "point-unavailable" },
       });
       expect(commands.at(-1)).toMatchObject({
-        kind: "merge-code-fork-context",
+        kind: THREAD_COMMAND.checkout.mergeForkContext,
         threadId: forkedThreadId,
         throughOperationId: completedOpId,
       });
@@ -1006,10 +1007,10 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
             },
           } as never;
         }
-        if (cmd.kind === "create-code-thread") {
+        if (cmd.kind === THREAD_COMMAND.checkout.create) {
           return { kind: "thread-created", thread: cmd.thread } as never;
         }
-        if (cmd.kind === "create-managed-code-thread") {
+        if (cmd.kind === THREAD_COMMAND.checkout.createManaged) {
           return {
             kind: "managed-thread-created",
             thread: makeThread({ id: cmd.threadId, title: cmd.title }),
@@ -1127,7 +1128,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       });
       expect(commands[0]).toMatchObject({ kind: "prepare-code-project-checkout", projectId });
       expect(commands[1]).toMatchObject({
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: {
           checkoutId: rootCheckoutId,
           repositoryId: "repo-root",
@@ -1661,7 +1662,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
             },
           } as never;
         }
-        if (cmd.kind === "create-code-thread") {
+        if (cmd.kind === THREAD_COMMAND.checkout.create) {
           return { kind: "thread-created", thread: cmd.thread } as never;
         }
         return { kind: "thread-updated", thread: callerThread } as never;
@@ -2249,7 +2250,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       threads: [{ title: "Isolated task", workspaceStrategy: { type: "worktree" } }],
     });
     expect(launched.isError).toBe(false);
-    const managedCmd = commands.find((cmd) => cmd.kind === "create-managed-code-thread");
+    const managedCmd = commands.find((cmd) => cmd.kind === THREAD_COMMAND.checkout.createManaged);
     const derivedBranch = (managedCmd?.deliveryTarget as { branchIntent?: string } | undefined)
       ?.branchIntent;
     expect(derivedBranch).toBeDefined();
@@ -2294,7 +2295,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     });
     expect(approvals.at(-1)).toContain("reasoning: high");
     expect(commands.at(-1)).toMatchObject({
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       modelId: caller.modelId,
       modelOptionValues: { "service-tier": "flex", effort: "high" },
     });
@@ -2696,11 +2697,11 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
       readCompletedOperations: () => [{ operationId: completedOpId, status: "completed" }],
       executeCodeCommand: async (_windowId, cmd) => {
-        if (cmd.kind === "rename-code-thread") {
+        if (cmd.kind === THREAD_COMMAND.checkout.rename) {
           renames.push(cmd.title);
           return { kind: "thread-updated", thread: siblingThread } as never;
         }
-        if (cmd.kind === "fork-code-thread") {
+        if (cmd.kind === THREAD_COMMAND.checkout.fork) {
           return {
             kind: "thread-forked",
             thread: { ...siblingThread, title: "LEAKED_FORK_SUMMARY" },
@@ -3608,7 +3609,7 @@ describe("thread actions for every running turn", () => {
       isError: false,
       result: { status: "organized", note: expect.stringContaining("never settle automatically") },
     });
-    expect(commands).toEqual([expect.objectContaining({ kind: "complete-work-thread" })]);
+    expect(commands).toEqual([expect.objectContaining({ kind: THREAD_COMMAND.folder.complete })]);
     expect(commands[0]).not.toHaveProperty("settledBy");
     expect(contexts).toEqual([{ settledBy: "agent" }]);
   });
@@ -3633,7 +3634,7 @@ describe("thread actions for every running turn", () => {
         });
         expect(commands).toEqual([
           {
-            kind: "pin-work-thread",
+            kind: THREAD_COMMAND.folder.pin,
             threadId: workSiblingId,
             expectedVersion: 2,
             pinned: action === "pin",
@@ -3784,7 +3785,10 @@ describe("thread actions for every running turn", () => {
         }),
       ).toMatchObject({ isError: false, result: { status: "updated" } });
       // The title comes from the sibling's text, so the caller hears only the receipt.
-      expect(commands.at(-1)).toMatchObject({ kind: "rename-work-thread", title: "March figures" });
+      expect(commands.at(-1)).toMatchObject({
+        kind: THREAD_COMMAND.folder.rename,
+        title: "March figures",
+      });
       const attached = await port.attach({
         windowId,
         callerThreadId: workCallerId,
@@ -3824,12 +3828,12 @@ describe("thread actions for every running turn", () => {
       expect((await port.organize({ ...base, action })).isError).toBe(false);
     }
     expect(commands.map((command) => command.kind)).toEqual([
-      "snooze-work-thread",
-      "wake-work-thread",
-      "complete-work-thread",
-      "reopen-work-thread",
-      "change-work-thread-lifecycle",
-      "change-work-thread-lifecycle",
+      THREAD_COMMAND.folder.snooze,
+      THREAD_COMMAND.folder.wake,
+      THREAD_COMMAND.folder.complete,
+      THREAD_COMMAND.folder.reopen,
+      THREAD_COMMAND.folder.changeLifecycle,
+      THREAD_COMMAND.folder.changeLifecycle,
     ]);
     expect(commands.slice(-2).map((command) => command.lifecycle)).toEqual(["archived", "active"]);
     expect(await port.transfer({ ...base, action: "status" })).toMatchObject({
@@ -4074,7 +4078,7 @@ describe("thread actions for every running turn", () => {
             },
           } as never;
         }
-        if (command.kind === "create-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
           return { kind: "thread-created", thread: { ...caller, id: randomUUID() } } as never;
         }
         return { kind: "thread-updated", thread: sibling } as never;
@@ -4116,7 +4120,7 @@ describe("thread actions for every running turn", () => {
       isError: false,
       result: { status: "organized", note: expect.stringContaining("never settle automatically") },
     });
-    expect(commands[0]).toMatchObject({ kind: "complete-code-thread" });
+    expect(commands[0]).toMatchObject({ kind: THREAD_COMMAND.checkout.complete });
     expect(commands[0]).not.toHaveProperty("settledBy");
     expect(contexts).toEqual([{ settledBy: "agent" }]);
   });
@@ -4179,7 +4183,7 @@ describe("thread actions for every running turn", () => {
     });
     expect(launched.isError).toBe(false);
     expect(code.askApproval).not.toHaveBeenCalled();
-    const create = code.commands.find((command) => command.kind === "create-code-thread");
+    const create = code.commands.find((command) => command.kind === THREAD_COMMAND.checkout.create);
     expect((create?.thread as { executionPolicy?: string } | undefined)?.executionPolicy).toBe(
       "auto-accept-edits",
     );
@@ -4199,7 +4203,7 @@ describe("thread actions for every running turn", () => {
       threads: [{ title: "On OpenAI", providerInstanceId: "openai-1" }],
     });
     expect(launched.isError).toBe(false);
-    const create = code.commands.find((command) => command.kind === "create-code-thread");
+    const create = code.commands.find((command) => command.kind === THREAD_COMMAND.checkout.create);
     expect(create?.thread).toMatchObject({ providerInstanceId: "openai-1", modelId: "gpt-a" });
 
     const ambiguous = codePort(makeThread(), { providerModels: () => offered });
@@ -4251,7 +4255,8 @@ describe("thread actions for every running turn", () => {
       threads: [{ title: "Endpoint", providerInstanceId: "endpoint-1", modelId: "m-1" }],
     });
     expect(
-      toEndpoint.commands.find((command) => command.kind === "create-code-thread")?.thread,
+      toEndpoint.commands.find((command) => command.kind === THREAD_COMMAND.checkout.create)
+        ?.thread,
     ).toMatchObject({ providerInstanceId: "endpoint-1", modelId: "m-1" });
 
     // A pair named whole that the host knows cannot run starts nothing and asks nothing.
@@ -5286,9 +5291,9 @@ describe("thread actions across Projects", () => {
     }
     expect(askApproval).not.toHaveBeenCalled();
     expect(commands.map((command) => command.kind)).toEqual([
-      "complete-code-thread",
-      "rename-code-thread",
-      "change-code-thread-lifecycle",
+      THREAD_COMMAND.checkout.complete,
+      THREAD_COMMAND.checkout.rename,
+      THREAD_COMMAND.checkout.changeLifecycle,
     ]);
   });
 
@@ -5397,7 +5402,7 @@ describe("a launch onto a new worktree from a detached checkout", () => {
     });
 
     expect(launched.isError).toBe(false);
-    const created = commands.find((cmd) => cmd.kind === "create-managed-code-thread");
+    const created = commands.find((cmd) => cmd.kind === THREAD_COMMAND.checkout.createManaged);
     expect(created).toMatchObject({ sourceBranch: oid });
     expect(() => decodeCodeCommand(created)).not.toThrow();
   });
@@ -5454,7 +5459,7 @@ describe("a launch onto a new worktree from a detached checkout", () => {
     });
 
     expect(launched.isError).toBe(false);
-    const created = commands.find((cmd) => cmd.kind === "create-managed-code-thread");
+    const created = commands.find((cmd) => cmd.kind === THREAD_COMMAND.checkout.createManaged);
     expect(created).toMatchObject({ sourceBranch: "main" });
     expect(() => decodeCodeCommand(created)).not.toThrow();
   });

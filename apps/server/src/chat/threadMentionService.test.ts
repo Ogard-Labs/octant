@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -141,12 +142,12 @@ function chatCommandSurface(): {
         readonly modelId?: string;
       };
       const key = String(command.threadId);
-      if (command.kind === "create-chat-thread") {
+      if (command.kind === THREAD_COMMAND.text.create) {
         if (threads.has(key)) throw new Error("Chat thread already exists.");
         threads.set(key, { version: 1 });
         return { kind: "thread-created", thread: { id: key, version: 1 } };
       }
-      if (command.kind === "change-chat-provider") {
+      if (command.kind === THREAD_COMMAND.text.changeProvider) {
         const existing = threads.get(key);
         if (existing === undefined) throw new Error("Chat thread was not found.");
         if (!surface.providerReady)
@@ -1292,12 +1293,12 @@ describe("createFolderlessSideChatFactory", () => {
 
     expect(created).toBe(true);
     expect(execute).toHaveBeenNthCalledWith(1, {
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       threadId: claimedThreadId,
       title: "Side Chat about Release notes",
     });
     expect(execute).toHaveBeenNthCalledWith(2, {
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: claimedThreadId,
       expectedVersion: 1,
       providerInstanceId,

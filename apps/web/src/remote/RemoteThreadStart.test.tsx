@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
@@ -105,7 +106,7 @@ async function startIn(
     }
     sent.push(command);
     if (host.answer !== undefined) return host.answer(command);
-    if (command.kind === "create-code-thread")
+    if (command.kind === THREAD_COMMAND.checkout.create)
       return { kind: "thread-created", thread: command.thread };
     return undefined;
   });
@@ -256,7 +257,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       if (command.kind === "get-worktree-remote-facts") {
         return { kind: "worktree-remote-facts-retrieved", facts: { remotes: [] } };
       }
-      if (command.kind === "create-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.create) {
         created.push(command);
         return { kind: "thread-created", thread: command.thread };
       }
@@ -298,7 +299,8 @@ describe("starting a Code thread from a browser the host's own person paired", (
     await user.click(screen.getByRole("button", { name: "Start thread" }));
 
     await waitFor(() => expect(created).toHaveLength(1));
-    const thread = created[0]?.kind === "create-code-thread" ? created[0].thread : undefined;
+    const thread =
+      created[0]?.kind === THREAD_COMMAND.checkout.create ? created[0].thread : undefined;
     expect(thread?.executionPolicy).toBe("approval-gated");
     expect(thread?.autoApprove).toBeUndefined();
   });
@@ -318,14 +320,14 @@ describe("starting a Code thread from a browser the host's own person paired", (
       },
     });
     expect(offered.toSorted()).toEqual(["Ask first", "Default access", "Plan"]);
-    const thread = sent[0]?.kind === "create-code-thread" ? sent[0].thread : undefined;
+    const thread = sent[0]?.kind === THREAD_COMMAND.checkout.create ? sent[0].thread : undefined;
     expect(thread?.executionPolicy).toBe("approval-gated");
     expect(thread?.autoApprove).not.toBe(true);
   });
 
   it("binds the thread to the current checkout when that is the Project's default", async () => {
     const sent = await startIn(project);
-    expect(sent[0]?.kind).toBe("create-code-thread");
+    expect(sent[0]?.kind).toBe(THREAD_COMMAND.checkout.create);
   });
 
   it("starts in a plain folder the host admitted without Git, in that folder, without asking for a branch", async () => {
@@ -334,7 +336,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       providerGroups,
       { checkout: { kind: "plain-folder", availability: "available", head: { kind: "none" } } },
     );
-    expect(sent[0]?.kind).toBe("create-code-thread");
+    expect(sent[0]?.kind).toBe(THREAD_COMMAND.checkout.create);
     expect(remoteFactReads).toBe(0);
     expect(screen.queryByText(/Create or select a branch/)).toBeNull();
   });
@@ -343,7 +345,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     const sent = await startIn(
       decodeProjectSummary({ ...project, newThreadWorkspace: "managed-worktree" }),
     );
-    expect(sent[0]?.kind).toBe("create-managed-code-thread");
+    expect(sent[0]?.kind).toBe(THREAD_COMMAND.checkout.createManaged);
     // The prefix the person chose in Settings, as on the host's own start screen.
     expect(JSON.stringify(sent[0])).toMatch(/"branchIntent":"henrik\/[a-z0-9-]+"/);
   });
@@ -367,7 +369,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       providerGroups,
       {
         answer: (command) =>
-          command.kind === "create-managed-code-thread"
+          command.kind === THREAD_COMMAND.checkout.createManaged
             ? {
                 kind: "managed-thread-created",
                 thread: { id: command.threadId, checkoutId: worktreeCheckout },
@@ -410,7 +412,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       groups,
     );
     const command = sent[0];
-    const thread = command?.kind === "create-code-thread" ? command.thread : undefined;
+    const thread = command?.kind === THREAD_COMMAND.checkout.create ? command.thread : undefined;
     expect(String(thread?.providerInstanceId)).toBe(untaggedProvider);
   });
 
@@ -422,7 +424,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       }),
     );
     const command = sent[0];
-    const thread = command?.kind === "create-code-thread" ? command.thread : undefined;
+    const thread = command?.kind === THREAD_COMMAND.checkout.create ? command.thread : undefined;
     expect(String(thread?.providerInstanceId)).toBe(allowedProvider);
   });
 
@@ -833,7 +835,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
         return { kind: "worktree-remote-facts-retrieved", facts: { remotes: [] } };
       }
       sent.push(command);
-      if (command.kind === "create-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.create) {
         return { kind: "thread-created", thread: command.thread };
       }
       return undefined;
@@ -911,7 +913,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     await user.click(screen.getByRole("button", { name: "Start thread" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       terminalSession: {
         provider: "claude",
         sessionId: "0b4c1f2e-1111-4111-8111-111111111111",
@@ -995,7 +997,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
             head: { kind: "none" },
           },
         };
-      if (command.kind === "create-code-thread")
+      if (command.kind === THREAD_COMMAND.checkout.create)
         return { kind: "thread-created", thread: command.thread };
       throw new Error("Unexpected Git operation");
     });
@@ -1060,7 +1062,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     );
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: expect.objectContaining({
           projectId: createScratchProject.mock.calls[0]?.[0].projectId,
           executionPolicy: "plan",
@@ -1141,7 +1143,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       }),
     } as unknown as ProjectClient;
     const execute = vi.fn<FolderThreadClient["execute"]>(async (command) => {
-      if (command.kind !== "create-work-thread") throw new Error("unexpected command");
+      if (command.kind !== THREAD_COMMAND.folder.create) throw new Error("unexpected command");
       return {
         kind: "thread-created",
         thread: decodeThreadWithFolderGrant({
@@ -1223,7 +1225,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         projectId: workProject.id,
         title: "Draft Q4 release notes for docs.internal",
         terminalSession: {

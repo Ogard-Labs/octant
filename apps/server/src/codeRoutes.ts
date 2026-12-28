@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CheckWaitSession } from "./code/codeCheckWaits";
@@ -312,14 +313,14 @@ const METHODS = "GET, POST, PUT, DELETE, OPTIONS";
 const HEADERS = [
   "content-type",
   "x-octant-window-capability",
-  "x-octant-code-thread-id",
+  THREAD_HEADERS.checkout.threadId,
   "x-octant-code-checkout-id",
   "x-octant-code-relative-path",
   "x-octant-code-file-device",
   "x-octant-code-file-inode",
   "x-octant-code-expected-digest",
-  "x-octant-code-attachment-id",
-  "x-octant-code-display-name",
+  THREAD_HEADERS.checkout.attachmentId,
+  THREAD_HEADERS.checkout.displayName,
 ].join(", ");
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const decodeGlobalSequence = Schema.decodeUnknownSync(GlobalSequence);
@@ -1096,13 +1097,13 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
     // fork from such a device is refused while this host is in a hub.
     const hubActStartRefusal = (command: CodeCommand | undefined): string | undefined => {
       const projectId =
-        command?.kind === "create-code-thread"
+        command?.kind === THREAD_COMMAND.checkout.create
           ? String(command.thread.projectId)
-          : command?.kind === "create-managed-code-thread" ||
+          : command?.kind === THREAD_COMMAND.checkout.createManaged ||
               command?.kind === "prepare-code-project-checkout" ||
               command?.kind === "get-worktree-remote-facts"
             ? String(command.projectId)
-            : command?.kind === "fork-code-thread"
+            : command?.kind === THREAD_COMMAND.checkout.fork
               ? ""
               : undefined;
       if (projectId === undefined) return undefined;
@@ -1275,7 +1276,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const owner = callerAuthority === "local-window" && !agentGrantSession;
           const repositoryRequest = command !== undefined && isThreadRepositoryCommand(command);
-          const checkWait = command?.kind === "snooze-code-thread-until-checks";
+          const checkWait = command?.kind === THREAD_COMMAND.checkout.snoozeUntilChecks;
           if (checkWait && !owner) {
             return failureResponse(
               {
@@ -1297,7 +1298,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           if (
-            command?.kind === "change-code-thread-document-delivery" &&
+            command?.kind === THREAD_COMMAND.checkout.changeDocumentDelivery &&
             refusesThreadDocumentDelivery(request, command.documentDelivery)
           ) {
             return failureResponse(
@@ -1309,14 +1310,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (
             command !== undefined &&
             callerAuthority !== "local-window" &&
-            ((command.kind === "change-code-thread-access" &&
+            ((command.kind === THREAD_COMMAND.checkout.changeAccess &&
               ((command.strict !== undefined && (command.strict !== true || agentGrantSession)) ||
                 command.fullAccessSandbox !== undefined)) ||
-              (command.kind === "create-code-thread" &&
+              (command.kind === THREAD_COMMAND.checkout.create &&
                 ((command.thread.strict !== undefined &&
                   (command.thread.strict !== true || agentGrantSession)) ||
                   command.thread.fullAccessSandbox !== undefined)) ||
-              (command.kind === "update-code-settings" &&
+              (command.kind === THREAD_COMMAND.checkout.updateSettings &&
                 ((command.defaultStrict !== undefined &&
                   (command.defaultStrict !== true || agentGrantSession)) ||
                   command.defaultFullAccessSandbox !== undefined)))
@@ -1338,14 +1339,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             command !== undefined &&
             (callerAuthority !== "local-window" || agentGrantSession) &&
             (command.kind === "read-code-project-report-page" ||
-              command.kind === "open-code-project-conversation" ||
-              command.kind === "set-code-thread-coordinator" ||
-              command.kind === "set-code-thread-coordinator-bounds" ||
-              command.kind === "set-code-thread-coordinator-choices" ||
-              command.kind === "set-code-thread-coordinator-done-when" ||
-              command.kind === "set-code-thread-message-wake" ||
-              command.kind === "set-code-thread-coordinator-wake" ||
-              (command.kind === "update-code-settings" &&
+              command.kind === THREAD_COMMAND.checkout.openProjectConversation ||
+              command.kind === THREAD_COMMAND.checkout.setCoordinator ||
+              command.kind === THREAD_COMMAND.checkout.setCoordinatorBounds ||
+              command.kind === THREAD_COMMAND.checkout.setCoordinatorChoices ||
+              command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen ||
+              command.kind === THREAD_COMMAND.checkout.setMessageWake ||
+              command.kind === THREAD_COMMAND.checkout.setCoordinatorWake ||
+              (command.kind === THREAD_COMMAND.checkout.updateSettings &&
                 (command.coordinatorStarting !== undefined ||
                   command.coordinatorStartingByProject !== undefined ||
                   command.coordinatorAutoReview !== undefined ||
@@ -1358,14 +1359,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   command.reviewFlowsByProject !== undefined)))
           ) {
             const action =
-              command.kind === "open-code-project-conversation"
+              command.kind === THREAD_COMMAND.checkout.openProjectConversation
                 ? "open the Project conversation"
                 : command.kind === "read-code-project-report-page"
                   ? "read Project reports"
-                  : command.kind === "update-code-settings" &&
+                  : command.kind === THREAD_COMMAND.checkout.updateSettings &&
                       command.reviewFlowsByProject !== undefined
                     ? "change a Project's review flows choice"
-                    : command.kind === "set-code-thread-coordinator-choices"
+                    : command.kind === THREAD_COMMAND.checkout.setCoordinatorChoices
                       ? "change a coordinator's model routing"
                       : "set coordinators and wake switches";
             return failureResponse(
@@ -1382,10 +1383,11 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // only the hub introduced never set it.
           const setsHelperModel =
             command !== undefined &&
-            (command.kind === "set-code-thread-helper-model" ||
-              (command.kind === "create-managed-code-thread" &&
+            (command.kind === THREAD_COMMAND.checkout.setHelperModel ||
+              (command.kind === THREAD_COMMAND.checkout.createManaged &&
                 command.helperModel !== undefined) ||
-              (command.kind === "create-code-thread" && command.thread.helperModel !== undefined));
+              (command.kind === THREAD_COMMAND.checkout.create &&
+                command.thread.helperModel !== undefined));
           if (setsHelperModel && !owner) {
             return failureResponse(
               {
@@ -1401,7 +1403,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // only the hub introduced starts threads, answers them and stops
           // them, and nothing else (maintainer decision, 2026-11-20).
           if (
-            command?.kind === "unlink-code-thread-pull-request" &&
+            command?.kind === THREAD_COMMAND.checkout.unlinkPullRequest &&
             (callerAuthority !== "local-window" || agentGrantSession)
           ) {
             return failureResponse(
@@ -1418,8 +1420,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // under the host's own tracker accounts, so it is the person's act;
           // a device only the hub introduced acts as an agent here.
           if (
-            (command?.kind === "link-code-thread-issue" ||
-              command?.kind === "unlink-code-thread-issue") &&
+            (command?.kind === THREAD_COMMAND.checkout.linkIssue ||
+              command?.kind === THREAD_COMMAND.checkout.unlinkIssue) &&
             (callerAuthority !== "local-window" || agentGrantSession)
           ) {
             return failureResponse(
@@ -1438,8 +1440,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (
             command !== undefined &&
             callerAuthority !== "local-window" &&
-            (command.kind === "set-code-thread-restart-continuation" ||
-              (command.kind === "update-code-settings" &&
+            (command.kind === THREAD_COMMAND.checkout.setRestartContinuation ||
+              (command.kind === THREAD_COMMAND.checkout.updateSettings &&
                 command.restartContinuation !== undefined))
           ) {
             return failureResponse(
@@ -1454,7 +1456,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // A paired device may choose the worktree policy, but only a
           // window on this computer can grant access to ignored .env files.
           if (
-            command?.kind === "update-code-settings" &&
+            command?.kind === THREAD_COMMAND.checkout.updateSettings &&
             command.cloneEnvFilesProjectIds !== undefined &&
             (callerKind !== "local-window" || agentGrantSession)
           ) {
@@ -1471,7 +1473,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // is configured only from a window on this computer, never by a
           // paired device or an agent.
           if (
-            command?.kind === "update-code-settings" &&
+            command?.kind === THREAD_COMMAND.checkout.updateSettings &&
             command.codeToolchains !== undefined &&
             (callerKind !== "local-window" || agentGrantSession)
           ) {
@@ -1489,7 +1491,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // this computer or on a device they paired; no agent-gated or
           // hub-introduced caller may set it.
           if (
-            command?.kind === "update-code-settings" &&
+            command?.kind === THREAD_COMMAND.checkout.updateSettings &&
             command.worktrees !== undefined &&
             (callerAuthority !== "local-window" || agentGrantSession)
           ) {
@@ -1539,8 +1541,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // this host without the person's powers may not make it.
           if (
             callerAuthority !== "local-window" &&
-            (command?.kind === "move-code-thread-account" ||
-              command?.kind === "set-code-thread-usage-limit-handoff")
+            (command?.kind === THREAD_COMMAND.checkout.moveAccount ||
+              command?.kind === THREAD_COMMAND.checkout.setUsageLimitHandoff)
           ) {
             return failureResponse(
               { category: "unauthorized", message: ACCOUNT_MOVE_PERSON_ONLY },
@@ -1553,7 +1555,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // schedules it through its own tool, which asks only under Strict.
           if (
             callerAuthority !== "local-window" &&
-            command?.kind === "move-code-thread-to-worktree"
+            command?.kind === THREAD_COMMAND.checkout.moveToWorktree
           ) {
             return failureResponse(
               {
@@ -1565,7 +1567,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
-          if (command?.kind === "change-code-thread-browser-profile") {
+          if (command?.kind === THREAD_COMMAND.checkout.changeBrowserProfile) {
             return failureResponse(
               {
                 category: "unauthorized",
@@ -1602,7 +1604,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (
             command !== undefined &&
             callerAuthority === "remote-device" &&
-            command.kind === "update-code-settings" &&
+            command.kind === THREAD_COMMAND.checkout.updateSettings &&
             command.shieldModel !== undefined
           ) {
             return failureResponse(
@@ -1615,7 +1617,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           // agent` at this host. Another agent (an agent grant, or any
           // device) never sets it, whatever level its own grant allows.
           if (
-            command?.kind === "create-code-thread" &&
+            command?.kind === THREAD_COMMAND.checkout.create &&
             command.thread.fullAccessRunFlag === true &&
             (callerKind !== "local-window" || agentGrantSession)
           ) {
@@ -1627,8 +1629,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (
             command !== undefined &&
-            (command.kind === "create-code-thread" ||
-              command.kind === "create-managed-code-thread") &&
+            (command.kind === THREAD_COMMAND.checkout.create ||
+              command.kind === THREAD_COMMAND.checkout.createManaged) &&
             refusesTerminalSessionImport(request, command)
           ) {
             return failureResponse(
@@ -1639,7 +1641,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (command !== undefined) {
             if (
-              command.kind === "create-managed-code-thread" &&
+              command.kind === THREAD_COMMAND.checkout.createManaged &&
               callerAuthority === "local-window" &&
               !agentGrantSession &&
               request.headers.get("accept") === "application/x-ndjson"
@@ -1670,7 +1672,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   ...(owner &&
                   (repositoryRequest ||
                     checkWait ||
-                    command.kind === "create-code-thread" ||
+                    command.kind === THREAD_COMMAND.checkout.create ||
                     command.kind === "prepare-code-project-checkout")
                     ? { ownerAdmissionCurrent: () => liveAdmissionCurrent() && admissionCurrent() }
                     : {}),
@@ -1766,7 +1768,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               operation.kind === "switch-git-branch" ||
               operation.kind === "create-git-branch" ||
               operation.kind === "pull-git" ||
-              operation.kind === "rewind-code-thread" ||
+              operation.kind === THREAD_COMMAND.checkout.rewind ||
               operation.kind === "restore-git-checkpoint" ||
               [
                 "prepare-git-hunks",
@@ -2945,7 +2947,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
-        case "project-pull-requests-work-thread": {
+        case "project-pull-request-thread": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
           // Prepares a dedicated PR-branch worktree, creates a Code thread, and
@@ -3525,7 +3527,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
-          const threadHeader = request.headers.get("x-octant-code-thread-id");
+          const threadHeader = request.headers.get(THREAD_HEADERS.checkout.threadId);
           if (threadHeader === null || threadHeader.trim() === "") {
             throw new CodeRouteRejected("Code evidence requires a thread identity.", 400);
           }
@@ -3795,7 +3797,7 @@ type MatchedRoute =
         | "project-pull-requests-rebase-stack"
         | "project-pull-requests-actions"
         | "project-pull-requests-action-context"
-        | "project-pull-requests-work-thread"
+        | "project-pull-request-thread"
         | "project-pull-requests-switches"
         | "project-pull-requests-merge-when-ready"
         | "project-pull-requests-auto-fix"
@@ -3835,15 +3837,15 @@ function readAttachmentUpload(request: Request): {
   readonly displayName: string;
   readonly mediaType: CodeAttachmentMediaType;
 } {
-  const threadHeader = request.headers.get("x-octant-code-thread-id");
+  const threadHeader = request.headers.get(THREAD_HEADERS.checkout.threadId);
   if (threadHeader === null || threadHeader.trim() === "") {
     throw new CodeRouteRejected("Code attachment requires a thread identity.", 400);
   }
-  const attachmentHeader = request.headers.get("x-octant-code-attachment-id");
+  const attachmentHeader = request.headers.get(THREAD_HEADERS.checkout.attachmentId);
   if (attachmentHeader === null || attachmentHeader.trim() === "") {
     throw new CodeRouteRejected("Code attachment requires an attachment identity.", 400);
   }
-  const encodedDisplayName = request.headers.get("x-octant-code-display-name");
+  const encodedDisplayName = request.headers.get(THREAD_HEADERS.checkout.displayName);
   if (encodedDisplayName === null || encodedDisplayName.trim() === "") {
     throw new CodeRouteRejected("Code attachment requires a display name.", 400);
   }
@@ -4007,8 +4009,8 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/project-pull-requests/actions") {
     return { kind: "project-pull-requests-actions" };
   }
-  if (pathname === "/api/code/project-pull-requests/work-thread") {
-    return { kind: "project-pull-requests-work-thread" };
+  if (pathname === THREAD_PROTOCOL.pullRequestThread) {
+    return { kind: "project-pull-request-thread" };
   }
   if (pathname === "/api/code/project-pull-requests/switches") {
     return { kind: "project-pull-requests-switches" };
@@ -4501,7 +4503,7 @@ function decodeFileSaveHeaders(headers: Headers): Omit<CodeFileSaveInput, "text"
     const relativePath = decodeURIComponent(encodedPath);
     if (encodeURIComponent(relativePath) !== encodedPath) throw new Error("non-canonical path");
     return {
-      threadId: decodeThreadId(requiredHeader(headers, "x-octant-code-thread-id")),
+      threadId: decodeThreadId(requiredHeader(headers, THREAD_HEADERS.checkout.threadId)),
       checkoutId: decodeCheckoutId(requiredHeader(headers, "x-octant-code-checkout-id")),
       relativePath: decodeCodeProjectFilePath(relativePath),
       expectedIdentity: {
@@ -5035,12 +5037,12 @@ const FULL_ACCESS_RUN_FLAG_PERSON_ONLY =
 
 function raisesToFullAccess(command: CodeCommand): boolean {
   switch (command.kind) {
-    case "change-code-thread-access":
-    case "create-managed-code-thread":
+    case THREAD_COMMAND.checkout.changeAccess:
+    case THREAD_COMMAND.checkout.createManaged:
       return command.executionPolicy === "full-access";
-    case "create-code-thread":
+    case THREAD_COMMAND.checkout.create:
       return command.thread.executionPolicy === "full-access";
-    case "update-code-settings":
+    case THREAD_COMMAND.checkout.updateSettings:
       return command.defaultExecutionPolicy === "full-access";
     default:
       return false;
@@ -5058,11 +5060,11 @@ const STRICT_LOCAL_ONLY =
  */
 function loosensStrict(command: CodeCommand): boolean {
   switch (command.kind) {
-    case "change-code-thread-access":
+    case THREAD_COMMAND.checkout.changeAccess:
       return command.strict === false || command.strict === null;
-    case "create-code-thread":
+    case THREAD_COMMAND.checkout.create:
       return command.thread.strict === false;
-    case "update-code-settings":
+    case THREAD_COMMAND.checkout.updateSettings:
       return command.defaultStrict === false;
     default:
       return false;

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_AGENT_GRANT_LIMITS,
@@ -164,7 +165,7 @@ describe("the agent grant guard", () => {
       guard({
         path: "/api/code/commands",
         method: "POST",
-        body: { kind: "create-code-thread", thread },
+        body: { kind: THREAD_COMMAND.checkout.create, thread },
       });
     const base = {
       id: "t",
@@ -195,7 +196,7 @@ describe("the agent grant guard", () => {
           path: "/api/code/commands",
           method: "POST",
           body: {
-            kind: "create-code-thread",
+            kind: THREAD_COMMAND.checkout.create,
             thread: { ...base, executionPolicy: "approval-gated", autoApprove: true },
           },
         },
@@ -217,7 +218,7 @@ describe("the agent grant guard", () => {
         {
           path: "/api/code/commands",
           method: "POST",
-          body: { kind: "create-code-thread", thread: { ...thread, ...overrides } },
+          body: { kind: THREAD_COMMAND.checkout.create, thread: { ...thread, ...overrides } },
         },
         scope,
       );
@@ -226,7 +227,11 @@ describe("the agent grant guard", () => {
         {
           path: "/api/work/threads/commands",
           method: "POST",
-          body: { kind: "change-work-thread-access", threadId: ownThread, access: "full-access" },
+          body: {
+            kind: THREAD_COMMAND.folder.changeAccess,
+            threadId: ownThread,
+            access: "full-access",
+          },
         },
         scope,
       );
@@ -294,7 +299,7 @@ describe("the agent grant guard", () => {
       path: "/api/work/threads/commands",
       method: "POST" as const,
       body: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         projectId: granted,
         modelId: "fake-model",
         access: "full-access",
@@ -317,16 +322,16 @@ describe("the agent grant guard", () => {
     const starts = [
       {
         path: "/api/chat/commands",
-        body: { kind: "create-chat-thread", projectId: granted },
+        body: { kind: THREAD_COMMAND.text.create, projectId: granted },
       },
       {
         path: "/api/work/threads/commands",
-        body: { kind: "create-work-thread", projectId: granted, modelId: "fake-model" },
+        body: { kind: THREAD_COMMAND.folder.create, projectId: granted, modelId: "fake-model" },
       },
       {
         path: "/api/code/commands",
         body: {
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: {
             id: "t",
             projectId: granted,
@@ -352,9 +357,9 @@ describe("the agent grant guard", () => {
       });
     }
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "set-chat-thread-helper-model", ownFolderlessThread],
-      ["/api/work/threads/commands", "set-work-thread-helper-model", folderThread],
-      ["/api/code/commands", "set-code-thread-helper-model", ownThread],
+      ["/api/chat/commands", THREAD_COMMAND.text.setHelperModel, ownFolderlessThread],
+      ["/api/work/threads/commands", THREAD_COMMAND.folder.setHelperModel, folderThread],
+      ["/api/code/commands", THREAD_COMMAND.checkout.setHelperModel, ownThread],
     ] as const) {
       for (const helperModel of [{ kind: "thread-model" }, undefined])
         expect(
@@ -369,7 +374,11 @@ describe("the agent grant guard", () => {
 
   it("refuses a mode, a tool, a model, or a route the grant does not name", () => {
     expect(
-      guard({ path: "/api/chat/commands", method: "POST", body: { kind: "create-chat-thread" } }),
+      guard({
+        path: "/api/chat/commands",
+        method: "POST",
+        body: { kind: THREAD_COMMAND.text.create },
+      }),
     ).toBe("refused");
     expect(
       guard({
@@ -383,7 +392,7 @@ describe("the agent grant guard", () => {
         {
           path: "/api/work/threads/commands",
           method: "POST",
-          body: { kind: "create-work-thread", projectId: granted, modelId: "other-model" },
+          body: { kind: THREAD_COMMAND.folder.create, projectId: granted, modelId: "other-model" },
         },
         { models: ["fake-model"] },
       ),
@@ -412,16 +421,21 @@ describe("managing a thread's lifecycle and model", () => {
       {
         path: "/api/code/commands",
         method: "POST",
-        body: { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 1, lifecycle },
+        body: {
+          kind: THREAD_COMMAND.checkout.changeLifecycle,
+          threadId,
+          expectedVersion: 1,
+          lifecycle,
+        },
       },
       { tools: ["start_work", "archive_thread"], ...overrides },
     );
 
   it("keeps direct pins outside an agent grant, even with permission to archive", () => {
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "pin-chat-thread", folderlessThread],
-      ["/api/work/threads/commands", "pin-work-thread", folderThread],
-      ["/api/code/commands", "pin-code-thread", ownThread],
+      ["/api/chat/commands", THREAD_COMMAND.text.pin, folderlessThread],
+      ["/api/work/threads/commands", THREAD_COMMAND.folder.pin, folderThread],
+      ["/api/code/commands", THREAD_COMMAND.checkout.pin, ownThread],
     ] as const) {
       expect(
         guard(
@@ -457,7 +471,7 @@ describe("managing a thread's lifecycle and model", () => {
           path: "/api/chat/commands",
           method: "POST",
           body: {
-            kind: "change-chat-thread-lifecycle",
+            kind: THREAD_COMMAND.text.changeLifecycle,
             threadId: folderlessThread,
             expectedVersion: 1,
             lifecycle: "archived",
@@ -472,7 +486,7 @@ describe("managing a thread's lifecycle and model", () => {
           path: "/api/work/threads/commands",
           method: "POST",
           body: {
-            kind: "change-work-thread-lifecycle",
+            kind: THREAD_COMMAND.folder.changeLifecycle,
             threadId: folderThread,
             expectedVersion: 1,
             lifecycle: "archived",
@@ -493,7 +507,7 @@ describe("managing a thread's lifecycle and model", () => {
         path: "/api/code/commands",
         method: "POST",
         body: {
-          kind: "change-code-thread-provider",
+          kind: THREAD_COMMAND.checkout.changeProvider,
           threadId,
           expectedVersion: 1,
           providerInstanceId: "30000000-0000-4000-8000-0000000000aa",
@@ -511,8 +525,8 @@ describe("managing a thread's lifecycle and model", () => {
     expect(setModel("fake-model", {}, strangerThread)).toBe("refused");
     expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "change-chat-provider", folderlessThread],
-      ["/api/work/threads/commands", "change-work-thread-provider", folderThread],
+      ["/api/chat/commands", THREAD_COMMAND.text.changeProvider, folderlessThread],
+      ["/api/work/threads/commands", THREAD_COMMAND.folder.changeProvider, folderThread],
     ] as const) {
       const request = {
         path,
@@ -542,7 +556,7 @@ describe("managing a thread's lifecycle and model", () => {
         path: "/api/chat/commands",
         method: "POST",
         body: {
-          kind: "change-chat-provider",
+          kind: THREAD_COMMAND.text.changeProvider,
           threadId,
           expectedVersion,
           providerInstanceId: "30000000-0000-4000-8000-0000000000aa",
@@ -602,7 +616,7 @@ describe("an agent session", () => {
       path: "/api/code/commands",
       method: "POST",
       body: {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: {
           id: "50000000-0000-4000-8000-000000000001",
           projectId: granted,
@@ -882,7 +896,7 @@ describe("the sender of each turn", () => {
   // What the host answers when it starts the turn the request named.
   const started = (body: Readonly<Record<string, unknown>>) =>
     Response.json(
-      body["kind"] === "send-chat-turn"
+      body["kind"] === THREAD_COMMAND.text.sendTurn
         ? { kind: "turn-created", turn: { submissionId: body["submissionId"] } }
         : { kind: "provider-turn-state", operationId: body["operationId"], state: "running" },
     );
@@ -897,7 +911,11 @@ describe("the sender of each turn", () => {
     await agent.send({
       path: "/api/chat/commands",
       method: "POST",
-      body: { kind: "send-chat-turn", submissionId: turnKey, threadId: folderlessThread },
+      body: {
+        kind: THREAD_COMMAND.text.sendTurn,
+        submissionId: turnKey,
+        threadId: folderlessThread,
+      },
     });
     expect(sentTurns).toEqual([
       { threadId: projectThread, turnKey },
@@ -909,7 +927,7 @@ describe("the sender of each turn", () => {
     const send = {
       path: "/api/work/turns",
       method: "POST" as const,
-      body: { kind: "start-work-thread-turn", turnId: turnKey, threadId: folderThread },
+      body: { kind: THREAD_COMMAND.folder.startTurn, turnId: turnKey, threadId: folderThread },
     };
     const accepted = session(() =>
       Response.json({ kind: "accepted", turn: { turnId: turnKey, threadId: folderThread } }),
@@ -963,7 +981,7 @@ describe("the sender of each turn", () => {
     await agent.send({
       path: "/api/chat/commands",
       method: "POST",
-      body: { kind: "answer-chat-turn-question", threadId: folderlessThread },
+      body: { kind: THREAD_COMMAND.text.answerTurnQuestion, threadId: folderlessThread },
     });
     expect(sentTurns).toEqual([]);
   });

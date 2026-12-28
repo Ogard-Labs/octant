@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   automationFollowUpTurnPrompt,
   automationThreadFinishedTargetReference,
@@ -54,8 +55,8 @@ export interface CreateAutomationChatDispatchPortOptions {
 }
 
 /**
- * Production Chat adapter. Creates the thread inside the routine's Chat
- * Project through `create-chat-thread`, then sends the task as one turn under
+ * Creates a thread in the routine's Project without a folder grant,
+ * then sends the task as one turn under
  * a submission identity derived from the occurrence, so a retry after a crash
  * finds the turn it already sent. The thread takes the routine's provider and
  * model, not the Chat defaults. Chat has no folder, shell, or Git, so there is
@@ -104,7 +105,7 @@ async function createFolderlessThread(
   }
   try {
     const created = await options.chat.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       threadId: input.threadId,
       title: input.title.length > 0 ? input.title : automationThreadTitle(snapshot.displayName),
       projectId: snapshot.projectId,
@@ -160,7 +161,7 @@ async function startOrRecover(
         String(thread.modelId) !== String(modelId))
     ) {
       await options.chat.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: input.threadId,
         expectedVersion: thread.version,
         providerInstanceId,
@@ -187,7 +188,7 @@ async function startOrRecover(
     const sender = automationMessageSender(input.run, prompt, snapshot.taskPrompt);
     await options.chat.execute(
       {
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: input.threadId,
         expectedVersion: thread.version,
         prompt,

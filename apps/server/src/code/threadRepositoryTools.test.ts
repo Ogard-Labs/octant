@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
@@ -78,7 +79,7 @@ function fixture(
       const byteLength = Buffer.byteLength(state.source);
       const metadata = { identity, byteLength, digest, modifiedNanoseconds: "1" };
       switch (action.kind) {
-        case "open-code-thread-repository-file":
+        case THREAD_COMMAND.checkout.openRepositoryFile:
           return decodeThreadRepositoryResult({
             ...base,
             kind: "thread-repository-file",
@@ -86,14 +87,14 @@ function fixture(
             text: state.source,
             metadata,
           });
-        case "save-code-thread-repository-file":
+        case THREAD_COMMAND.checkout.saveRepositoryFile:
           return decodeThreadRepositoryResult({
             ...base,
             kind: "thread-repository-file-saved",
             relativePath: action.relativePath,
             result: { status: "completed", metadata },
           });
-        case "read-code-thread-repository-diff":
+        case THREAD_COMMAND.checkout.readRepositoryDiff:
           return decodeThreadRepositoryResult({
             ...base,
             kind: "thread-repository-diff",
@@ -247,7 +248,7 @@ describe("thread repository agent tools", () => {
     });
     expect(f.execute).toHaveBeenLastCalledWith(
       {
-        kind: "save-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.saveRepositoryFile,
         checkoutId,
         relativePath: read.path,
         expectedIdentity: identity,

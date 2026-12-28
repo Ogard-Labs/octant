@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -112,7 +113,7 @@ function fixture(options?: FixtureOptions): {
         created.push(creation);
         contexts.push(executionContext);
         const createdThread =
-          creation.kind === "create-code-thread"
+          creation.kind === THREAD_COMMAND.checkout.create
             ? creation.thread
             : ({
                 id: creation.threadId,
@@ -151,7 +152,7 @@ const draft = {
 
 function managedCreation(overrides?: { readonly projectId?: string }): Record<string, unknown> {
   return {
-    kind: "create-managed-code-thread",
+    kind: THREAD_COMMAND.checkout.createManaged,
     threadId: ids.otherThread,
     projectId: overrides?.projectId ?? ids.project,
     bindingRevisionId: ids.binding,
@@ -583,7 +584,7 @@ describe("planner work proposals", () => {
         return {
           kind: "thread-created",
           thread:
-            creation.kind === "create-code-thread"
+            creation.kind === THREAD_COMMAND.checkout.create
               ? creation.thread
               : ({ id: creation.threadId, projectId: creation.projectId } as ThreadWithCheckout),
         };
@@ -759,7 +760,7 @@ describe("planner work proposals", () => {
         values.delete(key);
       },
     };
-    const creation = { kind: "create-code-thread" as const, thread: task };
+    const creation = { kind: THREAD_COMMAND.checkout.create, thread: task };
     const firstSend = vi.fn();
     try {
       const first = createPlannerProposalTask(client, review, creation, storage).then((result) => {
@@ -810,7 +811,7 @@ describe("planner work proposals", () => {
         return {
           kind: "thread-created",
           thread:
-            creation.kind === "create-code-thread"
+            creation.kind === THREAD_COMMAND.checkout.create
               ? creation.thread
               : ({ id: creation.threadId, projectId: creation.projectId } as ThreadWithCheckout),
         };
@@ -924,7 +925,7 @@ describe("planner work proposals", () => {
     });
     expect(outcome.status).toBe("confirmed");
     expect(created).toHaveLength(1);
-    expect(created[0]).toMatchObject({ kind: "create-managed-code-thread" });
+    expect(created[0]).toMatchObject({ kind: THREAD_COMMAND.checkout.createManaged });
     const view = service.readView(windowId, ids.project);
     expect(view.proposals[0]?.proposal).toMatchObject({
       status: "confirmed",
@@ -1062,7 +1063,7 @@ describe("planner work proposals", () => {
     });
     expect(confirmedSame.status).toBe("confirmed");
     expect(created[0]).toMatchObject({
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       providerInstanceId: ids.provider,
       modelId: "model-1",
       modelOptionValues: { thought_level: "high", fast: "false" },
@@ -1087,7 +1088,9 @@ describe("planner work proposals", () => {
     });
     expect(confirmedOther.status).toBe("confirmed");
     expect(
-      created[1]?.kind === "create-managed-code-thread" ? created[1].modelOptionValues : undefined,
+      created[1]?.kind === THREAD_COMMAND.checkout.createManaged
+        ? created[1].modelOptionValues
+        : undefined,
     ).toBeUndefined();
   });
 
@@ -1149,7 +1152,7 @@ describe("planner work proposals", () => {
     expect(confirmed.status).toBe("confirmed");
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       sourceBranch: depBranch,
       startFromOrigin: false,
     });

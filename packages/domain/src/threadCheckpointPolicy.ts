@@ -52,9 +52,9 @@ export type ThreadCheckpointMarkPlan =
   | Readonly<{ status: "refuses"; reason: ThreadCheckpointRefusalReason }>;
 
 export type ThreadCheckpointRestorePlan =
-  | Readonly<{ status: "branches-chat"; threadId: string; turnId: string }>
+  | Readonly<{ status: "branches-thread"; threadId: string; turnId: string }>
   | Readonly<{
-      status: "creates-code-thread";
+      status: "creates-thread-with-checkout";
       sourceThreadId: string;
       operationId: string;
       revision: string;
@@ -142,7 +142,7 @@ export function planThreadCheckpointRestore(input: {
 
   if (anchor.mode === "chat") {
     return {
-      status: "branches-chat",
+      status: "branches-thread",
       threadId: String(anchor.threadId),
       turnId: String(anchor.turnId),
     };
@@ -151,7 +151,7 @@ export function planThreadCheckpointRestore(input: {
   // whose thread reports none is a thread the host can no longer place.
   if (thread.mode !== "code") return refuses("thread-unavailable");
   return {
-    status: "creates-code-thread",
+    status: "creates-thread-with-checkout",
     sourceThreadId: String(anchor.threadId),
     operationId: String(anchor.operationId),
     revision: anchor.revision,

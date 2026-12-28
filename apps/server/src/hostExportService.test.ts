@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeCanvasCreateResult } from "@octant/contracts/canvas-cards";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import { decodeHostId } from "@octant/contracts/host";
@@ -407,7 +408,7 @@ describe("host export", () => {
       ],
       otherChecks: [{ name: "Need check", when: "When the need is unclear.", modelRole: "task" }],
       bounds: { fixesAfterFailedCheck: 2 },
-      useFlowsIn: "every-code-thread",
+      useFlowsIn: THREAD_PROTOCOL.everyCheckoutThread,
     });
     const pagesOf = async (fixture: ReturnType<typeof service>) => {
       const collected = [];

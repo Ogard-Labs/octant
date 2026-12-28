@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
 import {
   decodeThreadId,
@@ -72,7 +73,7 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
       if (thread === undefined) return { status: "refused", reason: "thread-unavailable" };
       const result = await deps
         .execute({
-          kind: "branch-chat-thread",
+          kind: THREAD_COMMAND.text.branch,
           threadId: input.threadId,
           expectedVersion: thread.version,
           turnId: input.turnId,
@@ -154,7 +155,7 @@ export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCh
       let command: CodeCommand;
       try {
         command = decodeCodeCommand({
-          kind: "create-managed-code-thread",
+          kind: THREAD_COMMAND.checkout.createManaged,
           threadId,
           projectId: source.projectId,
           bindingRevisionId: source.bindingRevisionId,

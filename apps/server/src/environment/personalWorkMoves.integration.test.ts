@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm, readFile, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -317,7 +318,7 @@ it("resolves the stored thread before a move and refuses ambiguous or restricted
       expect(await inspect(threadId)).toMatchObject({ status: "refused" });
       expect(moves.propose(request(threadId, "chat"))).toBe(false);
       await source.service.execute(source.windowId, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId,
         hostId: "local",
         projectId: source.projectId,
@@ -420,7 +421,7 @@ it("moves a message another sender wrote as the host stored it, with the frame t
       };
       await source.service.execute(source.windowId, {
         ...authority,
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId,
         title: "Plan the launch",
         access: "plan",
@@ -523,7 +524,7 @@ async function moveWork(
         };
         await source.service.execute(source.windowId, {
           ...authority,
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId,
           title: "Plan the launch",
           access: "plan",
@@ -1394,7 +1395,7 @@ async function moveWork(
         expect(target.projection.list()).toHaveLength(1);
         await expect(
           source.service.execute(source.windowId, {
-            kind: "rename-work-thread",
+            kind: THREAD_COMMAND.folder.rename,
             threadId,
             expectedVersion: 1,
             title: "Later",

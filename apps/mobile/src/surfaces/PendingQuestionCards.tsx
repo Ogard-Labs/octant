@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo } from "react";
 import { executeMobileCodeOperation, type MobileRemoteTransport } from "@octant/client-runtime";
 import {
@@ -152,7 +153,7 @@ async function answerThreadQuestion(
           ? "/api/chat/question-files"
           : "/api/chat/commands",
       body: JSON.stringify({
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         threadId: request.answer.threadId,
         expectedVersion: request.answer.expectedVersion,
         turnId: request.answer.turnId,
@@ -172,7 +173,7 @@ async function answerThreadQuestion(
     body: text,
     headers: {
       "content-type": "text/plain; charset=utf-8",
-      "x-octant-code-thread-id": String(request.answer.threadId),
+      [THREAD_HEADERS.checkout.threadId]: String(request.answer.threadId),
     },
     contentType: "text/plain; charset=utf-8",
   });

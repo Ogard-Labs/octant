@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { decodeChatCommand } from "./chat";
@@ -54,13 +55,13 @@ describe("who sent a message", () => {
     [
       "a Chat send",
       decodeChatCommand,
-      { kind: "send-chat-turn", threadId, expectedVersion: 1, prompt: "Hello" },
+      { kind: THREAD_COMMAND.text.sendTurn, threadId, expectedVersion: 1, prompt: "Hello" },
     ],
     [
       "a Work turn",
       decodeStartFolderThreadTurnCommand,
       {
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: threadId,
         threadId,
         turnId: threadId,

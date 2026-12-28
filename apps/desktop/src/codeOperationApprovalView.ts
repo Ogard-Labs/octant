@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { randomBytes } from "node:crypto";
 import type {
   CodeOperationApprovalChallenge,
@@ -188,7 +189,7 @@ function threadAndProject(
 } {
   if (
     (request.effect.kind === "create-thread-full-access" ||
-      request.effect.kind === "create-managed-code-thread-full-access") &&
+      request.effect.kind === THREAD_PROTOCOL.managedFullAccess) &&
     presentation !== undefined
   ) {
     return {
@@ -227,7 +228,7 @@ function threadAndProject(
         threadId: String(request.effect.thread.id),
         composerId: undefined,
       };
-    case "create-managed-code-thread-full-access":
+    case THREAD_PROTOCOL.managedFullAccess:
       return {
         projectId: String(request.effect.command.projectId),
         threadId: String(request.effect.command.threadId),

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { threadRoute } from "@octant/domain/thread-policy";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import { postWithTypedClaim } from "./typedClaim";
@@ -1362,7 +1363,7 @@ export async function createMobileFolderlessThread(input: {
     method: "POST",
     path: "/api/chat/commands",
     body: JSON.stringify({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       threadId: input.threadId ?? globalThis.crypto.randomUUID(),
       title,
     }),
@@ -1407,7 +1408,7 @@ export async function changeMobileChatProvider(input: {
     method: "POST",
     path: "/api/chat/commands",
     body: JSON.stringify({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       providerInstanceId: input.providerInstanceId,
@@ -1550,7 +1551,7 @@ export async function sendMobileChatTurn(input: {
   }
   const response = await postWithTypedClaim(
     {
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: input.threadId,
       expectedVersion,
       prompt: trimmed,
@@ -1632,7 +1633,7 @@ export async function interruptMobileChatTurn(input: {
   await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "interrupt-chat-turn",
+      kind: THREAD_COMMAND.text.interruptTurn,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       turnId: input.turnId,
@@ -1653,7 +1654,7 @@ export async function retryMobileChatTurn(input: {
   await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       turnId: input.turnId,
@@ -1715,7 +1716,7 @@ export async function completeMobileChatWorkItem(input: {
   await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "complete-chat-work-item",
+      kind: THREAD_COMMAND.text.completeWorkItem,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       itemId: input.itemId,
@@ -1733,7 +1734,7 @@ export async function cancelMobileChatWorkItem(input: {
   await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "cancel-chat-work-item",
+      kind: THREAD_COMMAND.text.cancelWorkItem,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       itemId: input.itemId,
@@ -1751,7 +1752,7 @@ export async function completeMobileChatFollowUp(input: {
   await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "complete-chat-follow-up",
+      kind: THREAD_COMMAND.text.completeFollowUp,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       acknowledgedThroughSequence: input.acknowledgedThroughSequence,

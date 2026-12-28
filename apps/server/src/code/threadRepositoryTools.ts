@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   CodeCheckoutId,
   CodeRelativePath,
@@ -25,17 +26,17 @@ import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 
 export type RepositoryAgentAction =
   | {
-      readonly kind: "read-code-thread-repository-diff";
+      readonly kind: typeof THREAD_COMMAND.checkout.readRepositoryDiff;
       readonly checkoutId: CodeCheckoutId;
       readonly scope: "staged" | "unstaged";
     }
   | {
-      readonly kind: "open-code-thread-repository-file";
+      readonly kind: typeof THREAD_COMMAND.checkout.openRepositoryFile;
       readonly checkoutId: CodeCheckoutId;
       readonly relativePath: CodeRelativePath;
     }
   | {
-      readonly kind: "save-code-thread-repository-file";
+      readonly kind: typeof THREAD_COMMAND.checkout.saveRepositoryFile;
       readonly checkoutId: CodeCheckoutId;
       readonly relativePath: CodeRelativePath;
       readonly expectedIdentity: { readonly device: string; readonly inode: string };
@@ -387,7 +388,7 @@ export function createThreadRepositoryTools(options: Options): AppManagedToolSet
           }
           reads.delete(key);
           action = {
-            kind: "save-code-thread-repository-file",
+            kind: THREAD_COMMAND.checkout.saveRepositoryFile,
             checkoutId,
             relativePath: call.path,
             expectedIdentity: file.metadata.identity,
@@ -397,12 +398,16 @@ export function createThreadRepositoryTools(options: Options): AppManagedToolSet
         } else if (call.operation === "read") {
           reads.delete(key);
           action = {
-            kind: "open-code-thread-repository-file",
+            kind: THREAD_COMMAND.checkout.openRepositoryFile,
             checkoutId,
             relativePath: call.path,
           };
         } else {
-          action = { kind: "read-code-thread-repository-diff", checkoutId, scope: call.scope };
+          action = {
+            kind: THREAD_COMMAND.checkout.readRepositoryDiff,
+            checkoutId,
+            scope: call.scope,
+          };
         }
         if (!access.current()) return refused("tool-authority-stale");
         const answer = await options.execute(action, signal);

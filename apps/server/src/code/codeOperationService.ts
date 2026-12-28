@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import {
@@ -271,7 +272,7 @@ const SERVER_THREAD_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new 
   // A server thread takes no checkpoints, so it rewinds its conversation
   // only; the files part refuses with the reason.
   "preview-code-rewind",
-  "rewind-code-thread",
+  THREAD_COMMAND.checkout.rewind,
   "start-provider-turn",
   "answer-provider-input",
   "answer-provider-approval",
@@ -5501,7 +5502,7 @@ export class CodeOperationService {
     // record, so it is gated as a read; any rewind that puts files back is
     // gated as the in-place restore it performs.
     const operation =
-      command.kind === "rewind-code-thread" && command.scope === "conversation"
+      command.kind === THREAD_COMMAND.checkout.rewind && command.scope === "conversation"
         ? "read"
         : operationFor(command.kind);
     // Opening the person's own confined shell is the only operation this seam
@@ -6409,7 +6410,7 @@ export class CodeOperationService {
           root.checkoutRoot,
           thread.workingFolderId === undefined ? undefined : root.workingDirectory,
         );
-      case "rewind-code-thread":
+      case THREAD_COMMAND.checkout.rewind:
         if (admissionCurrent?.() === false)
           return this.#failed(
             command.operationId,
@@ -7883,7 +7884,7 @@ export class CodeOperationService {
    * reads as the record that removed the turns.
    */
   async #rewind(
-    command: Extract<CodeOperationCommand, { kind: "rewind-code-thread" }>,
+    command: Extract<CodeOperationCommand, { kind: typeof THREAD_COMMAND.checkout.rewind }>,
     thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     checkoutRoot: string,
@@ -10714,7 +10715,7 @@ function operationFor(kind: CodeOperationCommand["kind"]): CodeOperation {
     case "discard-git-changes":
       return "discard";
     case "restore-git-checkpoint":
-    case "rewind-code-thread":
+    case THREAD_COMMAND.checkout.rewind:
       return "restore-checkpoint";
     case "preview-code-rewind":
     case "review-run":

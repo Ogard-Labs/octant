@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeAggregateVersion,
   decodeBindingRevisionId,
@@ -305,7 +306,7 @@ describe("WorkProjectCoordinator", () => {
     await waitFor(() => expect(startFirstTurn).toHaveBeenCalledOnce());
     expect(startFirstTurn).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         prompt: entry.proposal.intent,
       }),
     );

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -174,7 +175,7 @@ function answerProduct(
     }
     if (withBoundProjects && method === "POST" && path === "/api/work/threads/commands") {
       const command = body as Record<string, unknown>;
-      if (command.kind === "create-work-thread") {
+      if (command.kind === THREAD_COMMAND.folder.create) {
         const thread = {
           id: command.threadId,
           projectId: command.projectId,
@@ -207,7 +208,7 @@ function answerProduct(
           checkout: preparedCheckout,
         });
       }
-      if (command.kind === "create-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.create) {
         return Response.json({ kind: "thread-created", thread: command.thread });
       }
     }
@@ -379,7 +380,7 @@ function answerProduct(
     }
     if (method === "POST" && path === "/api/chat/commands") {
       const command = body as { readonly kind?: string };
-      if (command.kind === "send-chat-turn") {
+      if (command.kind === THREAD_COMMAND.text.sendTurn) {
         return Response.json({
           kind: "turn-created",
           turn: {
@@ -886,7 +887,7 @@ describe("RemoteShellView", () => {
           (request) =>
             request.method === "POST" &&
             request.path === "/api/chat/commands" &&
-            (request.body as { kind?: string }).kind === "send-chat-turn",
+            (request.body as { kind?: string }).kind === THREAD_COMMAND.text.sendTurn,
         ),
       ).toBe(true);
     });
@@ -1302,7 +1303,7 @@ describe("RemoteShellView", () => {
       expect(
         seen.some(
           (request) =>
-            (request.body as { kind?: string } | undefined)?.kind === "create-work-thread",
+            (request.body as { kind?: string } | undefined)?.kind === THREAD_COMMAND.folder.create,
         ),
       ).toBe(false);
 
@@ -1371,7 +1372,7 @@ describe("RemoteShellView", () => {
           .map((request) => request.body),
       ).toContainEqual(
         expect.objectContaining({
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           projectId: workProjectId,
           bindingRevisionId,
           providerInstanceId,
@@ -1408,7 +1409,7 @@ describe("RemoteShellView", () => {
           .map((request) => request.body),
       ).toContainEqual(
         expect.objectContaining({
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({
             projectId: codeProjectId,
             checkoutId: preparedCheckout.id,
@@ -1455,7 +1456,8 @@ describe("RemoteShellView", () => {
       expect(
         seen.some(
           (request) =>
-            (request.body as { kind?: string } | undefined)?.kind === "create-code-thread",
+            (request.body as { kind?: string } | undefined)?.kind ===
+            THREAD_COMMAND.checkout.create,
         ),
       ).toBe(false);
     } finally {

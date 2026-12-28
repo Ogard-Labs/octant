@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
@@ -80,8 +81,13 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthori
 
 const JSON_BODY_LIMIT = 1_048_576;
 const METHODS = "DELETE, GET, POST, OPTIONS";
-const HEADERS =
-  "content-type, x-octant-window-capability, x-octant-chat-thread-id, x-octant-chat-attachment-id, x-octant-chat-display-name";
+const HEADERS = [
+  "content-type",
+  "x-octant-window-capability",
+  THREAD_HEADERS.text.threadId,
+  THREAD_HEADERS.text.attachmentId,
+  THREAD_HEADERS.text.displayName,
+].join(", ");
 /**
  * The preference (RFC 7240) of a client that follows the thread by itself: the
  * answer to a message comes once the message is in, not once the reply ends. A
@@ -161,18 +167,19 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     const scope = dependencies.hubActScope?.();
     if (scope === undefined) return undefined;
     const action: HubActAction =
-      command.kind === "create-chat-thread" || command.kind === "branch-chat-thread"
+      command.kind === THREAD_COMMAND.text.create || command.kind === THREAD_COMMAND.text.branch
         ? "start"
-        : command.kind === "interrupt-chat-turn" || command.kind === "force-stop-chat-turn"
+        : command.kind === THREAD_COMMAND.text.interruptTurn ||
+            command.kind === THREAD_COMMAND.text.forceStopTurn
           ? "stop"
-          : command.kind === "answer-chat-turn-question"
+          : command.kind === THREAD_COMMAND.text.answerTurnQuestion
             ? "answer"
             : "turn";
-    if (command.kind === "create-chat-thread") {
+    if (command.kind === THREAD_COMMAND.text.create) {
       const projectId = command.projectId === undefined ? undefined : String(command.projectId);
       return hubActRefusal(scope, projectId, action);
     }
-    if (command.kind === "update-chat-settings") {
+    if (command.kind === THREAD_COMMAND.text.updateSettings) {
       return hubActRefusal(scope, undefined, action);
     }
     const currentRefusal = hubActRefusal(
@@ -181,7 +188,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       action,
     );
     if (currentRefusal !== undefined) return currentRefusal;
-    if (command.kind === "move-chat-thread") {
+    if (command.kind === THREAD_COMMAND.text.move) {
       const targetProjectId =
         command.projectId === undefined ? undefined : String(command.projectId);
       return hubActRefusal(scope, targetProjectId, action);
@@ -608,7 +615,8 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         }
         if (
           fileAnswer !==
-          (command.kind === "answer-chat-turn-question" && command.attachments !== undefined)
+          (command.kind === THREAD_COMMAND.text.answerTurnQuestion &&
+            command.attachments !== undefined)
         ) {
           return failureResponse(
             {
@@ -630,8 +638,8 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           );
         }
         if (
-          command.kind === "create-tools-off-chat-thread" ||
-          command.kind === "send-tools-off-chat-turn"
+          command.kind === THREAD_COMMAND.text.createToolsOff ||
+          command.kind === THREAD_COMMAND.text.sendToolsOffTurn
         ) {
           if (dependencies.toolsOff === undefined) {
             return failureResponse(
@@ -658,7 +666,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           const service = dependencies.toolsOff(current);
           const { kind, ...input } = command;
           const result =
-            kind === "create-tools-off-chat-thread"
+            kind === THREAD_COMMAND.text.createToolsOff
               ? { kind: "thread-created", thread: service.create(input) }
               : { kind: "turn-created", turn: await service.send(input, request.signal) };
           if (!current()) return denied();
@@ -679,8 +687,9 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         // window on it or on a device they paired.
         if (
           boundPrincipalIsRestricted(request) &&
-          (command.kind === "set-chat-thread-restart-continuation" ||
-            (command.kind === "update-chat-settings" && command.restartContinuation !== undefined))
+          (command.kind === THREAD_COMMAND.text.setRestartContinuation ||
+            (command.kind === THREAD_COMMAND.text.updateSettings &&
+              command.restartContinuation !== undefined))
         ) {
           return failureResponse(
             {
@@ -695,8 +704,8 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         // device that acts on this host without the person's powers may not.
         if (
           boundPrincipalIsRestricted(request) &&
-          (command.kind === "move-chat-thread-account" ||
-            command.kind === "set-chat-thread-usage-limit-handoff")
+          (command.kind === THREAD_COMMAND.text.moveAccount ||
+            command.kind === THREAD_COMMAND.text.setUsageLimitHandoff)
         ) {
           return failureResponse(
             {
@@ -712,8 +721,8 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         // a hub-introduced device may change a thread's model, never this.
         if (
           !boundPrincipalIsThePerson(request) &&
-          (command.kind === "set-chat-thread-helper-model" ||
-            (command.kind === "create-chat-thread" && command.helperModel !== undefined))
+          (command.kind === THREAD_COMMAND.text.setHelperModel ||
+            (command.kind === THREAD_COMMAND.text.create && command.helperModel !== undefined))
         ) {
           return failureResponse(
             { category: "unauthorized", message: THREAD_HELPER_MODEL_REFUSALS["not-a-person"] },
@@ -731,17 +740,17 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             // other device session is refused a secret answer by the service.
             initiator: boundPrincipalIsRestricted(request) ? "agent" : "user",
             ...(boundPrincipalIsAgent(request) ? { fromOutsideAgent: true } : {}),
-            ...(command.kind === "send-chat-turn" ? boundMessageSender(request) : {}),
+            ...(command.kind === THREAD_COMMAND.text.sendTurn ? boundMessageSender(request) : {}),
             // Believed only from the person's own window or paired device.
-            ...(command.kind === "send-chat-turn" &&
+            ...(command.kind === THREAD_COMMAND.text.sendTurn &&
             command.typedByPerson === true &&
             boundPrincipalIsThePerson(request)
               ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
               : {}),
             // Only a turn may describe images; other commands carry no check.
-            ...(command.kind === "send-chat-turn" ||
-            command.kind === "retry-chat-turn" ||
-            command.kind === "resume-chat-turn"
+            ...(command.kind === THREAD_COMMAND.text.sendTurn ||
+            command.kind === THREAD_COMMAND.text.retryTurn ||
+            command.kind === THREAD_COMMAND.text.resumeTurn
               ? imagesCurrentFor(request, dependencies.windowAuthorityStore, now)
               : {}),
           });
@@ -970,7 +979,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           let attachmentThreadId: ThreadId | undefined;
           try {
             attachmentThreadId = decodeStrictThreadHeader(
-              request.headers.get("x-octant-chat-thread-id"),
+              request.headers.get(THREAD_HEADERS.text.threadId),
             );
           } catch {
             attachmentThreadId = undefined;
@@ -1023,7 +1032,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         }
         let threadId: ThreadId;
         try {
-          threadId = decodeStrictThreadHeader(request.headers.get("x-octant-chat-thread-id"));
+          threadId = decodeStrictThreadHeader(request.headers.get(THREAD_HEADERS.text.threadId));
         } catch {
           return failureResponse(
             { category: "invalid", message: "Chat attachment thread is invalid." },
@@ -1093,7 +1102,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         let threadId: ThreadId;
         try {
           attachmentId = decodeChatAttachmentId(decodeURIComponent(pictureMatch?.[1] ?? ""));
-          threadId = decodeStrictThreadHeader(request.headers.get("x-octant-chat-thread-id"));
+          threadId = decodeStrictThreadHeader(request.headers.get(THREAD_HEADERS.text.threadId));
         } catch {
           return invalid("Chat attachment reference is invalid.");
         }
@@ -1242,9 +1251,11 @@ async function readAttachmentUpload(
   let displayName: string;
   let mediaType: string;
   try {
-    threadId = decodeStrictThreadHeader(request.headers.get("x-octant-chat-thread-id"));
-    attachmentId = decodeChatAttachmentId(request.headers.get("x-octant-chat-attachment-id") ?? "");
-    const encodedDisplayName = request.headers.get("x-octant-chat-display-name");
+    threadId = decodeStrictThreadHeader(request.headers.get(THREAD_HEADERS.text.threadId));
+    attachmentId = decodeChatAttachmentId(
+      request.headers.get(THREAD_HEADERS.text.attachmentId) ?? "",
+    );
+    const encodedDisplayName = request.headers.get(THREAD_HEADERS.text.displayName);
     if (encodedDisplayName === null || encodedDisplayName === "") {
       throw new Error("missing display name");
     }
@@ -1570,9 +1581,9 @@ export type { ChatBootstrap, ChatCommandResult, ThreadWithoutFolder };
 
 function asksForAnswerAtAcceptance(request: Request, command: ChatCommand): boolean {
   if (
-    command.kind !== "send-chat-turn" &&
-    command.kind !== "retry-chat-turn" &&
-    command.kind !== "resume-chat-turn"
+    command.kind !== THREAD_COMMAND.text.sendTurn &&
+    command.kind !== THREAD_COMMAND.text.retryTurn &&
+    command.kind !== THREAD_COMMAND.text.resumeTurn
   )
     return false;
   return (request.headers.get("prefer") ?? "")

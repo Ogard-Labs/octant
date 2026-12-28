@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   WindowId,
   WorkAccess,
@@ -45,7 +46,7 @@ export interface CreateGoalLoopWorkRoundRunnerOptions {
   readonly usage: WorkTurnUsageStore;
   /** Builds the ordinary Work turn command for this thread and objective. */
   readonly command: (input: GoalLoopWorkRoundInput) => {
-    readonly kind: "start-work-thread-turn";
+    readonly kind: typeof THREAD_COMMAND.folder.startTurn;
     readonly requestId: string;
     readonly threadId: string;
     readonly turnId: string;

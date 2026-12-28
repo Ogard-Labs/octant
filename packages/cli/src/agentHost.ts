@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS_BY_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   approvalOutsideContentLines,
   hasWorkToolAuthority,
@@ -104,7 +105,7 @@ export async function sendAgentPrompt(
     path: "/api/chat/commands",
     method: "POST",
     body: {
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       prompt,
@@ -142,7 +143,7 @@ export async function answerAgentTurnQuestion(
     path: "/api/chat/commands",
     method: "POST",
     body: {
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       turnId: question.turnId,
@@ -265,7 +266,7 @@ export async function interruptAgentTurn(
     path: "/api/chat/commands",
     method: "POST",
     body: {
-      kind: "interrupt-chat-turn",
+      kind: THREAD_COMMAND.text.interruptTurn,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       turnId: String(turn.id),
@@ -695,7 +696,7 @@ export async function changeAgentModel(
     path: "/api/chat/commands",
     method: "POST",
     body: {
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       providerInstanceId: choice.instanceId,
@@ -878,9 +879,9 @@ export async function uploadAgentAttachment(
     bytes,
     headers: {
       "content-type": mediaType,
-      [`x-octant-${mode}-thread-id`]: threadId,
-      [`x-octant-${mode}-attachment-id`]: attachmentId,
-      [`x-octant-${mode}-display-name`]: encodeURIComponent(basename(path)),
+      [THREAD_HEADERS_BY_ROUTE[mode].threadId]: threadId,
+      [THREAD_HEADERS_BY_ROUTE[mode].attachmentId]: attachmentId,
+      [THREAD_HEADERS_BY_ROUTE[mode].displayName]: encodeURIComponent(basename(path)),
     },
   });
   if (response.status !== 200) {

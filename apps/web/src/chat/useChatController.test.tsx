@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import * as stashStorage from "../composer/composerStashStore";
 import { appendComposerQuote } from "../composer/composerQuote";
 import { observeResultQuoteSend, sentResultQuotes } from "../composer/resultQuoteDraft";
@@ -281,7 +282,7 @@ describe("Chat in the shared sidebar", () => {
       expect(await result.current.completeThread(threadId)).toMatchObject({ status: "ok" });
     });
     expect(client.execute).toHaveBeenCalledWith({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId,
       expectedVersion: first.version,
     });
@@ -367,10 +368,11 @@ describe("useChatController", () => {
     const store = createComposerThreadDraftStore(memoryDraftStorage());
     store.write("chat", threadId, { text: "  Hello  ", caretIndex: 5, stagedDropped: false });
     const execute = vi.fn<ChatClient["execute"]>(async (command) => {
-      if (command.kind === "create-tools-off-chat-thread") {
+      if (command.kind === THREAD_COMMAND.text.createToolsOff) {
         return { kind: "thread-created", thread };
       }
-      if (command.kind !== "send-tools-off-chat-turn") throw new Error("Unexpected command");
+      if (command.kind !== THREAD_COMMAND.text.sendToolsOffTurn)
+        throw new Error("Unexpected command");
       return { kind: "turn-created", turn: toolsOffTurn(command.submissionId) };
     });
     const client = createMockClient({
@@ -394,7 +396,7 @@ describe("useChatController", () => {
       expect(await result.current.sendTurn("ordinary")).toBe(false);
       expect((await result.current.archiveThread(threadId)).status).toBe("refused");
       await result.current.execute({
-        kind: "change-chat-research",
+        kind: THREAD_COMMAND.text.changeResearch,
         threadId,
         expectedVersion: thread.version,
         researchEnabled: true,
@@ -414,7 +416,7 @@ describe("useChatController", () => {
     expect(execute).not.toHaveBeenCalled();
     await act(async () => {
       const created = await result.current.execute({
-        kind: "create-tools-off-chat-thread",
+        kind: THREAD_COMMAND.text.createToolsOff,
         toolsOff: true,
         providerInstanceId: thread.providerInstanceId,
         modelId: thread.modelId,
@@ -427,7 +429,7 @@ describe("useChatController", () => {
     await act(async () => expect(await result.current.sendToolsOffTurn?.()).toBe(false));
     const sent = execute.mock.calls[1]?.[0];
     expect(sent).toEqual({
-      kind: "send-tools-off-chat-turn",
+      kind: THREAD_COMMAND.text.sendToolsOffTurn,
       threadId,
       prompt: "Hello",
       expectedVersion: thread.version,
@@ -447,7 +449,8 @@ describe("useChatController", () => {
     const base = threadView(1);
     const thread = { ...base.thread, toolsOff: true, restartContinuationOff: true } as const;
     const execute = vi.fn<ChatClient["execute"]>(async (command) => {
-      if (command.kind !== "send-tools-off-chat-turn") throw new Error("Unexpected command");
+      if (command.kind !== THREAD_COMMAND.text.sendToolsOffTurn)
+        throw new Error("Unexpected command");
       return { kind: "turn-created", turn: toolsOffTurn(command.submissionId) };
     });
     execute.mockRejectedValueOnce(new Error("Response lost."));
@@ -487,7 +490,8 @@ describe("useChatController", () => {
         thread: vi.fn(async () => view),
         subscribe: vi.fn(async function* () {}),
         execute: vi.fn<ChatClient["execute"]>(async (command) => {
-          if (command.kind !== "send-tools-off-chat-turn") throw new Error("Unexpected command");
+          if (command.kind !== THREAD_COMMAND.text.sendToolsOffTurn)
+            throw new Error("Unexpected command");
           view = { ...view, turns: [toolsOffTurn(command.submissionId)] };
           throw new Error("Response lost.");
         }),
@@ -1255,7 +1259,7 @@ describe("useChatController", () => {
       ).toMatchObject({ status: "refused" });
     });
     expect(execute).toHaveBeenCalledExactlyOnceWith({
-      kind: "pin-chat-thread",
+      kind: THREAD_COMMAND.text.pin,
       threadId,
       expectedVersion: threadView(1).thread.version,
       pinned: false,
@@ -1272,8 +1276,8 @@ describe("useChatController", () => {
         thread: {
           ...listed,
           version: 6,
-          ...(command.kind === "pin-chat-thread" && command.pinned ? { pinned: true } : {}),
-          ...(command.kind === "change-chat-thread-lifecycle"
+          ...(command.kind === THREAD_COMMAND.text.pin && command.pinned ? { pinned: true } : {}),
+          ...(command.kind === THREAD_COMMAND.text.changeLifecycle
             ? { lifecycle: command.lifecycle }
             : {}),
         },
@@ -1313,7 +1317,7 @@ describe("useChatController", () => {
       });
     });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "pin-chat-thread",
+      kind: THREAD_COMMAND.text.pin,
       threadId,
       expectedVersion: 5,
       pinned: true,
@@ -1324,7 +1328,7 @@ describe("useChatController", () => {
       expect(await result.current.archiveThread(threadId)).toEqual({ status: "ok" });
     });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId,
       expectedVersion: 5,
       lifecycle: "archived",
@@ -1434,7 +1438,7 @@ describe("useChatController", () => {
           thread: {
             ...held,
             version: held.version + 1,
-            ...(command.kind === "pin-chat-thread" ? { pinned: true } : {}),
+            ...(command.kind === THREAD_COMMAND.text.pin ? { pinned: true } : {}),
           },
         });
         if (answer.kind === "thread-updated") held = answer.thread;
@@ -1493,7 +1497,7 @@ describe("useChatController", () => {
         thread: {
           ...held,
           version: held.version + 1,
-          ...(command.kind === "change-chat-thread-lifecycle"
+          ...(command.kind === THREAD_COMMAND.text.changeLifecycle
             ? { lifecycle: command.lifecycle }
             : {}),
         },
@@ -1556,7 +1560,7 @@ describe("useChatController", () => {
       });
     });
     expect(execute).toHaveBeenCalledWith({
-      kind: "change-chat-thread-lifecycle",
+      kind: THREAD_COMMAND.text.changeLifecycle,
       threadId,
       expectedVersion: 4,
       lifecycle: "active",
@@ -1660,7 +1664,7 @@ describe("useChatController", () => {
       await result.current.completeThread(threadId);
     });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "complete-chat-thread",
+      kind: THREAD_COMMAND.text.complete,
       threadId,
       expectedVersion: 5,
     });
@@ -1670,10 +1674,10 @@ describe("useChatController", () => {
       await result.current.reopenThread(threadId);
     });
     expect(execute.mock.calls.map(([command]) => command.kind)).toEqual([
-      "complete-chat-thread",
-      "snooze-chat-thread",
-      "wake-chat-thread",
-      "reopen-chat-thread",
+      THREAD_COMMAND.text.complete,
+      THREAD_COMMAND.text.snooze,
+      THREAD_COMMAND.text.wake,
+      THREAD_COMMAND.text.reopen,
     ]);
     expect(execute.mock.calls[1]?.[0]).toMatchObject({ until: "2026-09-08T09:00:00.000Z" });
   });
@@ -1708,7 +1712,7 @@ describe("useChatController", () => {
       await result.current.reopenThread(threadId, { undoesSettle: true });
     });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "reopen-chat-thread",
+      kind: THREAD_COMMAND.text.reopen,
       threadId,
       expectedVersion: 2,
       undoesSettle: true,
@@ -1721,7 +1725,7 @@ describe("useChatController", () => {
       await result.current.reopenThread(threadId, { undoesSettle: true });
     });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "reopen-chat-thread",
+      kind: THREAD_COMMAND.text.reopen,
       threadId,
       expectedVersion: 2,
     });
@@ -1796,7 +1800,7 @@ describe("useChatController", () => {
 
     expect(outcome).toEqual({ status: "ok" });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId,
       expectedVersion: 5,
       prompt: "tighten the summary",
@@ -2706,7 +2710,7 @@ describe("useChatController", () => {
     expect(result.current.pendingDraft).toBe("");
     expect(result.current.toolCatalogHandoffRequired).toBe(false);
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       toolCatalogHandoff: true,
       threadId,
       expectedVersion: threadView(1).thread.version,
@@ -2744,7 +2748,7 @@ describe("useChatController", () => {
     let commandResult;
     await act(async () => {
       commandResult = await result.current.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         title: "New chat",
         hostId: "local" as never,
       });
@@ -2774,7 +2778,7 @@ describe("useChatController", () => {
     let commandResult;
     await act(async () => {
       commandResult = await result.current.execute({
-        kind: "branch-chat-thread",
+        kind: THREAD_COMMAND.text.branch,
         threadId,
         expectedVersion: 1 as never,
         turnId: "00000000-0000-4000-8000-000000000899" as never,
@@ -2817,7 +2821,7 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.bootstrap).toEqual(current));
 
     const command = {
-      kind: "update-chat-settings" as const,
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: current.settings.version,
       defaultProviderInstanceId: current.settings.defaultProviderInstanceId,
       defaultModelId: current.settings.defaultModelId,
@@ -2868,7 +2872,7 @@ describe("useChatController", () => {
       await act(async () =>
         expect(
           await result.current.updateSettings({
-            kind: "update-chat-settings" as const,
+            kind: THREAD_COMMAND.text.updateSettings,
             expectedVersion: current.settings.version,
             defaultProviderInstanceId: current.settings.defaultProviderInstanceId,
             defaultModelId: current.settings.defaultModelId,
@@ -2896,7 +2900,8 @@ describe("useChatController", () => {
       thread: vi.fn(async () => threadView(1)),
       subscribe: vi.fn(async function* () {}),
       execute: vi.fn(async (command) => {
-        if (command.kind !== "update-chat-settings") throw new Error("unexpected command");
+        if (command.kind !== THREAD_COMMAND.text.updateSettings)
+          throw new Error("unexpected command");
         const expected = command.expectedVersion as unknown as number;
         seen.push({ modelId: String(command.defaultModelId), expectedVersion: expected });
         if (expected !== version) throw new Error(`conflict: expected ${String(version)}`);
@@ -2916,7 +2921,7 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.bootstrap).toEqual(current));
 
     const command = (modelId: string) => ({
-      kind: "update-chat-settings" as const,
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: current.settings.version,
       defaultProviderInstanceId: current.settings.defaultProviderInstanceId,
       defaultModelId: modelId as never,
@@ -2967,7 +2972,7 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.bootstrap).toEqual(current));
 
     const command = (modelId: string) => ({
-      kind: "update-chat-settings" as const,
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: current.settings.version,
       defaultProviderInstanceId: current.settings.defaultProviderInstanceId,
       defaultModelId: modelId as never,
@@ -3014,7 +3019,7 @@ describe("useChatController", () => {
     await act(async () =>
       expect(
         await result.current.updateSettings({
-          kind: "update-chat-settings",
+          kind: THREAD_COMMAND.text.updateSettings,
           expectedVersion: current.settings.version,
           defaultProviderInstanceId: current.settings.defaultProviderInstanceId,
           defaultModelId: current.settings.defaultModelId,
@@ -3052,7 +3057,7 @@ describe("useChatController", () => {
     await act(async () =>
       expect(
         await result.current.updateSettings({
-          kind: "update-chat-settings",
+          kind: THREAD_COMMAND.text.updateSettings,
           expectedVersion: current.settings.version,
           defaultProviderInstanceId: current.settings.defaultProviderInstanceId,
           defaultModelId: current.settings.defaultModelId,
@@ -3240,7 +3245,7 @@ describe("useChatController", () => {
     act(() => result.current.setPendingDraft("do not keep"));
     await act(async () => {
       await result.current.execute({
-        kind: "delete-chat-thread",
+        kind: THREAD_COMMAND.text.delete,
         threadId,
         expectedVersion: threadView(1).thread.version,
       });
@@ -3346,7 +3351,7 @@ describe("useChatController model changes", () => {
     await waitFor(() => expect(result.current.activeView?.thread.modelId).toBe("model-a"));
     await act(async () => {
       await result.current.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId,
         expectedVersion: initial.thread.version,
         providerInstanceId: updated.thread.providerInstanceId,
@@ -4231,7 +4236,7 @@ describe("useChatController thread windows", () => {
 
     await act(async () => {
       await result.current.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId,
         expectedVersion: result.current.activeView!.thread.version,
         turnId: turnIdAt(40) as never,
@@ -4348,7 +4353,7 @@ describe("useChatController thread windows", () => {
     await act(async () => result.current.loadEarlier());
     await act(async () => {
       await result.current.execute({
-        kind: "rename-chat-thread",
+        kind: THREAD_COMMAND.text.rename,
         threadId,
         expectedVersion: result.current.activeView!.thread.version,
         title: "Renamed",
@@ -4467,7 +4472,7 @@ it("sends the exact edited return reference while preserving a newer reply appen
   });
   expect(client.execute).toHaveBeenCalledWith(
     expect.objectContaining({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       prompt: "Person edited returned excerpt",
       sideChatReturns: [reference],
     }),

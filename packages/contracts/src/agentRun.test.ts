@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { Schema } from "effect";
 import { decodeChatCommand } from "./chat";
 import { describe, expect, it } from "vitest";
@@ -649,7 +650,7 @@ describe("Agent result delivery marks", () => {
     ])
       expect(() => decode(invalid)).toThrow();
     const command = {
-      kind: "deliver-chat-agent-result",
+      kind: THREAD_COMMAND.text.deliverAgentResult,
       threadId: second,
       expectedVersion: 1,
       runId: first,

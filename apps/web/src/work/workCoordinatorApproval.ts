@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadWorkingDirectory,
   decodeThreadId,
@@ -144,7 +145,7 @@ export async function approveWorkCoordinatorProposal(input: {
   const modelId = entry.proposal.workerOptions?.modelId ?? coordinatorThread.modelId;
 
   const creation: CreateFolderThreadCommand = {
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId,
     hostId,
     projectId: entry.proposal.projectId,
@@ -214,7 +215,7 @@ export async function approveWorkCoordinatorProposal(input: {
   if (input.turnClient !== undefined && input.hostId !== undefined) {
     try {
       const started = await input.turnClient.startFirstTurn({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: created.id,
         turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),

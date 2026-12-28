@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadWithCheckout,
   decodeProjectId,
@@ -170,7 +171,7 @@ function harness(choices: CoordinatorChoices | undefined = ownRoles) {
           bindingRevisionId: "70000000-0000-4000-8000-000000000001",
         } as never;
       }
-      if (command.kind === "create-managed-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.createManaged) {
         threads.set(
           String(command.threadId),
           checkoutThread(String(command.threadId), {
@@ -222,7 +223,7 @@ function start(fields: Record<string, unknown>, callerThreadId = COORDINATOR) {
 }
 
 function created(h: ReturnType<typeof harness>) {
-  return h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+  return h.executed.find((entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged);
 }
 
 /** The router a helper's route is resolved by, over the same Settings and Project roles. */

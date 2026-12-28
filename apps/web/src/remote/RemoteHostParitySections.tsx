@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import { createPersonMemoryClient } from "@octant/client-runtime/person-memory-client";
@@ -183,7 +184,7 @@ export function RemoteNavigatorSettings(
     async (input: CodeSettingsUpdate): Promise<boolean> => {
       if (codeSettings === undefined) return false;
       const result = await codeClient.execute({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: codeSettings.version,
         ...input,
       });

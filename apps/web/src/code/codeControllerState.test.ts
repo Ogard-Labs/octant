@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   ProviderContextBreakdown,
   AggregateVersion,
@@ -29,7 +30,7 @@ const expectedVersion = 1 as AggregateVersion;
 describe("commandReloadsThread", () => {
   it("keeps the open conversation when only the thread's model or reasoning changes", () => {
     const reasoning: CodeCommand = {
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId,
       expectedVersion,
       providerInstanceId: "provider" as ProviderInstanceId,
@@ -37,7 +38,7 @@ describe("commandReloadsThread", () => {
       modelOptionValues: { effort: "high" },
     };
     const rename: CodeCommand = {
-      kind: "rename-code-thread",
+      kind: THREAD_COMMAND.checkout.rename,
       threadId,
       expectedVersion,
       title: "Renamed",

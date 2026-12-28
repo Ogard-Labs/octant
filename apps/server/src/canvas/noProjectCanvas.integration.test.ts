@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -171,7 +172,7 @@ async function startHolidayThread(
   const now = new Date().toISOString();
   const created = decodeCodeCommandResult(
     await json("/api/code/commands", "POST", {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: {
         ...binding,
         id: randomUUID(),

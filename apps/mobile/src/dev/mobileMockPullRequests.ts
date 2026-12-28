@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeProjectPullRequestView,
   type CodePullRequestReactionContent,
@@ -633,7 +634,7 @@ export function createMockPullRequests(
           ),
         });
       }
-      case "/api/code/project-pull-requests/work-thread": {
+      case THREAD_PROTOCOL.pullRequestThread: {
         const row = named(body);
         if (row === undefined) return new Response("", { status: 404 });
         if (row.state === "merged") return json({ status: "refused", reason: "merged" });

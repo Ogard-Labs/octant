@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
@@ -231,7 +232,7 @@ describe("a Chat question on the phone", () => {
       expect(sent).toHaveLength(1);
       expect(sent[0]?.path).toBe("/api/chat/question-files");
       expect(JSON.parse(String(sent[0]?.body))).toMatchObject({
-        kind: "answer-chat-turn-question",
+        kind: THREAD_COMMAND.text.answerTurnQuestion,
         ...request.answer,
         attachments: [
           {
@@ -262,7 +263,7 @@ describe("a Chat question on the phone", () => {
     expect(command?.path).toBe("/api/chat/commands");
     const body = JSON.parse(String(command?.body)) as Record<string, unknown>;
     expect(body).toMatchObject({
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: folderlessThreadId,
       expectedVersion: 7,
       requestId: "q-1",

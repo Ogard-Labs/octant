@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ThreadWithCheckout, EventEnvelope, Project } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createCheckpointChatPort, createCheckpointCodePort } from "./threadCheckpointPorts";
@@ -91,7 +92,7 @@ describe("Chat's side of a checkpoint", () => {
     });
 
     expect(execute).toHaveBeenCalledWith({
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: ids.folderlessThread,
       expectedVersion: 9,
       turnId: ids.chatTurn,

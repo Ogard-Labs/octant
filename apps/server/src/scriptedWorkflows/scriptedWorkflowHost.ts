@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
   decodeThreadId,
@@ -153,7 +154,7 @@ export function createScriptedWorkflowWorkReceiver(
     },
     cancelTurn: async (turn) => {
       await deps.turns.cancelFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-        kind: "cancel-work-turn",
+        kind: THREAD_COMMAND.folder.cancelTurn,
         requestId: decodeWorkTurnRequestId(turn.requestId),
         threadId: decodeThreadId(turn.threadId),
         turnId: decodeWorkTurnId(turn.turnId),
@@ -449,7 +450,7 @@ export function createScriptedWorkflowCodeReceiver(
       await deps.code.execute(
         ROUTINE_HOST_SCOPE_ID,
         {
-          kind: "create-managed-code-thread",
+          kind: THREAD_COMMAND.checkout.createManaged,
           threadId: creation.threadId,
           projectId,
           bindingRevisionId: prepared.bindingRevisionId,

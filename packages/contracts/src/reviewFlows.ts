@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import { NATIVE_HARNESS_BUILT_IN_SLOTS, NativeHarnessSlotId } from "./nativeHarnessRouting";
 import { REVIEW_FLOW_ONE_LINE, ReviewFlowName } from "./reviewFlowNames";
@@ -73,7 +74,10 @@ export const DEFAULT_REVIEW_FLOWS_BOUNDS: Readonly<Record<ReviewFlowsBoundName, 
 };
 
 /** Which threads read flows: a coordinator and its workers, or every Code thread as well. */
-export const ReviewFlowsUseIn = Schema.Literals(["coordinator-threads", "every-code-thread"]);
+export const ReviewFlowsUseIn = Schema.Literals([
+  "coordinator-threads",
+  THREAD_PROTOCOL.everyCheckoutThread,
+]);
 export type ReviewFlowsUseIn = typeof ReviewFlowsUseIn.Type;
 export const DEFAULT_REVIEW_FLOWS_USE_IN: ReviewFlowsUseIn = "coordinator-threads";
 

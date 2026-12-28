@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -537,7 +538,7 @@ it.each([
           });
           const threadId = decodeThreadId(randomUUID());
           const created = await source.service.execute(source.windowId, {
-            kind: "create-managed-code-thread",
+            kind: THREAD_COMMAND.checkout.createManaged,
             threadId,
             projectId: source.projectId,
             bindingRevisionId: source.bindingRevisionId,
@@ -1481,7 +1482,7 @@ it.each([
           expect(targetDb.readThreadsWithCheckout()).toHaveLength(1);
           await expect(
             source.service.execute(source.windowId, {
-              kind: "rename-code-thread",
+              kind: THREAD_COMMAND.checkout.rename,
               threadId,
               expectedVersion: created.thread.version,
               title: "Race",

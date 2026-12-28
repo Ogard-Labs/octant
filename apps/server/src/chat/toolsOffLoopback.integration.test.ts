@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -102,7 +103,7 @@ it(
       await json(probe, "POST", {});
       const result = decodeChatCommandResult(
         await json(commands, "POST", {
-          kind: "create-tools-off-chat-thread",
+          kind: THREAD_COMMAND.text.createToolsOff,
           title: "Plan a trip",
           providerInstanceId: instanceId,
           modelId,
@@ -111,7 +112,7 @@ it(
       );
       if (result.kind !== "thread-created") throw new Error("Expected a text conversation.");
       const send = {
-        kind: "send-tools-off-chat-turn",
+        kind: THREAD_COMMAND.text.sendToolsOffTurn,
         threadId: result.thread.id,
         expectedVersion: result.thread.version,
         prompt: "How should I travel?",
@@ -139,7 +140,7 @@ it(
         expectedVersion: thread.version,
         prompt: "When?",
       };
-      await json(commands, "POST", { ...next, kind: "send-chat-turn" }, 401);
+      await json(commands, "POST", { ...next, kind: THREAD_COMMAND.text.sendTurn }, 401);
       expect(calls).toHaveLength(1);
       expect(await json(commands, "POST", next)).toMatchObject({
         turn: {

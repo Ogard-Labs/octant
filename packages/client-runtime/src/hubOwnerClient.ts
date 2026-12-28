@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { OwnerApprovalAnswer } from "@octant/contracts/owner-approvals";
 // An owner device acting on a host. It reaches the host's private listener with
 // the same signed member request a guest uses, adds the identity key the host
@@ -54,8 +55,8 @@ const OWNER_ROUTES = {
   session: "/api/hub/owner/session",
   postureRead: "/api/hub/owner/posture/read",
   postureChange: "/api/hub/owner/posture/change",
-  threadWakeRead: "/api/hub/owner/code-threads/wake/read",
-  threadWakeChange: "/api/hub/owner/code-threads/wake/change",
+  threadWakeRead: THREAD_PROTOCOL.ownerWakeRead,
+  threadWakeChange: THREAD_PROTOCOL.ownerWakeChange,
   credentialReceive: "/api/hub/owner/credentials/receive",
   credentialCopy: "/api/hub/owner/credentials/copy",
   provisionApply: "/api/hub/owner/provision/apply",

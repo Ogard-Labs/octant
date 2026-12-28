@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeAgentRun,
@@ -189,7 +190,7 @@ describe("agent result delivery to a Work or Code parent", () => {
 
     expect(work.startFirstTurn).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
-      expect.objectContaining({ kind: "start-work-thread-turn", delivery: mark }),
+      expect.objectContaining({ kind: THREAD_COMMAND.folder.startTurn, delivery: mark }),
     );
     expect(code.stageEvidence).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,

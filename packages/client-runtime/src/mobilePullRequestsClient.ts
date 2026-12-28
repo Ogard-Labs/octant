@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   CodeProjectPullRequestActionContext,
   CodeProjectPullRequestActionOutcome,
@@ -565,7 +566,7 @@ export async function startMobilePullRequestImplementationThread(
   try {
     response = await transport.authenticatedFetch({
       method: "POST",
-      path: "/api/code/project-pull-requests/work-thread",
+      path: THREAD_PROTOCOL.pullRequestThread,
       contentType: "application/json",
       body: JSON.stringify({
         projectId: target.projectId,

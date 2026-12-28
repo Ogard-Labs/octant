@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { decodeCodeDeliveryTarget, MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts";
 import {
@@ -137,7 +138,7 @@ describe("mobile Code creation", () => {
             facts: { remotes: ["origin"], defaultRemote: "origin" },
           });
         }
-        if (payload.kind === "create-code-thread") {
+        if (payload.kind === THREAD_COMMAND.checkout.create) {
           const thread = payload.thread as {
             readonly id: string;
             readonly checkoutId: string;
@@ -198,7 +199,7 @@ describe("mobile Code creation", () => {
         threadId,
         attach: async (id) => {
           expect(id).toBe(threadId);
-          expect(commands.at(-1)?.kind).toBe("create-code-thread");
+          expect(commands.at(-1)?.kind).toBe(THREAD_COMMAND.checkout.create);
           return [fileId];
         },
         uuid: vi
@@ -211,11 +212,11 @@ describe("mobile Code creation", () => {
     expect(commands.map((command) => command.kind)).toEqual([
       "prepare-code-project-checkout",
       "get-worktree-remote-facts",
-      "create-code-thread",
+      THREAD_COMMAND.checkout.create,
       "start-provider-turn",
     ]);
     expect(commands[2]).toMatchObject({
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: {
         checkoutId,
         modelOptionValues: { effort: "high" },
@@ -282,11 +283,13 @@ describe("mobile Code creation", () => {
       };
       expect(await created({})).toMatchObject({
         kind:
-          workspace === "managed-worktree" ? "create-managed-code-thread" : "create-code-thread",
+          workspace === "managed-worktree"
+            ? THREAD_COMMAND.checkout.createManaged
+            : THREAD_COMMAND.checkout.create,
         issueContext: { owner: "acme", name: "octant", number: 412 },
       });
       const onServer = await created({ onServer: true });
-      expect(onServer?.kind).toBe("create-code-thread");
+      expect(onServer?.kind).toBe(THREAD_COMMAND.checkout.create);
       expect(onServer).not.toHaveProperty("issueContext");
     },
   );
@@ -370,7 +373,7 @@ describe("mobile Code creation", () => {
       expect(paths).toEqual(
         prepared === checkout
           ? ["prepare-code-project-checkout"]
-          : ["prepare-code-project-checkout", "create-code-thread"],
+          : ["prepare-code-project-checkout", THREAD_COMMAND.checkout.create],
       );
       expect(attach).not.toHaveBeenCalled();
     }
@@ -506,7 +509,7 @@ describe("mobile Code creation", () => {
               truncated: false,
             });
           }
-          if (payload.kind === "create-managed-code-thread") {
+          if (payload.kind === THREAD_COMMAND.checkout.createManaged) {
             expect(payload).toMatchObject({
               projectId,
               providerInstanceId,
@@ -696,7 +699,7 @@ describe("mobile Code creation", () => {
             facts: { remotes: ["origin"], defaultRemote: "origin" },
           });
         }
-        if (payload.kind === "create-managed-code-thread") {
+        if (payload.kind === THREAD_COMMAND.checkout.createManaged) {
           createCount += 1;
           return Response.json({
             kind: "managed-thread-created",
@@ -898,7 +901,7 @@ describe("mobile Code creation", () => {
             facts: { remotes: ["origin"], defaultRemote: "origin" },
           });
         }
-        if (payload.kind === "create-managed-code-thread") {
+        if (payload.kind === THREAD_COMMAND.checkout.createManaged) {
           return Response.json({
             kind: "managed-thread-created",
             thread: createdThread,

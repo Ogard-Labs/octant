@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeFolderlessThreadView,
   decodeChatTurn,
@@ -87,7 +88,7 @@ it("waits for Navigator's model, sends once on Enter and only clears an accepted
   fireEvent.keyDown(input, { key: "Enter" });
   expect(execute).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: NAVIGATOR_THREAD_ID,
       prompt: "What\nwaits?",
     }),

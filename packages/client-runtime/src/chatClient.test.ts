@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeChatRouteCommand } from "@octant/contracts/chat";
 import { describe, expect, it, vi } from "vitest";
 import { ChatClientFailure, createChatClient, MAX_CHAT_NDJSON_LINE_BYTES } from "./chatClient";
@@ -22,7 +23,7 @@ describe("chat client", () => {
 
   it("posts exact Tools off commands from a local window without downgrading a refusal", async () => {
     const create = decodeChatRouteCommand({
-      kind: "create-tools-off-chat-thread",
+      kind: THREAD_COMMAND.text.createToolsOff,
       toolsOff: true,
       title: "Planning",
       reviewedEndpointDigest: "b".repeat(64),
@@ -30,7 +31,7 @@ describe("chat client", () => {
       modelId: "model-a",
     });
     const send = decodeChatRouteCommand({
-      kind: "send-tools-off-chat-turn",
+      kind: THREAD_COMMAND.text.sendToolsOffTurn,
       threadId,
       expectedVersion: 1,
       submissionId: "00000000-0000-4000-8000-000000000803",
@@ -54,7 +55,10 @@ describe("chat client", () => {
       );
       expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual(command);
     }
-    if (create.kind !== "create-tools-off-chat-thread" || send.kind !== "send-tools-off-chat-turn")
+    if (
+      create.kind !== THREAD_COMMAND.text.createToolsOff ||
+      send.kind !== THREAD_COMMAND.text.sendToolsOffTurn
+    )
       throw new Error("Expected Tools off commands.");
     const withProject = { ...create, projectId: threadId };
     const withFiles = { ...send, attachmentIds: [] };
@@ -71,7 +75,7 @@ describe("chat client", () => {
     );
     const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
     const command = {
-      kind: "answer-chat-turn-question" as const,
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: threadId as never,
       turnId: "00000000-0000-4000-8000-000000000803" as never,
       attemptId: "00000000-0000-4000-8000-000000000804" as never,
@@ -221,7 +225,7 @@ describe("chat client", () => {
     const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
 
     await client.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: threadId as never,
       expectedVersion: 1 as never,
       prompt: "Build this",
@@ -229,7 +233,7 @@ describe("chat client", () => {
     });
 
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       extensionSelections: [extensionSelection],
     });
   });
@@ -259,7 +263,7 @@ describe("chat client", () => {
     const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
 
     const result = await client.execute({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: threadId as never,
       expectedVersion: 1 as never,
       prompt: "I prefer short answers.",

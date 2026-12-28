@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import { decodeChatBootstrap } from "@octant/contracts/chat";
 import { autoConfigureChatDefaults, chatDefaultModelCommand } from "./autoConfigureChatDefaults";
@@ -38,7 +39,7 @@ describe("autoConfigureChatDefaults", () => {
         } as never,
       ]),
     ).toEqual({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: 0,
       defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
       defaultModelId: "gpt-5.6-luna",
@@ -113,7 +114,7 @@ describe("autoConfigureChatDefaults", () => {
         modelId: "gpt-5.6-luna" as never,
       }),
     ).toEqual({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: 2,
       defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
       defaultModelId: "gpt-5.6-luna",

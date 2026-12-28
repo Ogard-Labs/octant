@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   CheckoutThreadUpdated,
   FolderThreadUpdated,
@@ -32,7 +33,10 @@ export async function changeMobileThreadModel(input: {
       path: mode === "work" ? "/api/work/threads/commands" : "/api/code/commands",
       contentType: "application/json",
       body: JSON.stringify({
-        kind: mode === "work" ? "change-work-thread-provider" : "change-code-thread-provider",
+        kind:
+          mode === "work"
+            ? THREAD_COMMAND.folder.changeProvider
+            : THREAD_COMMAND.checkout.changeProvider,
         threadId: thread.id,
         expectedVersion: thread.version,
         providerInstanceId: model.providerInstanceId,

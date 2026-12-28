@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -184,7 +185,7 @@ try {
         headers: {
           ...window.headers,
           "content-type": "text/plain; charset=utf-8",
-          "x-octant-code-thread-id": thread.threadId,
+          [THREAD_HEADERS.checkout.threadId]: thread.threadId,
         },
         body: prompt,
         signal: controller.signal,
@@ -225,7 +226,7 @@ try {
       await window.send(
         "/api/code/commands",
         {
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: {
             id: threadId,
             projectId: project.projectId,

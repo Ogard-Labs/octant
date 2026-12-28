@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import * as firstSendStore from "./composer/firstSendStore";
 import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -561,7 +562,7 @@ describe("New thread's drafts", () => {
       expect(
         vi
           .mocked(chatApi.execute)
-          .mock.calls.some(([command]) => command.kind === "create-chat-thread"),
+          .mock.calls.some(([command]) => command.kind === THREAD_COMMAND.text.create),
       ).toBe(true),
     );
     await waitFor(() => expect(disk.recovered.size).toBe(0));
@@ -578,7 +579,7 @@ describe("New thread's drafts", () => {
         throw new Error("Computer unavailable");
       }),
       execute: vi.fn<typeof base.execute>(async (command) => {
-        if (command.kind === "create-chat-thread") {
+        if (command.kind === THREAD_COMMAND.text.create) {
           throw new ChatClientFailure({ category: "unavailable", message: "Chat is busy." }, 503);
         }
         return base.execute(command);
@@ -603,7 +604,7 @@ describe("New thread's drafts", () => {
     await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(
-        chatApi.execute.mock.calls.some(([command]) => command.kind === "create-chat-thread"),
+        chatApi.execute.mock.calls.some(([command]) => command.kind === THREAD_COMMAND.text.create),
       ).toBe(true),
     );
 
@@ -624,7 +625,7 @@ describe("New thread's drafts", () => {
         throw new Error("Computer unavailable");
       }),
       execute: vi.fn<typeof base.execute>(async (command) => {
-        if (command.kind === "create-chat-thread") {
+        if (command.kind === THREAD_COMMAND.text.create) {
           throw new ChatClientFailure({ category: "unavailable", message: "Chat is busy." }, 503);
         }
         return base.execute(command);
@@ -739,7 +740,7 @@ describe("New thread's drafts", () => {
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({ projectId: otherProjectId, executionPolicy: "plan" }),
         }),
       ),
@@ -764,7 +765,7 @@ describe("New thread's drafts", () => {
             bindingRevisionId: thread.bindingRevisionId,
             checkout,
           };
-        case "create-managed-code-thread":
+        case THREAD_COMMAND.checkout.createManaged:
           throw new CodeClientFailure({ category: "conflict", message: "Branch name taken." }, 409);
         default:
           throw new Error(`Unexpected command ${command.kind}`);
@@ -792,7 +793,9 @@ describe("New thread's drafts", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     await restoreToSavedDrafts(user, "code", text);
     expect(
-      execute.mock.calls.filter(([command]) => command.kind === "create-managed-code-thread"),
+      execute.mock.calls.filter(
+        ([command]) => command.kind === THREAD_COMMAND.checkout.createManaged,
+      ),
     ).toHaveLength(1);
     expect(codeApi.putEvidence).not.toHaveBeenCalled();
     expect(codeApi.executeOperation).not.toHaveBeenCalled();
@@ -804,7 +807,7 @@ describe("New thread's drafts", () => {
     const chatApi = {
       ...base,
       execute: vi.fn<typeof base.execute>(async (command) => {
-        if (command.kind === "change-chat-provider")
+        if (command.kind === THREAD_COMMAND.text.changeProvider)
           throw new ChatClientFailure(
             { category: "invalid", message: "Account unavailable." },
             400,
@@ -834,8 +837,8 @@ describe("New thread's drafts", () => {
     ).toBeVisible();
     await restoreToSavedDrafts(user, "chat", text);
     expect(chatApi.execute.mock.calls.map(([command]) => command.kind)).toEqual([
-      "create-chat-thread",
-      "change-chat-provider",
+      THREAD_COMMAND.text.create,
+      THREAD_COMMAND.text.changeProvider,
     ]);
     expect(composerThreadDrafts.read("chat", createdFolderlessThreadId)).toBeUndefined();
     expect(
@@ -859,7 +862,7 @@ describe("New thread's drafts", () => {
         throw new Error("Computer unavailable");
       }),
       execute: vi.fn<typeof base.execute>(async (command) => {
-        if (command.kind === "create-chat-thread") {
+        if (command.kind === THREAD_COMMAND.text.create) {
           await new Promise<void>((resolve) => {
             finish = resolve;
           });
@@ -921,10 +924,12 @@ describe("New thread's drafts", () => {
       ).toHaveLength(1),
     );
     expect(
-      chatApi.execute.mock.calls.filter(([command]) => command.kind === "create-chat-thread"),
+      chatApi.execute.mock.calls.filter(([command]) => command.kind === THREAD_COMMAND.text.create),
     ).toHaveLength(1);
     expect(
-      chatApi.execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+      chatApi.execute.mock.calls.filter(
+        ([command]) => command.kind === THREAD_COMMAND.text.sendTurn,
+      ),
     ).toHaveLength(0);
     expect(disk.recovered.has(`first-send:${queuedId}`)).toBe(false);
   });
@@ -967,7 +972,7 @@ describe("New thread's drafts", () => {
     const chatApi = {
       ...base,
       execute: vi.fn<typeof base.execute>(async (command) => {
-        if (command.kind !== "send-chat-turn") return base.execute(command);
+        if (command.kind !== THREAD_COMMAND.text.sendTurn) return base.execute(command);
         result = await base.execute(command);
         throw new Error("Connection lost");
       }),
@@ -1009,10 +1014,12 @@ describe("New thread's drafts", () => {
       expect([...disk.recovered.values()].some((record) => record.firstSend)).toBe(false),
     );
     expect(
-      chatApi.execute.mock.calls.filter(([command]) => command.kind === "create-chat-thread"),
+      chatApi.execute.mock.calls.filter(([command]) => command.kind === THREAD_COMMAND.text.create),
     ).toHaveLength(1);
     expect(
-      chatApi.execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+      chatApi.execute.mock.calls.filter(
+        ([command]) => command.kind === THREAD_COMMAND.text.sendTurn,
+      ),
     ).toHaveLength(1);
   });
 
@@ -1022,7 +1029,7 @@ describe("New thread's drafts", () => {
     const chatApi = {
       ...base,
       execute: vi.fn<typeof base.execute>(async (command) => {
-        if (command.kind === "send-chat-turn")
+        if (command.kind === THREAD_COMMAND.text.sendTurn)
           throw new ChatClientFailure({ category: "invalid", message: "Refused by host." }, 400);
         return base.execute(command);
       }),
@@ -1057,7 +1064,9 @@ describe("New thread's drafts", () => {
       expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Original words"),
     );
     expect(
-      chatApi.execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+      chatApi.execute.mock.calls.filter(
+        ([command]) => command.kind === THREAD_COMMAND.text.sendTurn,
+      ),
     ).toHaveLength(1);
   });
 
@@ -1069,7 +1078,7 @@ describe("New thread's drafts", () => {
     const chatApi = {
       ...base,
       execute: vi.fn<typeof base.execute>(async (command) => {
-        if (command.kind === "create-chat-thread") {
+        if (command.kind === THREAD_COMMAND.text.create) {
           const created = await base.execute(command);
           return new Promise((resolve) => {
             resolveCreate = () => resolve(created);
@@ -1850,7 +1859,7 @@ describe("New thread's drafts", () => {
         vi
           .mocked(chatApi.execute)
           .mock.calls.some(
-            ([command]) => command.kind === "create-chat-thread" && command.title === "Hello",
+            ([command]) => command.kind === THREAD_COMMAND.text.create && command.title === "Hello",
           ),
       ).toBe(true),
     );
@@ -2182,7 +2191,7 @@ describe("Work scratch folders and Turn into Project", () => {
           readonly projectId?: ProjectId;
           readonly title?: string;
         }) => {
-          if (command.kind === "create-work-thread" && command.projectId !== undefined) {
+          if (command.kind === THREAD_COMMAND.folder.create && command.projectId !== undefined) {
             const created = makeFolderThread(
               folderThreadId,
               command.projectId,
@@ -2236,7 +2245,7 @@ describe("Work scratch folders and Turn into Project", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     await restoreToSavedDrafts(user, "work", text);
     expect(folderThreadClient.execute).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ kind: "create-work-thread", projectId: workProjectId }),
+      expect.objectContaining({ kind: THREAD_COMMAND.folder.create, projectId: workProjectId }),
     );
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
@@ -2282,7 +2291,7 @@ describe("Work scratch folders and Turn into Project", () => {
     await waitFor(() =>
       expect(folderThreadClient.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           projectId: workProjectId,
           access: "plan",
         }),
@@ -2351,7 +2360,7 @@ describe("Work scratch folders and Turn into Project", () => {
     await openSaved();
     await waitFor(() => expect(folderThreadClient.execute).toHaveBeenCalledTimes(2));
     for (const [command] of folderThreadClient.execute.mock.calls)
-      expect(command).toMatchObject({ kind: "create-work-thread", access: "plan" });
+      expect(command).toMatchObject({ kind: THREAD_COMMAND.folder.create, access: "plan" });
   });
 
   it("sends the default the Work composer shows, and starts nothing before it is known", async () => {
@@ -2393,7 +2402,10 @@ describe("Work scratch folders and Turn into Project", () => {
     await user.click(screen.getByRole("button", { name: "Retry creating thread" }));
     await waitFor(() =>
       expect(folderThreadClient.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-work-thread", access: "auto-accept-edits" }),
+        expect.objectContaining({
+          kind: THREAD_COMMAND.folder.create,
+          access: "auto-accept-edits",
+        }),
       ),
     );
   });
@@ -2503,7 +2515,7 @@ describe("Work scratch folders and Turn into Project", () => {
     await waitFor(() =>
       expect(folderThreadClient.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           projectId: scratchArg?.projectId,
           bindingRevisionId: scratchBindingRevisionId,
           title: "Plan offsite agenda",

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -761,7 +762,12 @@ describe("octant agent mcp managing a thread", () => {
     expect(own.isError).toBe(false);
     expect(own.value).toMatchObject({ threadId, archived: true });
     expect(commands(fake).map((request) => request.body)).toEqual([
-      { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 1, lifecycle: "archived" },
+      {
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
+        threadId,
+        expectedVersion: 1,
+        lifecycle: "archived",
+      },
     ]);
   });
 
@@ -824,7 +830,12 @@ describe("octant agent mcp managing a thread", () => {
     expect(own.value).toMatchObject({ threadId, restored: true });
     // The lifecycle command Archive sends, with `active`, at the version read.
     expect(commands(fake).map((request) => request.body)).toEqual([
-      { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 3, lifecycle: "active" },
+      {
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
+        threadId,
+        expectedVersion: 3,
+        lifecycle: "active",
+      },
     ]);
 
     const active = host({
@@ -874,7 +885,7 @@ describe("octant agent mcp managing a thread", () => {
     expect(changed.value).toMatchObject({ threadId, model: "Endpoint/model-b" });
     expect(commands(fake).map((request) => request.body)).toEqual([
       {
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId,
         expectedVersion: 1,
         providerInstanceId: "instance-b",

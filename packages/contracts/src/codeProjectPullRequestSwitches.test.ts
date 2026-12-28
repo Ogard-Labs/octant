@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { describe, expect, it } from "vitest";
 import {
   CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
@@ -210,7 +211,7 @@ describe("pull-request switch contracts", () => {
 
   it("stops one named wait and refuses a window identity the renderer supplied", () => {
     const command = {
-      kind: "stop-code-thread-pull-request-wait",
+      kind: THREAD_COMMAND.checkout.stopPullRequestWait,
       threadId,
       wait: "watch",
       target,
@@ -268,7 +269,7 @@ describe("GitLab merge request switch contracts", () => {
     const list = { threadId, waits: [wait] };
     expect(decodeThreadPullRequestWaits(list)).toEqual(list);
     const stop = {
-      kind: "stop-code-thread-pull-request-wait",
+      kind: THREAD_COMMAND.checkout.stopPullRequestWait,
       threadId,
       wait: "auto-fix",
       target: longTarget,

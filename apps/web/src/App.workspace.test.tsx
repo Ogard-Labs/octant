@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   paneBoundary,
   showRightUtilityDock,
@@ -629,7 +630,7 @@ describe("App", () => {
       await waitFor(() =>
         expect(codeApi.execute).toHaveBeenCalledWith(
           expect.objectContaining({
-            kind: "open-code-project-conversation",
+            kind: THREAD_COMMAND.checkout.openProjectConversation,
             model: { providerInstanceId: observed.instanceId, modelId: allowed.id },
           }),
         ),
@@ -736,7 +737,7 @@ describe("App", () => {
     );
     // Pinning leaves the person on the Projects page.
     expect(codeApi.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "open-code-project-conversation" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.checkout.openProjectConversation }),
     );
 
     await user.click(await within(rail).findByRole("button", { name: /^Octant/ }));
@@ -788,7 +789,7 @@ describe("App", () => {
     let available = false;
     const openConversation = vi.fn();
     const execute: CodeClient["execute"] = async (command, signal) => {
-      if (command.kind === "open-code-project-conversation") {
+      if (command.kind === THREAD_COMMAND.checkout.openProjectConversation) {
         openConversation();
         if (!available) throw new Error("Project checkout is unavailable.");
       }
@@ -2950,7 +2951,7 @@ describe("App", () => {
     // was made in; the thread is named for what it starts.
     await waitFor(() => expect(create).toHaveBeenCalledOnce());
     expect(chatApi.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "create-chat-thread", title: "New document" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.create, title: "New document" }),
     );
     expect(create.mock.calls[0]?.[0]).toMatchObject({
       kind: "canvas-create",
@@ -4730,7 +4731,7 @@ describe("App", () => {
             checkout,
           };
         }
-        if (command.kind === "create-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
           createdThread = command.thread;
           return { kind: "thread-created", thread: command.thread };
         }
@@ -5499,7 +5500,9 @@ describe("prompt links", () => {
     await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix the flaky test"));
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
     expect(
-      codeApi.execute.mock.calls.some(([command]) => command.kind === "create-code-thread"),
+      codeApi.execute.mock.calls.some(
+        ([command]) => command.kind === THREAD_COMMAND.checkout.create,
+      ),
     ).toBe(false);
   });
 
@@ -5569,7 +5572,9 @@ describe("prompt links", () => {
     await send({ kind: "new-thread", mode: "work", prompt: "Draft the memo" });
     await waitFor(async () => expect(await firstMessage()).toHaveValue("Draft the memo"));
     expect(
-      codeApi.execute.mock.calls.some(([command]) => command.kind === "create-code-thread"),
+      codeApi.execute.mock.calls.some(
+        ([command]) => command.kind === THREAD_COMMAND.checkout.create,
+      ),
     ).toBe(false);
   });
 
@@ -5822,7 +5827,7 @@ describe("prompt links", () => {
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({ modelId: "gpt-mini" }),
         }),
       ),
@@ -5864,7 +5869,7 @@ describe("prompt links", () => {
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({ modelId: "gpt-mini" }),
         }),
       ),

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -124,7 +125,7 @@ export async function createCheckoutThread(
   const threadId = randomUUID();
   const created = record(
     await host.boot.json("/api/code/commands", "POST", {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: {
         id: threadId,
         projectId: project.projectId,
@@ -193,7 +194,10 @@ export async function startCodeTurnAs(
 ): Promise<string> {
   const reference = await send(host, scope, "/api/code/evidence", {
     method: "PUT",
-    headers: { "content-type": "text/plain; charset=utf-8", "x-octant-code-thread-id": threadId },
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      [THREAD_HEADERS.checkout.threadId]: threadId,
+    },
     body: prompt,
   });
   if (record(reference)["contentId"] === undefined) {

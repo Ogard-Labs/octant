@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { getDefaultToken } from "@octant/theme/tokens";
 import {
@@ -2166,8 +2167,8 @@ function createMockTransport(input: {
           return mockJsonResponse({ kind: "thread-updated", thread: restedCode });
         }
         if (
-          command.kind === "schedule-code-usage-resume" ||
-          command.kind === "cancel-code-usage-resume"
+          command.kind === THREAD_COMMAND.checkout.scheduleUsageResume ||
+          command.kind === THREAD_COMMAND.checkout.cancelUsageResume
         ) {
           // Binds the opt-in to the waiting turn's limit the way the host does.
           const index = checkoutThreads.findIndex(
@@ -2181,7 +2182,7 @@ function createMockTransport(input: {
           if (current === undefined) return new Response("missing", { status: 404 });
           const { usageResume: _withdrawn, ...withoutResume } = current;
           const next = decodeThreadWithCheckout(
-            command.kind === "cancel-code-usage-resume"
+            command.kind === THREAD_COMMAND.checkout.cancelUsageResume
               ? { ...withoutResume, version: current.version + 1 }
               : {
                   ...current,
@@ -2217,7 +2218,7 @@ function createMockTransport(input: {
           });
         }
         const createdThreadFields =
-          command.kind === "create-code-thread"
+          command.kind === THREAD_COMMAND.checkout.create
             ? command.thread === undefined
               ? undefined
               : {
@@ -2227,7 +2228,7 @@ function createMockTransport(input: {
                   modelId: command.thread.modelId,
                   deliveryTarget: command.thread.deliveryTarget,
                 }
-            : command.kind === "create-managed-code-thread"
+            : command.kind === THREAD_COMMAND.checkout.createManaged
               ? {
                   id: command.threadId,
                   title: command.title,
@@ -2257,7 +2258,7 @@ function createMockTransport(input: {
           } as ThreadWithCheckout;
           checkoutThreads.unshift(thread);
           return mockJsonResponse(
-            command.kind === "create-code-thread"
+            command.kind === THREAD_COMMAND.checkout.create
               ? { kind: "thread-created", thread }
               : {
                   kind: "managed-thread-created",
@@ -2477,7 +2478,7 @@ function createMockTransport(input: {
         if (restedChat !== undefined) {
           return mockJsonResponse({ kind: "thread-updated", thread: restedChat });
         }
-        if (command.kind === "create-chat-thread") {
+        if (command.kind === THREAD_COMMAND.text.create) {
           const thread = createFolderlessThread({
             id: command.threadId ?? mockUuid(0x84, ++mockChatMutationSequence),
             title: command.title ?? "New thread",
@@ -2488,7 +2489,7 @@ function createMockTransport(input: {
           chatViews.set(String(thread.id), createChatView(thread, false, clock));
           return mockJsonResponse({ kind: "thread-created", thread });
         }
-        if (command.kind === "change-chat-provider" && command.threadId !== undefined) {
+        if (command.kind === THREAD_COMMAND.text.changeProvider && command.threadId !== undefined) {
           const thread = folderlessThreads.find((entry) => String(entry.id) === command.threadId);
           if (thread === undefined) return new Response("missing", { status: 404 });
           // The chosen model stays chosen, as a computer keeps it: the sample
@@ -2517,7 +2518,7 @@ function createMockTransport(input: {
           return mockJsonResponse({ kind: "thread-updated", thread: updated });
         }
         if (
-          command.kind === "send-chat-turn" &&
+          command.kind === THREAD_COMMAND.text.sendTurn &&
           command.threadId !== undefined &&
           command.prompt !== undefined
         ) {
@@ -2556,7 +2557,7 @@ function createMockTransport(input: {
         if (restedWork !== undefined) {
           return mockJsonResponse({ kind: "thread-updated", thread: restedWork });
         }
-        if (command.kind !== "create-work-thread") {
+        if (command.kind !== THREAD_COMMAND.folder.create) {
           return new Response("Mock route not found", { status: 404 });
         }
         const thread = createFolderThread(clock, {

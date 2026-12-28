@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type ThreadWithoutFolder } from "@octant/contracts";
 
 import { agentResultDeliveryReceipt } from "../agentRun/agentResultDeliveryBatch";
@@ -46,7 +47,7 @@ export function createChatAgentResultDeliveryPort(input: {
       try {
         const thread = input.chat.read(threadId).thread;
         const result = await input.chat.execute({
-          kind: "deliver-chat-agent-result",
+          kind: THREAD_COMMAND.text.deliverAgentResult,
           threadId: thread.id,
           expectedVersion: thread.version,
           runId: delivery.runId,

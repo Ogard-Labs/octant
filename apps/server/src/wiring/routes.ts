@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { dispatchNativeWindowRequest } from "../nativeWindowRequest";
 import { stallAttribution } from "../stallAttribution";
 import { observedRpcLatency, slowRequestRoute, withServerTiming } from "../latencyStatsProjection";
@@ -457,7 +458,7 @@ export function wireRoutes(deps: RoutesDependencies) {
       segments: ["code-live-tasks", "code-native-sessions"],
       handle: codeSessionRoutes,
     },
-    { segments: ["code-thread-waits"], handle: codePullRequestWaitRoutes },
+    { segments: [THREAD_PROTOCOL.waitsSegment], handle: codePullRequestWaitRoutes },
     { segments: ["code"], handle: pullRequestReviewRoutes },
     { segments: ["checkpoints"], handle: threadCheckpointRoutes },
     { segments: ["scaffolds"], handle: scaffoldRoutes },

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ThreadWithCheckout } from "@octant/contracts/code";
 import { decodeThreadWithCheckout } from "@octant/contracts/code";
 import { decodeAggregateVersion, decodeUtcTimestamp, type ThreadId } from "@octant/contracts";
@@ -43,26 +44,26 @@ const thread = decodeThreadWithCheckout({
 
 describe("Code thread commands", () => {
   it.each([
-    ["renames a thread", renameCheckoutThread(thread, "Renamed"), "rename-code-thread"],
-    ["pins a thread", pinCheckoutThread(thread, true), "pin-code-thread"],
-    ["archives a thread", archiveCheckoutThread(thread), "change-code-thread-lifecycle"],
-    ["completes a thread", completeCheckoutThread(thread), "complete-code-thread"],
-    ["reopens a thread", reopenCheckoutThread(thread), "reopen-code-thread"],
+    ["renames a thread", renameCheckoutThread(thread, "Renamed"), THREAD_COMMAND.checkout.rename],
+    ["pins a thread", pinCheckoutThread(thread, true), THREAD_COMMAND.checkout.pin],
+    ["archives a thread", archiveCheckoutThread(thread), THREAD_COMMAND.checkout.changeLifecycle],
+    ["completes a thread", completeCheckoutThread(thread), THREAD_COMMAND.checkout.complete],
+    ["reopens a thread", reopenCheckoutThread(thread), THREAD_COMMAND.checkout.reopen],
     [
       "restores an old Done mark on Undo",
       restoreCheckoutThreadDoneMark(thread),
-      "mark-code-thread-done",
+      THREAD_COMMAND.checkout.markDone,
     ],
     [
       "snoozes a thread",
       snoozeCheckoutThread(thread, decodeUtcTimestamp("2026-07-22T12:00:00.000Z")),
-      "snooze-code-thread",
+      THREAD_COMMAND.checkout.snooze,
     ],
-    ["wakes a thread", wakeCheckoutThread(thread), "wake-code-thread"],
+    ["wakes a thread", wakeCheckoutThread(thread), THREAD_COMMAND.checkout.wake],
     [
       "changes a coordinator's own choices",
       setCheckoutThreadCoordinatorChoices(thread, { reviewFlows: "off" }),
-      "set-code-thread-coordinator-choices",
+      THREAD_COMMAND.checkout.setCoordinatorChoices,
     ],
   ])("%s with the observed version", (_description, command, kind) => {
     expect(command).toMatchObject({ kind, expectedVersion: thread.version });
@@ -98,7 +99,7 @@ describe("Code thread commands", () => {
 
   it("sends a coordinator's choices whole, so a part left out returns to the Project's", () => {
     expect(setCheckoutThreadCoordinatorChoices(thread, {})).toEqual({
-      kind: "set-code-thread-coordinator-choices",
+      kind: THREAD_COMMAND.checkout.setCoordinatorChoices,
       threadId: thread.id,
       expectedVersion: thread.version,
       choices: {},

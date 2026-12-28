@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { Schema, Struct } from "effect";
 import { describe, expect, it } from "vitest";
 import * as codeContracts from "./code";
@@ -69,7 +70,7 @@ const thread = {
 describe("Code identity and path contracts", () => {
   it("attaches a plain folder by picker receipt without a path or implicit grant", () => {
     const request = {
-      kind: "select-code-thread-folder",
+      kind: THREAD_COMMAND.checkout.selectFolder,
       threadId: ids.thread,
       expectedVersion: 1,
       expectedSelectionVersion: 0,
@@ -95,21 +96,21 @@ describe("Code identity and path contracts", () => {
       checkoutId: ids.checkout,
     };
     const requests = [
-      { ...target, kind: "set-code-thread-repository-access", fileAccess: "edit" },
-      { ...target, kind: "open-code-thread-repository-file", relativePath: "src/app.ts" },
+      { ...target, kind: THREAD_COMMAND.checkout.setRepositoryAccess, fileAccess: "edit" },
+      { ...target, kind: THREAD_COMMAND.checkout.openRepositoryFile, relativePath: "src/app.ts" },
       {
         ...target,
-        kind: "save-code-thread-repository-file",
+        kind: THREAD_COMMAND.checkout.saveRepositoryFile,
         relativePath: "src/app.ts",
         text: "",
         expectedIdentity: { device: "1", inode: "2" },
         expectedDigest: "f".repeat(64),
       },
-      { ...target, kind: "read-code-thread-repository-diff", scope: "staged" },
-      { ...target, kind: "set-code-thread-repository-agent-access", agentAccess: "read" },
+      { ...target, kind: THREAD_COMMAND.checkout.readRepositoryDiff, scope: "staged" },
+      { ...target, kind: THREAD_COMMAND.checkout.setRepositoryAgentAccess, agentAccess: "read" },
       {
         ...target,
-        kind: "update-code-thread-repository-index",
+        kind: THREAD_COMMAND.checkout.updateRepositoryIndex,
         scope: "unstaged",
         indexReceipt: "A".repeat(43),
       },
@@ -136,7 +137,7 @@ describe("Code identity and path contracts", () => {
     expect(() => decodeCodeCommand({ ...requests[3], scope: "branch" })).toThrow();
     expect(() =>
       decodeCodeCommand({
-        kind: "select-code-thread-repository",
+        kind: THREAD_COMMAND.checkout.selectRepository,
         threadId: ids.thread,
         expectedVersion: 1,
         expectedSelectionVersion: 0,
@@ -573,7 +574,7 @@ describe("Code aggregate contracts", () => {
     // A window can no longer ask for the switch.
     expect(() =>
       decodeCodeCommand({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1,
         defaultExecutionPolicy: "full-access",
         defaultPermissionPersistence: "current-session",
@@ -585,10 +586,10 @@ describe("Code aggregate contracts", () => {
   it("decodes strict Code commands and bounded replay frames", () => {
     expect(
       decodeCodeCommand({
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread,
       }).kind,
-    ).toBe("create-code-thread");
+    ).toBe(THREAD_COMMAND.checkout.create);
     expect(
       decodeCodeCommand({
         kind: "prepare-code-project-checkout",
@@ -597,30 +598,30 @@ describe("Code aggregate contracts", () => {
     ).toBe("prepare-code-project-checkout");
     expect(
       decodeCodeCommand({
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         executionPolicy: "plan",
         permissionPersistence: "current-session",
       }).kind,
-    ).toBe("change-code-thread-access");
+    ).toBe(THREAD_COMMAND.checkout.changeAccess);
     expect(
       decodeCodeCommand({
-        kind: "rebind-code-thread-checkout",
+        kind: THREAD_COMMAND.checkout.rebindCheckout,
         threadId: ids.thread,
         expectedVersion: 1,
       }).kind,
-    ).toBe("rebind-code-thread-checkout");
+    ).toBe(THREAD_COMMAND.checkout.rebindCheckout);
     expect(
       decodeCodeCommand({
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
         modelId: "model-b",
       }),
     ).toEqual({
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -628,32 +629,36 @@ describe("Code aggregate contracts", () => {
     });
     expect(
       decodeCodeCommand({
-        kind: "change-code-thread-working-directory",
+        kind: THREAD_COMMAND.checkout.changeWorkingDirectory,
         threadId: ids.thread,
         expectedVersion: 1,
         workingDirectory: "packages/app",
       }).kind,
-    ).toBe("change-code-thread-working-directory");
+    ).toBe(THREAD_COMMAND.checkout.changeWorkingDirectory);
     expect(
       decodeCodeCommand({
-        kind: "move-code-thread",
+        kind: THREAD_COMMAND.checkout.move,
         threadId: ids.thread,
         expectedVersion: 1,
         projectId: ids.project,
       }),
     ).toEqual({
-      kind: "move-code-thread",
+      kind: THREAD_COMMAND.checkout.move,
       threadId: ids.thread,
       expectedVersion: 1,
       projectId: ids.project,
     });
     expect(() =>
-      decodeCodeCommand({ kind: "move-code-thread", threadId: ids.thread, expectedVersion: 1 }),
+      decodeCodeCommand({
+        kind: THREAD_COMMAND.checkout.move,
+        threadId: ids.thread,
+        expectedVersion: 1,
+      }),
     ).toThrow();
     for (const kind of [
-      "complete-code-thread",
-      "reopen-code-thread",
-      "wake-code-thread",
+      THREAD_COMMAND.checkout.complete,
+      THREAD_COMMAND.checkout.reopen,
+      THREAD_COMMAND.checkout.wake,
     ] as const) {
       expect(decodeCodeCommand({ kind, threadId: ids.thread, expectedVersion: 1 })).toEqual({
         kind,
@@ -663,23 +668,27 @@ describe("Code aggregate contracts", () => {
     }
     expect(
       decodeCodeCommand({
-        kind: "snooze-code-thread",
+        kind: THREAD_COMMAND.checkout.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
         until: "2026-01-02T09:00:00.000Z",
       }),
     ).toEqual({
-      kind: "snooze-code-thread",
+      kind: THREAD_COMMAND.checkout.snooze,
       threadId: ids.thread,
       expectedVersion: 1,
       until: "2026-01-02T09:00:00.000Z",
     });
     expect(() =>
-      decodeCodeCommand({ kind: "snooze-code-thread", threadId: ids.thread, expectedVersion: 1 }),
+      decodeCodeCommand({
+        kind: THREAD_COMMAND.checkout.snooze,
+        threadId: ids.thread,
+        expectedVersion: 1,
+      }),
     ).toThrow();
     expect(
       decodeCodeCommand({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1,
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
@@ -688,11 +697,11 @@ describe("Code aggregate contracts", () => {
           arguments: ["--goto", "{file}:{line}:{column}"],
         },
       }).kind,
-    ).toBe("update-code-settings");
+    ).toBe(THREAD_COMMAND.checkout.updateSettings);
     // A window loaded before the switches folded into one may still send the
     // old one. The host accepts the command and the old switch carries nothing.
     const fromOlderWindow = decodeCodeCommand({
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -702,7 +711,7 @@ describe("Code aggregate contracts", () => {
     expect(fromOlderWindow).toMatchObject({ requireGitRepository: false });
     expect(
       decodeCodeCommand({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1,
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
@@ -719,7 +728,7 @@ describe("Code aggregate contracts", () => {
     ).toThrow();
     expect(() =>
       decodeCodeCommand({
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         executionPolicy: "plan",
@@ -729,7 +738,7 @@ describe("Code aggregate contracts", () => {
     ).toThrow();
     expect(() =>
       decodeCodeCommand({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1,
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
@@ -957,15 +966,15 @@ describe("Code delivery outcome contracts", () => {
   it("offers one command that marks a Code thread Done as the person's override, and no way to claim the delivery target is satisfied", () => {
     expect(
       decodeCodeCommand({
-        kind: "mark-code-thread-done",
+        kind: THREAD_COMMAND.checkout.markDone,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
-    ).toEqual({ kind: "mark-code-thread-done", threadId: ids.thread, expectedVersion: 1 });
+    ).toEqual({ kind: THREAD_COMMAND.checkout.markDone, threadId: ids.thread, expectedVersion: 1 });
     expect(decodeThreadWithCheckout({ ...thread, markedDoneAt: now }).markedDoneAt).toBe(now);
     expect(() =>
       decodeCodeCommand({
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 1,
         deliveryTarget: "Ship the fix",
@@ -1136,7 +1145,7 @@ describe("Code persistence contracts", () => {
     ).toThrow();
 
     const change = {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
@@ -1228,7 +1237,7 @@ describe("Code persistence contracts", () => {
     }
 
     const change = {
-      kind: "set-code-thread-coordinator-choices",
+      kind: THREAD_COMMAND.checkout.setCoordinatorChoices,
       threadId: ids.thread,
       expectedVersion: 1,
     };
@@ -1244,7 +1253,7 @@ describe("Code persistence contracts", () => {
 
   it("refuses a managed thread creation command that carries a coordinator's own choices", () => {
     const managed = {
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       threadId: ids.thread,
       projectId: ids.project,
       bindingRevisionId: ids.bindingRevision,
@@ -1258,7 +1267,7 @@ describe("Code persistence contracts", () => {
       startFromOrigin: true,
       remoteName: "origin",
     };
-    expect(decodeCodeCommand(managed).kind).toBe("create-managed-code-thread");
+    expect(decodeCodeCommand(managed).kind).toBe(THREAD_COMMAND.checkout.createManaged);
     expect(() =>
       decodeCodeCommand({ ...managed, coordinatorChoices: { reviewFlows: "off" } }),
     ).toThrow();
@@ -1455,7 +1464,7 @@ describe("Code worktree source preview contracts", () => {
 
 describe("Code managed thread creation contracts", () => {
   const managedCommand = {
-    kind: "create-managed-code-thread",
+    kind: THREAD_COMMAND.checkout.createManaged,
     threadId: ids.thread,
     projectId: ids.project,
     bindingRevisionId: ids.bindingRevision,
@@ -1584,20 +1593,20 @@ describe("Code managed thread creation contracts", () => {
     ).toMatchObject({ coordinatorDoneWhen: valid });
     expect(
       decodeCodeCommand({
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId: ids.thread,
         expectedVersion: 1,
         doneWhen: valid,
       }),
-    ).toMatchObject({ kind: "set-code-thread-coordinator-done-when", doneWhen: valid });
+    ).toMatchObject({ kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen, doneWhen: valid });
     expect(
       decodeCodeCommand({
-        kind: "set-code-thread-coordinator-done-when",
+        kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
         threadId: ids.thread,
         expectedVersion: 2,
       }),
     ).toEqual({
-      kind: "set-code-thread-coordinator-done-when",
+      kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
       threadId: ids.thread,
       expectedVersion: 2,
     });
@@ -1715,7 +1724,7 @@ describe("Code managed thread creation contracts", () => {
 
     // Multi-repo create-managed-code-thread accepts optional unique repositories and omits them for single-repo commands.
     const baseManagedCommand = {
-      kind: "create-managed-code-thread" as const,
+      kind: THREAD_COMMAND.checkout.createManaged,
       projectId: ids.project,
       bindingRevisionId: ids.bindingRevision,
       threadId: ids.thread,
@@ -1729,8 +1738,8 @@ describe("Code managed thread creation contracts", () => {
       startFromOrigin: false,
     };
     const singleManaged = codeContracts.decodeCodeCommand(baseManagedCommand);
-    expect(singleManaged.kind).toBe("create-managed-code-thread");
-    if (singleManaged.kind === "create-managed-code-thread") {
+    expect(singleManaged.kind).toBe(THREAD_COMMAND.checkout.createManaged);
+    if (singleManaged.kind === THREAD_COMMAND.checkout.createManaged) {
       expect(singleManaged.repositories).toBeUndefined();
     }
     const repoB = `repo_${"b".repeat(64)}`;
@@ -1741,8 +1750,8 @@ describe("Code managed thread creation contracts", () => {
         { repositoryId: repoB, sourceBranch: "develop", startFromOrigin: true },
       ],
     });
-    expect(multiManaged.kind).toBe("create-managed-code-thread");
-    if (multiManaged.kind === "create-managed-code-thread") {
+    expect(multiManaged.kind).toBe(THREAD_COMMAND.checkout.createManaged);
+    if (multiManaged.kind === THREAD_COMMAND.checkout.createManaged) {
       expect(multiManaged.repositories).toHaveLength(2);
     }
     expect(() =>

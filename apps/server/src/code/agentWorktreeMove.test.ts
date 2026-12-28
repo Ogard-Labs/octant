@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import type { CodeCommandResult, ThreadWithCheckout, ThreadId } from "@octant/contracts";
 import { runAllowedWorktreeMove, type ContinuationStart } from "./agentWorktreeMove";
@@ -111,7 +112,7 @@ describe("an agent's scheduled move into a worktree", () => {
       fixture.deps,
     );
     expect(fixture.execute).toHaveBeenCalledWith(windowId, {
-      kind: "move-code-thread-to-worktree",
+      kind: THREAD_COMMAND.checkout.moveToWorktree,
       threadId,
       expectedVersion: 7,
       branchName: "octant/split",

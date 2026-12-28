@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { describe, expect, it } from "vitest";
 import { decodeThreadId } from "./threadId";
 import {
@@ -39,7 +40,7 @@ describe("work thread contracts", () => {
   it("accepts Plan as the level Settings › Threads starts new threads at", () => {
     expect(
       decodeFolderThreadCommand({
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 1,
         defaultAccess: "plan",
       }),
@@ -156,7 +157,7 @@ describe("work thread contracts", () => {
 
   it("decodes create-work-thread command and bootstrap", () => {
     const create = decodeFolderThreadCommand({
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Release notes",
@@ -165,34 +166,34 @@ describe("work thread contracts", () => {
       hostId: "local",
       bindingRevisionId: ids.tab,
     });
-    expect(create.kind).toBe("create-work-thread");
-    if (create.kind === "create-work-thread") {
+    expect(create.kind).toBe(THREAD_COMMAND.folder.create);
+    if (create.kind === THREAD_COMMAND.folder.create) {
       expect(create.bindingRevisionId).toBe(ids.tab);
     }
     expect(
       decodeFolderThreadCommand({
-        kind: "change-work-thread-working-directory",
+        kind: THREAD_COMMAND.folder.changeWorkingDirectory,
         threadId: ids.thread,
         expectedVersion: 1,
         workingDirectory: "research/brief",
       }).kind,
-    ).toBe("change-work-thread-working-directory");
+    ).toBe(THREAD_COMMAND.folder.changeWorkingDirectory);
     expect(
       decodeFolderThreadCommand({
-        kind: "move-work-thread",
+        kind: THREAD_COMMAND.folder.move,
         threadId: ids.thread,
         expectedVersion: 1,
         projectId: ids.project,
       }),
     ).toEqual({
-      kind: "move-work-thread",
+      kind: THREAD_COMMAND.folder.move,
       threadId: ids.thread,
       expectedVersion: 1,
       projectId: ids.project,
     });
     expect(() =>
       decodeFolderThreadCommand({
-        kind: "move-work-thread",
+        kind: THREAD_COMMAND.folder.move,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -210,7 +211,7 @@ describe("work thread contracts", () => {
 
     expect(() =>
       decodeFolderThreadCommand({
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         title: "missing project",
         providerInstanceId: ids.provider,
@@ -221,7 +222,7 @@ describe("work thread contracts", () => {
     ).toThrow();
     expect(() =>
       decodeFolderThreadCommand({
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "missing binding",
@@ -232,7 +233,7 @@ describe("work thread contracts", () => {
     ).toThrow();
     expect(
       decodeFolderThreadCommand({
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Release notes",
@@ -243,12 +244,12 @@ describe("work thread contracts", () => {
         issueContext: { owner: "octant", name: "octant", number: 7 },
       }),
     ).toMatchObject({
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       issueContext: { owner: "octant", name: "octant", number: 7 },
     });
     expect(
       decodeFolderThreadCommand({
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Release notes",
@@ -259,12 +260,12 @@ describe("work thread contracts", () => {
         linearIssueContext: { id: "11111111-1111-4111-8111-111111111111" },
       }),
     ).toMatchObject({
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       linearIssueContext: { id: "11111111-1111-4111-8111-111111111111" },
     });
     expect(() =>
       decodeFolderThreadCommand({
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Release notes",
@@ -280,14 +281,14 @@ describe("work thread contracts", () => {
   it("decodes an in-thread provider/model change command", () => {
     expect(
       decodeFolderThreadCommand({
-        kind: "change-work-thread-provider",
+        kind: THREAD_COMMAND.folder.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
         modelId: "gemma4:next",
       }),
     ).toEqual({
-      kind: "change-work-thread-provider",
+      kind: THREAD_COMMAND.folder.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -298,7 +299,7 @@ describe("work thread contracts", () => {
   it("carries selected model options in a Work provider change", () => {
     expect(
       decodeFolderThreadCommand({
-        kind: "change-work-thread-provider",
+        kind: THREAD_COMMAND.folder.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
@@ -311,20 +312,20 @@ describe("work thread contracts", () => {
   it("marks a Work thread Done by its named delivery target, with an evidence note optional", () => {
     expect(
       decodeFolderThreadCommand({
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 1,
         deliveryTarget: "Release notes",
       }),
     ).toEqual({
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Release notes",
     });
     expect(
       decodeFolderThreadCommand({
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 1,
         deliveryTarget: "Release notes",
@@ -335,7 +336,7 @@ describe("work thread contracts", () => {
     });
     expect(() =>
       decodeFolderThreadCommand({
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 1,
         satisfactionEvidence: "The notes were delivered.",
@@ -343,7 +344,7 @@ describe("work thread contracts", () => {
     ).toThrow();
     expect(() =>
       decodeFolderThreadCommand({
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 1,
         deliveryTarget: "Release notes",
@@ -379,9 +380,9 @@ describe("work thread contracts", () => {
 describe("Work thread rest commands", () => {
   it("decodes complete, reopen, snooze, and wake, and a thread that carries its rest", () => {
     for (const kind of [
-      "complete-work-thread",
-      "reopen-work-thread",
-      "wake-work-thread",
+      THREAD_COMMAND.folder.complete,
+      THREAD_COMMAND.folder.reopen,
+      THREAD_COMMAND.folder.wake,
     ] as const) {
       expect(decodeFolderThreadCommand({ kind, threadId: ids.thread, expectedVersion: 1 })).toEqual(
         {
@@ -393,15 +394,15 @@ describe("Work thread rest commands", () => {
     }
     expect(
       decodeFolderThreadCommand({
-        kind: "snooze-work-thread",
+        kind: THREAD_COMMAND.folder.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
         until: "2026-01-02T09:00:00.000Z",
       }),
-    ).toMatchObject({ kind: "snooze-work-thread", until: "2026-01-02T09:00:00.000Z" });
+    ).toMatchObject({ kind: THREAD_COMMAND.folder.snooze, until: "2026-01-02T09:00:00.000Z" });
     expect(() =>
       decodeFolderThreadCommand({
-        kind: "snooze-work-thread",
+        kind: THREAD_COMMAND.folder.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -422,16 +423,21 @@ describe("Work thread rest commands", () => {
     for (const pinned of [true, false]) {
       expect(
         decodeFolderThreadCommand({
-          kind: "pin-work-thread",
+          kind: THREAD_COMMAND.folder.pin,
           threadId: ids.thread,
           expectedVersion: 1,
           pinned,
         }),
-      ).toEqual({ kind: "pin-work-thread", threadId: ids.thread, expectedVersion: 1, pinned });
+      ).toEqual({
+        kind: THREAD_COMMAND.folder.pin,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        pinned,
+      });
     }
     expect(() =>
       decodeFolderThreadCommand({
-        kind: "pin-work-thread",
+        kind: THREAD_COMMAND.folder.pin,
         threadId: ids.thread,
         expectedVersion: 1,
       }),

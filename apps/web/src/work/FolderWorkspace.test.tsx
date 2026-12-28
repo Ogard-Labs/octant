@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeMentionableThreadId } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
 import { nativeFolderTransfer } from "../composer/folderDrop.test-fixture";
@@ -1057,7 +1058,7 @@ describe("FolderWorkspace", () => {
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "change-work-thread-provider",
+          kind: THREAD_COMMAND.folder.changeProvider,
           providerInstanceId: providerId,
           modelId,
           modelOptionValues: { effort: "high" },
@@ -1101,7 +1102,7 @@ describe("FolderWorkspace", () => {
     await user.click(screen.getByRole("option", { name: "Model Two" }));
 
     expect(execute).toHaveBeenCalledWith({
-      kind: "change-work-thread-provider",
+      kind: THREAD_COMMAND.folder.changeProvider,
       threadId,
       expectedVersion: 1,
       providerInstanceId: alternateProviderId,
@@ -1506,7 +1507,7 @@ describe("FolderWorkspace", () => {
     if (firstStop === undefined) throw new Error("Expected Stop button");
     await user.click(firstStop);
     expect(cancelFirstTurn).toHaveBeenCalledWith({
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: running.requestId,
       threadId,
       turnId: running.turnId,
@@ -1561,7 +1562,10 @@ describe("FolderWorkspace", () => {
 
     await waitFor(() =>
       expect(rewindThread).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "rewind-work-thread", fromRequestId: second.requestId }),
+        expect.objectContaining({
+          kind: THREAD_COMMAND.folder.rewind,
+          fromRequestId: second.requestId,
+        }),
       ),
     );
     await waitFor(() =>
@@ -1604,7 +1608,7 @@ describe("FolderWorkspace", () => {
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "fork-work-thread",
+          kind: THREAD_COMMAND.folder.fork,
           sourceThreadId: threadId,
           throughRequestId: workTurn().requestId,
         }),
@@ -1909,7 +1913,7 @@ describe("FolderWorkspace", () => {
 
     await user.click(await screen.findByRole("button", { name: "Stop turn" }));
     expect(cancelFirstTurn).toHaveBeenCalledWith({
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: running.requestId,
       threadId: running.threadId,
       turnId: running.turnId,
@@ -2069,7 +2073,7 @@ describe("FolderWorkspace", () => {
     await user.click(await screen.findByRole("menuitemradio", { name: /^Plan/ }));
 
     expect(execute).toHaveBeenCalledWith({
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId,
       expectedVersion: 1,
       access: "plan",
@@ -2109,7 +2113,7 @@ describe("FolderWorkspace", () => {
     await user.click(await screen.findByRole("menuitemradio", { name: /^Full access/ }));
 
     expect(execute).toHaveBeenCalledWith({
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId,
       expectedVersion: 1,
       access: "full-access",
@@ -2153,7 +2157,7 @@ describe("FolderWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Reopen" }));
 
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "reopen-work-thread",
+      kind: THREAD_COMMAND.folder.reopen,
       threadId,
       expectedVersion: 2,
     });
@@ -4505,7 +4509,10 @@ describe("FolderWorkspace", () => {
     await user.click(await screen.findByRole("button", { name: "Resume now" }));
     await waitFor(() =>
       expect(startFirstTurn).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "start-work-thread-turn", prompt: "Summarize the brief" }),
+        expect.objectContaining({
+          kind: THREAD_COMMAND.folder.startTurn,
+          prompt: "Summarize the brief",
+        }),
       ),
     );
   });
@@ -4745,7 +4752,7 @@ describe("FolderWorkspace", () => {
     await user.click(cancel);
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "cancel-work-usage-resume" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.folder.cancelUsageResume }),
       ),
     );
   });

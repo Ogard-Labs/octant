@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
@@ -721,7 +722,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
           // 3. Rebind, move-to-project, and move-to-worktree all refuse external linked-worktree threads.
           const rebindResult = yield* Effect.promise(() =>
             codeService.execute(windowId, {
-              kind: "rebind-code-thread-checkout",
+              kind: THREAD_COMMAND.checkout.rebindCheckout,
               threadId: created.id,
               expectedVersion: created.version,
             }),
@@ -734,7 +735,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
           yield* Effect.promise(() =>
             expect(
               codeService.execute(windowId, {
-                kind: "move-code-thread",
+                kind: THREAD_COMMAND.checkout.move,
                 threadId: created.id,
                 expectedVersion: created.version,
                 projectId: otherProjectId,
@@ -744,7 +745,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
 
           const moveToWorktreeResult = yield* Effect.promise(() =>
             codeService.execute(windowId, {
-              kind: "move-code-thread-to-worktree",
+              kind: THREAD_COMMAND.checkout.moveToWorktree,
               threadId: created.id,
               expectedVersion: created.version,
             }),
@@ -757,7 +758,7 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
           // 4. Archive the thread and prove archivedWorktrees, cleanedUpWorktrees, and WorktreeReclaimSweep completely ignore it!
           yield* Effect.promise(() =>
             codeService.execute(windowId, {
-              kind: "change-code-thread-lifecycle",
+              kind: THREAD_COMMAND.checkout.changeLifecycle,
               threadId: created.id,
               expectedVersion: created.version,
               lifecycle: "archived",

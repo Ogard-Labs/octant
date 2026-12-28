@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import { decodeProjectSummary } from "@octant/contracts/projects";
 import { decodeTodoListView, type TodoThreadLink } from "@octant/contracts/todos";
@@ -169,8 +170,8 @@ describe("a to-do draft on its Project's paired computer", () => {
     api.execute.mockImplementation(async (command) => {
       order.push(command.kind);
       const thread = { id: threadId, version: 1 };
-      if (command.kind === "create-chat-thread") return { kind: "thread-created", thread };
-      if (command.kind === "change-chat-provider")
+      if (command.kind === THREAD_COMMAND.text.create) return { kind: "thread-created", thread };
+      if (command.kind === THREAD_COMMAND.text.changeProvider)
         return { kind: "thread-updated", thread: { ...thread, version: 2 } };
       return { kind: "turn-created" };
     });
@@ -196,24 +197,26 @@ describe("a to-do draft on its Project's paired computer", () => {
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(screen.queryByText("Created remote thread")).toBeNull();
     expect(api.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "send-chat-turn" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
     );
     await act(async () => {
       finishLink?.();
     });
     await waitFor(() =>
-      expect(api.execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "send-chat-turn" })),
+      expect(api.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
+      ),
     );
     expect(onCreated).toHaveBeenCalledWith({ hostId, threadId, mode: "chat" });
-    expect(order.indexOf("linked")).toBeGreaterThan(order.indexOf("create-chat-thread"));
-    expect(order.indexOf("linked")).toBeLessThan(order.indexOf("send-chat-turn"));
+    expect(order.indexOf("linked")).toBeGreaterThan(order.indexOf(THREAD_COMMAND.text.create));
+    expect(order.indexOf("linked")).toBeLessThan(order.indexOf(THREAD_COMMAND.text.sendTurn));
     expect(api.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "create-chat-thread", projectId: project.id }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.create, projectId: project.id }),
     );
     expect(api.thread).not.toHaveBeenCalled();
     expect(api.execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         expectedVersion: 2,
         submissionId: expect.any(String),
       }),
@@ -222,9 +225,9 @@ describe("a to-do draft on its Project's paired computer", () => {
 
   it("rereads the thread version after multiple uploads before sending", async () => {
     api.execute.mockImplementation(async (command) => {
-      if (command.kind === "create-chat-thread")
+      if (command.kind === THREAD_COMMAND.text.create)
         return { kind: "thread-created", thread: { id: threadId, version: 1 } };
-      if (command.kind === "change-chat-provider")
+      if (command.kind === THREAD_COMMAND.text.changeProvider)
         return { kind: "thread-updated", thread: { id: threadId, version: 2 } };
       return { kind: "turn-created" };
     });
@@ -247,7 +250,7 @@ describe("a to-do draft on its Project's paired computer", () => {
     await waitFor(() =>
       expect(api.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           expectedVersion: 7,
           attachmentIds: expect.arrayContaining([expect.any(String), expect.any(String)]),
         }),
@@ -260,8 +263,8 @@ describe("a to-do draft on its Project's paired computer", () => {
   it("creates an unfiled Chat thread without a Project id", async () => {
     api.execute.mockImplementation(async (command) => {
       const thread = { id: threadId, version: 1 };
-      if (command.kind === "create-chat-thread") return { kind: "thread-created", thread };
-      if (command.kind === "change-chat-provider")
+      if (command.kind === THREAD_COMMAND.text.create) return { kind: "thread-created", thread };
+      if (command.kind === THREAD_COMMAND.text.changeProvider)
         return { kind: "thread-updated", thread: { ...thread, version: 2 } };
       return { kind: "turn-created" };
     });
@@ -280,20 +283,20 @@ describe("a to-do draft on its Project's paired computer", () => {
 
     await waitFor(() =>
       expect(api.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-chat-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
       ),
     );
     const createCommand = api.execute.mock.calls
       .map(([command]) => command)
-      .find((command) => command.kind === "create-chat-thread");
+      .find((command) => command.kind === THREAD_COMMAND.text.create);
     expect(createCommand).not.toHaveProperty("projectId");
   });
 
   it("omits the linked Project after the person selects No Project", async () => {
     api.execute.mockImplementation(async (command) => {
       const thread = { id: threadId, version: 1 };
-      if (command.kind === "create-chat-thread") return { kind: "thread-created", thread };
-      if (command.kind === "change-chat-provider")
+      if (command.kind === THREAD_COMMAND.text.create) return { kind: "thread-created", thread };
+      if (command.kind === THREAD_COMMAND.text.changeProvider)
         return { kind: "thread-updated", thread: { ...thread, version: 2 } };
       return { kind: "turn-created" };
     });
@@ -314,12 +317,12 @@ describe("a to-do draft on its Project's paired computer", () => {
 
     await waitFor(() =>
       expect(api.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-chat-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
       ),
     );
     const createCommand = api.execute.mock.calls
       .map(([command]) => command)
-      .find((command) => command.kind === "create-chat-thread");
+      .find((command) => command.kind === THREAD_COMMAND.text.create);
     expect(createCommand).not.toHaveProperty("projectId");
   });
 
@@ -346,8 +349,8 @@ describe("a to-do draft on its Project's paired computer", () => {
     let submissionId: unknown;
     api.execute.mockImplementation(async (command) => {
       const thread = { id: threadId, version: 1 };
-      if (command.kind === "create-chat-thread") return { kind: "thread-created", thread };
-      if (command.kind === "change-chat-provider")
+      if (command.kind === THREAD_COMMAND.text.create) return { kind: "thread-created", thread };
+      if (command.kind === THREAD_COMMAND.text.changeProvider)
         return { kind: "thread-updated", thread: { ...thread, version: 2 } };
       submissionId = command.submissionId;
       throw new Error("deadline exceeded");
@@ -378,8 +381,8 @@ describe("a to-do draft on its Project's paired computer", () => {
   it("keeps the first message draft and warning when a timed-out send cannot be confirmed", async () => {
     api.execute.mockImplementation(async (command) => {
       const thread = { id: threadId, version: 1 };
-      if (command.kind === "create-chat-thread") return { kind: "thread-created", thread };
-      if (command.kind === "change-chat-provider")
+      if (command.kind === THREAD_COMMAND.text.create) return { kind: "thread-created", thread };
+      if (command.kind === THREAD_COMMAND.text.changeProvider)
         return { kind: "thread-updated", thread: { ...thread, version: 2 } };
       throw new Error("deadline exceeded");
     });
@@ -572,12 +575,12 @@ describe("a to-do draft on its Project's paired computer", () => {
     };
     let finishTurn: ((result: { kind: string }) => void) | undefined;
     api.execute.mockImplementation(async (command) => {
-      if (command.kind === "send-chat-turn")
+      if (command.kind === THREAD_COMMAND.text.sendTurn)
         return new Promise((resolve) => {
           finishTurn = resolve;
         });
       return {
-        kind: command.kind === "create-chat-thread" ? "thread-created" : "thread-updated",
+        kind: command.kind === THREAD_COMMAND.text.create ? "thread-created" : "thread-updated",
         thread: { id: threadId, version: 1 },
       };
     });

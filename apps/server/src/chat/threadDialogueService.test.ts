@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   THREAD_DIALOGUE_TOOL_NAME,
@@ -43,7 +44,7 @@ describe("ThreadDialogueService", () => {
     });
     expect(executeChat).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: targetThreadId,
         prompt: 'Message from thread "Source Chat":\n\nCheck the parser and report back.',
       }),

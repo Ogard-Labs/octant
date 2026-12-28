@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { describe, expect, it } from "vitest";
 import { decodeChatCommand, decodeThreadWithoutFolder } from "./chat";
 import { decodeCodeCommand, decodeThreadWithCheckout } from "./code";
@@ -116,9 +117,9 @@ describe("a thread's choice of the model its agents run on", () => {
   it("is set and cleared by a versioned command in each mode", () => {
     const command = { threadId: ids.thread, expectedVersion: 3 };
     for (const [decode, kind] of [
-      [decodeChatCommand, "set-chat-thread-helper-model"],
-      [decodeFolderThreadCommand, "set-work-thread-helper-model"],
-      [decodeCodeCommand, "set-code-thread-helper-model"],
+      [decodeChatCommand, THREAD_COMMAND.text.setHelperModel],
+      [decodeFolderThreadCommand, THREAD_COMMAND.folder.setHelperModel],
+      [decodeCodeCommand, THREAD_COMMAND.checkout.setHelperModel],
     ] as const) {
       expect(decode({ kind, ...command, helperModel: picked })).toEqual({
         kind,
@@ -132,13 +133,13 @@ describe("a thread's choice of the model its agents run on", () => {
   });
 
   it("rides a creation command beside the model, absent by default", () => {
-    const chat = { kind: "create-chat-thread", title: "A chat" } as const;
+    const chat = { kind: THREAD_COMMAND.text.create, title: "A chat" } as const;
     expect(decodeChatCommand(chat)).not.toHaveProperty("helperModel");
     expect(decodeChatCommand({ ...chat, helperModel: picked })).toMatchObject({
       helperModel: picked,
     });
     const work = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Release notes",
@@ -154,7 +155,7 @@ describe("a thread's choice of the model its agents run on", () => {
     ).toMatchObject({ helperModel: { kind: "model-roles" } });
     expect(
       decodeCodeCommand({
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: { ...checkoutThread, helperModel: { kind: "thread-model" } },
       }),
     ).toMatchObject({ thread: { helperModel: { kind: "thread-model" } } });

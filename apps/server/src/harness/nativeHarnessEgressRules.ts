@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { decideSandboxPublicEgress } from "@octant/domain/safe-network-policy";
 import {
@@ -178,7 +179,7 @@ export type ToolEgressAnswerOutcome =
       readonly kind: "refused";
       readonly reason:
         | GrantRefusal
-        | "not-a-code-thread"
+        | typeof THREAD_PROTOCOL.checkoutRequired
         | "invalid-host"
         | "limit"
         | "rule-not-found"
@@ -902,7 +903,7 @@ export class ToolEgressRules {
     readonly approvalId?: string;
   }): ToolEgressAnswerOutcome {
     const thread = this.#options.readThread(input.threadId);
-    if (thread === undefined) return { kind: "refused", reason: "not-a-code-thread" };
+    if (thread === undefined) return { kind: "refused", reason: THREAD_PROTOCOL.checkoutRequired };
     this.#sweepExpiredRules();
     const now = this.#timestamp();
     if (now === undefined) return { kind: "refused", reason: "unavailable" };
@@ -1026,7 +1027,7 @@ export class ToolEgressRules {
     readonly proposalIds: ReadonlyArray<string>;
   }): ToolEgressAnswerOutcome {
     if (this.#options.readThread(input.threadId) === undefined) {
-      return { kind: "refused", reason: "not-a-code-thread" };
+      return { kind: "refused", reason: THREAD_PROTOCOL.checkoutRequired };
     }
     const open = this.#proposals.get(input.threadId);
     const declined = input.proposalIds.filter((id) => open?.has(id) === true);
@@ -1059,7 +1060,7 @@ export class ToolEgressRules {
     readonly ruleId: string;
   }): ToolEgressAnswerOutcome {
     const thread = this.#options.readThread(input.threadId);
-    if (thread === undefined) return { kind: "refused", reason: "not-a-code-thread" };
+    if (thread === undefined) return { kind: "refused", reason: THREAD_PROTOCOL.checkoutRequired };
     this.#sweepExpiredRules();
     const actor = this.#actorFor(input.principal);
     let appended: "appended" | "unavailable";
@@ -1110,7 +1111,7 @@ export class ToolEgressRules {
     readonly enabled: boolean;
   }): ToolEgressAnswerOutcome {
     if (this.#options.readThread(input.threadId) === undefined) {
-      return { kind: "refused", reason: "not-a-code-thread" };
+      return { kind: "refused", reason: THREAD_PROTOCOL.checkoutRequired };
     }
     const appended = this.#append(
       TOOL_EGRESS_THREAD_AGGREGATE,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { MAX_CODE_REPOSITORY_TEXT_BYTES } from "@octant/contracts";
@@ -13,8 +14,14 @@ import { CodeContentStore } from "./codeContentStore";
 import { CodeFileService, type CodeFileOperationPort } from "./codeFileService";
 import { hasGitMarker } from "./threadRepositoryIdentity";
 
-type SaveRequest = Extract<ThreadRepositoryCommand, { kind: "save-code-thread-repository-file" }>;
-type OpenRequest = Extract<ThreadRepositoryCommand, { kind: "open-code-thread-repository-file" }>;
+type SaveRequest = Extract<
+  ThreadRepositoryCommand,
+  { kind: typeof THREAD_COMMAND.checkout.saveRepositoryFile }
+>;
+type OpenRequest = Extract<
+  ThreadRepositoryCommand,
+  { kind: typeof THREAD_COMMAND.checkout.openRepositoryFile }
+>;
 
 export type SaveSelectedFile = (
   command: SaveRequest,
@@ -83,7 +90,7 @@ export async function executeSelectedFile(input: {
     if (opened.status !== "editable" || opened.metadata.byteLength > MAX_CODE_REPOSITORY_TEXT_BYTES)
       throw failure("unavailable", "Choose an existing text file of at most 512 KiB.");
     if (!permitted()) throw failure("stale", "The file is no longer available.");
-    if (command.kind === "save-code-thread-repository-file") {
+    if (command.kind === THREAD_COMMAND.checkout.saveRepositoryFile) {
       const { identity, digest } = opened.metadata;
       const sameFile =
         identity.device === command.expectedIdentity.device &&

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { threadSnoozeChoices } from "@octant/domain";
 import { couldNot } from "../shell/windowNotice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -306,8 +307,8 @@ describe("the commands for the thread in front", () => {
       return [threadId, command(4)];
     });
     expect(built).toEqual([
-      [WORK_ID, { kind: "complete-work-thread", threadId: WORK_ID, expectedVersion: 4 }],
-      [WORK_ID, { kind: "wake-work-thread", threadId: WORK_ID, expectedVersion: 4 }],
+      [WORK_ID, { kind: THREAD_COMMAND.folder.complete, threadId: WORK_ID, expectedVersion: 4 }],
+      [WORK_ID, { kind: THREAD_COMMAND.folder.wake, threadId: WORK_ID, expectedVersion: 4 }],
     ]);
   });
 
@@ -328,8 +329,14 @@ describe("the commands for the thread in front", () => {
       return [threadId, command(4)];
     });
     expect(built).toEqual([
-      [WORK_ID, { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: true }],
-      [WORK_ID, { kind: "pin-work-thread", threadId: WORK_ID, expectedVersion: 4, pinned: false }],
+      [
+        WORK_ID,
+        { kind: THREAD_COMMAND.folder.pin, threadId: WORK_ID, expectedVersion: 4, pinned: true },
+      ],
+      [
+        WORK_ID,
+        { kind: THREAD_COMMAND.folder.pin, threadId: WORK_ID, expectedVersion: 4, pinned: false },
+      ],
     ]);
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
   });
@@ -351,7 +358,7 @@ describe("the commands for the thread in front", () => {
       [
         WORK_ID,
         {
-          kind: "change-work-thread-lifecycle",
+          kind: THREAD_COMMAND.folder.changeLifecycle,
           threadId: WORK_ID,
           expectedVersion: 4,
           lifecycle: "archived",

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   prepareSideChatReturnedText,
   readSideChatReturnAnswer,
@@ -1033,7 +1034,7 @@ export function createFolderlessSideChatFactory(input: {
       if (thread === undefined) {
         try {
           thread = folderlessThreadFacts(
-            await input.execute({ kind: "create-chat-thread", threadId, title }),
+            await input.execute({ kind: THREAD_COMMAND.text.create, threadId, title }),
           );
           created = true;
         } catch (error) {
@@ -1051,7 +1052,7 @@ export function createFolderlessSideChatFactory(input: {
         return created;
       }
       await input.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId,
         expectedVersion: thread?.version,
         providerInstanceId,

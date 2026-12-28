@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
@@ -1462,7 +1463,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setToolCatalogHandoffRequired(false);
     try {
       const result = await props.threadClient.execute({
-        kind: "change-work-thread-access",
+        kind: THREAD_COMMAND.folder.changeAccess,
         threadId: thread.id,
         expectedVersion: thread.version,
         access,
@@ -1494,7 +1495,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setToolCatalogHandoffRequired(false);
     try {
       const result = await props.threadClient.execute({
-        kind: "change-work-thread-document-delivery",
+        kind: THREAD_COMMAND.folder.changeDocumentDelivery,
         threadId: thread.id,
         expectedVersion: thread.version,
         documentDelivery,
@@ -1636,7 +1637,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setRewind({ ...open, busy: true });
     try {
       const result = await turnClient.rewindThread({
-        kind: "rewind-work-thread",
+        kind: THREAD_COMMAND.folder.rewind,
         rewindId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: props.threadId,
         fromRequestId: open.fromRequestId,
@@ -1689,7 +1690,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setForking(true);
     try {
       const result = await props.threadClient.execute({
-        kind: "fork-work-thread",
+        kind: THREAD_COMMAND.folder.fork,
         threadId: decodeThreadId(globalThis.crypto.randomUUID()),
         sourceThreadId: props.threadId,
         throughRequestId: through.requestId,
@@ -1793,7 +1794,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     if (props.turnClient === undefined || stoppableTurn === undefined) return;
     try {
       await props.turnClient.cancelFirstTurn({
-        kind: "force-stop-work-turn",
+        kind: THREAD_COMMAND.folder.forceStopTurn,
         requestId: stoppableTurn.requestId,
         threadId: stoppableTurn.threadId,
         turnId: stoppableTurn.turnId,
@@ -1812,7 +1813,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     const threadKey = String(props.threadId);
     try {
       await turnClient.cancelFirstTurn({
-        kind: "cancel-work-turn",
+        kind: THREAD_COMMAND.folder.cancelTurn,
         requestId: turn.requestId,
         threadId: turn.threadId,
         turnId: turn.turnId,
@@ -2680,7 +2681,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       setErrorMessage(undefined);
       try {
         const result = await props.threadClient.execute({
-          kind: "set-work-thread-helper-model",
+          kind: THREAD_COMMAND.folder.setHelperModel,
           threadId: thread.id,
           expectedVersion: thread.version,
           ...(helperModel === undefined ? {} : { helperModel }),
@@ -2722,7 +2723,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       setStatus(undefined);
       try {
         const result = await props.threadClient.execute({
-          kind: "change-work-thread-provider",
+          kind: THREAD_COMMAND.folder.changeProvider,
           threadId: thread.id,
           expectedVersion: thread.version,
           providerInstanceId: selection.providerInstanceId,
@@ -2760,7 +2761,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       const threadKey = currentThreadKeyRef.current;
       void props.threadClient
         .execute({
-          kind: "schedule-work-usage-resume",
+          kind: THREAD_COMMAND.folder.scheduleUsageResume,
           threadId: thread.id,
           expectedVersion: thread.version,
           turnId,
@@ -2789,7 +2790,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     const threadKey = currentThreadKeyRef.current;
     void props.threadClient
       .execute({
-        kind: "cancel-work-usage-resume",
+        kind: THREAD_COMMAND.folder.cancelUsageResume,
         threadId: thread.id,
         expectedVersion: thread.version,
       })
@@ -2816,7 +2817,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     const threadKey = currentThreadKeyRef.current;
     void props.threadClient
       .execute({
-        kind: "snooze-work-thread-at-usage-reset",
+        kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
         threadId: thread.id,
         expectedVersion: thread.version,
       })
@@ -2856,7 +2857,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       setErrorMessage(undefined);
       try {
         const started = await props.turnClient.startFirstTurn({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           ...(stopped.extensionSelections === undefined || stopped.extensionSelections.length === 0
             ? {}
             : { extensionSelections: stopped.extensionSelections }),
@@ -3043,7 +3044,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           return result === "accepted";
         }
         const started = await turnClient.startFirstTurn({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           ...(toolCatalogHandoff ? { toolCatalogHandoff: true } : {}),
           ...(continuation.policy === "text-only"
             ? { contextInputPolicy: continuation.policy }
@@ -3253,7 +3254,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setStatus(undefined);
     try {
       const result = await props.threadClient.execute({
-        kind: "reopen-work-thread",
+        kind: THREAD_COMMAND.folder.reopen,
         threadId: thread.id,
         expectedVersion: thread.version,
       });
@@ -4600,7 +4601,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         sessionAccountId={continuableSession?.providerInstanceId}
                         onMove={async (providerInstanceId) => {
                           const result = await props.threadClient.execute({
-                            kind: "move-work-thread-account",
+                            kind: THREAD_COMMAND.folder.moveAccount,
                             threadId: thread.id,
                             expectedVersion: thread.version,
                             providerInstanceId,
@@ -4614,7 +4615,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         }}
                         onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                           const result = await props.threadClient.execute({
-                            kind: "set-work-thread-usage-limit-handoff",
+                            kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
                             threadId: thread.id,
                             expectedVersion: thread.version,
                             ...(providerInstanceId === undefined ? {} : { providerInstanceId }),

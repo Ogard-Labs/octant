@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { WorkTurnFileObserver } from "./workTurnFileObserver";
 import { decodeProjectHookId, decodeAutomationId, decodeAutomationRunId } from "@octant/contracts";
 import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
@@ -453,7 +454,7 @@ describe("WorkTurnService", () => {
       return thread;
     });
     const stopping = fixture.service.cancelFirstTurn(ids.window, {
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: ids.request,
       turnId: ids.turn,
       threadId: ids.thread,
@@ -496,7 +497,7 @@ describe("WorkTurnService", () => {
     await start.promise;
     expect(drain.enter(10)).toEqual({ state: "draining", running: 1 });
     await fixture.service.cancelFirstTurn(ids.window, {
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: ids.request,
       turnId: ids.turn,
       threadId: ids.thread,
@@ -549,7 +550,7 @@ describe("WorkTurnService", () => {
         ).rejects.toMatchObject({ failure: { category: "stale" } });
         if (outcome === "stop") {
           await fixture.service.cancelFirstTurn(ids.window, {
-            kind: "cancel-work-turn",
+            kind: THREAD_COMMAND.folder.cancelTurn,
             requestId: ids.request,
             turnId: ids.turn,
             threadId: ids.thread,
@@ -2431,7 +2432,7 @@ describe("WorkTurnService", () => {
         if (options.cancel === true) {
           await reachedScript.promise;
           await fixture.service.cancelFirstTurn(ids.window, {
-            kind: "cancel-work-turn",
+            kind: THREAD_COMMAND.folder.cancelTurn,
             requestId: ids.request,
             threadId: ids.thread,
             turnId: ids.turn,
@@ -2988,7 +2989,7 @@ describe("WorkTurnService", () => {
       await ready.promise;
       expect(
         await fixture.service.cancelFirstTurn(ids.window, {
-          kind: "cancel-work-turn",
+          kind: THREAD_COMMAND.folder.cancelTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,
@@ -4844,7 +4845,7 @@ describe("WorkTurnService", () => {
     };
     const fixture = serviceFixture({ turnRuntime: runtime });
     const command = {
-      kind: "force-stop-work-turn",
+      kind: THREAD_COMMAND.folder.forceStopTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -4857,7 +4858,10 @@ describe("WorkTurnService", () => {
       });
       expect(forced).not.toHaveBeenCalled();
       expect(
-        await fixture.service.cancelFirstTurn(ids.window, { ...command, kind: "cancel-work-turn" }),
+        await fixture.service.cancelFirstTurn(ids.window, {
+          ...command,
+          kind: THREAD_COMMAND.folder.cancelTurn,
+        }),
       ).toMatchObject({ kind: "stop-requested" });
       await expect(
         fixture.service.cancelFirstTurn(ids.window, {
@@ -5121,7 +5125,7 @@ describe("WorkTurnService", () => {
     await fixture.service.startFirstTurn(ids.window, startCommand());
     expect(admit).toHaveBeenCalledOnce();
     const cancelled = await fixture.service.cancelFirstTurn(ids.window, {
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -5197,7 +5201,7 @@ describe("WorkTurnService", () => {
     });
     await fixture.service.startFirstTurn(ids.window, startCommand());
     const cancelled = await fixture.service.cancelFirstTurn(ids.window, {
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -5226,7 +5230,7 @@ describe("WorkTurnService", () => {
     });
     await fixture.service.startFirstTurn(ids.window, startCommand());
     const cancel = {
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -5258,7 +5262,7 @@ describe("WorkTurnService", () => {
     await fixture.service.startFirstTurn(ids.window, startCommand());
 
     const cancelled = await fixture.service.cancelFirstTurn(ids.window, {
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -5286,7 +5290,7 @@ describe("WorkTurnService", () => {
     });
     await fixture.service.startFirstTurn(ids.window, startCommand());
     await fixture.service.cancelFirstTurn(ids.window, {
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -6802,7 +6806,7 @@ describe("WorkTurnService", () => {
       prompt: "Make it shorter instead",
     });
     const rewindFrom = (fromRequestId: typeof ids.request) => ({
-      kind: "rewind-work-thread",
+      kind: THREAD_COMMAND.folder.rewind,
       rewindId: decodeWorkTurnRequestId("77777777-7777-4777-8777-777777777777"),
       threadId: ids.thread,
       fromRequestId,
@@ -8826,7 +8830,7 @@ async function settleTurns(
 
 function startCommand() {
   return {
-    kind: "start-work-thread-turn",
+    kind: THREAD_COMMAND.folder.startTurn,
     requestId: ids.request,
     threadId: ids.thread,
     turnId: ids.turn,
@@ -10034,7 +10038,7 @@ describe("continuing a Work turn a restart cut off", () => {
     const connection = await hostStore();
     const before = await runningTurn();
     await before.service.cancelFirstTurn(ids.window, {
-      kind: "cancel-work-turn",
+      kind: THREAD_COMMAND.folder.cancelTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,

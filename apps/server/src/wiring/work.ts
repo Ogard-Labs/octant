@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_MODE } from "@octant/contracts/modes";
 import {
   readToolEnabledThreadWithoutFolder,
@@ -1011,7 +1012,7 @@ export function wireWork(deps: WorkDependencies) {
           const binding = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
           if (binding === undefined) return false;
           const created = await folderThreadServiceWithWorkflows.execute(windowId, {
-            kind: "create-work-thread",
+            kind: THREAD_COMMAND.folder.create,
             threadId: thread.threadId,
             projectId: thread.projectId,
             title: thread.title,
@@ -1038,7 +1039,7 @@ export function wireWork(deps: WorkDependencies) {
           const result = await workTurnService.startFirstTurn(
             windowId,
             {
-              kind: "start-work-thread-turn",
+              kind: THREAD_COMMAND.folder.startTurn,
               requestId: decodeWorkTurnRequestId(randomUUID()),
               threadId: thread.id,
               turnId: decodeWorkTurnId(randomUUID()),
@@ -1074,7 +1075,7 @@ export function wireWork(deps: WorkDependencies) {
             )
               continue;
             await workTurnService.cancelFirstTurn(windowId, {
-              kind: "cancel-work-turn",
+              kind: THREAD_COMMAND.folder.cancelTurn,
               requestId: turn.requestId,
               threadId: turn.threadId,
               turnId: turn.turnId,
@@ -1555,7 +1556,7 @@ export function wireWork(deps: WorkDependencies) {
             const result = await workTurnService.startHostTurn(
               ROUTINE_HOST_SCOPE_ID,
               {
-                kind: "start-work-thread-turn",
+                kind: THREAD_COMMAND.folder.startTurn,
                 requestId: decodeWorkTurnRequestId(randomUUID()),
                 threadId: thread.id,
                 turnId: decodeWorkTurnId(randomUUID()),
@@ -3262,7 +3263,7 @@ export function wireWork(deps: WorkDependencies) {
             throw new Error("The thread this goal loop runs in is unavailable.");
           }
           return {
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             requestId: randomUUID(),
             threadId,
             turnId: randomUUID(),
@@ -3364,7 +3365,7 @@ export function wireWork(deps: WorkDependencies) {
           chatService
             .execute(
               {
-                kind: "send-chat-turn",
+                kind: THREAD_COMMAND.text.sendTurn,
                 threadId: thread.id,
                 expectedVersion: thread.version,
                 prompt,
@@ -3383,7 +3384,7 @@ export function wireWork(deps: WorkDependencies) {
         const result = await workTurnService.startFirstTurn(
           window,
           {
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             requestId: decodeWorkTurnRequestId(randomUUID()),
             threadId: thread.id,
             turnId: decodeWorkTurnId(randomUUID()),
@@ -3551,7 +3552,7 @@ export function wireWork(deps: WorkDependencies) {
         const threadId = randomUUID();
         // With no level named, the thread takes the Project's own.
         const created = await folderThreadServiceWithWorkflows.execute(window, {
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId,
           projectId: project.id,
           title: input.title,
@@ -4192,7 +4193,7 @@ export function wireWork(deps: WorkDependencies) {
           workTurnService.startHostTurn(
             ROUTINE_HOST_SCOPE_ID,
             {
-              kind: "start-work-thread-turn",
+              kind: THREAD_COMMAND.folder.startTurn,
               requestId: decodeWorkTurnRequestId(requestId),
               threadId: thread.id,
               turnId: decodeWorkTurnId(submissionId ?? randomUUID()),
@@ -4246,7 +4247,7 @@ export function wireWork(deps: WorkDependencies) {
         const result = await workTurnService.startFirstTurn(
           ROUTINE_HOST_SCOPE_ID,
           {
-            kind: "start-work-thread-turn",
+            kind: THREAD_COMMAND.folder.startTurn,
             requestId: decodeWorkTurnRequestId(randomUUID()),
             threadId: thread.id,
             turnId: decodeWorkTurnId(randomUUID()),
@@ -4346,7 +4347,7 @@ export function wireWork(deps: WorkDependencies) {
       const result = await workTurnService.startFirstTurn(
         ROUTINE_HOST_SCOPE_ID,
         {
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: decodeWorkTurnRequestId(requestId),
           threadId: thread.id,
           turnId: decodeWorkTurnId(randomUUID()),

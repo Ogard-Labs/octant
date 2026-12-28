@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { CurrentBrowserSessionTarget } from "../browser/browserSessionGrants";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { parseBrowserToolInput } from "../browser/browserToolOperations";
@@ -192,7 +193,7 @@ export class TerminalBrowserGrantService {
   }): Promise<TerminalBrowserGrantOpening> {
     if (input.caller !== "local-window") return refused("not-local-window");
     const thread = this.#options.readThread(input.threadId);
-    if (thread === undefined) return refused("not-a-code-thread");
+    if (thread === undefined) return refused(THREAD_PROTOCOL.checkoutRequired);
     if (!isActive(thread)) return refused("thread-not-active");
     if (!(await this.#windowCanOpen(input.windowId, thread))) {
       return refused("window-cannot-open-thread");
@@ -417,7 +418,7 @@ export class TerminalBrowserGrantService {
     readonly actor?: EventActorValue | undefined;
   }): Promise<Extract<TerminalBrowserGrantOutcome, { readonly status: "revoked" | "refused" }>> {
     const thread = this.#options.readThread(input.threadId);
-    if (thread === undefined) return refusedOutcome("not-a-code-thread");
+    if (thread === undefined) return refusedOutcome(THREAD_PROTOCOL.checkoutRequired);
     if (!(await this.#windowCanOpen(input.windowId, thread))) {
       return refusedOutcome("window-cannot-open-thread");
     }

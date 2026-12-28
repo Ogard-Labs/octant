@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ChatCommand, ChatSettings } from "@octant/contracts/chat";
 import type {
   ProviderInstanceId,
@@ -17,7 +18,7 @@ import "../settings/octant-instructions.css";
 
 export type UpdateChatSettingsCommand = Extract<
   ChatCommand,
-  { readonly kind: "update-chat-settings" }
+  { readonly kind: typeof THREAD_COMMAND.text.updateSettings }
 >;
 
 export interface ChatSettingsViewProps {
@@ -177,7 +178,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
     // so a Chat save carries it unchanged rather than clearing it.
     const searxngBaseUrl = next.searxngBaseUrl.trim();
     const command: UpdateChatSettingsCommand = {
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: props.settings.version,
       defaultProviderInstanceId: providerInstanceId,
       defaultModelId: modelId,

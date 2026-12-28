@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   findThreadWithFolderGrant,
   type FolderThreadClient,
@@ -210,7 +211,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
             value={thread.workingDirectory ?? "."}
             onApply={async (workingDirectory) => {
               const result = await props.threadClient.execute({
-                kind: "change-work-thread-working-directory",
+                kind: THREAD_COMMAND.folder.changeWorkingDirectory,
                 threadId: thread.id,
                 expectedVersion: thread.version,
                 workingDirectory,

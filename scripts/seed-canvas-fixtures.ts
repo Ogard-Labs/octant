@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -672,7 +673,7 @@ async function seedInto(input: {
     let thread = existingThread(name);
     if (thread === undefined) {
       const created = await chat.execute({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: fixture.title,
         projectId,
@@ -684,7 +685,7 @@ async function seedInto(input: {
     if (chat.read(threadKey).turns.length === 0) {
       reply = fixture.reply;
       await chat.execute({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: threadKey,
         expectedVersion: thread.version,
         prompt: fixture.prompt,

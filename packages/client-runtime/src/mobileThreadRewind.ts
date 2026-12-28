@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   decodeHostAnswer,
@@ -255,7 +256,7 @@ export async function forkMobileFolderlessThread(input: {
     transport: input.transport,
     path: "/api/chat/commands",
     body: {
-      kind: "branch-chat-thread",
+      kind: THREAD_COMMAND.text.branch,
       threadId: input.thread.id,
       expectedVersion: input.thread.version,
       turnId: input.throughTurnId,
@@ -283,7 +284,7 @@ export async function rewindMobileFolderlessThread(input: {
     transport: input.transport,
     path: "/api/chat/commands",
     body: {
-      kind: "rewind-chat-thread",
+      kind: THREAD_COMMAND.text.rewind,
       threadId: input.thread.id,
       expectedVersion: input.thread.version,
       turnId: input.fromTurnId,
@@ -306,7 +307,7 @@ export async function forkMobileFolderThread(input: {
     transport: input.transport,
     path: "/api/work/threads/commands",
     body: {
-      kind: "fork-work-thread",
+      kind: THREAD_COMMAND.folder.fork,
       threadId: decodeThreadId(globalThis.crypto.randomUUID()),
       sourceThreadId: input.thread.id,
       throughRequestId: input.throughRequestId,
@@ -336,7 +337,7 @@ export async function rewindMobileFolderThread(input: {
     transport: input.transport,
     path: "/api/work/turns/rewind",
     body: {
-      kind: "rewind-work-thread",
+      kind: THREAD_COMMAND.folder.rewind,
       rewindId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
       threadId: input.threadId,
       fromRequestId: input.fromRequestId,
@@ -434,7 +435,7 @@ export async function forkMobileCheckoutThread(input: {
     transport: input.transport,
     path: "/api/code/commands",
     body: {
-      kind: "fork-code-thread",
+      kind: THREAD_COMMAND.checkout.fork,
       threadId: decodeThreadId(globalThis.crypto.randomUUID()),
       sourceThreadId: input.sourceThreadId,
       throughOperationId: input.throughOperationId,
@@ -500,7 +501,7 @@ export async function previewMobileCodeRewind(
 
 export type MobileCodeRewindCommand = Extract<
   CodeOperationCommand,
-  { readonly kind: "rewind-code-thread" }
+  { readonly kind: typeof THREAD_COMMAND.checkout.rewind }
 >;
 
 /** Builds one rewind command so a phone confirmation binds to the exact operation sent. */
@@ -513,7 +514,7 @@ export function buildMobileCodeRewindCommand(
   },
 ): MobileCodeRewindCommand {
   return {
-    kind: "rewind-code-thread",
+    kind: THREAD_COMMAND.checkout.rewind,
     operationId: globalThis.crypto.randomUUID() as CodeOperationCommand["operationId"],
     threadId: scope.threadId,
     checkoutId: scope.checkoutId,

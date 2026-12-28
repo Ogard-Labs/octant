@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp, decodeThreadId, type AggregateVersion } from "@octant/contracts";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -213,20 +214,20 @@ function senders(actions: ThreadRestShellActions) {
       case "pin":
       case "unpin":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "pin-work-thread",
+          kind: THREAD_COMMAND.folder.pin,
           threadId: folderThreadId,
           expectedVersion: version ?? expectedVersion,
           pinned: change.kind === "pin",
         }));
       case "settle":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "complete-work-thread",
+          kind: THREAD_COMMAND.folder.complete,
           threadId: folderThreadId,
           expectedVersion: version ?? expectedVersion,
         }));
       case "reopen":
         return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
-          kind: "reopen-work-thread",
+          kind: THREAD_COMMAND.folder.reopen,
           threadId: folderThreadId,
           expectedVersion: version ?? expectedVersion,
           ...(change.undoesSettle === true && reopenMayMarkSettleUndo(thread)
@@ -236,7 +237,7 @@ function senders(actions: ThreadRestShellActions) {
       // Undo restores a legacy Work mark using the host's original title check.
       case "restore-done":
         return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
-          kind: "confirm-work-thread-completion",
+          kind: THREAD_COMMAND.folder.confirmCompletion,
           threadId: folderThreadId,
           expectedVersion: version ?? expectedVersion,
           deliveryTarget: thread.title,
@@ -245,21 +246,21 @@ function senders(actions: ThreadRestShellActions) {
         return { status: "refused", message: "Link a thread to wait for checks." };
       case "snooze":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "snooze-work-thread",
+          kind: THREAD_COMMAND.folder.snooze,
           threadId: folderThreadId,
           expectedVersion,
           until: decodeUtcTimestamp(change.until),
         }));
       case "wake":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "wake-work-thread",
+          kind: THREAD_COMMAND.folder.wake,
           threadId: folderThreadId,
           expectedVersion,
         }));
       case "archive":
       case "restore":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "change-work-thread-lifecycle",
+          kind: THREAD_COMMAND.folder.changeLifecycle,
           threadId: folderThreadId,
           expectedVersion,
           lifecycle: change.kind === "archive" ? "archived" : "active",

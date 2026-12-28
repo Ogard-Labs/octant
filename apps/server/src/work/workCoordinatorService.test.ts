@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -467,7 +468,7 @@ describe("WorkCoordinatorService", () => {
       proposalId: entry.proposal.id,
       expectedVersion: entry.proposalVersion,
       creation: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.workerSubmitted,
         hostId: ids.host,
         projectId: ids.project,
@@ -491,7 +492,7 @@ describe("WorkCoordinatorService", () => {
       proposalId: entry.proposal.id,
       expectedVersion: entry.proposalVersion,
       creation: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.workerSubmitted,
         hostId: ids.host,
         projectId: ids.otherProject,
@@ -513,7 +514,7 @@ describe("WorkCoordinatorService", () => {
       proposalId: entry.proposal.id,
       expectedVersion: entry.proposalVersion,
       creation: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.workerSubmitted,
         hostId: ids.host,
         projectId: ids.project,
@@ -541,7 +542,7 @@ describe("WorkCoordinatorService", () => {
       proposalId: entry.proposal.id,
       expectedVersion: decodeAggregateVersion(Number(entry.proposalVersion) + 2),
       creation: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: decodeThreadId("20000000-0000-4000-8000-000000000011"),
         hostId: ids.host,
         projectId: ids.project,
@@ -576,7 +577,7 @@ describe("WorkCoordinatorService", () => {
       proposalId: proposal.proposal.id,
       expectedVersion: proposal.proposalVersion,
       creation: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.workerSubmitted,
         hostId: ids.host,
         projectId: ids.project,
@@ -911,7 +912,7 @@ describe("WorkCoordinatorService", () => {
       proposalId: proposal.proposal.id,
       expectedVersion: proposal.proposalVersion,
       creation: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.workerSubmitted,
         hostId: ids.host,
         projectId: ids.project,
@@ -949,7 +950,7 @@ describe("WorkCoordinatorService", () => {
       proposalId: second.proposal.id,
       expectedVersion: second.proposalVersion,
       creation: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: decodeThreadId("20000000-0000-4000-8000-000000000099"),
         hostId: ids.host,
         projectId: ids.project,

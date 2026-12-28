@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeCommand,
   decodeThreadWithCheckout,
@@ -113,7 +114,7 @@ export function planCheckoutThreadCreate(
     return {
       kind: "command",
       command: decodeCodeCommand({
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         threadId: input.threadId,
         projectId: input.projectId,
         bindingRevisionId: input.prepared.bindingRevisionId,
@@ -178,7 +179,7 @@ export function planCheckoutThreadCreate(
   return {
     kind: "command",
     command: {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: decodeThreadWithCheckout({
         id: input.threadId,
         projectId: input.projectId,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   AUTO_FIX_OFFER,
   MERGE_WHEN_READY_OFFER,
@@ -67,7 +68,7 @@ describe("useCodeController", () => {
     const execute = result.current.execute;
     await act(async () => {
       await result.current.execute({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 1 as never,
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
@@ -171,7 +172,7 @@ describe("useCodeController", () => {
       });
     });
     expect(client.execute).toHaveBeenCalledWith({
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: 1,
       defaultExecutionPolicy: "plan",
       defaultPermissionPersistence: "current-session",
@@ -295,7 +296,7 @@ describe("useCodeController", () => {
     let returned: CodeCommandResult | undefined;
     await act(async () => {
       void result.current
-        .execute({ kind: "create-code-thread", thread: thread(2) })
+        .execute({ kind: THREAD_COMMAND.checkout.create, thread: thread(2) })
         .then((value) => {
           returned = value;
         });
@@ -341,7 +342,7 @@ describe("useCodeController", () => {
     let returned: CodeCommandResult | undefined;
     await act(async () => {
       returned = await result.current.execute({
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
       } as unknown as CodeCommand);
     });
 
@@ -431,7 +432,7 @@ describe("useCodeController", () => {
     let returned: CodeCommandResult | undefined;
     await act(async () => {
       returned = await result.current.execute({
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
       } as unknown as CodeCommand);
     });
 
@@ -470,7 +471,7 @@ describe("useCodeController", () => {
   it("asks the host to fork a thread at the chosen answer and returns the fork it created", async () => {
     const fork = { ...thread(1), id: "30000000-0000-4000-8000-000000000099" as never };
     const execute = vi.fn(async (command: CodeCommand) =>
-      command.kind === "fork-code-thread"
+      command.kind === THREAD_COMMAND.checkout.fork
         ? ({
             kind: "managed-thread-created",
             thread: { ...fork, id: command.threadId },
@@ -501,24 +502,24 @@ describe("useCodeController", () => {
     // The renderer names only the point; the host picks the files and worktree.
     expect(sent).toContainEqual(
       expect.objectContaining({
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         sourceThreadId: ids.thread,
         throughOperationId: "70000000-0000-4000-8000-000000000001",
         title: "Controller foundation (fork)",
       }),
     );
-    const command = sent.find((entry) => entry.kind === "fork-code-thread") as never as {
+    const command = sent.find((entry) => entry.kind === THREAD_COMMAND.checkout.fork) as never as {
       threadId: string;
     };
     expect(String(command.threadId)).not.toBe(String(ids.thread));
     expect(String((forked as { id: string }).id)).toBe(String(command.threadId));
     // Forking is additive: nothing creates a thread on the source's checkout.
-    expect(sent.some((entry) => entry.kind === "create-code-thread")).toBe(false);
+    expect(sent.some((entry) => entry.kind === THREAD_COMMAND.checkout.create)).toBe(false);
   });
 
   it("asks the host to merge a fork back through the chosen reply and returns its answer", async () => {
     const execute = vi.fn(async (command: CodeCommand) =>
-      command.kind === "merge-code-fork-context"
+      command.kind === THREAD_COMMAND.checkout.mergeForkContext
         ? ({
             kind: "fork-context-merge",
             threadId: command.threadId,
@@ -539,7 +540,7 @@ describe("useCodeController", () => {
     });
 
     expect(execute.mock.calls.map(([command]) => command)).toContainEqual({
-      kind: "merge-code-fork-context",
+      kind: THREAD_COMMAND.checkout.mergeForkContext,
       threadId: ids.thread,
       throughOperationId: "70000000-0000-4000-8000-000000000001",
     });
@@ -861,7 +862,7 @@ describe("useCodeController", () => {
 
     await act(async () => {
       await result.current.execute({
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 1 as never,
         lifecycle: "archived",
@@ -6146,7 +6147,7 @@ describe("useCodeController", () => {
       await result.current.completeThread(ids.thread);
     });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "complete-code-thread",
+      kind: THREAD_COMMAND.checkout.complete,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -6155,7 +6156,7 @@ describe("useCodeController", () => {
       await result.current.snoozeThread(ids.thread, "2026-09-08T09:00:00.000Z");
     });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "snooze-code-thread",
+      kind: THREAD_COMMAND.checkout.snooze,
       threadId: ids.thread,
       expectedVersion: 2,
       until: "2026-09-08T09:00:00.000Z",
@@ -6166,10 +6167,10 @@ describe("useCodeController", () => {
       await result.current.reopenThread(ids.thread);
     });
     expect(execute.mock.calls.map(([command]) => command.kind)).toEqual([
-      "complete-code-thread",
-      "snooze-code-thread",
-      "wake-code-thread",
-      "reopen-code-thread",
+      THREAD_COMMAND.checkout.complete,
+      THREAD_COMMAND.checkout.snooze,
+      THREAD_COMMAND.checkout.wake,
+      THREAD_COMMAND.checkout.reopen,
     ]);
   });
 
@@ -6226,13 +6227,13 @@ describe("useCodeController", () => {
     expect(result.current.activeView?.thread.lifecycle).toBe("active");
     expect(execute.mock.calls.map(([command]) => command)).toEqual([
       {
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 1,
         lifecycle: "archived",
       },
       {
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 2,
         lifecycle: "active",
@@ -6313,7 +6314,7 @@ describe("useCodeController", () => {
     });
     expect(moved).toEqual({ status: "ok" });
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "move-code-thread",
+      kind: THREAD_COMMAND.checkout.move,
       threadId: ids.thread,
       expectedVersion: 1,
       projectId: destination,
@@ -6499,7 +6500,7 @@ describe("useCodeController", () => {
     });
     await dismiss();
     expect(executeFollowUp).toHaveBeenCalledExactlyOnceWith({
-      kind: "open-code-follow-up",
+      kind: THREAD_COMMAND.checkout.openFollowUp,
       origin: "automatic",
       threadId: ids.thread,
       expectedVersion: 4,
@@ -6509,7 +6510,7 @@ describe("useCodeController", () => {
     readFollowUp.mockResolvedValue({ ...current, followUpVersion: 5 });
     await dismiss();
     expect(executeFollowUp).toHaveBeenLastCalledWith({
-      kind: "complete-code-follow-up",
+      kind: THREAD_COMMAND.checkout.completeFollowUp,
       threadId: ids.thread,
       expectedVersion: 5,
       acknowledgedThroughSequence: 5,
@@ -6547,7 +6548,7 @@ describe("useCodeController", () => {
     });
 
     expect(executeFollowUp).toHaveBeenCalledWith({
-      kind: "open-code-follow-up",
+      kind: THREAD_COMMAND.checkout.openFollowUp,
       threadId: ids.thread,
       expectedVersion: 0,
       reason: "Marked for follow-up",
@@ -6570,7 +6571,7 @@ describe("useCodeController", () => {
     });
 
     expect(executeFollowUp).toHaveBeenCalledWith({
-      kind: "complete-code-follow-up",
+      kind: THREAD_COMMAND.checkout.completeFollowUp,
       threadId: ids.thread,
       expectedVersion: 2,
       acknowledgedThroughSequence: 5,
@@ -7230,7 +7231,7 @@ describe("useCodeController moveThread choices", () => {
       when: "after-turn",
     });
     expect(outcome.status).toBe("deferred");
-    expect(sentCommands(client)).not.toContain("move-code-thread");
+    expect(sentCommands(client)).not.toContain(THREAD_COMMAND.checkout.move);
 
     let settled: unknown;
     void (outcome as { settled: Promise<unknown> }).settled.then((answer) => {
@@ -7242,7 +7243,9 @@ describe("useCodeController moveThread choices", () => {
     });
 
     await waitFor(() => expect(settled).toEqual({ status: "ok" }));
-    expect(sentCommands(client).filter((kind) => kind === "move-code-thread")).toHaveLength(1);
+    expect(
+      sentCommands(client).filter((kind) => kind === THREAD_COMMAND.checkout.move),
+    ).toHaveLength(1);
   });
 
   it("drops the queued move on Cancel and refuses it when a different turn took over", async () => {
@@ -7264,7 +7267,7 @@ describe("useCodeController moveThread choices", () => {
     await act(async () => {
       await result.current.refreshNavigation();
     });
-    expect(sentCommands(client)).not.toContain("move-code-thread");
+    expect(sentCommands(client)).not.toContain(THREAD_COMMAND.checkout.move);
 
     nav.value = { ...bootstrap(), runtime: busyRuntime() };
     await act(async () => {
@@ -7285,7 +7288,7 @@ describe("useCodeController moveThread choices", () => {
       status: "refused",
       message: "The thread started another turn; move it when it is idle.",
     });
-    expect(sentCommands(client)).not.toContain("move-code-thread");
+    expect(sentCommands(client)).not.toContain(THREAD_COMMAND.checkout.move);
   });
 
   it("refuses to stop a turn this window did not start, and sends nothing", async () => {
@@ -7305,7 +7308,7 @@ describe("useCodeController moveThread choices", () => {
         "The running turn cannot be identified from this window; move the thread after it finishes instead.",
     });
     expect(sentOperations(client)).not.toContain("cancel-provider-turn");
-    expect(sentCommands(client)).not.toContain("move-code-thread");
+    expect(sentCommands(client)).not.toContain(THREAD_COMMAND.checkout.move);
   });
 
   it("stops only the turn it started, then moves once that turn settles", async () => {
@@ -7374,7 +7377,7 @@ describe("useCodeController moveThread choices", () => {
         turnOperationId: startedTurn(),
       }),
     );
-    expect(sentCommands(client)).not.toContain("move-code-thread");
+    expect(sentCommands(client)).not.toContain(THREAD_COMMAND.checkout.move);
 
     interrupted.resolve();
     await act(async () => {
@@ -7387,7 +7390,9 @@ describe("useCodeController moveThread choices", () => {
     await expect((outcome as { settled: Promise<unknown> }).settled).resolves.toEqual({
       status: "ok",
     });
-    expect(sentCommands(client).filter((kind) => kind === "move-code-thread")).toHaveLength(1);
+    expect(
+      sentCommands(client).filter((kind) => kind === THREAD_COMMAND.checkout.move),
+    ).toHaveLength(1);
   });
 
   it("answers a queued move as cancelled when a newer queued move replaces it", async () => {
@@ -7415,7 +7420,9 @@ describe("useCodeController moveThread choices", () => {
     await expect((second as { settled: Promise<unknown> }).settled).resolves.toEqual({
       status: "ok",
     });
-    expect(sentCommands(client).filter((kind) => kind === "move-code-thread")).toHaveLength(1);
+    expect(
+      sentCommands(client).filter((kind) => kind === THREAD_COMMAND.checkout.move),
+    ).toHaveLength(1);
   });
 
   it("moves an idle thread immediately", async () => {
@@ -7425,7 +7432,7 @@ describe("useCodeController moveThread choices", () => {
 
     const outcome = await result.current.moveThread(ids.thread, ids.project);
     expect(outcome.status).toBe("ok");
-    expect(sentCommands(client)).toContain("move-code-thread");
+    expect(sentCommands(client)).toContain(THREAD_COMMAND.checkout.move);
   });
 
   it("carries the updated thread version into a sequential done-when save right after saving coordinator bounds", async () => {
@@ -7436,8 +7443,8 @@ describe("useCodeController moveThread choices", () => {
       bootstrap: vi.fn(async () => ({ ...bootstrap(), threads: [initial] })),
       execute: vi.fn(async (command: CodeCommand) => {
         if (
-          command.kind === "set-code-thread-coordinator-bounds" ||
-          command.kind === "set-code-thread-coordinator-done-when"
+          command.kind === THREAD_COMMAND.checkout.setCoordinatorBounds ||
+          command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen
         ) {
           seen.push({ kind: command.kind, expectedVersion: command.expectedVersion });
           expect(command.expectedVersion).toBe(currentVersion);
@@ -7473,8 +7480,8 @@ describe("useCodeController moveThread choices", () => {
     });
 
     expect(seen).toEqual([
-      { kind: "set-code-thread-coordinator-bounds", expectedVersion: 1 },
-      { kind: "set-code-thread-coordinator-done-when", expectedVersion: 2 },
+      { kind: THREAD_COMMAND.checkout.setCoordinatorBounds, expectedVersion: 1 },
+      { kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen, expectedVersion: 2 },
     ]);
   });
 

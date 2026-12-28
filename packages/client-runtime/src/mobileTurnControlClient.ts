@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   type CanvasContextSelection,
   type CodeOperationCommand,
@@ -60,7 +61,7 @@ export async function stopMobileWorkTurn(input: {
     path: "/api/work/turns/cancel",
     body: JSON.stringify(
       decodeCancelWorkTurnCommand({
-        kind: "cancel-work-turn",
+        kind: THREAD_COMMAND.folder.cancelTurn,
         requestId: input.requestId,
         threadId: input.threadId,
         turnId: input.turnId,

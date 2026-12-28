@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_BY_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ChatCommandResult,
   CodeCommandResult,
@@ -15,9 +16,9 @@ import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy
 /**
  * What the phone may do to a thread's place in the list, through the same
  * commands a desktop row menu sends: snooze it until a time, wake it, put it
- * away or reopen it, and pin or unpin it, each through its own mode's command
- * (a host older than the Chat and Work pin refuses those, and its sentence
- * shows). It may also rename, archive or restore a thread. Reopen also
+ * away or reopen it, and pin or unpin it. An older host may refuse a command
+ * it predates. The phone shows the host's explanation. It may also rename,
+ * archive or restore a thread. Reopen also
  * clears an older Done mark. The host checks authority and the thread's version.
  */
 export type MobileThreadRestAction =
@@ -52,14 +53,18 @@ function commandKind(
   action: MobileThreadRestAction,
   mode: MobileInboxRow["mode"],
 ): string | undefined {
-  if (action.kind === "pin") return `pin-${mode}-thread`;
-  if (action.kind === "auto-settle") return `set-${mode}-thread-auto-settle`;
-  if (action.kind === "rename") return `rename-${mode}-thread`;
-  if (action.kind === "archive" || action.kind === "unarchive")
-    return `change-${mode}-thread-lifecycle`;
-  if (action.kind === "put-away") return `complete-${mode}-thread`;
-  if (action.kind === "snooze" || action.kind === "wake" || action.kind === "reopen")
-    return `${action.kind}-${mode}-thread`;
+  const commands = THREAD_COMMAND_BY_ROUTE[mode];
+  if (action.kind === "auto-settle") return commands.setAutoSettle;
+  if (action.kind === "archive" || action.kind === "unarchive") return commands.changeLifecycle;
+  if (action.kind === "put-away") return commands.complete;
+  if (
+    action.kind === "snooze" ||
+    action.kind === "wake" ||
+    action.kind === "reopen" ||
+    action.kind === "pin" ||
+    action.kind === "rename"
+  )
+    return commands[action.kind];
   return undefined;
 }
 
@@ -130,7 +135,7 @@ export async function restoreArchivedMobileThread(input: {
 }
 
 /**
- * Opt a usage-limited Chat, Work, or Code turn into resuming when the
+ * Opt a usage-limited turn into resuming when the
  * provider's limit resets, or withdraw that opt-in, as the desktop's
  * usage-limit notice does. The host binds the opt-in to the stopped turn and
  * fires it at the reset.
@@ -143,8 +148,9 @@ export function setMobileUsageResume(input: {
     | { readonly kind: "cancel" };
 }): Promise<MobileThreadRestResult> {
   const mode = input.row.mode;
+  const commands = THREAD_COMMAND_BY_ROUTE[mode];
   if (input.action.kind === "cancel") {
-    return postThreadCommand(input.transport, input.row, { kind: `cancel-${mode}-usage-resume` });
+    return postThreadCommand(input.transport, input.row, { kind: commands.cancelUsageResume });
   }
   if (mode === "chat") {
     if (input.action.attemptId === undefined) {
@@ -154,13 +160,13 @@ export function setMobileUsageResume(input: {
       });
     }
     return postThreadCommand(input.transport, input.row, {
-      kind: "schedule-chat-usage-resume",
+      kind: commands.scheduleUsageResume,
       turnId: input.action.turnId,
       attemptId: input.action.attemptId,
     });
   }
   return postThreadCommand(input.transport, input.row, {
-    kind: `schedule-${mode}-usage-resume`,
+    kind: commands.scheduleUsageResume,
     ...(mode === "work" ? { turnId: input.action.turnId } : { operationId: input.action.turnId }),
   });
 }
@@ -174,12 +180,7 @@ export function setMobileThreadRestartContinuation(input: {
   readonly row: Pick<MobileInboxRow, "mode" | "threadId" | "version">;
   readonly continueAfterRestart: boolean;
 }): Promise<MobileThreadRestResult> {
-  const kind =
-    input.row.mode === "chat"
-      ? "set-chat-thread-restart-continuation"
-      : input.row.mode === "work"
-        ? "set-work-thread-restart-continuation"
-        : "set-code-thread-restart-continuation";
+  const kind = THREAD_COMMAND_BY_ROUTE[input.row.mode].setRestartContinuation;
   return postThreadCommand(input.transport, input.row, {
     kind,
     continueAfterRestart: input.continueAfterRestart,

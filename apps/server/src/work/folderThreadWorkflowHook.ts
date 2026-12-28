@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { FolderThreadCommandResult, ThreadId, ProjectId, WindowId } from "@octant/contracts";
 import type { FolderThreadRouteService } from "../folderThreadRoutes";
 import type { WorkflowThreadLifecycle } from "./workflowService";
@@ -101,11 +102,11 @@ function isLifecycleCommand(input: unknown): boolean {
   if (typeof input !== "object" || input === null || !("kind" in input)) return false;
   const kind = (input as { readonly kind?: unknown }).kind;
   return (
-    kind === "create-work-thread" ||
-    kind === "fork-work-thread" ||
-    kind === "change-work-thread-lifecycle" ||
+    kind === THREAD_COMMAND.folder.create ||
+    kind === THREAD_COMMAND.folder.fork ||
+    kind === THREAD_COMMAND.folder.changeLifecycle ||
     // Reopening a thread a person marked Done brings it back to active; the
     // workflow service starts a new one only when the last one was completed.
-    kind === "reopen-work-thread"
+    kind === THREAD_COMMAND.folder.reopen
   );
 }

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import {
   AGENT_GRANT_LEVELS,
@@ -391,7 +392,7 @@ export function guardAgentRequest(input: {
     return refused("This agent may not read that.");
   }
   if (method === "PUT" && path === "/api/code/evidence") {
-    return thread(request.headers?.["x-octant-code-thread-id"]);
+    return thread(request.headers?.[THREAD_HEADERS.checkout.threadId]);
   }
   if (method !== "POST") return refused("This agent may not do that.");
 
@@ -405,7 +406,7 @@ export function guardAgentRequest(input: {
   }
   const kind = body["kind"];
   if (path === "/api/chat/commands") {
-    if (kind === "create-chat-thread") {
+    if (kind === THREAD_COMMAND.text.create) {
       if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
       if (!scope.modes.includes("chat"))
         return refused("This agent cannot access text conversations.");
@@ -421,11 +422,11 @@ export function guardAgentRequest(input: {
         },
       };
     }
-    if (kind === "send-chat-turn") {
+    if (kind === THREAD_COMMAND.text.sendTurn) {
       return prompt(body["threadId"], body["submissionId"] ?? null);
     }
-    if (kind === "interrupt-chat-turn") return thread(body["threadId"]);
-    if (kind === "answer-chat-turn-question") {
+    if (kind === THREAD_COMMAND.text.interruptTurn) return thread(body["threadId"]);
+    if (kind === THREAD_COMMAND.text.answerTurnQuestion) {
       if (!scope.tools.includes("answer_question")) {
         return refused("This agent's grant does not include answering questions.");
       }
@@ -436,7 +437,7 @@ export function guardAgentRequest(input: {
     // (the create event alone; any turn moves it on, and the host refuses a
     // stale version) is part of that start, not a change to an existing thread.
     if (
-      kind === "change-chat-provider" &&
+      kind === THREAD_COMMAND.text.changeProvider &&
       body["expectedVersion"] === 1 &&
       typeof body["threadId"] === "string" &&
       deps.service.threadOwner(body["threadId"])?.grantId === String(grant.grantId)
@@ -445,12 +446,12 @@ export function guardAgentRequest(input: {
         ? thread(body["threadId"])
         : refused("That model is not in this agent's grant.");
     }
-    if (kind === "change-chat-provider") return changeModel(body);
-    if (kind === "change-chat-thread-lifecycle") return archive(body);
+    if (kind === THREAD_COMMAND.text.changeProvider) return changeModel(body);
+    if (kind === THREAD_COMMAND.text.changeLifecycle) return archive(body);
     return refused("This agent may not do that.");
   }
   if (path === "/api/work/threads/commands") {
-    if (kind === "create-work-thread") {
+    if (kind === THREAD_COMMAND.folder.create) {
       if (body["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
       if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
@@ -478,9 +479,9 @@ export function guardAgentRequest(input: {
         },
       };
     }
-    if (kind === "change-work-thread-provider") return changeModel(body);
-    if (kind === "change-work-thread-lifecycle") return archive(body);
-    if (kind === "change-work-thread-access") {
+    if (kind === THREAD_COMMAND.folder.changeProvider) return changeModel(body);
+    if (kind === THREAD_COMMAND.folder.changeLifecycle) return archive(body);
+    if (kind === THREAD_COMMAND.folder.changeAccess) {
       if (body["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
       if (!workAccessAllowed(grant.scope.highestLevel, body["access"])) {
@@ -491,9 +492,9 @@ export function guardAgentRequest(input: {
     }
     return refused("This agent may not do that.");
   }
-  if (path === "/api/work/turns" && kind === "start-work-thread-turn")
+  if (path === "/api/work/turns" && kind === THREAD_COMMAND.folder.startTurn)
     return prompt(body["threadId"], body["turnId"] ?? null);
-  if (path === "/api/work/turns/cancel" && kind === "cancel-work-turn")
+  if (path === "/api/work/turns/cancel" && kind === THREAD_COMMAND.folder.cancelTurn)
     return thread(body["threadId"]);
   if (path === "/api/code/commands") {
     if (kind === "prepare-code-project-checkout") {
@@ -503,7 +504,7 @@ export function guardAgentRequest(input: {
         ? { kind: "allowed" }
         : refused("That Project is not in this agent's grant.");
     }
-    if (kind === "create-code-thread") {
+    if (kind === THREAD_COMMAND.checkout.create) {
       const created = (body["thread"] ?? {}) as Readonly<Record<string, unknown>>;
       if (created["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
@@ -538,8 +539,8 @@ export function guardAgentRequest(input: {
         },
       };
     }
-    if (kind === "change-code-thread-provider") return changeModel(body);
-    if (kind === "change-code-thread-lifecycle") return archive(body);
+    if (kind === THREAD_COMMAND.checkout.changeProvider) return changeModel(body);
+    if (kind === THREAD_COMMAND.checkout.changeLifecycle) return archive(body);
     if (kind === "start-provider-turn")
       return prompt(body["threadId"], body["operationId"] ?? null);
     if (kind === "cancel-provider-turn") return thread(body["threadId"]);
@@ -561,8 +562,8 @@ function loosensStrict(value: unknown): boolean {
 }
 
 const CANCEL_KINDS: ReadonlyArray<string> = [
-  "interrupt-chat-turn",
-  "cancel-work-turn",
+  THREAD_COMMAND.text.interruptTurn,
+  THREAD_COMMAND.folder.cancelTurn,
   "cancel-provider-turn",
 ];
 

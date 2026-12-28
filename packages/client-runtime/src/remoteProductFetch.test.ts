@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { AggregateId, decodeHostAnswer } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
@@ -348,7 +349,7 @@ describe("remote product fetch", () => {
 
     const bootstrap = await chat.bootstrap();
     const created = await chat.execute({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       title: "From the browser",
       projectId: "30000000-0000-4000-8000-000000000001" as never,
     });
@@ -363,7 +364,7 @@ describe("remote product fetch", () => {
     }
     expect(seen[1]?.headers.get("content-type")).toBe("application/json");
     expect(seen[1]?.headers.get("x-octant-command-id")).toMatch(/^[0-9a-f-]{36}$/);
-    expect(seen[1]?.body).toMatchObject({ kind: "create-chat-thread" });
+    expect(seen[1]?.body).toMatchObject({ kind: THREAD_COMMAND.text.create });
   });
 
   it("sends to the paired host whatever base URL the client was built with, and only its API", async () => {

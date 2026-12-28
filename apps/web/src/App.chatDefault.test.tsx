@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import { decodeChatCommandResult, type ChatSettings } from "@octant/contracts/chat";
 import { render, waitFor } from "@testing-library/react";
@@ -35,7 +36,7 @@ function chatWithoutDefault(answer: (settings: ChatSettings) => unknown) {
     ...base,
     bootstrap: vi.fn(read),
     execute: vi.fn<ChatClient["execute"]>(async (command) => {
-      if (command.kind !== "update-chat-settings") return base.execute(command);
+      if (command.kind !== THREAD_COMMAND.text.updateSettings) return base.execute(command);
       posts.push(command.defaultModelId);
       // An answer crosses the network, so the window draws before it arrives.
       await new Promise((resolve) => setTimeout(resolve, 5));

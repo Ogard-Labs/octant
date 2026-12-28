@@ -1,4 +1,9 @@
 import {
+  THREAD_HEADERS,
+  THREAD_HEADERS_BY_ROUTE,
+  THREAD_PROTOCOL,
+} from "@octant/contracts/thread-protocol";
+import {
   CONTINUE_ON_DESKTOP_PATH,
   CONTINUE_ON_PHONE_PATH,
 } from "@octant/contracts/continue-on-desktop";
@@ -1632,9 +1637,9 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: [method],
     allowedRequestHeaders: [
       ...REMOTE_REQUEST_HEADERS,
-      `x-octant-${mode}-thread-id`,
-      `x-octant-${mode}-attachment-id`,
-      `x-octant-${mode}-display-name`,
+      THREAD_HEADERS_BY_ROUTE[mode].threadId,
+      THREAD_HEADERS_BY_ROUTE[mode].attachmentId,
+      THREAD_HEADERS_BY_ROUTE[mode].displayName,
     ],
     allowedContentTypes: mediaTypes,
     ...(anyType ? { acceptsAnyAttachmentType: true as const } : {}),
@@ -1676,7 +1681,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["PUT"] as const,
     allowedRequestHeaders: [
       ...REMOTE_REQUEST_HEADERS,
-      "x-octant-code-thread-id",
+      THREAD_HEADERS.checkout.threadId,
       "x-octant-code-checkout-id",
       "x-octant-code-relative-path",
       "x-octant-code-file-device",
@@ -1691,7 +1696,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     kind: "exact" as const,
     path: "/api/code/evidence",
     methods: ["PUT"] as const,
-    allowedRequestHeaders: [...REMOTE_REQUEST_HEADERS, "x-octant-code-thread-id"] as const,
+    allowedRequestHeaders: [...REMOTE_REQUEST_HEADERS, THREAD_HEADERS.checkout.threadId] as const,
     allowedContentTypes: ["text/plain"] as const,
     maxBodyBytes: 64 * 1_024,
   },
@@ -2510,7 +2515,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   // restricted devices.
   ...[
     "/api/code-live-tasks",
-    "/api/code-thread-waits",
+    THREAD_PROTOCOL.waits,
     "/api/thread-waits",
     "/api/code-native-sessions",
     "/api/work-live-tasks",
@@ -2524,7 +2529,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   })),
   ...[
     "/api/code-live-tasks/stop",
-    "/api/code-thread-waits/stop",
+    THREAD_PROTOCOL.stopWait,
     "/api/thread-waits/commands",
     "/api/code-native-sessions/adopt",
     "/api/code-native-sessions/import",

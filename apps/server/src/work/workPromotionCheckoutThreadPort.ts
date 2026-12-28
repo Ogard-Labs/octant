@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadWithCheckout,
   decodeThreadId,
@@ -18,7 +19,7 @@ export interface CreateWorkPromotionCheckoutThreadPortOptions {
 }
 
 /**
- * Idempotent production Work promotion Code-thread port. Creates linked Code
+ * Promotion from a folder to a checkout is idempotent. Creates linked checkout
  * threads through the ordinary authoritative Code command flow with
  * approval-gated execution policy only. Uses the promotion proposal id as the
  * Code thread id so retries and restart recovery bind to the same thread.
@@ -73,7 +74,7 @@ export function createWorkPromotionCheckoutThreadPort(
       assertNoAuthorityLeakage(thread, input.originArtifactRefs);
 
       const created = await options.codeService.execute(input.authenticatedWindowId, {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread,
       });
       if (created.kind !== "thread-created") {
@@ -92,7 +93,7 @@ export function createWorkPromotionCheckoutThreadPort(
       );
       if (thread === undefined || thread.lifecycle === "archived") return;
       await options.codeService.execute(input.authenticatedWindowId, {
-        kind: "change-code-thread-lifecycle",
+        kind: THREAD_COMMAND.checkout.changeLifecycle,
         threadId: input.checkoutThreadId,
         expectedVersion: thread.version,
         lifecycle: "archived",

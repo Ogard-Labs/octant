@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   acquireGithubLaunch,
   githubLaunchFailure,
@@ -3053,7 +3054,7 @@ export function createCodeOperationRuntime(
         ) {
           return undefined;
         }
-      } else if (request.effect.kind === "create-managed-code-thread-full-access") {
+      } else if (request.effect.kind === THREAD_PROTOCOL.managedFullAccess) {
         const creation = options.managedThreadCreation;
         const command = request.effect.command;
         if (
@@ -4195,7 +4196,7 @@ function approvalWording(
   if (effect.kind === "create-thread-full-access") {
     message = "Allow full access for this thread?";
     effectDetail = `Full repository and shell access · ${persistenceLabel(effect.thread.permissionPersistence)}`;
-  } else if (effect.kind === "create-managed-code-thread-full-access") {
+  } else if (effect.kind === THREAD_PROTOCOL.managedFullAccess) {
     message = "Allow full access for this new thread?";
     const source = effect.source;
     effectDetail =
@@ -4319,7 +4320,7 @@ function approvalWording(
             : [`HEAD: ${command.checkpoint.head}`]),
         ].join("\n");
         break;
-      case "rewind-code-thread":
+      case THREAD_COMMAND.checkout.rewind:
         message =
           command.scope === "conversation"
             ? "Rewind this thread's conversation?"

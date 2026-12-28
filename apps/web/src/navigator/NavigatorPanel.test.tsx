@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   NavigatorAssistantClientFailure,
   type NavigatorAssistantClient,
@@ -295,7 +296,7 @@ describe("NavigatorPanel", () => {
     await waitFor(() =>
       expect(conversation.chatClient.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: NAVIGATOR_THREAD_ID,
           prompt: 'Report on the threads you started or messaged: "Flaky upload test".',
         }),

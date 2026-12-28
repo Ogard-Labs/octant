@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
@@ -315,7 +316,7 @@ export function wireZen(deps: ZenDependencies) {
     chat: {
       create: async ({ threadId, title }) => {
         const result = await chatService.execute({
-          kind: "create-chat-thread",
+          kind: THREAD_COMMAND.text.create,
           hostId: LOCAL_HOST_ID,
           threadId,
           title,
@@ -345,7 +346,7 @@ export function wireZen(deps: ZenDependencies) {
       },
       restore: async ({ threadId, expectedVersion }) => {
         await chatService.execute({
-          kind: "change-chat-thread-lifecycle",
+          kind: THREAD_COMMAND.text.changeLifecycle,
           threadId,
           expectedVersion,
           lifecycle: "active",
@@ -353,7 +354,7 @@ export function wireZen(deps: ZenDependencies) {
       },
       selectModel: async ({ threadId, expectedVersion, providerInstanceId, modelId }) => {
         await chatService.execute({
-          kind: "change-chat-provider",
+          kind: THREAD_COMMAND.text.changeProvider,
           threadId,
           expectedVersion,
           providerInstanceId,

@@ -220,7 +220,7 @@ export const CodePendingDecisionAnswer = Schema.Struct({
 export type CodePendingDecisionAnswer = typeof CodePendingDecisionAnswer.Type;
 
 /**
- * `start-work-thread-turn` takes these beside its fresh request and turn ids
+ * A new turn with a folder grant takes these beside its fresh request and turn ids
  * and the option's text as prompt. `authority` is the thread's current one as
  * the composer would send it; the host checks it again when the turn starts.
  * `turnId` names the turn that asked.

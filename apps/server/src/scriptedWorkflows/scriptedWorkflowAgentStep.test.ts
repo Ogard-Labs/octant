@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -263,7 +264,7 @@ async function startPersonTurn(
   const requestId = randomUUID();
   const admission = await work.startTurn(
     {
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId,
       threadId,
       turnId: randomUUID(),

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   appendToResultQuoteDraft,
   observeResultQuoteSend,
@@ -1454,7 +1455,7 @@ function OrdinaryChatWorkspace(
     setRewind({ ...open, busy: true });
     const result = await enqueueThreadCommand(async (previous) => {
       const outcome = await props.controller.execute({
-        kind: "rewind-chat-thread",
+        kind: THREAD_COMMAND.text.rewind,
         threadId: thread.id,
         expectedVersion: queuedVersion(previous),
         turnId: open.turnId,
@@ -1498,7 +1499,7 @@ function OrdinaryChatWorkspace(
       }
       const { [optionId]: _cleared, ...rest } = base.values;
       const result = await props.controller.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: thread.id,
         expectedVersion: base.version,
         providerInstanceId: base.providerInstanceId,
@@ -1517,7 +1518,7 @@ function OrdinaryChatWorkspace(
   }) {
     return enqueueThreadCommand(async (previous) => {
       const result = await props.controller.execute({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         threadId: thread.id,
         expectedVersion: queuedVersion(previous),
         providerInstanceId: selection.providerInstanceId,
@@ -1534,7 +1535,7 @@ function OrdinaryChatWorkspace(
   function changeHelperModel(helperModel: ThreadWithoutFolder["helperModel"]) {
     return enqueueThreadCommand(async (previous) => {
       const result = await props.controller.execute({
-        kind: "set-chat-thread-helper-model",
+        kind: THREAD_COMMAND.text.setHelperModel,
         threadId: thread.id,
         expectedVersion: queuedVersion(previous),
         ...(helperModel === undefined ? {} : { helperModel }),
@@ -1549,7 +1550,7 @@ function OrdinaryChatWorkspace(
   }) {
     await enqueueThreadCommand(async (previous) => {
       const result = await props.controller.execute({
-        kind: "change-chat-research",
+        kind: THREAD_COMMAND.text.changeResearch,
         threadId: thread.id,
         expectedVersion: queuedVersion(previous),
         researchEnabled: input.enabled,
@@ -1791,7 +1792,7 @@ function OrdinaryChatWorkspace(
   const cancelChatUsageResume = () => {
     void enqueueThreadCommand(async (previous) => {
       const result = await props.controller.execute({
-        kind: "cancel-chat-usage-resume",
+        kind: THREAD_COMMAND.text.cancelUsageResume,
         threadId: view.thread.id,
         expectedVersion: queuedVersion(previous),
       });
@@ -1816,7 +1817,7 @@ function OrdinaryChatWorkspace(
                   onResumeNow: () => {
                     void enqueueThreadCommand(async (previous) => {
                       const result = await props.controller.execute({
-                        kind: "retry-chat-turn",
+                        kind: THREAD_COMMAND.text.retryTurn,
                         threadId: view.thread.id,
                         expectedVersion: queuedVersion(previous),
                         turnId: stoppedAttempt.turnId,
@@ -1828,7 +1829,7 @@ function OrdinaryChatWorkspace(
                   onScheduleResume: () => {
                     void enqueueThreadCommand(async (previous) => {
                       const result = await props.controller.execute({
-                        kind: "schedule-chat-usage-resume",
+                        kind: THREAD_COMMAND.text.scheduleUsageResume,
                         threadId: view.thread.id,
                         expectedVersion: queuedVersion(previous),
                         turnId: stoppedAttempt.turnId,
@@ -1843,7 +1844,7 @@ function OrdinaryChatWorkspace(
                         onSnoozeAtReset: () => {
                           void enqueueThreadCommand(async (previous) => {
                             const result = await props.controller.execute({
-                              kind: "snooze-chat-thread-at-usage-reset",
+                              kind: THREAD_COMMAND.text.snoozeAtUsageReset,
                               threadId: view.thread.id,
                               expectedVersion: queuedVersion(previous),
                             });
@@ -1912,7 +1913,7 @@ function OrdinaryChatWorkspace(
                           : { onCreateProject: props.moveToProject.onCreateProject }),
                         onMove: async (projectId: ProjectId) => {
                           const result = await props.controller.execute({
-                            kind: "move-chat-thread",
+                            kind: THREAD_COMMAND.text.move,
                             threadId: view.thread.id,
                             expectedVersion: view.thread.version,
                             projectId,
@@ -1941,7 +1942,7 @@ function OrdinaryChatWorkspace(
                         continuesOn: moveContinuesOn,
                         onMove: async (providerInstanceId: ProviderInstanceId) => {
                           const result = await props.controller.execute({
-                            kind: "move-chat-thread-account",
+                            kind: THREAD_COMMAND.text.moveAccount,
                             threadId: view.thread.id,
                             expectedVersion: view.thread.version,
                             providerInstanceId,
@@ -2204,7 +2205,7 @@ function OrdinaryChatWorkspace(
                       setStopRequestedFor(stopping);
                       void props.controller
                         .execute({
-                          kind: "interrupt-chat-turn",
+                          kind: THREAD_COMMAND.text.interruptTurn,
                           threadId: view.thread.id,
                           expectedVersion: view.thread.version,
                           turnId: activeAttempt.turnId,
@@ -2287,7 +2288,7 @@ function OrdinaryChatWorkspace(
                       void (async () => {
                         try {
                           const result = await props.controller.execute({
-                            kind: "branch-chat-thread",
+                            kind: THREAD_COMMAND.text.branch,
                             threadId: view.thread.id,
                             expectedVersion: view.thread.version,
                             turnId,
@@ -2313,7 +2314,7 @@ function OrdinaryChatWorkspace(
                     onRetryAttempt: (turnId, attemptId) => {
                       void enqueueThreadCommand(async (previous) => {
                         const result = await props.controller.execute({
-                          kind: "retry-chat-turn",
+                          kind: THREAD_COMMAND.text.retryTurn,
                           threadId: view.thread.id,
                           expectedVersion: queuedVersion(previous),
                           turnId,
@@ -2404,7 +2405,7 @@ function OrdinaryChatWorkspace(
                 }) => {
                   return enqueueThreadCommand(async (previous) => {
                     const result = await props.controller.execute({
-                      kind: "answer-chat-turn-question",
+                      kind: THREAD_COMMAND.text.answerTurnQuestion,
                       threadId: view.thread.id,
                       expectedVersion: queuedVersion(previous),
                       turnId,
@@ -2432,7 +2433,7 @@ function OrdinaryChatWorkspace(
                 onDismissQuestion={(turnId, attemptId) => {
                   void enqueueThreadCommand(async (previous) => {
                     const result = await props.controller.execute({
-                      kind: "interrupt-chat-turn",
+                      kind: THREAD_COMMAND.text.interruptTurn,
                       threadId: view.thread.id,
                       expectedVersion: queuedVersion(previous),
                       turnId,
@@ -2620,7 +2621,7 @@ function OrdinaryChatWorkspace(
                       })}
                   onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                     const result = await props.controller.execute({
-                      kind: "set-chat-thread-usage-limit-handoff",
+                      kind: THREAD_COMMAND.text.setUsageLimitHandoff,
                       threadId: view.thread.id,
                       expectedVersion: view.thread.version,
                       ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
@@ -2954,7 +2955,7 @@ function OrdinaryChatWorkspace(
                     setStopRequestedFor(stopping);
                     void props.controller
                       .execute({
-                        kind: "interrupt-chat-turn",
+                        kind: THREAD_COMMAND.text.interruptTurn,
                         threadId: view.thread.id,
                         expectedVersion: view.thread.version,
                         turnId: activeAttempt.turnId,
@@ -2973,7 +2974,7 @@ function OrdinaryChatWorkspace(
                     ? {
                         onForceStop: () => {
                           void props.controller.execute({
-                            kind: "force-stop-chat-turn",
+                            kind: THREAD_COMMAND.text.forceStopTurn,
                             threadId: view.thread.id,
                             expectedVersion: view.thread.version,
                             turnId: activeAttempt.turnId,
@@ -2997,7 +2998,7 @@ function OrdinaryChatWorkspace(
                       onApply={async (pool) =>
                         await enqueueThreadCommand(async (previous) => {
                           const result = await props.controller.execute({
-                            kind: "select-chat-multi-model-pool",
+                            kind: THREAD_COMMAND.text.selectMultiModelPool,
                             threadId: view.thread.id,
                             expectedVersion: queuedVersion(previous),
                             pool,

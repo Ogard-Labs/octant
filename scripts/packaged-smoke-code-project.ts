@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomBytes, randomUUID } from "node:crypto";
 
 /**
@@ -188,7 +189,7 @@ export async function createUnusedProviderThread(input: {
   const created = await window.send(
     "/api/code/commands",
     {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: {
         id: threadId,
         projectId: project.projectId,

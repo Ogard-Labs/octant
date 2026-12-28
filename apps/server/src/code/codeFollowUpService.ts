@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   CorrelationId,
@@ -172,7 +173,7 @@ export class CodeFollowUpService {
     }
     const current = this.#readFollowUp(command.threadId);
     const next =
-      command.kind === "open-code-follow-up"
+      command.kind === THREAD_COMMAND.checkout.openFollowUp
         ? evaluateCodeFollowUpTrigger(command.threadId, current, {
             sequence: command.triggerSequence,
             reason: command.reason,

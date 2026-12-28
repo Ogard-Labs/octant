@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   followUpAwaitsPerson,
   withoutPullRequestHandoffLine,
@@ -3649,7 +3650,7 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly title: string;
     }): Promise<ThreadWithCheckout | undefined> => {
       const created = await execute({
-        kind: "fork-code-thread",
+        kind: THREAD_COMMAND.checkout.fork,
         threadId: decodeThreadId(globalThis.crypto.randomUUID()),
         sourceThreadId: input.threadId,
         throughOperationId: input.throughOperationId,
@@ -3673,7 +3674,7 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly contextInputPolicy?: ConversationInputPolicy;
     }): Promise<CodeForkMergeBackOutcome | undefined> => {
       const result = await execute({
-        kind: "merge-code-fork-context",
+        kind: THREAD_COMMAND.checkout.mergeForkContext,
         threadId: input.threadId,
         throughOperationId: input.throughOperationId,
         ...(input.contextInputPolicy === undefined
@@ -3720,7 +3721,7 @@ export function useCodeController(options: CodeControllerOptions) {
       );
       if (thread === undefined) return undefined;
       const result = await execute({
-        kind: "rebind-code-thread-checkout",
+        kind: THREAD_COMMAND.checkout.rebindCheckout,
         threadId,
         expectedVersion: thread.version,
       });
@@ -3750,15 +3751,15 @@ export function useCodeController(options: CodeControllerOptions) {
       }
       const request = command(thread);
       const tracksPin =
-        request.kind === "pin-code-thread" ||
-        request.kind === "complete-code-thread" ||
-        request.kind === "reopen-code-thread" ||
-        request.kind === "mark-code-thread-done";
+        request.kind === THREAD_COMMAND.checkout.pin ||
+        request.kind === THREAD_COMMAND.checkout.complete ||
+        request.kind === THREAD_COMMAND.checkout.reopen ||
+        request.kind === THREAD_COMMAND.checkout.markDone;
       const result = await execute(request);
       if (
-        (request.kind === "snooze-code-thread" ||
-          request.kind === "snooze-code-thread-until-checks" ||
-          request.kind === "wake-code-thread") &&
+        (request.kind === THREAD_COMMAND.checkout.snooze ||
+          request.kind === THREAD_COMMAND.checkout.snoozeUntilChecks ||
+          request.kind === THREAD_COMMAND.checkout.wake) &&
         result?.kind === "thread-updated"
       ) {
         return { status: "ok", version: result.thread.version };
@@ -4133,7 +4134,7 @@ export function useCodeController(options: CodeControllerOptions) {
       const text = (reason ?? "").trim() || "Marked for follow-up";
       try {
         await client.executeFollowUp({
-          kind: "open-code-follow-up",
+          kind: THREAD_COMMAND.checkout.openFollowUp,
           threadId,
           expectedVersion: view.followUpVersion,
           reason: text as never,
@@ -4164,13 +4165,13 @@ export function useCodeController(options: CodeControllerOptions) {
         await client.executeFollowUp(
           reason === undefined
             ? {
-                kind: "complete-code-follow-up",
+                kind: THREAD_COMMAND.checkout.completeFollowUp,
                 threadId,
                 expectedVersion,
                 acknowledgedThroughSequence: followUp.triggerSequence,
               }
             : {
-                kind: "open-code-follow-up",
+                kind: THREAD_COMMAND.checkout.openFollowUp,
                 threadId,
                 expectedVersion,
                 origin: "automatic",
@@ -4194,7 +4195,7 @@ export function useCodeController(options: CodeControllerOptions) {
       if (view?.followUp === undefined || view.followUp.state !== "open") return false;
       try {
         await client.executeFollowUp({
-          kind: "complete-code-follow-up",
+          kind: THREAD_COMMAND.checkout.completeFollowUp,
           threadId,
           expectedVersion: view.followUpVersion,
           acknowledgedThroughSequence: view.followUp.triggerSequence,
@@ -4243,7 +4244,7 @@ export function useCodeController(options: CodeControllerOptions) {
     }): Promise<boolean> => {
       if (bootstrap === undefined) return false;
       const result = await execute({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: bootstrap.settings.version,
         ...input,
       });

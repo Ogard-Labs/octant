@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadWithCheckout,
   type CodePlannerThreadCreation,
@@ -43,7 +44,7 @@ const review = {
   },
   proposalVersion: 3,
 } as CodePlannerView["proposals"][number];
-const creation: CodePlannerThreadCreation = { kind: "create-code-thread", thread };
+const creation: CodePlannerThreadCreation = { kind: THREAD_COMMAND.checkout.create, thread };
 function attemptStorage() {
   const values = new Map<string, string>();
   return {
@@ -73,7 +74,7 @@ describe("creating the task a person approved from a planner proposal", () => {
       storage,
     );
     const replacement = {
-      kind: "create-code-thread" as const,
+      kind: THREAD_COMMAND.checkout.create,
       thread: decodeThreadWithCheckout({ ...thread, id: "10000000-0000-4000-8000-000000000011" }),
     };
     const newerPending = { ...review, proposalVersion: 4 as never };

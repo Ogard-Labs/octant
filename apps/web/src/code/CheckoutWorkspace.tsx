@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
@@ -1541,14 +1542,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? undefined
       : () =>
           void props.controller.execute({
-            kind: "schedule-code-usage-resume",
+            kind: THREAD_COMMAND.checkout.scheduleUsageResume,
             threadId: thread.id,
             expectedVersion: thread.version,
             operationId: providerTurnOperationId,
           });
   const cancelUsageResume = () =>
     void props.controller.execute({
-      kind: "cancel-code-usage-resume",
+      kind: THREAD_COMMAND.checkout.cancelUsageResume,
       threadId: thread.id,
       expectedVersion: thread.version,
     });
@@ -1559,7 +1560,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? undefined
       : () =>
           void props.controller.execute({
-            kind: "snooze-code-thread-at-usage-reset",
+            kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
             threadId: thread.id,
             expectedVersion: thread.version,
           });
@@ -1645,7 +1646,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     setDeliveryChanging(true);
     try {
       await props.controller.execute({
-        kind: "change-code-thread-document-delivery",
+        kind: THREAD_COMMAND.checkout.changeDocumentDelivery,
         threadId: thread.id,
         expectedVersion: thread.version,
         documentDelivery,
@@ -2421,7 +2422,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     if (view === undefined) return;
     setRewind({ ...open, busy: true });
     const command = {
-      kind: "rewind-code-thread",
+      kind: THREAD_COMMAND.checkout.rewind,
       operationId: nextUuid() as never,
       threadId: view.thread.id,
       checkoutId: view.checkout.id,
@@ -2490,7 +2491,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     try {
       const access = threadAccessOf(next);
       await props.controller.execute({
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: thread.id,
         expectedVersion: thread.version,
         executionPolicy: access.executionPolicy,
@@ -2507,7 +2508,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     setAccessChanging(true);
     try {
       await props.controller.execute({
-        kind: "change-code-thread-access",
+        kind: THREAD_COMMAND.checkout.changeAccess,
         threadId: thread.id,
         expectedVersion: thread.version,
         executionPolicy: thread.executionPolicy,
@@ -2533,7 +2534,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     setProviderChanging(true);
     try {
       await props.controller.execute({
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId: thread.id,
         expectedVersion: thread.version,
         providerInstanceId: selection.providerInstanceId,
@@ -2550,7 +2551,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   /** Save the thread's choice of its agents' model under the newest version seen. */
   async function changeHelperModel(helperModel: ThreadWithCheckout["helperModel"]) {
     await props.controller.execute({
-      kind: "set-code-thread-helper-model",
+      kind: THREAD_COMMAND.checkout.setHelperModel,
       threadId: thread.id,
       expectedVersion: threadVersionRef.current ?? thread.version,
       ...(helperModel === undefined ? {} : { helperModel }),
@@ -2585,7 +2586,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         const next = save.queued;
         save.queued = undefined;
         const result = await props.controller.execute({
-          kind: "change-code-thread-provider",
+          kind: THREAD_COMMAND.checkout.changeProvider,
           threadId: thread.id,
           expectedVersion,
           providerInstanceId: thread.providerInstanceId,
@@ -4178,7 +4179,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   sessionAccountId={sessionAccountId}
                   onMove={async (providerInstanceId) => {
                     const result = await props.controller.execute({
-                      kind: "move-code-thread-account",
+                      kind: THREAD_COMMAND.checkout.moveAccount,
                       threadId: thread.id,
                       expectedVersion: thread.version,
                       providerInstanceId,
@@ -4189,7 +4190,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   }}
                   onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                     const result = await props.controller.execute({
-                      kind: "set-code-thread-usage-limit-handoff",
+                      kind: THREAD_COMMAND.checkout.setUsageLimitHandoff,
                       threadId: thread.id,
                       expectedVersion: thread.version,
                       ...(providerInstanceId === undefined ? {} : { providerInstanceId }),

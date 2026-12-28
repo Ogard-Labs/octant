@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeHostAnswer, type ThreadId, type ThreadWakeupMode } from "@octant/contracts";
 import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type {
@@ -47,7 +48,7 @@ export function createThreadWaitClient(options: {
       const { ThreadPullRequestWaits } = await loadPullRequestContracts();
       const query = new URLSearchParams({ threadId: String(threadId) });
       const listed = decodeHostAnswer(ThreadPullRequestWaits)(
-        await json(`/api/code-thread-waits?${query}`, { headers, cache: "no-store" }),
+        await json(`${THREAD_PROTOCOL.waits}?${query}`, { headers, cache: "no-store" }),
       );
       if (String(listed.threadId) !== String(threadId)) {
         throw new Error("This computer returned what another thread waits on.");
@@ -57,11 +58,11 @@ export function createThreadWaitClient(options: {
     stop: async (threadId, wait) => {
       const { StopThreadPullRequestWaitResult } = await loadPullRequestContracts();
       const answer = decodeHostAnswer(StopThreadPullRequestWaitResult)(
-        await json("/api/code-thread-waits/stop", {
+        await json(THREAD_PROTOCOL.stopWait, {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify({
-            kind: "stop-code-thread-pull-request-wait",
+            kind: THREAD_COMMAND.checkout.stopPullRequestWait,
             threadId,
             wait: wait.kind === "watch" ? "watch" : "auto-fix",
             target: wait.target,
@@ -127,11 +128,11 @@ export function createUnifiedThreadWaitsClient(options: {
   async function executeLegacy(command: ThreadWaitCommand): Promise<ThreadWaitCommandResult> {
     if (command.kind === "stop-pull-request-wait") {
       const { StopThreadPullRequestWaitResult } = await loadPullRequestContracts();
-      const res = await call("/api/code-thread-waits/stop", {
+      const res = await call(THREAD_PROTOCOL.stopWait, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({
-          kind: "stop-code-thread-pull-request-wait",
+          kind: THREAD_COMMAND.checkout.stopPullRequestWait,
           threadId: command.threadId,
           wait: command.wait,
           target: command.target,

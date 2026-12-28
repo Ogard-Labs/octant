@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -66,7 +67,7 @@ it.skipIf(process.env.OCTANT_OLLAMA_TOOLS_OFF_SMOKE !== "1")(
       await json(`/api/providers/${instanceId}/probe`, "POST", {});
       const result = decodeChatCommandResult(
         await json(commands, "POST", {
-          kind: "create-tools-off-chat-thread",
+          kind: THREAD_COMMAND.text.createToolsOff,
           title: "A trip by train",
           providerInstanceId: instanceId,
           modelId,
@@ -75,7 +76,7 @@ it.skipIf(process.env.OCTANT_OLLAMA_TOOLS_OFF_SMOKE !== "1")(
       );
       if (result.kind !== "thread-created") throw new Error("Expected a text conversation.");
       const turn = {
-        kind: "send-tools-off-chat-turn",
+        kind: THREAD_COMMAND.text.sendToolsOffTurn,
         threadId: result.thread.id,
         expectedVersion: result.thread.version,
         submissionId: randomUUID(),
@@ -102,7 +103,7 @@ it.skipIf(process.env.OCTANT_OLLAMA_TOOLS_OFF_SMOKE !== "1")(
         submissionId: randomUUID(),
         prompt: "Which country is it in? Reply with its name only.",
       };
-      await json(commands, "POST", { ...next, kind: "send-chat-turn" }, 401);
+      await json(commands, "POST", { ...next, kind: THREAD_COMMAND.text.sendTurn }, 401);
       expect(requests).toHaveLength(1);
       expect(await json(commands, "POST", next)).toMatchObject({
         turn: { attempts: [{ outcome: "completed" }] },

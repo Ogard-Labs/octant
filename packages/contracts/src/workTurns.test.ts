@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { decodeHostAnswer } from "./hostAnswer";
@@ -110,7 +111,7 @@ describe("work turn handoff", () => {
 describe("work turn contracts", () => {
   it("decodes an exact Project-backed start-turn command", () => {
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -123,7 +124,7 @@ describe("work turn contracts", () => {
 
   it("decodes a start-turn command that names staged image ids", () => {
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -136,7 +137,7 @@ describe("work turn contracts", () => {
 
   it("carries a Work turn's `#thread` mentions as ids the host resolves itself", () => {
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -149,7 +150,7 @@ describe("work turn contracts", () => {
 
   it("carries a Work turn's `@file` mentions as paths the host re-checks itself", () => {
     const command = decodeStartFolderThreadTurnCommand({
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: ids.request,
       threadId: ids.thread,
       turnId: ids.turn,
@@ -165,7 +166,7 @@ describe("work turn contracts", () => {
   it("rejects a start-turn command that names more images than a turn may carry", () => {
     expect(() =>
       decodeStartFolderThreadTurnCommand({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
@@ -234,12 +235,12 @@ describe("work turn contracts", () => {
   it("decodes cancel, lookup, transcript bootstrap, and journal frames", () => {
     expect(
       decodeCancelWorkTurnCommand({
-        kind: "cancel-work-turn",
+        kind: THREAD_COMMAND.folder.cancelTurn,
         requestId: ids.request,
         threadId: ids.thread,
         turnId: ids.turn,
       }).kind,
-    ).toBe("cancel-work-turn");
+    ).toBe(THREAD_COMMAND.folder.cancelTurn);
 
     expect(
       decodeWorkTurnLookupResult({
@@ -459,7 +460,7 @@ describe("host-owned Work external input receipt", () => {
     (field) => {
       expect(() =>
         decodeStartFolderThreadTurnCommand({
-          kind: "start-work-thread-turn",
+          kind: THREAD_COMMAND.folder.startTurn,
           requestId: ids.request,
           threadId: ids.thread,
           turnId: ids.turn,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
 import { readAgentThread } from "../threadReadAuthority";
 import { readToolEnabledChatView } from "../chat/chatToolAuthority";
@@ -2475,7 +2476,7 @@ export function wireRemote(deps: RemoteDependencies) {
           const version = persistence.readFolderlessThreadView(threadId)?.thread.version;
           if (version === undefined) break;
           await deps.chatService.execute({
-            kind: "interrupt-chat-turn",
+            kind: THREAD_COMMAND.text.interruptTurn,
             threadId,
             expectedVersion: version,
             turnId: turn.id,
@@ -2506,7 +2507,7 @@ export function wireRemote(deps: RemoteDependencies) {
           )
             continue;
           await workTurnService.cancelFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-            kind: "cancel-work-turn",
+            kind: THREAD_COMMAND.folder.cancelTurn,
             requestId: turn.requestId,
             threadId: turn.threadId,
             turnId: turn.turnId,
@@ -2550,7 +2551,7 @@ export function wireRemote(deps: RemoteDependencies) {
             await deps.codeService.execute(
               ROUTINE_HOST_SCOPE_ID,
               {
-                kind: "change-code-thread-access",
+                kind: THREAD_COMMAND.checkout.changeAccess,
                 threadId: code.id,
                 expectedVersion: code.version,
                 permissionPersistence: code.permissionPersistence,
@@ -2566,7 +2567,7 @@ export function wireRemote(deps: RemoteDependencies) {
           await folderThreadService.execute(
             ROUTINE_HOST_SCOPE_ID,
             {
-              kind: "change-work-thread-access",
+              kind: THREAD_COMMAND.folder.changeAccess,
               threadId: work.id,
               expectedVersion: work.version,
               access: level,
@@ -3156,7 +3157,7 @@ export function wireRemote(deps: RemoteDependencies) {
           await deps.codeService.execute(
             scopeId,
             {
-              kind: "change-code-thread-access",
+              kind: THREAD_COMMAND.checkout.changeAccess,
               threadId: thread.id,
               expectedVersion: thread.version,
               permissionPersistence: thread.permissionPersistence,
@@ -3171,7 +3172,7 @@ export function wireRemote(deps: RemoteDependencies) {
           await folderThreadService.execute(
             scopeId,
             {
-              kind: "change-work-thread-access",
+              kind: THREAD_COMMAND.folder.changeAccess,
               threadId: thread.id,
               expectedVersion: thread.version,
               access: folderAccessOfMode(level),

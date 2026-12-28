@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { ThreadFields, ThreadLifecycleWithoutCheckout } from "./threadFields";
 import { ThreadId } from "./threadId";
 import {
@@ -725,7 +726,7 @@ export const decodeToolsOffChatMessage = Schema.decodeUnknownSync(
 );
 
 export const CreateFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("create-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.create),
   threadId: Schema.optional(ThreadId),
   title: NonEmptyTrimmedString,
   // The authenticated transport owns host identity. Keep this optional for
@@ -744,26 +745,26 @@ export const CreateFolderlessThreadCommand = Schema.Struct({
 export const MAX_CHAT_NDJSON_LINE_BYTES = 1_048_576;
 
 export const RenameFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("rename-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.rename),
   ...FolderlessThreadCommandFields,
   title: NonEmptyTrimmedString,
 });
 
 export const MoveFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("move-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.move),
   ...FolderlessThreadCommandFields,
   projectId: Schema.optional(ProjectId),
 });
 
 export const ChangeFolderlessThreadLifecycleCommand = Schema.Struct({
-  kind: Schema.Literal("change-chat-thread-lifecycle"),
+  kind: Schema.Literal(THREAD_COMMAND.text.changeLifecycle),
   ...FolderlessThreadCommandFields,
   lifecycle: Schema.Literals(["active", "archived"]),
 });
 
-/** Pin the thread to the top of the sidebar, or unpin it; as `pin-code-thread`. */
+/** Pin the thread to the top of the sidebar, or unpin it. */
 export const PinFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("pin-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.pin),
   ...FolderlessThreadCommandFields,
   pinned: Schema.Boolean,
 });
@@ -774,29 +775,29 @@ export const PinFolderlessThreadCommand = Schema.Struct({
  * disappears with work in flight.
  */
 export const CompleteFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("complete-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.complete),
   ...FolderlessThreadCommandFields,
 });
 /** Choose whether the host may settle this thread on its own. `default` lifts Never. */
 export const SetFolderlessThreadAutoSettleCommand = Schema.Struct({
-  kind: Schema.Literal("set-chat-thread-auto-settle"),
+  kind: Schema.Literal(THREAD_COMMAND.text.setAutoSettle),
   ...FolderlessThreadCommandFields,
   autoSettle: Schema.Literals(["default", "never"]),
 });
 export const ReopenFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("reopen-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.reopen),
   ...FolderlessThreadCommandFields,
   /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
   ...ThreadReopenFields,
 });
 /** Hide the thread until `until`; the host refuses a wake time that is not ahead. */
 export const SnoozeFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("snooze-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.snooze),
   ...FolderlessThreadCommandFields,
   until: UtcTimestamp,
 });
 export const WakeFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("wake-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.wake),
   ...FolderlessThreadCommandFields,
 });
 /**
@@ -806,7 +807,7 @@ export const WakeFolderlessThreadCommand = Schema.Struct({
  * unknown or already past. Carries no `until`: the client never supplies it.
  */
 export const SnoozeFolderlessThreadAtUsageResetCommand = Schema.Struct({
-  kind: Schema.Literal("snooze-chat-thread-at-usage-reset"),
+  kind: Schema.Literal(THREAD_COMMAND.text.snoozeAtUsageReset),
   ...FolderlessThreadCommandFields,
 });
 
@@ -818,7 +819,7 @@ export const SnoozeFolderlessThreadAtUsageResetCommand = Schema.Struct({
  * selected model and drops the rest.
  */
 export const ChangeChatProviderCommand = Schema.Struct({
-  kind: Schema.Literal("change-chat-provider"),
+  kind: Schema.Literal(THREAD_COMMAND.text.changeProvider),
   ...FolderlessThreadCommandFields,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
@@ -832,7 +833,7 @@ export const ChangeChatProviderCommand = Schema.Struct({
  * next turn starts on the new account with the disclosed conversation handoff.
  */
 export const MoveFolderlessThreadAccountCommand = Schema.Struct({
-  kind: Schema.Literal("move-chat-thread-account"),
+  kind: Schema.Literal(THREAD_COMMAND.text.moveAccount),
   ...FolderlessThreadCommandFields,
   providerInstanceId: ProviderInstanceId,
 });
@@ -843,7 +844,7 @@ export const MoveFolderlessThreadAccountCommand = Schema.Struct({
  * thread's model pool is on, since the pool names the current account.
  */
 export const SetFolderlessThreadUsageLimitHandoffCommand = Schema.Struct({
-  kind: Schema.Literal("set-chat-thread-usage-limit-handoff"),
+  kind: Schema.Literal(THREAD_COMMAND.text.setUsageLimitHandoff),
   ...FolderlessThreadCommandFields,
   providerInstanceId: Schema.optional(ProviderInstanceId),
   /** "And continue there"; `false` clears it, absent keeps it for the same account. */
@@ -857,27 +858,27 @@ export const SetFolderlessThreadUsageLimitHandoffCommand = Schema.Struct({
  * single-model routing via the thread's providerInstanceId/modelId.
  */
 export const SelectChatMultiModelPoolCommand = Schema.Struct({
-  kind: Schema.Literal("select-chat-multi-model-pool"),
+  kind: Schema.Literal(THREAD_COMMAND.text.selectMultiModelPool),
   ...FolderlessThreadCommandFields,
   pool: Schema.optional(MultiModelPool),
 });
 
 export const ChangeChatResearchCommand = Schema.Struct({
-  kind: Schema.Literal("change-chat-research"),
+  kind: Schema.Literal(THREAD_COMMAND.text.changeResearch),
   ...FolderlessThreadCommandFields,
   researchEnabled: Schema.Boolean,
   researchRouting: ChatResearchRouting,
 });
 
 export const ChangeChatInstructionsCommand = Schema.Struct({
-  kind: Schema.Literal("change-chat-instructions"),
+  kind: Schema.Literal(THREAD_COMMAND.text.changeInstructions),
   ...FolderlessThreadCommandFields,
   personalityInstructions: NonEmptyTrimmedString,
 });
 
 /** The thread's Continue after restart switch; only a person at a local window. */
 export const SetFolderlessThreadRestartContinuationCommand = Schema.Struct({
-  kind: Schema.Literal("set-chat-thread-restart-continuation"),
+  kind: Schema.Literal(THREAD_COMMAND.text.setRestartContinuation),
   ...FolderlessThreadCommandFields,
   continueAfterRestart: Schema.Boolean,
 });
@@ -888,13 +889,13 @@ export const SetFolderlessThreadRestartContinuationCommand = Schema.Struct({
  * at a window or on a device they paired; no agent does.
  */
 export const SetFolderlessThreadHelperModelCommand = Schema.Struct({
-  kind: Schema.Literal("set-chat-thread-helper-model"),
+  kind: Schema.Literal(THREAD_COMMAND.text.setHelperModel),
   ...FolderlessThreadCommandFields,
   helperModel: Schema.optional(ThreadHelperModel),
 });
 
 export const SendChatTurnCommand = Schema.Struct({
-  kind: Schema.Literal("send-chat-turn"),
+  kind: Schema.Literal(THREAD_COMMAND.text.sendTurn),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
   /**
@@ -953,7 +954,7 @@ export const SendChatTurnCommand = Schema.Struct({
  * refused rather than applied.
  */
 export const RewindFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("rewind-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.rewind),
   ...FolderlessThreadCommandFields,
   /** The first turn the rewind removes; every later turn goes with it. */
   turnId: ChatTurnId,
@@ -967,7 +968,7 @@ export const RewindFolderlessThreadCommand = Schema.Struct({
  * revision the branch is taken from.
  */
 export const BranchFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("branch-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.branch),
   ...FolderlessThreadCommandFields,
   turnId: ChatTurnId,
   title: NonEmptyTrimmedString,
@@ -976,7 +977,7 @@ export const BranchFolderlessThreadCommand = Schema.Struct({
 });
 
 export const RetryChatTurnCommand = Schema.Struct({
-  kind: Schema.Literal("retry-chat-turn"),
+  kind: Schema.Literal(THREAD_COMMAND.text.retryTurn),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   ...FolderlessThreadCommandFields,
   turnId: ChatTurnId,
@@ -984,7 +985,7 @@ export const RetryChatTurnCommand = Schema.Struct({
 });
 
 export const ResumeChatTurnCommand = Schema.Struct({
-  kind: Schema.Literal("resume-chat-turn"),
+  kind: Schema.Literal(THREAD_COMMAND.text.resumeTurn),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   ...FolderlessThreadCommandFields,
   turnId: ChatTurnId,
@@ -992,7 +993,7 @@ export const ResumeChatTurnCommand = Schema.Struct({
 });
 
 export const InterruptChatTurnCommand = Schema.Struct({
-  kind: Schema.Literal("interrupt-chat-turn"),
+  kind: Schema.Literal(THREAD_COMMAND.text.interruptTurn),
   ...FolderlessThreadCommandFields,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
@@ -1004,7 +1005,7 @@ export const InterruptChatTurnCommand = Schema.Struct({
  * stays usable and its session can be resumed.
  */
 export const ForceStopChatTurnCommand = Schema.Struct({
-  kind: Schema.Literal("force-stop-chat-turn"),
+  kind: Schema.Literal(THREAD_COMMAND.text.forceStopTurn),
   ...FolderlessThreadCommandFields,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
@@ -1017,7 +1018,7 @@ export const ForceStopChatTurnCommand = Schema.Struct({
  * on the thread's stream so every client and the host scheduler see it.
  */
 export const ScheduleChatUsageResumeCommand = Schema.Struct({
-  kind: Schema.Literal("schedule-chat-usage-resume"),
+  kind: Schema.Literal(THREAD_COMMAND.text.scheduleUsageResume),
   ...FolderlessThreadCommandFields,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
@@ -1027,7 +1028,7 @@ export const ScheduleChatUsageResumeCommand = Schema.Struct({
  * Withdraws the thread's pending usage-resume opt-in before it fires.
  */
 export const CancelChatUsageResumeCommand = Schema.Struct({
-  kind: Schema.Literal("cancel-chat-usage-resume"),
+  kind: Schema.Literal(THREAD_COMMAND.text.cancelUsageResume),
   ...FolderlessThreadCommandFields,
 });
 
@@ -1038,7 +1039,7 @@ export const CancelChatUsageResumeCommand = Schema.Struct({
  * answer was accepted, not the resumed turn that follows.
  */
 export const AnswerChatTurnQuestionCommand = Schema.Struct({
-  kind: Schema.Literal("answer-chat-turn-question"),
+  kind: Schema.Literal(THREAD_COMMAND.text.answerTurnQuestion),
   attachments: Schema.optional(
     Schema.Array(HarnessQuestionFile).check(
       Schema.isMinLength(1),
@@ -1061,7 +1062,7 @@ export const AnswerChatTurnQuestionCommand = Schema.Struct({
 });
 
 export const DeleteFolderlessThreadCommand = Schema.Struct({
-  kind: Schema.Literal("delete-chat-thread"),
+  kind: Schema.Literal(THREAD_COMMAND.text.delete),
   ...FolderlessThreadCommandFields,
 });
 
@@ -1073,7 +1074,7 @@ export const DeleteFolderlessThreadCommand = Schema.Struct({
  * one for the same run.
  */
 export const DeliverChatAgentResultCommand = Schema.Struct({
-  kind: Schema.Literal("deliver-chat-agent-result"),
+  kind: Schema.Literal(THREAD_COMMAND.text.deliverAgentResult),
   ...FolderlessThreadCommandFields,
   runId: AgentRunId,
   runIds: Schema.optional(AgentRunResultDeliveryRunIds),
@@ -1104,7 +1105,7 @@ export const DeliverChatAgentResultCommand = Schema.Struct({
  * the same reports.
  */
 export const DeliverChatSideTaskReportCommand = Schema.Struct({
-  kind: Schema.Literal("deliver-chat-side-task-report"),
+  kind: Schema.Literal(THREAD_COMMAND.text.deliverSideTaskReport),
   ...FolderlessThreadCommandFields,
   reportIds: Schema.Array(GuidString).check(
     Schema.isMinLength(1),
@@ -1119,13 +1120,13 @@ export const DeliverChatSideTaskReportCommand = Schema.Struct({
  * marks the turn so no question wakes the thread twice.
  */
 export const DeliverChatHelperQuestionCommand = Schema.Struct({
-  kind: Schema.Literal("deliver-chat-helper-question"),
+  kind: Schema.Literal(THREAD_COMMAND.text.deliverHelperQuestion),
   ...FolderlessThreadCommandFields,
   requests: HelperQuestionRequests,
 });
 
 export const UpdateChatSettingsCommand = Schema.Struct({
-  kind: Schema.Literal("update-chat-settings"),
+  kind: Schema.Literal(THREAD_COMMAND.text.updateSettings),
   expectedVersion: AggregateVersion,
   defaultProviderInstanceId: Schema.optional(ProviderInstanceId),
   defaultModelId: Schema.optional(ProviderModelId),
@@ -1147,7 +1148,7 @@ export const UpdateChatSettingsCommand = Schema.Struct({
   );
 
 export const AddChatWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal("add-chat-work-item"),
+  kind: Schema.Literal(THREAD_COMMAND.text.addWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
@@ -1159,7 +1160,7 @@ export const AddChatWorkItemCommand = Schema.Struct({
 });
 
 export const EditChatWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal("edit-chat-work-item"),
+  kind: Schema.Literal(THREAD_COMMAND.text.editWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
@@ -1169,28 +1170,28 @@ export const EditChatWorkItemCommand = Schema.Struct({
 });
 
 export const CompleteChatWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal("complete-chat-work-item"),
+  kind: Schema.Literal(THREAD_COMMAND.text.completeWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const CancelChatWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal("cancel-chat-work-item"),
+  kind: Schema.Literal(THREAD_COMMAND.text.cancelWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const ReopenChatWorkItemCommand = Schema.Struct({
-  kind: Schema.Literal("reopen-chat-work-item"),
+  kind: Schema.Literal(THREAD_COMMAND.text.reopenWorkItem),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const ReorderChatWorkItemsCommand = Schema.Struct({
-  kind: Schema.Literal("reorder-chat-work-items"),
+  kind: Schema.Literal(THREAD_COMMAND.text.reorderWorkItems),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemIds: Schema.Array(ThreadWorkItemId).check(
@@ -1199,7 +1200,7 @@ export const ReorderChatWorkItemsCommand = Schema.Struct({
 });
 
 export const OpenChatFollowUpCommand = Schema.Struct({
-  kind: Schema.Literal("open-chat-follow-up"),
+  kind: Schema.Literal(THREAD_COMMAND.text.openFollowUp),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   reason: NonEmptyTrimmedString,
@@ -1208,7 +1209,7 @@ export const OpenChatFollowUpCommand = Schema.Struct({
 });
 
 export const CompleteChatFollowUpCommand = Schema.Struct({
-  kind: Schema.Literal("complete-chat-follow-up"),
+  kind: Schema.Literal(THREAD_COMMAND.text.completeFollowUp),
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
   acknowledgedThroughSequence: NonNegativeInt,
@@ -1276,11 +1277,11 @@ export const decodeChatRouteCommand = Schema.decodeUnknownSync(
   Schema.Union([
     ChatCommand,
     Schema.Struct({
-      kind: Schema.Literal("create-tools-off-chat-thread"),
+      kind: Schema.Literal(THREAD_COMMAND.text.createToolsOff),
       ...ToolsOffChatCreation.fields,
     }),
     Schema.Struct({
-      kind: Schema.Literal("send-tools-off-chat-turn"),
+      kind: Schema.Literal(THREAD_COMMAND.text.sendToolsOffTurn),
       ...ToolsOffChatMessage.fields,
     }),
   ]),

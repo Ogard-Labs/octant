@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { Effect } from "effect";
@@ -66,7 +67,7 @@ async function personThread(host: RealWorkflowHost): Promise<string> {
   const bindingRevisionId = host.engine.host.work.bindingRevisionOf(host.projectId);
   if (bindingRevisionId === undefined) throw new Error("The Project has no binding revision.");
   await host.boot.json("/api/work/threads/commands", "POST", {
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId,
     projectId: host.projectId,
     title: "The person's thread",
@@ -622,7 +623,7 @@ async function setUsageDefaults(host: RealWorkflowHost): Promise<void> {
   const work = await host.boot.json("/api/work/threads/bootstrap", "GET");
   const stored = isRecord(work) && isRecord(work.settings) ? work.settings : undefined;
   await host.boot.json("/api/work/threads/commands", "POST", {
-    kind: "update-work-settings",
+    kind: THREAD_COMMAND.folder.updateSettings,
     expectedVersion: typeof stored?.version === "number" ? stored.version : 0,
     defaultAccess: typeof stored?.defaultAccess === "string" ? stored.defaultAccess : "ask-first",
     restartContinuation: true,

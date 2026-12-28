@@ -1,3 +1,4 @@
+import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
   CodeFileOpenResultEnvelope,
   decodeThreadId,
@@ -396,7 +397,7 @@ export async function loadMobileSentAttachmentPreview(input: {
       ...(input.mode === "chat"
         ? {
             path: `/api/chat/attachments/${encodeURIComponent(input.attachmentId)}`,
-            headers: { "x-octant-chat-thread-id": input.threadId },
+            headers: { [THREAD_HEADERS.text.threadId]: input.threadId },
           }
         : {
             path: "/api/work/attachments/file",

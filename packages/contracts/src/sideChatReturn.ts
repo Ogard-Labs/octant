@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { PREVIOUS_THREAD_KEY } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { OctantMode } from "./modes";
@@ -42,7 +43,11 @@ export const SideChatSourceReceipt = Schema.Struct({
       SideChatSourceVersionFact,
       Schema.Struct({
         kind: Schema.Literal("aggregate"),
-        aggregateType: Schema.Literals(["chat-thread", "work-thread", "code-thread"]),
+        aggregateType: Schema.Literals([
+          PREVIOUS_THREAD_KEY.text,
+          PREVIOUS_THREAD_KEY.folder,
+          PREVIOUS_THREAD_KEY.checkout,
+        ]),
         id: GuidString,
         version: AggregateVersion,
       }),

@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -45,7 +46,7 @@ const document = {
     { name: "Need check", when: "When it is unclear it is needed.", modelRole: "need-check" },
   ],
   bounds: { flows: 20, fixesAfterFailedCheck: 0 },
-  useFlowsIn: "every-code-thread",
+  useFlowsIn: THREAD_PROTOCOL.everyCheckoutThread,
 };
 const withName = (name: string) => ({ ...document, flows: [{ ...security, name }] });
 const withStage = (stage: unknown) => ({

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   CodeCommand,
   CodeCommandResult,
@@ -110,7 +111,7 @@ export async function runAllowedWorktreeMove(
     if (thread === undefined) return new Error("The thread is gone.");
     try {
       return await deps.execute(input.windowId, {
-        kind: "move-code-thread-to-worktree",
+        kind: THREAD_COMMAND.checkout.moveToWorktree,
         threadId: input.threadId,
         expectedVersion: thread.version,
         ...(input.branchName === undefined ? {} : { branchName: input.branchName }),

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import type {
   AutomationThreadDefinition,
@@ -96,8 +97,8 @@ function chatService(options: { readonly existing?: boolean; readonly model?: st
   const execute = vi.fn(
     async (command: unknown, _context?: Parameters<AutomationChatService["execute"]>[1]) => {
       const { kind } = command as { kind: string };
-      if (kind === "send-chat-turn") sent.push(command);
-      if (kind === "create-chat-thread") {
+      if (kind === THREAD_COMMAND.text.sendTurn) sent.push(command);
+      if (kind === THREAD_COMMAND.text.create) {
         thread = {
           id: threadId,
           version: 1,
@@ -106,7 +107,7 @@ function chatService(options: { readonly existing?: boolean; readonly model?: st
         };
         return { kind: "thread-created" };
       }
-      if (kind === "change-chat-provider" && thread !== undefined) {
+      if (kind === THREAD_COMMAND.text.changeProvider && thread !== undefined) {
         const change = command as { providerInstanceId: string; modelId: string };
         thread = {
           ...thread,
@@ -162,7 +163,7 @@ describe("createAutomationChatDispatchPort", () => {
 
     expect(outcome).toMatchObject({ kind: "created", threadId });
     expect(execute).toHaveBeenCalledWith({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       threadId,
       title: "Morning",
       projectId: AUTOMATION_TEST_IDS.project,
@@ -197,10 +198,10 @@ describe("createAutomationChatDispatchPort", () => {
 
     const sent = execute.mock.calls.map(([command]) => command as Record<string, unknown>);
     expect(sent.map((command) => command.kind)).toEqual([
-      "create-chat-thread",
-      "change-chat-provider",
-      "send-chat-turn",
-      "send-chat-turn",
+      THREAD_COMMAND.text.create,
+      THREAD_COMMAND.text.changeProvider,
+      THREAD_COMMAND.text.sendTurn,
+      THREAD_COMMAND.text.sendTurn,
     ]);
     expect(sent[1]).toMatchObject({
       providerInstanceId: AUTOMATION_TEST_IDS.providerInstance,
@@ -237,7 +238,7 @@ describe("createAutomationChatDispatchPort", () => {
     ).toMatchObject({ kind: "accepted" });
 
     const sent = execute.mock.calls.map(([command]) => command as Record<string, unknown>);
-    expect(sent.map((command) => command.kind)).toEqual(["send-chat-turn"]);
+    expect(sent.map((command) => command.kind)).toEqual([THREAD_COMMAND.text.sendTurn]);
     expect(sent[0]?.prompt).toBe(automationFollowUpTurnPrompt(run.definitionSnapshot.taskPrompt));
     // Sent as the host with no window, so the turn takes Chat's host-run
     // tools (the Canvas on the thread's own Project) rather than none.
@@ -265,7 +266,7 @@ describe("createAutomationChatDispatchPort", () => {
 
     // Each run is a turn in the person's own thread, on the model they chose.
     const sent = execute.mock.calls.map(([command]) => command as Record<string, unknown>);
-    expect(sent.map((command) => command.kind)).toEqual(["send-chat-turn"]);
+    expect(sent.map((command) => command.kind)).toEqual([THREAD_COMMAND.text.sendTurn]);
     expect(sent[0]).toMatchObject({
       threadId,
       prompt: automationFollowUpTurnPrompt(run.definitionSnapshot.taskPrompt),
@@ -290,7 +291,7 @@ describe("createAutomationChatDispatchPort", () => {
       promptDigest: "unused" as never,
     });
     expect(execute.mock.calls[0]?.[0]).toMatchObject({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       freshContext: true,
     });
     expect(execute.mock.calls[0]?.[0]).not.toHaveProperty("toolCatalogHandoff");
@@ -309,7 +310,7 @@ describe("createAutomationChatDispatchPort", () => {
     };
     await port.startOrRecoverFirstTurn(input);
     await execute({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId,
       providerInstanceId: "someone-elses",
       modelId: "their-model",
@@ -319,7 +320,7 @@ describe("createAutomationChatDispatchPort", () => {
     await port.startOrRecoverFirstTurn(input);
 
     expect(execute.mock.calls.map(([command]) => (command as { kind: string }).kind)).toEqual([
-      "send-chat-turn",
+      THREAD_COMMAND.text.sendTurn,
     ]);
   });
 
@@ -387,10 +388,13 @@ describe("createAutomationChatDispatchPort", () => {
       windowId,
     });
 
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "send-chat-turn" }), {
-      hostRun: true,
-      sender: { kind: "automation", name: "Weekly summary" },
-      windowId,
-    });
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
+      {
+        hostRun: true,
+        sender: { kind: "automation", name: "Weekly summary" },
+        windowId,
+      },
+    );
   });
 });

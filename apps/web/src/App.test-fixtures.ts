@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadId,
   decodeProjectId,
@@ -347,7 +348,7 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
       }),
     ),
     execute: vi.fn<ChatClient["execute"]>(async (command) => {
-      if (command.kind === "send-chat-turn")
+      if (command.kind === THREAD_COMMAND.text.sendTurn)
         return decodeChatCommandResult({
           kind: "turn-created",
           turn: {
@@ -622,7 +623,7 @@ export async function projectConversationCodes(): Promise<CodeClient> {
     navigation: async () => ({ threads, projectConversationIds, activity, runtime }),
     thread: async (id) => ({ ...view, thread: id === conversation.id ? conversation : worker }),
     execute: vi.fn<CodeClient["execute"]>(async (command, signal) => {
-      if (command.kind === "open-code-project-conversation")
+      if (command.kind === THREAD_COMMAND.checkout.openProjectConversation)
         return { kind: "project-conversation-opened", thread: conversation };
       if (command.kind === "read-code-project-report-page")
         return { kind: "project-report-page", reports: [report] };

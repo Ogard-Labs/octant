@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
@@ -2931,7 +2932,7 @@ describe("CheckoutWorkspace", () => {
     await waitFor(() =>
       expect(executeOperation).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          kind: "rewind-code-thread",
+          kind: THREAD_COMMAND.checkout.rewind,
           scope: "both",
           previewOperationId: "30000000-0000-4000-8000-000000000001",
           fileScope: "thread",
@@ -3064,7 +3065,7 @@ describe("CheckoutWorkspace", () => {
     await waitFor(() =>
       expect(executeOperation).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          kind: "rewind-code-thread",
+          kind: THREAD_COMMAND.checkout.rewind,
           scope: "conversation",
           fromOperationId: operationId,
         }),
@@ -4060,7 +4061,7 @@ describe("CheckoutWorkspace", () => {
     const effort = await screen.findByRole("group", { name: "Effort" });
     await user.click(within(effort).getByRole("button", { name: "High" }));
     expect(execute).toHaveBeenCalledWith({
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId,
       expectedVersion: 1,
       providerInstanceId: providerId,
@@ -4131,7 +4132,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByRole("option", { name: "Model Two" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: "Model Three" }));
     expect(execute).toHaveBeenCalledWith({
-      kind: "change-code-thread-provider",
+      kind: THREAD_COMMAND.checkout.changeProvider,
       threadId,
       expectedVersion: 1,
       providerInstanceId: providerId,
@@ -4181,7 +4182,7 @@ describe("CheckoutWorkspace", () => {
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
     await user.click(await screen.findByRole("menuitemradio", { name: "Auto Recommended" }));
     expect(execute).toHaveBeenLastCalledWith({
-      kind: "change-code-thread-access",
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId,
       expectedVersion: 1,
       executionPolicy: "approval-gated",
@@ -6882,7 +6883,7 @@ describe("the Agents row in a Code thread's model picker", () => {
     await user.click(await screen.findByRole("menuitemradio", { name: "The thread's model" }));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
-        kind: "set-code-thread-helper-model",
+        kind: THREAD_COMMAND.checkout.setHelperModel,
         threadId,
         expectedVersion: 7,
         helperModel: { kind: "thread-model" },
@@ -6897,7 +6898,7 @@ describe("the Agents row in a Code thread's model picker", () => {
     );
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     const cleared = (execute.mock.calls as ReadonlyArray<ReadonlyArray<unknown>>)[0]?.[0];
-    expect(cleared).toMatchObject({ kind: "set-code-thread-helper-model", threadId });
+    expect(cleared).toMatchObject({ kind: THREAD_COMMAND.checkout.setHelperModel, threadId });
     expect(cleared).not.toHaveProperty("helperModel");
   });
 

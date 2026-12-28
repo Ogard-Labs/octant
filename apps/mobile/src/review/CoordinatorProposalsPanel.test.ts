@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { AppState } from "react-native";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -120,7 +121,7 @@ describe("a coordinator's proposals on the phone", () => {
       proposalId: PENDING.proposal.id,
       expectedVersion: 1,
       creation: {
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         projectId: PROJECT,
         providerInstanceId: coordinator.providerInstanceId,
         modelId: "model-a",

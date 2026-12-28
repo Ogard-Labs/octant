@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   ComputerLinkRequestId,
   PersonalMoveCommand,
@@ -383,7 +384,7 @@ describe("a move a paired phone asks its thread's computer for", () => {
       expect.objectContaining({
         path: "/api/chat/commands",
         body: JSON.stringify({
-          kind: "send-chat-turn",
+          kind: THREAD_COMMAND.text.sendTurn,
           threadId: thread.threadId,
           ...next,
           prompt: "Carry on.",

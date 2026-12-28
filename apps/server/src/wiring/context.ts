@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_STREAM_BY_MODE, type ThreadStream } from "@octant/contracts/modes";
 import { threadModeOfStream } from "../persistence/threadIdentity";
 import { readToolEnabledThreadWithoutFolder } from "../chat/chatToolAuthority";
@@ -1089,7 +1090,7 @@ export function wireContext(deps: ContextDependencies) {
               windowId,
               {
                 ...common,
-                kind: "change-work-thread-browser-profile",
+                kind: THREAD_COMMAND.folder.changeBrowserProfile,
                 threadId: decodeThreadId(String(command.threadId)),
               },
               { commitBrowserProfile },
@@ -1099,7 +1100,7 @@ export function wireContext(deps: ContextDependencies) {
               windowId,
               {
                 ...common,
-                kind: "change-code-thread-browser-profile",
+                kind: THREAD_COMMAND.checkout.changeBrowserProfile,
                 threadId: decodeThreadId(String(command.threadId)),
               },
               undefined,

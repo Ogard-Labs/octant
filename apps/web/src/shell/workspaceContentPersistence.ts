@@ -1,3 +1,4 @@
+import { PREVIOUS_THREAD_KEY, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import {
   PaneId,
@@ -8,16 +9,16 @@ import {
 } from "@octant/contracts";
 import { isThreadPullRequestTab, type WorkspaceContentTabs } from "./workspaceContentTabs";
 
-const modes = ["chat", "work", "code"] as const;
+const modes = [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const;
 // Only cached references use this adapter. Never infer a different scope
 // from the surrounding pane, or discard a conflicting checkout reference.
 function upgradeSavedTab(value: unknown): unknown {
   if (typeof value !== "object" || value === null || !("kind" in value) || !("mode" in value))
     return value;
   if (
-    (value.kind === "chat-thread" && value.mode === "chat") ||
-    (value.kind === "work-thread" && value.mode === "work") ||
-    (value.kind === "code-overview" && value.mode === "code")
+    (value.kind === PREVIOUS_THREAD_KEY.text && value.mode === THREAD_ROUTE.text) ||
+    (value.kind === PREVIOUS_THREAD_KEY.folder && value.mode === THREAD_ROUTE.folder) ||
+    (value.kind === "code-overview" && value.mode === THREAD_ROUTE.checkout)
   )
     return { ...value, kind: "thread" };
   if (value.kind === "preview" && "boundCodeThreadId" in value && !("checkoutThreadId" in value)) {

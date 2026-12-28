@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -437,7 +438,7 @@ async function main(): Promise<void> {
 
 async function createFolderlessThread(capability: string): Promise<string> {
   const result = await chatRequest("/api/chat/commands", capability, {
-    kind: "create-chat-thread",
+    kind: THREAD_COMMAND.text.create,
     title: "Packaged Chat smoke",
   });
   if (!isRecord(result) || result.kind !== "thread-created" || !isRecord(result.thread)) {
@@ -472,7 +473,7 @@ async function initializeChatSettings(
   providerInstanceId: string,
 ): Promise<void> {
   const result = await chatRequest("/api/chat/commands", capability, {
-    kind: "update-chat-settings",
+    kind: THREAD_COMMAND.text.updateSettings,
     expectedVersion: 0,
     defaultProviderInstanceId: providerInstanceId,
     defaultModelId: FIXTURE_MODEL_ID,
@@ -496,7 +497,7 @@ async function smokeChatTurn(
     throw new Error("Packaged Chat thread version evidence is invalid.");
   }
   const result = await chatRequest("/api/chat/commands", capability, {
-    kind: "send-chat-turn",
+    kind: THREAD_COMMAND.text.sendTurn,
     threadId,
     expectedVersion: thread.version,
     prompt: "Prove this packaged deterministic Chat stream.",
@@ -605,9 +606,9 @@ async function uploadChatAttachment(capability: string, threadId: string): Promi
     headers: {
       "content-type": "image/png",
       "x-octant-window-capability": capability,
-      "x-octant-chat-thread-id": threadId,
-      "x-octant-chat-attachment-id": attachmentId,
-      "x-octant-chat-display-name": "packaged-chat-smoke.png",
+      [THREAD_HEADERS.text.threadId]: threadId,
+      [THREAD_HEADERS.text.attachmentId]: attachmentId,
+      [THREAD_HEADERS.text.displayName]: "packaged-chat-smoke.png",
     },
     body: FIXTURE_IMAGE_BYTES,
     signal: AbortSignal.timeout(20_000),

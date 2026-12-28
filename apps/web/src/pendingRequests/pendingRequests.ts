@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
@@ -433,7 +434,7 @@ export async function answerPendingRequest(
         return refusal === undefined ? NOT_SENT : { status: "refused", message: refusal };
       }
       const started = await clients.workTurnClient.startFirstTurn({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: request.answer.threadId,
         turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
@@ -489,7 +490,7 @@ export async function answerPendingRequest(
       return providerAnswerOutcome(result);
     }
     await clients.chatClient.execute({
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: request.answer.threadId,
       expectedVersion: request.answer.expectedVersion,
       turnId: request.answer.turnId,

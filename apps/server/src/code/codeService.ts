@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   CHECK_WAIT_STREAM,
@@ -1704,35 +1705,50 @@ export interface CodeManagedCreationRefusal {
 type CommandOf<Kind extends CodeCommand["kind"]> = Extract<CodeCommand, { readonly kind: Kind }>;
 
 type CoordinatorEdit = CommandOf<
-  | "set-code-thread-coordinator"
-  | "set-code-thread-coordinator-bounds"
-  | "set-code-thread-coordinator-choices"
-  | "set-code-thread-coordinator-done-when"
-  | "set-code-thread-message-wake"
-  | "set-code-thread-coordinator-wake"
+  | typeof THREAD_COMMAND.checkout.setCoordinator
+  | typeof THREAD_COMMAND.checkout.setCoordinatorBounds
+  | typeof THREAD_COMMAND.checkout.setCoordinatorChoices
+  | typeof THREAD_COMMAND.checkout.setCoordinatorDoneWhen
+  | typeof THREAD_COMMAND.checkout.setMessageWake
+  | typeof THREAD_COMMAND.checkout.setCoordinatorWake
 >;
 
 // These edits share a single, versioned thread update. Commands with their own
 // event streams or idempotency rules finish before this point.
 type ThreadEdit = CommandOf<
-  | "rename-code-thread"
-  | "pin-code-thread"
-  | "change-code-thread-lifecycle"
-  | "complete-code-thread"
-  | "reopen-code-thread"
-  | "wake-code-thread"
-  | "snooze-code-thread"
-  | "snooze-code-thread-until-checks"
-  | "snooze-code-thread-at-usage-reset"
-  | "change-code-thread-access"
-  | "change-code-thread-provider"
-  | "change-code-thread-document-delivery"
-  | "change-code-thread-browser-profile"
-  | "unlink-code-thread-pull-request"
-  | "mark-code-thread-done"
-  | "set-code-thread-auto-settle"
-  | "change-code-thread-working-directory"
+  | typeof THREAD_COMMAND.checkout.rename
+  | typeof THREAD_COMMAND.checkout.pin
+  | typeof THREAD_COMMAND.checkout.changeLifecycle
+  | typeof THREAD_COMMAND.checkout.complete
+  | typeof THREAD_COMMAND.checkout.reopen
+  | typeof THREAD_COMMAND.checkout.wake
+  | typeof THREAD_COMMAND.checkout.snooze
+  | typeof THREAD_COMMAND.checkout.snoozeUntilChecks
+  | typeof THREAD_COMMAND.checkout.snoozeAtUsageReset
+  | typeof THREAD_COMMAND.checkout.changeAccess
+  | typeof THREAD_COMMAND.checkout.changeProvider
+  | typeof THREAD_COMMAND.checkout.changeDocumentDelivery
+  | typeof THREAD_COMMAND.checkout.changeBrowserProfile
+  | typeof THREAD_COMMAND.checkout.unlinkPullRequest
+  | typeof THREAD_COMMAND.checkout.markDone
+  | typeof THREAD_COMMAND.checkout.setAutoSettle
+  | typeof THREAD_COMMAND.checkout.changeWorkingDirectory
 >;
+
+const PROJECT_OWNED_ACTIONS: ReadonlySet<CodeCommand["kind"]> = new Set<CodeCommand["kind"]>([
+  THREAD_COMMAND.checkout.markDone,
+  THREAD_COMMAND.checkout.changeLifecycle,
+  THREAD_COMMAND.checkout.complete,
+  THREAD_COMMAND.checkout.setAutoSettle,
+  THREAD_COMMAND.checkout.setCoordinator,
+  THREAD_COMMAND.checkout.move,
+  THREAD_COMMAND.checkout.moveToWorktree,
+  THREAD_COMMAND.checkout.rename,
+  THREAD_COMMAND.checkout.snooze,
+  THREAD_COMMAND.checkout.snoozeUntilChecks,
+  THREAD_COMMAND.checkout.snoozeAtUsageReset,
+  THREAD_COMMAND.checkout.pin,
+]);
 
 export class CodeServiceError extends Error {
   override readonly name = "CodeServiceError";
@@ -2939,7 +2955,11 @@ export class CodeService {
     current: ThreadWithCheckout,
     command: Extract<
       CodeCommand,
-      { readonly kind: "link-code-thread-issue" | "unlink-code-thread-issue" }
+      {
+        readonly kind:
+          | typeof THREAD_COMMAND.checkout.linkIssue
+          | typeof THREAD_COMMAND.checkout.unlinkIssue;
+      }
     >,
     actor: EventActor | undefined,
   ): Promise<ThreadIssueLinksResult> {
@@ -2952,7 +2972,7 @@ export class CodeService {
     if (links === undefined)
       throw this.#failure("unavailable", "Issue links are unavailable here.");
     const threadId = String(current.id);
-    if (command.kind === "unlink-code-thread-issue") {
+    if (command.kind === THREAD_COMMAND.checkout.unlinkIssue) {
       const outcome = links.unlink(threadId, command.issue, actor);
       return outcome.status === "refused"
         ? refused(outcome.reason)
@@ -3248,8 +3268,8 @@ export class CodeService {
       {
         kind:
           input.switch === "message-wake"
-            ? "set-code-thread-message-wake"
-            : "set-code-thread-coordinator-wake",
+            ? THREAD_COMMAND.checkout.setMessageWake
+            : THREAD_COMMAND.checkout.setCoordinatorWake,
         threadId: current.id,
         expectedVersion: current.version,
         wake: input.wake,
@@ -3289,7 +3309,10 @@ export class CodeService {
       readonly settings: CodeSettings;
       readonly permissionMode?: PermissionMode;
     },
-  ): Promise<{ readonly kind: "create-code-thread"; readonly thread: ThreadWithCheckout }> {
+  ): Promise<{
+    readonly kind: typeof THREAD_COMMAND.checkout.create;
+    readonly thread: ThreadWithCheckout;
+  }> {
     const { project, settings } = input;
     const prepared = await this.execute(authenticatedWindowId, {
       kind: "prepare-code-project-checkout",
@@ -3304,7 +3327,7 @@ export class CodeService {
       input.permissionMode ?? defaultPermissionModeFor({ project, settings }),
     );
     return {
-      kind: "create-code-thread",
+      kind: THREAD_COMMAND.checkout.create,
       thread: decodeThreadWithCheckout(
         createThread({
           id: decodeThreadId(this.#uuid()),
@@ -3598,7 +3621,7 @@ export class CodeService {
               .map((candidate) => candidate.deliveryTarget.branchIntent),
           });
     return {
-      kind: "create-managed-code-thread",
+      kind: THREAD_COMMAND.checkout.createManaged,
       threadId: thread.id,
       projectId: thread.projectId,
       bindingRevisionId: thread.bindingRevisionId,
@@ -3825,7 +3848,7 @@ export class CodeService {
           "This thread is moving or has moved to another computer.",
         );
       switch (command.kind) {
-        case "fork-code-thread": {
+        case THREAD_COMMAND.checkout.fork: {
           // A fork uses all managed creation gates, with the source resolved by the host.
           const fork = await this.#forkCreation(authenticatedWindowId, command);
           return await this.#createManagedThread(
@@ -3836,7 +3859,7 @@ export class CodeService {
             executionContext,
           );
         }
-        case "create-managed-code-thread":
+        case THREAD_COMMAND.checkout.createManaged:
           return await this.#createManagedThread(
             authenticatedWindowId,
             command,
@@ -3844,15 +3867,15 @@ export class CodeService {
             signal,
             executionContext,
           );
-        case "create-code-thread":
+        case THREAD_COMMAND.checkout.create:
           return await this.#createThread(authenticatedWindowId, command, false, executionContext);
-        case "open-code-project-conversation":
+        case THREAD_COMMAND.checkout.openProjectConversation:
           return await this.#openProjectConversation(
             authenticatedWindowId,
             command,
             executionContext,
           );
-        case "merge-code-fork-context":
+        case THREAD_COMMAND.checkout.mergeForkContext:
           return await this.#mergeForkContext(authenticatedWindowId, command);
         case "read-code-project-report-page":
           return await this.#readProjectReportPage(authenticatedWindowId, command);
@@ -3872,19 +3895,22 @@ export class CodeService {
           return await this.#inspectWorktreeLocation(command);
         case "run-code-worktree-cleanup-sweep":
           return await this.#runWorktreeCleanup();
-        case "update-code-settings":
+        case THREAD_COMMAND.checkout.updateSettings:
           return this.#updateSettings(authenticatedWindowId, command, actor);
       }
 
       // Only a person can restore a legacy mark. A
       // routine, a planner tool, or a child-run delivery acts as the host,
       // never as the person.
-      if (command.kind === "mark-code-thread-done" && isRoutineHostScope(authenticatedWindowId)) {
+      if (
+        command.kind === THREAD_COMMAND.checkout.markDone &&
+        isRoutineHostScope(authenticatedWindowId)
+      ) {
         throw this.#failure("unauthorized", "Only a person can mark a thread Done.");
       }
       if (
-        command.kind === "link-code-thread-issue" ||
-        command.kind === "unlink-code-thread-issue"
+        command.kind === THREAD_COMMAND.checkout.linkIssue ||
+        command.kind === THREAD_COMMAND.checkout.unlinkIssue
       ) {
         // A link decides which issues the host and the agent may write to, so
         // it is the person's act; a routine or the host's own timer cannot.
@@ -3899,7 +3925,7 @@ export class CodeService {
         return await this.#changeIssueLinks(linkedThread, command, actor);
       }
       if (
-        command.kind === "unlink-code-thread-pull-request" &&
+        command.kind === THREAD_COMMAND.checkout.unlinkPullRequest &&
         (isRoutineHostScope(authenticatedWindowId) || actor?.kind === "system")
       ) {
         throw this.#failure(
@@ -3908,7 +3934,7 @@ export class CodeService {
         );
       }
       if (
-        command.kind === "set-code-thread-coordinator-done-when" &&
+        command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen &&
         (isRoutineHostScope(authenticatedWindowId) || actor?.kind === "system")
       ) {
         throw this.#failure(
@@ -3917,7 +3943,7 @@ export class CodeService {
         );
       }
       if (
-        command.kind === "set-code-thread-coordinator-choices" &&
+        command.kind === THREAD_COMMAND.checkout.setCoordinatorChoices &&
         (isRoutineHostScope(authenticatedWindowId) ||
           actor?.kind === "agent" ||
           actor?.kind === "system")
@@ -3947,20 +3973,7 @@ export class CodeService {
       if (
         current.coordinator === true &&
         projectConversationId(this.#persistence.journal, current.projectId) === current.id &&
-        [
-          "mark-code-thread-done",
-          "change-code-thread-lifecycle",
-          "complete-code-thread",
-          "set-code-thread-auto-settle",
-          "set-code-thread-coordinator",
-          "move-code-thread",
-          "move-code-thread-to-worktree",
-          "rename-code-thread",
-          "snooze-code-thread",
-          "snooze-code-thread-until-checks",
-          "snooze-code-thread-at-usage-reset",
-          "pin-code-thread",
-        ].includes(command.kind)
+        PROJECT_OWNED_ACTIONS.has(command.kind)
       ) {
         throw this.#failure("invalid", "The Project owns this conversation and its lifecycle.");
       }
@@ -3970,13 +3983,13 @@ export class CodeService {
       // Restore takes back an Archive; a thread that is not archived has
       // nothing to restore, and its lifecycle stays the host's own.
       if (
-        command.kind === "change-code-thread-lifecycle" &&
+        command.kind === THREAD_COMMAND.checkout.changeLifecycle &&
         command.lifecycle === "active" &&
         current.lifecycle !== "archived"
       ) {
         throw this.#failure("invalid", "This thread is not archived.");
       }
-      if (command.kind === "mark-code-thread-done") {
+      if (command.kind === THREAD_COMMAND.checkout.markDone) {
         if (current.lifecycle === "archived") {
           throw this.#failure("invalid", "An archived thread cannot be marked Done.");
         }
@@ -3985,7 +3998,7 @@ export class CodeService {
         }
       }
       if (
-        command.kind === "reopen-code-thread" &&
+        command.kind === THREAD_COMMAND.checkout.reopen &&
         current.markedDoneAt !== undefined &&
         isRoutineHostScope(authenticatedWindowId)
       ) {
@@ -3993,11 +4006,11 @@ export class CodeService {
       }
 
       switch (command.kind) {
-        case "move-code-thread":
+        case THREAD_COMMAND.checkout.move:
           return await this.#moveThread(authenticatedWindowId, current, command, actor);
-        case "move-code-thread-to-worktree":
+        case THREAD_COMMAND.checkout.moveToWorktree:
           return await this.#moveToWorktree(authenticatedWindowId, current, command, actor);
-        case "move-code-thread-account":
+        case THREAD_COMMAND.checkout.moveAccount:
           return await this.#moveThreadAccount(
             authenticatedWindowId,
             current,
@@ -4005,24 +4018,24 @@ export class CodeService {
             signal,
             executionContext,
           );
-        case "set-code-thread-usage-limit-handoff":
+        case THREAD_COMMAND.checkout.setUsageLimitHandoff:
           return this.#setUsageLimitHandoff(authenticatedWindowId, current, command, actor);
-        case "set-code-thread-restart-continuation":
+        case THREAD_COMMAND.checkout.setRestartContinuation:
           return this.#setRestartContinuation(authenticatedWindowId, current, command);
-        case "set-code-thread-helper-model":
+        case THREAD_COMMAND.checkout.setHelperModel:
           return this.#setHelperModel(authenticatedWindowId, current, command, executionContext);
-        case "schedule-code-usage-resume":
+        case THREAD_COMMAND.checkout.scheduleUsageResume:
           return this.#scheduleUsageResume(current, command, executionContext);
-        case "cancel-code-usage-resume":
+        case THREAD_COMMAND.checkout.cancelUsageResume:
           return this.#cancelUsageResume(current, command, actor);
-        case "rebind-code-thread-checkout":
+        case THREAD_COMMAND.checkout.rebindCheckout:
           return await this.#rebindCheckout(authenticatedWindowId, current, command, actor);
-        case "set-code-thread-coordinator":
-        case "set-code-thread-coordinator-bounds":
-        case "set-code-thread-coordinator-choices":
-        case "set-code-thread-coordinator-done-when":
-        case "set-code-thread-message-wake":
-        case "set-code-thread-coordinator-wake":
+        case THREAD_COMMAND.checkout.setCoordinator:
+        case THREAD_COMMAND.checkout.setCoordinatorBounds:
+        case THREAD_COMMAND.checkout.setCoordinatorChoices:
+        case THREAD_COMMAND.checkout.setCoordinatorDoneWhen:
+        case THREAD_COMMAND.checkout.setMessageWake:
+        case THREAD_COMMAND.checkout.setCoordinatorWake:
           return this.#updateCoordinator(authenticatedWindowId, current, command, actor);
         default:
           return await this.#editThread(
@@ -4051,7 +4064,7 @@ export class CodeService {
     // A return level only labels where an agent's approved plan takes the
     // thread back to; it never reaches Full access by that route.
     if (
-      command.kind === "change-code-thread-access" &&
+      command.kind === THREAD_COMMAND.checkout.changeAccess &&
       command.planReturnPolicy !== undefined &&
       (command.executionPolicy !== "plan" ||
         command.planReturnPolicy === "full-access" ||
@@ -4062,7 +4075,7 @@ export class CodeService {
         "A thread returns from Plan only to a level below Full access.",
       );
     }
-    if (command.kind === "change-code-thread-access") {
+    if (command.kind === THREAD_COMMAND.checkout.changeAccess) {
       // Only what the command itself asks for is refused. A reviewer the thread
       // kept through Plan is dropped with the change instead, so leaving Plan
       // still works.
@@ -4076,7 +4089,7 @@ export class CodeService {
         });
     }
     let checkWait: CodeCheckWaitRecorded | undefined;
-    if (command.kind === "snooze-code-thread-until-checks") {
+    if (command.kind === THREAD_COMMAND.checkout.snoozeUntilChecks) {
       if (
         !executionContext?.checkWaits ||
         !executionContext.ownerAdmissionCurrent?.() ||
@@ -4109,7 +4122,7 @@ export class CodeService {
         );
     }
     const updatedAt = decodeTimestamp(this.#clock());
-    if (command.kind === "change-code-thread-working-directory") {
+    if (command.kind === THREAD_COMMAND.checkout.changeWorkingDirectory) {
       if (
         current.workingFolderId !== undefined &&
         String(command.workingDirectory) !== String(current.workingDirectory ?? ".")
@@ -4157,10 +4170,10 @@ export class CodeService {
     // A provider change while the latest provider turn is parked on its
     // account's usage limit releases that stop; see `parkedStopReleased`.
     const releasedStopId =
-      command.kind === "change-code-thread-provider"
+      command.kind === THREAD_COMMAND.checkout.changeProvider
         ? this.#limitParkedStopId(current.id)
         : undefined;
-    if (command.kind === "change-code-thread-provider") {
+    if (command.kind === THREAD_COMMAND.checkout.changeProvider) {
       await this.#requireProviderModel(
         command.providerInstanceId,
         command.modelId,
@@ -4191,14 +4204,17 @@ export class CodeService {
     }
     // The choice takes effect when the next turn launches its provider; a
     // running turn keeps the launch it started with.
-    if (command.kind === "change-code-thread-browser-profile" && current.lifecycle !== "active") {
+    if (
+      command.kind === THREAD_COMMAND.checkout.changeBrowserProfile &&
+      current.lifecycle !== "active"
+    ) {
       throw this.#failure(
         "invalid",
         "Only an active thread can choose its default Browser profile.",
       );
     }
     if (
-      command.kind === "change-code-thread-document-delivery" &&
+      command.kind === THREAD_COMMAND.checkout.changeDocumentDelivery &&
       current.lifecycle === "archived"
     ) {
       throw this.#failure("invalid", "An archived thread cannot change how it delivers documents.");
@@ -4213,7 +4229,7 @@ export class CodeService {
       }),
     );
     const next =
-      command.kind === "change-code-thread-access"
+      command.kind === THREAD_COMMAND.checkout.changeAccess
         ? this.#withGuardrailStamp(requestedNext)
         : requestedNext;
     const persist = () =>
@@ -4238,7 +4254,7 @@ export class CodeService {
           },
           actor,
         );
-        if (command.kind === "change-code-thread-access") {
+        if (command.kind === THREAD_COMMAND.checkout.changeAccess) {
           this.#journalLevelChange(
             {
               scope: "thread",
@@ -4252,7 +4268,7 @@ export class CodeService {
         }
       });
     if (
-      command.kind === "change-code-thread-browser-profile" &&
+      command.kind === THREAD_COMMAND.checkout.changeBrowserProfile &&
       executionContext?.commitBrowserProfile !== undefined
     ) {
       if (!executionContext.commitBrowserProfile(persist))
@@ -4262,23 +4278,26 @@ export class CodeService {
         );
     } else persist();
     if (checkWait) executionContext?.checkWaits?.follow(checkWait);
-    if (command.kind === "change-code-thread-working-directory") {
+    if (command.kind === THREAD_COMMAND.checkout.changeWorkingDirectory) {
       await this.#onWorkingDirectoryChanged({
         mode: "code",
         projectId: current.projectId,
         threadId: current.id,
       }).catch(() => undefined);
     }
-    if (command.kind === "change-code-thread-access") {
+    if (command.kind === THREAD_COMMAND.checkout.changeAccess) {
       // A session grant from before Full access was journaled must not
       // outlive the thread's new mode.
       this.#sessionAuthority.revokeThread(authenticatedWindowId, current.id);
-    } else if (command.kind === "change-code-thread-lifecycle" && command.lifecycle !== "active") {
+    } else if (
+      command.kind === THREAD_COMMAND.checkout.changeLifecycle &&
+      command.lifecycle !== "active"
+    ) {
       this.#sessionAuthority.revokeThread(authenticatedWindowId, current.id);
       if (current.lifecycle === "active") this.#onThreadArchived?.(current.id);
     }
     const publicNext = this.#sessionAuthority.effectiveThread(authenticatedWindowId, next);
-    return command.kind === "change-code-thread-lifecycle"
+    return command.kind === THREAD_COMMAND.checkout.changeLifecycle
       ? {
           kind: "thread-lifecycle-changed",
           threadId: current.id,
@@ -4304,19 +4323,19 @@ export class CodeService {
     },
   ): Thread {
     switch (command.kind) {
-      case "rename-code-thread":
+      case THREAD_COMMAND.checkout.rename:
         return editThread(current, { kind: "rename", title: command.title }, updatedAt);
-      case "pin-code-thread":
+      case THREAD_COMMAND.checkout.pin:
         return editThread(current, { kind: "pin", pinned: command.pinned }, updatedAt);
-      case "change-code-thread-lifecycle":
+      case THREAD_COMMAND.checkout.changeLifecycle:
         return editThread(
           current,
           { kind: command.lifecycle === "archived" ? "archive" : "restore" },
           updatedAt,
         );
-      case "set-code-thread-auto-settle":
+      case THREAD_COMMAND.checkout.setAutoSettle:
         return editThread(current, { kind: "auto-settle", choice: command.autoSettle }, updatedAt);
-      case "complete-code-thread": {
+      case THREAD_COMMAND.checkout.complete: {
         // Use host activity so settling cannot hide work still in progress.
         const restSignals = boardRuntimeActivityFromWorks(
           this.#persistence.readCodeRuntimeWorks(current.id),
@@ -4341,25 +4360,25 @@ export class CodeService {
           updatedAt,
         );
       }
-      case "reopen-code-thread":
+      case THREAD_COMMAND.checkout.reopen:
         return editThread(
           current,
           { kind: "reopen", undoesSettle: command.undoesSettle },
           updatedAt,
         );
-      case "wake-code-thread":
+      case THREAD_COMMAND.checkout.wake:
         return editThread(current, { kind: "wake" }, updatedAt);
-      case "snooze-code-thread":
-      case "snooze-code-thread-until-checks":
-      case "snooze-code-thread-at-usage-reset": {
+      case THREAD_COMMAND.checkout.snooze:
+      case THREAD_COMMAND.checkout.snoozeUntilChecks:
+      case THREAD_COMMAND.checkout.snoozeAtUsageReset: {
         const restSignals = checkWait
           ? this.threadActivity(current.id)
           : boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(current.id));
         // A limit-owned wake time comes from the current journaled stop.
         const snoozeUntil =
-          command.kind === "snooze-code-thread"
+          command.kind === THREAD_COMMAND.checkout.snooze
             ? command.until
-            : command.kind === "snooze-code-thread-until-checks"
+            : command.kind === THREAD_COMMAND.checkout.snoozeUntilChecks
               ? decodeUtcTimestamp(INDEFINITE_SNOOZE_UNTIL)
               : this.#usageResetUntil(current.id);
         const decision = decideSnoozeThread({
@@ -4368,7 +4387,7 @@ export class CodeService {
           // the provider's usage limit — that waiting is the provider's, never
           // the person's, so it cannot be awaiting input.
           awaitingInput:
-            command.kind === "snooze-code-thread-at-usage-reset"
+            command.kind === THREAD_COMMAND.checkout.snoozeAtUsageReset
               ? false
               : restSignals.awaitingInput,
           until: snoozeUntil,
@@ -4386,7 +4405,7 @@ export class CodeService {
               ...(checkWait && { checkWaitGeneration: checkWait.generation }),
               ...snoozeActivity(this.#persistence.readCheckoutThreadActivityTime(current.id)),
               // A resume service can lift only a limit-owned snooze.
-              ...(command.kind === "snooze-code-thread-at-usage-reset"
+              ...(command.kind === THREAD_COMMAND.checkout.snoozeAtUsageReset
                 ? { origin: "usage-limit" }
                 : restSignals.executing
                   ? { duringTurn: true }
@@ -4399,7 +4418,7 @@ export class CodeService {
     }
     const revision = { ...current, ...nextThreadRevision(current, updatedAt) };
     switch (command.kind) {
-      case "change-code-thread-access": {
+      case THREAD_COMMAND.checkout.changeAccess: {
         const planReturnPolicy =
           command.planReturnPolicy ??
           (current.executionPolicy === "plan" ? current.planReturnPolicy : undefined);
@@ -4418,7 +4437,7 @@ export class CodeService {
           ...threadStrictChoice(command.strict, current.strict),
         };
       }
-      case "change-code-thread-provider": {
+      case THREAD_COMMAND.checkout.changeProvider: {
         const sameModel =
           String(current.providerInstanceId) === String(command.providerInstanceId) &&
           String(current.modelId) === String(command.modelId);
@@ -4458,11 +4477,11 @@ export class CodeService {
           },
         };
       }
-      case "change-code-thread-document-delivery":
+      case THREAD_COMMAND.checkout.changeDocumentDelivery:
         return { ...revision, documentDelivery: command.documentDelivery };
-      case "change-code-thread-browser-profile":
+      case THREAD_COMMAND.checkout.changeBrowserProfile:
         return { ...revision, browserTaskProfile: command.browserTaskProfile };
-      case "unlink-code-thread-pull-request":
+      case THREAD_COMMAND.checkout.unlinkPullRequest:
         return {
           ...revision,
           unlinkedPullRequests: withUnlinkedPullRequest(
@@ -4471,7 +4490,7 @@ export class CodeService {
             updatedAt,
           ),
         };
-      case "mark-code-thread-done": {
+      case THREAD_COMMAND.checkout.markDone: {
         const completionReceiptId = selectCompletionReceiptId(
           this.#readLatestFinishedReceipt?.(String(current.id)),
         );
@@ -4490,7 +4509,7 @@ export class CodeService {
           ...(completionReceiptId === undefined ? {} : { completionReceiptId }),
         };
       }
-      case "change-code-thread-working-directory":
+      case THREAD_COMMAND.checkout.changeWorkingDirectory:
         return {
           ...revision,
           ...(command.workingFolderId === undefined
@@ -4503,7 +4522,7 @@ export class CodeService {
 
   async #openProjectConversation(
     authenticatedWindowId: WindowId,
-    command: CommandOf<"open-code-project-conversation">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.openProjectConversation>,
     executionContext: CodeServiceExecutionContext | undefined,
   ): Promise<CodeCommandResult> {
     const { projectId } = command;
@@ -4541,7 +4560,7 @@ export class CodeService {
 
   async #mergeForkContext(
     authenticatedWindowId: WindowId,
-    command: CommandOf<"merge-code-fork-context">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.mergeForkContext>,
   ): Promise<CodeCommandResult> {
     const fork = this.#persistence.readThreadWithCheckout(command.threadId);
     if (fork === undefined) throw this.#failure("invalid", "Thread was not found.");
@@ -4846,7 +4865,7 @@ export class CodeService {
 
   #updateSettings(
     authenticatedWindowId: WindowId,
-    command: CommandOf<"update-code-settings">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.updateSettings>,
     actor: EventActor | undefined,
   ): CodeCommandResult {
     const current = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
@@ -5016,7 +5035,7 @@ export class CodeService {
 
   async #createManagedThread(
     authenticatedWindowId: WindowId,
-    command: CommandOf<"create-managed-code-thread">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.createManaged>,
     sourceFiles: CodeForkFiles | undefined,
     signal: AbortSignal | undefined,
     executionContext: CodeServiceExecutionContext | undefined,
@@ -5412,7 +5431,7 @@ export class CodeService {
 
   async #createThread(
     authenticatedWindowId: WindowId,
-    command: CommandOf<"create-code-thread">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.create>,
     openingConversation: boolean,
     executionContext: CodeServiceExecutionContext | undefined,
   ): Promise<CodeCommandResult> {
@@ -5681,7 +5700,7 @@ export class CodeService {
   async #moveThreadAccount(
     authenticatedWindowId: WindowId,
     current: ThreadWithCheckout,
-    command: CommandOf<"move-code-thread-account">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.moveAccount>,
     signal: AbortSignal | undefined,
     executionContext: CodeServiceExecutionContext | undefined,
   ): Promise<CodeCommandResult> {
@@ -5705,7 +5724,7 @@ export class CodeService {
     return await this.execute(
       authenticatedWindowId,
       {
-        kind: "change-code-thread-provider",
+        kind: THREAD_COMMAND.checkout.changeProvider,
         threadId: current.id,
         expectedVersion: command.expectedVersion,
         providerInstanceId: command.providerInstanceId,
@@ -5719,7 +5738,7 @@ export class CodeService {
   #setUsageLimitHandoff(
     authenticatedWindowId: WindowId,
     current: ThreadWithCheckout,
-    command: CommandOf<"set-code-thread-usage-limit-handoff">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.setUsageLimitHandoff>,
     actor: EventActor | undefined,
   ): CodeCommandResult {
     const target = command.providerInstanceId;
@@ -5767,7 +5786,7 @@ export class CodeService {
   #setRestartContinuation(
     authenticatedWindowId: WindowId,
     current: ThreadWithCheckout,
-    command: CommandOf<"set-code-thread-restart-continuation">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.setRestartContinuation>,
   ): CodeCommandResult {
     const updatedAt = decodeTimestamp(this.#clock());
     const off = !command.continueAfterRestart;
@@ -5800,7 +5819,7 @@ export class CodeService {
   #setHelperModel(
     authenticatedWindowId: WindowId,
     current: ThreadWithCheckout,
-    command: CommandOf<"set-code-thread-helper-model">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.setHelperModel>,
     executionContext: CodeServiceExecutionContext | undefined,
   ): CodeCommandResult {
     this.#requireHelperModel({
@@ -5841,7 +5860,7 @@ export class CodeService {
 
   #scheduleUsageResume(
     current: ThreadWithCheckout,
-    command: CommandOf<"schedule-code-usage-resume">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.scheduleUsageResume>,
     executionContext: CodeServiceExecutionContext | undefined,
   ): CodeCommandResult {
     const updatedAt = decodeTimestamp(this.#clock());
@@ -5921,7 +5940,7 @@ export class CodeService {
 
   #cancelUsageResume(
     current: ThreadWithCheckout,
-    command: CommandOf<"cancel-code-usage-resume">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.cancelUsageResume>,
     actor: EventActor | undefined,
   ): CodeCommandResult {
     const updatedAt = decodeTimestamp(this.#clock());
@@ -5953,7 +5972,7 @@ export class CodeService {
   async #rebindCheckout(
     authenticatedWindowId: WindowId,
     current: ThreadWithCheckout,
-    command: CommandOf<"rebind-code-thread-checkout">,
+    command: CommandOf<typeof THREAD_COMMAND.checkout.rebindCheckout>,
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
     const updatedAt = decodeTimestamp(this.#clock());
@@ -7810,7 +7829,7 @@ export class CodeService {
   async #moveThread(
     authenticatedWindowId: WindowId,
     current: ThreadWithCheckout,
-    command: Extract<CodeCommand, { readonly kind: "move-code-thread" }>,
+    command: Extract<CodeCommand, { readonly kind: typeof THREAD_COMMAND.checkout.move }>,
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
     // A routine acts as the host, never as the person; filing a thread is the person's call.
@@ -7996,7 +8015,7 @@ export class CodeService {
         : { coordinatorWorkerLevel: current.coordinatorWorkerLevel }),
     };
     const stamp = { version: command.expectedVersion + 1, updatedAt };
-    if (command.kind === "set-code-thread-coordinator-choices") {
+    if (command.kind === THREAD_COMMAND.checkout.setCoordinatorChoices) {
       // A coordinator a person made keeps choices of its own. The Project
       // conversation and a designated planner keep none.
       const unavailable = coordinatorChoicesUnavailable({
@@ -8023,7 +8042,7 @@ export class CodeService {
         ...stamp,
       });
     }
-    if (command.kind === "set-code-thread-coordinator-bounds") {
+    if (command.kind === THREAD_COMMAND.checkout.setCoordinatorBounds) {
       if (current.coordinator !== true) {
         throw this.#failure("invalid", "Only a coordinator thread has bounds to set.");
       }
@@ -8047,7 +8066,7 @@ export class CodeService {
         ...stamp,
       });
     }
-    if (command.kind === "set-code-thread-coordinator-done-when") {
+    if (command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen) {
       if (current.coordinator !== true) {
         throw this.#failure(
           "invalid",
@@ -8098,7 +8117,7 @@ export class CodeService {
         ...stamp,
       });
     }
-    if (command.kind === "set-code-thread-message-wake") {
+    if (command.kind === THREAD_COMMAND.checkout.setMessageWake) {
       return decodeThreadWithCheckout({
         ...rest,
         ...(current.coordinator === true ? { coordinator: true } : {}),
@@ -8107,7 +8126,7 @@ export class CodeService {
         ...stamp,
       });
     }
-    if (command.kind === "set-code-thread-coordinator-wake") {
+    if (command.kind === THREAD_COMMAND.checkout.setCoordinatorWake) {
       if (current.coordinatorThreadId === undefined) {
         throw this.#failure("invalid", "Only a worker thread has a coordinator to wake for.");
       }
@@ -8314,7 +8333,7 @@ export class CodeService {
   async #moveToWorktree(
     windowId: WindowId,
     current: ThreadWithCheckout,
-    command: Extract<CodeCommand, { readonly kind: "move-code-thread-to-worktree" }>,
+    command: Extract<CodeCommand, { readonly kind: typeof THREAD_COMMAND.checkout.moveToWorktree }>,
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
     const key = String(current.id);
@@ -8336,7 +8355,7 @@ export class CodeService {
   async #moveToWorktreeOnce(
     windowId: WindowId,
     current: ThreadWithCheckout,
-    command: Extract<CodeCommand, { readonly kind: "move-code-thread-to-worktree" }>,
+    command: Extract<CodeCommand, { readonly kind: typeof THREAD_COMMAND.checkout.moveToWorktree }>,
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
     const refused = (
@@ -8890,7 +8909,7 @@ export class CodeService {
         await this.execute(
           ROUTINE_HOST_SCOPE_ID,
           {
-            kind: "change-code-thread-provider",
+            kind: THREAD_COMMAND.checkout.changeProvider,
             threadId: current.id,
             expectedVersion: current.version,
             providerInstanceId: handoff.providerInstanceId,
@@ -9564,7 +9583,10 @@ export class CodeService {
     authenticatedWindowId: WindowId,
     command: ForkCheckoutThreadCommand,
   ): Promise<{
-    readonly command: Extract<CodeCommand, { readonly kind: "create-managed-code-thread" }>;
+    readonly command: Extract<
+      CodeCommand,
+      { readonly kind: typeof THREAD_COMMAND.checkout.createManaged }
+    >;
     readonly files: CodeForkFiles;
   }> {
     if (this.#forkPoints === undefined) {
@@ -9599,7 +9621,7 @@ export class CodeService {
     let managed: CodeCommand;
     try {
       managed = decodeCodeCommand({
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         threadId: command.threadId,
         projectId: source.projectId,
         bindingRevisionId: source.bindingRevisionId,
@@ -9639,7 +9661,7 @@ export class CodeService {
     } catch {
       throw this.#failure("invalid", "This thread cannot be forked.");
     }
-    if (managed.kind !== "create-managed-code-thread") {
+    if (managed.kind !== THREAD_COMMAND.checkout.createManaged) {
       throw this.#failure("invalid", "This thread cannot be forked.");
     }
     return { command: managed, files: point.files };
@@ -9741,9 +9763,9 @@ export class CodeService {
     command: CodeCommand,
   ): Promise<string | undefined> {
     const reason =
-      command.kind === "unlink-code-thread-pull-request"
+      command.kind === THREAD_COMMAND.checkout.unlinkPullRequest
         ? GITLAB_UNLINK_REFUSAL
-        : command.kind === "set-code-thread-coordinator-done-when" &&
+        : command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen &&
             command.doneWhen?.items.some((item) => item.kind !== "thread-done") === true
           ? GITLAB_DONE_WHEN_REFUSAL
           : undefined;

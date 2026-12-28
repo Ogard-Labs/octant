@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ChatSettings } from "@octant/contracts/chat";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { render, screen } from "@testing-library/react";
@@ -60,7 +61,7 @@ describe("ChatSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(onUpdate).toHaveBeenLastCalledWith({
-      kind: "update-chat-settings",
+      kind: THREAD_COMMAND.text.updateSettings,
       expectedVersion: 4 as never,
       defaultProviderInstanceId: providerB as never,
       defaultModelId: "model-b-plus" as never,
@@ -98,7 +99,10 @@ describe("ChatSettingsView", () => {
       screen.getByRole("switch", { name: "Continue text conversations after restart" }),
     );
     expect(onUpdate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "update-chat-settings", restartContinuation: false }),
+      expect.objectContaining({
+        kind: THREAD_COMMAND.text.updateSettings,
+        restartContinuation: false,
+      }),
     );
   });
 

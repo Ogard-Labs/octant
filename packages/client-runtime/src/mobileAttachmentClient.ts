@@ -1,3 +1,4 @@
+import { THREAD_HEADERS, THREAD_HEADERS_BY_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
   CHAT_ATTACHMENT_MEDIA_TYPES,
@@ -124,9 +125,9 @@ async function putThreadAttachment<T>(
     path: `/api/${mode}/attachments`,
     contentType: upload.mediaType,
     headers: {
-      [`x-octant-${mode}-thread-id`]: upload.threadId,
-      [`x-octant-${mode}-attachment-id`]: upload.attachmentId,
-      [`x-octant-${mode}-display-name`]: encodeURIComponent(upload.displayName),
+      [THREAD_HEADERS_BY_ROUTE[mode].threadId]: upload.threadId,
+      [THREAD_HEADERS_BY_ROUTE[mode].attachmentId]: upload.attachmentId,
+      [THREAD_HEADERS_BY_ROUTE[mode].displayName]: encodeURIComponent(upload.displayName),
     },
     body: upload.bytes,
   });
@@ -171,9 +172,9 @@ export async function uploadMobileChatAttachment(
     body: upload.bytes,
     contentType: upload.mediaType,
     headers: {
-      "x-octant-chat-thread-id": upload.threadId,
-      "x-octant-chat-attachment-id": upload.attachmentId,
-      "x-octant-chat-display-name": encodeURIComponent(upload.displayName),
+      [THREAD_HEADERS.text.threadId]: upload.threadId,
+      [THREAD_HEADERS.text.attachmentId]: upload.attachmentId,
+      [THREAD_HEADERS.text.displayName]: encodeURIComponent(upload.displayName),
     },
   });
   return answeredAttachment(response, decodeHostAnswer(ChatAttachment));

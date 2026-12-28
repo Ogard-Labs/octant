@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
   decodeAgentMessageSent,
@@ -2679,7 +2680,7 @@ export class CoordinatorService {
       const marked = this.#ports.isMarked(String(caller.id));
       const sourceBranch = sourceBranchOverride ?? deliveryTarget.proposedBaseBranch;
       const command = decodeCodeCommand({
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         threadId,
         projectId: caller.projectId,
         bindingRevisionId: prepared.bindingRevisionId,
@@ -2714,7 +2715,7 @@ export class CoordinatorService {
           ? {}
           : { remoteName: deliveryTarget.remoteName }),
       });
-      if (command.kind !== "create-managed-code-thread") {
+      if (command.kind !== THREAD_COMMAND.checkout.createManaged) {
         return refusedAnswer("unavailable", "The worker could not be described.");
       }
       const created = await this.#ports.executeCode(windowId, command, {

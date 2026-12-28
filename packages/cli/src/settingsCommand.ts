@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { type PermissionMode } from "@octant/contracts";
 import { readHostCodeSettings, readHostWorkSettings } from "./hostSettings";
 import { threadAccessOf, workAccessOfPermissionMode } from "@octant/domain";
@@ -66,7 +67,7 @@ export async function runSettingsCliCommand(input: {
       path: "/api/code/commands",
       method: "POST",
       body: {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: settings.version,
         defaultExecutionPolicy: access.executionPolicy,
         defaultPermissionPersistence: settings.defaultPermissionPersistence,
@@ -96,7 +97,7 @@ export async function runSettingsCliCommand(input: {
     path: "/api/work/threads/commands",
     method: "POST",
     body: {
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: settings.version,
       // The host reads a missing default model as "clear it", so the stored
       // one is sent back unchanged.
@@ -141,7 +142,7 @@ async function runSandboxDefault(
       path: "/api/code/commands",
       method: "POST",
       body: {
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: settings.version,
         defaultExecutionPolicy: settings.defaultExecutionPolicy,
         defaultPermissionPersistence: settings.defaultPermissionPersistence,
@@ -164,7 +165,7 @@ async function runSandboxDefault(
     path: "/api/work/threads/commands",
     method: "POST",
     body: {
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: settings.version,
       ...(settings.defaultProviderInstanceId === undefined || settings.defaultModelId === undefined
         ? {}

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { stopLeftToUsageLimitHandoff, threadActivityTime } from "@octant/domain";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
@@ -222,14 +223,14 @@ describe("FolderThreadService", () => {
     const [oldest, middle] = archived;
     if (!oldest || !middle) throw new Error("Expected archived Work threads");
     await fixture.service.execute(ids.window, {
-      kind: "pin-work-thread",
+      kind: THREAD_COMMAND.folder.pin,
       threadId: middle.id,
       expectedVersion: middle.version,
       pinned: true,
     });
     const first = await fixture.service.archivedThreads(ids.window, { limit: 2 });
     await fixture.service.execute(ids.window, {
-      kind: "rename-work-thread",
+      kind: THREAD_COMMAND.folder.rename,
       threadId: oldest.id,
       expectedVersion: oldest.version,
       title: "Renamed",
@@ -511,7 +512,7 @@ describe("FolderThreadService", () => {
   it("journals an explicit initial access with creation, without a later mutation", async () => {
     const fixture = serviceFixture({ threads: [] });
     const result = await fixture.service.execute(ids.window, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -532,7 +533,7 @@ describe("FolderThreadService", () => {
   describe("connectors marked for every new thread", () => {
     const marked = decodeToolExtensionId("30000000-0000-4000-8000-000000000009");
     const create = (threadId: string) => ({
-      kind: "create-work-thread" as const,
+      kind: THREAD_COMMAND.folder.create,
       threadId: decodeThreadId(threadId),
       projectId: ids.project,
       title: "Draft brief",
@@ -608,7 +609,7 @@ describe("FolderThreadService", () => {
       } as Project,
     });
     const result = await fixture.service.execute(ids.window, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -639,7 +640,7 @@ describe("FolderThreadService", () => {
 
   it("refuses a Work creation run flag under resolved Strict before journaling or preparing the thread", async () => {
     const create = {
-      kind: "create-work-thread" as const,
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -662,7 +663,7 @@ describe("FolderThreadService", () => {
 
     const settingsStrict = serviceFixture({ threads: [] });
     await settingsStrict.service.execute(ids.window, {
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: 0,
       defaultAccess: "ask-first",
       defaultStrict: true,
@@ -690,7 +691,7 @@ describe("FolderThreadService", () => {
       fixture.service.execute(
         ids.window,
         {
-          kind: "create-work-thread",
+          kind: THREAD_COMMAND.folder.create,
           threadId: ids.thread,
           projectId: ids.project,
           title: "Draft brief",
@@ -713,7 +714,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -743,7 +744,7 @@ describe("FolderThreadService", () => {
 
   it("marks a thread a host caller makes from a marked thread before journaling it, or refuses it", async () => {
     const command = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -791,7 +792,7 @@ describe("FolderThreadService", () => {
 
   it("starts a thread from a terminal session in the Project's folder, marked before it exists, or refuses one from elsewhere", async () => {
     const command = {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -871,7 +872,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -891,7 +892,7 @@ describe("FolderThreadService", () => {
     const fixture = serviceFixture({ threads: [] });
 
     await fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -917,7 +918,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 0,
         defaultAccess: "auto-accept-edits",
       }),
@@ -937,14 +938,14 @@ describe("FolderThreadService", () => {
     // A save made against the version before it is refused, not merged.
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 0,
         defaultAccess: "ask-first",
       }),
     ).rejects.toMatchObject({ failure: { category: "stale" } });
 
     const created = await fixture.service.execute(ids.window, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -962,7 +963,7 @@ describe("FolderThreadService", () => {
   it("starts a new Full access thread with the sandbox its Project or Settings choose, and keeps the Settings choice through a save that does not mention it", async () => {
     const fixture = serviceFixture({ threads: [] });
     await fixture.service.execute(ids.window, {
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: 0,
       defaultAccess: "full-access",
       defaultFullAccessSandbox: true,
@@ -970,7 +971,7 @@ describe("FolderThreadService", () => {
     // A later save that does not mention the sandbox keeps it.
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 1,
         defaultAccess: "full-access",
         autoReviewer: "octant-shield",
@@ -981,7 +982,7 @@ describe("FolderThreadService", () => {
     // A later save that does not mention autoReviewer keeps it too.
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 2,
         defaultAccess: "full-access",
       }),
@@ -989,7 +990,7 @@ describe("FolderThreadService", () => {
       settings: { defaultFullAccessSandbox: true, autoReviewer: "octant-shield" },
     });
     const create = {
-      kind: "create-work-thread" as const,
+      kind: THREAD_COMMAND.folder.create,
       projectId: ids.project,
       title: "Draft brief",
       providerInstanceId: ids.provider,
@@ -1026,7 +1027,7 @@ describe("FolderThreadService", () => {
       project: { ...workProject(), defaultPermissionMode: "auto" } as Project,
     });
     const created = await fixture.service.execute(ids.window, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -1044,7 +1045,7 @@ describe("FolderThreadService", () => {
       project: { ...workProject(), defaultPermissionMode: "plan" } as Project,
     });
     const created = await fixture.service.execute(ids.window, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Draft brief",
@@ -1072,7 +1073,7 @@ describe("FolderThreadService", () => {
       if (open) inUnit.push(request.events[0].eventName);
     });
     await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "full-access",
@@ -1087,7 +1088,7 @@ describe("FolderThreadService", () => {
         threads: [thread({ access: "full-access", fullAccessSandbox: true })],
       });
       const result = await f.service.execute(ids.window, {
-        kind: "change-work-thread-access",
+        kind: THREAD_COMMAND.folder.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         access: "full-access",
@@ -1106,7 +1107,7 @@ describe("FolderThreadService", () => {
       threads: [thread({ access: "full-access", strict: false, fullAccessSandbox: true })],
     });
     const result = await f.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "full-access",
@@ -1122,7 +1123,7 @@ describe("FolderThreadService", () => {
   it("journals the person's per-run Full access flag on the thread until it leaves Full access, and refuses it at another level or from a routine", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
     const raised = await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "full-access",
@@ -1132,7 +1133,7 @@ describe("FolderThreadService", () => {
       thread: { access: "full-access", fullAccessRunFlag: true },
     });
     const lowered = await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 2,
       access: "auto",
@@ -1141,7 +1142,7 @@ describe("FolderThreadService", () => {
     expect((lowered as { thread: object }).thread).not.toHaveProperty("fullAccessRunFlag");
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-access",
+        kind: THREAD_COMMAND.folder.changeAccess,
         threadId: ids.thread,
         expectedVersion: 3,
         access: "auto",
@@ -1150,7 +1151,7 @@ describe("FolderThreadService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     await expect(
       fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-        kind: "change-work-thread-access",
+        kind: THREAD_COMMAND.folder.changeAccess,
         threadId: ids.thread,
         expectedVersion: 3,
         access: "full-access",
@@ -1162,14 +1163,14 @@ describe("FolderThreadService", () => {
   it("refuses the per-run Full access flag under Strict, from Settings or the thread's own choice, and accepts it once the thread turns Strict off", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
     await fixture.service.execute(ids.window, {
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: 0,
       defaultAccess: "ask-first",
       defaultStrict: true,
     });
     const raise = (extra: { readonly strict?: boolean }) =>
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-access",
+        kind: THREAD_COMMAND.folder.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         access: "full-access",
@@ -1190,12 +1191,12 @@ describe("FolderThreadService", () => {
   it("journals who lowered Work's default or a thread's level, from which level and at which scope", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
     await fixture.service.execute(ids.window, {
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: 0,
       defaultAccess: "full-access",
     });
     await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "auto",
@@ -1203,7 +1204,7 @@ describe("FolderThreadService", () => {
     // Going back to Ask first is a change the journal records too, so a raise
     // back out of it later can be told from the level simply never moving.
     await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 2,
       access: "ask-first",
@@ -1252,7 +1253,7 @@ describe("FolderThreadService", () => {
   it("journals a thread's raise from Plan to Ask first, so an access notice can see it", async () => {
     const fixture = serviceFixture({ threads: [thread({ access: "plan" })] });
     await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "ask-first",
@@ -1275,7 +1276,7 @@ describe("FolderThreadService", () => {
   it("moves a thread into Plan remembering the level it left, and an approved plan back to it as the person who answered", async () => {
     const fixture = serviceFixture({ threads: [thread({ access: "auto-accept-edits" })] });
     const entered = await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "plan",
@@ -1341,13 +1342,13 @@ describe("FolderThreadService", () => {
         ]),
       );
     const raise = {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "full-access",
     };
     const raiseDefault = {
-      kind: "update-work-settings",
+      kind: THREAD_COMMAND.folder.updateSettings,
       expectedVersion: 0,
       defaultAccess: "full-access",
     };
@@ -1391,7 +1392,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -1428,7 +1429,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -1470,7 +1471,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -1504,7 +1505,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -1535,7 +1536,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -1574,7 +1575,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -1619,7 +1620,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Draft brief",
@@ -1658,7 +1659,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Native brief",
@@ -1697,7 +1698,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         threadId: ids.thread,
         projectId: ids.project,
         title: "Foundry brief",
@@ -1719,7 +1720,7 @@ describe("FolderThreadService", () => {
     );
     const fixture = serviceFixture({ threads: [], probeProvider });
     const creating = fixture.service.execute(ids.window, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Native brief",
@@ -1779,7 +1780,7 @@ describe("FolderThreadService", () => {
     const initialProvider = fixture.persistence.readProviderInstance()!;
     fixture.persistence.readProviderInstance.mockReturnValue(initialProvider);
     const creating = fixture.service.execute(ids.window, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Native brief",
@@ -1926,7 +1927,7 @@ describe("FolderThreadService", () => {
           await fixture.service.execute(
             ids.window,
             {
-              kind: "change-work-thread-browser-profile",
+              kind: THREAD_COMMAND.folder.changeBrowserProfile,
               threadId: ids.thread,
               expectedVersion: 1,
               browserTaskProfile: "personal",
@@ -2008,7 +2009,7 @@ describe("FolderThreadService", () => {
             await fixture.service.execute(
               ids.window,
               {
-                kind: "change-work-thread-browser-profile",
+                kind: THREAD_COMMAND.folder.changeBrowserProfile,
                 threadId: ids.thread,
                 expectedVersion: 2,
                 browserTaskProfile: "private",
@@ -2056,7 +2057,7 @@ describe("FolderThreadService", () => {
   it("records a default Browser profile for this task and refuses an archived task", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
     const changed = await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-browser-profile",
+      kind: THREAD_COMMAND.folder.changeBrowserProfile,
       threadId: ids.thread,
       expectedVersion: 1,
       browserTaskProfile: "personal",
@@ -2080,7 +2081,7 @@ describe("FolderThreadService", () => {
     const archived = serviceFixture({ threads: [thread({ lifecycle: "archived" })] });
     await expect(
       archived.service.execute(ids.window, {
-        kind: "change-work-thread-browser-profile",
+        kind: THREAD_COMMAND.folder.changeBrowserProfile,
         threadId: ids.thread,
         expectedVersion: 1,
         browserTaskProfile: "project",
@@ -2092,7 +2093,7 @@ describe("FolderThreadService", () => {
     const fixture = serviceFixture({ threads: [thread()] });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-document-delivery",
+        kind: THREAD_COMMAND.folder.changeDocumentDelivery,
         threadId: ids.thread,
         expectedVersion: 1,
         documentDelivery: "native-artifacts",
@@ -2121,7 +2122,7 @@ describe("FolderThreadService", () => {
     const archived = serviceFixture({ threads: [thread({ lifecycle: "archived" })] });
     await expect(
       archived.service.execute(ids.window, {
-        kind: "change-work-thread-document-delivery",
+        kind: THREAD_COMMAND.folder.changeDocumentDelivery,
         threadId: ids.thread,
         expectedVersion: 1,
         documentDelivery: "native-artifacts",
@@ -2134,7 +2135,7 @@ describe("FolderThreadService", () => {
       const fixture = serviceFixture({ threads: [thread()] });
       await expect(
         fixture.service.execute(ids.window, {
-          kind: "change-work-thread-access",
+          kind: THREAD_COMMAND.folder.changeAccess,
           threadId: ids.thread,
           expectedVersion: 1,
           access,
@@ -2158,7 +2159,7 @@ describe("FolderThreadService", () => {
     const archived = serviceFixture({ threads: [thread({ lifecycle: "archived" })] });
     await expect(
       archived.service.execute(ids.window, {
-        kind: "change-work-thread-access",
+        kind: THREAD_COMMAND.folder.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         access: "full-access",
@@ -2169,7 +2170,7 @@ describe("FolderThreadService", () => {
   it("keeps the sandbox a Work thread asked for at Full access, and drops it at any other level", async () => {
     const raised = serviceFixture({ threads: [thread()] });
     const sandboxed = await raised.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "full-access",
@@ -2186,7 +2187,7 @@ describe("FolderThreadService", () => {
     });
     await expect(
       kept.service.execute(ids.window, {
-        kind: "change-work-thread-access",
+        kind: THREAD_COMMAND.folder.changeAccess,
         threadId: ids.thread,
         expectedVersion: 1,
         access: "full-access",
@@ -2198,7 +2199,7 @@ describe("FolderThreadService", () => {
       threads: [thread({ access: "full-access", fullAccessSandbox: true })],
     });
     const result = await lowered.service.execute(ids.window, {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
       access: "auto",
@@ -2386,7 +2387,7 @@ describe("FolderThreadService", () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
     const on = await fixture.service.execute(ids.window, {
-      kind: "set-work-thread-message-wake",
+      kind: THREAD_COMMAND.folder.setMessageWake,
       threadId: ids.thread,
       expectedVersion: 1,
       wake: true,
@@ -2399,7 +2400,7 @@ describe("FolderThreadService", () => {
 
     // Setting it to what it already is journals nothing.
     await fixture.service.execute(ids.window, {
-      kind: "set-work-thread-message-wake",
+      kind: THREAD_COMMAND.folder.setMessageWake,
       threadId: ids.thread,
       expectedVersion: 2,
       wake: true,
@@ -2407,7 +2408,7 @@ describe("FolderThreadService", () => {
     expect(fixture.persistence.journal.append).toHaveBeenCalledOnce();
 
     const off = await fixture.service.execute(ids.window, {
-      kind: "set-work-thread-message-wake",
+      kind: THREAD_COMMAND.folder.setMessageWake,
       threadId: ids.thread,
       expectedVersion: 2,
       wake: false,
@@ -2422,7 +2423,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "rename-work-thread",
+        kind: THREAD_COMMAND.folder.rename,
         threadId: ids.thread,
         expectedVersion: 1,
         title: "Reviewed brief",
@@ -2449,7 +2450,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-lifecycle",
+        kind: THREAD_COMMAND.folder.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 1,
         lifecycle: "archived",
@@ -2466,7 +2467,7 @@ describe("FolderThreadService", () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
     const marked = await fixture.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
@@ -2496,7 +2497,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 2,
         deliveryTarget: "Draft brief",
@@ -2512,7 +2513,7 @@ describe("FolderThreadService", () => {
   it("puts a Work thread away when a person marks it Done and Settings says to, but not while its turn runs", async () => {
     const fixture = serviceFixture({ threads: [thread()], putAwayWhenDone: () => true });
     const marked = await fixture.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
@@ -2527,7 +2528,7 @@ describe("FolderThreadService", () => {
       observeRuntime: () => ({ executing: true, awaitingInput: false }) as never,
     });
     const markedWhileRunning = await running.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
@@ -2543,7 +2544,7 @@ describe("FolderThreadService", () => {
       putAwayWhenDone: () => true,
     });
     const marked = await fixture.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
@@ -2555,7 +2556,7 @@ describe("FolderThreadService", () => {
     const settled = await serviceFixture({
       threads: [thread({ autoSettle: "never" })],
     }).service.execute(ids.window, {
-      kind: "complete-work-thread",
+      kind: THREAD_COMMAND.folder.complete,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -2575,7 +2576,7 @@ describe("FolderThreadService", () => {
     });
     await expect(
       held.service.execute(ids.window, {
-        kind: "complete-work-thread",
+        kind: THREAD_COMMAND.folder.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -2587,7 +2588,7 @@ describe("FolderThreadService", () => {
     });
     expect(unfinishedWork).toHaveBeenCalledWith(String(ids.thread));
     const marked = await held.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
@@ -2605,7 +2606,7 @@ describe("FolderThreadService", () => {
     });
     await expect(
       held.service.execute(ids.window, {
-        kind: "complete-work-thread",
+        kind: THREAD_COMMAND.folder.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -2633,7 +2634,7 @@ describe("FolderThreadService", () => {
       reason: "follow-ups-open",
     });
     const marked = await held.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
@@ -2711,7 +2712,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 1,
         deliveryTarget: "Draft brief",
@@ -2734,7 +2735,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 1,
         deliveryTarget: "Draft brief",
@@ -2754,7 +2755,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 1,
         deliveryTarget: "A different request",
@@ -2772,20 +2773,20 @@ describe("FolderThreadService", () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
     await fixture.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
     });
     await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-lifecycle",
+      kind: THREAD_COMMAND.folder.changeLifecycle,
       threadId: ids.thread,
       expectedVersion: 2,
       lifecycle: "archived",
     });
 
     const reactivated = await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-lifecycle",
+      kind: THREAD_COMMAND.folder.changeLifecycle,
       threadId: ids.thread,
       expectedVersion: 3,
       lifecycle: "active",
@@ -2801,7 +2802,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 4,
         deliveryTarget: "Draft brief",
@@ -2816,14 +2817,14 @@ describe("FolderThreadService", () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
     await fixture.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
       satisfactionEvidence: "The brief was saved.",
     });
     const reopened = await fixture.service.execute(ids.window, {
-      kind: "reopen-work-thread",
+      kind: THREAD_COMMAND.folder.reopen,
       threadId: ids.thread,
       expectedVersion: 2,
     });
@@ -2839,7 +2840,7 @@ describe("FolderThreadService", () => {
     expect(fixture.projection.read(ids.thread)).not.toHaveProperty("completionConfirmed");
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-provider",
+        kind: THREAD_COMMAND.folder.changeProvider,
         threadId: ids.thread,
         expectedVersion: 3,
         providerInstanceId: ids.provider,
@@ -2848,7 +2849,7 @@ describe("FolderThreadService", () => {
     ).resolves.toMatchObject({ kind: "thread-updated", thread: { version: 4 } });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "confirm-work-thread-completion",
+        kind: THREAD_COMMAND.folder.confirmCompletion,
         threadId: ids.thread,
         expectedVersion: 4,
         deliveryTarget: "Draft brief",
@@ -2891,7 +2892,7 @@ describe("FolderThreadService", () => {
     });
 
     const freshDone = await fixture.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
@@ -2902,7 +2903,7 @@ describe("FolderThreadService", () => {
     });
 
     const reopened = await fixture.service.execute(ids.window, {
-      kind: "reopen-work-thread",
+      kind: THREAD_COMMAND.folder.reopen,
       threadId: ids.thread,
       expectedVersion: 2,
     });
@@ -2913,7 +2914,7 @@ describe("FolderThreadService", () => {
 
     stale = true;
     const staleDone = await fixture.service.execute(ids.window, {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 3,
       deliveryTarget: "Draft brief",
@@ -2932,7 +2933,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-        kind: "reopen-work-thread",
+        kind: THREAD_COMMAND.folder.reopen,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -2950,7 +2951,7 @@ describe("FolderThreadService", () => {
     const fixture = serviceFixture({ threads: [thread({ completionConfirmed: true })] });
     const change = (expectedVersion: number) =>
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-provider",
+        kind: THREAD_COMMAND.folder.changeProvider,
         threadId: ids.thread,
         expectedVersion,
         providerInstanceId: ids.provider,
@@ -2970,7 +2971,7 @@ describe("FolderThreadService", () => {
       [2, "active"],
     ] as const) {
       await fixture.service.execute(ids.window, {
-        kind: "change-work-thread-lifecycle",
+        kind: THREAD_COMMAND.folder.changeLifecycle,
         threadId: ids.thread,
         expectedVersion,
         lifecycle,
@@ -2987,7 +2988,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-lifecycle",
+        kind: THREAD_COMMAND.folder.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 1,
         lifecycle: "active",
@@ -3015,7 +3016,7 @@ describe("FolderThreadService", () => {
     });
     const fixture = serviceFixture({ readProviderModel: () => model });
     const command = {
-      kind: "change-work-thread-provider",
+      kind: THREAD_COMMAND.folder.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -3049,7 +3050,7 @@ describe("FolderThreadService", () => {
       threads: [thread({ modelOptionValues: { effort: "high" } })],
     });
     await fixture.service.execute(ids.window, {
-      kind: "change-work-thread-provider",
+      kind: THREAD_COMMAND.folder.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -3066,7 +3067,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-provider",
+        kind: THREAD_COMMAND.folder.changeProvider,
         threadId: ids.thread,
         expectedVersion: 1,
         providerInstanceId: ids.provider,
@@ -3121,7 +3122,7 @@ describe("FolderThreadService", () => {
     if (choice === undefined) throw new Error("Missing approved folder");
     const fixture = serviceFixture({ project, threads: [] });
     const created = await fixture.service.execute(ids.window, {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: ids.thread,
       projectId: ids.project,
       title: "Notes",
@@ -3143,7 +3144,7 @@ describe("FolderThreadService", () => {
     });
     await expect(
       withdrawn.service.execute(ids.window, {
-        kind: "change-work-thread-working-directory",
+        kind: THREAD_COMMAND.folder.changeWorkingDirectory,
         threadId: ids.thread,
         expectedVersion: 1,
         workingDirectory: ".",
@@ -3158,7 +3159,7 @@ describe("FolderThreadService", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "change-work-thread-working-directory",
+        kind: THREAD_COMMAND.folder.changeWorkingDirectory,
         threadId: ids.thread,
         expectedVersion: 1,
         workingDirectory: "research/brief",
@@ -3181,7 +3182,7 @@ describe("FolderThreadService", () => {
     unavailable.workingDirectories.resolve.mockRejectedValueOnce(new Error("unavailable"));
     await expect(
       unavailable.service.execute(ids.window, {
-        kind: "change-work-thread-working-directory",
+        kind: THREAD_COMMAND.folder.changeWorkingDirectory,
         threadId: ids.thread,
         expectedVersion: 1,
         workingDirectory: "missing",
@@ -3197,7 +3198,7 @@ it("validates the target before journaling an unavailable provider", async () =>
 
   await expect(
     fixture.service.execute(ids.window, {
-      kind: "change-work-thread-provider",
+      kind: THREAD_COMMAND.folder.changeProvider,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: ids.provider,
@@ -3445,7 +3446,7 @@ describe("a Work thread in a Project on a server", () => {
       String(candidate.bindingRevisionId) === serverBinding,
   };
   const create = {
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId: ids.thread,
     projectId: serverProject,
     title: "Server notes",
@@ -3518,7 +3519,7 @@ describe("a Work thread in a Project on a server", () => {
     await made.service.execute(ids.window, create);
     await expect(
       made.service.execute(ids.window, {
-        kind: "change-work-thread-working-directory",
+        kind: THREAD_COMMAND.folder.changeWorkingDirectory,
         threadId: ids.thread,
         expectedVersion: 1,
         workingDirectory: "docs",
@@ -3526,7 +3527,7 @@ describe("a Work thread in a Project on a server", () => {
     ).rejects.toMatchObject({ failure: { category: "unsupported" } });
     await expect(
       made.service.execute(ids.window, {
-        kind: "move-work-thread",
+        kind: THREAD_COMMAND.folder.move,
         threadId: ids.thread,
         expectedVersion: 1,
         projectId: ids.project,
@@ -3534,7 +3535,7 @@ describe("a Work thread in a Project on a server", () => {
     ).rejects.toMatchObject({ failure: { category: "unsupported" } });
     await expect(
       made.service.execute(ids.window, {
-        kind: "rename-work-thread",
+        kind: THREAD_COMMAND.folder.rename,
         threadId: ids.thread,
         expectedVersion: 1,
         title: "Renamed",
@@ -3547,7 +3548,7 @@ describe("a Work Project's highest level", () => {
   const limited = (accessLimit: "no-full-access" | "ask-first") =>
     ({ ...workProject(), accessLimit }) as Project;
   const create = {
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId: ids.thread,
     projectId: ids.project,
     title: "Draft brief",
@@ -3616,7 +3617,7 @@ describe("a Work Project's highest level", () => {
   it("refuses raising a thread, or what Plan returns to, above it, an owner's fresh unlock included", async () => {
     const fixture = serviceFixture({ project: limited("ask-first") });
     const change = {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: ids.thread,
       expectedVersion: 1,
     } as const;
@@ -3733,7 +3734,7 @@ describe("moving a Work thread to another Project", () => {
 
   const move = (expectedVersion = 1) =>
     ({
-      kind: "move-work-thread",
+      kind: THREAD_COMMAND.folder.move,
       threadId: ids.thread,
       expectedVersion,
       projectId: otherProject,
@@ -3867,7 +3868,7 @@ describe("completing and snoozing a Work thread", () => {
     const fixture = serviceFixture({ threads: [thread()] });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "complete-work-thread",
+        kind: THREAD_COMMAND.folder.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -3876,7 +3877,7 @@ describe("completing and snoozing a Work thread", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "reopen-work-thread",
+        kind: THREAD_COMMAND.folder.reopen,
         threadId: ids.thread,
         expectedVersion: 2,
       }),
@@ -3891,7 +3892,7 @@ describe("completing and snoozing a Work thread", () => {
     });
     await expect(
       running.service.execute(ids.window, {
-        kind: "complete-work-thread",
+        kind: THREAD_COMMAND.folder.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -3905,7 +3906,7 @@ describe("completing and snoozing a Work thread", () => {
     });
     await expect(
       waiting.service.execute(ids.window, {
-        kind: "snooze-work-thread",
+        kind: THREAD_COMMAND.folder.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
         until: later,
@@ -3922,7 +3923,7 @@ describe("completing and snoozing a Work thread", () => {
     });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-work-thread",
+        kind: THREAD_COMMAND.folder.snooze,
         threadId: ids.thread,
         expectedVersion: 1,
         until: later,
@@ -3933,7 +3934,7 @@ describe("completing and snoozing a Work thread", () => {
     });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "wake-work-thread",
+        kind: THREAD_COMMAND.folder.wake,
         threadId: ids.thread,
         expectedVersion: 2,
       }),
@@ -3941,7 +3942,7 @@ describe("completing and snoozing a Work thread", () => {
     expect(fixture.projection.read(ids.thread)).not.toHaveProperty("snooze");
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-work-thread",
+        kind: THREAD_COMMAND.folder.snooze,
         threadId: ids.thread,
         expectedVersion: 3,
         until: new Date(Date.parse(now) - 60 * 60 * 1_000).toISOString(),
@@ -3982,7 +3983,7 @@ describe("completing and snoozing a Work thread", () => {
     };
 
     await fixture.service.execute(ids.window, {
-      kind: "rename-work-thread",
+      kind: THREAD_COMMAND.folder.rename,
       threadId: ids.thread,
       expectedVersion: 1,
       title: "Renamed, not worked on",
@@ -3992,7 +3993,7 @@ describe("completing and snoozing a Work thread", () => {
 
     clock = pinnedAt;
     await fixture.service.execute(ids.window, {
-      kind: "pin-work-thread",
+      kind: THREAD_COMMAND.folder.pin,
       threadId: ids.thread,
       expectedVersion: 2,
       pinned: true,
@@ -4002,7 +4003,7 @@ describe("completing and snoozing a Work thread", () => {
 
     clock = snoozedAt;
     await fixture.service.execute(ids.window, {
-      kind: "snooze-work-thread",
+      kind: THREAD_COMMAND.folder.snooze,
       threadId: ids.thread,
       expectedVersion: 3,
       until: later,
@@ -4030,7 +4031,7 @@ describe("completing and snoozing a Work thread", () => {
         threads: [thread({ createdAt: lastMoved, updatedAt: lastMoved })],
       });
       await fixture.service.execute(ids.window, {
-        kind: "complete-work-thread",
+        kind: THREAD_COMMAND.folder.complete,
         threadId: ids.thread,
         expectedVersion: 1,
       });
@@ -4040,7 +4041,7 @@ describe("completing and snoozing a Work thread", () => {
       const current = fixture.projection.read(ids.thread);
       if (current === undefined) throw new Error("Expected the Work thread.");
       await fixture.service.execute(ids.window, {
-        kind: "reopen-work-thread",
+        kind: THREAD_COMMAND.folder.reopen,
         threadId: ids.thread,
         expectedVersion: current.version,
         ...(input.undoesSettle === undefined ? {} : { undoesSettle: input.undoesSettle }),
@@ -4111,13 +4112,13 @@ describe("completing and snoozing a Work thread", () => {
           journal.append(input);
         });
         await fixture.service.execute(ids.window, {
-          kind: "complete-work-thread",
+          kind: THREAD_COMMAND.folder.complete,
           threadId: ids.thread,
           expectedVersion: 1,
         });
         clock = undoneAt;
         await fixture.service.execute(ids.window, {
-          kind: "reopen-work-thread",
+          kind: THREAD_COMMAND.folder.reopen,
           threadId: ids.thread,
           expectedVersion: 2,
           undoesSettle: true,
@@ -4172,7 +4173,7 @@ describe("completing and snoozing a Work thread", () => {
 
 describe("pinning a Work thread to the sidebar", () => {
   const pin = (pinned: boolean, expectedVersion = 1) => ({
-    kind: "pin-work-thread" as const,
+    kind: THREAD_COMMAND.folder.pin,
     threadId: ids.thread,
     expectedVersion,
     pinned,
@@ -4270,7 +4271,7 @@ describe("pinning a Work thread to the sidebar", () => {
   it("drops the pin on explicit settlement and legacy completion", async () => {
     const settledByPerson = serviceFixture({ threads: [thread({ pinned: true })] });
     await settledByPerson.service.execute(ids.window, {
-      kind: "complete-work-thread",
+      kind: THREAD_COMMAND.folder.complete,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -4278,14 +4279,14 @@ describe("pinning a Work thread to the sidebar", () => {
     expect(settledByPerson.projection.read(ids.thread)).not.toHaveProperty("pinned");
     // Reopen brings the thread back without the pin; putting it back is the person's.
     await settledByPerson.service.execute(ids.window, {
-      kind: "reopen-work-thread",
+      kind: THREAD_COMMAND.folder.reopen,
       threadId: ids.thread,
       expectedVersion: 2,
     });
     expect(settledByPerson.projection.read(ids.thread)).not.toHaveProperty("pinned");
 
     const markDone = {
-      kind: "confirm-work-thread-completion" as const,
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: ids.thread,
       expectedVersion: 1,
       deliveryTarget: "Draft brief",
@@ -4388,7 +4389,7 @@ describe("pinning a Work thread to the sidebar", () => {
       });
       await fixture.service.execute(ids.window, pin(true));
       await fixture.service.execute(ids.window, {
-        kind: "change-work-thread-lifecycle",
+        kind: THREAD_COMMAND.folder.changeLifecycle,
         threadId: ids.thread,
         expectedVersion: 2,
         lifecycle: "archived",
@@ -4465,7 +4466,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "schedule-work-usage-resume",
+      kind: THREAD_COMMAND.folder.scheduleUsageResume,
       threadId: ids.thread,
       expectedVersion: 1,
       turnId: turn.turnId,
@@ -4503,7 +4504,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
 
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "schedule-work-usage-resume",
+        kind: THREAD_COMMAND.folder.scheduleUsageResume,
         threadId: ids.thread,
         expectedVersion: 1,
         turnId: turn.turnId,
@@ -4575,7 +4576,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
     const schedule = (expectedVersion: number) =>
       fixture.service.execute(ids.window, {
-        kind: "schedule-work-usage-resume",
+        kind: THREAD_COMMAND.folder.scheduleUsageResume,
         threadId: ids.thread,
         expectedVersion,
         turnId: turn.turnId,
@@ -4594,7 +4595,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
       [2, "active"],
     ] as const) {
       await fixture.service.execute(ids.window, {
-        kind: "change-work-thread-lifecycle",
+        kind: THREAD_COMMAND.folder.changeLifecycle,
         threadId: ids.thread,
         expectedVersion,
         lifecycle,
@@ -4622,7 +4623,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "cancel-work-usage-resume",
+      kind: THREAD_COMMAND.folder.cancelUsageResume,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -4646,7 +4647,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "schedule-work-usage-resume",
+        kind: THREAD_COMMAND.folder.scheduleUsageResume,
         threadId: ids.thread,
         expectedVersion: 1,
         turnId: "72000000-0000-4000-8000-0000000000b2" as never,
@@ -4664,7 +4665,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "snooze-work-thread-at-usage-reset",
+      kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
       threadId: ids.thread,
       expectedVersion: 1,
     });
@@ -4685,7 +4686,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     const turn = usageLimitTurn({ kind: "exhausted", resetsAt: "2099-01-02T09:00:00.000Z" });
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
     await fixture.service.execute(ids.window, {
-      kind: "schedule-work-usage-resume",
+      kind: THREAD_COMMAND.folder.scheduleUsageResume,
       threadId: ids.thread,
       expectedVersion: 1,
       turnId: turn.turnId,
@@ -4694,7 +4695,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     if (armed === undefined) throw new Error("Expected the thread.");
 
     await fixture.service.execute(ids.window, {
-      kind: "snooze-work-thread-at-usage-reset",
+      kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
       threadId: ids.thread,
       expectedVersion: armed.version,
     });
@@ -4875,7 +4876,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     const fixture = serviceFixture({ threads: [thread()], turns: [] });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-work-thread-at-usage-reset",
+        kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -4890,7 +4891,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-work-thread-at-usage-reset",
+        kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -4905,7 +4906,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
     await expect(
       fixture.service.execute(ids.window, {
-        kind: "snooze-work-thread-at-usage-reset",
+        kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
         threadId: ids.thread,
         expectedVersion: 1,
       }),
@@ -5002,7 +5003,7 @@ describe("forking a Work thread from one of its turns", () => {
   }
 
   const forkThrough = (throughRequestId: typeof first) => ({
-    kind: "fork-work-thread",
+    kind: THREAD_COMMAND.folder.fork,
     threadId: forkId,
     sourceThreadId: ids.thread,
     throughRequestId,
@@ -5355,7 +5356,7 @@ describe("moving a Work thread to another account", () => {
     const fixture = withAccounts(serviceFixture({ threads: [thread()] }));
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "move-work-thread-account",
+      kind: THREAD_COMMAND.folder.moveAccount,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: personal,
@@ -5378,7 +5379,7 @@ describe("moving a Work thread to another account", () => {
     const fixture = withAccounts(serviceFixture({ threads: [thread()], turns: [limitedTurn()] }));
 
     const result = await fixture.service.execute(ids.window, {
-      kind: "move-work-thread-account",
+      kind: THREAD_COMMAND.folder.moveAccount,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: personal,
@@ -5397,7 +5398,7 @@ describe("moving a Work thread to another account", () => {
       threadId: String(ids.thread),
     };
     const move = {
-      kind: "move-work-thread-account",
+      kind: THREAD_COMMAND.folder.moveAccount,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: personal,
@@ -5504,7 +5505,7 @@ describe("moving a Work thread to another account", () => {
   it("lets only the person turn continue-there on, keeps it for the same account and clears it when turned off", async () => {
     const fixture = withAccounts(serviceFixture({ threads: [thread()] }));
     const set = await fixture.service.execute(ids.window, {
-      kind: "set-work-thread-usage-limit-handoff",
+      kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: personal,
@@ -5514,7 +5515,7 @@ describe("moving a Work thread to another account", () => {
       thread: { usageLimitHandoff: { providerInstanceId: personal, continuesTurn: true } },
     });
     const kept = await fixture.service.execute(ids.window, {
-      kind: "set-work-thread-usage-limit-handoff",
+      kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
       threadId: ids.thread,
       expectedVersion: 2,
       providerInstanceId: personal,
@@ -5522,7 +5523,7 @@ describe("moving a Work thread to another account", () => {
     expect(kept).toMatchObject({ thread: { usageLimitHandoff: { continuesTurn: true } } });
     await expect(
       fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-        kind: "set-work-thread-usage-limit-handoff",
+        kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
         threadId: ids.thread,
         expectedVersion: 3,
         providerInstanceId: personal,
@@ -5530,7 +5531,7 @@ describe("moving a Work thread to another account", () => {
       }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     const off = await fixture.service.execute(ids.window, {
-      kind: "set-work-thread-usage-limit-handoff",
+      kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
       threadId: ids.thread,
       expectedVersion: 3,
       providerInstanceId: personal,
@@ -5648,7 +5649,7 @@ describe("moving a Work thread to another account", () => {
   it("lets the person set and clear the opt-in, and refuses it from a routine", async () => {
     const fixture = withAccounts(serviceFixture({ threads: [thread()] }));
     const set = await fixture.service.execute(ids.window, {
-      kind: "set-work-thread-usage-limit-handoff",
+      kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
       threadId: ids.thread,
       expectedVersion: 1,
       providerInstanceId: personal,
@@ -5656,13 +5657,13 @@ describe("moving a Work thread to another account", () => {
     expect(set).toMatchObject({ thread: { usageLimitHandoff: { providerInstanceId: personal } } });
     await expect(
       fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
-        kind: "set-work-thread-usage-limit-handoff",
+        kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
         threadId: ids.thread,
         expectedVersion: 2,
       }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     const cleared = await fixture.service.execute(ids.window, {
-      kind: "set-work-thread-usage-limit-handoff",
+      kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
       threadId: ids.thread,
       expectedVersion: 2,
     });
@@ -5680,13 +5681,13 @@ describe("the model a Work thread's agents run on", () => {
     reasoning: "high",
   };
   const change = (helperModel: unknown, expectedVersion = 1) => ({
-    kind: "set-work-thread-helper-model" as const,
+    kind: THREAD_COMMAND.folder.setHelperModel,
     threadId: ids.thread,
     expectedVersion,
     ...(helperModel === undefined ? {} : { helperModel }),
   });
   const create = (helperModel?: unknown) => ({
-    kind: "create-work-thread" as const,
+    kind: THREAD_COMMAND.folder.create,
     threadId: decodeThreadId("72000000-0000-4000-8000-0000000000b1"),
     projectId: ids.project,
     title: "Draft brief",
@@ -5830,7 +5831,7 @@ describe("the model a Work thread's agents run on", () => {
   });
 });
 
-describe("open-work-project-conversation", () => {
+describe(THREAD_COMMAND.folder.openProjectConversation, () => {
   it("binds one lasting conversation per Work Project, reuses it, and refuses lifecycle changes", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-work-project-conv-"));
     const connection = openSqlite(join(directory, "events.sqlite3"));
@@ -5862,7 +5863,7 @@ describe("open-work-project-conversation", () => {
       });
 
       const first = await fixture.service.execute(ids.window, {
-        kind: "open-work-project-conversation",
+        kind: THREAD_COMMAND.folder.openProjectConversation,
         projectId: ids.project,
         model: { providerInstanceId: ids.provider, modelId: "model-a" as never },
       });
@@ -5888,7 +5889,7 @@ describe("open-work-project-conversation", () => {
       ).toEqual({ status: "skipped", reason: "not-due" });
 
       const second = await fixture.service.execute(ids.window, {
-        kind: "open-work-project-conversation",
+        kind: THREAD_COMMAND.folder.openProjectConversation,
         projectId: ids.project,
       });
       expect(second).toMatchObject({
@@ -5903,7 +5904,7 @@ describe("open-work-project-conversation", () => {
 
       await expect(
         fixture.service.execute(ids.window, {
-          kind: "change-work-thread-lifecycle",
+          kind: THREAD_COMMAND.folder.changeLifecycle,
           threadId: first.thread.id,
           expectedVersion: first.thread.version,
           lifecycle: "archived",
@@ -5916,7 +5917,7 @@ describe("open-work-project-conversation", () => {
       });
       await expect(
         fixture.service.execute(ids.window, {
-          kind: "complete-work-thread",
+          kind: THREAD_COMMAND.folder.complete,
           threadId: first.thread.id,
           expectedVersion: first.thread.version,
         }),
@@ -5928,7 +5929,7 @@ describe("open-work-project-conversation", () => {
       });
       await expect(
         fixture.service.execute(ids.window, {
-          kind: "rename-work-thread",
+          kind: THREAD_COMMAND.folder.rename,
           threadId: first.thread.id,
           expectedVersion: first.thread.version,
           title: "Renamed",

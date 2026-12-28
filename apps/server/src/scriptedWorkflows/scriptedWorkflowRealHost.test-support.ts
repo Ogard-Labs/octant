@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -1219,7 +1220,7 @@ export class RealWorkflowHost {
     if (bindingRevisionId === undefined) throw new Error("The Project has no binding revision.");
     const threadId = randomUUID();
     const created = await this.boot.json("/api/work/threads/commands", "POST", {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId: this.projectId,
       title: "Tool turn",
@@ -1260,7 +1261,7 @@ export class RealWorkflowHost {
       throw new Error("The thread is gone.");
     const requestId = randomUUID();
     const command = {
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId,
       threadId,
       turnId: randomUUID(),

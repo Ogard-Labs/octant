@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import {
   decodeChatBootstrap,
@@ -236,7 +237,7 @@ describe("mobile mock scenarios", () => {
           method: "POST",
           path: "/api/code/commands",
           body: JSON.stringify({
-            kind: "set-code-thread-auto-settle",
+            kind: THREAD_COMMAND.checkout.setAutoSettle,
             threadId: thread.id,
             expectedVersion,
             autoSettle,

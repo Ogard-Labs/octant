@@ -1,3 +1,4 @@
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeHostAnswer, type ThreadWakeupMode } from "@octant/contracts";
 import {
   ThreadPullRequestWaits,
@@ -14,11 +15,10 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 export type { ThreadWaitCommand, ThreadWaitCommandResult, ThreadWaits };
 
 /**
- * Reads what an idle Work or Code thread is still waiting on: PR watches /
+ * Reads the waits of an idle thread with a folder or checkout, including PR watches /
  * auto-fix / babysit, scheduled or missed wake-ups (including `pull-request-merged`),
- * background live tasks, and working subagents. Falls back to the older separate
- * `/api/code-thread-waits` and `/api/thread-wakeups` endpoints on hosts that
- * predate `/api/thread-waits`.
+ * background live tasks, and working subagents. Uses separate pull request
+ * and wake-up endpoints on hosts that predate `/api/thread-waits`.
  */
 export async function readMobileThreadWaits(input: {
   readonly transport: MobileRemoteTransport;
@@ -65,7 +65,7 @@ async function readLegacyWaits(input: {
     input.mode === "code"
       ? input.transport.authenticatedFetch({
           method: "GET",
-          path: "/api/code-thread-waits",
+          path: THREAD_PROTOCOL.waits,
           query: `?threadId=${encodeURIComponent(input.threadId)}`,
           ...signalOpt,
         })
@@ -142,10 +142,10 @@ async function executeLegacyWaitCommand(
   if (command.kind === "stop-pull-request-wait") {
     const res = await transport.authenticatedFetch({
       method: "POST",
-      path: "/api/code-thread-waits/stop",
+      path: THREAD_PROTOCOL.stopWait,
       contentType: "application/json",
       body: JSON.stringify({
-        kind: "stop-code-thread-pull-request-wait",
+        kind: THREAD_COMMAND.checkout.stopPullRequestWait,
         threadId: command.threadId,
         wait: command.wait,
         target: command.target,

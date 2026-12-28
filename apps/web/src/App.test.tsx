@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   paneBoundary,
   chatBoundary,
@@ -515,7 +516,7 @@ describe("App", () => {
             checkout,
           };
         }
-        if (command.kind === "create-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
           createdThread = command.thread;
           return { kind: "thread-created", thread: command.thread };
         }
@@ -624,7 +625,7 @@ describe("App", () => {
         async (command) => {
           if (
             command.kind !== "confirm-planner-work-proposal" ||
-            command.creation.kind !== "create-managed-code-thread"
+            command.creation.kind !== THREAD_COMMAND.checkout.createManaged
           ) {
             throw new Error("Expected a managed worktree planner approval");
           }
@@ -689,7 +690,8 @@ describe("App", () => {
               checkout: original.checkout,
             };
           }
-          if (command.kind !== "create-managed-code-thread") return base.execute(command, signal);
+          if (command.kind !== THREAD_COMMAND.checkout.createManaged)
+            return base.execute(command, signal);
           progress?.({ phase: "source" });
           progress?.({ phase: "checkout", sourceMs: 42 });
           await releaseCheckout.promise;
@@ -863,7 +865,7 @@ describe("App", () => {
               checkout,
             };
           }
-          if (command.kind === "create-code-thread") {
+          if (command.kind === THREAD_COMMAND.checkout.create) {
             createdThread = command.thread;
             return { kind: "thread-created", thread: command.thread };
           }
@@ -962,7 +964,7 @@ describe("App", () => {
         expect(
           vi
             .mocked(codeApi.execute)
-            .mock.calls.filter(([command]) => command.kind === "create-code-thread"),
+            .mock.calls.filter(([command]) => command.kind === THREAD_COMMAND.checkout.create),
         ).toHaveLength(1);
         return;
       }
@@ -992,7 +994,7 @@ describe("App", () => {
       expect(
         vi
           .mocked(codeApi.execute)
-          .mock.calls.filter(([command]) => command.kind === "create-code-thread"),
+          .mock.calls.filter(([command]) => command.kind === THREAD_COMMAND.checkout.create),
       ).toHaveLength(1);
       expect(codeApi.executeOperation).not.toHaveBeenCalled();
       expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
@@ -1021,7 +1023,7 @@ describe("App", () => {
             checkout,
           };
         }
-        if (command.kind === "create-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
           createdThread = command.thread;
           return { kind: "thread-created", thread: command.thread };
         }
@@ -1051,7 +1053,7 @@ describe("App", () => {
 
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-code-thread" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.checkout.create }),
       ),
     );
     await waitFor(() => expect(codeApi.putEvidence).toHaveBeenCalled());
@@ -1156,7 +1158,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({ providerInstanceId: observed.instanceId, modelId }),
         }),
       ),
@@ -1193,7 +1195,7 @@ describe("App", () => {
     if (checkout === undefined) throw new Error("Missing checkout fixture");
     let codeSettings = { ...initialCode.settings, requireGitRepository: false };
     const execute = vi.fn<CodeClient["execute"]>(async (command) => {
-      if (command.kind === "update-code-settings") {
+      if (command.kind === THREAD_COMMAND.checkout.updateSettings) {
         codeSettings = {
           ...codeSettings,
           ...(command.defaultModel === undefined || command.defaultModel === null
@@ -1215,7 +1217,7 @@ describe("App", () => {
           checkout,
         };
       }
-      if (command.kind === "create-code-thread")
+      if (command.kind === THREAD_COMMAND.checkout.create)
         return { kind: "thread-created", thread: command.thread };
       throw new Error(`Unhandled ${command.kind}`);
     });
@@ -1294,7 +1296,7 @@ describe("App", () => {
       ),
     );
     expect(execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "create-code-thread" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.checkout.create }),
     );
     await user.clear(prompt);
     await user.type(prompt, "Use the updated default");
@@ -1303,7 +1305,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({
             providerInstanceId: observed.instanceId,
             modelId: modelB,
@@ -1343,7 +1345,8 @@ describe("App", () => {
     };
     vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...initialCode, settings });
     vi.mocked(codeApi.execute).mockImplementation(async (command) => {
-      if (command.kind !== "update-code-settings") throw new Error(`Unexpected ${command.kind}`);
+      if (command.kind !== THREAD_COMMAND.checkout.updateSettings)
+        throw new Error(`Unexpected ${command.kind}`);
       return { kind: "settings-updated", settings };
     });
     const computer = firstRunComputer(options.platform);
@@ -1384,7 +1387,7 @@ describe("App", () => {
     expect(screen.queryByRole("dialog", { name: "Welcome to Octant" })).toBeNull();
     expect(createScratchProject).not.toHaveBeenCalled();
     expect(codeApi.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "create-code-thread" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.checkout.create }),
     );
   });
 
@@ -1479,7 +1482,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(chatApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "change-chat-provider",
+          kind: THREAD_COMMAND.text.changeProvider,
           providerInstanceId: observed.instanceId,
           modelId: chatModelId,
         }),
@@ -2888,13 +2891,13 @@ describe("App", () => {
         await waitFor(() => expect(chatApi.execute).toHaveBeenCalledTimes(2));
         const [creation, turn] = vi.mocked(chatApi.execute).mock.calls;
         expect(creation?.[0]).toMatchObject({
-          kind: "create-tools-off-chat-thread",
+          kind: THREAD_COMMAND.text.createToolsOff,
           toolsOff: true,
           reviewedEndpointDigest: digest,
         });
         expect(JSON.stringify(creation)).not.toContain("Edited but unsent.");
         expect(turn?.[0]).toMatchObject({
-          kind: "send-tools-off-chat-turn",
+          kind: THREAD_COMMAND.text.sendToolsOffTurn,
           threadId: createdFolderlessThreadId,
           prompt: "Edited but unsent.",
         });
@@ -2908,7 +2911,7 @@ describe("App", () => {
         expect(dialog.queryByRole("button", { name: "Send" })).toBeNull();
         expect(chatApi.execute).toHaveBeenCalledTimes(1);
         expect(vi.mocked(chatApi.execute).mock.calls[0]?.[0]).toMatchObject({
-          kind: "create-tools-off-chat-thread",
+          kind: THREAD_COMMAND.text.createToolsOff,
           reviewedEndpointDigest: digest,
         });
         expect(composerThreadDrafts.read("chat", String(createdFolderlessThreadId))?.text).not.toBe(
@@ -3426,13 +3429,13 @@ describe("App", () => {
     await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     expect(chatApi.execute).toHaveBeenCalledWith({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       threadId: createdFolderlessThreadId,
       title: "New chat",
     });
     expect(chatApi.execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "send-chat-turn",
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: createdFolderlessThreadId,
         prompt: "New chat",
       }),
@@ -3454,7 +3457,8 @@ describe("App", () => {
     const sendCallOrder = vi
       .mocked(chatApi.execute)
       .mock.invocationCallOrder.find(
-        (_, index) => vi.mocked(chatApi.execute).mock.calls[index]?.[0].kind === "send-chat-turn",
+        (_, index) =>
+          vi.mocked(chatApi.execute).mock.calls[index]?.[0].kind === THREAD_COMMAND.text.sendTurn,
       );
     const openCallOrder = shellApi.execute.mock.invocationCallOrder.find(
       (_, index) =>
@@ -3503,11 +3507,14 @@ describe("App", () => {
       const originalExecute = vi.mocked(chatApi.execute).getMockImplementation();
       if (originalExecute === undefined) throw new Error("Expected Chat fixture");
       vi.mocked(chatApi.execute).mockImplementation(async (command) => {
-        if (command.kind === "change-chat-provider" && outcome === "refused") {
+        if (command.kind === THREAD_COMMAND.text.changeProvider && outcome === "refused") {
           throw new Error("Model settings could not be applied.");
         }
         const result = await originalExecute(command);
-        if (command.kind === "change-chat-provider" && result.kind === "thread-created") {
+        if (
+          command.kind === THREAD_COMMAND.text.changeProvider &&
+          result.kind === "thread-created"
+        ) {
           return decodeChatCommandResult({
             kind: "thread-updated",
             thread: {
@@ -3611,13 +3618,13 @@ describe("App", () => {
 
       expect(chatApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "change-chat-provider",
+          kind: THREAD_COMMAND.text.changeProvider,
           threadId: createdFolderlessThreadId,
           modelOptionValues: { effort: "high" },
         }),
       );
       expect(chatApi.execute).toHaveBeenCalledWith({
-        kind: "create-chat-thread",
+        kind: THREAD_COMMAND.text.create,
         threadId: createdFolderlessThreadId,
         projectId,
         title: "Prepare launch brief",
@@ -3625,7 +3632,7 @@ describe("App", () => {
       if (outcome === "accepted") {
         expect(chatApi.execute).toHaveBeenCalledWith(
           expect.objectContaining({
-            kind: "send-chat-turn",
+            kind: THREAD_COMMAND.text.sendTurn,
             expectedVersion: 2,
             threadId: createdFolderlessThreadId,
             prompt: "Prepare launch brief",
@@ -3633,7 +3640,7 @@ describe("App", () => {
         );
       } else {
         expect(chatApi.execute).not.toHaveBeenCalledWith(
-          expect.objectContaining({ kind: "send-chat-turn" }),
+          expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
         );
       }
       await waitFor(() =>
@@ -3660,7 +3667,8 @@ describe("App", () => {
     const execute = vi.mocked(chatApi.execute);
     const baseExecute = execute.getMockImplementation()!;
     execute.mockImplementation(async (command) => {
-      if (command.kind === "send-chat-turn") throw new Error("Provider is unavailable.");
+      if (command.kind === THREAD_COMMAND.text.sendTurn)
+        throw new Error("Provider is unavailable.");
       return await baseExecute(command);
     });
     const chatProject = {
@@ -3727,7 +3735,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Check again" }));
     await screen.findByRole("button", { name: "Check again" });
     expect(
-      execute.mock.calls.filter(([command]) => command.kind === "send-chat-turn"),
+      execute.mock.calls.filter(([command]) => command.kind === THREAD_COMMAND.text.sendTurn),
     ).toHaveLength(1);
   });
 
@@ -3817,13 +3825,13 @@ describe("App", () => {
     ).not.toBeNull();
     expect(screen.queryByRole("region", { name: "Workspace pane: Exact created chat" })).toBeNull();
     expect(chatApi.execute).toHaveBeenCalledWith({
-      kind: "create-chat-thread",
+      kind: THREAD_COMMAND.text.create,
       threadId: createdFolderlessThreadId,
       projectId,
       title: "Prepare launch brief",
     });
     expect(chatApi.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "send-chat-turn" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
     );
     expect(composerThreadDrafts.read("chat", createdFolderlessThreadId)).toBeUndefined();
     expect([...firstSendDisk.values()]).toMatchObject([
@@ -3881,7 +3889,7 @@ describe("App", () => {
     );
     expect(within(remainingWelcome).getByRole("button", { name: "Create thread" })).toBeDisabled();
     expect(chatApi.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "send-chat-turn" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
     );
     expect(composerThreadDrafts.read("chat", createdFolderlessThreadId)).toBeUndefined();
     expect(await screen.findByRole("button", { name: "Restore draft" })).toBeVisible();
@@ -3895,7 +3903,7 @@ describe("App", () => {
     if (baseExecute === undefined) throw new Error("Expected a chat fixture");
     let sendCount = 0;
     execute.mockImplementation(async (command) => {
-      if (command.kind === "send-chat-turn") {
+      if (command.kind === THREAD_COMMAND.text.sendTurn) {
         sendCount += 1;
         if (sendCount === 2) {
           throw new Error("Chat model is temporarily unavailable.");
@@ -3923,12 +3931,12 @@ describe("App", () => {
 
     await waitFor(() =>
       expect(chatApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-chat-thread", title: "Stay on chat" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.create, title: "Stay on chat" }),
       ),
     );
     await waitFor(() =>
       expect(chatApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "send-chat-turn", prompt: "Stay on chat" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn, prompt: "Stay on chat" }),
       ),
     );
     expect(await within(welcome).findByText("Thread started")).toBeVisible();
@@ -3967,7 +3975,7 @@ describe("App", () => {
     const execute = vi.mocked(chatApi.execute);
     const baseExecute = execute.getMockImplementation()!;
     execute.mockImplementation(async (command) => {
-      if (command.kind === "change-chat-provider") {
+      if (command.kind === THREAD_COMMAND.text.changeProvider) {
         return decodeChatCommandResult({
           kind: "thread-updated",
           thread: {
@@ -4007,14 +4015,14 @@ describe("App", () => {
     await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     expect(execute).toHaveBeenCalledWith({
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: createdFolderlessThreadId,
       expectedVersion: 1,
       providerInstanceId: "90000000-0000-4000-8000-000000000001",
       modelId: "gpt-5",
     });
     expect(execute).toHaveBeenCalledWith({
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       submissionId: expect.any(String),
       threadId: createdFolderlessThreadId,
       expectedVersion: 2,
@@ -4023,8 +4031,8 @@ describe("App", () => {
       typedByPerson: true,
     });
     const commands = execute.mock.calls.map(([command]) => command.kind);
-    expect(commands.indexOf("change-chat-provider")).toBeLessThan(
-      commands.indexOf("send-chat-turn"),
+    expect(commands.indexOf(THREAD_COMMAND.text.changeProvider)).toBeLessThan(
+      commands.indexOf(THREAD_COMMAND.text.sendTurn),
     );
   });
 
@@ -4034,8 +4042,8 @@ describe("App", () => {
     const execute = vi.mocked(chatApi.execute);
     const baseExecute = execute.getMockImplementation()!;
     execute.mockImplementation(async (command) => {
-      if (command.kind === "change-chat-provider") {
-        const created = await baseExecute({ kind: "create-chat-thread", title: "ignored" });
+      if (command.kind === THREAD_COMMAND.text.changeProvider) {
+        const created = await baseExecute({ kind: THREAD_COMMAND.text.create, title: "ignored" });
         if (created?.kind !== "thread-created") throw new Error("Expected created Chat thread");
         return decodeChatCommandResult({
           kind: "thread-updated",
@@ -4099,13 +4107,15 @@ describe("App", () => {
       expect(
         execute.mock.calls.some(
           ([command]) =>
-            command.kind === "change-chat-provider" && command.modelId === "visible-model",
+            command.kind === THREAD_COMMAND.text.changeProvider &&
+            command.modelId === "visible-model",
         ),
       ).toBe(true),
     );
     expect(
       execute.mock.calls.some(
-        ([command]) => command.kind === "send-chat-turn" && command.prompt === "Visible",
+        ([command]) =>
+          command.kind === THREAD_COMMAND.text.sendTurn && command.prompt === "Visible",
       ),
     ).toBe(true);
   });
@@ -4146,8 +4156,8 @@ describe("App", () => {
       };
     });
     execute.mockImplementation(async (command) => {
-      if (command.kind === "change-chat-provider") {
-        const created = await baseExecute({ kind: "create-chat-thread", title: "ignored" });
+      if (command.kind === THREAD_COMMAND.text.changeProvider) {
+        const created = await baseExecute({ kind: THREAD_COMMAND.text.create, title: "ignored" });
         if (created?.kind !== "thread-created") throw new Error("Expected created Chat thread");
         return decodeChatCommandResult({
           kind: "thread-updated",
@@ -4189,7 +4199,8 @@ describe("App", () => {
       expect(
         execute.mock.calls.some(
           ([command]) =>
-            command.kind === "change-chat-provider" && command.modelId === "preferred-model",
+            command.kind === THREAD_COMMAND.text.changeProvider &&
+            command.modelId === "preferred-model",
         ),
       ).toBe(true),
     );
@@ -4235,7 +4246,7 @@ describe("App", () => {
     await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     expect(chatApi.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "create-chat-thread" }),
+      expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "No model is visible for this thread. Re-enable a model in Settings first.",
@@ -4249,7 +4260,7 @@ describe("App", () => {
     if (baseExecute === undefined) throw new Error("Expected Chat fixture");
     vi.mocked(chatApi.execute).mockImplementation(async (command) => {
       const result = await baseExecute(command);
-      if (command.kind !== "change-chat-provider" || result?.kind !== "thread-created")
+      if (command.kind !== THREAD_COMMAND.text.changeProvider || result?.kind !== "thread-created")
         return result;
       return decodeChatCommandResult({
         kind: "thread-updated",
@@ -4340,11 +4351,13 @@ describe("App", () => {
     await user.click(within(freshWelcome).getByRole("button", { name: "Create thread" }));
 
     await waitFor(() =>
-      expect(execute.mock.calls.some(([command]) => command.kind === "send-chat-turn")).toBe(true),
+      expect(
+        execute.mock.calls.some(([command]) => command.kind === THREAD_COMMAND.text.sendTurn),
+      ).toBe(true),
     );
     expect(execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "change-chat-provider",
+        kind: THREAD_COMMAND.text.changeProvider,
         providerInstanceId: instanceB.id,
         modelId: "backup-1",
       }),
@@ -4360,7 +4373,7 @@ describe("App", () => {
     const baseExecute = execute.getMockImplementation();
     let resolveSend: ((value: Awaited<ReturnType<ChatClient["execute"]>>) => void) | undefined;
     execute.mockImplementation((command) => {
-      if (command.kind !== "send-chat-turn") return baseExecute!(command);
+      if (command.kind !== THREAD_COMMAND.text.sendTurn) return baseExecute!(command);
       return new Promise((resolve) => {
         resolveSend = resolve;
       });
@@ -4529,7 +4542,7 @@ describe("App", () => {
 
     await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
     expect(folderThreadClient.execute).toHaveBeenCalledWith({
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: expect.any(String),
       projectId: workProjectId,
       title: "Draft brief",
@@ -4544,7 +4557,7 @@ describe("App", () => {
     );
     expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith({
       attachmentIds: [workTurnClient.putAttachment.mock.calls[0]?.[0].attachmentId],
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId: expect.any(String),
       threadId: folderThreadId,
       turnId: expect.any(String),
@@ -4771,7 +4784,7 @@ describe("App", () => {
 
     expect(folderThreadClient.execute).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         modelOptionValues: { effort: "high" },
       }),
     );
@@ -4837,7 +4850,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
     expect(folderThreadClient.execute).toHaveBeenCalledWith({
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId: expect.any(String),
       projectId: workProjectId,
       title: "Release checklist",
@@ -4849,7 +4862,7 @@ describe("App", () => {
     });
     expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith(
       expect.objectContaining({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         threadId: folderThreadId,
         prompt: "Release checklist",
         authority: expect.objectContaining({
@@ -7066,7 +7079,7 @@ describe("App", () => {
         if (command.kind === "prepare-code-project-checkout") {
           return { kind: "checkout-prepared", bindingRevisionId: revision, checkout };
         }
-        if (command.kind === "create-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
           view = { ...view, thread: command.thread, checkout };
           return { kind: "thread-created", thread: command.thread };
         }

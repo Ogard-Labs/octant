@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   ActorId,
@@ -206,7 +207,7 @@ export class ThreadWorkService {
       }
       const current = readThreadFollowUp(this.#persistence.connection, command.threadId);
       const next =
-        command.kind === "open-chat-follow-up"
+        command.kind === THREAD_COMMAND.text.openFollowUp
           ? evaluateFollowUpTrigger(command.threadId, current, {
               sequence: command.triggerSequence,
               reason: command.reason,
@@ -395,7 +396,8 @@ export class ThreadWorkService {
       typeof input === "object" &&
       input !== null &&
       "kind" in input &&
-      (input.kind === "open-chat-follow-up" || input.kind === "complete-chat-follow-up")
+      (input.kind === THREAD_COMMAND.text.openFollowUp ||
+        input.kind === THREAD_COMMAND.text.completeFollowUp)
     );
   }
 

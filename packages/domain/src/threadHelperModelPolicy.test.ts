@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import type { NativeHarnessRoutingConfiguration, ThreadHelperModel } from "@octant/contracts";
 import { MODEL_ROLES_NOT_FOR_HELPERS, modelRolesForHelpers } from "./modelRoleNames";
@@ -197,7 +198,7 @@ describe("which thread reads review flows", () => {
     coordinates: false,
     workerFlow: undefined,
     worker: false,
-    useFlowsIn: "every-code-thread",
+    useFlowsIn: THREAD_PROTOCOL.everyCheckoutThread,
     helperModels: {
       helpersOfStartedThreads: "model-roles",
       helperModelsPerThread: false,

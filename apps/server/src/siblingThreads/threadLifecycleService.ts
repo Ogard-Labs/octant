@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -898,39 +899,39 @@ export function createCheckoutThreadLifecyclePort(
 
       const command: CodeCommand | undefined = pin
         ? {
-            kind: "pin-code-thread",
+            kind: THREAD_COMMAND.checkout.pin,
             threadId: target.id,
             expectedVersion: target.version,
             pinned: input.action === "pin",
           }
         : input.action === "snooze"
           ? ({
-              kind: "snooze-code-thread",
+              kind: THREAD_COMMAND.checkout.snooze,
               threadId: target.id,
               expectedVersion: target.version,
               until: input.snoozedUntil,
             } as CodeCommand)
           : input.action === "unsnooze"
             ? {
-                kind: "wake-code-thread",
+                kind: THREAD_COMMAND.checkout.wake,
                 threadId: target.id,
                 expectedVersion: target.version,
               }
             : input.action === "settle"
               ? {
-                  kind: "complete-code-thread",
+                  kind: THREAD_COMMAND.checkout.complete,
                   threadId: target.id,
                   expectedVersion: target.version,
                 }
               : input.action === "unsettle"
                 ? {
-                    kind: "reopen-code-thread",
+                    kind: THREAD_COMMAND.checkout.reopen,
                     threadId: target.id,
                     expectedVersion: target.version,
                   }
                 : input.action === "archive" || input.action === "unarchive"
                   ? {
-                      kind: "change-code-thread-lifecycle",
+                      kind: THREAD_COMMAND.checkout.changeLifecycle,
                       threadId: target.id,
                       expectedVersion: target.version,
                       lifecycle: input.action === "archive" ? "archived" : "active",
@@ -1004,7 +1005,7 @@ export function createCheckoutThreadLifecyclePort(
           await deps.executeCodeCommand(
             input.windowId,
             {
-              kind: "rename-code-thread",
+              kind: THREAD_COMMAND.checkout.rename,
               threadId: current.id,
               expectedVersion: current.version,
               title: nextTitle.trim(),
@@ -1028,7 +1029,7 @@ export function createCheckoutThreadLifecyclePort(
       await deps.executeCodeCommand(
         input.windowId,
         {
-          kind: "rename-code-thread",
+          kind: THREAD_COMMAND.checkout.rename,
           threadId: target.id,
           expectedVersion: target.version,
           title: input.title,
@@ -1123,7 +1124,7 @@ export function createCheckoutThreadLifecyclePort(
         await deps.executeCodeCommand(
           input.windowId,
           {
-            kind: "change-code-thread-provider",
+            kind: THREAD_COMMAND.checkout.changeProvider,
             threadId: target.id,
             expectedVersion: target.version,
             providerInstanceId,
@@ -1195,14 +1196,17 @@ export function createCheckoutThreadLifecyclePort(
         );
         if (gate !== undefined) return gate;
         const forkThreadId = decodeThreadId(deps.uuid());
-        const forkCommand: Extract<CodeCommand, { readonly kind: "fork-code-thread" }> = {
-          kind: "fork-code-thread",
+        const forkCommand: Extract<
+          CodeCommand,
+          { readonly kind: typeof THREAD_COMMAND.checkout.fork }
+        > = {
+          kind: THREAD_COMMAND.checkout.fork,
           threadId: forkThreadId,
           sourceThreadId: target.id,
           throughOperationId,
           title: (input.title?.trim() || `${target.title} (fork)`) as Extract<
             CodeCommand,
-            { readonly kind: "fork-code-thread" }
+            { readonly kind: typeof THREAD_COMMAND.checkout.fork }
           >["title"],
         };
         const result = await deps.executeCodeCommand(input.windowId, forkCommand, signal);
@@ -1265,7 +1269,7 @@ export function createCheckoutThreadLifecyclePort(
       const merged = await deps.executeCodeCommand(
         input.windowId,
         {
-          kind: "merge-code-fork-context",
+          kind: THREAD_COMMAND.checkout.mergeForkContext,
           threadId: target.id,
           throughOperationId,
         },
@@ -2155,7 +2159,7 @@ async function launchOneCheckoutThread(input: {
     const createCmd: CodeCommand =
       ws?.type === "worktree"
         ? ({
-            kind: "create-managed-code-thread",
+            kind: THREAD_COMMAND.checkout.createManaged,
             threadId: newThreadId,
             projectId: caller.projectId,
             bindingRevisionId: prepared.bindingRevisionId,
@@ -2176,7 +2180,7 @@ async function launchOneCheckoutThread(input: {
               ws.startFromOrigin ?? deps.readStartFromOriginDefault?.(caller.projectId) ?? true,
           } as CodeCommand)
         : ({
-            kind: "create-code-thread",
+            kind: THREAD_COMMAND.checkout.create,
             thread: {
               id: newThreadId,
               projectId: caller.projectId,
