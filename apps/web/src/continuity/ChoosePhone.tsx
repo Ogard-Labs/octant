@@ -37,7 +37,7 @@ export default function ChoosePhone({
     };
   }, [client]);
   // A design travels alone; the thread's draft stays with the thread.
-  const [draft] = useState(() =>
+  const [draft, setDraft] = useState(() =>
     location.canvas === undefined
       ? composerThreadDrafts.read(location.mode, location.threadId)?.text
       : undefined,
@@ -68,8 +68,19 @@ export default function ChoosePhone({
   const recent = workspace?.recent;
   const [phones, setPhones] = useState<Awaited<ReturnType<typeof client.phones>>>();
   const [updating, setUpdating] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [stage, setStage] = useState<"ready" | "sending" | "offered" | "expired">("ready");
+  const sending = stage !== "ready";
   const [notice, setNotice] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (stage !== "offered") return;
+    // The computer enforces the minute. This timer only offers a fresh choice.
+    const timeout = window.setTimeout(() => {
+      setStage("expired");
+      setNotice("The one-minute window has ended. If you missed the offer, choose a phone again.");
+    }, 60_000);
+    return () => window.clearTimeout(timeout);
+  }, [stage]);
   useEffect(() => {
     let active = true;
     void client.phones().then((list) => {
@@ -85,17 +96,33 @@ export default function ChoosePhone({
     return () => {
       active = false;
     };
-  }, [client]);
+  }, [client, attempt]);
+  function chooseAgain() {
+    setStage("ready");
+    setPhones(undefined);
+    setNotice(undefined);
+    setIncludeDraft(false);
+    setDraft(
+      location.canvas === undefined
+        ? composerThreadDrafts.read(location.mode, location.threadId)?.text
+        : undefined,
+    );
+    setAttempt((current) => current + 1);
+  }
   async function offer(deviceId: string, name: string) {
-    setSending(true);
+    if (sending) return;
+    setStage("sending");
     if (
       includeDraft &&
       composerThreadDrafts.read(location.mode, location.threadId)?.text !== draft
     ) {
-      setNotice("Your draft changed. Close this dialog and try again.");
+      setStage("ready");
+      setNotice("Your draft changed. Choose a phone again to use the latest text.");
       return;
     }
     const sent = await client.offer(deviceId, location, includeDraft ? draft : undefined);
+    if (active.current !== client) return;
+    setStage(sent ? "offered" : "ready");
     setNotice(
       sent
         ? "Open Octant on " +
@@ -138,6 +165,7 @@ export default function ChoosePhone({
                 ? " Only text is copied. Nothing is sent to the conversation."
                 : " Your draft stays here."}
           </p>
+          <p>Keep Octant open on the unlocked phone. You have one minute to accept there.</p>
           {draft?.trim() && (
             <label>
               <OctantCheckbox
@@ -170,7 +198,7 @@ export default function ChoosePhone({
         </>
       )}
       {/* A design is a place on a Canvas, not a Project and view to remember. */}
-      {workspace && onResume && !sending && location.canvas === undefined && (
+      {workspace && onResume && !sending && !notice && location.canvas === undefined && (
         <>
           <label>
             <OctantCheckbox
@@ -216,6 +244,11 @@ export default function ChoosePhone({
         </>
       )}
       <OctantDialogFooter>
+        {notice && (stage === "expired" || stage === "ready") ? (
+          <OctantButton variant="secondary" onClick={chooseAgain}>
+            {stage === "expired" ? "Offer again" : "Try again"}
+          </OctantButton>
+        ) : null}
         <OctantButton variant="outline" onClick={onClose}>
           Close
         </OctantButton>
