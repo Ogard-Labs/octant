@@ -575,7 +575,9 @@ on). The person's fallback list is their consent (maintainer decision,
   coordinator under Start without asking starts a cross-provider
   `task: "review"` worker by itself once a non-review worker finishes with
   observed file changes or an open PR, under all normal open-worker, hourly,
-  Strict, and Reviewer ask-first bounds. When
+  Strict, and Reviewer ask-first bounds. Nothing starts while the model roles
+  hold no model on another provider that can run, and the setting's details say
+  so (2026-12-28). When
   the Project configures named Project actions, the auto-review prompt notes
   their names for verification (host execution gates remain under explicit
   Review flows / Project actions per [Review flows](review-flows.md)).

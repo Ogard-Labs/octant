@@ -637,8 +637,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="A Reviewer on another provider checks a finished worker's changes."
-              more="It runs only where workers start without asking."
+              description="Has a Reviewer on another provider check a finished worker's changes."
+              more="A Project can make its own choice. It runs only where workers start without asking, and only when Model roles has a model on another provider to use."
               focused={props.focusedSetting === "code-coordinator-auto-review"}
               label="Automatic worker review"
               scope="mode"

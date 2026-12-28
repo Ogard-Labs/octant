@@ -148,6 +148,10 @@ describe("CodeSettingsView", () => {
     render(<CodeSettingsView onUpdate={update} part="coordinators" settings={settings as never} />);
     const review = screen.getByRole("switch", { name: "Automatic worker review" });
     expect(review).not.toBeChecked();
+    // Off, nothing is checked, so the row says what turning it on does.
+    expect(
+      screen.getByText("Has a Reviewer on another provider check a finished worker's changes."),
+    ).toBeVisible();
 
     await userEvent.setup().click(review);
 
