@@ -236,14 +236,15 @@ export function menuBarIndicator(
  * What the person can do about the mark. "Attention needed" alone named no
  * cause, and the diagnostics said only "yes": with four providers waiting for
  * setup the menu bar showed "!" for weeks and nothing said which screen held
- * the answer.
+ * the answer. The menu opens that screen itself, so its words leave the page
+ * out: a native menu takes the "&" in the page's name for a shortcut mark.
  */
 function attentionLabel(snapshot: LocalHostSnapshot): string {
   if (snapshot.attentionReason === "provider-stopped") {
     return "A provider stopped during a task";
   }
   if (snapshot.attentionReason === "provider-not-ready") {
-    return "A provider needs setup (Settings › Providers)";
+    return "A provider needs setup";
   }
   if (snapshot.activityUnconfirmed === true) return "The host did not answer";
   return "Attention needed";
@@ -299,10 +300,7 @@ export function buildMenuBarItems(
     items.push(
       {
         id: "status",
-        label:
-          snapshot.attentionReason === "provider-not-ready"
-            ? "A provider needs setup"
-            : attentionLabel(snapshot),
+        label: attentionLabel(snapshot),
         enabled: false,
       },
       provider
@@ -391,13 +389,16 @@ export function buildMenuBarItems(
 
 export function formatRedactedHostDiagnostics(snapshot: LocalHostSnapshot): string {
   const origin = snapshot.url === undefined ? "unavailable" : safeOrigin(snapshot.url);
+  // The diagnostics have no button that opens the page, so they name it.
+  const page =
+    snapshot.attentionReason === "provider-not-ready" ? " (Settings › Providers & Models)" : "";
   return [
     "Octant host diagnostics",
     `State: ${stateLabel(snapshot)}`,
     `Ownership: ${snapshot.ownership ?? "unavailable"}`,
     `Endpoint: ${origin}`,
     `Active agents: ${snapshot.activeAgentCount}`,
-    `Attention needed: ${snapshot.attentionRequired ? attentionLabel(snapshot) : "no"}`,
+    `Attention needed: ${snapshot.attentionRequired ? attentionLabel(snapshot) + page : "no"}`,
   ].join("\n");
 }
 

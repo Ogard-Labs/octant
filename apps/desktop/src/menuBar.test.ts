@@ -452,9 +452,13 @@ describe("macOS menu-bar host controls", () => {
         .find((item) => item.id === "local-host")
         ?.submenu?.find((item) => item.id === "status")?.label;
 
-    expect(status(needsSetup)).toBe("Status: A provider needs setup (Settings › Providers)");
+    // The menu opens the page itself, and a native menu would swallow the "&".
+    expect(status(needsSetup)).toBe("Status: A provider needs setup");
+    expect(buildMenuBarItems(needsSetup).find((item) => item.id === "providers")?.enabled).toBe(
+      true,
+    );
     expect(formatRedactedHostDiagnostics(needsSetup)).toContain(
-      "Attention needed: A provider needs setup (Settings › Providers)",
+      "Attention needed: A provider needs setup (Settings › Providers & Models)",
     );
     expect(status({ ...needsSetup, attentionReason: "provider-stopped" })).toBe(
       "Status: A provider stopped during a task",

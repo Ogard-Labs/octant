@@ -5177,10 +5177,11 @@ without titles. A host warning names the problem at the top of the menu
 and offers Provider Settings for a provider problem or redacted diagnostics
 otherwise. Local host keeps status, browser access, applicable lifecycle
 controls and diagnostics. Quit Octant retains active-work confirmation.
-The status line and diagnostics describe the cause ("A provider needs setup (Settings › Providers)", "A provider
+The status line and diagnostics describe the cause ("A provider needs setup", "A provider
 stopped during a task", "The host did not answer"), from a category the host's
 health answer carries; that answer is unauthenticated, so it never names a
-provider. A provider whose check is still running raises nothing.
+provider. The diagnostics, which have no button, also name the page for a
+provider that needs setup, Settings › Providers & Models (2026-12-28). A provider whose check is still running raises nothing.
 
 The roster comes from the host, not from open windows, so it stays current with
 every window closed. The shell registers its own local-window authority for the
