@@ -17,7 +17,7 @@ function strip(outer: number, inner: number, border: number): string {
  * (`styles/scroll-fade.css`). Give it as the box's ref; the answer it returns
  * is the ref's clean-up.
  */
-function markScrollFade(box: HTMLElement, axis: ScrollFadeAxis): () => void {
+function markScrollFade(box: HTMLElement, axis: ScrollFadeAxis, measured?: () => void): () => void {
   const measure = () => {
     const [at, view, whole] =
       axis === "block"
@@ -31,6 +31,7 @@ function markScrollFade(box: HTMLElement, axis: ScrollFadeAxis): () => void {
     const { style, clientLeft, clientTop } = box;
     style.setProperty("--scroll-fade-bar-x", strip(box.offsetWidth, box.clientWidth, clientLeft));
     style.setProperty("--scroll-fade-bar-y", strip(box.offsetHeight, box.clientHeight, clientTop));
+    measured?.();
   };
   measure();
   // The box can change size, be scrolled, be typed in, or get other content.
@@ -51,6 +52,11 @@ function markScrollFade(box: HTMLElement, axis: ScrollFadeAxis): () => void {
 /** The ref of a list that scrolls down: it takes the class `scroll-fade`. */
 export function scrollFadeRef(box: HTMLElement | null): (() => void) | undefined {
   return box === null ? undefined : markScrollFade(box, "block");
+}
+
+/** As `scrollFadeRef`, for a list that also says what lies below: `measured` runs each time. */
+export function watchScrollFade(box: HTMLElement, measured: () => void): () => void {
+  return markScrollFade(box, "block", measured);
 }
 
 /** The ref of a sheet or lines that scroll sideways: `scroll-fade scroll-fade--inline`. */

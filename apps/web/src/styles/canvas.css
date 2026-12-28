@@ -5950,13 +5950,19 @@
   --canvas-suggestion-removed: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
 }
 
-/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+/* The list reaches the dialog's edges, so its scrollbar stands there, and ends
+   on the hairline the answers stand under while more lies below. The hairline's
+   room is always kept, and the pixel over it is a focus ring's. */
 .canvas-suggestion-review__body {
   min-height: 0;
   flex: 1 1 auto;
-  margin: 0 -2px;
-  padding: var(--oct-space-1) 2px 2px;
+  margin: 0 calc(-1 * var(--oct-dialog-inset));
+  padding: var(--oct-space-1) var(--oct-dialog-inset) 1px;
+  border-bottom: 1px solid transparent;
   overflow-y: auto;
+}
+.canvas-suggestion-review__body:is([data-more="end"], [data-more="both"]) {
+  border-bottom-color: var(--oct-hairline);
 }
 
 .canvas-suggestion-review__list {
@@ -6128,6 +6134,15 @@
 
 .canvas-suggestion-review__count {
   color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+/* What lies below is in ink: a person answers for it with Accept all. */
+.canvas-suggestion-review__below {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--oct-fg);
   font-size: var(--oct-text-xs);
 }
 

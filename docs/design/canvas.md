@@ -3665,7 +3665,13 @@ without colour. **Accept all** and **Reject all** decide every change at once,
 and a decision can be changed until the last one is made: a decided change
 says so in its colour, and the answer it was given stands washed in that colour
 behind a check while the other steps back to a plain word, so the chosen one is
-the strong one. Each decision is journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
+the strong one. While a change lies below what the list shows, the footer says
+how many beside the count, such as "1 more change below", and the list ends on
+a hairline over the answers. Both keep their room, so nothing moves when the
+last change comes into view. The list's fade alone was no sign: where the cut
+fell between two changes it drew nothing, and four whole ones over
+**Accept all** read as all of them (2026-12-28).
+Each decision is journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
 as the review read them, so one made on a suggestion the agent has since
 replaced, or decided elsewhere since, is refused and the review reads the
 suggestion again. Decisions belong to the suggestion they were made on, so
