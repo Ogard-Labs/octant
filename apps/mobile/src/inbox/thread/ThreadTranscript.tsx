@@ -505,6 +505,7 @@ const WorkTurnRow = memo(function WorkTurnRow(
         <MessageBubble
           actionRow={props.newest}
           body={reply}
+          streaming={live}
           onReplyLayout={
             focused && onReplyOffset
               ? (event) => onReplyOffset(event.nativeEvent.layout.y)
@@ -618,6 +619,7 @@ const CodeTurnRow = memo(function CodeTurnRow(
         <MessageBubble
           actionRow={props.newest}
           body={turn.reply}
+          streaming={runs}
           onReplyLayout={
             focused && onReplyOffset
               ? (event) => onReplyOffset(event.nativeEvent.layout.y)
@@ -904,6 +906,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
           agentLabels={shared.agentLabels}
           at={props.at}
           body={props.joined ?? content.body}
+          streaming={props.ends !== undefined && chatAttemptRuns(props.ends)}
           extraActions={retry}
           providerDirectory={shared.providerDirectory}
           replyDetail={shared.replyDetail}

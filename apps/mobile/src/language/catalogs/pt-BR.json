@@ -256,7 +256,6 @@
   "Agents": "Agentes",
   "Agents can change any file and run any command without asking, with no sandbox, and can read protected files such as SSH and cloud keys. Secret values are redacted from what Octant records.": "Os agentes podem alterar qualquer arquivo e executar qualquer comando sem perguntar, sem sandbox, e podem ler arquivos protegidos, como chaves SSH e de nuvem. Valores secretos são ocultados do que o Octant registra.",
   "Agents can read and change files in this folder and use Git when available.": "Os agentes podem ler e alterar arquivos nesta pasta e usar o Git quando disponível.",
-  "Agents in this Project read and change files in this folder.": "Os agentes deste projeto leem e alteram arquivos nesta pasta.",
   "Alert when a background turn finishes.": "Alertar quando uma rodada em segundo plano terminar.",
   "Alert when a running turn fails or is interrupted.": "Alertar quando uma rodada em andamento falhar ou for interrompida.",
   "Alert when a thread asks a question or needs a secret to continue.": "Alertar quando uma conversa fizer uma pergunta ou precisar de um segredo para continuar.",
@@ -4725,7 +4724,6 @@
   "Thread {0}": "Conversa {0}",
   "Thread {0} · Expires {1}. Approval allows this transfer only. Confirm the move on {2}.": "Conversa {0} · Expira {1}. A aprovação permite só esta transferência. Confirme a mudança em {2}.",
   "Threads": "Conversas",
-  "Threads can share memory in this Project. They cannot open files or run commands.": "As conversas podem compartilhar memória neste projeto. Elas não podem abrir arquivos nem executar comandos.",
   "Threads from": "Conversas de",
   "Threads that need an answer, an approval or a look show up here.": "Conversas que precisam de resposta, aprovação ou uma olhada aparecem aqui.",
   "Through a relay": "Por um relay",
@@ -5833,7 +5831,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Primeira execução {2}{3}. Cada execução é uma nova rodada nesta conversa em uma sessão nova com este prompt{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Primeira execução {2}{3}. Cada execução é uma nova rodada nesta conversa com este prompt{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Primeira execução {2}{3}. Cada execução inicia uma nova conversa neste projeto com este prompt{4}.{5}{6}",
-  "“{0}” is added on {1}. Start threads for this Project on that computer.": "“{0}” foi adicionado em {1}. Inicie as conversas deste projeto nesse computador.",
   "“{0}” is ready": "“{0}” está pronto",
   "↑ {0} in": "↑ {0} entrada",
   "↓ {0} out": "↓ {0} saída"

@@ -9,6 +9,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { hapticSelect } from "./haptics";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
+import { trackerMentionInk } from "./statusPresentation";
 import { t } from "../language/translate";
 
 export interface TrackerMentionScope {
@@ -130,6 +131,7 @@ export function TrackerMentionSuggestions(props: TrackerMentionSuggestionsProps)
     >
       {candidates.map((candidate) => {
         const label = trackerMentionLabel(candidate);
+        const ink = trackerMentionInk(candidate, colors);
         const iconName =
           candidate.kind === "pull-request" ? "git-pull-request-outline" : "checkbox-outline";
         return (
@@ -145,13 +147,15 @@ export function TrackerMentionSuggestions(props: TrackerMentionSuggestionsProps)
             style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
             testID={`mobile-tracker-mention-${candidate.id}`}
           >
-            <Icon color={colors.textTertiary} name={iconName} size={15} />
+            <Icon color={ink} name={iconName} size={15} />
             <View style={styles.textWrap}>
               <Text numberOfLines={1} style={styles.title}>
-                {label} · {formatScreenshotSafeLabel(candidate.title)}
+                <Text style={{ color: ink }}>{label}</Text> ·{" "}
+                {formatScreenshotSafeLabel(candidate.title)}
               </Text>
               <Text numberOfLines={1} style={styles.meta}>
-                {formatScreenshotSafeLabel(candidate.container)} · {candidate.state}
+                {formatScreenshotSafeLabel(candidate.container)} ·{" "}
+                <Text style={{ color: ink }}>{candidate.state}</Text>
                 {candidate.person === undefined
                   ? ""
                   : ` · ${formatScreenshotSafeLabel(candidate.person)}`}

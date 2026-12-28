@@ -276,7 +276,6 @@
   "Agents": "Agenci",
   "Agents can change any file and run any command without asking, with no sandbox, and can read protected files such as SSH and cloud keys. Secret values are redacted from what Octant records.": "Agenci mogą zmieniać dowolne pliki i wykonywać dowolne polecenia bez pytania, bez piaskownicy, i czytać chronione pliki, np. klucze SSH i chmury. Wartości sekretów są usuwane z zapisów Octant.",
   "Agents can read and change files in this folder and use Git when available.": "Agenci mogą czytać i zmieniać pliki w tym folderze i korzystać z Gita, gdy jest dostępny.",
-  "Agents in this Project read and change files in this folder.": "Agenci w tym projekcie czytają i zmieniają pliki w tym folderze.",
   "Alert when a background turn finishes.": "Powiadamiaj, gdy runda w tle się zakończy.",
   "Alert when a running turn fails or is interrupted.": "Powiadamiaj, gdy trwająca runda zawiedzie lub zostanie przerwana.",
   "Alert when a thread asks a question or needs a secret to continue.": "Powiadamiaj, gdy wątek zadaje pytanie lub potrzebuje sekretu.",
@@ -4860,7 +4859,6 @@
   "Thread {0}": "Wątek {0}",
   "Thread {0} · Expires {1}. Approval allows this transfer only. Confirm the move on {2}.": "Wątek {0} · Wygasa {1}. Zgoda obejmuje tylko to przeniesienie. Potwierdź je na {2}.",
   "Threads": "Wątki",
-  "Threads can share memory in this Project. They cannot open files or run commands.": "Wątki w tym projekcie mogą współdzielić pamięć. Nie mogą otwierać plików ani uruchamiać poleceń.",
   "Threads from": "Wątki z",
   "Threads that need an answer, an approval or a look show up here.": "Tu pojawiają się wątki, które wymagają odpowiedzi, zatwierdzenia lub przejrzenia.",
   "Through a relay": "Przez przekaźnik",
@@ -6458,7 +6456,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Pierwsze uruchomienie {2}{3}. Każde to nowa runda w tym wątku w świeżej sesji z tym poleceniem{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Pierwsze uruchomienie {2}{3}. Każde to nowa runda w tym wątku z tym poleceniem{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Pierwsze uruchomienie {2}{3}. Każde rozpoczyna nowy wątek w tym projekcie z tym poleceniem{4}.{5}{6}",
-  "“{0}” is added on {1}. Start threads for this Project on that computer.": "Dodano „{0}” na komputerze {1}. Rozpoczynaj wątki tego projektu na tym komputerze.",
   "“{0}” is ready": "„{0}” — gotowe",
   "↑ {0} in": "↑ {0} wej.",
   "↓ {0} out": "↓ {0} wyj."

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
+import { markedText, type TextMark } from "../ui/markedText";
 import { useFrameSize } from "@react-navigation/elements";
 import { useNavigation } from "@react-navigation/native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
@@ -136,6 +137,8 @@ export function ScreenHeader(props: {
   /** Set on the first screen of a place. */
   readonly place?: boolean;
   readonly subtitle?: string | undefined;
+  readonly titleTone?: string | undefined;
+  readonly subtitleMarks?: ReadonlyArray<TextMark> | undefined;
   /** What a place's name opens, where the place has more than one list. */
   readonly titleMenu?: PlaceTitleMenu | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction>;
@@ -250,6 +253,8 @@ export function ScreenHeader(props: {
   }, [focusNonce]);
   const shown = JSON.stringify({
     title,
+    titleTone: props.titleTone,
+    subtitleMarks: props.subtitleMarks,
     subtitle,
     placeholder: search?.placeholder,
     selecting: selection === undefined ? undefined : selection.active ? selection.count : null,
@@ -270,13 +275,13 @@ export function ScreenHeader(props: {
           accessibilityRole="header"
           maxFontSizeMultiplier={BAR_TEXT_SCALE}
           numberOfLines={1}
-          style={styles.title}
+          style={[styles.title, props.titleTone === undefined ? null : { color: props.titleTone }]}
         >
           {title}
         </Text>
         {subtitle === undefined ? null : (
           <Text maxFontSizeMultiplier={BAR_TEXT_SCALE} numberOfLines={1} style={styles.subtitle}>
-            {subtitle}
+            {markedText(subtitle, props.subtitleMarks)}
           </Text>
         )}
       </View>

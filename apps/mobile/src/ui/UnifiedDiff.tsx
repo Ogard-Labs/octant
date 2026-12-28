@@ -1,11 +1,13 @@
 import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { markedText } from "./markedText";
 import { Text } from "./Text";
 import { LegendList } from "@legendapp/list/react-native";
 import type { MobileDiffFile } from "@octant/client-runtime";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import {
+  diffstatMarks,
   diffstatText,
   numberedDiffLines,
   type NumberedDiffLine,
@@ -147,10 +149,10 @@ export function UnifiedDiff(props: {
           paddingRight: space.sm,
           color: colors.textPrimary,
         },
-        added: { backgroundColor: withAlpha(colors.success, 0.14) },
-        addedText: { color: colors.success },
-        removed: { backgroundColor: withAlpha(colors.danger, 0.14) },
-        removedText: { color: colors.danger },
+        added: { backgroundColor: withAlpha(colors.forgeOpen, 0.14) },
+        addedText: { color: colors.forgeOpen },
+        removed: { backgroundColor: withAlpha(colors.forgeClosed, 0.14) },
+        removedText: { color: colors.forgeClosed },
         hunk: { backgroundColor: colors.control },
         hunkText: { color: colors.textTertiary },
         draftBox: {
@@ -199,7 +201,10 @@ export function UnifiedDiff(props: {
             {props.file.path}
             {props.truncated === true && lines.length === 0
               ? ""
-              : ` ${diffstatText(props.file.additions, props.file.deletions)}`}
+              : markedText(
+                  " " + diffstatText(props.file.additions, props.file.deletions),
+                  diffstatMarks(props.file.additions, props.file.deletions, colors),
+                )}
           </Text>
         }
         ListEmptyComponent={

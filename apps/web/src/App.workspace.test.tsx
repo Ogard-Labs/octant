@@ -318,6 +318,10 @@ describe("App", () => {
     const row = () => sidebar.getByRole("button", { name: /Older chat/ });
     await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
     await screen.findByRole("region", { name: "Workspace pane: Older chat" });
+    // The thread's composer loads on demand and takes focus on mount. Under CI
+    // load it came after Settings had given focus back, and took it.
+    await act(() => vi.dynamicImportSettled());
+    await screen.findByRole("textbox", { name: "Message" }, { timeout: 10_000 });
     expect(row()).toHaveAttribute("aria-current", "page");
     const settings = () => screen.queryByRole("region", { name: "Settings" });
 

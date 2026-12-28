@@ -256,7 +256,6 @@
   "Agents": "Agenter",
   "Agents can change any file and run any command without asking, with no sandbox, and can read protected files such as SSH and cloud keys. Secret values are redacted from what Octant records.": "Agenter kan endre alle filer og kjøre alle kommandoer uten å spørre og uten sandkasse. De kan også lese beskyttede filer, som SSH- og skynøkler. Hemmelige verdier skjules i det Octant registrerer.",
   "Agents can read and change files in this folder and use Git when available.": "Agenter kan lese og endre filer i denne mappen og bruke Git når det er tilgjengelig.",
-  "Agents in this Project read and change files in this folder.": "Agenter i prosjektet leser og endrer filer i denne mappen.",
   "Alert when a background turn finishes.": "Varsle når en runde i bakgrunnen er ferdig.",
   "Alert when a running turn fails or is interrupted.": "Varsle når en runde mislykkes eller blir avbrutt.",
   "Alert when a thread asks a question or needs a secret to continue.": "Varsle når en tråd stiller et spørsmål eller trenger en hemmelighet for å fortsette.",
@@ -4725,7 +4724,6 @@
   "Thread {0}": "Tråd {0}",
   "Thread {0} · Expires {1}. Approval allows this transfer only. Confirm the move on {2}.": "Tråd {0} · Utløper {1}. Godkjenningen gjelder bare denne overføringen. Bekreft flyttingen på {2}.",
   "Threads": "Tråder",
-  "Threads can share memory in this Project. They cannot open files or run commands.": "Tråder kan dele minne i dette prosjektet. De kan ikke åpne filer eller kjøre kommandoer.",
   "Threads from": "Tråder fra",
   "Threads that need an answer, an approval or a look show up here.": "Tråder som trenger et svar, en godkjenning eller et blikk, vises her.",
   "Through a relay": "Via et relé",
@@ -5833,7 +5831,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Første kjøring {2}{3}. Hver kjøring er en ny runde i denne tråden, i en ny økt med denne ledeteksten{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Første kjøring {2}{3}. Hver kjøring er en ny runde i denne tråden med denne ledeteksten{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Første kjøring {2}{3}. Hver kjøring starter en ny tråd i prosjektet med denne ledeteksten{4}.{5}{6}",
-  "“{0}” is added on {1}. Start threads for this Project on that computer.": "«{0}» er lagt til på {1}. Start tråder for dette prosjektet på den datamaskinen.",
   "“{0}” is ready": "«{0}» er klar",
   "↑ {0} in": "↑ {0} inn",
   "↓ {0} out": "↓ {0} ut"

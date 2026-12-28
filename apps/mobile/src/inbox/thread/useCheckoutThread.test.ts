@@ -11,6 +11,7 @@ import { useCheckoutThread } from "./useCheckoutThread";
 const asked = vi.hoisted(() => ({
   reads: [] as Array<{ readonly anchor: string | undefined; readonly focus: string | undefined }>,
   records: 0,
+  acceptedState: "running",
   turns: [] as ReadonlyArray<Record<string, unknown>>,
   failing: false,
   knownText: [] as Array<ReadonlyMap<string, string> | undefined>,
@@ -51,7 +52,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     asked.earlierReads.push(options);
     return asked.earlierPage;
   },
-  sendMobileCodeTurn: async () => undefined,
+  sendMobileCodeTurn: async () => ({ operationId: "op-running", state: asked.acceptedState }),
   followMobileCodeOperation: async (input: {
     readonly operationId: string;
     readonly afterCursor: number;
@@ -125,6 +126,7 @@ vi.mock("./useThreadAttachments", () => ({
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 afterEach(() => {
+  asked.acceptedState = "running";
   asked.waitingPages = undefined;
   asked.page = undefined;
   asked.failing = false;
@@ -152,7 +154,7 @@ function Harness(props: {
       ...(props.shown === undefined ? {} : { shown: props.shown }),
       ui,
       gate: { allowProductMutations: true, message: "" },
-      prompt: "",
+      prompt: " Go ",
       typedScope: "thread:host:t1",
       setPrompt: () => undefined,
     },
@@ -263,6 +265,90 @@ const providerContentFrame = (cursor: number, text: string) => ({
   occurredAt: "2026-12-14T08:00:00.000Z",
   event: { kind: "provider-content", channel: "message" },
   displayText: text,
+});
+
+it.each(["missing", "failed", "shorter"])(
+  "shows words before a %s follow-up read and reconciles the turn once",
+  async (snapshot) => {
+    guard.select("host:t1");
+    asked.follows.length = 0;
+    asked.followAnswers.length = 0;
+    asked.page = { turns: [], hasEarlier: false, hasLater: false };
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Harness, { focus: undefined })));
+    await act(async () => refresh?.());
+    const waiting: NonNullable<typeof asked.waitingPages> = [];
+    asked.waitingPages = waiting;
+    asked.followAnswers.push({
+      status: "closed",
+      frames: [providerContentFrame(1, "Hello")],
+      open: true,
+    });
+    try {
+      await act(async () => {
+        expect(await latest?.sendFollowUp()).toBe("done");
+      });
+      expect(waiting).toHaveLength(1);
+      expect(asked.follows).toEqual([{ operationId: "op-running", cursor: 0 }]);
+      expect(latest?.turns).toMatchObject([{ prompt: "Go", reply: "Hello" }]);
+      await act(async () => {
+        if (snapshot === "failed") waiting[0]?.fail();
+        else waiting[0]?.answer(snapshot === "missing" ? [] : [runningTurn("Hel")]);
+      });
+      expect(latest?.turns).toMatchObject([{ reply: "Hello" }]);
+      await act(async () => {
+        const read = refresh?.({ quiet: true });
+        waiting[1]?.answer([
+          { ...runningTurn("Hello!"), status: "completed", startedAt: "host-time" },
+        ]);
+        await read;
+      });
+      expect(latest?.turns).toMatchObject([
+        { reply: "Hello!", status: "completed", startedAt: "host-time" },
+      ]);
+      expect(asked.follows).toHaveLength(1);
+      expect(latest?.live).toBe(false);
+    } finally {
+      act(() => root.unmount());
+    }
+  },
+);
+
+it("does not follow an already completed response or append a turn to a detached search page", async () => {
+  guard.select("host:t1");
+  asked.follows.length = 0;
+  asked.followAnswers.length = 0;
+  asked.page = {
+    turns: [{ ...runningTurn("Old"), operationId: "old", status: "completed" }],
+    hasEarlier: false,
+    hasLater: true,
+  };
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness, { focus: "old" })));
+  await act(async () => refresh?.());
+  const waiting: NonNullable<typeof asked.waitingPages> = [];
+  asked.waitingPages = waiting;
+  asked.acceptedState = "completed";
+  await act(async () => {
+    await latest?.sendFollowUp();
+  });
+  expect(asked.follows).toEqual([]);
+  await act(async () => {
+    waiting[0]?.fail();
+  });
+  asked.acceptedState = "running";
+  await act(async () => {
+    await latest?.sendFollowUp();
+  });
+  expect(latest?.conversation).toMatchObject({
+    hasEarlier: true,
+    hasLater: false,
+    turns: [{ operationId: "op-running" }],
+  });
+  await act(async () => {
+    waiting[1]?.answer([runningTurn("Here")]);
+  });
+  act(() => root.unmount());
 });
 
 it("grows a running reply from operation frames without reading the conversation window again", async () => {

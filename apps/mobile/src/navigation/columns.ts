@@ -82,10 +82,10 @@ export function controlsColumn(insets: {
 export const BESIDE_MIN_WIDTH = 760;
 
 /**
- * Minimum height for full workbench top alignment. Below this (a phone held
- * sideways) the vertical space is too tight for an extra corner inset.
+ * Below this height (a phone held sideways) the vertical space is too tight
+ * for an extra corner inset or a separate scroll area under the thread list.
  */
-const WORKBENCH_FULL_HEIGHT = 480;
+export const WORKBENCH_FULL_HEIGHT = 480;
 
 /**
  * Top visual inset shared by the sidebar header, stage bar, and trailing

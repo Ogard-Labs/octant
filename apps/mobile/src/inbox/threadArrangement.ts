@@ -91,7 +91,6 @@ function byStatus(
   const finished: MobileInboxRow[] = [];
   const waiting: MobileInboxRow[] = [];
   const idle: MobileInboxRow[] = [];
-  const working: MobileInboxRow[] = [];
   for (const row of rows) {
     if (row.pinned === true) {
       pinned.push(row);
@@ -102,9 +101,6 @@ function byStatus(
       case "input":
       case "changes-requested":
         needsInput.push(row);
-        break;
-      case "working":
-        working.push(row);
         break;
       case "finished":
         finished.push(row);
@@ -120,7 +116,6 @@ function byStatus(
     { id: "ready-for-review", label: t("Finished"), rows: finished },
     { id: "waiting", label: t("Waiting"), rows: waiting },
     { id: "idle", label: t("Idle"), rows: idle },
-    { id: "working", label: t("Working"), rows: working },
   ].filter((group) => group.rows.length > 0);
 }
 
@@ -164,24 +159,19 @@ function byFolder(
   rows: ReadonlyArray<MobileInboxRow>,
   now: Date,
   folders: JoinedThreadFolders,
+  working: ReadonlyArray<MobileInboxRow>,
   showEmpty: boolean,
 ): ReadonlyArray<MobileThreadGroup> {
   const pinned: MobileInboxRow[] = [];
-  const working: MobileInboxRow[] = [];
   const unfiled: MobileInboxRow[] = [];
   const filed = new Map<JoinedThreadFolder, MobileInboxRow[]>();
-  const runs = new Set<JoinedThreadFolder>();
+  const runs = new Set(working.map((row) => folders.folderOf(row)));
   for (const row of rows) {
     if (row.pinned === true) {
       pinned.push(row);
       continue;
     }
     const folder = folders.folderOf(row);
-    if (threadRowState(row, now, false).kind === "working") {
-      working.push(row);
-      if (folder !== undefined) runs.add(folder);
-      continue;
-    }
     if (folder === undefined) {
       unfiled.push(row);
       continue;
@@ -209,16 +199,13 @@ function byFolder(
       ];
     }),
     ...(unfiled.length > 0 ? [{ id: NOT_IN_A_FOLDER, label: t("Ungrouped"), rows: unfiled }] : []),
-    ...(working.length > 0 ? [{ id: "working", label: t("Working"), rows: working }] : []),
   ];
 }
 
 /**
- * The chosen arrangement of the active threads, then the shelves below it, as
- * the desktop sidebar orders them: Working in Status (a running thread changes
- * state on its own and would move rows around in the middle of the list),
- * Snoozed (hidden until a wake time, or until the agent needs the person), and
- * Settled.
+ * All three arrangements share one foot. Keep pins in place, and leave an
+ * agent asking for a decision among the active threads even while it runs.
+ * Empty counts belong only in the whole list once it has threads.
  */
 export function arrangeMobileThreads(input: {
   readonly rows: ReadonlyArray<MobileInboxRow>;
@@ -233,21 +220,43 @@ export function arrangeMobileThreads(input: {
 }): ReadonlyArray<MobileThreadGroup> {
   const now = input.now ?? new Date();
   const rows = newestFirst(input.rows);
-  const shelf = new Map(rows.map((row) => [row, mobileThreadShelf(row, now)]));
-  const active = rows.filter((row) => shelf.get(row) === "active");
-  const snoozed = rows.filter((row) => shelf.get(row) === "snoozed");
-  const putAway = rows.filter((row) => shelf.get(row) === "completed");
+  const active: MobileInboxRow[] = [];
+  const working: MobileInboxRow[] = [];
+  const snoozed: MobileInboxRow[] = [];
+  const settled: MobileInboxRow[] = [];
+  for (const row of rows) {
+    switch (mobileThreadShelf(row, now)) {
+      case "snoozed":
+        snoozed.push(row);
+        break;
+      case "completed":
+        settled.push(row);
+        break;
+      case "active":
+        if (
+          row.pinned !== true &&
+          row.live === "working" &&
+          threadRowState(row, now, false).kind === "working"
+        ) {
+          working.push(row);
+        } else {
+          active.push(row);
+        }
+    }
+  }
   const arranged =
     input.arrangement === "projects"
       ? byProject(active, input.projectName, input.isScratchProject)
       : input.arrangement === "folders" && input.folders !== undefined
-        ? byFolder(active, now, input.folders, input.whole === true)
+        ? byFolder(active, now, input.folders, working, input.whole === true)
         : byStatus(active, now);
-  return [
-    ...arranged,
-    ...(snoozed.length > 0 ? [{ id: "snoozed", label: t("Snoozed"), rows: snoozed }] : []),
-    ...(putAway.length > 0 ? [{ id: "settled", label: t("Settled"), rows: putAway }] : []),
+  const shelves = [
+    { id: "working", label: t("Working"), rows: working },
+    { id: "snoozed", label: t("Snoozed"), rows: snoozed },
+    { id: "settled", label: t("Settled"), rows: settled },
   ];
+  const showEmpty = input.whole === true && rows.length > 0;
+  return [...arranged, ...shelves.filter((group) => showEmpty || group.rows.length > 0)];
 }
 
 /** One group of a list, as a screen holds it: its fold, and whether the person may fold it. */
@@ -258,6 +267,8 @@ export interface ThreadListGroup {
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly folded: boolean;
   readonly foldable: boolean;
+  /** Include unloaded threads only when the host knows the total for this view. */
+  readonly totalCount?: number;
   readonly folder?: FolderGroup | undefined;
 }
 
@@ -355,7 +366,7 @@ export function flattenThreadGroups(
         key: `heading:${group.id}`,
         groupId: group.id,
         label,
-        count: group.rows.length,
+        count: group.totalCount ?? group.rows.length,
         folded: group.folded,
         foldable: group.foldable,
         ...(offersSettleAll(group.id, group.rows.length) ? { settleRows: group.rows } : {}),

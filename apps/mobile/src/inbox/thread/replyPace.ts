@@ -1,9 +1,5 @@
-/**
- * How often a growing reply is drawn again, at the most. Each change lays the
- * whole reply out anew, and a fast model writes many times faster than a
- * person can see the difference.
- */
-export const REPLY_SHOW_INTERVAL_MS = 100;
+/** First words and final flush are immediate. Coalesce bursts between them. */
+export const REPLY_SHOW_INTERVAL_MS = 40;
 
 export interface ReplyPace {
   /** Show soon: at once when the last time lies far enough back, else when it does. */

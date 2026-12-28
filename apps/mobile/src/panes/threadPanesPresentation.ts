@@ -6,6 +6,7 @@ import type {
 } from "@octant/client-runtime";
 import type { CodeBoardCard, LocalServerListener } from "@octant/contracts";
 import { formatExactCount, formatTokenCount } from "@octant/domain";
+import type { ThemeColors } from "../../design-system/tokens";
 import { t } from "../language/translate";
 
 export type MobileThreadPaneId = "environment" | "review" | "files" | "context" | "agents";
@@ -59,9 +60,19 @@ export function listMobileThreadTools(input: {
   return input.hasSavedActions === true ? ["actions", "terminal", "page"] : ["terminal", "page"];
 }
 
-/** `+42 −12`, the desktop's diffstat, with a true minus sign. */
+const addedCount = (count: number) => "+" + formatExactCount(count);
+const removedCount = (count: number) => "−" + formatExactCount(count);
+
+/** The desktop's diffstat, with a true minus sign. */
 export function diffstatText(additions: number, deletions: number): string {
-  return `+${formatExactCount(additions)} −${formatExactCount(deletions)}`;
+  return addedCount(additions) + " " + removedCount(deletions);
+}
+
+export function diffstatMarks(additions: number, deletions: number, colors: ThemeColors) {
+  return [
+    { text: addedCount(additions), color: colors.forgeOpen },
+    { text: removedCount(deletions), color: colors.forgeClosed },
+  ];
 }
 
 /**

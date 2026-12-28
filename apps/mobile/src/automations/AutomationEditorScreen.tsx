@@ -56,12 +56,11 @@ import {
 import type { AutomationTarget } from "./automationsPresentation";
 import { useAutomationChange } from "./useAutomationChange";
 import { automationReadProblem, type AutomationReadProblem } from "./automationReads";
-import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
 import { spokenLabels, tParts, tShared } from "../language/translate";
 
 const MODES: ReadonlyArray<{ readonly id: AutomationMode; readonly label: string }> = (
   ["chat", "work", "code"] as const
-).map((id) => ({ id, label: ADD_PROJECT_COPY.kinds[id] }));
+).map((id) => ({ id, label: AUTOMATIONS_COPY.projectKinds[id] }));
 
 function phoneTimeZone(): string {
   return new Intl.DateTimeFormat().resolvedOptions().timeZone;

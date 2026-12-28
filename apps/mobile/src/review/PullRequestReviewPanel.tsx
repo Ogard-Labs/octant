@@ -24,7 +24,8 @@ import type {
   PullRequestGuideAnchor,
   PullRequestGuideView,
 } from "@octant/contracts/pull-request-guide";
-import { numberedDiffLines } from "../panes/threadPanesPresentation";
+import { markedText } from "../ui/markedText";
+import { diffstatText, diffstatMarks, numberedDiffLines } from "../panes/threadPanesPresentation";
 import { mergeConfirmationCopy, testSkipNotice } from "./pullRequestMergePresentation";
 import { usePullRequestMerge } from "./usePullRequestMerge";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -33,7 +34,13 @@ import { useTheme } from "../../design-system/theme";
 import { fonts } from "../../design-system/tokens";
 import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import { Icon } from "../ui/Icon";
-import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
+import { PULL_REQUEST_CHECK } from "../pulls/pullRequestPresentation";
+import {
+  STATUS_GLYPH_ICONS,
+  statusInk,
+  forgeStatusInk,
+  pullRequestStateInk,
+} from "../ui/statusPresentation";
 import { t, tShared } from "../language/translate";
 
 const RUNNING_GUIDE_REFRESH_MS = 3_000;
@@ -357,10 +364,10 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           fontFamily: fonts.mono,
         },
         diffAdded: {
-          color: colors.success,
+          color: colors.forgeOpen,
         },
         diffRemoved: {
-          color: colors.danger,
+          color: colors.forgeClosed,
         },
         diffHunk: {
           color: colors.textSecondary,
@@ -482,7 +489,10 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         <Text style={styles.meta}>
           {summaryFile === undefined
             ? t("Changed file")
-            : `+${summaryFile.additions}/−${summaryFile.deletions}`}
+            : markedText(
+                diffstatText(summaryFile.additions, summaryFile.deletions),
+                diffstatMarks(summaryFile.additions, summaryFile.deletions, colors),
+              )}
           {anchor === undefined ? "" : ` · ${anchorRangeLabel(anchor)}`}
         </Text>
         {skipCaution}
@@ -561,17 +571,19 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     );
   }
 
+  const stateInk = pullRequestStateInk(review.pullRequestState, colors);
   const guide = guideView?.guide;
   const stops = guide?.stops ?? [];
 
   return (
     <View style={styles.block} testID="mobile-pr-review">
       <Text style={styles.title}>
-        #{review.number} {formatScreenshotSafeLabel(review.title)}
+        <Text style={{ color: stateInk }}>#{review.number}</Text>{" "}
+        {formatScreenshotSafeLabel(review.title)}
       </Text>
       <Text style={styles.meta}>
-        {review.pullRequestState} · {review.baseRepository} · {review.headBranch} →{" "}
-        {review.baseBranch}
+        <Text style={{ color: stateInk }}>{review.pullRequestState}</Text> · {review.baseRepository}{" "}
+        · {review.headBranch} → {review.baseBranch}
       </Text>
       <Text style={styles.meta}>
         {review.ambiguous
@@ -677,7 +689,12 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
             testID={`mobile-pr-changed-file-${file.path}`}
           >
             <Text style={styles.file}>
-              {file.path} (+{file.additions}/−{file.deletions})
+              {file.path} (
+              {markedText(
+                diffstatText(file.additions, file.deletions),
+                diffstatMarks(file.additions, file.deletions, colors),
+              )}
+              )
             </Text>
           </Pressable>
         ))}
@@ -689,7 +706,10 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         review.checks.slice(0, 8).map((check) =>
           check.detailsUrl === undefined ? (
             <Text key={check.name} style={styles.file}>
-              {check.name}: {check.state}
+              {check.name}:{" "}
+              <Text style={{ color: forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}>
+                {PULL_REQUEST_CHECK[check.state].label}
+              </Text>
             </Text>
           ) : (
             <Pressable
@@ -699,7 +719,13 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
               style={styles.fileRow}
             >
               <Text style={[styles.file, { color: colors.accent }]}>
-                {check.name}: {check.state} ↗
+                {check.name}:{" "}
+                <Text
+                  style={{ color: forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}
+                >
+                  {PULL_REQUEST_CHECK[check.state].label}
+                </Text>{" "}
+                ↗
               </Text>
             </Pressable>
           ),

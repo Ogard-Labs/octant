@@ -8,12 +8,7 @@ import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { PullRequestChecksDonut } from "./PullRequestChecksDonut";
-import {
-  pullRequestStateInk,
-  STATUS_GLYPH_ICONS,
-  statusChipInk,
-  statusInk,
-} from "../ui/statusPresentation";
+import { pullRequestStateInk, STATUS_GLYPH_ICONS, forgeStatusInk } from "../ui/statusPresentation";
 import { useTextScale } from "../ui/textSizes";
 import {
   pullRequestBadges,
@@ -66,6 +61,7 @@ export function PullRequestRow(props: {
   const badges = pullRequestBadges(row);
   const checksIcon = STATUS_GLYPH_ICONS[checks.glyph];
   const mark = pullRequestStateMark(row);
+  const stateInk = pullRequestStateInk(mark.state, colors);
   const markIcon = STATUS_GLYPH_ICONS[mark.glyph];
   // Grouped by status, the heading over the row says this already.
   const ready =
@@ -201,11 +197,11 @@ export function PullRequestRow(props: {
   ].filter((part): part is string => part !== undefined && part.length > 0);
 
   // Its checks say themselves how many failed or still run.
-  const counted = open && row.checkCounts !== undefined;
+  const counted = open && checks.meter !== undefined;
   const standing =
     attention === undefined
       ? ready
-        ? { label: MOBILE_COPY.pullRequestsReady, ink: colors.success }
+        ? { label: MOBILE_COPY.pullRequestsReady, ink: colors.forgeOpen }
         : undefined
       : counted && "tone" in attention && attention.ofChecks === true
         ? undefined
@@ -214,7 +210,7 @@ export function PullRequestRow(props: {
             ink:
               "state" in attention
                 ? pullRequestStateInk(attention.state, colors)
-                : statusChipInk(attention.tone, colors),
+                : forgeStatusInk(attention.tone, colors),
           };
   // What stops it comes first; what it only waits on follows its checks.
   const stops = attention !== undefined && "tone" in attention && attention.tone === "negative";
@@ -230,7 +226,7 @@ export function PullRequestRow(props: {
         `${repository} ${row.forge === "gitlab" ? t("merge request ") : ""}${pullRequestNumber(row)}`,
         open ? checks.label : "",
         open ? review.label : "",
-        ...badges,
+        ...badges.map((badge) => badge.label),
         stackSpoken ?? "",
         stale === true ? MOBILE_COPY.pullRequestStaleBadge : "",
         props.hostLabel ?? "",
@@ -248,7 +244,7 @@ export function PullRequestRow(props: {
       testID={`mobile-${row.forge === "gitlab" ? "mr" : "pr"}-row-${row.number}`}
     >
       <View style={styles.glyph}>
-        <Icon color={pullRequestStateInk(mark.state, colors)} name={markIcon} size={16} />
+        <Icon color={stateInk} name={markIcon} size={16} />
       </View>
       <View style={styles.body}>
         <Text numberOfLines={large ? 4 : 2} style={styles.title}>
@@ -264,32 +260,19 @@ export function PullRequestRow(props: {
             ) : null}
             {metaParts.join(" · ")}
           </Text>
-          <Text style={styles.number}>{pullRequestNumber(row)}</Text>
+          <Text style={[styles.number, { color: stateInk }]}>{pullRequestNumber(row)}</Text>
         </View>
         {standing !== undefined ||
         (open && (counted || badges.length > 0 || stackLabel !== undefined)) ? (
           <View style={styles.facts}>
             {stops ? standingWords : null}
-            {counted && row.checkCounts !== undefined ? (
+            {counted && checks.meter !== undefined ? (
               <View style={styles.fact}>
                 {/* The mark and the words say what the meter draws, and in the
                     sidebar its room is what breaks this line in two. */}
-                {inset ? null : (
-                  <PullRequestChecksDonut
-                    failed={
-                      row.checks === "failing" ? Math.max(1, row.failingChecks?.length ?? 1) : 0
-                    }
-                    passed={row.checkCounts.passed}
-                    pending={
-                      row.checks === "pending"
-                        ? Math.max(1, row.checkCounts.total - row.checkCounts.passed)
-                        : 0
-                    }
-                    total={row.checkCounts.total}
-                  />
-                )}
-                <Icon color={statusInk(checks.tone, colors)} name={checksIcon} size={13} />
-                <Text style={[styles.factText, { color: statusInk(checks.tone, colors) }]}>
+                {inset ? null : <PullRequestChecksDonut {...checks.meter} />}
+                <Icon color={forgeStatusInk(checks.tone, colors)} name={checksIcon} size={13} />
+                <Text style={[styles.factText, { color: forgeStatusInk(checks.tone, colors) }]}>
                   {checks.label}
                 </Text>
               </View>
@@ -301,8 +284,11 @@ export function PullRequestRow(props: {
             {!open
               ? null
               : badges.map((badge) => (
-                  <Text key={badge} style={styles.badge}>
-                    {badge}
+                  <Text
+                    key={badge.label}
+                    style={[styles.badge, { color: forgeStatusInk(badge.tone, colors) }]}
+                  >
+                    {badge.label}
                   </Text>
                 ))}
           </View>

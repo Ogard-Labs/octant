@@ -78,6 +78,7 @@ export const AUTOMATIONS_COPY = {
   project: t("Project"),
   projectUnnamed: t("Project"),
   projectKind: t("Project type"),
+  projectKinds: { chat: t("Text"), work: t("Folder"), code: t("General") },
   playbook: t("Playbook"),
   playbookStarts: (name: string) => t`Starts ${name} before each run`,
   model: t("Model"),

@@ -2,6 +2,7 @@ import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
+import { pullRequestStateInk } from "../ui/statusPresentation";
 import {
   listMobileThreadDirectory,
   loadMobileCodeBoardCard,
@@ -61,6 +62,7 @@ import {
   changedFileRow,
   contextMeterPresentation,
   diffstatText,
+  diffstatMarks,
   folderName,
   listMobileThreadPanes,
   subagentSummary,
@@ -633,7 +635,14 @@ function EnvironmentPane(props: {
                     onPress: props.onOpenReview,
                     ...(observation.insertions === undefined || observation.deletions === undefined
                       ? {}
-                      : { value: diffstatText(observation.insertions, observation.deletions) }),
+                      : {
+                          value: diffstatText(observation.insertions, observation.deletions),
+                          valueMarks: diffstatMarks(
+                            observation.insertions,
+                            observation.deletions,
+                            colors,
+                          ),
+                        }),
                   })}
             />
           </>
@@ -772,6 +781,9 @@ function EnvironmentPane(props: {
           return (
             <ListRow
               icon="git-pull-request-outline"
+              iconColor={
+                linked?.kind === "linked" ? pullRequestStateInk(linked.state, colors) : undefined
+              }
               label={t("Pull request")}
               last={
                 !(
@@ -789,6 +801,7 @@ function EnvironmentPane(props: {
                   ? { value: t("None") }
                   : {
                       value: `#${linked.number} · ${linked.state}`,
+                      valueTone: pullRequestStateInk(linked.state, colors),
                       detail: `${linked.headBranch} → ${linked.baseBranch}`,
                     })}
             />
@@ -1054,6 +1067,11 @@ function ReviewPane(props: {
               ? t("The first diff was cut at 256 KiB. Open a file to read its changes.")
               : undefined
           }
+          titleMarks={
+            files.length === 0
+              ? undefined
+              : diffstatMarks(totals.additions, totals.deletions, colors)
+          }
           title={
             files.length === 0
               ? t("Uncommitted changes")
@@ -1076,6 +1094,7 @@ function ReviewPane(props: {
                   onPress={row.opens ? () => setOpen(file.path) : undefined}
                   testID={`mobile-pane-review-file-${index}`}
                   value={row.value}
+                  valueMarks={diffstatMarks(file.additions, file.deletions, colors)}
                 />
               );
             })

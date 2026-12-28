@@ -8,6 +8,7 @@ import type {
 } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestConnection,
+  CodeProjectPullRequestDetailObserved,
   ForgeAccount,
   CodeProjectPullRequestRow,
   PullRequestBabysitStatus,
@@ -26,7 +27,7 @@ import {
 } from "@octant/theme/status-presentation";
 import { pullRequestRef } from "../inbox/keptPages";
 import { MOBILE_COPY } from "../copy";
-import type { StillStatusGlyph } from "../ui/statusPresentation";
+import type { ForgeStatusTone, StillStatusGlyph } from "../ui/statusPresentation";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import type {
   PullRequestGroupBy,
@@ -649,6 +650,29 @@ export interface PullRequestStatus {
   readonly glyph: StillStatusGlyph;
 }
 
+/** A single check has a finer state than the PR summary. Both the sheet and
+ * the detail list use the same words, glyphs, order and tones. */
+export const PULL_REQUEST_CHECK = {
+  failure: { ...CHECK_PRESENTATION.failing, order: 0, label: t("Failing") },
+  pending: { ...CHECK_PRESENTATION.pending, order: 1, label: t("Pending") },
+  unknown: { ...CHECK_PRESENTATION.unknown, order: 2, label: t("Unknown") },
+  neutral: { ...CHECK_PRESENTATION.unknown, order: 3, label: t("Neutral") },
+  success: { ...CHECK_PRESENTATION.passing, order: 4, label: t("Passing") },
+} as const satisfies Readonly<
+  Record<
+    CodeProjectPullRequestDetailObserved["checks"][number]["state"],
+    PullRequestStatus & { readonly order: number }
+  >
+>;
+
+export function pullRequestReviewTone(
+  state: CodeProjectPullRequestDetailObserved["reviews"][number]["state"],
+): StatusTone {
+  return state === "commented" || state === "dismissed"
+    ? "neutral"
+    : REVIEW_PRESENTATION[state].tone;
+}
+
 /** What a pull request is: open, a draft, merged or closed. */
 export type PullRequestState = "open" | "draft" | "merged" | "closed";
 
@@ -733,22 +757,80 @@ export function pullRequestRowAttention(row: CodeProjectPullRequestRow):
   return undefined;
 }
 
-export function pullRequestChecks(row: CodeProjectPullRequestRow): PullRequestStatus {
-  const counted =
-    row.checkCounts === undefined
+type ListedChecks = Pick<
+  CodeProjectPullRequestRow,
+  "checks" | "checkCounts" | "checkRuns" | "checkRunsTruncated" | "failingChecks" | "headSha"
+>;
+type ObservedChecks = Pick<
+  CodeProjectPullRequestDetailObserved,
+  "checks" | "checkCounts" | "checksTruncated" | "headSha"
+>;
+
+/**
+ * The host may give the totals for all checks but name only the failures.
+ * Use those totals for the meter and its label together. Never combine runs
+ * from different commits or count a neutral or skipped run as pending.
+ */
+export function pullRequestChecks(listed: ListedChecks | undefined, observed?: ObservedChecks) {
+  const row =
+    observed?.headSha && listed?.headSha && observed.headSha !== listed.headSha
       ? undefined
-      : MOBILE_COPY.pullRequestChecksCount(row.checkCounts.passed, row.checkCounts.total);
-  const { tone, glyph } = CHECK_PRESENTATION[row.checks];
-  switch (row.checks) {
-    case "passing":
-      return { label: counted ?? MOBILE_COPY.pullRequestChecksPassing, tone, glyph };
-    case "failing":
-      return { label: counted ?? MOBILE_COPY.pullRequestChecksFailing, tone, glyph };
-    case "pending":
-      return { label: counted ?? MOBILE_COPY.pullRequestChecksPending, tone, glyph };
-    case "unknown":
-      return { label: MOBILE_COPY.pullRequestChecksUnknown, tone, glyph };
+      : listed;
+  const fromDetail =
+    observed !== undefined && (observed.checks.length > 0 || observed.checkCounts !== undefined);
+  const runs = fromDetail ? observed.checks : (row?.checkRuns ?? []);
+  const capped = fromDetail ? observed.checksTruncated === true : row?.checkRunsTruncated === true;
+  const counts = observed?.checkCounts ?? row?.checkCounts;
+  let failed = 0;
+  let pending = 0;
+  let passed = 0;
+  for (const run of runs) {
+    if (run.state === "failure") failed += 1;
+    if (run.state === "pending") pending += 1;
+    if (run.state === "success") passed += 1;
   }
+  const known = failed + pending + passed;
+  // A newer detail can supersede stale counts even on the same commit.
+  const compatible =
+    counts !== undefined &&
+    counts.passed >= passed &&
+    counts.total - counts.passed >= failed + pending;
+  const total = compatible ? counts.total : known;
+  if (compatible) passed = counts.passed;
+  const partial = capped || total > known;
+  if (partial && observed?.checkCounts === undefined) {
+    if (row?.checks === "failing" && !failed)
+      failed = Math.min(total - passed - pending, Math.max(1, row.failingChecks?.length ?? 0));
+    if (row?.checks === "pending" && !failed) pending = total - passed;
+  }
+  const fallback =
+    total > passed && row?.checks === "passing" ? "unknown" : (row?.checks ?? "unknown");
+  const summary = failed
+    ? "failing"
+    : pending
+      ? "pending"
+      : total && passed === total && (compatible || !capped)
+        ? "passing"
+        : fallback;
+  const meter = total && (compatible || !capped) ? { passed, failed, pending, total } : undefined;
+  const { tone, glyph } = CHECK_PRESENTATION[summary];
+  const words = {
+    passing: MOBILE_COPY.pullRequestChecksPassing,
+    failing: MOBILE_COPY.pullRequestChecksFailing,
+    pending: MOBILE_COPY.pullRequestChecksPending,
+    unknown: MOBILE_COPY.pullRequestChecksUnknown,
+  };
+  const label =
+    meter === undefined ? words[summary] : MOBILE_COPY.pullRequestChecksCount(passed, total);
+  return {
+    label,
+    tone,
+    glyph,
+    meter,
+    partial,
+    runs,
+    failingChecks: summary === "failing" ? (row?.failingChecks ?? []) : [],
+  };
 }
 
 const REVIEW_LABEL: Readonly<Record<CodeProjectPullRequestRow["review"], string>> = {
@@ -779,11 +861,19 @@ export function pullRequestMergeability(row: CodeProjectPullRequestRow): {
 }
 
 /** Badges for a pull request on its way in, or watched by a babysit. */
-export function pullRequestBadges(row: CodeProjectPullRequestRow): ReadonlyArray<string> {
+export function pullRequestBadges(
+  row: CodeProjectPullRequestRow,
+): ReadonlyArray<{ readonly label: string; readonly tone: ForgeStatusTone }> {
   return [
-    ...(row.merging === "queued" ? [MOBILE_COPY.pullRequestQueued] : []),
-    ...(row.merging === "auto-merge" ? [MOBILE_COPY.pullRequestAutoMerge] : []),
-    ...(babysitting(row) ? [MOBILE_COPY.pullRequestBabysitting] : []),
+    ...(row.merging === "queued"
+      ? [{ label: MOBILE_COPY.pullRequestQueued, tone: "queued" as const }]
+      : []),
+    ...(row.merging === "auto-merge"
+      ? [{ label: MOBILE_COPY.pullRequestAutoMerge, tone: "neutral" as const }]
+      : []),
+    ...(babysitting(row)
+      ? [{ label: MOBILE_COPY.pullRequestBabysitting, tone: "neutral" as const }]
+      : []),
   ];
 }
 

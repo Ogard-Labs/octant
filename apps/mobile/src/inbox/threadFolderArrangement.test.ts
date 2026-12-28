@@ -98,9 +98,11 @@ describe("the person's folders on the phone", () => {
       ["Empty", []],
       ["Ungrouped", ["loose"]],
       ["Working", ["runs"]],
+      ["Snoozed", []],
+      ["Settled", []],
     ]);
     expect(groups[2]?.folder).toMatchObject({ needsYou: true, working: true });
-    expect(groups.map(foldsGroup)).toEqual([false, true, true, true, true, true]);
+    expect(groups.map(foldsGroup)).toEqual([false, true, true, true, true, true, true, true]);
     // A search or a filter leaves an empty folder out.
     expect(names(arrange(false)).map(([label]) => label)).not.toContain("Empty");
   });

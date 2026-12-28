@@ -320,6 +320,16 @@ afterEach(() => {
 // longest took 4.0 to 5.4 s against the 5 s default, and a test that runs past
 // its limit keeps running and breaks every test after it in this file.
 describe("the phone's pull requests", { timeout: 30_000 }, () => {
+  it("keeps the full check count when the host names just one run", async () => {
+    await press("mobile-pr-row-809");
+    expect(seen("mobile-pr-checks")?.textContent).toContain("2 of 6 passed");
+    expect(seen("mobile-pr-checks-open-sheet")?.textContent).toBe("Checks");
+    await press("mobile-pr-checks-open-sheet");
+    const sheet = seen("mobile-pr-checks-sheet")?.textContent;
+    expect(sheet).toContain("More checks exist");
+    expect(sheet).not.toContain("Checks (1)");
+  });
+
   it("sorts pull requests from both computers by what they wait on, naming each computer", () => {
     expect(rowsIn("needs-you")).toEqual(["mobile-pr-row-815", "mobile-pr-row-47"]);
     expect(rowsIn("ready")).toEqual(["mobile-pr-row-812"]);

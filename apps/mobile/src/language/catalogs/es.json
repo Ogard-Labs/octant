@@ -256,7 +256,6 @@
   "Agents": "Agentes",
   "Agents can change any file and run any command without asking, with no sandbox, and can read protected files such as SSH and cloud keys. Secret values are redacted from what Octant records.": "Los agentes pueden cambiar cualquier archivo y ejecutar cualquier comando sin preguntar, sin aislamiento, y pueden leer archivos protegidos como claves SSH y de la nube. Los valores secretos se ocultan en lo que Octant registra.",
   "Agents can read and change files in this folder and use Git when available.": "Los agentes pueden leer y modificar archivos en esta carpeta y usar Git cuando esté disponible.",
-  "Agents in this Project read and change files in this folder.": "Los agentes de este proyecto leen y cambian archivos en esta carpeta.",
   "Alert when a background turn finishes.": "Avisa cuando termine una ronda en segundo plano.",
   "Alert when a running turn fails or is interrupted.": "Avisa cuando una ronda en curso falle o se interrumpa.",
   "Alert when a thread asks a question or needs a secret to continue.": "Avisa cuando un hilo haga una pregunta o necesite un secreto para continuar.",
@@ -4725,7 +4724,6 @@
   "Thread {0}": "Hilo {0}",
   "Thread {0} · Expires {1}. Approval allows this transfer only. Confirm the move on {2}.": "Hilo {0} · Caduca {1}. La aprobación solo permite este traslado. Confirma el traslado en {2}.",
   "Threads": "Hilos",
-  "Threads can share memory in this Project. They cannot open files or run commands.": "Los hilos pueden compartir memoria en este proyecto. No pueden abrir archivos ni ejecutar comandos.",
   "Threads from": "Hilos de",
   "Threads that need an answer, an approval or a look show up here.": "Aquí aparecen los hilos que necesitan una respuesta, una aprobación o una mirada.",
   "Through a relay": "Mediante un relé",
@@ -5833,7 +5831,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Primera ejecución {2}{3}. Cada ejecución es una ronda nueva en este hilo, en una sesión nueva, con esta instrucción{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Primera ejecución {2}{3}. Cada ejecución es una ronda nueva en este hilo con esta instrucción{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Primera ejecución {2}{3}. Cada ejecución empieza un hilo nuevo en este proyecto con esta instrucción{4}.{5}{6}",
-  "“{0}” is added on {1}. Start threads for this Project on that computer.": "Se añadió «{0}» en {1}. Inicia los hilos de este proyecto en ese equipo.",
   "“{0}” is ready": "“{0}” está listo",
   "↑ {0} in": "↑ {0} entrada",
   "↓ {0} out": "↓ {0} salida"

@@ -43,7 +43,7 @@ import {
 } from "@octant/contracts";
 import type { PullRequestGuideView } from "@octant/contracts/pull-request-guide";
 import { hasGitlabQuickActionLine } from "@octant/domain/gitlab-quick-actions";
-import { CHECK_PRESENTATION } from "@octant/theme/status-presentation";
+
 import { MOBILE_COPY } from "../copy";
 import { fonts, radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
@@ -54,7 +54,7 @@ import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navi
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
-import { diffstatText, numberedDiffLines } from "../panes/threadPanesPresentation";
+import { diffstatMarks, diffstatText, numberedDiffLines } from "../panes/threadPanesPresentation";
 import {
   gitlabMergeAvailable,
   mergeConfirmationCopy,
@@ -67,8 +67,9 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
 import { KeyboardScroll } from "../ui/KeyboardScroll";
+import { ForgeStatePill } from "../ui/ForgeStatePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { pullRequestStateInk, STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
+import { pullRequestStateInk, STATUS_GLYPH_ICONS, forgeStatusInk } from "../ui/statusPresentation";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import {
   UnifiedDiff,
@@ -98,6 +99,8 @@ import {
   pullRequestKey,
   mobilePullRequestTarget,
   pullRequestNumber,
+  PULL_REQUEST_CHECK,
+  pullRequestReviewTone,
   pullRequestMergeWhenReadyOn,
   pullRequestMergeability,
   pullRequestReview,
@@ -132,40 +135,6 @@ export function mergedRow(row: CodeProjectPullRequestRow): CodeProjectPullReques
   const { merging: _merging, ...rest } = row;
   return { ...rest, state: "merged" };
 }
-
-const CHECK_ORDER: Readonly<
-  Record<CodeProjectPullRequestDetailObserved["checks"][number]["state"], number>
-> = {
-  failure: 0,
-  pending: 1,
-  unknown: 2,
-  neutral: 3,
-  success: 4,
-};
-
-/** A check the host observed, as the shared table's check state. */
-const CHECK_PRESENTATION_STATE: Readonly<
-  Record<
-    CodeProjectPullRequestDetailObserved["checks"][number]["state"],
-    keyof typeof CHECK_PRESENTATION
-  >
-> = {
-  success: "passing",
-  failure: "failing",
-  pending: "pending",
-  neutral: "unknown",
-  unknown: "unknown",
-};
-
-const CHECK_WORD: Readonly<
-  Record<CodeProjectPullRequestDetailObserved["checks"][number]["state"], string>
-> = {
-  success: t("Passing"),
-  failure: t("Failing"),
-  pending: t("Pending"),
-  neutral: t("Neutral"),
-  unknown: t("Unknown"),
-};
 
 const REVIEW_WORD: Readonly<
   Record<CodeProjectPullRequestDetailObserved["reviews"][number]["state"], string>
@@ -672,6 +641,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       : row !== undefined
         ? { state: row.state, draft: row.draft }
         : { state: "open" as const, draft: false };
+  const stateChip =
+    observed === undefined && row === undefined
+      ? { state: "unknown" as const, label: t("Unknown") }
+      : pullRequestStateChip(effectiveState);
+  const stateInk = pullRequestStateInk(stateChip.state, colors);
+  const stateMark = pullRequestStateMark(effectiveState);
   const open = effectiveState.state === "open";
   const closed = effectiveState.state === "closed";
   const merged = effectiveState.state === "merged";
@@ -1299,13 +1274,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         },
         deltaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
         added: {
-          color: colors.success,
+          color: colors.forgeOpen,
           fontSize: typography.detail.fontSize,
           fontWeight: "600",
           fontVariant: ["tabular-nums"],
         },
         removed: {
-          color: colors.danger,
+          color: colors.forgeClosed,
           fontSize: typography.detail.fontSize,
           fontWeight: "600",
           fontVariant: ["tabular-nums"],
@@ -1459,14 +1434,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     [colors],
   );
 
-  const hasObservedChecks = observed !== undefined && observed.checks.length > 0;
-  const sortedObservedChecks = hasObservedChecks
-    ? [...observed.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state])
-    : (row?.checkRuns ?? []);
-  const checksTruncated = hasObservedChecks
-    ? observed.checksTruncated === true
-    : row?.checkRunsTruncated === true;
-  const failing = row?.failingChecks ?? [];
+  const checks = row || observed ? pullRequestChecks(row, observed) : undefined;
+  const sortedObservedChecks = [...(checks?.runs ?? [])].sort(
+    (a, b) => PULL_REQUEST_CHECK[a.state].order - PULL_REQUEST_CHECK[b.state].order,
+  );
+  const checksTruncated = checks?.partial === true;
+  const failing = checks?.failingChecks ?? [];
   const failedChecksButton = (
     <FailedChecksButton
       checks={
@@ -1509,11 +1482,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             controls={props.stageBar}
             subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
             title={numberLabel}
+            titleTone={stateInk}
           />
         ) : (
           <ScreenHeader
             subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
             title={numberLabel}
+            titleTone={stateInk}
           />
         )}
         {pendingNewHeadSha !== undefined && !editing ? (
@@ -1707,10 +1682,6 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     );
   }
 
-  const stateChip = pullRequestStateChip(effectiveState);
-  const stateFill = pullRequestStateInk(stateChip.state, colors);
-  const stateMark = pullRequestStateMark(effectiveState);
-  const checks = row !== undefined ? pullRequestChecks(row) : undefined;
   const review =
     row !== undefined
       ? pullRequestReview(
@@ -1968,11 +1939,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           controls={props.stageBar}
           subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
           title={numberLabel}
+          titleTone={stateInk}
         />
       ) : (
         <ScreenHeader
           subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
           title={numberLabel}
+          titleTone={stateInk}
         />
       )}
       <KeyboardScroll
@@ -1999,9 +1972,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         ) : null}
         <View style={styles.lead}>
           <View style={styles.stateRow}>
-            <Text style={[styles.stateBadge, { backgroundColor: stateFill }]}>
-              {stateChip.label}
-            </Text>
+            <ForgeStatePill
+              icon={STATUS_GLYPH_ICONS[stateMark.glyph]}
+              ink={stateInk}
+              label={stateChip.label}
+            />
             {additions !== undefined && deletions !== undefined ? (
               <View style={styles.deltaRow} testID="mobile-pr-delta">
                 <Text style={styles.added}>{`+${additions}`}</Text>
@@ -2021,7 +1996,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             ) : null}
           </View>
           <Text style={styles.title}>
-            {formatScreenshotSafeLabel(title)} <Text style={styles.titleNumber}>{numberLabel}</Text>
+            {formatScreenshotSafeLabel(title)}{" "}
+            <Text style={[styles.titleNumber, { color: stateInk }]}>{numberLabel}</Text>
           </Text>
           {headBranch.length > 0 || baseBranch.length > 0 ? (
             <View style={styles.branches}>
@@ -2299,7 +2275,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               <ListRow
                 icon={STATUS_GLYPH_ICONS[stateMark.glyph]}
                 label={stateChip.label}
-                labelTone={stateFill}
+                iconColor={stateInk}
+                labelTone={stateInk}
                 last={!open && badges.length === 0}
               />
               {open && review !== undefined && mergeability !== undefined ? (
@@ -2307,12 +2284,14 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   <ListRow
                     icon="reader-outline"
                     label={review.label}
-                    labelTone={statusInk(review.tone, colors)}
+                    iconColor={forgeStatusInk(review.tone, colors)}
+                    labelTone={forgeStatusInk(review.tone, colors)}
                   />
                   <ListRow
                     icon="git-branch-outline"
                     label={mergeability.label}
-                    labelTone={statusInk(mergeability.tone, colors)}
+                    iconColor={forgeStatusInk(mergeability.tone, colors)}
+                    labelTone={forgeStatusInk(mergeability.tone, colors)}
                     last={badges.length === 0}
                   />
                 </>
@@ -2320,9 +2299,10 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               {badges.map((badge, index) => (
                 <ListRow
                   icon="time-outline"
-                  key={badge}
-                  label={badge}
-                  labelTone={colors.textSecondary}
+                  key={badge.label}
+                  label={badge.label}
+                  iconColor={forgeStatusInk(badge.tone, colors)}
+                  labelTone={forgeStatusInk(badge.tone, colors)}
                   last={index === badges.length - 1}
                 />
               ))}
@@ -2341,19 +2321,16 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     gap: space.sm,
                   }}
                 >
-                  <PullRequestChecksDonut
-                    failed={sortedObservedChecks.filter((c) => c.state === "failure").length}
-                    passed={sortedObservedChecks.filter((c) => c.state === "success").length}
-                    pending={sortedObservedChecks.filter((c) => c.state === "pending").length}
-                    total={sortedObservedChecks.length}
-                  />
+                  {checks?.meter ? <PullRequestChecksDonut {...checks.meter} /> : null}
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => setChecksSheetOpen(true)}
                     testID="mobile-pr-checks-open-sheet"
                   >
                     <Text style={[styles.meta, { color: colors.accent, fontWeight: "600" }]}>
-                      {t`All checks (${String(sortedObservedChecks.length)})`}
+                      {checksTruncated
+                        ? t("Checks")
+                        : t`All checks (${String(sortedObservedChecks.length)})`}
                     </Text>
                   </Pressable>
                 </View>
@@ -2362,7 +2339,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 <ListRow
                   icon={STATUS_GLYPH_ICONS[checks.glyph]}
                   label={checks.label}
-                  labelTone={statusInk(checks.tone, colors)}
+                  iconColor={forgeStatusInk(checks.tone, colors)}
+                  labelTone={forgeStatusInk(checks.tone, colors)}
                   last={sortedObservedChecks.length === 0 && failing.length === 0}
                   onPress={
                     sortedObservedChecks.length > 0 ? () => setChecksSheetOpen(true) : undefined
@@ -2373,11 +2351,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 sortedObservedChecks.map((check, index) => (
                   <ListRow
                     accessory={check.detailsUrl === undefined ? "none" : "chevron"}
-                    icon={
-                      STATUS_GLYPH_ICONS[
-                        CHECK_PRESENTATION[CHECK_PRESENTATION_STATE[check.state]].glyph
-                      ]
-                    }
+                    icon={STATUS_GLYPH_ICONS[PULL_REQUEST_CHECK[check.state].glyph]}
+                    iconColor={forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors)}
                     key={`${check.name}:${index}`}
                     label={formatScreenshotSafeLabel(check.name)}
                     last={index === sortedObservedChecks.length - 1}
@@ -2386,22 +2361,20 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         ? undefined
                         : () => openExternalCheckUrl(check.detailsUrl ?? "", check.name)
                     }
-                    value={CHECK_WORD[check.state]}
-                    valueTone={statusInk(
-                      CHECK_PRESENTATION[CHECK_PRESENTATION_STATE[check.state]].tone,
-                      colors,
-                    )}
+                    value={PULL_REQUEST_CHECK[check.state].label}
+                    valueTone={forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors)}
                   />
                 ))
               ) : failing.length > 0 ? (
                 failing.map((check, index) => (
                   <ListRow
                     icon="close-circle-outline"
+                    iconColor={colors.forgeClosed}
                     key={check.name}
                     label={formatScreenshotSafeLabel(check.name)}
                     last={index === failing.length - 1}
                     value={MOBILE_COPY.pullRequestFailingCheck}
-                    valueTone={colors.danger}
+                    valueTone={colors.forgeClosed}
                   />
                 ))
               ) : checks === undefined ? (
@@ -2948,6 +2921,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       onPress={() => setOpenedDiffPath(file.path)}
                       testID={`mobile-pr-file-${index}`}
                       value={diffstatText(file.additions, file.deletions)}
+                      valueMarks={diffstatMarks(file.additions, file.deletions, colors)}
                     />
                   ))}
                 </>
@@ -3018,7 +2992,14 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                             item.author.length === 0 ? t("Unknown reviewer") : item.author,
                           )}
                         </Text>
-                        <Text style={styles.timelineState}>{REVIEW_WORD[item.state]}</Text>
+                        <Text
+                          style={[
+                            styles.timelineState,
+                            { color: forgeStatusInk(pullRequestReviewTone(item.state), colors) },
+                          ]}
+                        >
+                          {REVIEW_WORD[item.state]}
+                        </Text>
                       </View>
                       {item.body.trim().length > 0 ? (
                         <PullRequestMarkdown text={item.body} />

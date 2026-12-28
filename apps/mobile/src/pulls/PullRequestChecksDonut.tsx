@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { radii, useTheme } from "../../design-system";
+import { CHECK_PRESENTATION } from "@octant/theme/status-presentation";
+import { forgeStatusInk } from "../ui/statusPresentation";
 import { t } from "../language/translate";
 
 export interface PullRequestChecksDonutProps {
@@ -34,9 +36,9 @@ export function PullRequestChecksDonut(props: PullRequestChecksDonutProps) {
           flexDirection: "row",
           overflow: "hidden",
         },
-        passed: { backgroundColor: colors.success },
-        failed: { backgroundColor: colors.danger },
-        pending: { backgroundColor: colors.warning },
+        passed: { backgroundColor: forgeStatusInk(CHECK_PRESENTATION.passing.tone, colors) },
+        failed: { backgroundColor: forgeStatusInk(CHECK_PRESENTATION.failing.tone, colors) },
+        pending: { backgroundColor: forgeStatusInk(CHECK_PRESENTATION.pending.tone, colors) },
         neutral: { backgroundColor: colors.hairlineStrong },
       }),
     [colors],

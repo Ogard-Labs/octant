@@ -9,7 +9,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { space, typography, useTheme } from "../../design-system";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useNewThread } from "../inbox/NewThreadContext";
@@ -22,6 +22,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { BottomSheet } from "../ui/BottomSheet";
 import { KeyboardScroll } from "../ui/KeyboardScroll";
+import { ForgeStatePill } from "../ui/ForgeStatePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
 import { IssueChoiceSheet } from "./IssueChoiceSheet";
@@ -35,12 +36,13 @@ import {
 import { issueDrafts } from "./issueDrafts";
 import {
   issueActionTarget,
+  linearIssueState,
   issueReference,
   issueRouteKey,
   utf8Bytes,
   type MobileIssueRouteParams,
 } from "./issuePresentation";
-import { issueStateInk } from "./IssueRow";
+import { issueStateIcon, issueStateInk } from "../ui/statusPresentation";
 import { ISSUES_COPY } from "./issuesCopy";
 import { useIssueAnswer, type IssueAnswer } from "./useIssueAnswer";
 
@@ -144,16 +146,11 @@ export function IssueDetailScreen(props: {
           maxWidth: 820,
           alignSelf: "center",
         },
-        lead: { paddingHorizontal: space.md + 4, paddingBottom: space.md, gap: 8 },
-        badge: {
-          alignSelf: "flex-start",
-          paddingHorizontal: 9,
-          paddingVertical: 3,
-          borderRadius: radii.pill,
-          overflow: "hidden",
-          color: colors.statusForeground,
-          fontSize: typography.meta.fontSize,
-          fontWeight: "600",
+        lead: {
+          paddingHorizontal: space.md + 4,
+          paddingBottom: space.md,
+          alignItems: "flex-start",
+          gap: 8,
         },
         title: {
           color: colors.textStrong,
@@ -186,11 +183,13 @@ export function IssueDetailScreen(props: {
     [colors],
   );
 
+  const stateInk = detail === undefined ? undefined : issueStateInk(detail.state, colors);
   const header =
     props.stageBar === undefined ? (
       <ScreenHeader
         subtitle={issue.forge === "github" ? `${issue.owner}/${issue.name}` : ISSUES_COPY.linear}
         title={number}
+        titleTone={stateInk}
       />
     ) : (
       <StageHeaderBar
@@ -206,6 +205,7 @@ export function IssueDetailScreen(props: {
         controls={props.stageBar}
         subtitle={issue.forge === "github" ? `${issue.owner}/${issue.name}` : ISSUES_COPY.linear}
         title={number}
+        titleTone={stateInk}
       />
     );
 
@@ -331,12 +331,12 @@ export function IssueDetailScreen(props: {
         ) : (
           <>
             <View style={styles.lead}>
-              <Text
-                style={[styles.badge, { backgroundColor: issueStateInk(detail.state, colors) }]}
+              <ForgeStatePill
+                icon={issueStateIcon(detail.state)}
+                ink={issueStateInk(detail.state, colors)}
+                label={formatScreenshotSafeLabel(detail.state.label)}
                 testID="mobile-issue-state"
-              >
-                {formatScreenshotSafeLabel(detail.state.label)}
-              </Text>
+              />
               <Text accessibilityRole="header" style={styles.title}>
                 {formatScreenshotSafeLabel(detail.title, 256)}
               </Text>
@@ -408,6 +408,7 @@ export function IssueDetailScreen(props: {
               {linear === undefined ? null : (
                 <ListRow
                   detail={formatScreenshotSafeLabel(linear.state.name)}
+                  detailTone={issueStateInk(linearIssueState(linear.state), colors)}
                   label={ISSUES_COPY.status}
                   onPress={mayTriage ? () => setSheet("status") : undefined}
                   testID="mobile-issue-status"
@@ -605,6 +606,7 @@ export function IssueDetailScreen(props: {
                       accessory={state.id === linear.state.id ? "check" : "none"}
                       key={state.id}
                       label={formatScreenshotSafeLabel(state.name)}
+                      labelTone={issueStateInk(linearIssueState(state), colors)}
                       last={index === states.length - 1}
                       onPress={() =>
                         state.id === linear.state.id

@@ -770,6 +770,44 @@ describe("the phone's navigation", () => {
     }
   });
 
+  it("keeps counted shelves below the main list on phone and unfolded, and uses one list when short", async () => {
+    const { clientWidth, clientHeight } = document.documentElement;
+    const { folded } = livePlaceListState.threads.read();
+    const size = async (width: number, height: number) => {
+      Object.defineProperty(document.documentElement, "clientHeight", {
+        configurable: true,
+        value: height,
+      });
+      await resize(width);
+    };
+    try {
+      context.rows = [row("first"), row("second"), row("busy", { live: "working" })];
+      livePlaceListState.threads.keep({ folded: new Set(["snoozed", "settled"]) });
+      await size(390, 844);
+      await render();
+      const foot = () => seen("mobile-threads-shelves");
+      const busy = () => seen("mobile-home-thread-row-code-busy");
+      const main = () => seen("mobile-home-thread-list");
+      expect(foot()?.contains(busy()!)).toBe(true);
+      expect(main()?.contains(seen("mobile-home-thread-row-code-first")!)).toBe(true);
+      expect(foot()?.textContent).toMatch(/Working1.*Snoozed0Settled0/);
+      expect(seen("mobile-home-group-snoozed-toggle")?.getAttribute("role")).toBe("heading");
+      await press("mobile-home-group-working-toggle");
+      expect(busy()).toBeUndefined();
+      await size(1000, 704);
+      expect(foot()?.textContent).toContain("Working1");
+      expect(busy()).toBeUndefined();
+      await press("mobile-home-group-working-toggle");
+      expect(foot()?.contains(busy()!)).toBe(true);
+      await size(844, 390);
+      expect(foot()).toBeUndefined();
+      expect(main()?.contains(busy()!)).toBe(true);
+    } finally {
+      act(() => livePlaceListState.threads.keep({ folded }));
+      await size(clientWidth, clientHeight);
+    }
+  });
+
   it("tells Projects of one name apart by their computer in the sidebar's menu", async () => {
     const width = document.documentElement.clientWidth;
     await resize(1024);
@@ -1139,15 +1177,15 @@ describe("the phone's navigation", () => {
     }
   });
 
-  it("opens the archived threads on an iPad's stage from the foot of its sidebar list", async () => {
+  it("keeps Archived out of the sidebar list and opens it from the Threads title menu", async () => {
     const width = document.documentElement.clientWidth;
     await resize(1024);
     try {
       await render();
-      expect(
-        seen("mobile-pad-sidebar")?.querySelector('[data-testid="mobile-threads-open-archived"]'),
-      ).not.toBeNull();
-      await press("mobile-threads-open-archived");
+      expect(seen("mobile-threads-open-archived")).toBeUndefined();
+      expect(seen("mobile-pad-sidebar")?.textContent).not.toContain("Archived");
+      await press("mobile-sidebar-title");
+      await press("mobile-sidebar-title-list-archived");
       expect(seen("mobile-archived-threads")).toBeDefined();
       // Its back button names the place it returns to, not the stage's route.
       const backLabels = [...container.querySelectorAll<HTMLElement>("[aria-label]")]
@@ -1505,7 +1543,8 @@ describe("the phone's navigation", () => {
 
   it("runs an opened list to the bottom of a phone, and keeps a reply field clear of its edge", async () => {
     await render({}, 62, 62);
-    await press("mobile-threads-open-archived");
+    expect(seen("mobile-threads-open-archived")).toBeUndefined();
+    await pressInMenu("mobile-threads-open-archived");
     expect(seen("mobile-archived-threads")).toBeDefined();
     expect(roomUnder("mobile-archived-threads")).toBe(0);
     await back();
@@ -1526,7 +1565,8 @@ describe("the phone's navigation", () => {
       await press("mobile-sidebar-brand");
       expect(seen("mobile-stage-overview")).toBeDefined();
       expect(roomUnder("mobile-stage-overview")).toBe(0);
-      await press("mobile-threads-open-archived");
+      await press("mobile-sidebar-title");
+      await press("mobile-sidebar-title-list-archived");
       expect(seen("mobile-archived-threads")).toBeDefined();
       expect(roomUnder("mobile-archived-threads")).toBe(0);
       await press("mobile-home-thread-row-code-code");
@@ -1622,7 +1662,8 @@ describe("the phone's navigation", () => {
 
   it("says that nothing matches, with the way back, above the older settled threads still held back", async () => {
     context.older.set(studio, [row("old", { completedAt: "2026-01-02T00:00:00.000Z" })]);
-    livePlaceListState.threads.keep({ search: "nothing like it" });
+    const { folded } = livePlaceListState.threads.read();
+    livePlaceListState.threads.keep({ search: "nothing like it", folded: new Set(["settled"]) });
     try {
       await render();
       await act(async () => {
@@ -1634,9 +1675,19 @@ describe("the phone's navigation", () => {
       expect(older && clear?.compareDocumentPosition(older)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       await press("mobile-threads-clear-search");
       expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+      expect(seen("mobile-home-group-settled-toggle")?.getAttribute("aria-label")).toBe(
+        "Settled, 1",
+      );
+      expect(seen("mobile-threads-show-older-settled")).toBeUndefined();
+      await press("mobile-home-group-settled-toggle");
       expect(seen("mobile-threads-show-older-settled")).toBeDefined();
+      await press("mobile-threads-show-older-settled");
+      expect(seen("mobile-home-thread-row-code-old")).toBeDefined();
+      expect(seen("mobile-home-group-settled-toggle")?.getAttribute("aria-label")).toBe(
+        "Settled, 1",
+      );
     } finally {
-      act(() => livePlaceListState.threads.keep({ search: "" }));
+      act(() => livePlaceListState.threads.keep({ search: "", folded }));
     }
   });
 

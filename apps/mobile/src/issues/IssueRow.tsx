@@ -1,42 +1,12 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
-import type { ThemeColors } from "../../design-system/tokens";
+import { issueStateIcon, issueStateInk } from "../ui/statusPresentation";
 import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
-import type { MobileIconName } from "../ui/symbols";
 import { Text } from "../ui/Text";
 import type { IssueListRow } from "./issueList";
-import type { IssueStateMark } from "./issuePresentation";
-
-const STATE_ICONS: Readonly<Record<IssueStateMark["look"], MobileIconName>> = {
-  open: "radio-button-on",
-  progress: "radio-button-on",
-  done: "checkmark-circle-outline",
-  dropped: "remove-circle-outline",
-  closed: "checkmark-circle-outline",
-};
-
-export function issueStateIcon(state: IssueStateMark): MobileIconName {
-  return STATE_ICONS[state.look];
-}
-
-/** The computer's colours for the same states: done work is purple, declined work grey. */
-export function issueStateInk(state: IssueStateMark, colors: ThemeColors): string {
-  switch (state.look) {
-    case "open":
-      return colors.success;
-    case "progress":
-      return colors.paletteBlue;
-    case "done":
-      return colors.merged;
-    case "dropped":
-      return colors.textTertiary;
-    case "closed":
-      return colors.danger;
-  }
-}
 
 /** One issue in the list, on the anatomy of a pull request's row. */
 export function IssueRow(props: {
@@ -49,6 +19,7 @@ export function IssueRow(props: {
 }) {
   const { row, inset, selected } = props;
   const { colors } = useTheme();
+  const stateInk = issueStateInk(row.state, colors);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -108,7 +79,7 @@ export function IssueRow(props: {
       testID={`mobile-issue-row-${row.number.replace("#", "")}`}
     >
       <View style={styles.glyph}>
-        <Icon color={issueStateInk(row.state, colors)} name={issueStateIcon(row.state)} size={16} />
+        <Icon color={stateInk} name={issueStateIcon(row.state)} size={16} />
       </View>
       <View style={styles.body}>
         <Text numberOfLines={2} style={styles.title}>
@@ -118,7 +89,7 @@ export function IssueRow(props: {
           <Text numberOfLines={1} style={[styles.metaText, styles.place]}>
             {meta}
           </Text>
-          <Text style={[styles.metaText, styles.number]}>{row.number}</Text>
+          <Text style={[styles.metaText, styles.number, { color: stateInk }]}>{row.number}</Text>
         </View>
       </View>
       {inset || props.last || selected ? null : (

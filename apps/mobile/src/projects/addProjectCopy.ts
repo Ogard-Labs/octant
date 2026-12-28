@@ -4,10 +4,7 @@ export const ADD_PROJECT_COPY = {
   addProject: t("Add project"),
   adding: t("Adding…"),
   computer: t("Computer"),
-  kinds: { code: t("General"), work: t("Folder"), chat: t("Text") },
-  aboutGeneral: t("Agents can read and change files in this folder and use Git when available."),
-  aboutFolder: t("Agents in this Project read and change files in this folder."),
-  aboutChat: t("Threads can share memory in this Project. They cannot open files or run commands."),
+  aboutFolder: t("Agents can read and change files in this folder and use Git when available."),
   name: t("Project name"),
   namePlaceholder: t("Untitled Project"),
   nameMissing: t("Add a name first."),
@@ -24,8 +21,6 @@ export const ADD_PROJECT_COPY = {
   openProject: t("Open project"),
   alreadyAdded: (folder: string, project: string, computer: string): string =>
     t`${folder} already is the Project “${project}” on ${computer}. Nothing was added.`,
-  chatAdded: (project: string, computer: string): string =>
-    t`“${project}” is added on ${computer}. Start threads for this Project on that computer.`,
   added: (project: string): string => t`${project} added`,
 } as const;
 

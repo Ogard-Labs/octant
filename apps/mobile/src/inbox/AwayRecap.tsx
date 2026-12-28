@@ -10,7 +10,7 @@ import { GroupHeading } from "../ui/GroupHeading";
 import { IconButton } from "../ui/IconButton";
 import { ListRow } from "../ui/NativeChrome";
 import { useMobileThreads } from "./MobileThreadsContext";
-import { threadPullRequestStatus } from "./threadRowState";
+import { threadPullRequestMarks, threadPullRequestStatus } from "./threadRowState";
 import { threadRowInk } from "./threadRowPresentation";
 import { t, tShared } from "../language/translate";
 
@@ -96,6 +96,7 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
                     : "checkmark-circle-outline"
               }
               iconTone={threadRowInk(kind === "decision" ? "asking" : kind, colors)}
+              detailMarks={row.pullRequests && threadPullRequestMarks(row.pullRequests, colors)}
               detail={formatScreenshotSafeLabel(
                 [
                   hostLabel(row.hostId),

@@ -66,6 +66,33 @@ async function draw(props: {
   return [...drawn];
 }
 
+it("redraws just the growing paragraph and restores one selectable run when settled", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const { MessageBlocks } = await import("./MessageBlocks.native");
+  const root = createRoot(document.createElement("div"));
+  const render = async (text: string, streaming: boolean) => {
+    drawn.length = 0;
+    await act(async () =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          { preference: "light" } as never,
+          createElement(MessageBlocks, { text, streaming, tone: "assistant" }),
+        ),
+      ),
+    );
+    return drawn.map((props) => props.markdown);
+  };
+  try {
+    expect(await render("One\n\nTwo\n\nThr", true)).toEqual(["One", "Two", "Thr"]);
+    expect(await render("One\n\nTwo\n\nThree", true)).toEqual(["Three"]);
+    expect(await render("One\n\nTwo\n\nThree", false)).toEqual(["One\n\nTwo\n\nThree"]);
+    expect(drawn[0]?.selectable).toBe(true);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 it("draws a reply's task list in theme colours that read at 4.5:1 in light and dark", async () => {
   const { replyMarkdownStyle } = await import("./MessageBlocks.native");
   for (const scheme of ["light", "dark"] as const) {

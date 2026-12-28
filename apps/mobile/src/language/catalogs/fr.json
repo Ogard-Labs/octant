@@ -256,7 +256,6 @@
   "Agents": "Agents",
   "Agents can change any file and run any command without asking, with no sandbox, and can read protected files such as SSH and cloud keys. Secret values are redacted from what Octant records.": "Les agents peuvent modifier tout fichier et lancer toute commande sans demander, sans bac à sable, et lire les fichiers protégés comme les clés SSH et cloud. Les valeurs secrètes sont masquées dans ce qu’Octant enregistre.",
   "Agents can read and change files in this folder and use Git when available.": "Les agents peuvent lire et modifier les fichiers de ce dossier et utiliser Git si disponible.",
-  "Agents in this Project read and change files in this folder.": "Les agents de ce projet lisent et modifient les fichiers de ce dossier.",
   "Alert when a background turn finishes.": "Alerter quand un tour en arrière-plan se termine.",
   "Alert when a running turn fails or is interrupted.": "Alerter quand un tour en cours échoue ou est interrompu.",
   "Alert when a thread asks a question or needs a secret to continue.": "Alerter quand un fil pose une question ou a besoin d’un secret pour continuer.",
@@ -4725,7 +4724,6 @@
   "Thread {0}": "Fil {0}",
   "Thread {0} · Expires {1}. Approval allows this transfer only. Confirm the move on {2}.": "Fil {0} · Expire {1}. L’approbation n’autorise que ce transfert. Confirmez le transfert sur {2}.",
   "Threads": "Fils",
-  "Threads can share memory in this Project. They cannot open files or run commands.": "Les fils peuvent partager la mémoire de ce projet. Ils ne peuvent ni ouvrir des fichiers ni exécuter des commandes.",
   "Threads from": "Fils de",
   "Threads that need an answer, an approval or a look show up here.": "Les fils qui attendent une réponse, une approbation ou un coup d’œil apparaissent ici.",
   "Through a relay": "Via un relais",
@@ -5833,7 +5831,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Première exécution {2}{3}. Chaque exécution est un nouveau tour dans ce fil, sur une nouvelle session, avec ce prompt{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Première exécution {2}{3}. Chaque exécution est un nouveau tour dans ce fil avec ce prompt{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Première exécution {2}{3}. Chaque exécution démarre un nouveau fil dans ce projet avec ce prompt{4}.{5}{6}",
-  "“{0}” is added on {1}. Start threads for this Project on that computer.": "« {0} » a été ajouté sur {1}. Démarrez les fils de ce projet sur cet ordinateur.",
   "“{0}” is ready": "« {0} » est prêt",
   "↑ {0} in": "↑ {0} entrée",
   "↓ {0} out": "↓ {0} sortie"

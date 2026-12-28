@@ -22,6 +22,28 @@ const names = (groups: ReturnType<typeof arrangeMobileThreads>) =>
   groups.map((group) => [group.label, group.rows.map((entry) => entry.threadId)]);
 
 describe("arranging a mode's threads on the phone", () => {
+  it("keeps all three counts under a short list and omits empty groups in a filter or empty state", () => {
+    const arrange = (rows: ReadonlyArray<MobileInboxRow>, whole: boolean) =>
+      names(
+        arrangeMobileThreads({
+          rows,
+          whole,
+          arrangement: "status",
+          projectName: () => undefined,
+          now,
+        }),
+      );
+    const quiet = [row("one"), row("two")];
+    expect(arrange(quiet, true)).toEqual([
+      ["Idle", ["one", "two"]],
+      ["Working", []],
+      ["Snoozed", []],
+      ["Settled", []],
+    ]);
+    expect(arrange(quiet, false)).toEqual([["Idle", ["one", "two"]]]);
+    expect(arrange([], true)).toEqual([]);
+  });
+
   it("orders Status by what the person does next, each thread once", () => {
     const groups = arrangeMobileThreads({
       arrangement: "status",
@@ -30,6 +52,7 @@ describe("arranging a mode's threads on the phone", () => {
         row("idle"),
         row("running", { live: "working" }),
         row("asks", { live: "needs-input" }),
+        row("running-ask", { live: "working", waitingAsk: { label: "Approval" } }),
         row("pinned-and-asks", { pinned: true, live: "needs-input" }),
         row("finished", { unread: true }),
         row("waits", { mode: "code", waitingSince: "2026-11-14T08:00:00.000Z" }),
@@ -37,7 +60,7 @@ describe("arranging a mode's threads on the phone", () => {
     });
     expect(names(groups)).toEqual([
       ["Pinned", ["pinned-and-asks"]],
-      ["Needs you", ["asks"]],
+      ["Needs you", ["asks", "running-ask"]],
       ["Finished", ["finished"]],
       ["Waiting", ["waits"]],
       ["Idle", ["idle"]],
@@ -69,7 +92,7 @@ describe("arranging a mode's threads on the phone", () => {
     expect(names(groups)).toEqual([["Waiting", ["on its pull request"]]]);
   });
 
-  it("keeps running threads at the foot of Status, and in place under their Project", () => {
+  it("keeps unpinned running threads at the foot of List and Projects only once", () => {
     const rows = [
       row("running", { live: "working", projectId: "p-1" }),
       row("pinned-running", { live: "working", pinned: true }),
@@ -79,7 +102,11 @@ describe("arranging a mode's threads on the phone", () => {
       names(arrangeMobileThreads({ arrangement, projectName: () => "Octant", rows, now }));
     expect(labels("status").at(-1)).toEqual(["Working", ["running"]]);
     expect(labels("status")[0]).toEqual(["Pinned", ["pinned-running"]]);
-    expect(labels("projects")).toContainEqual(["Octant", ["quiet", "running"]]);
+    expect(labels("projects")).toEqual([
+      ["Octant", ["quiet"]],
+      ["No Project", ["pinned-running"]],
+      ["Working", ["running"]],
+    ]);
   });
 
   it("groups by Project with chats that have no folder last, newest Project first", () => {
