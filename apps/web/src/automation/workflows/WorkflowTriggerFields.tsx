@@ -412,7 +412,9 @@ function BoundTriggerControls(props: {
       <span>{automationTriggerSummary(binding.trigger)}</span>
       {event === undefined ? null : (
         <>
-          <span>{event.phase === "needs-rearm" ? "Needs re-arm" : event.phase}</span>
+          <span>
+            {event.phase === "needs-rearm" ? "Stopped until you turn it on again" : event.phase}
+          </span>
           {onControl !== undefined && (event.phase === "held" || event.phase === "needs-rearm") ? (
             <>
               <OctantButton
@@ -429,9 +431,9 @@ function BoundTriggerControls(props: {
                     {event.reason === "source-changed"
                       ? "The connection changed. Check the account and source before continuing. "
                       : ""}
-                    Re-arming resets the automatic start allowance and skips {event.pendingCount}{" "}
-                    pending {event.pendingCount === 1 ? "event" : "events"} and any events already
-                    at the source.
+                    Turning it on again starts a new count of runs. It skips {event.pendingCount}{" "}
+                    {event.pendingCount === 1 ? "event that waits" : "events that wait"} and what is
+                    already at the source.
                   </p>
                   <OctantButton
                     size="sm"
@@ -446,7 +448,7 @@ function BoundTriggerControls(props: {
                       setReview(false);
                     }}
                   >
-                    Skip pending events and re-arm
+                    Skip the events that wait and turn on
                   </OctantButton>
                 </>
               ) : null}
@@ -457,8 +459,8 @@ function BoundTriggerControls(props: {
       {file === undefined || onControl === undefined ? null : (
         <>
           <span>
-            {file.phase === "needs-rearm" ? "Needs re-arm" : file.phase} · {file.remainingStarts}{" "}
-            runs left
+            {file.phase === "needs-rearm" ? "Stopped until you turn it on again" : file.phase} ·{" "}
+            {file.remainingStarts} runs left
           </span>
           {repairFolder ? (
             <>
@@ -489,7 +491,7 @@ function BoundTriggerControls(props: {
               disabled={props.busy}
               onClick={() => setReview(!review)}
             >
-              Review and re-arm
+              Review and turn on again
             </OctantButton>
           )}
           {review ? (
@@ -507,7 +509,7 @@ function BoundTriggerControls(props: {
                 </p>
               )}
               <OctantButton size="sm" disabled={props.busy} onClick={() => rearm("skip")}>
-                Skip changes and re-arm
+                Skip changes and turn on
               </OctantButton>
               <OctantButton
                 size="sm"
@@ -515,7 +517,7 @@ function BoundTriggerControls(props: {
                 disabled={props.busy || file.heldFiles.length === 0}
                 onClick={() => rearm("run-once")}
               >
-                Run once and re-arm
+                Run once and turn on
               </OctantButton>
             </>
           ) : null}

@@ -1,5 +1,9 @@
 import { useId } from "react";
-import type { AutomationEventSourceChoice } from "@octant/contracts";
+import {
+  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  type AutomationEventSourceChoice,
+} from "@octant/contracts";
 import {
   routineEventFieldNote,
   routineEventFieldShown,
@@ -10,6 +14,10 @@ import {
 } from "@octant/domain/routine-schedule-form";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+
+/** How a condition is written, once, under the first: the others are written alike. */
+const CONDITION_NOTE =
+  "The automation runs when every condition holds. Write each like “body.action is opened, reopened”: a part of the body, headers or query, then is, is-not, starts-with or exists, then the value.";
 
 export function RoutineEventFields(props: {
   readonly trigger: RoutineScheduleFormState;
@@ -44,7 +52,8 @@ export function RoutineEventFields(props: {
           </p>
         ) : (
           <p className="automation-editor__note" id={`${id}-source-hint`}>
-            What an event says is outside text. It cannot change this automation or what it may do.
+            An event can start this automation. Nothing written in the event can change the
+            automation or what it may do.
           </p>
         )}
       </div>
@@ -57,7 +66,17 @@ export function RoutineEventFields(props: {
               : undefined;
           const current = props.trigger.eventFilters[field.id] ?? "";
           const note = routineEventFieldNote(field, props.trigger.eventFilters);
-          const noteId = note === undefined ? undefined : `${id}-${field.id}-note`;
+          const condition =
+            selected.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID &&
+            field.id.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX);
+          const firstCondition =
+            condition && field.id === `${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}1`;
+          const noteId =
+            note !== undefined
+              ? `${id}-${field.id}-note`
+              : condition
+                ? `${id}-condition-note`
+                : undefined;
           return (
             <div className="automation-editor__field" key={field.id}>
               <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
@@ -84,9 +103,9 @@ export function RoutineEventFields(props: {
                   ))}
                 </datalist>
               )}
-              {noteId === undefined ? null : (
+              {note === undefined && !firstCondition ? null : (
                 <p id={noteId} className="automation-editor__note">
-                  {note}
+                  {note ?? CONDITION_NOTE}
                 </p>
               )}
             </div>
@@ -108,8 +127,9 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-poll-hint`}>
-          Octant has to be running on this computer. The first check only notes what is there and
-          starts nothing. After a gap, the missed-run choice covers the events it can still see.
+          Octant checks only while it runs on this computer. The first check starts nothing: it only
+          notes what is already there. If Octant was closed, Missed runs decides what happens to the
+          events that came meanwhile.
         </p>
       </div>
       <div className="automation-editor__field">
@@ -128,7 +148,8 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-limit-hint`}>
-          Leave it empty for no limit. Re-arming starts the count again.
+          Leave it empty for no limit. Once the automation has stopped, turning it on again starts a
+          new count.
         </p>
       </div>
       <div className="automation-editor__field">
@@ -147,8 +168,8 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-waiting-hint`}>
-          Events that arrive during a run, or that a run may have caused, always wait for you.
-          Re-arming skips the ones that wait.
+          Events that arrive during a run, or that a run may have caused, always wait until you have
+          looked at them. Turning the automation on again skips the ones that wait.
         </p>
       </div>
     </>

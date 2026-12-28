@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
+import { readWebhookCondition } from "@octant/domain";
 import { RoutineEventFields } from "./RoutineEventFields";
 import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
 
@@ -53,6 +54,29 @@ describe("a routine's event fields", () => {
     replay.unmount();
     show({ endpoint: "AAAAAAAAAAAAAAAAAAAAAA" });
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+  });
+
+  it("says once how a condition is written, with one example, and ties it to every condition", () => {
+    const conditions = [1, 2].map((index) => ({
+      id: `when-${index}`,
+      label: `Condition ${index}`,
+      required: false,
+    }));
+    show({ "when-1": "body.action is opened" }, [
+      { ...source, fields: [...source.fields, ...conditions] },
+    ]);
+    const note = screen.getByText(/Write each like/);
+    for (const { label } of conditions) {
+      expect(screen.getByLabelText(label)).toHaveAccessibleDescription(note.textContent ?? "");
+    }
+    const example = /“([^”]+)”/.exec(note.textContent ?? "")?.[1] ?? "";
+    expect(readWebhookCondition(example)).toMatchObject({ test: { kind: "is" } });
+    // Each word the line offers is one the host reads.
+    for (const test of ["is", "is-not", "starts-with", "exists"]) {
+      expect(note).toHaveTextContent(test);
+      const value = test === "exists" ? "" : " opened";
+      expect(readWebhookCondition(`body.action ${test}${value}`)).toBeDefined();
+    }
   });
 
   it("shows the waiting bound of the chosen source, and none while the sources load", () => {

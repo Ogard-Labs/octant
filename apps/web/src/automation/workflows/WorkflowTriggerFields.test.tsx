@@ -49,9 +49,9 @@ it("shows the pending count and requires confirmation before skipping events", a
     },
   });
   await user.click(screen.getByRole("button", { name: "Review event source" }));
-  expect(screen.getByText(/4 pending events/)).toBeVisible();
+  expect(screen.getByText(/skips 4 events that wait/)).toBeVisible();
   expect(onControl).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Skip pending events and re-arm" }));
+  await user.click(screen.getByRole("button", { name: "Skip the events that wait and turn on" }));
   expect(onControl).toHaveBeenCalledWith({
     kind: "repair-trigger-source",
     automationId: id,
@@ -86,7 +86,7 @@ const fileSource = {
 };
 it("shows how many files the batch review leaves out", async () => {
   const { user } = show({ ...folder, fileSource, omittedHeldFiles: 7 });
-  await user.click(screen.getByRole("button", { name: "Review and re-arm" }));
+  await user.click(screen.getByRole("button", { name: "Review and turn on again" }));
   expect(screen.getByText(/7 more files/)).toBeVisible();
 });
 it("offers a folder repair before allowing another batch review", async () => {
@@ -94,7 +94,7 @@ it("offers a folder repair before allowing another batch review", async () => {
     ...folder,
     fileSource: { ...fileSource, reason: "source-changed" },
   });
-  expect(screen.queryByRole("button", { name: "Review and re-arm" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review and turn on again" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Repair folder" }));
   expect(onControl).toHaveBeenCalledWith({
     kind: "repair-trigger-source",

@@ -51,7 +51,9 @@ describe("file input status and person review", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent("Arming");
-    expect(screen.queryByRole("button", { name: "Review and re-arm" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Review and turn on again" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Check input status" })).toBeEnabled();
   });
   it("raises or clears the routine's activity history with the exact version it shows", async () => {
@@ -109,7 +111,7 @@ describe("file input status and person review", () => {
         refresh={() => undefined}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Review and re-arm" }));
+    await userEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
     const dialog = screen.getByRole("dialog", { name: "Review file input" });
     expect(dialog).toHaveTextContent("invoice.txt");
     expect(dialog).toHaveTextContent("new allowance of 8 automatic runs");
@@ -117,8 +119,8 @@ describe("file input status and person review", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(execute).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Review and re-arm" }));
-    await userEvent.click(screen.getByRole("button", { name: "Skip these changes and re-arm" }));
+    await userEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Skip these changes and turn on" }));
     expect(execute).toHaveBeenCalledWith(
       {
         kind: "rearm-file-automation",
@@ -129,7 +131,7 @@ describe("file input status and person review", () => {
         batchDigest: held.reviewDigest,
         disposition: "skip",
       },
-      "Input skipped and automation re-armed.",
+      "The files were skipped and the automation is on again.",
     );
   });
   it("does not reuse a displayed choice after the host observation changes", async () => {
@@ -146,7 +148,7 @@ describe("file input status and person review", () => {
         refresh={refresh}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Review and re-arm" }));
+    await userEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
     view.rerender(
       <AutomationFileSourceStatus
         automation={definition}
@@ -156,7 +158,7 @@ describe("file input status and person review", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("input review changed");
-    expect(screen.queryByRole("button", { name: "Run once and re-arm" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run once and turn on" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Refresh details and history" }));
     expect(refresh).toHaveBeenCalledOnce();
     expect(execute).not.toHaveBeenCalled();
@@ -209,10 +211,10 @@ describe("file input status and person review", () => {
       );
     }
     render(<ActualControl />);
-    await userEvent.click(await screen.findByRole("button", { name: "Review and re-arm" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Review and turn on again" }));
     vi.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Skip these changes and re-arm" }));
-    expect(screen.getByRole("button", { name: "Run once and re-arm" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Skip these changes and turn on" }));
+    expect(screen.getByRole("button", { name: "Run once and turn on" })).toBeDisabled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_001);
     });
@@ -221,10 +223,10 @@ describe("file input status and person review", () => {
     expect(screen.getByRole("button", { name: "Refresh details and history" })).toBeEnabled();
     expect(mutations).toBe(1);
     fireEvent.click(screen.getByRole("button", { name: "Close review" }));
-    fireEvent.click(screen.getByRole("button", { name: "Review and re-arm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
     expect(screen.getByRole("button", { name: "Refresh details and history" })).toBeEnabled();
     expect(
-      screen.queryByRole("button", { name: "Skip these changes and re-arm" }),
+      screen.queryByRole("button", { name: "Skip these changes and turn on" }),
     ).not.toBeInTheDocument();
     expect(mutations).toBe(1);
     await act(async () => {

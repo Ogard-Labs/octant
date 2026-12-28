@@ -455,6 +455,9 @@ host that could miss the handoff evidence.
   quiet check before an arrival counts again; a held batch stays held. Code completion is observed from the
   exact recorded operation, session, prompt, checkout and provider, never from
   the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
+  Re-arm is this document's word. The app says that a stopped automation is turned on again,
+  and its button reads **Review and turn on again** (2026-12-28; the iPhone app keeps
+  "Review and re-arm").
   Explicit Review/Re-arm requires current source and Project authority from a
   local window or a device the host's own person paired,
   no active run, and the displayed definition version. It skips held events,

@@ -83,8 +83,8 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { AutomationFileSourceStatus } from "./AutomationFileSourceStatus";
 import { AutomationEventSourceStatus } from "./AutomationEventSourceStatus";
 import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
-import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
 import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
+import { fileSourceLabel } from "./fileSourceLabel";
 import {
   automationAuthoritySummary,
   automationBlockedMessage,
@@ -845,7 +845,7 @@ function AutomationListBody(props: {
               const projectName = props.projectNames.get(String(summary.projectId)) ?? "Project";
               const sentence =
                 summary.trigger.kind === "file-arrival"
-                  ? `${routineFileSourceLabel(summary.fileSource)} · ${String(
+                  ? `${fileSourceLabel(summary.fileSource)} · ${String(
                       summary.fileSource?.remainingStarts ?? summary.trigger.automaticStartLimit,
                     )} starts remaining`
                   : routineScheduleLabel(summary.trigger, props.format);

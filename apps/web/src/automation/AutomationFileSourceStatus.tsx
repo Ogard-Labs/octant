@@ -12,11 +12,11 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import type { AutomationCenterController } from "./useAutomationCenterController";
+import { fileSourceLabel } from "./fileSourceLabel";
 import {
   AUTOMATION_RUN_LEVEL_OPTIONS,
   automationAuthoritySummary,
 } from "@octant/domain/automation-center-model";
-import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
 
 export function AutomationFileSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -90,8 +90,8 @@ export function AutomationFileSourceStatus(props: {
         disposition,
       },
       disposition === "skip"
-        ? "Input skipped and automation re-armed."
-        : "Reviewed input admitted once; automation re-armed.",
+        ? "The files were skipped and the automation is on again."
+        : "The files started one run and the automation is on again.",
     );
     if (current !== epoch.current) return;
     setBusy(false);
@@ -102,7 +102,7 @@ export function AutomationFileSourceStatus(props: {
     const failure =
       outcome.kind === "automation-command-failed" || outcome.kind === "automation-transport-failed"
         ? outcome.message
-        : "Could not re-arm this input. Refresh and try again.";
+        : "Could not turn the automation on again. Refresh and try again.";
     setMessage(failure);
     setRequiresRefresh(
       outcome.kind === "automation-transport-failed" ||
@@ -113,7 +113,7 @@ export function AutomationFileSourceStatus(props: {
     <section aria-label="File input" className="automation-editor__field automation-file-source">
       <h4>File input</h4>
       <p role="status">
-        {automation.lifecycle === "archived" ? "Archived" : routineFileSourceLabel(source)} ·{" "}
+        {automation.lifecycle === "archived" ? "Archived" : fileSourceLabel(source)} ·{" "}
         {source?.remainingStarts ?? automation.trigger.automaticStartLimit} automatic starts
         remaining
       </p>
@@ -161,7 +161,7 @@ export function AutomationFileSourceStatus(props: {
         the input.
       </p>
       {source?.phase === "held" ? (
-        <p>Run now starts a separate thread. It does not clear or re-arm this held input.</p>
+        <p>Run now starts a separate thread. The held files still wait for your review.</p>
       ) : null}
       <div className="automation-detail__actions">
         <OctantButton type="button" variant="secondary" onClick={props.refresh}>
@@ -181,7 +181,7 @@ export function AutomationFileSourceStatus(props: {
               setReview({ automation, source });
             }}
           >
-            Review and re-arm
+            Review and turn on again
           </OctantButton>
         ) : null}
       </div>
@@ -266,7 +266,7 @@ export function AutomationFileSourceStatus(props: {
               </p>
             ) : null}
             {review?.source.heldFiles.length === 0 ? (
-              <p>No changed files remain. Choose Skip to re-arm without a run.</p>
+              <p>No changed files remain. Choose Skip to turn it on again without a run.</p>
             ) : null}
             {stale ? (
               <p role="alert">
@@ -299,7 +299,7 @@ export function AutomationFileSourceStatus(props: {
                       void rearm("skip");
                     }}
                   >
-                    Skip these changes and re-arm
+                    Skip these changes and turn on
                   </OctantButton>
                   <OctantButton
                     type="button"
@@ -308,7 +308,7 @@ export function AutomationFileSourceStatus(props: {
                       void rearm("run-once");
                     }}
                   >
-                    Run once and re-arm
+                    Run once and turn on
                   </OctantButton>
                 </>
               )}

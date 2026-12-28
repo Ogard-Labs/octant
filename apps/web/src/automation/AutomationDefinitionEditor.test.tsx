@@ -301,7 +301,7 @@ describe("AutomationDefinitionEditor creation", () => {
       "first scan only sets a baseline",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "Stops after 8 runs until you review and re-arm it",
+      "Stops after 8 runs until you review it and turn it on again",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
       "cannot tell which program wrote a file",
