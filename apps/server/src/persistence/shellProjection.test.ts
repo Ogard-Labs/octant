@@ -186,6 +186,23 @@ afterEach(() => {
 });
 
 describe("ShellProjection", () => {
+  it("upgrades only built-in welcome titles in the matching saved layout", () => {
+    const { chat, work, code } = workspace.layouts;
+    if (chat.kind !== "pane" || work.kind !== "pane" || code.kind !== "pane")
+      throw new Error("expected one pane in each saved layout");
+    const restored = decodePersistedWindowWorkspace({
+      ...workspace,
+      layouts: {
+        chat: { ...chat, surface: { ...chat.surface, title: "Welcome to Chat" } },
+        work: { ...work, surface: { ...work.surface, title: "Welcome to Chat" } },
+        code: { ...code, surface: { ...code.surface, title: "New task" } },
+      },
+    });
+    expect(restored.layouts.chat).toMatchObject({ surface: { title: "New thread" } });
+    expect(restored.layouts.work).toMatchObject({ surface: { title: "Welcome to Chat" } });
+    expect(restored.layouts.code).toMatchObject({ surface: { title: "New thread" } });
+  });
+
   it("restores persisted Project surfaces without downgrading them", () => {
     const code = workspace.layouts.code;
     if (code.kind !== "pane") throw new Error("fixture code layout must be a pane");

@@ -187,16 +187,7 @@ export function workspaceWelcomeSurface(mode: ThreadRoute, id: WorkspaceTabId): 
   return { kind: "welcome", id, mode, title: NEW_THREAD_TITLE };
 }
 
-const LEGACY_WELCOME_TITLES: Readonly<Record<ThreadRoute, ReadonlyArray<string>>> = {
-  [THREAD_ROUTE.text]: ["Welcome to Chat"],
-  [THREAD_ROUTE.folder]: ["Welcome to Work"],
-  [THREAD_ROUTE.checkout]: ["Welcome to Code", "New task"],
-};
-
-/** Display the current name for a built-in welcome pane without rewriting a saved layout. */
-export function workspaceWelcomeTitle(mode: ThreadRoute, title: string): string {
-  return LEGACY_WELCOME_TITLES[mode].includes(title) ? NEW_THREAD_TITLE : title;
-}
+export { workspaceWelcomeTitle } from "./workspaceTitleMigration";
 
 /**
  * Whether replies in this mode predict the person's next message. Absent

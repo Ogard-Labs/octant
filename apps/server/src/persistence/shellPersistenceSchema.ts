@@ -12,6 +12,7 @@ import {
   WorkspaceLayoutReplaced,
 } from "@octant/contracts";
 import { copySidebarRowLayout, sidebarRowLayoutHasField } from "@octant/domain";
+import { workspaceWelcomeTitle } from "@octant/domain/shell-policy";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
 import { Schema, SchemaGetter } from "effect";
 
@@ -191,8 +192,11 @@ function sanitizePersistedWorkspace(value: unknown): unknown {
   if (!isRecord(value) || !isRecord(value.layouts)) return value;
   const layouts = {
     [THREAD_ROUTE.text]: sanitizeLayout(value.layouts[THREAD_ROUTE.text], THREAD_ROUTE.text),
-    [THREAD_ROUTE.folder]: sanitizeLayout(value.layouts.work, THREAD_ROUTE.folder),
-    [THREAD_ROUTE.checkout]: sanitizeLayout(value.layouts.code, THREAD_ROUTE.checkout),
+    [THREAD_ROUTE.folder]: sanitizeLayout(value.layouts[THREAD_ROUTE.folder], THREAD_ROUTE.folder),
+    [THREAD_ROUTE.checkout]: sanitizeLayout(
+      value.layouts[THREAD_ROUTE.checkout],
+      THREAD_ROUTE.checkout,
+    ),
   };
   const contextByMode = isRecord(value.contextByMode)
     ? {
@@ -200,9 +204,12 @@ function sanitizePersistedWorkspace(value: unknown): unknown {
           value.contextByMode[THREAD_ROUTE.text],
           THREAD_ROUTE.text,
         ),
-        [THREAD_ROUTE.folder]: sanitizeContextKey(value.contextByMode.work, THREAD_ROUTE.folder),
+        [THREAD_ROUTE.folder]: sanitizeContextKey(
+          value.contextByMode[THREAD_ROUTE.folder],
+          THREAD_ROUTE.folder,
+        ),
         [THREAD_ROUTE.checkout]: sanitizeContextKey(
-          value.contextByMode.code,
+          value.contextByMode[THREAD_ROUTE.checkout],
           THREAD_ROUTE.checkout,
         ),
       }
@@ -341,6 +348,9 @@ function sanitizeSurface(value: unknown, mode: ThreadRoute): unknown {
     // pane model has no strip, so the flag is dropped on decode.
     const { pinned: _pinned, ...withoutPin } = value;
     return decodeOrWelcome(withoutPin, welcomeInPlace);
+  }
+  if (value.kind === "welcome" && value.mode === mode && typeof value.title === "string") {
+    return { ...value, title: workspaceWelcomeTitle(mode, value.title) };
   }
   if (["welcome", "settings", "project"].includes(value.kind)) return value;
   // Unknown kinds and the retired `unavailable` placeholder both render the
