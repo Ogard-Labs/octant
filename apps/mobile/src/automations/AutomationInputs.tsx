@@ -10,7 +10,10 @@ import {
 } from "@octant/contracts";
 import { automationAuthoritySummary } from "@octant/domain/automation-center-model";
 import { automationDraftOfDefinition } from "@octant/domain/automation-editor-form";
-import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
+import {
+  routineFileSourceAwaitsReview,
+  routineFileSourceLabel,
+} from "@octant/domain/routine-file-source-presentation";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { space, useTheme } from "../../design-system";
@@ -55,10 +58,7 @@ export function fileReviewOf(
     automation.lifecycle === "archived" ||
     source?.sourceIdentity === undefined ||
     source.reviewDigest === undefined ||
-    !(
-      source.phase === "held" ||
-      (source.phase === "needs-rearm" && source.reason === "automatic-start-limit")
-    )
+    !routineFileSourceAwaitsReview(source)
   ) {
     return undefined;
   }

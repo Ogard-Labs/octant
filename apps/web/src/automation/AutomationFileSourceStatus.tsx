@@ -17,6 +17,7 @@ import {
   AUTOMATION_RUN_LEVEL_OPTIONS,
   automationAuthoritySummary,
 } from "@octant/domain/automation-center-model";
+import { routineFileSourceAwaitsReview } from "@octant/domain/routine-file-source-presentation";
 
 export function AutomationFileSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -49,8 +50,7 @@ export function AutomationFileSourceStatus(props: {
   const canReview =
     automation.lifecycle !== "archived" &&
     source !== undefined &&
-    (source.phase === "held" ||
-      (source.phase === "needs-rearm" && source.reason === "automatic-start-limit")) &&
+    routineFileSourceAwaitsReview(source) &&
     source.sourceIdentity !== undefined &&
     source.reviewDigest !== undefined;
   const stale =

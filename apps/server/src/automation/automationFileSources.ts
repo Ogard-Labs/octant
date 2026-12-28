@@ -6,6 +6,7 @@ import type {
   UtcTimestamp,
   AutomationCommand,
 } from "@octant/contracts";
+import { routineFileSourceAwaitsReview } from "@octant/domain/routine-file-source-presentation";
 import type { WorkFilesystemPort } from "../work/workFilesystemPort";
 import type { WorkFileWatchPort, WorkFileWatchSubscription } from "../work/workFileWatchPort";
 import type { AutomationProjection } from "./automationProjection";
@@ -104,8 +105,7 @@ export class AutomationFileSources {
       this.#reviews.has(command.automationId) ||
       this.#scanning >= 2 ||
       !checkpoint.baselineReady ||
-      (checkpoint.phase !== "held" &&
-        !(checkpoint.phase === "needs-rearm" && checkpoint.reason === "automatic-start-limit"))
+      !routineFileSourceAwaitsReview(checkpoint)
     )
       throw new AutomationFileSourceReviewError(
         "The input is still settling or the review changed. Refresh and try again.",

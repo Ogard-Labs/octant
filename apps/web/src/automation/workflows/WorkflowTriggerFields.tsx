@@ -19,6 +19,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { automationTriggerSummary } from "@octant/domain/automation-center-model";
+import { routineFileSourceAwaitsReview } from "@octant/domain/routine-file-source-presentation";
 import {
   initialRoutineScheduleState,
   routineScheduleFormValue,
@@ -484,7 +485,7 @@ function BoundTriggerControls(props: {
                 Repair folder
               </OctantButton>
             </>
-          ) : file.reviewDigest === undefined ? null : (
+          ) : file.reviewDigest === undefined || !routineFileSourceAwaitsReview(file) ? null : (
             <OctantButton
               size="sm"
               variant="outline"

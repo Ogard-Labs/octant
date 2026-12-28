@@ -84,10 +84,18 @@ const fileSource = {
   reviewDigest: "b".repeat(64),
   heldFiles: Array.from({ length: 32 }, (_, index) => String(index) + ".txt"),
 };
+const heldSource = { ...fileSource, phase: "held", reason: "input-changed-while-running" };
 it("shows how many files the batch review leaves out", async () => {
-  const { user } = show({ ...folder, fileSource, omittedHeldFiles: 7 });
+  const { user } = show({ ...folder, fileSource: heldSource, omittedHeldFiles: 7 });
   await user.click(screen.getByRole("button", { name: "Review and turn on again" }));
   expect(screen.getByText(/7 more files/)).toBeVisible();
+});
+it.each([
+  ["watching", undefined],
+  ["needs-rearm", "definition-changed"],
+])("offers no review the host would refuse, while the folder is %s", (phase, reason) => {
+  show({ ...folder, fileSource: { ...fileSource, phase, reason, heldFiles: [] } });
+  expect(screen.queryByRole("button", { name: "Review and turn on again" })).toBeNull();
 });
 it("offers a folder repair before allowing another batch review", async () => {
   const { user, onControl } = show({

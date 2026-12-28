@@ -71,6 +71,7 @@ async function fixture(
   filesystem: WorkFilesystemPort = liveWorkFilesystem,
   missedRunPolicy: "skip" | "run-once" = "skip",
   resumeDirectory?: string,
+  automaticStartLimit = 8,
 ) {
   const directory =
     resumeDirectory ?? (await realpath(await mkdtemp(join(tmpdir(), "octant-file-source-"))));
@@ -96,7 +97,7 @@ async function fixture(
       includeExtensions: ["txt"],
       excludeDirectories: [],
       settleSeconds: 2,
-      automaticStartLimit: 8,
+      automaticStartLimit,
     },
     nextDueAt: null,
   });
@@ -271,6 +272,29 @@ function reviewCommand(
   });
   if (command.kind !== "rearm-file-automation") throw new Error("Expected review command");
   return command;
+}
+
+/** One change the person makes from the automation's page, at its current version. */
+function personChange(
+  host: Awaited<ReturnType<typeof fixture>>,
+  change:
+    | { readonly kind: "pause-automation" | "resume-automation" }
+    | {
+        readonly kind: "change-file-automation-activity-window";
+        readonly change: { readonly kind: "clear" };
+      },
+) {
+  const definition = host.projection.getDefinition(host.definition.id);
+  if (definition === undefined) throw new Error("Missing definition");
+  return host.commands.execute(
+    decodeAutomationCommand({
+      ...change,
+      automationId: definition.id,
+      expectedVersion: definition.version,
+      principal: automationLocalWindowPrincipal(),
+      origin: { kind: "interactive" },
+    }),
+  );
 }
 
 describe("file input reconciliation on the host routine owner", () => {
@@ -919,6 +943,85 @@ describe("file input reconciliation on the host routine owner", () => {
         automaticStarts: 0,
         armGeneration: 2,
       });
+    },
+  );
+
+  it("shows a paused automation's held input as held, and Resume names the review it waits for", async () => {
+    const host = await heldFixture();
+    expect(personChange(host, { kind: "pause-automation" }).kind).toBe("automation-paused");
+    expect(host.projection.getFileSourceSummary(host.definition.id)).toMatchObject({
+      phase: "held",
+      heldFiles: ["held.txt"],
+    });
+    expect(personChange(host, { kind: "resume-automation" })).toMatchObject({
+      reason: "blocked",
+      message:
+        "This automation waits for your review. Under File input, choose Review and turn on again.",
+    });
+  });
+
+  it.each([
+    ["resumes with runs left", 8],
+    ["asks for the review when it is out of runs", 1],
+  ])(
+    "paused while its own run worked, Resume names Clear history, and then %s",
+    async (_name, automaticStartLimit) => {
+      const host = await fixture(liveWorkFilesystem, "skip", undefined, automaticStartLimit);
+      await host.sources.reconcile();
+      host.advance();
+      await host.sources.reconcile();
+      await writeFile(join(host.directory, "Inbox/first.txt"), "first arrival");
+      await host.sources.reconcile();
+      host.advance();
+      await host.sources.reconcile();
+      const run = host.projection.latestRun(host.definition.id);
+      if (run === undefined) throw new Error("Expected the ordinary automatic claim");
+      host.activity("busy");
+      await host.sources.reconcile();
+      expect(personChange(host, { kind: "pause-automation" }).kind).toBe("automation-paused");
+      host.store.appendRunStatusChanged({
+        automationId: run.automationId,
+        runId: run.id,
+        previousLifecycle: run.lifecycle,
+        lifecycle: "failed",
+        failure: { reason: "runtime-failed", message: "Controlled fixture terminal result" },
+        version: run.version + 1,
+        expectedVersion: run.version,
+        updatedAt: run.updatedAt,
+      });
+      host.activity("quiet");
+      expect(host.projection.getFileSourceSummary(host.definition.id)?.phase).toBe("paused");
+      expect(personChange(host, { kind: "resume-automation" })).toMatchObject({
+        reason: "blocked",
+        message:
+          "Octant has to check the input folder again first. Under Activity history, choose Clear history, then Resume.",
+      });
+      expect(
+        personChange(host, {
+          kind: "change-file-automation-activity-window",
+          change: { kind: "clear" },
+        }).kind,
+      ).toBe("automation-updated");
+      const resumed = personChange(host, { kind: "resume-automation" });
+      if (automaticStartLimit > 1) {
+        expect(resumed.kind).toBe("automation-resumed");
+        return;
+      }
+      expect(resumed).toMatchObject({
+        reason: "blocked",
+        message: expect.stringContaining("choose Review and turn on again"),
+      });
+      expect(host.projection.getFileSourceSummary(host.definition.id)).toMatchObject({
+        phase: "needs-rearm",
+        reason: "automatic-start-limit",
+      });
+      const command = reviewCommand(host, "skip");
+      const proof = await host.sources.prepareRearm({
+        command,
+        current: () => true,
+        signal: new AbortController().signal,
+      });
+      expect(host.commands.execute(command, undefined, proof).kind).toBe("automation-resumed");
     },
   );
 
