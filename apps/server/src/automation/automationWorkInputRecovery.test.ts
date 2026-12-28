@@ -5,7 +5,7 @@ import {
   decodeThreadId,
   decodeFolderTurnId,
   decodeFolderTurnRequestId,
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   type FolderTurnState,
 } from "@octant/contracts";
 import { FolderTurnProjection } from "../work/folderTurnProjection";
@@ -84,7 +84,7 @@ function fixture() {
       },
       prompt: definition.taskPrompt,
       externalInput: folderExternalInputReceipt(context),
-      capabilities: WORK_TURN_CAPABILITIES,
+      capabilities: FOLDER_TURN_CAPABILITIES,
       acceptedAt: definition.createdAt,
     }),
   );

@@ -396,7 +396,7 @@ export class ThreadMentionService {
    * The renderer's ids are only hints; the current window's Openable directory
    * remains the authority at the moment the provider asks to send.
    */
-  async chatDialogueTargets(
+  async folderlessDialogueTargets(
     windowId: WindowId,
     threadIds: ReadonlyArray<MentionableThreadId>,
   ): Promise<ReadonlyArray<ThreadMentionDirectoryThread>> {
@@ -747,10 +747,10 @@ const THREAD_MENTION_SOURCE_LABEL = "thread-mention";
  */
 export function codeMentionWithinReach(input: {
   readonly workspace: WindowWorkspace;
-  readonly readerCodeProjectId: ProjectId | undefined;
+  readonly readerCheckoutProjectId: ProjectId | undefined;
   readonly mentionedProjectId: ProjectId;
 }): boolean {
-  const reach = input.readerCodeProjectId ?? input.workspace.contextByMode.code.projectId;
+  const reach = input.readerCheckoutProjectId ?? input.workspace.contextByMode.code.projectId;
   return reach !== null && String(reach) === String(input.mentionedProjectId);
 }
 
@@ -762,16 +762,16 @@ export function codeMentionWithinReach(input: {
  * Project, so without this a Chat pane of another Project would make its
  * threads attachable from the composer beside it.
  */
-export function chatMentionWithinReach(input: {
+export function folderlessMentionWithinReach(input: {
   readonly workspace: WindowWorkspace;
   /** The composer's Chat Project; `undefined` when the composer is not a text thread. */
-  readonly readerChatProjectId: ProjectId | null | undefined;
+  readonly readerMemoryProjectId: ProjectId | null | undefined;
   readonly mentionedProjectId: ProjectId | null;
 }): boolean {
   const reach =
-    input.readerChatProjectId === undefined
+    input.readerMemoryProjectId === undefined
       ? input.workspace.contextByMode.chat.projectId
-      : input.readerChatProjectId;
+      : input.readerMemoryProjectId;
   return String(reach) === String(input.mentionedProjectId);
 }
 

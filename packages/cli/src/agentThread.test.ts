@@ -1,6 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { sendSteeringFollowUp } from "./agentSteeringFollowUp";
-import { WORK_TURN_CAPABILITIES, decodeCancelFolderTurnCommand } from "@octant/contracts";
+import { FOLDER_TURN_CAPABILITIES, decodeCancelFolderTurnCommand } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   CHECKOUT_THREAD_TURNS,
@@ -950,7 +950,7 @@ describe("a text thread in the terminal's window", () => {
 });
 
 /** A text thread whose newest turn is parked on the lead's question. */
-function chatViewParkedOnQuestion(version = 7, outcome: "waiting" | "completed" = "waiting") {
+function folderlessViewParkedOnQuestion(version = 7, outcome: "waiting" | "completed" = "waiting") {
   const digest = "a".repeat(64);
   const turnId = "61000000-0000-4000-8000-000000000001";
   const attemptId = "62000000-0000-4000-8000-000000000001";
@@ -1035,7 +1035,7 @@ describe("a Chat lead's question in the terminal", () => {
   }
 
   it("is read from the turn's attempt while it waits for the answer", async () => {
-    const host = questionHost(() => chatViewParkedOnQuestion());
+    const host = questionHost(() => folderlessViewParkedOnQuestion());
     const snapshot = await agentThreadPort(host.session, "chat", folderlessThread.id).read();
     expect(snapshot?.pendingQuestion).toEqual({
       id: "call_1",
@@ -1045,7 +1045,7 @@ describe("a Chat lead's question in the terminal", () => {
   });
 
   it("carries what each option means when the provider gave it", async () => {
-    const parked = chatViewParkedOnQuestion();
+    const parked = folderlessViewParkedOnQuestion();
     const attempt = parked.turns[0]!.attempts[0] as unknown as {
       pendingQuestion: { options: Array<{ label: string; description?: string }> };
     };
@@ -1064,13 +1064,13 @@ describe("a Chat lead's question in the terminal", () => {
   });
 
   it("is not offered once the attempt has moved on", async () => {
-    const host = questionHost(() => chatViewParkedOnQuestion(8, "completed"));
+    const host = questionHost(() => folderlessViewParkedOnQuestion(8, "completed"));
     const snapshot = await agentThreadPort(host.session, "chat", folderlessThread.id).read();
     expect(snapshot?.pendingQuestion).toBeUndefined();
   });
 
   it("is answered with the command the app's transcript card sends, against the thread's current version", async () => {
-    const host = questionHost(() => chatViewParkedOnQuestion(9));
+    const host = questionHost(() => folderlessViewParkedOnQuestion(9));
     const port = agentThreadPort(host.session, "chat", folderlessThread.id);
     const snapshot = await port.read();
     const result = await port.answerQuestion?.(snapshot!.pendingQuestion!, "sqlite");
@@ -1093,7 +1093,9 @@ describe("a Chat lead's question in the terminal", () => {
   it("refuses an answer once the question was answered elsewhere, sending nothing", async () => {
     let answered = false;
     const host = questionHost(() =>
-      answered ? chatViewParkedOnQuestion(10, "completed") : chatViewParkedOnQuestion(9),
+      answered
+        ? folderlessViewParkedOnQuestion(10, "completed")
+        : folderlessViewParkedOnQuestion(9),
     );
     const port = agentThreadPort(host.session, "chat", folderlessThread.id);
     const question = (await port.read())!.pendingQuestion!;
@@ -1107,7 +1109,7 @@ describe("a Chat lead's question in the terminal", () => {
 
   /** A Chat turn parked on a provider's question set, which carries no plain options. */
   function parkedOnQuestionnaire(questions: ReadonlyArray<Record<string, unknown>>) {
-    const parked = chatViewParkedOnQuestion(9);
+    const parked = folderlessViewParkedOnQuestion(9);
     const attempt = parked.turns[0]!.attempts[0] as unknown as {
       pendingQuestion: Record<string, unknown>;
     };
@@ -1596,7 +1598,7 @@ describe("stopping a Work turn from the terminal", () => {
                   status: "running",
                   prompt: "Open the fixture",
                   transcript: [{ role: "user", text: "Open the fixture" }],
-                  capabilities: WORK_TURN_CAPABILITIES,
+                  capabilities: FOLDER_TURN_CAPABILITIES,
                   version: 1,
                   acceptedAt: now,
                   updatedAt: now,

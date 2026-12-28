@@ -47,10 +47,10 @@ import {
 } from "./privateListener.test-certs";
 import { listenerTlsPin } from "./remote/selfMadeListenerCertificate";
 import {
-  admittedParentChatContext,
+  admittedParentFolderlessContext,
   fatalStartupOutput,
   makeConfiguredProviderDriver,
-  MAX_CHAT_ATTACHMENT_BYTES,
+  MAX_FOLDERLESS_ATTACHMENT_BYTES,
   MAX_CODE_FILE_BODY_SIZE,
   MAX_JSON_REQUEST_BODY_SIZE,
   createExistingWorktreeCodeCheckoutObservation,
@@ -1329,7 +1329,7 @@ describe("startOctantServer", () => {
     );
 
     expect(stoppedWithActiveConnections).toBe(true);
-    expect(maxRequestBodySize).toBe(MAX_CHAT_ATTACHMENT_BYTES);
+    expect(maxRequestBodySize).toBe(MAX_FOLDERLESS_ATTACHMENT_BYTES);
     expect(MAX_JSON_REQUEST_BODY_SIZE).toBe(1_048_576);
   });
 
@@ -1491,7 +1491,7 @@ describe("startOctantServer", () => {
             desktopBridgeSecret: "desktop-secret",
             serve: (options) => {
               routeHandler = options.fetch;
-              expect(options.maxRequestBodySize).toBe(MAX_CHAT_ATTACHMENT_BYTES);
+              expect(options.maxRequestBodySize).toBe(MAX_FOLDERLESS_ATTACHMENT_BYTES);
               return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
             },
           });
@@ -1629,8 +1629,8 @@ describe("startOctantServer", () => {
             },
             serve: (options) => {
               routeHandler = options.fetch;
-              expect(options.maxRequestBodySize).toBe(MAX_CHAT_ATTACHMENT_BYTES);
-              expect(MAX_CHAT_ATTACHMENT_BYTES).toBeGreaterThan(MAX_CODE_FILE_BODY_SIZE);
+              expect(options.maxRequestBodySize).toBe(MAX_FOLDERLESS_ATTACHMENT_BYTES);
+              expect(MAX_FOLDERLESS_ATTACHMENT_BYTES).toBeGreaterThan(MAX_CODE_FILE_BODY_SIZE);
               expect(MAX_CODE_FILE_BODY_SIZE).toBeGreaterThan(MAX_JSON_REQUEST_BODY_SIZE);
               return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
             },
@@ -4206,7 +4206,7 @@ describe("startOctantServer", () => {
   });
 });
 
-describe("admittedParentChatContext", () => {
+describe("admittedParentFolderlessContext", () => {
   /** One attempt that ended with `outcome` after emitting `contentId`. */
   const attempt = (outcome: string, contentId: string) => ({
     outcome,
@@ -4217,12 +4217,12 @@ describe("admittedParentChatContext", () => {
   const view = (input: {
     readonly turns: ReadonlyArray<unknown>;
     readonly contents: ReadonlyArray<{ readonly contentId: string; readonly body: string }>;
-  }) => input as unknown as Parameters<typeof admittedParentChatContext>[0];
+  }) => input as unknown as Parameters<typeof admittedParentFolderlessContext>[0];
 
   it("admits the prompt but not the partial text of a parent attempt that failed", () => {
     // A child briefed with an abandoned fragment answers from text the parent
     // never accepted as its answer; the question it was created from stands.
-    const blocks = admittedParentChatContext(
+    const blocks = admittedParentFolderlessContext(
       view({
         turns: [
           {
@@ -4243,7 +4243,7 @@ describe("admittedParentChatContext", () => {
   });
 
   it("admits only the answer a retry produced, not the abandoned attempt before it", () => {
-    const blocks = admittedParentChatContext(
+    const blocks = admittedParentFolderlessContext(
       view({
         turns: [
           {
@@ -4268,7 +4268,7 @@ describe("admittedParentChatContext", () => {
   });
 
   it("admits only the newest answer after a regeneration, never both answers", () => {
-    const blocks = admittedParentChatContext(
+    const blocks = admittedParentFolderlessContext(
       view({
         turns: [
           {
@@ -4293,7 +4293,7 @@ describe("admittedParentChatContext", () => {
   });
 
   it("admits a completed exchange, and never the branch an edit superseded", () => {
-    const blocks = admittedParentChatContext(
+    const blocks = admittedParentFolderlessContext(
       view({
         turns: [
           {
@@ -4346,7 +4346,7 @@ describe("admittedParentChatContext", () => {
       { contentId: `answer-${index + 1}`, body: `answer ${index + 1}` },
     ]);
 
-    const blocks = admittedParentChatContext(view({ turns, contents }));
+    const blocks = admittedParentFolderlessContext(view({ turns, contents }));
 
     expect(blocks).toHaveLength(MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS);
     expect(blocks.every((block) => !block.text.startsWith("partial"))).toBe(true);

@@ -13,7 +13,7 @@ import { ComposerStashControls } from "../composer/ComposerStashControls";
 import { ComposerMenuActionProvider } from "../composer/ComposerMenuActions";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
 import type { ComposerStashSubmission } from "../composer/useComposerStash";
-import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
+import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_TURN_ATTACHMENTS } from "@octant/contracts";
 import type {
   ProviderInstanceId,
   ProviderModelId,
@@ -167,8 +167,8 @@ export function WorkOverview(props: WorkOverviewProps) {
     files: {
       current: images.staged.map((attachment) => attachment.file),
       change: images.replaceDraftFiles,
-      attachmentLimit: MAX_WORK_TURN_ATTACHMENTS,
-      attachmentByteLimit: MAX_WORK_ATTACHMENT_BYTES,
+      attachmentLimit: MAX_FOLDER_TURN_ATTACHMENTS,
+      attachmentByteLimit: MAX_FOLDER_ATTACHMENT_BYTES,
       readsImages: imageSupport !== false,
     },
   });

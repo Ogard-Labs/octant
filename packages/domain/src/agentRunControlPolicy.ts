@@ -13,7 +13,7 @@ import { AgentRunPolicyRejected, clampAgentRunAuthorityAgainstLiveGrant } from "
 
 export { AgentRunPolicyRejected };
 
-const CHAT_ROLES = ["research"] as const satisfies ReadonlyArray<AgentRunRole>;
+const FOLDERLESS_ROLES = ["research"] as const satisfies ReadonlyArray<AgentRunRole>;
 const WORK_ROLES = [
   "research",
   "implementation",
@@ -74,7 +74,7 @@ function assertExpectedVersion(run: AgentRun, expectedVersion: AggregateVersion)
 export function allowedAgentRunRolesForMode(mode: ThreadRoute): ReadonlyArray<AgentRunRole> {
   switch (mode) {
     case THREAD_ROUTE.text:
-      return CHAT_ROLES;
+      return FOLDERLESS_ROLES;
     case THREAD_ROUTE.folder:
       return WORK_ROLES;
     case THREAD_ROUTE.checkout:

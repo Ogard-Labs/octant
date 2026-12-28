@@ -45,7 +45,7 @@ import {
   decodeContextSubjectRef,
   decodeThreadFollowUpUpdated,
   decodeThreadWorkUpdated,
-  MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
   ThreadFollowUp as ThreadFollowUpSchema,
   ThreadWorkItem as ThreadWorkItemSchema,
   type FolderlessAttempt,
@@ -75,12 +75,12 @@ import { archivePageSql } from "./archivedThreads";
 import type { Projection } from "./projection";
 import {
   assertFolderlessThreadProjectionSchema,
-  CHAT_PROJECTION_SCHEMA_VERSION,
-  CHAT_SETTINGS_KEY,
+  FOLDERLESS_PROJECTION_SCHEMA_VERSION,
+  FOLDERLESS_SETTINGS_KEY,
   type FolderlessContentRole,
-  type PendingChatPurge,
+  type PendingFolderlessPurge,
   type ProjectedFolderlessContent,
-} from "./chatPersistenceSchema";
+} from "./folderlessThreadPersistenceSchema";
 import {
   AGENT_RESULT_STEERED,
   AGENT_RESULT_STEERING_AGGREGATE_TYPE,
@@ -119,16 +119,18 @@ const decodeThreadFollowUp = Schema.decodeUnknownSync(ThreadFollowUpSchema);
  * Keyed by turnId (not threadId) since it decides once for that
  * turn's entire lifetime, independent of the thread's own version.
  */
-export const CHAT_TURN_ROUTE_AGGREGATE_TYPE = "chat-turn-route";
+export const FOLDERLESS_TURN_ROUTE_AGGREGATE_TYPE = "chat-turn-route";
 
-export const CHAT_SETTINGS_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-000000000010");
+export const FOLDERLESS_SETTINGS_AGGREGATE_ID = decodeAggregateId(
+  "00000000-0000-4000-8000-000000000010",
+);
 
 export interface ProjectedFolderlessSettings {
   readonly settings: FolderlessSettings;
   readonly aggregateVersion: number;
 }
 
-const chatEventNames = new Set([
+const folderlessThreadEventNames = new Set([
   "chat.settings-updated@1",
   "thread.created@1",
   "thread.updated@1",
@@ -175,7 +177,7 @@ export class FolderlessThreadProjection implements Projection {
   }
 
   apply(connection: SqliteConnection, event: EventEnvelope): void {
-    if (!chatEventNames.has(event.eventName)) return;
+    if (!folderlessThreadEventNames.has(event.eventName)) return;
     assertEnvelope(event.eventVersion === 1);
 
     switch (event.eventName) {
@@ -329,14 +331,15 @@ export class FolderlessThreadProjection implements Projection {
 
   #applySettings(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(
-      event.aggregateType === "chat-settings" && event.aggregateId === CHAT_SETTINGS_AGGREGATE_ID,
+      event.aggregateType === "chat-settings" &&
+        event.aggregateId === FOLDERLESS_SETTINGS_AGGREGATE_ID,
     );
     const settings = decodeProjection(
       () => decodeFolderlessSettingsUpdated(event.payload).settings,
     );
     upsertSettings(connection).run(
-      CHAT_SETTINGS_KEY,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_SETTINGS_KEY,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(settings),
       event.aggregateVersion,
     );
@@ -349,7 +352,7 @@ export class FolderlessThreadProjection implements Projection {
     this.#upsertThread(connection, thread, event, true);
     upsertSearch(connection).run(
       thread.id,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       normalizeSearchText(thread.title),
       thread.updatedAt,
       event.globalSequence,
@@ -365,7 +368,7 @@ export class FolderlessThreadProjection implements Projection {
     this.#upsertThread(connection, thread, event);
     upsertSearch(connection).run(
       thread.id,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       normalizeSearchText(thread.title),
       thread.updatedAt,
       event.globalSequence,
@@ -389,7 +392,7 @@ export class FolderlessThreadProjection implements Projection {
     this.#upsertThread(connection, rewound.thread, event);
     upsertSearch(connection).run(
       rewound.thread.id,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       normalizeSearchText(rewound.thread.title),
       rewound.thread.updatedAt,
       event.globalSequence,
@@ -407,7 +410,7 @@ export class FolderlessThreadProjection implements Projection {
         marked.id,
         marked.threadId,
         marked.sequence,
-        CHAT_PROJECTION_SCHEMA_VERSION,
+        FOLDERLESS_PROJECTION_SCHEMA_VERSION,
         JSON.stringify(marked),
         event.aggregateVersion,
         marked.createdAt,
@@ -425,7 +428,7 @@ export class FolderlessThreadProjection implements Projection {
       turn.id,
       turn.threadId,
       turn.sequence,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(turn),
       event.aggregateVersion,
       turn.createdAt,
@@ -436,7 +439,7 @@ export class FolderlessThreadProjection implements Projection {
         attempt.id,
         turn.id,
         turn.threadId,
-        CHAT_PROJECTION_SCHEMA_VERSION,
+        FOLDERLESS_PROJECTION_SCHEMA_VERSION,
         JSON.stringify(attempt),
         event.aggregateVersion,
         event.globalSequence,
@@ -693,7 +696,7 @@ export class FolderlessThreadProjection implements Projection {
       attempt.id,
       attempt.turnId,
       attempt.threadId,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(attempt),
       event.aggregateVersion,
       event.globalSequence,
@@ -714,7 +717,7 @@ export class FolderlessThreadProjection implements Projection {
       updatedTurn.id,
       updatedTurn.threadId,
       updatedTurn.sequence,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(updatedTurn),
       event.aggregateVersion,
       updatedTurn.createdAt,
@@ -732,7 +735,7 @@ export class FolderlessThreadProjection implements Projection {
     // parent thread aggregate so the executable turn and its immutable route
     // receipt are one transaction.
     assertEnvelope(
-      (event.aggregateType === CHAT_TURN_ROUTE_AGGREGATE_TYPE &&
+      (event.aggregateType === FOLDERLESS_TURN_ROUTE_AGGREGATE_TYPE &&
         String(decision.turnId) === String(event.aggregateId)) ||
         (event.aggregateType === "thread.text" &&
           String(decision.threadId) === String(event.aggregateId)),
@@ -740,7 +743,7 @@ export class FolderlessThreadProjection implements Projection {
     upsertTurnRouteDecision(connection).run(
       decision.turnId,
       decision.threadId,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(decision),
       event.aggregateVersion,
       decision.decidedAt,
@@ -758,7 +761,7 @@ export class FolderlessThreadProjection implements Projection {
       attachment.id,
       attachment.threadId,
       attachment.turnId ?? null,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(attachment),
       event.aggregateVersion,
       event.globalSequence,
@@ -776,7 +779,7 @@ export class FolderlessThreadProjection implements Projection {
       citation.threadId,
       citation.turnId,
       citation.attemptId,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(citation),
       event.aggregateVersion,
       event.globalSequence,
@@ -790,7 +793,7 @@ export class FolderlessThreadProjection implements Projection {
     upsertWorkItem(connection).run(
       workItem.threadId,
       workItem.id,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(workItem),
       event.aggregateVersion,
       event.globalSequence,
@@ -803,7 +806,7 @@ export class FolderlessThreadProjection implements Projection {
     assertEnvelope(String(followUp.threadId) === String(event.aggregateId));
     upsertFollowUp(connection).run(
       followUp.threadId,
-      CHAT_PROJECTION_SCHEMA_VERSION,
+      FOLDERLESS_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(followUp),
       followUp.state,
       event.aggregateVersion,
@@ -943,7 +946,7 @@ export function readFolderlessSettings(
       FROM chat_settings_projection
       WHERE projection_key = ?
     `)
-    .get(CHAT_SETTINGS_KEY) as
+    .get(FOLDERLESS_SETTINGS_KEY) as
     | {
         readonly schema_version: number;
         readonly settings_json: string;
@@ -1287,7 +1290,8 @@ export function readFolderlessThreadNavigation(
     const thread = requireConversation(decodeThreadRow(connection, row));
     // Only a thread whose stop may still be current reads its turn order: a
     // retried or passed stop leaves its waiting attempt in history for good.
-    const limited = row.limit_waiting === 1 ? readChatLimitedFact(connection, thread) : undefined;
+    const limited =
+      row.limit_waiting === 1 ? readFolderlessThreadLimitedFact(connection, thread) : undefined;
     // Names the stopped attempt, so a client tells a retry that stopped again
     // from the stop it already announced.
     const stoppedAttemptId = limited?.attemptId ?? row.latest_failed_attempt ?? undefined;
@@ -1319,7 +1323,7 @@ export function readFolderlessThreadNavigation(
 }
 
 /** The current usage-limit stop on a thread's latest active turn, if any, and its attempt. */
-function readChatLimitedFact(
+function readFolderlessThreadLimitedFact(
   connection: SqliteConnection,
   thread: ThreadWithoutFolder,
 ): { readonly limited: ThreadUsageLimited; readonly attemptId: string } | undefined {
@@ -1889,7 +1893,7 @@ export function searchFolderlessTranscript(
   connection: SqliteConnection,
   query: string,
   excludeThreadIds: ReadonlySet<string> = new Set<string>(),
-  limit: number = MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
+  limit: number = MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
 ): FolderlessTranscriptSearchRows {
   const normalized = normalizeSearchText(query);
   if (normalized.length === 0 || limit <= 0) {
@@ -2085,9 +2089,9 @@ export function readAggregateVersion(
   return (row?.aggregate_version ?? 0) as AggregateVersion;
 }
 
-export function readPendingChatPurges(
+export function readPendingFolderlessPurges(
   connection: SqliteConnection,
-): ReadonlyArray<PendingChatPurge> {
+): ReadonlyArray<PendingFolderlessPurge> {
   const rows = connection
     .prepare(`
       SELECT thread_id, requested_at, last_sequence
@@ -2142,7 +2146,7 @@ export function readActiveFolderlessTurnIds(
  * must not pay for it (the navigation's limit read) can be held to that by
  * identity, not by how the SQL happens to be spelled.
  */
-export const CHAT_TURN_ORDER_SQL = `
+export const FOLDERLESS_TURN_ORDER_SQL = `
       SELECT turn_id, json_extract(turn_json, '$.supersedes') AS supersedes,
         json_type(turn_json, '$.rewound') IS NOT NULL AS rewound
       FROM chat_turn_projection
@@ -2154,7 +2158,7 @@ function readTurnIds(
   connection: SqliteConnection,
   threadId: string,
 ): { readonly journaled: ReadonlyArray<string>; readonly active: ReadonlyArray<string> } {
-  const order = connection.prepare(CHAT_TURN_ORDER_SQL).all(threadId) as ReadonlyArray<{
+  const order = connection.prepare(FOLDERLESS_TURN_ORDER_SQL).all(threadId) as ReadonlyArray<{
     readonly turn_id: string;
     readonly supersedes: string | null;
     readonly rewound: number;
@@ -2315,7 +2319,7 @@ function upsertTranscriptSearchContent(
     input.turnId,
     input.threadId,
     content.role,
-    CHAT_PROJECTION_SCHEMA_VERSION,
+    FOLDERLESS_PROJECTION_SCHEMA_VERSION,
     searchText,
     input.updatedAt,
     input.lastSequence,

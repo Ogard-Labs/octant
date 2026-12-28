@@ -215,7 +215,7 @@ async function codeRun(end: FakeTurnEnd = { kind: "completed" }): Promise<{
 }> {
   const h = new ScriptedTestHarness();
   harnesses.push(h);
-  h.receiver.codeProjects.add(PROJECT_ID);
+  h.receiver.checkoutProjects.add(PROJECT_ID);
   const runId = await h.start(h.enable());
   h.receiver.plan({ endsWith: end });
   h.script(runId).agent("triage", { brief: "Triage it." });

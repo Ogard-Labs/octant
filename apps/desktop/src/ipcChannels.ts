@@ -87,7 +87,7 @@ export const DESKTOP_IPC_CHANNELS = {
   nightlyDataImport: "octant:nightly-data:import",
   approvalSurfacePalette: "octant:window:approval-surface-palette",
   clearProviderCredential: "octant:provider-credential:clear",
-  codeDeepLink: "octant:code:deep-link",
+  desktopDeepLink: "octant:code:deep-link",
   close: "octant:window:close",
   projectWindowCapability: "octant:window:project-capability",
   windowStartup: "octant:window:startup",

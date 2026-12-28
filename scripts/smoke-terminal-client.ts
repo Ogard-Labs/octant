@@ -218,7 +218,7 @@ for (const width of [70, 80, 100, 160]) {
 
 const checkoutThreadId = "66000000-0000-4000-8000-000000000001";
 const waitingCheckoutThreadId = "66000000-0000-4000-8000-000000000002";
-const codeProjectId = "67000000-0000-4000-8000-000000000001";
+const checkoutProjectId = "67000000-0000-4000-8000-000000000001";
 const codeBindingId = "68000000-0000-4000-8000-000000000001";
 const checkoutId = "69000000-0000-4000-8000-000000000001";
 const repositoryId = `repo_${"a".repeat(64)}`;
@@ -232,7 +232,7 @@ const codeCheckout = {
 };
 const checkoutThread = (id: string, title: string) => ({
   id,
-  projectId: codeProjectId,
+  projectId: checkoutProjectId,
   bindingRevisionId: codeBindingId,
   repositoryId,
   checkoutId,
@@ -259,7 +259,7 @@ const checkoutThreads = [
   checkoutThread(waitingCheckoutThreadId, "Code task B"),
 ];
 const codeProject = {
-  id: codeProjectId,
+  id: checkoutProjectId,
   name: "Terminal smoke",
   type: "code",
   lifecycle: "active",
@@ -286,7 +286,7 @@ const codeRequest = (id: string, title: string) =>
   codeQuestionMode
     ? {
         mode: "code",
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         threadId: id,
         threadTitle: title,
         requestedAt: now,
@@ -304,7 +304,7 @@ const codeRequest = (id: string, title: string) =>
       }
     : {
         mode: "code",
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         threadId: id,
         threadTitle: title,
         requestedAt: now,
@@ -984,7 +984,7 @@ try {
 // A Work questionnaire is answered in the terminal one question at a time and
 // submitted whole through the Work request route the app's thread view uses.
 const folderThreadId = "6c000000-0000-4000-8000-000000000001";
-const workProjectId = "6c000000-0000-4000-8000-000000000002";
+const folderProjectId = "6c000000-0000-4000-8000-000000000002";
 const workRequestId = "6c000000-0000-4000-8000-000000000003";
 let workQuestionPending = true;
 let workApprovalPending = false;
@@ -1035,7 +1035,7 @@ const workSession = {
           threads: [
             {
               id: folderThreadId,
-              projectId: workProjectId,
+              projectId: folderProjectId,
               title: "Export report",
               lifecycle: "active",
               providerInstanceId: providerId,
@@ -1059,7 +1059,7 @@ const workSession = {
             ? [
                 {
                   mode: "work",
-                  projectId: workProjectId,
+                  projectId: folderProjectId,
                   threadId: folderThreadId,
                   threadTitle: "Export report",
                   requestedAt: now,
@@ -1074,7 +1074,7 @@ const workSession = {
               ? [
                   {
                     mode: "work",
-                    projectId: workProjectId,
+                    projectId: folderProjectId,
                     threadId: folderThreadId,
                     threadTitle: "Export report",
                     requestedAt: now,
@@ -1087,7 +1087,7 @@ const workSession = {
                 ? [
                     {
                       mode: "work",
-                      projectId: workProjectId,
+                      projectId: folderProjectId,
                       threadId: folderThreadId,
                       threadTitle: "Export report",
                       requestedAt: now,
@@ -1100,7 +1100,9 @@ const workSession = {
                 : [],
         },
       };
-    if (request.path === `/api/work/requests?projectId=${workProjectId}&threadId=${folderThreadId}`)
+    if (
+      request.path === `/api/work/requests?projectId=${folderProjectId}&threadId=${folderThreadId}`
+    )
       return {
         status: 200,
         body: {
@@ -1108,7 +1110,7 @@ const workSession = {
             ? [
                 {
                   requestId: workSecretId,
-                  projectId: workProjectId,
+                  projectId: folderProjectId,
                   threadId: folderThreadId,
                   providerInstanceId: providerId,
                   providerSessionId: "6c000000-0000-4000-8000-000000000004",
@@ -1128,7 +1130,7 @@ const workSession = {
               ? [
                   {
                     requestId: workApprovalId,
-                    projectId: workProjectId,
+                    projectId: folderProjectId,
                     threadId: folderThreadId,
                     providerInstanceId: providerId,
                     providerSessionId: "6c000000-0000-4000-8000-000000000004",
@@ -1148,7 +1150,7 @@ const workSession = {
                 ? [
                     {
                       requestId: workRequestId,
-                      projectId: workProjectId,
+                      projectId: folderProjectId,
                       threadId: folderThreadId,
                       providerInstanceId: providerId,
                       providerSessionId: "6c000000-0000-4000-8000-000000000004",

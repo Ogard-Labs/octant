@@ -48,7 +48,7 @@ export function ProviderNativeSetupSetting(props: ProviderNativeSetupSettingProp
   const name = keyProviderLabel(props.instance.driverKind);
   const settingId = `provider-${props.instance.id}-native-setup`;
   const unsupported = unsupportedFeatures(props.observed?.capabilities);
-  const chatBoundaryClause =
+  const folderlessThreadBoundaryClause =
     hostPlatform !== "win32"
       ? "Plan stays read-only. Text conversations never get folder or shell access."
       : props.instance.driverKind === "opencode"
@@ -64,8 +64,9 @@ export function ProviderNativeSetupSetting(props: ProviderNativeSetupSettingProp
           Its own agents, web search and fetch, skills, and the MCP servers, plugins, settings, and
           hooks in its home folder. On by default. Each call still follows the thread’s level.
           Octant still shows each agent and marks each web read. Turned off, web search and fetch
-          stay off in every thread, and Full access still turns the rest on. {chatBoundaryClause} A
-          Project’s own hooks, MCP servers, and plugins load only in a Project you trust for {name}.
+          stay off in every thread, and Full access still turns the rest on.{" "}
+          {folderlessThreadBoundaryClause} A Project’s own hooks, MCP servers, and plugins load only
+          in a Project you trust for {name}.
           {props.instance.driverKind === "mistral-vibe" ? (
             <>
               {" "}

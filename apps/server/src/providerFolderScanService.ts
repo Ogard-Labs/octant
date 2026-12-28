@@ -10,7 +10,7 @@ import {
   decodeImportProviderFoldersResult,
   decodeProjectId,
   decodeProviderFolderScanResult,
-  type CodeProject,
+  type CheckoutProject,
   type DiscoveredFolderProvider,
   type DiscoveredProviderFolderId,
   type EventActor,
@@ -88,7 +88,7 @@ export interface ProviderFolderScanServiceOptions {
     | ReadonlyArray<ProviderInstance>
     | Promise<ReadonlyArray<ProviderInstance>>;
   /** Archived scratch bindings stay private even when their threads are put away. */
-  readonly readCodeProjects: () => ReadonlyArray<Project>;
+  readonly readCheckoutProjects: () => ReadonlyArray<Project>;
   readonly isHostStrict: () => boolean;
   /** Whether Code currently requires a Git repository; defaults to false. */
   readonly requireGitRepository?: () => boolean;
@@ -146,7 +146,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
   readonly #readProviderInstances: () =>
     | ReadonlyArray<ProviderInstance>
     | Promise<ReadonlyArray<ProviderInstance>>;
-  readonly #readCodeProjects: () => ReadonlyArray<Project>;
+  readonly #readCheckoutProjects: () => ReadonlyArray<Project>;
   readonly #isHostStrict: () => boolean;
   readonly #requireGitRepository: () => boolean;
   readonly #bindingReceiptStore: Pick<BindingReceiptStorePort, "issue">;
@@ -164,7 +164,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
     this.#env = options.env ?? process.env;
     this.#discoveryPorts = options.discoveryPorts;
     this.#readProviderInstances = options.readProviderInstances;
-    this.#readCodeProjects = options.readCodeProjects;
+    this.#readCheckoutProjects = options.readCheckoutProjects;
     this.#isHostStrict = options.isHostStrict;
     this.#requireGitRepository = options.requireGitRepository ?? (() => false);
     this.#bindingReceiptStore = options.bindingReceiptStore;
@@ -634,9 +634,9 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
   }
 
   #projectFolders() {
-    const active = new Map<string, CodeProject>();
+    const active = new Map<string, CheckoutProject>();
     const scratch: string[] = [];
-    for (const project of this.#readCodeProjects()) {
+    for (const project of this.#readCheckoutProjects()) {
       if (project.type !== THREAD_ROUTE.checkout) continue;
       const root = project.binding.canonicalRoot;
       if (project.origin === "scratch") scratch.push(root);

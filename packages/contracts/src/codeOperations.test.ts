@@ -14,9 +14,9 @@ import {
   decodeCheckoutConversationTurnSteps,
   decodeCheckoutConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
-  MAX_CODE_TURN_STEPS_PAGE_SIZE,
+  MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
-  MAX_CODE_TURN_CHANGED_PATHS,
+  MAX_CHECKOUT_TURN_CHANGED_PATHS,
   decodeCodeOperationCommand,
   decodeCodeEvidenceBatchRequest,
   decodeCodeOperationApprovalReceipt,
@@ -1411,7 +1411,7 @@ describe("Code operation contracts", () => {
     ).toEqual({ steps: [step], nextCursor: 1, truncated: true });
     expect(() =>
       decodeCheckoutConversationTurnSteps({
-        steps: Array.from({ length: MAX_CODE_TURN_STEPS_PAGE_SIZE + 1 }, () => step),
+        steps: Array.from({ length: MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE + 1 }, () => step),
         truncated: false,
       }),
     ).toThrow();
@@ -1422,7 +1422,7 @@ describe("Code operation contracts", () => {
     for (const invalid of [
       { after: -1, limit: 10 },
       { after: 0, limit: 0 },
-      { after: 0, limit: MAX_CODE_TURN_STEPS_PAGE_SIZE + 1 },
+      { after: 0, limit: MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE + 1 },
     ]) {
       expect(() => decodeCheckoutConversationTurnStepsRequest(invalid)).toThrow();
     }
@@ -1484,7 +1484,7 @@ describe("Code operation contracts", () => {
       decodeCodeConversationPage(
         withRecord({
           ...changedFiles,
-          files: Array.from({ length: MAX_CODE_TURN_CHANGED_PATHS + 1 }, (_, index) => ({
+          files: Array.from({ length: MAX_CHECKOUT_TURN_CHANGED_PATHS + 1 }, (_, index) => ({
             ...file,
             path: `src/file-${index}.ts`,
           })),
@@ -2141,7 +2141,10 @@ it("lets Rewind name a preview and a scope, never supply paths", () => {
     files: { kind: "changes", changes: { files: [], total: 1, truncated: true } },
   };
   expect(decodeCodeOperationResult(preview)).toEqual(preview);
-  for (const threadPaths of [["../other"], Array(MAX_CODE_TURN_CHANGED_PATHS + 1).fill("path")]) {
+  for (const threadPaths of [
+    ["../other"],
+    Array(MAX_CHECKOUT_TURN_CHANGED_PATHS + 1).fill("path"),
+  ]) {
     expect(() =>
       decodeCodeOperationResult({
         ...preview,

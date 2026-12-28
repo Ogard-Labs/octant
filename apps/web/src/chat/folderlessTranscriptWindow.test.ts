@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 import {
   canvasCardsForShownRun,
   madeInShownRun,
-  joinChatViews,
+  joinFolderlessViews,
   joinDetachedRange,
-  refreshChatTail,
+  refreshFolderlessTail,
 } from "./folderlessTranscriptWindow";
 
 const now = "2026-07-20T08:00:00.000Z";
@@ -126,7 +126,7 @@ describe("joining text thread pages", () => {
     const newest = view([3, 4], { attachments: [attachment(4, 4)], receipts: [turnId(4)] });
     const earlier = view([1, 2], { attachments: [attachment(1, 1)], receipts: [turnId(1)] });
 
-    const joined = joinChatViews(newest, earlier, [...earlier.turns, ...newest.turns]);
+    const joined = joinFolderlessViews(newest, earlier, [...earlier.turns, ...newest.turns]);
 
     expect(ids(joined)).toEqual([1, 2, 3, 4].map(turnId));
     expect(joined.contents.map((content) => content.body)).toEqual([
@@ -153,7 +153,7 @@ describe("joining text thread pages", () => {
       lastSequence: 9,
     });
 
-    const refreshed = refreshChatTail(held, true, {
+    const refreshed = refreshFolderlessTail(held, true, {
       version: 1,
       view: newest,
       hasEarlier: true,
@@ -170,7 +170,7 @@ describe("joining text thread pages", () => {
 
   it("lets go of the bodies of turns the newest read no longer holds", () => {
     const held = view([1, 2, 3, 4]);
-    const refreshed = refreshChatTail(held, false, {
+    const refreshed = refreshFolderlessTail(held, false, {
       version: 1,
       view: view([2, 7]),
       hasEarlier: true,

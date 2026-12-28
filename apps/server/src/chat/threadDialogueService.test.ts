@@ -19,7 +19,7 @@ describe("ThreadDialogueService", () => {
   it("sends to an explicitly mentioned Chat and returns its completed reply", async () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
-      resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
+      resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
@@ -60,7 +60,7 @@ describe("ThreadDialogueService", () => {
   it("never offers a Side Chat a way to message the thread it is about", () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
-      resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
+      resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
@@ -81,7 +81,7 @@ describe("ThreadDialogueService", () => {
   it("refuses to start a turn in a Side Chat even when it was mentioned", async () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
-      resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
+      resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
@@ -106,7 +106,7 @@ describe("ThreadDialogueService", () => {
   it("refuses a target that was not explicitly mentioned", async () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
-      resolveChatTargets: async () => [],
+      resolveFolderlessTargets: async () => [],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
@@ -130,11 +130,11 @@ describe("ThreadDialogueService", () => {
 
   it("is offered as octant_ask_thread only when the turn mentions a text thread", async () => {
     const folderThreadId = decodeMentionableThreadId("80000000-0000-4000-8000-000000000001");
-    const resolveChatTargets = vi.fn(async () => [
+    const resolveFolderlessTargets = vi.fn(async () => [
       { threadId: targetThreadId, title: "Target Chat" },
     ]);
     const service = new ThreadDialogueService({
-      resolveChatTargets,
+      resolveFolderlessTargets,
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat: vi.fn(),
@@ -152,12 +152,12 @@ describe("ThreadDialogueService", () => {
       inputJson: JSON.stringify({ targetThreadId: folderThreadId, message: "Do this." }),
     });
     // Only the Chat mentions are ever resolved as targets.
-    expect(resolveChatTargets).toHaveBeenCalledWith(windowId, [targetThreadId]);
+    expect(resolveFolderlessTargets).toHaveBeenCalledWith(windowId, [targetThreadId]);
   });
 
   it("does not expose coordination tools to a target turn", () => {
     const service = new ThreadDialogueService({
-      resolveChatTargets: async () => [],
+      resolveFolderlessTargets: async () => [],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat: vi.fn(),
@@ -182,7 +182,7 @@ describe("ThreadDialogueService", () => {
       throw error;
     });
     const service = new ThreadDialogueService({
-      resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
+      resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
@@ -210,7 +210,7 @@ describe("ThreadDialogueService", () => {
   it("imposes no per-turn ask cap outside Strict", async () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     const service = new ThreadDialogueService({
-      resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
+      resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
@@ -239,7 +239,7 @@ describe("ThreadDialogueService", () => {
     const executeChat = vi.fn(async () => ({ kind: "turn-created", turn: { id: targetTurnId } }));
     let limit: number | undefined;
     const service = new ThreadDialogueService({
-      resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
+      resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
@@ -272,7 +272,7 @@ describe("ThreadDialogueService", () => {
     });
 
     const configuredService = new ThreadDialogueService({
-      resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
+      resolveFolderlessTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
       isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,

@@ -51,7 +51,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { decodeSpendCeilingReservationId, type SpendCeilingService } from "../spendCeilingService";
-import { WORK_TURN_SAFE_INPUT_TOKENS } from "../work/folderTurnContext";
+import { FOLDER_TURN_SAFE_INPUT_TOKENS } from "../work/folderTurnContext";
 import {
   ContextHarnessError,
   contextSourceKey,
@@ -1563,7 +1563,7 @@ function started(record: ContextCompactionRecord): ContextCommandResult {
  * where the host plans the thread, or the bound a Code turn is admitted under.
  */
 function upperBoundTokens(planned: ContextInspectorSnapshot | undefined): number {
-  return planned?.next.plan.safeInputBudget ?? WORK_TURN_SAFE_INPUT_TOKENS;
+  return planned?.next.plan.safeInputBudget ?? FOLDER_TURN_SAFE_INPUT_TOKENS;
 }
 
 function spentTokens(usage: ReportedCompactionUsage | undefined): number {

@@ -15,7 +15,7 @@ import type {
   CodeCheckoutIdentity,
   CheckoutThreadCommand,
   CheckoutThreadCommandResult,
-  CodeEnvironmentObservation,
+  CheckoutEnvironmentObservation,
   CodeOperationId,
   CodeProjectPullRequestRow,
   ThreadId,
@@ -31,7 +31,7 @@ import type {
 } from "@octant/contracts";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
-import { deriveCodeEnvironmentProjection } from "@octant/domain/shell-policy";
+import { deriveCheckoutEnvironmentProjection } from "@octant/domain/shell-policy";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CloudOff,
@@ -73,7 +73,7 @@ import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
 import type { ThreadMoveEnvironment } from "./threadMove/ThreadMoveControls";
 import { ThreadMovePromptScope } from "./threadMove/ThreadMovePromptScope";
 import { useRoutineAdds } from "./useRoutineAdds";
-import { useCodeEnvironmentController } from "./useCodeEnvironmentController";
+import { useCheckoutEnvironmentController } from "./useCheckoutEnvironmentController";
 import { useLocalServersController } from "./useLocalServersController";
 import { ChangeWorkingFolder, workingFolderLabel } from "./WorkingDirectoryControl";
 import { useOpenIn } from "./OpenInMenu";
@@ -286,7 +286,7 @@ const NO_OPEN_IN_APPLICATIONS: ReadonlyArray<OpenInApplicationId> = [];
  */
 export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
   const environmentOpen = props.environmentOpen === true;
-  const controller = useCodeEnvironmentController({
+  const controller = useCheckoutEnvironmentController({
     ...(props.projectClient === undefined ? {} : { client: props.projectClient }),
     enabled:
       props.project !== undefined &&
@@ -302,7 +302,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
   const developerControls = useProjectDeveloperControls(props.project?.id);
   const observed = controller.observation;
   const readyObservation = observed?.status === "ready" ? observed : undefined;
-  const projection = deriveCodeEnvironmentProjection({
+  const projection = deriveCheckoutEnvironmentProjection({
     observation: observed,
     projectName,
     controllerStatus: controller.status,
@@ -1189,7 +1189,7 @@ function BranchRow(props: {
 }
 
 function codeWorkingFolderLabel(
-  observation: CodeEnvironmentObservation | undefined,
+  observation: CheckoutEnvironmentObservation | undefined,
   plainFolder: boolean,
 ) {
   if (observation === undefined) return undefined;

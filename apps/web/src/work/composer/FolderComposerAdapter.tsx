@@ -8,7 +8,7 @@ import {
 import { useArtifactCommandRequest } from "../../composer/artifactCommands";
 import { useDismissibleMessage } from "../../composer/useDismissibleMessage";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
-import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
+import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_TURN_ATTACHMENTS } from "@octant/contracts";
 import {
   useNewTaskComposerStash,
   type ComposerStashSource,
@@ -88,7 +88,7 @@ import { useSeesImages } from "../../harness/useSeesImages";
 import { WorkImageAttachmentChips } from "./WorkImageAttachmentChips";
 import { PermissionModePicker } from "../../code/PermissionModePicker";
 import { GuardrailDefaultsContext } from "../../code/GuardrailLevelIndicator";
-import { draftWorkMode } from "../draftFolderThreadAccess";
+import { draftFolderMode } from "../draftFolderThreadAccess";
 import { folderThreadAccessOfMode } from "../workPermissionModes";
 import { ThreadMentionTypeahead, useThreadMentionTypeahead } from "../../chat/ThreadMentionPicker";
 import { useThreadMentions } from "../../chat/useThreadMentions";
@@ -166,11 +166,11 @@ export interface FolderComposerAdapterProps {
 }
 
 export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
-  const serverWorkProject = serverCodeProjectFor(
-    useServerCodeProjects().workProjects,
+  const serverFolderProject = serverCodeProjectFor(
+    useServerCodeProjects().folderProjects,
     props.projectId,
   );
-  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverWorkProject });
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverFolderProject });
   const [prompt, setPrompt] = useNewTaskPrompt();
   const primaryModel: ModelPickerSelection | undefined =
     props.selectedProviderInstanceId === undefined || props.selectedModelId === undefined
@@ -178,11 +178,11 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
   const [pickedMode, pickMode] = useNewTaskAccessMode();
-  const mode = draftWorkMode({
+  const mode = draftFolderMode({
     picked: pickedMode,
     defaults: useContext(GuardrailDefaultsContext),
     projectId: props.projectId,
-    onServer: serverWorkProject !== undefined,
+    onServer: serverFolderProject !== undefined,
   });
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
@@ -212,7 +212,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
   // A thread on a server is offered only connectors reached over an address.
   const serverReach = useServerConnectorReach(
     props.extensionClient,
-    serverWorkProject !== undefined,
+    serverFolderProject !== undefined,
   );
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
@@ -236,10 +236,10 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
   });
   const atMenu = useComposerAtMenu({
     agentScope:
-      serverWorkProject !== undefined
+      serverFolderProject !== undefined
         ? undefined
         : { mode: THREAD_ROUTE.folder, projectId: props.projectId },
-    modelGroups: serverWorkProject !== undefined ? undefined : props.providerGroups,
+    modelGroups: serverFolderProject !== undefined ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
     draft: prompt,
@@ -353,8 +353,8 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     files: {
       current: images.staged.map((attachment) => attachment.file),
       change: images.replaceDraftFiles,
-      attachmentLimit: MAX_WORK_TURN_ATTACHMENTS,
-      attachmentByteLimit: MAX_WORK_ATTACHMENT_BYTES,
+      attachmentLimit: MAX_FOLDER_TURN_ATTACHMENTS,
+      attachmentByteLimit: MAX_FOLDER_ATTACHMENT_BYTES,
       readsImages: imageSupport !== false,
     },
     threads: { current: threadMentions.chips, change: threadMentions.restore },

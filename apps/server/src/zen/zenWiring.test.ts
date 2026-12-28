@@ -38,7 +38,9 @@ function createHarness(
   const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
   const providerA = decodeProviderInstanceId("00000000-0000-4000-8000-000000000902");
   const providerB = decodeProviderInstanceId("00000000-0000-4000-8000-000000000903");
-  const chatDefaultProvider = decodeProviderInstanceId("00000000-0000-4000-8000-000000000999");
+  const folderlessDefaultProvider = decodeProviderInstanceId(
+    "00000000-0000-4000-8000-000000000999",
+  );
 
   let navigatorSettings: NavigatorAssistantSettings = initialNavigatorSettings;
   let boundThreadId: ThreadId | undefined;
@@ -56,7 +58,7 @@ function createHarness(
           id,
           title: String(command["title"]),
           lifecycle: "active",
-          providerInstanceId: chatDefaultProvider,
+          providerInstanceId: folderlessDefaultProvider,
           modelId: decodeProviderModelId("chat-default-model"),
           researchEnabled: false,
           researchRouting: "automatic",
@@ -199,7 +201,7 @@ function createHarness(
     codeOperationRuntime: undefined,
     projectTerminals: undefined,
     folderlessThreadService,
-    contributeChatTools: () => {},
+    contributeFolderlessTools: () => {},
     navigatorAssistantBindings: {
       read: () => boundThreadId,
       bind: ({ threadId }: { readonly threadId: ThreadId }) => {

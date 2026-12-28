@@ -15,7 +15,7 @@ import {
   type AgentRunRoutingReceipt,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
-import { createCodeRestartContinuationAttempts } from "../code/codeRestartContinuation";
+import { createCheckoutThreadRestartContinuationAttempts } from "../code/checkoutThreadRestartContinuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -177,7 +177,7 @@ function continuationPorts(
     parentOptedOut: () => false,
     uncertainToolCall: () => undefined,
     latestStartVersion: (run) => host.persistence.latestStartVersion(run.id),
-    attempts: createCodeRestartContinuationAttempts(connection),
+    attempts: createCheckoutThreadRestartContinuationAttempts(connection),
     // What the ordinary resume journals once its checks pass.
     resume: async (run, message) => {
       resumed.push(message);

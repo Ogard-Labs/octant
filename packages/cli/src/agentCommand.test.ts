@@ -9,7 +9,11 @@ import * as agentStart from "./agentStart";
 import * as agentThreads from "./agentThread";
 import * as siteApprovals from "./agentSiteApprovals";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
-import { NativeHarnessApproval, WORK_TURN_CAPABILITIES, decodeHostAnswer } from "@octant/contracts";
+import {
+  NativeHarnessApproval,
+  FOLDER_TURN_CAPABILITIES,
+  decodeHostAnswer,
+} from "@octant/contracts";
 import {
   decidePendingApproval,
   lineSource,
@@ -1200,7 +1204,7 @@ describe("octant agent command line", () => {
                             status: "running",
                             prompt: "Check the docs site",
                             transcript: [],
-                            capabilities: WORK_TURN_CAPABILITIES,
+                            capabilities: FOLDER_TURN_CAPABILITIES,
                             version: 1,
                             acceptedAt: "2026-10-09T12:00:00.000Z",
                             updatedAt: "2026-10-09T12:00:00.000Z",
@@ -1429,7 +1433,7 @@ describe("octant agent Chat lead question", () => {
   const now = "2026-10-16T09:00:00.000Z";
 
   /** The text thread as the host reads it: parked on a question, then finished. */
-  function chatView(state: "parked" | "answered", asked?: Record<string, unknown>) {
+  function folderlessView(state: "parked" | "answered", asked?: Record<string, unknown>) {
     const digest = "a".repeat(64);
     const base = folderlessThreadOpening(threadId, {
       path: `/api/chat/threads/${threadId}`,
@@ -1520,7 +1524,10 @@ describe("octant agent Chat lead question", () => {
       },
       session: session((request) => {
         if (request.path === `/api/chat/threads/${threadId}` && sent) {
-          return { status: 200, body: chatView(answered ? "answered" : "parked", options.asked) };
+          return {
+            status: 200,
+            body: folderlessView(answered ? "answered" : "parked", options.asked),
+          };
         }
         const opened = folderlessThreadOpening(threadId, request);
         if (opened !== undefined) return opened;

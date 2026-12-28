@@ -92,7 +92,7 @@ describe("thread utility dock content", () => {
       <ServerCodeProjectsContext.Provider
         value={{
           projects: [],
-          workProjects: [
+          folderProjects: [
             {
               projectId,
               name: "Notes",

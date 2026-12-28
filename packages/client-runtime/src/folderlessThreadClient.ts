@@ -6,7 +6,7 @@ import {
   decodeFolderlessCitedFileRequest,
   decodeFolderlessRouteCommand,
   decodeFolderlessThreadWindowRequest,
-  MAX_CHAT_NDJSON_LINE_BYTES,
+  MAX_FOLDERLESS_NDJSON_LINE_BYTES,
   FolderlessArchivedThreads,
   FolderlessAttachment,
   FolderlessThreadBootstrap,
@@ -28,10 +28,10 @@ import { bindFetchPort } from "./bindFetchPort";
 import { ListReader } from "./listReader";
 import {
   FolderlessThreadNdjsonFailure,
-  iterateChatEventNdjson,
+  iterateFolderlessThreadEventNdjson,
 } from "./folderlessThreadNdjsonStream";
 
-export { MAX_CHAT_NDJSON_LINE_BYTES };
+export { MAX_FOLDERLESS_NDJSON_LINE_BYTES };
 
 export interface FolderlessAttachmentUpload {
   readonly threadId: ThreadId;
@@ -396,7 +396,7 @@ async function* parseNdjsonFrames(
     await rejectFailure(response);
   }
   try {
-    yield* iterateChatEventNdjson(response, threadId, afterSequence, signal);
+    yield* iterateFolderlessThreadEventNdjson(response, threadId, afterSequence, signal);
   } catch (error) {
     if (error instanceof FolderlessThreadNdjsonFailure) {
       throw malformedResponse();

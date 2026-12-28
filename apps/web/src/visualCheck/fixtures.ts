@@ -23,7 +23,7 @@ import {
   type AgentRunCenterSummary,
   type ClaudeAccountAccent,
   type CheckoutAttachmentReference,
-  type CodeEnvironmentObservation,
+  type CheckoutEnvironmentObservation,
   type DiscoverySnapshot,
   type LocalUsageHistoryResponse,
   type ProjectSummary,
@@ -562,7 +562,7 @@ const CODE_OBSERVATION = {
   workingDirectory: ".",
   threadVersion: 1,
   observedAt: "2026-08-18T08:55:00.000Z",
-} as unknown as CodeEnvironmentObservation;
+} as unknown as CheckoutEnvironmentObservation;
 
 function threadPullRequest(
   number: number,

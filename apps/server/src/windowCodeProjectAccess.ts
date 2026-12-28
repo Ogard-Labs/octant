@@ -14,25 +14,25 @@ import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-poli
  * shell context switch; that bind is the authority transition, not Code
  * bootstrap listing every active Project.
  */
-export function windowCanAccessCodeProject(input: {
+export function windowCanAccessCheckoutProject(input: {
   readonly workspace: WindowReach | undefined;
   readonly projectId: ProjectId;
-  readonly hasActiveCodeProject: (projectId: ProjectId) => boolean;
+  readonly hasActiveCheckoutProject: (projectId: ProjectId) => boolean;
 }): boolean {
   const workspace = input.workspace;
   if (workspace === undefined) return false;
   return (
     windowAdmitsProject(workspace, THREAD_ROUTE.checkout, input.projectId) &&
-    input.hasActiveCodeProject(input.projectId)
+    input.hasActiveCheckoutProject(input.projectId)
   );
 }
 
 /**
  * Decide whether an authenticated window may reach a Work Project's terminal:
  * the Work Project its own persisted workspace binds, never one a caller
- * names, exactly as {@link windowCanAccessCodeProject} decides for Code.
+ * names, exactly as {@link windowCanAccessCheckoutProject} decides for Code.
  */
-export function windowCanAccessWorkProject(input: {
+export function windowCanAccessFolderProject(input: {
   readonly workspace: WindowReach | undefined;
   readonly projectId: ProjectId;
 }): boolean {

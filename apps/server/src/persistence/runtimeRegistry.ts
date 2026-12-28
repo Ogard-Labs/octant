@@ -548,7 +548,7 @@ import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
 import { AgentProfileProjection } from "./agentProfileProjection";
 import { FolderlessThreadProjection } from "./folderlessThreadProjection";
 import { CheckoutThreadProjection } from "./checkoutThreadProjection";
-import { CodeTranscriptSearchProjection } from "./codeTranscriptSearchProjection";
+import { CheckoutTranscriptSearchProjection } from "./checkoutTranscriptSearchProjection";
 import { ThreadSearchProjection } from "./threadSearchProjection";
 import { ContextProjection } from "./contextProjection";
 import { EventRegistry } from "./eventRegistry";
@@ -1395,7 +1395,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new FolderlessThreadProjection())
       .register(new CheckoutThreadProjection())
       .register(new FolderThreadEvents())
-      .register(new CodeTranscriptSearchProjection())
+      .register(new CheckoutTranscriptSearchProjection())
       .register(new ThreadSearchProjection())
       .register(agentRunProjection)
       .register(canvasProjection)

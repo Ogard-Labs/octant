@@ -9,8 +9,8 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
 import {
-  exerciseRemoteChatMutation,
-  exerciseRemoteChatSurface,
+  exerciseRemoteFolderlessMutation,
+  exerciseRemoteFolderlessThreadSurface,
   exerciseRemoteCodeMutation,
   exerciseRemoteCodeSurface,
   exerciseRemoteWorkMutation,
@@ -170,8 +170,8 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
 describe("remoteProductMutations", () => {
   it("exercises mode-valid reads and mutations when ready", async () => {
     const bridge = await readyBridge();
-    await expect(exerciseRemoteChatSurface({ bridge })).resolves.toEqual({ ok: true });
-    await expect(exerciseRemoteChatMutation({ bridge })).resolves.toEqual({ ok: true });
+    await expect(exerciseRemoteFolderlessThreadSurface({ bridge })).resolves.toEqual({ ok: true });
+    await expect(exerciseRemoteFolderlessMutation({ bridge })).resolves.toEqual({ ok: true });
     expect(lastFolderlessThreadCommand).toMatchObject({
       kind: THREAD_COMMAND.text.updateSettings,
       providerFallback: {
@@ -196,7 +196,7 @@ describe("remoteProductMutations", () => {
     bridge.connection()?.disconnect();
     await waitUntil(() => bridge.getState().kind === "stale");
 
-    await expect(exerciseRemoteChatMutation({ bridge })).rejects.toMatchObject({
+    await expect(exerciseRemoteFolderlessMutation({ bridge })).rejects.toMatchObject({
       category: "offline",
       message: expect.stringMatching(/disconnected/i),
     });

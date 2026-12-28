@@ -20,7 +20,7 @@ export interface ConnectorAppSourceDependencies {
   /** The same Open check a thread's own routes run, for a window or a paired device. */
   readonly readAuthority: ThreadReadAuthority;
   /** A text thread's attempts' tool steps, read once the read check passed. */
-  readonly chatSteps: (
+  readonly folderlessThreadSteps: (
     threadId: ThreadId,
     attemptId: string,
   ) => ReadonlyArray<ThreadToolStep> | undefined;
@@ -86,7 +86,10 @@ async function stepDigest(
   request: Pick<ConnectorAppRunRequest, "mode" | "threadId" | "turnId" | "toolCallId">,
 ): Promise<string | undefined> {
   if (request.mode === THREAD_ROUTE.text) {
-    const steps = dependencies.chatSteps(decodeThreadId(request.threadId), request.turnId);
+    const steps = dependencies.folderlessThreadSteps(
+      decodeThreadId(request.threadId),
+      request.turnId,
+    );
     return steps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp?.pageDigest;
   }
   if (request.mode === THREAD_ROUTE.folder) {

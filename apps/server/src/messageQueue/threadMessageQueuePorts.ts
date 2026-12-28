@@ -1,7 +1,7 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
-  readToolEnabledChatView,
+  readToolEnabledTextView,
 } from "../chat/folderlessToolAuthority";
 import { createHash } from "node:crypto";
 import {
@@ -34,7 +34,7 @@ import type {
   FolderlessThreadService,
   FolderlessThreadServiceExecutionContext,
 } from "../chat/folderlessThreadService";
-import type { CodeRouteService } from "../checkoutThreadRoutes";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import type { Journal } from "../persistence/journal";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -76,7 +76,7 @@ export interface ThreadMessageQueuePortDependencies {
       options?: { readonly admissionCurrent?: () => boolean; readonly sender?: MessageSender },
     ) => Promise<FolderTurnLookupResult>;
   };
-  readonly code: Pick<CodeRouteService, "stageEvidence" | "executeOperation">;
+  readonly code: Pick<CheckoutThreadRouteService, "stageEvidence" | "executeOperation">;
   /** A send can be preparing before its journal entry, or cleaning up after
    * its final one. Neither interval is free for another send. */
   readonly turnUnderWay: (scope: ThreadMessageQueueScope) => boolean;
@@ -439,7 +439,7 @@ export function createThreadMessageQueuePort(
     codeOperationId,
   }) => {
     if (scope.mode === THREAD_ROUTE.text) {
-      const view = readToolEnabledChatView(deps.persistence, decodeThreadId(scope.threadId));
+      const view = readToolEnabledTextView(deps.persistence, decodeThreadId(scope.threadId));
       if (view === undefined) return { status: "unknown" };
       const turn = view.turns.find(
         (candidate) => String(candidate.submissionId) === String(messageId),

@@ -1,4 +1,4 @@
-import { MAX_CODE_TURN_CHANGED_PATHS } from "@octant/contracts";
+import { MAX_CHECKOUT_TURN_CHANGED_PATHS } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { turnChangedFiles } from "./checkoutTurnChangedFiles";
 
@@ -36,11 +36,11 @@ describe("what a Code turn records as changed", () => {
 
   it("bounds a turn that rewrote a large tree and says so", () => {
     const record = turnChangedFiles(
-      Array.from({ length: MAX_CODE_TURN_CHANGED_PATHS + 5 }, (_, index) =>
+      Array.from({ length: MAX_CHECKOUT_TURN_CHANGED_PATHS + 5 }, (_, index) =>
         change(`src/file-${String(index).padStart(3, "0")}.ts`),
       ),
     );
-    expect(record?.files).toHaveLength(MAX_CODE_TURN_CHANGED_PATHS);
-    expect(record).toMatchObject({ total: MAX_CODE_TURN_CHANGED_PATHS + 5, truncated: true });
+    expect(record?.files).toHaveLength(MAX_CHECKOUT_TURN_CHANGED_PATHS);
+    expect(record).toMatchObject({ total: MAX_CHECKOUT_TURN_CHANGED_PATHS + 5, truncated: true });
   });
 });

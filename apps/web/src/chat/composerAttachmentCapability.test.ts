@@ -3,7 +3,7 @@ import type { ProviderObservedState } from "@octant/contracts/providers";
 import {
   attachmentModality,
   buildImageAttachmentCapability,
-  chatFileRefusal,
+  folderlessFileRefusal,
   supportsAttachmentFile,
 } from "./composerAttachmentCapability";
 
@@ -50,13 +50,13 @@ describe("supportsAttachmentFile", () => {
   });
 });
 
-describe("chatFileRefusal", () => {
+describe("folderlessFileRefusal", () => {
   const text = new TextEncoder().encode("a,b\n1,2\n");
   const binary = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff]);
 
   it("takes a text file for any model, even one with no native attachments", () => {
     const textOnly = observation({ nativeAttachments: "unsupported", modalities: ["text"] });
-    expect(chatFileRefusal(textOnly, "model-a", { type: "text/csv" }, text, "data.csv")).toBe(
+    expect(folderlessFileRefusal(textOnly, "model-a", { type: "text/csv" }, text, "data.csv")).toBe(
       undefined,
     );
   });
@@ -67,14 +67,20 @@ describe("chatFileRefusal", () => {
       modalities: ["text", "document"],
     });
     expect(
-      chatFileRefusal(documents, "model-a", { type: "application/pdf" }, binary, "report.pdf"),
+      folderlessFileRefusal(
+        documents,
+        "model-a",
+        { type: "application/pdf" },
+        binary,
+        "report.pdf",
+      ),
     ).toBe(undefined);
   });
 
   it("refuses a binary file the model cannot read and says where it can go", () => {
     const textOnly = observation({ nativeAttachments: "unsupported", modalities: ["text"] });
     expect(
-      chatFileRefusal(textOnly, "model-a", { type: "application/zip" }, binary, "bundle.zip"),
+      folderlessFileRefusal(textOnly, "model-a", { type: "application/zip" }, binary, "bundle.zip"),
     ).toMatch(/^bundle\.zip is not text.*thread with folder access/);
   });
 });

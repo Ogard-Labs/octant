@@ -18,7 +18,7 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  CODE_SETTINGS_AGGREGATE_ID,
+  CHECKOUT_SETTINGS_AGGREGATE_ID,
   codeProjectHasThreadHistory,
   readCodeCheckout,
   readCodeCoordinatorThreads,
@@ -42,7 +42,7 @@ import {
   readCheckoutThreadsWithOwnWorkingDirectory,
   readCheckoutThreadActivity,
   readCheckoutThreadView,
-  reconcileCodeRestart,
+  reconcileCheckoutThreadRestart,
 } from "./checkoutThreadProjection";
 import { Journal } from "./journal";
 import { ThreadLinkedIssueStore } from "../trackerIssues/threadLinkedIssueStore";
@@ -184,7 +184,7 @@ describe("CheckoutThreadProjection", () => {
         cloneEnvFilesProjectIds: [ids.project],
       };
       journal.append({
-        aggregate: { aggregateType: "code-settings", aggregateId: CODE_SETTINGS_AGGREGATE_ID },
+        aggregate: { aggregateType: "code-settings", aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID },
         expectedVersion: 1,
         events: [
           {
@@ -417,7 +417,7 @@ describe("CheckoutThreadProjection", () => {
   });
 });
 
-describe("reconcileCodeRestart", () => {
+describe("reconcileCheckoutThreadRestart", () => {
   it.each([
     ["running", false],
     ["running", true],
@@ -432,7 +432,11 @@ describe("reconcileCodeRestart", () => {
       try {
         appendFixture(journal);
         if (previouslyReconciled) {
-          reconcileCodeRestart({ connection, journal, reconciledAt: "2026-07-21T07:00:00.000Z" });
+          reconcileCheckoutThreadRestart({
+            connection,
+            journal,
+            reconciledAt: "2026-07-21T07:00:00.000Z",
+          });
         }
         const aggregate = { aggregateType: "code-operation", aggregateId: ids.runtime };
         journal.append({
@@ -488,7 +492,7 @@ describe("reconcileCodeRestart", () => {
         const replay = () => journal.replayAggregate({ ...aggregate, afterVersion: 0, limit: 100 });
         const original = replay();
         const recovery = { connection, journal, reconciledAt: "2026-07-21T08:00:00.000Z" };
-        reconcileCodeRestart(recovery);
+        reconcileCheckoutThreadRestart(recovery);
         const recovered = replay();
         expect(recovered.slice(0, original.length)).toEqual(original);
         expect(
@@ -498,7 +502,7 @@ describe("reconcileCodeRestart", () => {
           nativeEvent,
           ...(state === "running" ? [{ kind: "operation-state", state: "waiting" }] : []),
         ]);
-        reconcileCodeRestart(recovery);
+        reconcileCheckoutThreadRestart(recovery);
         expect(replay()).toEqual(recovered);
       } finally {
         connection.close();
@@ -566,7 +570,7 @@ describe("reconcileCodeRestart", () => {
         });
         const replay = () => journal.replayAggregate({ ...aggregate, afterVersion: 0, limit: 100 });
         const recovery = { connection, journal, reconciledAt: "2026-07-21T08:00:00.000Z" };
-        reconcileCodeRestart(recovery);
+        reconcileCheckoutThreadRestart(recovery);
         const events = replay().map((entry) => decodeCodeOperationEventFrame(entry.payload).event);
         const work = readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(ids.runtime));
         if (operationState === "completed") {
@@ -590,7 +594,7 @@ describe("reconcileCodeRestart", () => {
           expect(work?.state).toBe("interrupted");
         }
         const settled = replay();
-        reconcileCodeRestart(recovery);
+        reconcileCheckoutThreadRestart(recovery);
         expect(replay()).toEqual(settled);
       } finally {
         connection.close();
@@ -948,7 +952,7 @@ describe("reconcileCodeRestart", () => {
       });
       appendWork(ids.runtimeAmbiguous, { kind: "git", state: "ambiguous", updatedAt: now });
 
-      reconcileCodeRestart({
+      reconcileCheckoutThreadRestart({
         connection,
         journal,
         reconciledAt: "2026-07-21T08:00:00.000Z",
@@ -1229,7 +1233,7 @@ describe("reconcileCodeRestart", () => {
         reviewFlowsByProject: { [ids.project]: "off" },
       };
       journal.append({
-        aggregate: { aggregateType: "code-settings", aggregateId: CODE_SETTINGS_AGGREGATE_ID },
+        aggregate: { aggregateType: "code-settings", aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID },
         expectedVersion: 1,
         events: [
           {
@@ -1264,7 +1268,7 @@ describe("reconcileCodeRestart", () => {
       expect(
         journal.latestAggregateEvent({
           aggregateType: "code-settings",
-          aggregateId: CODE_SETTINGS_AGGREGATE_ID,
+          aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID,
         })?.actor,
       ).toEqual(person);
     } finally {
@@ -1705,7 +1709,7 @@ function appendFixture(journal: Journal, options: { readonly remote?: boolean } 
 
   for (const input of [
     {
-      aggregate: { aggregateType: "code-settings", aggregateId: CODE_SETTINGS_AGGREGATE_ID },
+      aggregate: { aggregateType: "code-settings", aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID },
       eventId: "81000000-0000-4000-8000-000000000101",
       eventName: "code.settings-updated@1",
       payload: {

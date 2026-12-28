@@ -35,7 +35,7 @@ import {
 } from "./mobileInboxClient";
 import { fetchMobileCheckoutSettings } from "./mobileHostSettings";
 
-export interface MobileCodeProjectOption {
+export interface MobileCheckoutProjectOption {
   readonly projectId: string;
   readonly name: string;
   readonly root: string;
@@ -59,7 +59,7 @@ export interface MobileCodeProjectOption {
 
 /** Where a new checkout thread starts when its Project never chose. */
 export function mobileCodeProjectWorkspace(
-  project: MobileCodeProjectOption,
+  project: MobileCheckoutProjectOption,
 ): CodeNewThreadWorkspace {
   return resolveMobileNewThreadWorkspace(project);
 }
@@ -139,7 +139,7 @@ async function requireJson<T>(
 export function listMobileCodeProjects(
   projects: ReadonlyArray<ProjectSummary>,
   options?: { readonly includeScratch: boolean },
-): ReadonlyArray<MobileCodeProjectOption> {
+): ReadonlyArray<MobileCheckoutProjectOption> {
   return projects
     .filter(
       (
@@ -173,12 +173,12 @@ export function listMobileCodeProjects(
     }));
 }
 
-/** `serverProjectsRead` is as for `fetchMobileWorkProjects`. */
-export async function fetchMobileCodeProjects(
+/** `serverProjectsRead` is as for `fetchMobileFolderProjects`. */
+export async function fetchMobileCheckoutProjects(
   transport: MobileRemoteTransport,
   serverProjectsRead?: ReadonlyArray<ServerProjectEntry>,
   options?: { readonly includeScratch: boolean },
-): Promise<ReadonlyArray<MobileCodeProjectOption>> {
+): Promise<ReadonlyArray<MobileCheckoutProjectOption>> {
   const [bootstrap, serverProjects] = await Promise.all([
     requireJson(
       await transport.authenticatedFetch({ method: "GET", path: "/api/projects/bootstrap" }),
@@ -196,7 +196,7 @@ export async function fetchMobileCodeProjects(
     (project) => !unavailable.has(project.projectId),
   );
   const seen = new Set(local.map((project) => project.projectId));
-  const remote: MobileCodeProjectOption[] = [];
+  const remote: MobileCheckoutProjectOption[] = [];
   for (const entry of serverProjects) {
     if (entry.mode !== undefined) continue;
     const projectId = String(entry.id);
@@ -243,7 +243,9 @@ function checkoutBaseBranch(checkout: CodeCheckoutIdentity): string {
   );
 }
 
-function resolveMobileNewThreadWorkspace(project: MobileCodeProjectOption): CodeNewThreadWorkspace {
+function resolveMobileNewThreadWorkspace(
+  project: MobileCheckoutProjectOption,
+): CodeNewThreadWorkspace {
   return resolveCodeNewThreadWorkspace({
     type: THREAD_ROUTE.checkout,
     ...(project.newThreadWorkspace === undefined
@@ -372,7 +374,7 @@ export type MobileThreadIssue =
 /** A Project on a server has no issue reading of its own, as on the computer. */
 function issueContextFields(input: {
   readonly issue?: MobileThreadIssue;
-  readonly project: Pick<MobileCodeProjectOption, "onServer">;
+  readonly project: Pick<MobileCheckoutProjectOption, "onServer">;
 }): Partial<MobileThreadIssue> {
   return input.issue === undefined || input.project.onServer === true ? {} : input.issue;
 }
@@ -642,7 +644,7 @@ export async function createMobileCodeFromPrompt(input: {
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
   readonly prompt: string;
-  readonly project: MobileCodeProjectOption;
+  readonly project: MobileCheckoutProjectOption;
   readonly providerInstanceId: string;
   readonly modelId: string;
   readonly modelOptionValues?: ProviderModelOptionValues;

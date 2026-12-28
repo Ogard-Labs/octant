@@ -19,7 +19,7 @@ import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createActiveWorkRouteHandler } from "./activeWorkRoutes";
 import {
   activeWorkRow,
-  chatActiveWork,
+  folderlessActiveWork,
   codeActiveWork,
   workActiveWork,
   type ActiveWorkFacts,
@@ -244,15 +244,17 @@ describe("an active-work row", () => {
       title: "Plan",
       updatedAt: decodeUtc(at),
     };
-    expect(chatActiveWork({ ...chat, executing: false })).toBeUndefined();
-    expect(chatActiveWork({ ...chat, executing: true })?.board).toEqual({
+    expect(folderlessActiveWork({ ...chat, executing: false })).toBeUndefined();
+    expect(folderlessActiveWork({ ...chat, executing: true })?.board).toEqual({
       status: "in-progress",
       reason: "executing",
     });
-    expect(chatActiveWork({ ...chat, executing: false, awaitingInput: true })?.board).toEqual({
-      status: "waiting",
-      reason: "awaiting-input",
-    });
+    expect(folderlessActiveWork({ ...chat, executing: false, awaitingInput: true })?.board).toEqual(
+      {
+        status: "waiting",
+        reason: "awaiting-input",
+      },
+    );
   });
   it("keeps a row's age when a pin or an Undo of a Settle stamped the thread", () => {
     const stamped = decodeUtc("2026-11-25T12:00:00.000Z");
@@ -274,7 +276,7 @@ describe("an active-work row", () => {
       updatedAt: stamped,
       quietUpdate,
     });
-    const chat = chatActiveWork({
+    const chat = folderlessActiveWork({
       id: decodeThreadId(id("31")),
       title: "Plan",
       executing: false,

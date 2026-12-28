@@ -1,6 +1,6 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
-import type { MobileCodeProjectOption } from "./mobileCodeCreateClient";
+import type { MobileCheckoutProjectOption } from "./mobileCodeCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
 import {
   HELD_STREAM_MEDIA_TYPE,
@@ -61,7 +61,7 @@ import {
 import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
 import { iterateFolderTurnNdjson } from "./folderTurnNdjsonStream";
 
-export interface MobileWorkProjectOption {
+export interface MobileFolderProjectOption {
   readonly projectId: string;
   readonly name: string;
   readonly bindingRevisionId: string;
@@ -102,7 +102,7 @@ function titleFromPrompt(prompt: string): string {
 
 export function listMobileWorkProjects(
   projects: ReadonlyArray<ProjectSummary>,
-): ReadonlyArray<MobileWorkProjectOption> {
+): ReadonlyArray<MobileFolderProjectOption> {
   return projects
     .filter(
       (
@@ -123,7 +123,7 @@ export function listMobileWorkProjects(
     }));
 }
 
-export type MobileScratchProjectCreateResult<Option = MobileWorkProjectOption> =
+export type MobileScratchProjectCreateResult<Option = MobileFolderProjectOption> =
   | {
       readonly status: "created";
       readonly project: Option;
@@ -138,7 +138,7 @@ export type MobileScratchProjectCreateResult<Option = MobileWorkProjectOption> =
 export type MobileScratchProjectPromoteResult =
   | {
       readonly status: "promoted";
-      readonly project: MobileWorkProjectOption | MobileCodeProjectOption;
+      readonly project: MobileFolderProjectOption | MobileCheckoutProjectOption;
     }
   | {
       readonly status: "refused";
@@ -148,7 +148,7 @@ export type MobileScratchProjectPromoteResult =
 
 function scratchOptionFromProject(
   project: Project,
-): MobileWorkProjectOption | MobileCodeProjectOption | undefined {
+): MobileFolderProjectOption | MobileCheckoutProjectOption | undefined {
   if (project.type === THREAD_ROUTE.checkout) {
     return {
       projectId: String(project.id),
@@ -161,7 +161,7 @@ function scratchOptionFromProject(
   return workOptionFromProject(project);
 }
 
-function workOptionFromProject(project: Project): MobileWorkProjectOption | undefined {
+function workOptionFromProject(project: Project): MobileFolderProjectOption | undefined {
   if (project.type !== THREAD_ROUTE.folder) return undefined;
   const bindingRevisionId = project.bindingHistory.at(-1)?.revisionId;
   if (bindingRevisionId === undefined) return undefined;
@@ -260,7 +260,9 @@ interface MobileScratchInput {
 export function createMobileScratchProject(
   transport: MobileRemoteTransport,
   input: MobileScratchInput & { readonly projectType: typeof THREAD_ROUTE.checkout },
-): Promise<MobileScratchProjectCreateResult<MobileCodeProjectOption | MobileWorkProjectOption>>;
+): Promise<
+  MobileScratchProjectCreateResult<MobileCheckoutProjectOption | MobileFolderProjectOption>
+>;
 export function createMobileScratchProject(
   transport: MobileRemoteTransport,
   input: MobileScratchInput & { readonly projectType?: never },
@@ -268,7 +270,9 @@ export function createMobileScratchProject(
 export async function createMobileScratchProject(
   transport: MobileRemoteTransport,
   input: MobileScratchInput & { readonly projectType?: typeof THREAD_ROUTE.checkout },
-): Promise<MobileScratchProjectCreateResult<MobileCodeProjectOption | MobileWorkProjectOption>> {
+): Promise<
+  MobileScratchProjectCreateResult<MobileCheckoutProjectOption | MobileFolderProjectOption>
+> {
   const trimmed = input.title.replace(/\s+/g, " ").trim();
   const title = trimmed.length === 0 ? NEW_THREAD_TITLE : trimmed.slice(0, 200);
   const projectId = decodeProjectId(input.projectId ?? globalThis.crypto.randomUUID());
@@ -439,10 +443,10 @@ function projectFailureParts(body: unknown): {
  * `serverProjects` is the computer's already-read server Projects, so a screen
  * that builds both the Work and the Code list reads them once.
  */
-export async function fetchMobileWorkProjects(
+export async function fetchMobileFolderProjects(
   transport: MobileRemoteTransport,
   serverProjectsRead?: ReadonlyArray<ServerProjectEntry>,
-): Promise<ReadonlyArray<MobileWorkProjectOption>> {
+): Promise<ReadonlyArray<MobileFolderProjectOption>> {
   const [response, serverProjects] = await Promise.all([
     transport.authenticatedFetch({
       method: "GET",
@@ -456,7 +460,7 @@ export async function fetchMobileWorkProjects(
       "Could not load Projects from the host.",
     );
   }
-  let local: ReadonlyArray<MobileWorkProjectOption>;
+  let local: ReadonlyArray<MobileFolderProjectOption>;
   try {
     const bootstrap = decodeHostAnswer(ProjectBootstrap)(await response.json());
     local = listMobileWorkProjects(bootstrap.active);
@@ -464,7 +468,7 @@ export async function fetchMobileWorkProjects(
     throw new MobileInboxFailure("unavailable", "Host returned an invalid project bootstrap.");
   }
   const seen = new Set(local.map((project) => project.projectId));
-  const remote: MobileWorkProjectOption[] = [];
+  const remote: MobileFolderProjectOption[] = [];
   for (const entry of serverProjects) {
     if (entry.mode !== THREAD_ROUTE.folder || entry.workBindingRevisionId === undefined) continue;
     const projectId = String(entry.id);

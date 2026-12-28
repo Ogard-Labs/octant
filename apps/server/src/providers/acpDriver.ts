@@ -1592,7 +1592,7 @@ function makeConnection(
     const cancelPendingStarts = new Set<() => void>();
     let connectionClosing = false;
     const runtimeRoot =
-      mode === THREAD_ROUTE.text && profile.chatSessionRoot === "managed-home"
+      mode === THREAD_ROUTE.text && profile.folderlessSessionRoot === "managed-home"
         ? options.managedHome
         : projectRoot;
 

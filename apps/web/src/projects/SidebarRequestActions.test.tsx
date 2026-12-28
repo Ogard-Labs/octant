@@ -49,16 +49,16 @@ interface HostWindow {
   readonly clients: ReturnType<typeof answerClients>;
   /** The Work, Code and tool-approval signals the window's read follows. */
   readonly feedRevision: number;
-  readonly chatRevision: number;
+  readonly textRevision: number;
 }
 
 function source(
   requests: ReadonlyArray<ThreadPendingRequest>,
   clients = answerClients(),
   feedRevision = 0,
-  chatRevision = 0,
+  textRevision = 0,
 ): HostWindow {
-  return { reader: pendingReader(requests), clients, feedRevision, chatRevision };
+  return { reader: pendingReader(requests), clients, feedRevision, textRevision };
 }
 
 function Sidebar(props: {
@@ -86,7 +86,7 @@ function Sidebar(props: {
         ? undefined
         : {
             answerClients: host.clients as never,
-            chatRevision: host.chatRevision,
+            textRevision: host.textRevision,
             now: BOARD_NOW,
             shared,
           },
@@ -171,7 +171,7 @@ describe("answering a Needs-you row from the sidebar", () => {
               serverName: "devbox",
             },
           ],
-          workProjects: [],
+          folderProjects: [],
           refresh: () => undefined,
         }}
       >
@@ -382,8 +382,8 @@ describe("answering a Needs-you row from the sidebar", () => {
     });
     const clients = answerClients();
     const reader = pendingReader([question]);
-    const at = (feedRevision: number, chatRevision: number) => ({
-      ...source([], clients, feedRevision, chatRevision),
+    const at = (feedRevision: number, textRevision: number) => ({
+      ...source([], clients, feedRevision, textRevision),
       reader,
     });
     const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -408,8 +408,8 @@ describe("answering a Needs-you row from the sidebar", () => {
     expect(reader.list).toHaveBeenCalledTimes(3);
 
     const following = pendingReader([approval]);
-    const answering = (chatRevision: number) => ({
-      ...source([], clients, 0, chatRevision),
+    const answering = (textRevision: number) => ({
+      ...source([], clients, 0, textRevision),
       reader: following,
     });
     rerender(<Sidebar source={answering(0)} />);

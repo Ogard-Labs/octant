@@ -20,7 +20,7 @@ import {
   sendPersonTurn,
   stopFromWindow,
   watchCodeOperationWrites,
-} from "./scriptedWorkflowCodeRestart.test-support";
+} from "./scriptedWorkflowCheckoutThreadRestart.test-support";
 import {
   heldReply,
   RealWorkflowHost,
@@ -921,7 +921,9 @@ describe("a workflow Code step restarted at every commit of its life, and booted
           NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
         ]);
         host.provider.respond = submitThenReply({ label: "bug" });
-        const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+        const runId = await host.startRun(
+          host.enable("code", "auto", PERSON, host.checkoutProjectId),
+        );
         const died = crash.arm(row.cut);
         host.script(runId).agent("code", { brief: BRIEF, output: LABEL_SCHEMA });
         await died;
@@ -981,7 +983,7 @@ describe("named restart cases through the real Code runtime", () => {
       request.userMessages.some((message) => message.includes(MARKER))
         ? held.reply
         : { kind: "text", text: "Done." };
-    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.checkoutProjectId));
     host.script(runId).agent("code", { brief: BRIEF });
     await untilRequests(host, 1);
     return { runId, held, ...host.codeClaim(runId) };
@@ -1086,7 +1088,7 @@ describe("named restart cases through the real Code runtime", () => {
     host.provider.respond = (request) =>
       request.toolResults.length > 0 ? held.reply : submitOutput({ label: "bug" });
     await host.restart();
-    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.checkoutProjectId));
     host.script(runId).agent("code", { brief: BRIEF, output: LABEL_SCHEMA });
     await vi.waitFor(() => expect(host.names(runId)).toContain("output-accepted"), {
       timeout: 20_000,
@@ -1112,7 +1114,7 @@ describe("named restart cases through the real Code runtime", () => {
     const host = await codeHost();
     // An earlier, finished step on the same thread is another operation the restart must leave alone.
     host.provider.respond = () => ({ kind: "text", text: "First done." });
-    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.checkoutProjectId));
     host.script(runId).agent("code", { brief: "[fx:first] Start." });
     await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), {
       timeout: 20_000,
@@ -1205,7 +1207,7 @@ describe("restarts around a workflow's Code turn, restart continuation and the p
   /** A run whose one Code step is held open at the provider; answers its thread and operation. */
   async function heldOwnedStep(host: RealWorkflowHost, name = "code") {
     const sent = host.provider.requestsMarked(MARKER).length;
-    const runId = await host.startRun(host.enable(name, "auto", PERSON, host.codeProjectId));
+    const runId = await host.startRun(host.enable(name, "auto", PERSON, host.checkoutProjectId));
     host.script(runId).agent(name, { brief: BRIEF });
     await untilRequests(host, sent + 1);
     return {
@@ -1218,7 +1220,7 @@ describe("restarts around a workflow's Code turn, restart continuation and the p
   /** A first step that finished on its new thread, as the thread later turns follow. */
   async function finishedFirstStep(host: RealWorkflowHost) {
     host.provider.respond = () => ({ kind: "text", text: "First done." });
-    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.checkoutProjectId));
     host.script(runId).agent("code", { brief: "[fx:first] Start." });
     await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
     return { runId, threadId: threadOf(host, runId), first: host.codeClaim(runId).operationId };
@@ -1266,7 +1268,7 @@ describe("restarts around a workflow's Code turn, restart continuation and the p
         }
         return original.call(this, run, drafts, actor);
       });
-    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.checkoutProjectId));
     host.script(runId).agent("code", { brief: BRIEF });
     await vi.waitFor(() => expect(stopped).toBe(true), WAIT);
     const { operationId } = host.codeClaim(runId);

@@ -33,7 +33,7 @@ type Props = Pick<
 
 export default function FilesModule(props: Props) {
   const server = serverCodeProjectFor(
-    useServerCodeProjects().workProjects,
+    useServerCodeProjects().folderProjects,
     props.subject.projectId,
   );
   if (props.subject.mode === THREAD_ROUTE.text) {

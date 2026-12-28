@@ -324,7 +324,7 @@ workflow({ async run() {} });`,
         },
       },
     });
-    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.checkoutProjects.add(PROJECT_ID);
     h.receiver.plan({ endsWith: { kind: "completed" }, reply: "Done." });
     const commands = {
       tests: { run: "bun run test" },

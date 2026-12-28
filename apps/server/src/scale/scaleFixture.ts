@@ -129,15 +129,15 @@ export function seedScaleStore(
     uuid,
   });
 
-  const workProjects: Array<string> = [];
-  const codeProjects: Array<string> = [];
+  const folderProjects: Array<string> = [];
+  const checkoutProjects: Array<string> = [];
   // A plain-folder Project's threads share the folder's one checkout.
   const repositoryId = `repo_${"a".repeat(64)}`;
   const checkoutByProject = new Map<string, string>();
   persistence.journal.transaction(() => {
     for (const [type, ids] of [
-      ["work", workProjects],
-      ["code", codeProjects],
+      ["work", folderProjects],
+      ["code", checkoutProjects],
     ] as const) {
       for (let index = 0; index < options.projectsPerType; index += 1) {
         const projectId = uuid();
@@ -333,7 +333,7 @@ export function seedScaleStore(
   inBatches(options.threadsPerMode, (index) => {
     const id = decodeThreadId(uuid());
     firstThreadIds.work ??= String(id);
-    const projectId = workProjects[index % workProjects.length] ?? "";
+    const projectId = folderProjects[index % folderProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
     append(
       "thread.folder",
@@ -406,7 +406,7 @@ export function seedScaleStore(
   inBatches(options.threadsPerMode, (index) => {
     const id = decodeThreadId(uuid());
     firstThreadIds.code ??= String(id);
-    const projectId = codeProjects[index % codeProjects.length] ?? "";
+    const projectId = checkoutProjects[index % checkoutProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
     append(
       "thread.checkout",
@@ -485,7 +485,7 @@ export function seedScaleStore(
   }
   return {
     journalHead: persistence.journal.headSequence(),
-    projects: workProjects.length + codeProjects.length,
+    projects: folderProjects.length + checkoutProjects.length,
     threads: {
       chat: options.threadsPerMode,
       work: options.threadsPerMode,

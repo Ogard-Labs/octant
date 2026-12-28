@@ -58,7 +58,7 @@ import {
   hydrateFolderTurnProjectionFromJournal,
 } from "../work/folderTurnProjection";
 import {
-  CHAT_SETTINGS_AGGREGATE_ID,
+  FOLDERLESS_SETTINGS_AGGREGATE_ID,
   readFolderlessSettings,
   readThreadWithoutFolder,
   readThreadsWithoutFolder,
@@ -222,7 +222,7 @@ function setChatModel(store: Store, model: string): void {
     version,
     updatedAt: now,
   } as FolderlessSettings;
-  append(store, "chat-settings", CHAT_SETTINGS_AGGREGATE_ID, "chat.settings-updated@1", {
+  append(store, "chat-settings", FOLDERLESS_SETTINGS_AGGREGATE_ID, "chat.settings-updated@1", {
     kind: "settings-updated",
     settings,
   });

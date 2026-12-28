@@ -69,7 +69,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
   const workRequestService = new WorkRequestService({
     projects: {
       projectType: (projectId) => persistence.readProject(projectId)?.type ?? "unknown",
-      isActiveWorkProject: (projectId) => {
+      isActiveFolderProject: (projectId) => {
         const project = persistence.readProject(projectId);
         return project?.type === THREAD_ROUTE.folder && project.lifecycle === "active";
       },

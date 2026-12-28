@@ -6,7 +6,7 @@ describe("projectWork", () => {
     const counts = projectWork({
       modeThreads: [],
       navigationRows: [],
-      chatRows: [
+      textThreadRows: [
         { projectId: "chat-project" },
         { projectId: "chat-project" },
         { projectId: "chat-project" },
@@ -34,7 +34,7 @@ describe("projectWork", () => {
         { threadId: "code-a" },
         { threadId: "code-conversation", projectConversation: true },
       ],
-      chatRows: [{ projectId: "chat-project" }],
+      textThreadRows: [{ projectId: "chat-project" }],
     });
 
     expect(Object.fromEntries([...counts].map(([id, { threads }]) => [id, threads]))).toEqual({
@@ -56,7 +56,7 @@ describe("projectWork", () => {
         { threadId: "b", activity: "attention", updatedAt: "2026-08-01T12:00:00.000Z" },
         { threadId: "c", updatedAt: "2026-08-01T11:00:00.000Z" },
       ],
-      chatRows: [],
+      textThreadRows: [],
     });
     expect(work.get("code")).toEqual({
       threads: 3,

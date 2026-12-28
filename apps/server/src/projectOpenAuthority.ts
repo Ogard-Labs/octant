@@ -20,17 +20,17 @@ export function windowCanOpenProject(input: {
       }
     | undefined;
   /** Whether the window's Chat layout reaches a Project; absent for a principal with no window. */
-  readonly chatAdmits: ((projectId: ProjectId) => boolean) | undefined;
-  readonly canAccessCodeProject: (projectId: ProjectId) => boolean;
+  readonly admitsFolderlessThread: ((projectId: ProjectId) => boolean) | undefined;
+  readonly canAccessCheckoutProject: (projectId: ProjectId) => boolean;
 }): boolean {
-  const { project, chatAdmits } = input;
+  const { project, admitsFolderlessThread } = input;
   if (project === undefined) return false;
   switch (project.type) {
     case THREAD_ROUTE.text:
-      return chatAdmits !== undefined && chatAdmits(project.id);
+      return admitsFolderlessThread !== undefined && admitsFolderlessThread(project.id);
     case THREAD_ROUTE.folder:
       return project.lifecycle === "active";
     case THREAD_ROUTE.checkout:
-      return input.canAccessCodeProject(project.id);
+      return input.canAccessCheckoutProject(project.id);
   }
 }

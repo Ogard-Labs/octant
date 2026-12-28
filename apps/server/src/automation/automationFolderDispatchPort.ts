@@ -35,7 +35,7 @@ import type {
 } from "./automationModeDispatchPorts";
 import { automationThreadTitle } from "./automationDispatchService";
 
-export interface AutomationWorkRouteService {
+export interface AutomationFolderThreadRouteService {
   readonly execute: (
     scopeId: WindowId,
     command: unknown,
@@ -71,7 +71,7 @@ export interface AutomationFolderTurnService {
 }
 
 export interface CreateAutomationFolderDispatchPortOptions {
-  readonly threads: AutomationWorkRouteService;
+  readonly threads: AutomationFolderThreadRouteService;
   readonly turns: AutomationFolderTurnService;
   readonly clock: () => UtcTimestamp;
   readonly uuid: () => string;
@@ -468,7 +468,7 @@ async function prepareFileAdmission(
 }
 
 async function readThreadIfPresent(
-  threads: AutomationWorkRouteService,
+  threads: AutomationFolderThreadRouteService,
   scopeId: WindowId,
   threadId: ThreadId,
 ): Promise<boolean> {
@@ -481,7 +481,7 @@ async function readThreadIfPresent(
 }
 
 async function readThreadWorkingDirectory(
-  threads: AutomationWorkRouteService,
+  threads: AutomationFolderThreadRouteService,
   scopeId: WindowId,
   threadId: ThreadId,
 ): Promise<string | undefined> {

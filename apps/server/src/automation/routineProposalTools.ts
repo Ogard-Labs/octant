@@ -169,7 +169,7 @@ export const routineProposalDefinition: ProviderToolDefinition = {
  * starts new threads, and no level to pick, so there is no requested or level
  * choice; a follow-up always waits on the person's card.
  */
-export const chatRoutineProposalDefinition: ProviderToolDefinition = {
+export const folderlessRoutineProposalDefinition: ProviderToolDefinition = {
   name: ROUTINE_PROPOSAL_TOOL_NAME,
   description: [
     "Set up a routine with a fixed prompt. Each run is a new turn in this thread with its existing conversation and access.",
@@ -343,7 +343,7 @@ export function createRoutineProposalTools(input: {
   };
   return {
     definitions: [
-      mode === THREAD_ROUTE.text ? chatRoutineProposalDefinition : routineProposalDefinition,
+      mode === THREAD_ROUTE.text ? folderlessRoutineProposalDefinition : routineProposalDefinition,
     ],
     execute: async ({ inputJson, signal }) => {
       if (signal?.aborted) return refused("tool-interrupted", "The turn was cancelled.");

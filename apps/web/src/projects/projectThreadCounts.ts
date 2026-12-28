@@ -20,7 +20,7 @@ export interface CountedNavigationRow extends CountedRowState {
 }
 
 /** A row of the Chat sidebar, which lists only threads that are not archived. */
-export interface CountedChatRow extends CountedRowState {
+export interface CountedFolderlessThreadRow extends CountedRowState {
   readonly projectId?: string | undefined;
 }
 
@@ -44,7 +44,7 @@ export const NO_PROJECT_WORK: ProjectWork = { threads: 0, working: 0, needsYou: 
 export function projectWork(input: {
   readonly modeThreads: ReadonlyArray<CountedModeThread>;
   readonly navigationRows: ReadonlyArray<CountedNavigationRow>;
-  readonly chatRows: ReadonlyArray<CountedChatRow>;
+  readonly textThreadRows: ReadonlyArray<CountedFolderlessThreadRow>;
 }): ReadonlyMap<string, ProjectWork> {
   const rows = new Map(input.navigationRows.map((row) => [String(row.threadId), row]));
   const work = new Map<string, ProjectWork>();
@@ -72,7 +72,7 @@ export function projectWork(input: {
   }
   // A Chat Project's threads are the rows the Chat sidebar lists under it:
   // left out, a Chat Project with six threads read 0.
-  for (const row of input.chatRows) {
+  for (const row of input.textThreadRows) {
     if (row.projectId !== undefined) add(row.projectId, row);
   }
   return work;

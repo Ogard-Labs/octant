@@ -1,6 +1,6 @@
 import { decodeNativeHarnessSessionView, type FolderlessThreadView } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import { chatAnswers, sessionAnswers } from "./threadAnswers";
+import { folderlessThreadAnswers, sessionAnswers } from "./threadAnswers";
 
 const id = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
 const at = (minute: number) => `2026-09-05T12:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -86,12 +86,12 @@ describe("sessionAnswers", () => {
   });
 });
 
-describe("chatAnswers", () => {
+describe("folderlessThreadAnswers", () => {
   const chat = (answeredQuestions: ReadonlyArray<object>) =>
     ({ turns: [{ attempts: [{}, { answeredQuestions }] }] }) as unknown as FolderlessThreadView;
 
   it("reads a set as the choices it made, and never shows a secret", () => {
-    const answers = chatAnswers(
+    const answers = folderlessThreadAnswers(
       chat([
         { requestId: "q1", prompt: "Token?", options: [], secret: true, answeredAt: at(1) },
         {

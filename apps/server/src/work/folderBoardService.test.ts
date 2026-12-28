@@ -1,5 +1,5 @@
 import {
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   decodeWorkBoardQuery,
   decodeWorkBoardView,
   decodeThreadWithFolderGrant,
@@ -479,7 +479,7 @@ describe("a folder thread at rest, read from its journal", () => {
           modelId: "model-a",
         },
         prompt: "Draft the brief",
-        capabilities: WORK_TURN_CAPABILITIES,
+        capabilities: FOLDER_TURN_CAPABILITIES,
         acceptedAt: now,
         ...accepted,
       },

@@ -15,7 +15,7 @@ export function readToolEnabledThreadWithoutFolder(
   return thread?.toolsOff === true ? undefined : thread;
 }
 
-export function readToolEnabledChatView(
+export function readToolEnabledTextView(
   persistence: Pick<PersistenceService, "readThreadWithoutFolder" | "readFolderlessThreadView">,
   threadId: ThreadId,
   service?: Pick<FolderlessThreadService, "read">,

@@ -17,14 +17,14 @@ import { createHostControlClient } from "@octant/client-runtime/host-control-cli
 import { createPairedProviderUsageLimits } from "@octant/client-runtime/paired-provider-usage-limits";
 import { createPairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
 import {
-  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
   decodeAggregateVersion,
   decodeCodePlannerProposalId,
   decodeProviderInstance,
   decodeRelayAddress,
 } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
+import { MAX_CHECKOUT_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
@@ -735,9 +735,9 @@ describe("a window's request to a paired computer", () => {
 
   it("allows a bounded 10 MiB only for destination attachment uploads", async () => {
     const destinations = [
-      ["POST", "/api/chat/attachments", MAX_CODE_ATTACHMENT_BYTES],
-      ["PUT", "/api/code/attachments", MAX_CODE_ATTACHMENT_BYTES],
-      ["PUT", "/api/work/attachments", MAX_WORK_ATTACHMENT_BYTES],
+      ["POST", "/api/chat/attachments", MAX_CHECKOUT_ATTACHMENT_BYTES],
+      ["PUT", "/api/code/attachments", MAX_CHECKOUT_ATTACHMENT_BYTES],
+      ["PUT", "/api/work/attachments", MAX_FOLDER_ATTACHMENT_BYTES],
     ] as const;
     const overEightMiB = new Uint8Array(8 * 1_024 * 1_024 + 1);
     for (const [method, path, limit] of destinations) {

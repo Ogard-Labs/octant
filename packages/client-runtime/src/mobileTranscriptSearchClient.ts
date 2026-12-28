@@ -2,8 +2,8 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   FolderlessTranscriptSearch,
-  CodeTranscriptSearch,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  CheckoutTranscriptSearch,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   ThreadSearch,
   type ThreadSearchField,
   FolderTranscriptSearch,
@@ -65,7 +65,7 @@ export async function searchMobileTranscripts(
   query: string,
   signal?: AbortSignal,
 ): Promise<MobileTranscriptSearch> {
-  const trimmed = query.trim().slice(0, MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH);
+  const trimmed = query.trim().slice(0, MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH);
   if (trimmed.length === 0) return { status: "ready", hits: [], truncated: false };
   const across = await searchAcrossModes(transport, trimmed, signal);
   if (across.status === "ready") {
@@ -168,7 +168,7 @@ async function searchMode(
     // A phone list shows live threads only; an archived match stays on the
     // desktop's Archived group.
     if (mode === THREAD_ROUTE.checkout) {
-      const result = decodeHostAnswer(CodeTranscriptSearch)(body);
+      const result = decodeHostAnswer(CheckoutTranscriptSearch)(body);
       return {
         status: "ready",
         truncated: result.truncated,

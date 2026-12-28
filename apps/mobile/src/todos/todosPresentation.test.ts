@@ -133,8 +133,8 @@ describe("starting a thread from a to-do on the phone", () => {
   const CODE = "00000000-0000-4000-8000-0000000000a2";
   const projectsHere = {
     hostId: HOST,
-    workProjects: [{ projectId: WORK, name: "Home" }],
-    codeProjects: [{ projectId: CODE, name: "App" }],
+    folderProjects: [{ projectId: WORK, name: "Home" }],
+    checkoutProjects: [{ projectId: CODE, name: "App" }],
   };
 
   it("puts the title and the notes under it in the prompt, in the to-do's Project and its mode", () => {

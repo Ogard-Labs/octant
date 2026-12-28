@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { decodeThreadWithCheckout, type ThreadWithCheckout, type Project } from "@octant/contracts";
-import { createCodeRestartContinuationAttempts } from "../code/codeRestartContinuation";
+import { createCheckoutThreadRestartContinuationAttempts } from "../code/checkoutThreadRestartContinuation";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -140,7 +140,7 @@ function ports(
     modeEnabled: () => true,
     optedOut: () => false,
     heldByCode: new Set(),
-    attempts: createCodeRestartContinuationAttempts(connection),
+    attempts: createCheckoutThreadRestartContinuationAttempts(connection),
     coordinator: host.service,
     ...overrides,
   };

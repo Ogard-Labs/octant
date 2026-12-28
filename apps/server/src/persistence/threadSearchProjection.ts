@@ -3,7 +3,7 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
 import {
-  MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
   decodeFolderlessAttemptResponseAppended,
   decodeFolderlessAttemptToolStepChanged,
   decodeCanvasCreated,
@@ -217,10 +217,10 @@ export class ThreadSearchProjection implements Projection {
         const prompt = readFolderlessContent(connection, String(turn.userMessageRef.contentId));
         index.putPart({ ...at, field: "prompt" }, "prompt", 0, prompt?.body ?? "");
         for (const attempt of turn.attempts) {
-          for (const ref of chatReplyRefs(attempt)) {
-            index.addChatReply(at, String(ref.contentId));
+          for (const ref of folderlessReplyRefs(attempt)) {
+            index.addFolderlessReply(at, String(ref.contentId));
           }
-          index.putChatToolSteps(at, attempt.toolSteps ?? []);
+          index.putFolderlessToolSteps(at, attempt.toolSteps ?? []);
         }
         if (turn.supersedes !== undefined) index.dropInactiveFolderlessTurns(threadId);
         return;
@@ -235,14 +235,15 @@ export class ThreadSearchProjection implements Projection {
           turnKey: turnId,
           anchorId: turnId,
         } as const;
-        for (const ref of chatReplyRefs(attempt)) index.addChatReply(at, String(ref.contentId));
-        index.putChatToolSteps(at, attempt.toolSteps ?? []);
+        for (const ref of folderlessReplyRefs(attempt))
+          index.addFolderlessReply(at, String(ref.contentId));
+        index.putFolderlessToolSteps(at, attempt.toolSteps ?? []);
         return;
       }
       case "chat.attempt-response-appended@1": {
         const appended = decodeFolderlessAttemptResponseAppended(event.payload);
         const turnId = String(appended.turnId);
-        index.addChatReply(
+        index.addFolderlessReply(
           {
             mode: THREAD_ROUTE.text,
             threadId: String(appended.threadId),
@@ -257,7 +258,7 @@ export class ThreadSearchProjection implements Projection {
         const changed = decodeFolderlessAttemptToolStepChanged(event.payload);
         if (changed.toolStep === undefined) return;
         const turnId = String(changed.turnId);
-        index.putChatToolSteps(
+        index.putFolderlessToolSteps(
           {
             mode: THREAD_ROUTE.text,
             threadId: String(changed.threadId),
@@ -871,7 +872,7 @@ class SearchIndexWriter {
     this.#statements.deleteStream.run(`${documentKey(at)}:${stream}`);
   }
 
-  addChatReply(at: Omit<DocumentIdentity, "field" | "sequence">, contentId: string): void {
+  addFolderlessReply(at: Omit<DocumentIdentity, "field" | "sequence">, contentId: string): void {
     const content = readFolderlessContent(this.#connection, contentId);
     // Research notes and snippets are the reply's own text as the thread shows it.
     this.appendStream(
@@ -886,7 +887,7 @@ class SearchIndexWriter {
     );
   }
 
-  putChatToolSteps(
+  putFolderlessToolSteps(
     at: Omit<DocumentIdentity, "field" | "sequence">,
     steps: ReadonlyArray<ThreadToolStep>,
   ): void {
@@ -1010,7 +1011,7 @@ function canvasBlockText(blocks: unknown): ReadonlyArray<string> {
  * research, the research notes, as the thread view and Chat's own message
  * search read them.
  */
-function chatReplyRefs(attempt: {
+function folderlessReplyRefs(attempt: {
   readonly responseRefs: ReadonlyArray<{ readonly contentId: unknown }>;
   readonly researchRef?: { readonly contentId: unknown } | undefined;
 }): ReadonlyArray<{ readonly contentId: unknown }> {
@@ -1083,7 +1084,7 @@ function withWhatFollows(
   piece: StreamedPiece & { readonly stream_key: string },
   nextPiece: SqliteStatement,
 ): string {
-  const enough = piece.body.length + MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH;
+  const enough = piece.body.length + MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH;
   let body = piece.body;
   let last: StreamedPiece = piece;
   while (body.length < enough) {

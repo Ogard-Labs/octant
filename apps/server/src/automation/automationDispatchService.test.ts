@@ -78,7 +78,7 @@ import {
   decodeFolderTurnState,
   type FolderTurnUpdated,
   type FolderTurnFailure,
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
 } from "@octant/contracts/folder-turns";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
@@ -391,7 +391,7 @@ async function persistedWorkRoutine(
             authority: command.authority,
             providerSessionId: run.firstTurnRequestId,
             prompt: command.prompt,
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt: "2026-08-10T13:00:23.000Z",
           });
           const completed = decodeFolderTurnUpdated({

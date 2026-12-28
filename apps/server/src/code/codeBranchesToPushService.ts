@@ -89,13 +89,13 @@ export class CodeBranchesToPushService {
     const observedAt = this.#deps.clock();
 
     const listedProjects = await this.#deps.listProjects(windowId);
-    const activeCodeProjects = listedProjects.filter(
+    const activeCheckoutProjects = listedProjects.filter(
       (project) => project.type === THREAD_ROUTE.checkout && project.lifecycle === "active",
     );
 
     const authorizedProjects = new Map<string, CodeBranchesToPushProject>();
     let abortedEarly = false;
-    for (const project of activeCodeProjects) {
+    for (const project of activeCheckoutProjects) {
       if (readSignal.aborted) {
         abortedEarly = true;
         break;

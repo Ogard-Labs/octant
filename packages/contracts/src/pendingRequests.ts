@@ -238,14 +238,14 @@ export const WorkPendingDecisionAnswer = Schema.Struct({
 export type WorkPendingDecisionAnswer = typeof WorkPendingDecisionAnswer.Type;
 
 /** `answer-chat-turn-question` takes these beside the answer text. */
-export const ChatPendingQuestionAnswer = Schema.Struct({
+export const FolderlessPendingQuestionAnswer = Schema.Struct({
   threadId: AnswerFolderlessTurnQuestionCommand.fields.threadId,
   expectedVersion: AnswerFolderlessTurnQuestionCommand.fields.expectedVersion,
   turnId: AnswerFolderlessTurnQuestionCommand.fields.turnId,
   attemptId: AnswerFolderlessTurnQuestionCommand.fields.attemptId,
   requestId: AnswerFolderlessTurnQuestionCommand.fields.requestId,
 });
-export type ChatPendingQuestionAnswer = typeof ChatPendingQuestionAnswer.Type;
+export type FolderlessPendingQuestionAnswer = typeof FolderlessPendingQuestionAnswer.Type;
 
 const sameThread = (request: {
   readonly threadId: unknown;
@@ -548,7 +548,7 @@ export const PendingRequest = Schema.Union([
     questionnaire: Schema.optional(Questionnaire),
     /** The question asks for a secret; only the thread's masked field answers it. */
     secret: Schema.optional(Schema.Literal(true)),
-    answer: ChatPendingQuestionAnswer,
+    answer: FolderlessPendingQuestionAnswer,
   })
 
     .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),

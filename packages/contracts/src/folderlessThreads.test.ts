@@ -4,9 +4,9 @@ import { Schema } from "effect";
 import type { ProviderSessionId } from "./providers";
 import { decodeThreadId } from "./threadId";
 import {
-  CHAT_EVENT_NAMES,
-  CHAT_ATTACHMENT_MEDIA_TYPES,
-  MAX_CHAT_TURN_ATTACHMENTS,
+  FOLDERLESS_EVENT_NAMES,
+  FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
+  MAX_FOLDERLESS_TURN_ATTACHMENTS,
   decodeFolderlessAttachmentMediaType,
   decodeFolderlessAttempt,
   decodeFolderlessAttemptOutcome,
@@ -32,9 +32,9 @@ import {
   decodeFolderlessTranscriptSearch,
   decodeFolderlessTurn,
   decodeFolderlessTurnRouteDecision,
-  MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
-  MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
   decodeToolsOffThreadCreation,
   decodeToolsOffMessage,
 } from "./folderlessThreads";
@@ -315,7 +315,7 @@ describe("chat contracts", () => {
   });
 
   it("exports the native attachment types and takes a file of any type", () => {
-    expect(CHAT_ATTACHMENT_MEDIA_TYPES).toEqual([
+    expect(FOLDERLESS_ATTACHMENT_MEDIA_TYPES).toEqual([
       "text/plain",
       "image/png",
       "image/jpeg",
@@ -323,7 +323,7 @@ describe("chat contracts", () => {
       "image/gif",
       "application/pdf",
     ]);
-    for (const mediaType of CHAT_ATTACHMENT_MEDIA_TYPES) {
+    for (const mediaType of FOLDERLESS_ATTACHMENT_MEDIA_TYPES) {
       expect(decodeFolderlessAttachmentMediaType(mediaType)).toBe(mediaType);
     }
     // Chat takes a file of any type; only a malformed media type is refused.
@@ -954,7 +954,10 @@ describe("chat contracts", () => {
         threadId: ids.thread,
         expectedVersion: 3,
         prompt: "Too many attachments",
-        attachmentIds: Array.from({ length: MAX_CHAT_TURN_ATTACHMENTS + 1 }, () => ids.attachment),
+        attachmentIds: Array.from(
+          { length: MAX_FOLDERLESS_TURN_ATTACHMENTS + 1 },
+          () => ids.attachment,
+        ),
       }),
     ).toThrow();
 
@@ -1181,7 +1184,7 @@ describe("chat contracts", () => {
   });
 
   it("publishes the versioned chat event vocabulary", () => {
-    expect(CHAT_EVENT_NAMES).toEqual([
+    expect(FOLDERLESS_EVENT_NAMES).toEqual([
       "chat.settings-updated@1",
       "thread.created@1",
       "thread.updated@1",
@@ -1429,13 +1432,13 @@ describe("chat contracts", () => {
         ],
       };
       expect(decodeFolderlessTranscriptSearch(search)).toEqual(search);
-      expect(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH).toBe(200);
-      expect(MAX_CHAT_TRANSCRIPT_SEARCH_HITS).toBe(50);
-      expect(MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH).toBe(160);
+      expect(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH).toBe(200);
+      expect(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS).toBe(50);
+      expect(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH).toBe(160);
       expect(() =>
         decodeFolderlessTranscriptSearch({
           ...search,
-          query: "x".repeat(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH + 1),
+          query: "x".repeat(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH + 1),
         }),
       ).toThrow();
     });

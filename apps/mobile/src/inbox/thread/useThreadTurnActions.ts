@@ -42,7 +42,7 @@ interface OpenRewind {
   readonly rollback?: "native" | "handoff";
   readonly busy: boolean;
   /** The Chat version the sheet was opened on; a rewind confirms only against it. */
-  readonly chatVersion?: number;
+  readonly folderlessThreadVersion?: number;
   readonly message?: string;
 }
 
@@ -156,7 +156,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       busy: false,
       ...(input.folderlessThread === undefined
         ? {}
-        : { chatVersion: input.folderlessThread.version }),
+        : { folderlessThreadVersion: input.folderlessThread.version }),
     } as const;
     if (mode !== THREAD_ROUTE.checkout || input.checkoutThread === undefined) {
       setOpen({
@@ -216,8 +216,8 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     // since, the host would take the newer turns out unseen, so ask again.
     if (
       mode === THREAD_ROUTE.text &&
-      current.chatVersion !== undefined &&
-      input.folderlessThread?.version !== current.chatVersion
+      current.folderlessThreadVersion !== undefined &&
+      input.folderlessThread?.version !== current.folderlessThreadVersion
     ) {
       setOpen({
         ...current,

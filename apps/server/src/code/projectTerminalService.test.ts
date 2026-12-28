@@ -27,7 +27,7 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeWorkspaceTab } from "@octant/contracts/shell";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
-import { windowCanAccessCodeProject } from "../windowCodeProjectAccess";
+import { windowCanAccessCheckoutProject } from "../windowCodeProjectAccess";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { requireLinuxConfinement } from "../process/linuxConfinement";
@@ -1273,14 +1273,14 @@ describe("Project terminals", () => {
       const placementRevision = `sha256:${"b".repeat(64)}`;
       const codeProjectAccess = new CodeProjectAccess({
         readWorkspace: () => undefined,
-        hasActiveCodeProject: (id) => String(id) === ids.project,
+        hasActiveCheckoutProject: (id) => String(id) === ids.project,
         isWindowLive: () => false,
         isPairedDevice: (scope) => deviceLive && String(scope) === deviceId,
       });
       const personPairedDevice = (scope: string) => deviceLive && scope === deviceId;
       const standingCodeAccess = (scope: WindowId, id: ProjectId) =>
         personPairedDevice(String(scope))
-          ? codeProjectAccess.hasActiveCodeProject(id)
+          ? codeProjectAccess.hasActiveCheckoutProject(id)
           : codeProjectAccess.canAccessProject(scope, id);
       const { service, terminals } = harness({
         projects: new Map(),
@@ -2390,10 +2390,10 @@ describe("a server Project's terminal", () => {
           : undefined,
       access: (window, id) =>
         window === ids.window &&
-        windowCanAccessCodeProject({
+        windowCanAccessCheckoutProject({
           workspace: shown,
           projectId: decodeProjectId(id),
-          hasActiveCodeProject: () => true,
+          hasActiveCheckoutProject: () => true,
         }),
     });
 

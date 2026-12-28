@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { basename } from "node:path";
-import type { Project, ProjectId, ProjectWorkingFolderId, WorkProject } from "@octant/contracts";
+import type { Project, ProjectId, ProjectWorkingFolderId, FolderProject } from "@octant/contracts";
 import type { PreviewTarget } from "@octant/contracts/previews";
 import { classifyFileMentionExtraFolderPath, projectExtraFolderRoots } from "@octant/domain";
 import { approvedWorkingFolderId, approvedWorkingFolderRoot } from "../approvedWorkingFolders";
@@ -13,7 +13,7 @@ export class WorkFilePreviewRefs extends FilePreviewRefs<{
   readonly folderId: ProjectWorkingFolderId;
   readonly relativePath: string;
 }> {
-  mint(projectId: ProjectId, path: string, project: WorkProject): WorkFilePreviewTarget {
+  mint(projectId: ProjectId, path: string, project: FolderProject): WorkFilePreviewTarget {
     const placed = path.startsWith("/")
       ? classifyFileMentionExtraFolderPath(path, projectExtraFolderRoots(project))
       : { kind: "in-folder" as const, folder: project.binding.canonicalRoot, path };

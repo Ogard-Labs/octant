@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
   TOOLS_OFF_CHAT_REQUEST_SHAPE,
-  TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE,
+  TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE,
   decodeAggregateVersion,
   decodeCapacityReservationId,
   decodeFolderlessAttempt,
@@ -54,7 +54,7 @@ import { FolderlessThreadServiceError, prepareFolderlessContent } from "./folder
 
 const ACCOUNTING_FAILURE = decodeDiagnosticFailureCode("text-only-accounting-unavailable");
 
-interface ToolsOffChatOptions extends ToolsOffTransport {
+interface ToolsOffFolderlessOptions extends ToolsOffTransport {
   readonly persistence: PersistenceService;
   readonly clock: () => string;
   readonly uuid: () => string;
@@ -68,8 +68,8 @@ interface ToolsOffChatOptions extends ToolsOffTransport {
 }
 
 /** Each request carries its own live window check. Never retain it on the shared Chat service. */
-export function createToolsOffChatHost(
-  options: Omit<ToolsOffChatOptions, "recordUsage" | "localPersonAuthorized"> & {
+export function createToolsOffFolderlessHost(
+  options: Omit<ToolsOffFolderlessOptions, "recordUsage" | "localPersonAuthorized"> & {
     readonly hiddenThreadIds: () => ReadonlySet<string>;
   },
 ) {
@@ -82,7 +82,7 @@ export function createToolsOffChatHost(
         current() && (threadId === undefined || !hiddenThreadIds().has(threadId)),
       recordUsage: (thread, usage) =>
         recordOneShotUsage(ledger, {
-          aggregateType: TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE,
+          aggregateType: TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE,
           requestShape: TOOLS_OFF_CHAT_REQUEST_SHAPE,
           threadId: thread.id,
           providerInstanceId: thread.providerInstanceId,
@@ -110,9 +110,9 @@ function decodeInput<T>(decode: (input: unknown) => T, input: unknown): T {
  * tool catalogue or context resolver.
  */
 export class ToolsOffThreadService {
-  readonly #options: ToolsOffChatOptions;
+  readonly #options: ToolsOffFolderlessOptions;
 
-  constructor(options: ToolsOffChatOptions) {
+  constructor(options: ToolsOffFolderlessOptions) {
     this.#options = options;
   }
 

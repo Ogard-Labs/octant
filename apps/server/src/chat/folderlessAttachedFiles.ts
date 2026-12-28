@@ -22,7 +22,7 @@ import { extractedDocumentText } from "../harness/nativeHarnessFileSystem";
  */
 
 /** The most attached text one Chat turn carries, in UTF-16 code units. */
-export const MAX_CHAT_ATTACHED_TEXT_CHARACTERS = 400_000;
+export const MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS = 400_000;
 
 export type FolderlessAttachedFiles =
   | {
@@ -36,7 +36,7 @@ export type FolderlessAttachedFiles =
     }
   | { readonly status: "refused"; readonly message: string };
 
-export interface ChatHistoryAttachmentInput {
+export interface FolderlessHistoryAttachmentInput {
   readonly attachmentId: string;
   readonly displayName: string;
   readonly mediaType: string;
@@ -44,9 +44,9 @@ export interface ChatHistoryAttachmentInput {
   readonly readBytes: () => Promise<Uint8Array | undefined>;
 }
 
-export interface ChatHistoryTurnAttachments {
+export interface FolderlessHistoryTurnAttachments {
   readonly turnId: string;
-  readonly attachments: ReadonlyArray<ChatHistoryAttachmentInput>;
+  readonly attachments: ReadonlyArray<FolderlessHistoryAttachmentInput>;
 }
 
 export function folderlessAttachedFiles(
@@ -79,10 +79,10 @@ export function folderlessAttachedFiles(
       };
     }
     characters += text.length;
-    if (characters > MAX_CHAT_ATTACHED_TEXT_CHARACTERS) {
+    if (characters > MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS) {
       return {
         status: "refused",
-        message: `The attached text exceeds the limit for one message (${String(MAX_CHAT_ATTACHED_TEXT_CHARACTERS)} characters). Attach a shorter excerpt, or attach the file in a thread with folder access. Nothing was sent.`,
+        message: `The attached text exceeds the limit for one message (${String(MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS)} characters). Attach a shorter excerpt, or attach the file in a thread with folder access. Nothing was sent.`,
       };
     }
     texts.push(attachedTextBlock(attachment, text, document?.truncated === true));
@@ -99,13 +99,13 @@ export function folderlessAttachedFiles(
  * Missing, unreadable, purged, image, or binary attachments are skipped cleanly
  * so history rebuild never fails on an unavailable file.
  */
-export async function chatHistoryAttachedTexts(
-  turns: ReadonlyArray<ChatHistoryTurnAttachments>,
+export async function folderlessHistoryAttachedTexts(
+  turns: ReadonlyArray<FolderlessHistoryTurnAttachments>,
   options: { readonly maxCharacters?: number } = {},
 ): Promise<ReadonlyMap<string, ReadonlyArray<string>>> {
   let remaining = Math.max(
     0,
-    Math.floor(options.maxCharacters ?? MAX_CHAT_ATTACHED_TEXT_CHARACTERS),
+    Math.floor(options.maxCharacters ?? MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS),
   );
   const textsByTurnId = new Map<string, ReadonlyArray<string>>();
   if (remaining === 0 || turns.length === 0) return textsByTurnId;

@@ -231,10 +231,10 @@ describe("Finished on Home and in the sidebar", () => {
       allProjects: [],
       readyModes: ["chat", "work", "code"],
       coordinators: false,
-      server: { projects: [], workProjects: [] },
+      server: { projects: [], folderProjects: [] },
       navigation: {
         markedFolderlessThreadNavigation: chat,
-        workProjectThreads: work,
+        folderProjectThreads: work,
         codeSidebarThreads,
         withProviderMark: (row) => row,
       },

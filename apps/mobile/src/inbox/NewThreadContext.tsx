@@ -14,8 +14,8 @@ import {
   createMobileCodeFromPrompt,
   createMobileScratchProject,
   createMobileWorkFromPrompt,
-  fetchMobileCodeProjects,
-  fetchMobileWorkProjects,
+  fetchMobileCheckoutProjects,
+  fetchMobileFolderProjects,
   keepDeclaredModelOptionValues,
   encodeMobileModelOptionId,
   mobileAttachmentOffer,
@@ -27,11 +27,11 @@ import {
   type MobileCodeCreationRetry,
   type MobileCodeCheckoutFields,
   type MobileCodeCheckoutProposal,
-  type MobileCodeProjectOption,
+  type MobileCheckoutProjectOption,
   type MobileInboxRow,
   type MobileProviderDirectoryEntry,
   type MobileThreadIssue,
-  type MobileWorkProjectOption,
+  type MobileFolderProjectOption,
 } from "@octant/client-runtime";
 import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
@@ -161,7 +161,7 @@ interface SelectedTerminalSession {
 interface PendingCodeRetry {
   readonly retry: MobileCodeCreationRetry;
   readonly pairing: string;
-  readonly scratch?: MobileCodeProjectOption;
+  readonly scratch?: MobileCheckoutProjectOption;
   readonly projectId: string | undefined;
   readonly attachmentIds: ReadonlyArray<string>;
   readonly modelOptionId: string;
@@ -410,8 +410,10 @@ export function NewThreadProvider(props: {
     readonly hostId?: string | undefined;
     readonly projectId?: string | undefined;
   }>();
-  const [workProjects, setWorkProjects] = useState<ReadonlyArray<MobileWorkProjectOption>>([]);
-  const [codeProjects, setCodeProjects] = useState<ReadonlyArray<MobileCodeProjectOption>>([]);
+  const [folderProjects, setWorkProjects] = useState<ReadonlyArray<MobileFolderProjectOption>>([]);
+  const [checkoutProjects, setCodeProjects] = useState<ReadonlyArray<MobileCheckoutProjectOption>>(
+    [],
+  );
   // Set once the Projects of the computer new threads go to are read, so a
   // Start picks its Project from them rather than from an empty list.
   // "failed" when either list could not be read: an empty list is then no
@@ -460,7 +462,7 @@ export function NewThreadProvider(props: {
     setModelOptionValue,
     selectedModel,
     modelLabel,
-    createChat,
+    createFolderlessThread,
   } = usePlacement({ fallbackToFirstHost: false });
   // While the computer cannot be reached the draft may wait on the phone, on
   // what that computer last said this phone may do. It is asked again then.
@@ -687,8 +689,8 @@ export function NewThreadProvider(props: {
       return [];
     };
     void Promise.all([
-      fetchMobileWorkProjects(placementTransport).catch(unread),
-      fetchMobileCodeProjects(placementTransport).catch(unread),
+      fetchMobileFolderProjects(placementTransport).catch(unread),
+      fetchMobileCheckoutProjects(placementTransport).catch(unread),
     ]).then(([nextWorkRaw, nextCode]) => {
       if (cancelled || !projectRequestGuard.isCurrent(request)) return;
       // Scratch folders belong to their own threads and stay hidden from Project pickers.
@@ -775,8 +777,8 @@ export function NewThreadProvider(props: {
     setLinkedModelOptionValues({});
     const draft = mobileTodoStartDraft(todoStart, {
       hostId: placementTransport?.hostId ?? "",
-      workProjects,
-      codeProjects,
+      folderProjects,
+      checkoutProjects,
     });
     setPrompt(draft.prompt);
     setSelection({
@@ -798,7 +800,7 @@ export function NewThreadProvider(props: {
     openPage();
     onTodoStartOpened?.();
   }, [
-    codeProjects,
+    checkoutProjects,
     hostsLoaded,
     onTodoStartOpened,
     openPage,
@@ -807,10 +809,10 @@ export function NewThreadProvider(props: {
     creating,
     retainCurrentDraft,
     todoStart,
-    workProjects,
+    folderProjects,
   ]);
-  const selectedWorkProject = workProjects.find((project) => project.projectId === projectId);
-  const selectedCodeProject = codeProjects.find((project) => project.projectId === projectId);
+  const selectedWorkProject = folderProjects.find((project) => project.projectId === projectId);
+  const selectedCodeProject = checkoutProjects.find((project) => project.projectId === projectId);
   const requestedWorkspace = codeRetry?.workspace ?? codeWorkspace;
   const effectiveWorkspace =
     selectedCodeProject === undefined || selectedCodeProject.onServer === true
@@ -977,7 +979,7 @@ export function NewThreadProvider(props: {
     creatingRef.current = true;
     setCreating(true);
     setComposerError(undefined);
-    let scratchCode: MobileCodeProjectOption | undefined;
+    let scratchCode: MobileCheckoutProjectOption | undefined;
     try {
       let targetWorkProject = selectedWorkProject;
       if (usingScratch) {
@@ -1119,7 +1121,7 @@ export function NewThreadProvider(props: {
         onOpenThread(row);
         return;
       }
-      const row = await createChat(
+      const row = await createFolderlessThread(
         outgoingPrompt,
         started,
         typedClaim.typedByPerson,
@@ -1175,7 +1177,7 @@ export function NewThreadProvider(props: {
     ...(canStartScratch
       ? [{ id: NO_PROJECT_OPTION_ID, label: MOBILE_COPY.workNoProjectOption }]
       : []),
-    ...[...codeProjects, ...workProjects]
+    ...[...checkoutProjects, ...folderProjects]
       .map((project) => ({
         id: project.projectId,
         label: formatScreenshotSafeLabel(project.name),
@@ -1522,7 +1524,7 @@ export function NewThreadProvider(props: {
           const matched =
             targetIdentity === undefined
               ? undefined
-              : codeProjects.find(
+              : checkoutProjects.find(
                   (project) =>
                     project.connectedRepository !== undefined &&
                     normalizedRepositoryIdentity(
@@ -1532,7 +1534,7 @@ export function NewThreadProvider(props: {
                 );
           if (matched !== undefined) {
             setSelection({ mode: THREAD_ROUTE.checkout, hostId, projectId: matched.projectId });
-          } else if (codeProjects.length > 0) {
+          } else if (checkoutProjects.length > 0) {
             const missingRepo = t(
               "This computer has no Project connected to that repository, so check the selected Project before starting.",
             );
@@ -1586,7 +1588,7 @@ export function NewThreadProvider(props: {
       setPendingPromptHints(hasRemaining ? next : undefined);
     }
   }, [
-    codeProjects,
+    checkoutProjects,
     hostId,
     models.loaded,
     models.loading,
@@ -1768,10 +1770,10 @@ export function NewThreadProvider(props: {
     },
     onSelectProject: (nextProjectId) => {
       if (creatingRef.current || nextProjectId === projectId) return;
-      const isCode = codeProjects.some((project) => project.projectId === nextProjectId);
+      const isCode = checkoutProjects.some((project) => project.projectId === nextProjectId);
       if (
         !isCode &&
-        !workProjects.some((project) => project.projectId === nextProjectId) &&
+        !folderProjects.some((project) => project.projectId === nextProjectId) &&
         !(canStartScratch && nextProjectId === NO_PROJECT_OPTION_ID)
       )
         return;

@@ -28,7 +28,7 @@ export interface TaskAccessSubjectDependencies {
     | Pick<CheckoutSettings, "defaultExecutionPolicy" | "defaultAutoApprove">
     | undefined;
   readonly folderSettings: () => Pick<FolderSettings, "defaultAccess"> | undefined;
-  readonly canAccessCodeProject: (scope: WindowId, project: ProjectId) => boolean;
+  readonly canAccessCheckoutProject: (scope: WindowId, project: ProjectId) => boolean;
   readonly session: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly activeCode: (thread: ThreadWithCheckout) => ThreadWithCheckout;
   readonly runningWork: (id: string) => FolderThreadAccess | undefined;
@@ -46,7 +46,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
     const id = String(subject.aggregateId);
     if (subject.aggregateType === "thread.checkout") {
       const thread = deps.code(decodeThreadId(id));
-      if (thread === undefined || !deps.canAccessCodeProject(windowId, thread.projectId))
+      if (thread === undefined || !deps.canAccessCheckoutProject(windowId, thread.projectId))
         return undefined;
       const effective = deps.activeCode(deps.session.effectiveThread(windowId, thread));
       const project = deps.project(thread.projectId);

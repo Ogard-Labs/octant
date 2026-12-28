@@ -47,7 +47,7 @@ function bindingStore(): NavigatorAssistantBindingStore {
   };
 }
 
-function chatPort(): NavigatorAssistantChatPort {
+function folderlessThreadPort(): NavigatorAssistantChatPort {
   let created: ThreadId | undefined;
   let version = 1;
   let providerInstanceId = configured.providerInstanceId;
@@ -87,7 +87,7 @@ function handler(input: {
     localHostId: LOCAL_HOST_ID,
     readSettings: () => input.settings,
     bindings: bindingStore(),
-    chat: chatPort(),
+    chat: folderlessThreadPort(),
     modelFacts: () => undefined,
     clock: () => "2026-08-15T09:00:00.000Z",
     uuid: () => String(threadId),

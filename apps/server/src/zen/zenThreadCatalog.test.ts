@@ -14,7 +14,7 @@ import { ZenThreadCatalog } from "./zenThreadCatalog";
 
 const ids = {
   window: "00000000-0000-4000-8000-000000000001" as WindowId,
-  chatProject: "00000000-0000-4000-8000-000000000011",
+  memoryProject: "00000000-0000-4000-8000-000000000011",
   workProject: "00000000-0000-4000-8000-000000000012",
   codeProject: "00000000-0000-4000-8000-000000000013",
   archivedProject: "00000000-0000-4000-8000-000000000014",
@@ -33,7 +33,7 @@ const timestamp = "2026-07-28T12:00:00.000Z";
 function projectBootstrap(): ProjectBootstrap {
   return {
     active: [
-      project(ids.chatProject, "chat", "Release"),
+      project(ids.memoryProject, "chat", "Release"),
       project(ids.workProject, "work", "Research"),
       project(ids.codeProject, "code", "Octant"),
     ],
@@ -64,7 +64,7 @@ function project(id: string, type: ThreadRoute, name: string) {
 
 function folderlessThread(
   id: string = ids.folderlessThread,
-  projectId: string = ids.chatProject,
+  projectId: string = ids.memoryProject,
 ): ThreadWithoutFolder {
   return {
     id,

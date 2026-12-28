@@ -36,7 +36,7 @@ describe("Strict resolution", () => {
       checkoutThreadStrict: undefined as boolean | undefined,
       projectStrict: undefined as boolean | undefined,
       codeDefault: undefined as boolean | undefined,
-      workDefault: undefined as boolean | undefined,
+      folderDefault: undefined as boolean | undefined,
     };
     const resolve = createStrictResolver({
       checkoutThread: (threadId) =>
@@ -47,7 +47,7 @@ describe("Strict resolution", () => {
         threadId === "thread.folder" ? { projectId: "project" } : undefined,
       project: () => ({ type: "code", defaultStrict: state.projectStrict }),
       checkoutSettings: () => ({ defaultStrict: state.codeDefault }),
-      folderSettings: () => ({ defaultStrict: state.workDefault }),
+      folderSettings: () => ({ defaultStrict: state.folderDefault }),
     });
 
     expect(resolve("thread.checkout")).toBe(false);
@@ -62,7 +62,7 @@ describe("Strict resolution", () => {
     expect(resolve("thread.text")).toBe(true);
     state.codeDefault = false;
     expect(resolve("thread.text")).toBe(false);
-    state.workDefault = true;
+    state.folderDefault = true;
     expect(resolve("thread.text")).toBe(true);
   });
 });

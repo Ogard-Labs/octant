@@ -22,9 +22,9 @@ import { continueFolderTurns } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { threadRestartContinuationId } from "../harness/threadRestartContinuation";
 import {
-  createCodeRestartContinuationAttempts,
+  createCheckoutThreadRestartContinuationAttempts,
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
-} from "../code/codeRestartContinuation";
+} from "../code/checkoutThreadRestartContinuation";
 import { productFeedbackPersistenceFixture } from "../browser/productFeedback.test-fixtures";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
@@ -53,7 +53,7 @@ import { automationPromptDigest } from "../automation/automationAuthorityRevalid
 import {
   AutomationId,
   UtcTimestamp,
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   decodeProjectExtraFolder,
   decodeContextCompactionId,
   decodeContextSubjectRef,
@@ -1097,7 +1097,7 @@ describe("FolderTurnService", () => {
       kind: "turn-accepted",
       projectId: ids.project,
       providerSessionId: ids.session,
-      capabilities: WORK_TURN_CAPABILITIES,
+      capabilities: FOLDER_TURN_CAPABILITIES,
       acceptedAt: now,
       externalInput: expected,
     });
@@ -7099,7 +7099,7 @@ describe("FolderTurnService", () => {
         requestId: decodeFolderTurnRequestId("44444444-4444-4444-8444-444444444444"),
       },
       prompt: "Draft the source brief",
-      capabilities: WORK_TURN_CAPABILITIES,
+      capabilities: FOLDER_TURN_CAPABILITIES,
       acceptedAt: "2026-07-01T00:00:00.000Z" as never,
     });
     fixture.projection.apply({
@@ -9863,7 +9863,7 @@ describe("continuing a Work turn a restart cut off", () => {
     expect(startFirstTurn).toHaveBeenCalledOnce();
     expect(startFirstTurn.mock.calls[0]?.[1]).toMatchObject({ threadId: otherThreadId });
     expect(liftHarnessRecovery).toHaveBeenCalledExactlyOnceWith(String(otherThreadId));
-    const attempts = createCodeRestartContinuationAttempts(connection);
+    const attempts = createCheckoutThreadRestartContinuationAttempts(connection);
     expect(attempts.read(String(ids.thread))).toBeUndefined();
     expect(attempts.read(String(otherThreadId))).toBeDefined();
   });
@@ -10063,7 +10063,7 @@ describe("continuing a Work turn a restart cut off", () => {
   it("holds a thread whose own continuations a restart has cut off twice", async () => {
     const connection = await hostStore();
     const before = await runningTurn();
-    createCodeRestartContinuationAttempts(connection).record(String(ids.thread), {
+    createCheckoutThreadRestartContinuationAttempts(connection).record(String(ids.thread), {
       operationId: String(ids.request),
       attempts: MAX_RESTART_CONTINUATIONS_CUT_OFF,
     });

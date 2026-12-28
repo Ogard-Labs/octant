@@ -27,10 +27,10 @@ import { Effect, Schema } from "effect";
 import { FolderlessThreadService } from "../chat/folderlessThreadService";
 import {
   readToolEnabledThreadWithoutFolder,
-  readToolEnabledChatView,
+  readToolEnabledTextView,
 } from "../chat/folderlessToolAuthority";
-import { createToolsOffChatHost } from "../chat/toolsOffThreadService";
-import { createChatRouteHandler } from "../folderlessThreadRoutes";
+import { createToolsOffFolderlessHost } from "../chat/toolsOffThreadService";
+import { createFolderlessThreadRouteHandler } from "../folderlessThreadRoutes";
 import {
   composerThreadProjectId,
   createComposerPromptAdmission,
@@ -42,7 +42,7 @@ import { createWorkspacePresetRouteHandler } from "../workspacePresetRoutes";
 import { CURATED_WORKSPACE_PRESETS } from "../workspacePresets/curatedWorkspacePresets";
 import { createThreadCheckpointRouteHandler } from "../threadCheckpointRoutes";
 import {
-  createCheckpointChatPort,
+  createCheckpointFolderlessPort,
   createCheckpointCodePort,
 } from "../checkpoint/threadCheckpointPorts";
 import { ThreadCheckpointService } from "../checkpoint/threadCheckpointService";
@@ -52,7 +52,7 @@ import { FolderThreadService } from "../work/folderThreadService";
 import { FolderTurnService } from "../work/folderTurnService";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import { JournalNavigatorAssistantBindingStore } from "../navigatorAssistant/navigatorAssistantBindingStore";
-import { MAX_CHAT_ATTACHMENT_BYTES } from "../chat/folderlessAttachmentStore";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "../chat/folderlessAttachmentStore";
 import { createThreadImageAgentTools } from "../image/imageAgentTools";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { createThreadVideoAgentTools } from "../video/videoAgentTools";
@@ -65,7 +65,7 @@ import { SideChatSidecarStore } from "../chat/sideChatSidecarStore";
 import {
   createFolderlessSideChatFactory,
   createFolderlessThreadMentionDirectory,
-  chatMentionWithinReach,
+  folderlessMentionWithinReach,
   codeMentionWithinReach,
   createCheckoutThreadMentionDirectory,
   createFolderThreadMentionDirectory,
@@ -90,9 +90,9 @@ import { ThreadNoteStore, ThreadNotesService } from "../threadNotes/threadNotes"
 import { createThreadNotesRouteHandler } from "../threadNotes/threadNotesRoutes";
 import { threadToolCallRecorders } from "../threadToolCallRecorder";
 import {
-  createExtensionChatResolver,
+  createFolderlessExtensionResolver,
   createStoredExtensionMaterialLoader,
-} from "../extensions/extensionChatResolver";
+} from "../extensions/folderlessExtensionResolver";
 import { CURATED_SCAFFOLDS, curatedScaffoldTools } from "../scaffold/curatedScaffoldCatalog";
 import { resolveAvailableTools } from "../scaffold/scaffoldFilesystem";
 import { hydrateAgentMessageProjectionFromJournal } from "../agentMessage/agentMessageProjection";
@@ -206,7 +206,7 @@ export type FolderlessThreadDependencies = Pick<ServerStart, "options" | "persis
     | "connectorHistory"
     | "connectorAppNoteOff"
     | "folderlessAttachmentStore"
-    | "chatDataDirectory"
+    | "textDataDirectory"
     | "configuredDriverOptions"
     | "extensionActivationService"
     | "extensionApiService"
@@ -262,7 +262,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
     canvasAgentToolPort,
     capacityScheduler,
     folderlessAttachmentStore,
-    chatDataDirectory,
+    textDataDirectory,
     checkoutThreadService,
     computerToolsFor,
     computerUseTools,
@@ -317,7 +317,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
     // Side Chat sidecars are ordinary text threads that must not appear in
     // Recents/Unfiled/Project listings; the store is the single source of which
     // ids stay hidden, while read() still opens them for the Side Chat tab.
-    const sideChatSidecars = new SideChatSidecarStore(chatDataDirectory);
+    const sideChatSidecars = new SideChatSidecarStore(textDataDirectory);
     yield* Effect.promise(() => sideChatSidecars.hydrate());
     // The host-owned Navigator conversation is an ordinary text thread that
     // must stay out of every listing, so it rides the same hidden-thread seam
@@ -472,40 +472,40 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
     const guardFolderlessAttachmentPurge = (guard: (threadId: ThreadId) => Promise<void>): void => {
       attachmentPurgeGuards.push(guard);
     };
-    type ChatToolContributor = (
+    type FolderlessToolContributor = (
       windowId: WindowId,
       thread: ThreadWithoutFolder,
       turnId?: string,
     ) => AppManagedToolSet | undefined;
-    const chatToolContributors: Array<ChatToolContributor> = [];
-    const chatHostAnsweredToolContributors: Array<ChatToolContributor> = [];
+    const folderlessToolContributors: Array<FolderlessToolContributor> = [];
+    const folderlessHostAnsweredToolContributors: Array<FolderlessToolContributor> = [];
     /**
      * A contributed set's results are outside content unless the area says
      * they are only the host's own answers (a card the person confirms, a
      * receipt); those stay outside the taint wrapper, as the side-task offer
      * does, so offering one does not mark the thread.
      */
-    const contributeChatTools = (
-      contributor: ChatToolContributor,
+    const contributeFolderlessTools = (
+      contributor: FolderlessToolContributor,
       options?: { readonly results: "host-answers" },
     ): void => {
       (options?.results === "host-answers"
-        ? chatHostAnsweredToolContributors
-        : chatToolContributors
+        ? folderlessHostAnsweredToolContributors
+        : folderlessToolContributors
       ).push(contributor);
     };
     // Side Chat lanes and the navigator assistant's own threads, which no
     // thread list shows and no notification names.
-    const chatHiddenThreadIds = (): ReadonlySet<string> => {
+    const folderlessThreadHiddenThreadIds = (): ReadonlySet<string> => {
       const hidden = new Set(sideChatSidecars.hiddenThreadIds());
       for (const threadId of navigatorAssistantBindings.hiddenThreadIds()) hidden.add(threadId);
       return hidden;
     };
     // A thread's latest message images, for a turn's image references; a
     // routine's host-run turn reads them without a window too.
-    const chatImageSourcesFor = (thread: { readonly id: ThreadId }) => ({
+    const folderlessImageSourcesFor = (thread: { readonly id: ThreadId }) => ({
       latestAttachments: () => {
-        const view = readToolEnabledChatView(persistence, thread.id);
+        const view = readToolEnabledTextView(persistence, thread.id);
         const latest = view?.turns.findLast((turn) => turn.delivery === undefined);
         if (view === undefined || latest === undefined) return [];
         return attachedImageSources(
@@ -633,7 +633,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                 jobs: videoJobService,
                 recordExternalContentIngestion: (input) =>
                   externalContentIngestionStore.record(input),
-                imageSources: chatImageSourcesFor(thread),
+                imageSources: folderlessImageSourcesFor(thread),
                 imageJobs: imageJobService,
                 unattended: true,
               }),
@@ -667,7 +667,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       issueContext: githubIssueContextService,
       linearIssueContext: linearIssueContextService,
       reviewedModelManifest,
-      hiddenThreadIds: chatHiddenThreadIds,
+      hiddenThreadIds: folderlessThreadHiddenThreadIds,
       navigatorThreadId: () => navigatorAssistantBindings.read(),
       // A Side Chat sidecar is a lane *about* one source thread, so that
       // thread rides every one of its turns without the user having to add a
@@ -704,7 +704,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         () => threadMentionService,
         threadOutsideContentMarks,
       ),
-      dataDirectory: chatDataDirectory,
+      dataDirectory: textDataDirectory,
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
       driver: (providerInstanceId) => {
@@ -749,15 +749,15 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       }) => {
         if (thread.toolsOff) return undefined;
         const sideChat = sideChatSidecars.findBySidecarThread(thread.id) !== undefined;
-        const chatImageSources = chatImageSourcesFor(thread);
-        const chatImagePortInput = {
+        const folderlessImageSources = folderlessImageSourcesFor(thread);
+        const folderlessImagePortInput = {
           windowId,
           threadKind: "thread.text" as const,
           scopeId: decodeImageGenerationScopeId(String(thread.id)),
           offers: imageGenerationOffers,
           kept: keptImageChoices,
           jobs: imageJobService,
-          imageSources: chatImageSources,
+          imageSources: folderlessImageSources,
           listInstances: () => persistence.readProviderInstances(),
           readImageGenerationCustomSources: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings()).imageGeneration
@@ -768,18 +768,18 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
               ?.models.find((candidate) => String(candidate.id) === String(thread.modelId))
               ?.inputModalities.includes("image") === true,
         };
-        const chatVideoPortInput = {
+        const folderlessVideoPortInput = {
           windowId,
           threadKind: "thread.text" as const,
           scopeId: decodeImageGenerationScopeId(String(thread.id)),
           offers: videoOffers,
           kept: keptVideoChoices,
           jobs: videoJobService,
-          imageSources: chatImageSources,
+          imageSources: folderlessImageSources,
           imageJobs: imageJobService,
         };
         const folderlessAttachmentReader = async (attachmentId: string) => {
-          const attachment = readToolEnabledChatView(persistence, thread.id)?.attachments.find(
+          const attachment = readToolEnabledTextView(persistence, thread.id)?.attachments.find(
             (item) => String(item.id) === attachmentId && item.status === "finalized",
           );
           if (attachment === undefined) return undefined;
@@ -797,7 +797,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
             bytes,
           };
         };
-        const chatImageDescriptionInput =
+        const folderlessImageDescriptionInput =
           imageDescriber === undefined
             ? undefined
             : {
@@ -820,7 +820,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         return combineAppManagedToolSets(
           taintAppManagedToolResults({
             tools: combineAppManagedToolSets(
-              nativeHarnessComposition?.forChat({
+              nativeHarnessComposition?.forFolderlessThread({
                 thread,
                 windowId,
                 sideChat,
@@ -830,7 +830,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                 sideChat,
                 tools: () =>
                   combineAppManagedToolSets(
-                    ...chatToolContributors.map((contribute) =>
+                    ...folderlessToolContributors.map((contribute) =>
                       contribute(windowId, thread, turnId),
                     ),
                     browserAutomationService === undefined ||
@@ -867,7 +867,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                       targetThreadIds: threadMentionIds ?? [],
                       ...(coordinationDepth === undefined ? {} : { coordinationDepth }),
                     }),
-                    createThreadImageAgentTools(chatImagePortInput),
+                    createThreadImageAgentTools(folderlessImagePortInput),
                   ),
               }),
             ),
@@ -880,11 +880,11 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
             tools: () =>
               combineAppManagedToolSets(
                 createThreadVideoAgentTools({
-                  ...chatVideoPortInput,
+                  ...folderlessVideoPortInput,
                   recordExternalContentIngestion: (input) =>
                     externalContentIngestionStore.record(input),
                 }),
-                ...chatHostAnsweredToolContributors.map((contribute) =>
+                ...folderlessHostAnsweredToolContributors.map((contribute) =>
                   contribute(windowId, thread, turnId),
                 ),
                 // Outside the taint wrapper: a Canvas marks its reader only
@@ -899,10 +899,10 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                 // Sees images for a model that cannot read images: only the
                 // thread's own attachments, since a text thread has no folder.
                 // It runs its own Watcher wrapper and marks nothing.
-                chatImageDescriptionInput === undefined
+                folderlessImageDescriptionInput === undefined
                   ? undefined
                   : lookToolForThread({
-                      ...chatImageDescriptionInput,
+                      ...folderlessImageDescriptionInput,
                       recordExternalContentIngestion: (input) =>
                         externalContentIngestionStore.record(input),
                       uuid: randomUUID,
@@ -922,7 +922,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                   // model may quote to have it remembered at once, and only
                   // when the host marked it typed.
                   turnMessages: () => {
-                    const view = readToolEnabledChatView(persistence, thread.id);
+                    const view = readToolEnabledTextView(persistence, thread.id);
                     const own = view?.turns.find((turn) => String(turn.id) === String(turnId));
                     if (view === undefined || own === undefined) return [];
                     const body = view.contents.find(
@@ -977,7 +977,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
           }),
         );
       },
-      resolveExtensionSelectionContext: createExtensionChatResolver({
+      resolveExtensionSelectionContext: createFolderlessExtensionResolver({
         snapshot: () => extensionApiService.snapshot(),
         resolveEffectiveState: (snapshot, query) =>
           extensionActivationService.resolve(snapshot, query),
@@ -1019,7 +1019,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
     });
     // These readers need the same aggregate-head version as Open, but none
     // may turn a person's permission to view text into a tool's permission.
-    const readOrdinaryChat = (threadId: ThreadId) => {
+    const readOrdinaryFolderlessThread = (threadId: ThreadId) => {
       try {
         return folderlessThreadService.readForTools(threadId);
       } catch {
@@ -1027,7 +1027,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       }
     };
     const threadMentionService = new ThreadMentionService({
-      readSidecar: readOrdinaryChat,
+      readSidecar: readOrdinaryFolderlessThread,
       // Every mode contributes its own already-authorized listing, because a
       // mention resolves exactly what the principal can Open —
       // Chat alone would make a folder or checkout thread unmentionable from any
@@ -1059,7 +1059,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         // A thread Chat refuses to open — missing, deleting, or deleted — is
         // absent for this purpose, so the claimed id is (re)created rather
         // than adopted as an existing sidecar.
-        read: readOrdinaryChat,
+        read: readOrdinaryFolderlessThread,
       }),
       clock: () => new Date().toISOString(),
       uuid: randomUUID,
@@ -1073,30 +1073,30 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       admitsMention: ({ windowId, readerThreadId, thread }) => {
         // Check both ends before the Work and workspace shortcuts. A sidecar
         // also needs the authority of the thread it sits beside.
-        let chatReader;
-        let chatTarget;
+        let folderlessThreadReader;
+        let folderlessThreadTarget;
         try {
           if (readerThreadId !== undefined) {
             const readerId = decodeThreadId(readerThreadId);
-            chatReader = persistence.readThreadWithoutFolder(readerId);
-            if (chatReader?.toolsOff) return false;
+            folderlessThreadReader = persistence.readThreadWithoutFolder(readerId);
+            if (folderlessThreadReader?.toolsOff) return false;
             const sidecar = sideChatSidecars.findBySidecarThread(readerId);
             if (sidecar?.sourceMode === THREAD_ROUTE.text) {
-              chatReader = readToolEnabledThreadWithoutFolder(
+              folderlessThreadReader = readToolEnabledThreadWithoutFolder(
                 persistence,
                 decodeThreadId(String(sidecar.sourceThreadId)),
               );
-              if (chatReader === undefined) return false;
+              if (folderlessThreadReader === undefined) return false;
             } else if (sidecar !== undefined) {
-              chatReader = undefined;
+              folderlessThreadReader = undefined;
             }
           }
           if (thread.mode === THREAD_ROUTE.text) {
-            chatTarget = readToolEnabledThreadWithoutFolder(
+            folderlessThreadTarget = readToolEnabledThreadWithoutFolder(
               persistence,
               decodeThreadId(String(thread.threadId)),
             );
-            if (chatTarget === undefined) return false;
+            if (folderlessThreadTarget === undefined) return false;
           }
         } catch {
           return false;
@@ -1106,12 +1106,14 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         if (workspace === undefined) return true;
         if (thread.mode === THREAD_ROUTE.text) {
           return (
-            chatTarget !== undefined &&
-            chatMentionWithinReach({
+            folderlessThreadTarget !== undefined &&
+            folderlessMentionWithinReach({
               workspace,
-              readerChatProjectId:
-                chatReader === undefined ? undefined : (chatReader.projectId ?? null),
-              mentionedProjectId: chatTarget.projectId ?? null,
+              readerMemoryProjectId:
+                folderlessThreadReader === undefined
+                  ? undefined
+                  : (folderlessThreadReader.projectId ?? null),
+              mentionedProjectId: folderlessThreadTarget.projectId ?? null,
             })
           );
         }
@@ -1130,7 +1132,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
           target !== undefined &&
           codeMentionWithinReach({
             workspace,
-            readerCodeProjectId: reader?.projectId,
+            readerCheckoutProjectId: reader?.projectId,
             mentionedProjectId: target.projectId,
           })
         );
@@ -1140,8 +1142,8 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       messagesPerTurn: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings()).threadMessagesPerTurn,
       strict: deps.resolveThreadStrict,
-      resolveChatTargets: (windowId, threadIds) =>
-        threadMentionService.chatDialogueTargets(windowId, threadIds),
+      resolveFolderlessTargets: (windowId, threadIds) =>
+        threadMentionService.folderlessDialogueTargets(windowId, threadIds),
       readThreadWithoutFolder: (threadId) => folderlessThreadService.readForTools(threadId),
       isThreadWithoutFolder: (threadId) =>
         readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId)) !== undefined,
@@ -1222,18 +1224,18 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
     const linkedThreadService = createLinkedThreadRuntime({
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
       chat: folderlessThreadService,
-      readFolderlessThreadView: readOrdinaryChat,
+      readFolderlessThreadView: readOrdinaryFolderlessThread,
     });
     const linkedThreadRoutes = createLinkedThreadRouteHandler({
       service: linkedThreadService,
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     });
-    const chatCitedHostContent = new CitedHostContentStore();
-    deps.onWindowRevoked((windowId) => chatCitedHostContent.revokeWindow(windowId));
-    const folderlessThreadRoutes = createChatRouteHandler({
+    const folderlessCitedHostContent = new CitedHostContentStore();
+    deps.onWindowRevoked((windowId) => folderlessCitedHostContent.revokeWindow(windowId));
+    const folderlessThreadRoutes = createFolderlessThreadRouteHandler({
       service: folderlessThreadService,
-      toolsOff: createToolsOffChatHost({
+      toolsOff: createToolsOffFolderlessHost({
         persistence,
         credentialResolver: configuredDriverOptions.credentialResolver,
         admittedDriverKinds: configuredDriverOptions.admittedDriverKinds,
@@ -1241,19 +1243,19 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
         capacityScheduler,
         spendCeiling,
         hostDrain: deps.hostDrain,
-        hiddenThreadIds: chatHiddenThreadIds,
+        hiddenThreadIds: folderlessThreadHiddenThreadIds,
         clock: () => new Date().toISOString(),
         uuid: randomUUID,
       }),
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
-      maxAttachmentBodySize: MAX_CHAT_ATTACHMENT_BYTES,
+      maxAttachmentBodySize: MAX_FOLDERLESS_ATTACHMENT_BYTES,
       waitForThreadChange: (signal) =>
         machineChangeFeed.waitForOutcome(THREAD_NAVIGATION_TOPIC.text, signal),
       hubActScope: deps.hubActScopeSlot.current,
       resolveStrict: deps.resolveThreadStrict,
-      citedHostContent: chatCitedHostContent,
+      citedHostContent: folderlessCitedHostContent,
       readPositions: (mode) => threadReadPositionService.positions(mode),
     });
     // Checkpoints span Chat and Code, so the service owns only the marker and
@@ -1271,10 +1273,10 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
           return false;
         }
       },
-      chat: createCheckpointChatPort({
+      chat: createCheckpointFolderlessPort({
         readThreadWithoutFolder: (threadId) =>
           readToolEnabledThreadWithoutFolder(persistence, threadId),
-        readFolderlessThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
+        readFolderlessThreadView: (threadId) => readToolEnabledTextView(persistence, threadId),
         readProject: (projectId) => persistence.readProject(projectId),
         execute: (command) => folderlessThreadService.execute(command),
       }),
@@ -1393,11 +1395,11 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
     yield* Effect.addFinalizer(() => Effect.sync(() => clearInterval(messageExpiryTimer)));
     return {
       folderlessAttemptsCutOffByRestart,
-      chatHiddenThreadIds,
+      folderlessThreadHiddenThreadIds,
       folderlessThreadRoutes,
       folderlessThreadService,
       checkoutThreadMentionDirectory,
-      contributeChatTools,
+      contributeFolderlessTools,
       guardFolderlessAttachmentPurge,
       linkedThreadRoutes,
       navigatorAssistantBindings,

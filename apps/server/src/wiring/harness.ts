@@ -3,7 +3,7 @@ import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { hasThreadFolder } from "@octant/domain/thread-policy";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
-import { readToolEnabledChatView } from "../chat/folderlessToolAuthority";
+import { readToolEnabledTextView } from "../chat/folderlessToolAuthority";
 import { createRepoLessonModel } from "../lessons/repoLessonModel";
 import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
@@ -1863,8 +1863,8 @@ export function wireHarness(deps: HarnessDependencies) {
     contextHarness,
     journal: {
       transcripts: nativeHarnessTranscripts,
-      latestChatSession: (threadId) =>
-        newestFolderlessAttemptSession(readToolEnabledChatView(persistence, threadId)?.turns ?? []),
+      latestFolderlessSession: (threadId) =>
+        newestFolderlessAttemptSession(readToolEnabledTextView(persistence, threadId)?.turns ?? []),
       latestWorkSession: (threadId) => {
         const latest = folderTurnProjection.latestForThread(threadId);
         return latest === undefined

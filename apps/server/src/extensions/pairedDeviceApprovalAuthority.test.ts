@@ -49,7 +49,7 @@ describe("paired device approval authority", () => {
 
 describe("a local window reaching a waiting prompt's thread", () => {
   const threadId = "77000000-0000-4000-8000-0000000000a1";
-  const chatProject = "77000000-0000-4000-8000-0000000000c1";
+  const memoryProject = "77000000-0000-4000-8000-0000000000c1";
   const workProject = "77000000-0000-4000-8000-0000000000c2";
 
   function reach(
@@ -65,7 +65,7 @@ describe("a local window reaching a waiting prompt's thread", () => {
       {
         readThreadWithoutFolder: () => facts.chat,
         readProject: (id) =>
-          id === chatProject
+          id === memoryProject
             ? { type: "chat", lifecycle: facts.projectLifecycle ?? "active" }
             : id === workProject
               ? { type: "work", lifecycle: "active" }
@@ -78,14 +78,16 @@ describe("a local window reaching a waiting prompt's thread", () => {
 
   it("reaches a text thread, which no window binding holds, while it stands where the prompt recorded it", () => {
     expect(reach(undefined, { chat: { lifecycle: "active" } })).toBe(true);
-    expect(reach(chatProject, { chat: { lifecycle: "active", projectId: chatProject } })).toBe(
+    expect(reach(memoryProject, { chat: { lifecycle: "active", projectId: memoryProject } })).toBe(
       true,
     );
     expect(reach(undefined, { chat: { lifecycle: "archived" } })).toBe(false);
-    expect(reach(undefined, { chat: { lifecycle: "active", projectId: chatProject } })).toBe(false);
+    expect(reach(undefined, { chat: { lifecycle: "active", projectId: memoryProject } })).toBe(
+      false,
+    );
     expect(
-      reach(chatProject, {
-        chat: { lifecycle: "active", projectId: chatProject },
+      reach(memoryProject, {
+        chat: { lifecycle: "active", projectId: memoryProject },
         projectLifecycle: "archived",
       }),
     ).toBe(false);

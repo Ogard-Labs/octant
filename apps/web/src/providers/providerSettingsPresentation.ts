@@ -102,7 +102,7 @@ export function turnModesLabel(
  * own permission handling; Strict stays refused until Windows has an Octant
  * sandbox. Returns undefined on macOS, Linux, and other providers.
  */
-export function windowsChatBoundaryLabel(
+export function windowsFolderlessThreadBoundaryLabel(
   driverKind: ProviderInstance["driverKind"],
   hostPlatform: HostPlatform | undefined,
 ): string | undefined {

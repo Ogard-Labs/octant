@@ -16,7 +16,7 @@ export interface ThreadMessageQueueAuthorityDependencies {
     projectId: ProjectId | undefined,
   ) => boolean;
   readonly projectType: (projectId: ProjectId) => ThreadRoute | undefined;
-  readonly hasActiveCodeProject: (projectId: ProjectId) => boolean;
+  readonly hasActiveCheckoutProject: (projectId: ProjectId) => boolean;
   /**
    * Whether a paired device is the host's own person's (`PersonDevices`): one
    * the person paired here, or an owner device this host honors. The Act
@@ -63,7 +63,7 @@ export function createThreadMessageQueueAuthority(
       // enqueue and at every dispatch; otherwise queueing would carry a
       // hub-introduced device's turn into a Project the item does not name.
       return mode === THREAD_ROUTE.checkout
-        ? deps.hasActiveCodeProject(projectId) &&
+        ? deps.hasActiveCheckoutProject(projectId) &&
             (deps.isPersonDevice(String(scopeId)) ||
               hubActRefusal(deps.hubActScope?.(), String(projectId), "turn") === undefined)
         : deps.projectType(projectId) === THREAD_ROUTE.folder;

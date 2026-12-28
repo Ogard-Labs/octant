@@ -26,10 +26,10 @@ import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "./App";
 import {
   backFromLaunchHome,
-  chatShellBootstrap,
+  folderlessShellBootstrap,
   chats,
   client,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   checkoutThreadId,
   codes,
   oldFolderlessThreadId,
@@ -42,8 +42,8 @@ import {
   providers,
   providersWithToolModel,
   windowId,
-  workProjectId,
-  workProjects,
+  folderProjectId,
+  folderProjects,
   workShellBootstrap,
   folderThreadId,
 } from "./App.test-fixtures";
@@ -68,7 +68,7 @@ describe("thread rest from the sidebar", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providerClient}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />
     );
   }
@@ -83,7 +83,7 @@ describe("thread rest from the sidebar", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
       />
     );
   }
@@ -503,7 +503,7 @@ describe("thread rest from the sidebar", () => {
   });
 
   it("says why the host refused to snooze a text thread from its sidebar row", async () => {
-    const chatApi: FolderlessThreadClient = {
+    const folderlessApi: FolderlessThreadClient = {
       ...chats(),
       execute: vi.fn(async () => {
         throw new FolderlessThreadClientFailure({
@@ -512,7 +512,7 @@ describe("thread rest from the sidebar", () => {
         });
       }),
     };
-    render(chatShell(chatApi));
+    render(chatShell(folderlessApi));
 
     // The new-thread composer loads on demand and takes focus when it mounts.
     // Under CPU load that landed after the row's menu opened, moved focus out
@@ -539,7 +539,7 @@ describe("thread rest from the sidebar", () => {
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() =>
-      expect(chatApi.execute).toHaveBeenCalledWith(
+      expect(folderlessApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({ kind: THREAD_COMMAND.text.snooze }),
       ),
     );
@@ -633,7 +633,7 @@ describe("thread rest from the sidebar", () => {
       }
       return decodeFolderlessThreadCommandResult({ kind: "thread-updated", thread: held });
     });
-    const chatApi: FolderlessThreadClient = {
+    const folderlessApi: FolderlessThreadClient = {
       ...base,
       bootstrap: vi.fn(async () => ({
         ...(await base.bootstrap()),
@@ -660,7 +660,7 @@ describe("thread rest from the sidebar", () => {
       thread: vi.fn(async (threadId) => ({ ...(await base.thread(threadId)), thread: held })),
       execute,
     };
-    render(chatShell(chatApi));
+    render(chatShell(folderlessApi));
     // As above: let the new-thread composer take focus before a menu opens.
     await act(() => vi.dynamicImportSettled());
     await backFromLaunchHome();
@@ -678,7 +678,7 @@ describe("thread rest from the sidebar", () => {
   it("pins, unpins and archives a folder thread from its sidebar row", async () => {
     let held = decodeThreadWithFolderGrant({
       id: folderThreadId,
-      projectId: workProjectId,
+      projectId: folderProjectId,
       title: "Draft brief",
       lifecycle: "active",
       providerInstanceId: "90000000-0000-4000-8000-000000000001",
@@ -724,7 +724,7 @@ describe("thread rest from the sidebar", () => {
     render(
       <App
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
+        projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
@@ -748,7 +748,7 @@ describe("thread rest from the sidebar", () => {
       const onBoard = place === "Board card";
       let held = decodeThreadWithFolderGrant({
         id: folderThreadId,
-        projectId: workProjectId,
+        projectId: folderProjectId,
         title: "Draft brief",
         lifecycle: "active",
         providerInstanceId: "90000000-0000-4000-8000-000000000001",
@@ -762,7 +762,7 @@ describe("thread rest from the sidebar", () => {
       });
       const finishedCard = workBoardCard("01", "Draft brief", {
         threadId: folderThreadId,
-        projectId: workProjectId,
+        projectId: folderProjectId,
       });
       // The host's own check: a command that names an older version is refused.
       const execute = vi.fn<FolderThreadClient["execute"]>(async (command) => {
@@ -815,7 +815,7 @@ describe("thread rest from the sidebar", () => {
         <App
           checkoutThreadClient={codes()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          projectClient={workProjects()}
+          projectClient={folderProjects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providersWithToolModel()}
           shellClient={client(workShellBootstrap())}

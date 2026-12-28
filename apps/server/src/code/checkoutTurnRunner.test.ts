@@ -22,7 +22,7 @@ import type { WindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   CheckoutTurnRunner,
-  MAX_CODE_TURN_EVENT_BYTES,
+  MAX_CHECKOUT_TURN_EVENT_BYTES,
   type CodeProviderAcquireInput,
   type CodeProviderPort,
   type CheckoutTurnEvent,
@@ -1324,7 +1324,7 @@ describe("CheckoutTurnRunner", () => {
     const connection = fakeConnection({
       subscribe: Effect.succeed(
         Stream.fromIterable([
-          event({ kind: "reasoning-delta", text: "x".repeat(MAX_CODE_TURN_EVENT_BYTES * 2) }),
+          event({ kind: "reasoning-delta", text: "x".repeat(MAX_CHECKOUT_TURN_EVENT_BYTES * 2) }),
           // Streaming deltas are free; only discrete events consume the budget.
           event({ kind: "text-delta", text: "still free" }),
           event({ kind: "text-delta", text: "still free" }),
@@ -1352,7 +1352,7 @@ describe("CheckoutTurnRunner", () => {
 
     expect(exit._tag).toBe("Failure");
     expect(Buffer.byteLength(observed[0]?.text ?? "", "utf8")).toBeLessThanOrEqual(
-      MAX_CODE_TURN_EVENT_BYTES,
+      MAX_CHECKOUT_TURN_EVENT_BYTES,
     );
     expect(outcomes.at(-1)).toBe("failed");
     expect(connection.interrupt).toHaveBeenCalledWith(sessionId);
@@ -1475,7 +1475,7 @@ describe("CheckoutTurnRunner", () => {
   });
 
   it("bounds upstream claim text and the complete serialized observation event", async () => {
-    const upstreamLimit = MAX_CODE_TURN_EVENT_BYTES * 4;
+    const upstreamLimit = MAX_CHECKOUT_TURN_EVENT_BYTES * 4;
     const rawDiff = "x".repeat(upstreamLimit * 2);
     const connection = fakeConnection({
       subscribe: Effect.succeed(
@@ -1508,7 +1508,7 @@ describe("CheckoutTurnRunner", () => {
     if (reconciledClaim?.kind !== "diff") throw new Error("Expected a diff claim.");
     expect(Buffer.byteLength(reconciledClaim.diff, "utf8")).toBeLessThanOrEqual(upstreamLimit);
     expect(Buffer.byteLength(JSON.stringify(observed[0]), "utf8")).toBeLessThanOrEqual(
-      MAX_CODE_TURN_EVENT_BYTES,
+      MAX_CHECKOUT_TURN_EVENT_BYTES,
     );
   });
 
@@ -2112,7 +2112,7 @@ describe("CheckoutTurnRunner", () => {
     const observation = childEvent?.childObservation;
     if (observation === undefined) throw new Error("Expected child observation");
     expect(Buffer.byteLength(JSON.stringify(childEvent), "utf8")).toBeLessThanOrEqual(
-      MAX_CODE_TURN_EVENT_BYTES,
+      MAX_CHECKOUT_TURN_EVENT_BYTES,
     );
     expect(Buffer.byteLength(observation.summary, "utf8")).toBeLessThanOrEqual(8 * 1024);
     expect(recordProviderChildObservation(undefined, observation).children).toMatchObject([

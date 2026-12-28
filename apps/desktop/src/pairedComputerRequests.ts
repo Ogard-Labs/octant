@@ -40,10 +40,10 @@ import {
 } from "@octant/client-runtime/paired-host-relay";
 import type { ConnectOpening } from "@octant/client-runtime/connect-tunnel";
 import type { RelayAdmissionSignature, RelayRoute } from "@octant/client-runtime/relay-tunnel";
-import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
+import { MAX_CHECKOUT_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
 import {
   HUB_WINDOW_NOTE_HEADER,
-  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
   MAX_PAIRED_BROWSER_FILE_BYTES,
 } from "@octant/contracts";
 import {
@@ -724,11 +724,11 @@ function decodeRequest(value: unknown, pins: PairedComputerPins): DecodedRequest
       method === "POST" && pathname === "/api/browser/remote-control/file"
         ? MAX_PAIRED_BROWSER_FILE_BYTES
         : method === "POST" && pathname === "/api/chat/attachments"
-          ? MAX_CODE_ATTACHMENT_BYTES
+          ? MAX_CHECKOUT_ATTACHMENT_BYTES
           : method === "PUT" && pathname === "/api/code/attachments"
-            ? MAX_CODE_ATTACHMENT_BYTES
+            ? MAX_CHECKOUT_ATTACHMENT_BYTES
             : method === "PUT" && pathname === "/api/work/attachments"
-              ? MAX_WORK_ATTACHMENT_BYTES
+              ? MAX_FOLDER_ATTACHMENT_BYTES
               : PAIRED_COMPUTER_REQUEST_LIMITS.requestBodyBytes;
     if (bytes.byteLength > limit) {
       return refuse("That request is too large to send to another computer.");

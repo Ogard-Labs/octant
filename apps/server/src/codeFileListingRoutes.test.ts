@@ -1,7 +1,10 @@
 import { decodeWindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { CheckoutThreadServiceError } from "./code/checkoutThreadService";
-import { createCodeRouteHandler, type CodeRouteService } from "./checkoutThreadRoutes";
+import {
+  createCheckoutThreadRouteHandler,
+  type CheckoutThreadRouteService,
+} from "./checkoutThreadRoutes";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
 /**
@@ -56,9 +59,13 @@ function createRoute(overrides: Record<string, unknown> = {}) {
     saveFile: vi.fn(),
     listFiles,
     ...overrides,
-  } as unknown as CodeRouteService;
+  } as unknown as CheckoutThreadRouteService;
   return {
-    handler: createCodeRouteHandler({ service, windowAuthorityStore: store, now: () => 1 }),
+    handler: createCheckoutThreadRouteHandler({
+      service,
+      windowAuthorityStore: store,
+      now: () => 1,
+    }),
     listFiles,
   };
 }

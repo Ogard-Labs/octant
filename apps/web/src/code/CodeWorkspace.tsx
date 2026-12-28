@@ -297,14 +297,14 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     () => props.createUuid?.() ?? globalThis.crypto.randomUUID(),
     [props.createUuid],
   );
-  const serverCodeProjects = useServerCodeProjects().projects;
+  const serverCheckoutProjects = useServerCodeProjects().projects;
   const view =
     props.controller.activeView?.thread.id === props.tab.threadId
       ? props.controller.activeView
       : undefined;
   const serverProject =
     view?.checkout.kind === "remote-root"
-      ? serverCodeProjectFor(serverCodeProjects, view.thread.projectId)
+      ? serverCodeProjectFor(serverCheckoutProjects, view.thread.projectId)
       : undefined;
   // CheckoutWorkspace owns wake-on-open for the thread pane; other server
   // thread tabs (Terminal, Git, Files, Tests) wake the machine directly and

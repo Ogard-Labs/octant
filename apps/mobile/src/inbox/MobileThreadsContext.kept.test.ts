@@ -237,11 +237,11 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
       phone.reads.server += 1;
       return [];
     },
-    fetchMobileWorkProjects: async () => {
+    fetchMobileFolderProjects: async () => {
       phone.reads.work += 1;
       return phone.inbox.reachable ? phone.projects : unreachable();
     },
-    fetchMobileCodeProjects: async () => {
+    fetchMobileCheckoutProjects: async () => {
       phone.reads.code += 1;
       return phone.inbox.reachable ? [] : unreachable();
     },

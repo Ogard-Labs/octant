@@ -359,17 +359,17 @@ describe("pending request route", () => {
 
   it("returns history and suggestions only to an opted-in person and keeps live requests ahead of the history cap", async () => {
     const older = decodeThreadPendingRequest({ ...codeDecision, historical: true });
-    const chatSuggestions = vi.fn(() => [suggestion()]);
+    const folderlessSuggestions = vi.fn(() => [suggestion()]);
     const reviewFor = vi.fn(() => undefined);
     const { route } = fixture({
       code: Array.from({ length: MAX_PENDING_REQUESTS }, () => older),
-      chatSuggestions,
+      folderlessSuggestions,
       reviews: { reviewFor },
     });
     const ordinary = await (await route(request()))?.json();
     expect(ordinary.requests).toHaveLength(2);
     expect(ordinary).not.toHaveProperty("suggestions");
-    expect(chatSuggestions).not.toHaveBeenCalled();
+    expect(folderlessSuggestions).not.toHaveBeenCalled();
     const list = request();
     list.headers.set("accept", PENDING_REQUEST_DECISIONS_MEDIA_TYPE);
     const body = await (await route(list))?.json();
@@ -385,7 +385,7 @@ describe("pending request route", () => {
     const denied = await (await route(agent))?.json();
     expect(denied.requests).toHaveLength(2);
     expect(denied).not.toHaveProperty("suggestions");
-    expect(chatSuggestions).toHaveBeenCalledOnce();
+    expect(folderlessSuggestions).toHaveBeenCalledOnce();
   });
 
   it("authorizes each attention change against the current thread and never resolves a live question", async () => {
@@ -397,7 +397,7 @@ describe("pending request route", () => {
     const older = decodeThreadPendingRequest({ ...codeDecision, historical: true });
     const { route } = fixture({
       code: [older],
-      chatSuggestions: () => [suggestion()],
+      folderlessSuggestions: () => [suggestion()],
       deferrals: { resolved: (key) => closed.has(key), resolve, read: () => undefined, record },
     });
     const read = async () => {
@@ -884,7 +884,7 @@ function fixture(
   options: {
     readonly deferrals?: PendingRequestSources["deferrals"];
     readonly reviews?: PendingRequestSources["reviews"];
-    readonly chatSuggestions?: PendingRequestSources["chatSuggestions"];
+    readonly folderlessSuggestions?: PendingRequestSources["folderlessSuggestions"];
     readonly settings?: ProductSurfaceSettings;
     readonly work?: ReadonlyArray<PendingRequest>;
     readonly code?: ReadonlyArray<PendingRequest> | (() => Promise<ReadonlyArray<PendingRequest>>);
@@ -908,7 +908,9 @@ function fixture(
     work: vi.fn(async () => [...(options.work ?? [workApproval])]),
     code: vi.fn(typeof code === "function" ? code : async () => code ?? [codeApproval]),
     chat: vi.fn(() => options.chat ?? [folderlessQuestion]),
-    ...(options.chatSuggestions === undefined ? {} : { chatSuggestions: options.chatSuggestions }),
+    ...(options.folderlessSuggestions === undefined
+      ? {}
+      : { folderlessSuggestions: options.folderlessSuggestions }),
     children: vi.fn(async () => options.children ?? []),
     asks: vi.fn(options.asksFor ?? (() => options.asks ?? [])),
     workflowQuestions: vi.fn(async () => options.workflowQuestions ?? []),

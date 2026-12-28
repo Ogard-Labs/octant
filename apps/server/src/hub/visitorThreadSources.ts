@@ -38,7 +38,7 @@ import {
   readFolderlessThreadView,
 } from "../persistence/folderlessThreadProjection";
 import { readThreadWithCheckout } from "../persistence/checkoutThreadProjection";
-import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
+import { checkoutTranscriptText } from "../persistence/checkoutTranscriptSearchProjection";
 import { flushDerivedViews } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { VisitorThreadRead, VisitorThreadSource } from "./spokeVisitorService";
@@ -86,7 +86,7 @@ export function codeVisitorState(
 }
 
 /** A Chat turn's latest attempt, as the visitor's state reads it. */
-export type ChatLatestAttempt = {
+export type FolderlessLatestAttempt = {
   readonly outcome: FolderlessAttemptOutcome;
   /** The attempt is parked on its account's usage limit, not on a question. */
   readonly usageLimitStop: boolean;
@@ -99,8 +99,8 @@ export type ChatLatestAttempt = {
  * stop is different: it waits on the owner only while it is the last turn's
  * and no move to another account released it; an older one is history.
  */
-export function chatVisitorState(
-  latest: ReadonlyArray<ChatLatestAttempt | undefined>,
+export function folderlessVisitorState(
+  latest: ReadonlyArray<FolderlessLatestAttempt | undefined>,
   lastStopReleased: boolean,
 ): VisitorThreadState {
   if (latest.some((attempt) => attempt?.outcome === "queued" || attempt?.outcome === "streaming")) {
@@ -279,7 +279,7 @@ function readCode(
     .prepare(`
       SELECT search.operation_id, search.content_role,
         CASE search.content_role WHEN 'user' THEN coalesce(prompt.body_text, '')
-          ELSE ${codeTranscriptText("search", "body_text")} END AS body_text,
+          ELSE ${checkoutTranscriptText("search", "body_text")} END AS body_text,
         work.state AS turn_state, json_extract(started.payload_json, '$.event.sender') AS sender,
         json_type(started.payload_json, '$.event.delivery') AS delivery
       FROM code_transcript_search_projection AS search
@@ -347,7 +347,7 @@ function readCode(
   };
 }
 
-function readChat(connection: SqliteConnection, threadId: string): VisitorThreadRead {
+function readFolderlessThread(connection: SqliteConnection, threadId: string): VisitorThreadRead {
   let id;
   try {
     id = decodeThreadId(threadId);
@@ -394,7 +394,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
     status: "found",
     title: view.thread.title,
     archived: view.thread.lifecycle === "archived",
-    state: chatVisitorState(
+    state: folderlessVisitorState(
       turns.map((turn) => {
         const attempt = turn.attempts.at(-1);
         return attempt === undefined
@@ -423,6 +423,6 @@ export function visitorThreadSource(
         ? readCode(connection(), codeActivity, threadId)
         : mode === THREAD_ROUTE.folder
           ? readWork(work, threadId)
-          : readChat(connection(), threadId),
+          : readFolderlessThread(connection(), threadId),
   };
 }

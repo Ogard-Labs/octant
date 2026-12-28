@@ -2602,7 +2602,7 @@ describe("RemoteWorkspace", () => {
       };
     }
 
-    const chatView = pairedChatView("22000000-0000-4000-8000-000000000001", "Paired chat");
+    const folderlessView = pairedChatView("22000000-0000-4000-8000-000000000001", "Paired chat");
     const olderView = pairedChatView("22000000-0000-4000-8000-000000000002", "Private chat");
     const restrictedView = decodeFolderlessThreadView({
       ...olderView,
@@ -2613,8 +2613,8 @@ describe("RemoteWorkspace", () => {
       const user = userEvent.setup();
       const pending = Promise.withResolvers<typeof restrictedView>();
       const clients = pairedFolderlessThreadClients(
-        [chatView.thread, olderView.thread],
-        async (id) => (id === chatView.thread.id ? chatView : pending.promise),
+        [folderlessView.thread, olderView.thread],
+        async (id) => (id === folderlessView.thread.id ? folderlessView : pending.promise),
       );
       render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />);
 
@@ -2633,8 +2633,8 @@ describe("RemoteWorkspace", () => {
     it("keeps Tools off titles hidden across thread switches after access narrows", async () => {
       const user = userEvent.setup();
       const clients = pairedFolderlessThreadClients(
-        [chatView.thread, olderView.thread],
-        async (id) => (id === chatView.thread.id ? chatView : restrictedView),
+        [folderlessView.thread, olderView.thread],
+        async (id) => (id === folderlessView.thread.id ? folderlessView : restrictedView),
       );
       const { rerender } = render(
         <RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />,
@@ -2666,10 +2666,10 @@ describe("RemoteWorkspace", () => {
 
     it("shows and clears the outside-content mark in host-person-paired text and folder threads", async () => {
       const user = userEvent.setup();
-      const folderlessThreadId = chatView.thread.id;
+      const folderlessThreadId = folderlessView.thread.id;
       const chatTaint = fakeOutsideContentClient(folderlessThreadId, 2);
       const folderlessThreadClients: RemoteProductClients = {
-        ...pairedFolderlessThreadClients([chatView.thread], async () => chatView),
+        ...pairedFolderlessThreadClients([folderlessView.thread], async () => folderlessView),
         externalContent: chatTaint.externalContent,
         externalContentHostPerson: chatTaint.externalContentHostPerson,
       };
@@ -3229,7 +3229,7 @@ describe("RemoteWorkspace", () => {
   });
 
   it("shows Chat Project Ask again only for a Full host-person paired browser", async () => {
-    const chatProject = decodeProjectSummary({
+    const memoryProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000077",
       type: "chat",
       name: "Chat Space",
@@ -3252,7 +3252,7 @@ describe("RemoteWorkspace", () => {
       project: {
         ...unused<ProjectClient>("project"),
         bootstrap: async () => ({
-          active: [chatProject],
+          active: [memoryProject],
           archived: [],
           availability: [],
           memory: [],

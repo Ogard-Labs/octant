@@ -312,7 +312,7 @@ import {
   decodeCodeOperationApprovalViewDecision,
   type CodeOperationApprovalPalette,
 } from "./codeOperationApprovalView";
-import { parseCodeDeepLink, type CodeDeepLink } from "./codeDeepLinks";
+import { parseDesktopDeepLink, type DesktopDeepLink } from "./desktopDeepLinks";
 import { validateExternalBrowserUrl } from "./externalBrowserUrl";
 import {
   resolveDesktopCredentialBackend,
@@ -1752,7 +1752,7 @@ let activeServerUrl: string | undefined;
 let hostTray: Tray | undefined;
 let lastHostTraySignature: string | undefined;
 let hostStatusPoll: ReturnType<typeof setInterval> | undefined;
-const pendingCodeDeepLinks: CodeDeepLink[] = [];
+const pendingDesktopDeepLinks: DesktopDeepLink[] = [];
 let quitPrepared = false;
 let quitAccepted = false;
 let browserQuitCleanup: Promise<"closed" | "unconfirmed"> | undefined;
@@ -3427,8 +3427,8 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         window.webContents.send(IPC_CHANNELS.resolvedGlassRefusal, resolvedGlassRefusal);
         window.webContents.send(IPC_CHANNELS.windowFullScreen, window.isFullScreen());
         window.webContents.send(IPC_CHANNELS.windowActive, window.isFocused());
-        while (pendingCodeDeepLinks.length > 0) {
-          window.webContents.send(IPC_CHANNELS.codeDeepLink, pendingCodeDeepLinks.shift());
+        while (pendingDesktopDeepLinks.length > 0) {
+          window.webContents.send(IPC_CHANNELS.desktopDeepLink, pendingDesktopDeepLinks.shift());
         }
       };
       window.webContents.on("did-finish-load", publishWindowState);
@@ -7342,11 +7342,11 @@ function installApplicationMenu(): void {
   );
 }
 
-function acceptCodeDeepLink(value: string): void {
+function acceptDesktopDeepLink(value: string): void {
   try {
-    const target = parseCodeDeepLink(value, applicationIdentity.scheme);
-    if (mainWindow === undefined || mainWindow.isDestroyed()) pendingCodeDeepLinks.push(target);
-    else mainWindow.webContents.send(IPC_CHANNELS.codeDeepLink, target);
+    const target = parseDesktopDeepLink(value, applicationIdentity.scheme);
+    if (mainWindow === undefined || mainWindow.isDestroyed()) pendingDesktopDeepLinks.push(target);
+    else mainWindow.webContents.send(IPC_CHANNELS.desktopDeepLink, target);
   } catch {
     // Invalid or authority-bearing links are ignored without changing application state.
   }
@@ -7381,7 +7381,7 @@ function startDesktopInstance(): void {
   let windowRequestedBeforeReady = false;
   app.on("open-url", (event, url) => {
     event.preventDefault();
-    if (!pairedWindowsOnly) acceptCodeDeepLink(url);
+    if (!pairedWindowsOnly) acceptDesktopDeepLink(url);
     if (app.isReady()) void requestActiveWindow();
     else windowRequestedBeforeReady = true;
   });
@@ -7397,13 +7397,13 @@ function startDesktopInstance(): void {
       return;
     for (const argument of commandLine)
       if (!pairedWindowsOnly && argument.startsWith(`${applicationIdentity.scheme}://`))
-        acceptCodeDeepLink(argument);
+        acceptDesktopDeepLink(argument);
     if (app.isReady()) void requestActiveWindow();
     else windowRequestedBeforeReady = true;
   });
   for (const argument of process.argv)
     if (!pairedWindowsOnly && argument.startsWith(`${applicationIdentity.scheme}://`))
-      acceptCodeDeepLink(argument);
+      acceptDesktopDeepLink(argument);
   void app
     .whenReady()
     .then(async () => {

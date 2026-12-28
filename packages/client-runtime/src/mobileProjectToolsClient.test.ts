@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts";
 import {
   importMobileCanvasHtml,
-  mobileChatCanvasHtmlImport,
+  mobileFolderlessCanvasHtmlImport,
   sendMobileProjectBrowser,
   sendMobileProjectTerminal,
 } from "./mobileProjectToolsClient";
@@ -113,7 +113,7 @@ describe("a phone's own Private page", () => {
 
 describe("importing an HTML page into a Canvas from a text thread on the phone", () => {
   it("names the thread's Project in the workspace scope and asks for no more than a Chat Canvas", () => {
-    const request = mobileChatCanvasHtmlImport({
+    const request = mobileFolderlessCanvasHtmlImport({
       requestId: "50000000-0000-4000-8000-000000000001",
       threadId,
       projectId: undefined,
@@ -145,7 +145,7 @@ describe("importing an HTML page into a Canvas from a text thread on the phone",
       title: "Launch page",
     });
     expect(
-      mobileChatCanvasHtmlImport({
+      mobileFolderlessCanvasHtmlImport({
         requestId: "50000000-0000-4000-8000-000000000002",
         threadId,
         projectId,
@@ -170,7 +170,7 @@ describe("importing an HTML page into a Canvas from a text thread on the phone",
           }),
         ),
     );
-    const request: CanvasHtmlImportRequest = mobileChatCanvasHtmlImport({
+    const request: CanvasHtmlImportRequest = mobileFolderlessCanvasHtmlImport({
       requestId: "50000000-0000-4000-8000-000000000003",
       threadId,
       projectId: undefined,

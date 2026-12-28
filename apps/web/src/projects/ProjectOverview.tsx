@@ -116,7 +116,7 @@ type ProjectPagePart = "threads" | "memory" | "settings";
 export interface ProjectOverviewProps {
   readonly allowRootRelink?: boolean;
   readonly availability?: ProjectAvailability;
-  readonly chatOverview?: ReactNode;
+  readonly memoryProjectOverview?: ReactNode;
   readonly connectionStale?: boolean;
   readonly codeOverview?: ReactNode;
   readonly canvasInventory?: ReactNode;
@@ -708,13 +708,15 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               list owns the page and the generic section stands down.
             */}
               <div className="project-overview__primary">
-                {(props.project.type === THREAD_ROUTE.text && props.chatOverview !== undefined) ||
+                {(props.project.type === THREAD_ROUTE.text &&
+                  props.memoryProjectOverview !== undefined) ||
                 (props.project.type === THREAD_ROUTE.checkout &&
                   props.codeOverview !== undefined) ? null : (
                   <ProjectThreadsSection project={props.project} />
                 )}
-                {props.project.type === THREAD_ROUTE.text && props.chatOverview !== undefined ? (
-                  props.chatOverview
+                {props.project.type === THREAD_ROUTE.text &&
+                props.memoryProjectOverview !== undefined ? (
+                  props.memoryProjectOverview
                 ) : props.project.type === THREAD_ROUTE.checkout &&
                   props.codeOverview !== undefined ? (
                   <ProjectSettingRowSlotContext.Provider value={modeRows}>

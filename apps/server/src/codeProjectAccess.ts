@@ -3,11 +3,11 @@ import type { ProjectId, WindowId } from "@octant/contracts";
 import type { WindowReach } from "@octant/domain/shell-policy";
 import type { PrincipalRouteContext } from "./principalRouteContext";
 import { isRoutineHostScope } from "./routineHostScope";
-import { windowCanAccessCodeProject } from "./windowCodeProjectAccess";
+import { windowCanAccessCheckoutProject } from "./windowCodeProjectAccess";
 
 export interface CodeProjectAccessOptions {
   readonly readWorkspace: (scopeId: WindowId) => WindowReach | undefined;
-  readonly hasActiveCodeProject: (projectId: ProjectId) => boolean;
+  readonly hasActiveCheckoutProject: (projectId: ProjectId) => boolean;
   /**
    * Whether a local window still holds its authority. A closed window is
    * revoked, but its persisted workspace stays behind.
@@ -113,14 +113,14 @@ export class CodeProjectAccess {
     return (projectId) => {
       if (context.abortSignal?.aborted === true) return false;
       if (context.principal.kind === "remote-device") {
-        return this.#options.hasActiveCodeProject(projectId);
+        return this.#options.hasActiveCheckoutProject(projectId);
       }
       return (
         this.#options.isWindowLive(scopeId) &&
-        windowCanAccessCodeProject({
+        windowCanAccessCheckoutProject({
           workspace: this.#options.readWorkspace(scopeId),
           projectId,
-          hasActiveCodeProject: this.#options.hasActiveCodeProject,
+          hasActiveCheckoutProject: this.#options.hasActiveCheckoutProject,
         })
       );
     };
@@ -149,8 +149,8 @@ export class CodeProjectAccess {
   }
 
   /** Whether the Project is an active Code Project, as every device check here reads it. */
-  hasActiveCodeProject(projectId: ProjectId): boolean {
-    return this.#options.hasActiveCodeProject(projectId);
+  hasActiveCheckoutProject(projectId: ProjectId): boolean {
+    return this.#options.hasActiveCheckoutProject(projectId);
   }
 
   canAccessProject(scopeId: WindowId, projectId: ProjectId): boolean {
@@ -158,14 +158,14 @@ export class CodeProjectAccess {
     // narrows what that window drives, not what the host may. The dispatcher
     // has already matched the routine's captured Project before using this
     // scope, and dispatch started from a request must not inherit its scope.
-    if (isRoutineHostScope(scopeId)) return this.#options.hasActiveCodeProject(projectId);
+    if (isRoutineHostScope(scopeId)) return this.#options.hasActiveCheckoutProject(projectId);
     const request = this.#requests.getStore();
     if (request?.kind === "queued-device") {
       return (
         request.active &&
         String(request.scopeId) === String(scopeId) &&
         this.#options.isPairedDevice?.(scopeId) === true &&
-        this.#options.hasActiveCodeProject(projectId)
+        this.#options.hasActiveCheckoutProject(projectId)
       );
     }
     if (request?.kind === "held-answer") {
@@ -179,7 +179,7 @@ export class CodeProjectAccess {
       if (!request.active || request.context.abortSignal?.aborted === true) return false;
       if (String(request.context.scopeId) !== String(scopeId)) return false;
       if (request.context.principal.kind === "remote-device") {
-        return this.#options.hasActiveCodeProject(projectId);
+        return this.#options.hasActiveCheckoutProject(projectId);
       }
     } else {
       const standing = this.#standing.getStore();
@@ -188,10 +188,10 @@ export class CodeProjectAccess {
         if (String(standing.turnProjectId) !== String(projectId)) return false;
       }
     }
-    return windowCanAccessCodeProject({
+    return windowCanAccessCheckoutProject({
       workspace: this.#options.readWorkspace(scopeId),
       projectId,
-      hasActiveCodeProject: this.#options.hasActiveCodeProject,
+      hasActiveCheckoutProject: this.#options.hasActiveCheckoutProject,
     });
   }
 }

@@ -72,7 +72,7 @@ export async function registerWindowAuthority(
 }
 
 /** Code commands answer only for the Project the window has open. */
-export async function openCodeProject(
+export async function openCheckoutProject(
   window: SmokeWindowAuthority,
   projectId: string,
 ): Promise<void> {
@@ -97,7 +97,7 @@ export async function openCodeProject(
   );
 }
 
-export async function createCodeProject(input: {
+export async function createCheckoutProject(input: {
   readonly serverUrl: string;
   readonly desktopBridgeSecret: string;
   readonly window: SmokeWindowAuthority;
@@ -134,7 +134,7 @@ export async function createCodeProject(input: {
     },
     "create a Code Project",
   );
-  await openCodeProject(window, projectId);
+  await openCheckoutProject(window, projectId);
   const prepared = await window.send(
     "/api/code/commands",
     { kind: "prepare-code-project-checkout", projectId },

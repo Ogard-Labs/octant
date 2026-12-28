@@ -50,7 +50,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       uuid: () => ids.request,
       resolveWorkspace: () => folderlessWorkspace,
       readProject: () => ({ id: ids.project, type: "chat", lifecycle: "active" }),
-      readChatProjectId: () => ids.project,
+      readMemoryProjectId: () => ids.project,
       createCanvas,
     });
     expect(result).toEqual({
@@ -89,7 +89,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       uuid: () => ids.request,
       resolveWorkspace: () => folderWorkspace,
       readProject: () => ({ id: ids.project, type: "work", lifecycle: "active" }),
-      readChatProjectId: () => {
+      readMemoryProjectId: () => {
         throw new Error("Chat project lookup is not used for Work");
       },
       createCanvas,
@@ -113,7 +113,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       uuid: () => ids.request,
       resolveWorkspace: () => folderlessWorkspace,
       readProject: () => undefined,
-      readChatProjectId: () => undefined,
+      readMemoryProjectId: () => undefined,
       createCanvas,
     });
     expect(result).toEqual({
@@ -132,7 +132,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       uuid: () => ids.request,
       resolveWorkspace: () => undefined,
       readProject: () => ({ id: ids.project, type: "code", lifecycle: "active" }),
-      readChatProjectId: () => undefined,
+      readMemoryProjectId: () => undefined,
       createCanvas: vi.fn(),
     });
     expect(result).toEqual({

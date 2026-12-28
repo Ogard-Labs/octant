@@ -1,8 +1,8 @@
 import "../styles/navigatorQuickChat.css";
-import { parseChatMessageBody } from "@octant/domain/folderless-message-parts";
+import { parseFolderlessMessageBody } from "@octant/domain/folderless-message-parts";
 import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { attemptReplyText, resolvedContent } from "../chat/chatReply";
+import { attemptReplyText, resolvedContent } from "../chat/folderlessReply";
 import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { TranscriptDisplayMaskContext, useTranscriptDisplayMask } from "../transcript/displayMask";
@@ -110,7 +110,9 @@ export function NavigatorQuickConversation(props: {
     const attempt = turn.attempts.at(-1);
     // Only the words of the answer belong in the preview. No tools, private
     // reasoning, follow-up blocks, actionable links or HTML from a provider.
-    const prose = parseChatMessageBody(attempt ? (attemptReplyText(attempt, bodies) ?? "") : "")
+    const prose = parseFolderlessMessageBody(
+      attempt ? (attemptReplyText(attempt, bodies) ?? "") : "",
+    )
       .flatMap((part) => (part.kind === "markdown" ? [part.text] : []))
       .join("\n");
     const reply = prose && maskedMarkdown(prose, display ?? { enabled: false }).text;

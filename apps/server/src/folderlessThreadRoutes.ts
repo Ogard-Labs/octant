@@ -5,7 +5,7 @@ import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
-  CHAT_ATTACHMENT_MEDIA_TYPES,
+  FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   type FolderlessAttempt,
   type ThreadRoute,
@@ -24,7 +24,7 @@ import {
   decodeFolderlessThreadWindowRequest,
   decodeCodeEvidenceContentId,
   decodeProjectId,
-  MAX_CHAT_NDJSON_LINE_BYTES,
+  MAX_FOLDERLESS_NDJSON_LINE_BYTES,
   GlobalSequence,
   type FolderlessAttachment,
   type FolderlessThreadBootstrap,
@@ -45,7 +45,7 @@ import {
   isArchivedThreadsLimit,
   type ArchivedThreadsPosition,
 } from "./archivedThreadsPage";
-import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/folderlessAttachmentStore";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "./chat/folderlessAttachmentStore";
 import { locateHostOnlyCitedFile, readCitedHostFile } from "./code/citedFile";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
 import { CitedHostContentStore } from "./fileImagePreview";
@@ -100,7 +100,7 @@ const ANSWER_AT_ACCEPTANCE = "respond-async";
 const MAX_REPLAY_FRAMES = 100;
 const decodeGlobalSequence = Schema.decodeUnknownSync(GlobalSequence);
 
-export interface ChatRouteDependencies {
+export interface FolderlessThreadRouteDependencies {
   readonly service: FolderlessThreadService;
   /** Hosts without text-only dispatch reject both commands before ordinary Chat. */
   readonly toolsOff?: (current: () => boolean) => Pick<ToolsOffThreadService, "create" | "send">;
@@ -142,11 +142,13 @@ export interface ChatRouteDependencies {
    second for as long as the thread was on screen. */
 const DEFAULT_IDLE_WAIT_MS = 8_000;
 
-export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
+export function createFolderlessThreadRouteHandler(
+  dependencies: FolderlessThreadRouteDependencies,
+) {
   const now = dependencies.now ?? Date.now;
   const changes = new ListChanges(now);
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
-  const attachmentLimit = dependencies.maxAttachmentBodySize ?? MAX_CHAT_ATTACHMENT_BYTES;
+  const attachmentLimit = dependencies.maxAttachmentBodySize ?? MAX_FOLDERLESS_ATTACHMENT_BYTES;
   const citedHostContent = dependencies.citedHostContent ?? new CitedHostContentStore();
   const protectedRefusal =
     dependencies.protectedRefusal ?? ((path: string) => secretGuardRefusal(path));
@@ -300,7 +302,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           origin,
         );
       }
-      if (error instanceof ChatRouteRejected) {
+      if (error instanceof FolderlessThreadRouteRejected) {
         return failureResponse(
           { category: "invalid", message: error.message },
           error.status,
@@ -1081,7 +1083,9 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             // origin would render.
             "content-type":
               metadata !== undefined &&
-              (CHAT_ATTACHMENT_MEDIA_TYPES as ReadonlyArray<string>).includes(metadata.mediaType)
+              (FOLDERLESS_ATTACHMENT_MEDIA_TYPES as ReadonlyArray<string>).includes(
+                metadata.mediaType,
+              )
                 ? metadata.mediaType
                 : "application/octet-stream",
             "x-content-type-options": "nosniff",
@@ -1144,7 +1148,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       }
       return undefined;
     } catch (error) {
-      if (error instanceof ChatRouteRejected) {
+      if (error instanceof FolderlessThreadRouteRejected) {
         return failureResponse(
           { category: "invalid", message: error.message },
           error.status,
@@ -1162,7 +1166,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
   };
 }
 
-class ChatRouteRejected extends Error {
+class FolderlessThreadRouteRejected extends Error {
   override readonly message: string;
 
   constructor(
@@ -1171,7 +1175,7 @@ class ChatRouteRejected extends Error {
   ) {
     super(message);
     this.message = message;
-    this.name = "ChatRouteRejected";
+    this.name = "FolderlessThreadRouteRejected";
   }
 }
 
@@ -1185,7 +1189,7 @@ function authenticateChatRequest(input: {
     return authenticateRoutePrincipal(input);
   } catch (error) {
     if (error instanceof WindowAuthorityError) {
-      throw new ChatRouteRejected(
+      throw new FolderlessThreadRouteRejected(
         error.category === "invalid"
           ? "Chat requests cannot supply window identity."
           : error.message,
@@ -1554,8 +1558,8 @@ function legacyEvent(
 
 function serializeNdjsonFrame(frame: FolderlessThreadEventFrame): string {
   const line = `${JSON.stringify(decodeFolderlessThreadEventFrame(frame))}\n`;
-  if (Buffer.byteLength(line, "utf8") > MAX_CHAT_NDJSON_LINE_BYTES) {
-    throw new ChatRouteRejected("Chat replay frame is too large.", 400);
+  if (Buffer.byteLength(line, "utf8") > MAX_FOLDERLESS_NDJSON_LINE_BYTES) {
+    throw new FolderlessThreadRouteRejected("Chat replay frame is too large.", 400);
   }
   return line;
 }

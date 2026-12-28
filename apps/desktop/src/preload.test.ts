@@ -1160,8 +1160,8 @@ describe("desktop preload bridge", () => {
 
     send(IPC_CHANNELS.windowFullScreen, false);
     send(IPC_CHANNELS.windowFullScreen, true);
-    send(IPC_CHANNELS.codeDeepLink, "first");
-    send(IPC_CHANNELS.codeDeepLink, "second");
+    send(IPC_CHANNELS.desktopDeepLink, "first");
+    send(IPC_CHANNELS.desktopDeepLink, "second");
 
     const fullScreen: boolean[] = [];
     bridge.subscribeWindowFullScreen((value) => fullScreen.push(value));
@@ -1169,7 +1169,7 @@ describe("desktop preload bridge", () => {
 
     const links: unknown[] = [];
     const stop = bridge.subscribeCodeDeepLinks((target) => links.push(target));
-    send(IPC_CHANNELS.codeDeepLink, "third");
+    send(IPC_CHANNELS.desktopDeepLink, "third");
     expect(links).toEqual(["first", "second", "third"]);
 
     const later: unknown[] = [];

@@ -35,7 +35,7 @@ describe("CodeWorktreeSettingsSection", () => {
     };
     render(
       <CodeWorktreeSettingsSection
-        codeProjects={projects}
+        checkoutProjects={projects}
         onUpdate={update}
         settings={custom as never}
       />,
@@ -72,7 +72,7 @@ describe("CodeWorktreeSettingsSection", () => {
     const envSwitch = () => screen.queryByRole("switch", { name: "Also clone .env files" });
     const panel = (offer: boolean, selected: ReadonlyArray<string>) => (
       <CodeWorktreeSettingsSection
-        codeProjects={projects}
+        checkoutProjects={projects}
         offerEnvFileCloning={offer}
         onUpdate={update}
         settings={{ ...settings, cloneEnvFilesProjectIds: selected } as never}
@@ -193,7 +193,7 @@ describe("CodeWorktreeSettingsSection", () => {
     const update = vi.fn(async (_input: CheckoutSettingsUpdate) => true);
     const { rerender } = render(
       <CodeWorktreeSettingsSection
-        codeProjects={projects}
+        checkoutProjects={projects}
         onUpdate={update}
         settings={settings as never}
       />,
@@ -221,7 +221,7 @@ describe("CodeWorktreeSettingsSection", () => {
 
     rerender(
       <CodeWorktreeSettingsSection
-        codeProjects={projects}
+        checkoutProjects={projects}
         onUpdate={update}
         settings={
           {
@@ -329,7 +329,7 @@ describe("CodeWorktreeSettingsSection", () => {
     };
     const { rerender } = render(
       <CodeWorktreeSettingsSection
-        codeProjects={projects}
+        checkoutProjects={projects}
         onUpdate={update}
         settings={globalEnabled as never}
       />,
@@ -373,7 +373,7 @@ describe("CodeWorktreeSettingsSection", () => {
     // Turning on an unrelated cleanup rule preserves explicit null overrides.
     rerender(
       <CodeWorktreeSettingsSection
-        codeProjects={projects}
+        checkoutProjects={projects}
         onUpdate={update}
         settings={
           {
@@ -501,7 +501,7 @@ describe("CodeWorktreeSettingsSection", () => {
     const projectA = { id: "10000000-0000-4000-8000-000000000001", name: "Alpha" };
     const { rerender } = render(
       <CodeWorktreeSettingsSection
-        codeProjects={[projectA]}
+        checkoutProjects={[projectA]}
         onUpdate={update}
         settings={
           {
@@ -529,7 +529,7 @@ describe("CodeWorktreeSettingsSection", () => {
 
     rerender(
       <CodeWorktreeSettingsSection
-        codeProjects={[]}
+        checkoutProjects={[]}
         onUpdate={update}
         settings={
           {

@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readAgentThread } from "../threadReadAuthority";
 import { decisionKeyFor } from "../turnDecisions/decisionHistory";
-import { ChatDecisionSuggestions } from "../turnDecisions/chatDecisionSuggestions";
+import { FolderlessDecisionSuggestions } from "../turnDecisions/folderlessDecisionSuggestions";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { randomUUID } from "node:crypto";
 import {
@@ -30,7 +30,7 @@ import {
   FolderBoardService,
 } from "../work/folderBoardService";
 import { WorkPromotionApplicationService } from "../work/workPromotionApplicationService";
-import { createWorkPromotionCheckoutThreadPort } from "../work/workPromotionCheckoutThreadPort";
+import { createWorkPromotionCheckoutThreadPort } from "../work/folderPromotionCheckoutThreadPort";
 import { WorkPromotionEventStore } from "../work/workPromotionEventStore";
 import { createWorkPromotionProjectPort } from "../work/workPromotionProjectPort";
 import { WorkPromotionProjection } from "../work/workPromotionProjection";
@@ -39,7 +39,11 @@ import { createWorkPromotionRouteHandler } from "../workPromotionRoutes";
 import { WorkRequestApplicationService } from "../work/workRequestApplicationService";
 import { createWorkRequestRouteHandler } from "../workRequestRoutes";
 import { createActiveWorkRouteHandler } from "../activeWork/activeWorkRoutes";
-import { activeWorkProject, chatActiveWork, workActiveWork } from "../activeWork/activeWorkRow";
+import {
+  activeWorkProject,
+  folderlessActiveWork,
+  workActiveWork,
+} from "../activeWork/activeWorkRow";
 import { ActiveWorkService } from "../activeWork/activeWorkService";
 import { createFleetActivityRouteHandler } from "../fleetActivityRoutes";
 import { createThreadListRouteHandler } from "../threadListRoutes";
@@ -462,7 +466,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       return live === undefined ? [] : [live];
     });
   };
-  const chatDecisions = new ChatDecisionSuggestions({
+  const folderlessDecisions = new FolderlessDecisionSuggestions({
     threads: () => folderlessThreadService.navigationRows(),
     listed: (id) => folderlessThreadService.listsActiveThread(id),
     read: (id) => folderlessThreadService.readForTools(id),
@@ -492,7 +496,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       ...(await checkoutTurnDecisions.listForWindow(windowId, history)),
     ],
     chat: () => folderlessThreadService.listPendingQuestions(),
-    chatSuggestions: (threadId) => chatDecisions.list(threadId),
+    folderlessSuggestions: (threadId) => folderlessDecisions.list(threadId),
     children: childPendingForReader,
     ...(scriptedWorkflowQuestions === undefined
       ? {}
@@ -746,7 +750,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
             threadId: String(thread.id),
             title: thread.title,
             ...project,
-            facts: chatActiveWork(thread, project.project),
+            facts: folderlessActiveWork(thread, project.project),
           };
         }),
       subagents: () => {

@@ -191,7 +191,7 @@ describe("native harness composition", () => {
     const atFullAccess = { withdrawAfterFirstStep: false };
     const offers = {
       chat: composition
-        .forChat({ thread: folderlessThread, windowId: "w" })
+        .forFolderlessThread({ thread: folderlessThread, windowId: "w" })
         ?.providerWebSearch?.(decodeProviderSessionId("00000000-0000-4000-8000-000000000077")),
       work: composition
         .forWork({ thread: folderThread, projectRoot: "/nonexistent", windowId: "w" })
@@ -382,8 +382,8 @@ describe("native harness composition", () => {
 
   describe("a brand-new thread's first web fetch", () => {
     const providerInstanceId = "00000000-0000-4000-8000-0000000000e1";
-    const workProjectId = "00000000-0000-4000-8000-0000000000b1";
-    const chatProjectId = "00000000-0000-4000-8000-0000000000b2";
+    const folderProjectId = "00000000-0000-4000-8000-0000000000b1";
+    const memoryProjectId = "00000000-0000-4000-8000-0000000000b2";
     const revisionId = "00000000-0000-4000-8000-0000000000c1";
     const folderlessThread = (projectId?: string) =>
       ({
@@ -400,7 +400,7 @@ describe("native harness composition", () => {
     const folderThread = {
       id: "00000000-0000-4000-8000-000000000012",
       lifecycle: "active",
-      projectId: workProjectId,
+      projectId: folderProjectId,
       providerInstanceId,
       modelId: "harness-model",
       bindingRevisionId: revisionId,
@@ -421,11 +421,11 @@ describe("native harness composition", () => {
           hostId: "00000000-0000-4000-8000-0000000000aa" as never,
           persistence: {
             readThreadWithoutFolder: (id) =>
-              [folderlessThread(), folderlessThread(chatProjectId)]
+              [folderlessThread(), folderlessThread(memoryProjectId)]
                 .map((thread) => ({ ...thread, lifecycle }))
                 .find((thread) => String(thread.id) === String(id)) as never,
             readProject: (id) =>
-              String(id) === workProjectId
+              String(id) === folderProjectId
                 ? ({
                     type: "work",
                     lifecycle: "active",
@@ -453,7 +453,9 @@ describe("native harness composition", () => {
       });
       return { composition, webFetch };
     };
-    const fetchYr = (tools: ReturnType<ReturnType<typeof harness>["composition"]["forChat"]>) =>
+    const fetchYr = (
+      tools: ReturnType<ReturnType<typeof harness>["composition"]["forFolderlessThread"]>,
+    ) =>
       tools?.execute({
         name: "web-fetch",
         inputJson: JSON.stringify({ url: "https://www.yr.no/" }),
@@ -461,10 +463,10 @@ describe("native harness composition", () => {
 
     it.each([
       ["a Chat thread with no Project", undefined],
-      ["a Chat thread in a Project", chatProjectId],
+      ["a Chat thread in a Project", memoryProjectId],
     ])("fetches a page from %s", async (_label, projectId) => {
       const { composition, webFetch } = harness();
-      const tools = composition.forChat({
+      const tools = composition.forFolderlessThread({
         thread: folderlessThread(projectId),
         windowId: "window-1",
       });
@@ -477,7 +479,7 @@ describe("native harness composition", () => {
 
     it("offers and runs web-fetch in a text thread only while its research is on", async () => {
       const { composition, webFetch } = harness();
-      const researchOff = composition.forChat({
+      const researchOff = composition.forFolderlessThread({
         thread: { ...folderlessThread(), researchEnabled: false },
         windowId: "window-1",
       });
@@ -490,7 +492,10 @@ describe("native harness composition", () => {
       });
       expect(webFetch).not.toHaveBeenCalled();
 
-      const researchOn = composition.forChat({ thread: folderlessThread(), windowId: "window-1" });
+      const researchOn = composition.forFolderlessThread({
+        thread: folderlessThread(),
+        windowId: "window-1",
+      });
       expect(researchOn?.definitions.map((definition) => definition.name)).toContain("web-fetch");
       expect(await fetchYr(researchOn)).toMatchObject({ isError: false });
       expect(webFetch).toHaveBeenCalledOnce();
@@ -513,7 +518,7 @@ describe("native harness composition", () => {
     it("refuses with a reason a person can read once the thread is archived", async () => {
       const { composition, webFetch } = harness({ threadLifecycle: "archived" });
       const chat = await fetchYr(
-        composition.forChat({ thread: folderlessThread(), windowId: "window-1" }),
+        composition.forFolderlessThread({ thread: folderlessThread(), windowId: "window-1" }),
       );
       const work = await fetchYr(
         composition.forWork({ thread: folderThread, projectRoot: "/nonexistent", windowId: "w" }),
@@ -564,7 +569,7 @@ describe("native harness composition", () => {
         uuid: () => "00000000-0000-4000-8000-000000000099",
         clock: () => "2026-10-06T00:00:00.000Z",
       });
-      const tools = composition.forChat({
+      const tools = composition.forFolderlessThread({
         thread: { ...thread, researchEnabled: false } as never,
         windowId: "window-1",
       });
@@ -675,7 +680,7 @@ describe("native harness composition", () => {
             ? { readsImages: true, imageMediaTypes: ["image/jpeg", "image/png"] }
             : undefined,
       });
-      const chat = composition.forChat({ thread: folderlessThread, windowId: "w" });
+      const chat = composition.forFolderlessThread({ thread: folderlessThread, windowId: "w" });
       const work = composition.forWork({
         thread: folderThread,
         windowId: "w",
@@ -692,7 +697,11 @@ describe("native harness composition", () => {
         expect(set?.definitions.map((t) => t.name)).toEqual(["octant_ask_user"]);
       expect(chat?.questionFileSupport?.()?.imageMediaTypes).toEqual(["image/jpeg", "image/png"]);
       expect(
-        composition.forChat({ thread: folderlessThread, windowId: "w", sideChat: true }),
+        composition.forFolderlessThread({
+          thread: folderlessThread,
+          windowId: "w",
+          sideChat: true,
+        }),
       ).toBeUndefined();
       const call = {
         name: "octant_ask_user",
@@ -721,7 +730,7 @@ describe("native harness composition", () => {
     // The offered tool set per mode is the first item of the Harness parity checklist in
     // docs/design/native-harness.md; changing it means changing that checklist with it.
     it("offers the task list, context-remaining and second-opinion in Chat without any file or shell reach", () => {
-      const tools = harness().composition.forChat({
+      const tools = harness().composition.forFolderlessThread({
         thread: folderlessThread,
         windowId: "window-1",
       });
@@ -781,14 +790,16 @@ describe("native harness composition", () => {
 
     const noJournal = {
       transcripts: { load: () => undefined },
-      latestChatSession: () => undefined,
+      latestFolderlessSession: () => undefined,
       latestWorkSession: () => undefined,
       latestCodeSession: () => undefined,
     };
 
     it("offers the full conditional matrix per mode when every production port is supplied", () => {
       const { composition } = harness(false, { ...productionPorts, journal: noJournal });
-      const chat = names(composition.forChat({ thread: folderlessThread, windowId: "window-1" })!);
+      const chat = names(
+        composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" })!,
+      );
       const work = names(
         composition.forWork({
           thread: folderThread,
@@ -931,7 +942,7 @@ describe("native harness composition", () => {
 
     it("offers a Side Chat only the advice tools and the web, never a task list, goal, question, delegation or journal read", () => {
       const { composition } = harness(false, { ...productionPorts, journal: noJournal });
-      const sideChat = composition.forChat({
+      const sideChat = composition.forFolderlessThread({
         thread: { ...folderlessThread, researchEnabled: true } as ThreadWithoutFolder,
         windowId: "window-1",
         sideChat: true,
@@ -952,7 +963,11 @@ describe("native harness composition", () => {
       });
       const chatSet = (sideChat: boolean) =>
         combineAppManagedToolSets(
-          composition.forChat({ thread: folderlessThread, windowId: "window-1", sideChat }),
+          composition.forFolderlessThread({
+            thread: folderlessThread,
+            windowId: "window-1",
+            sideChat,
+          }),
           withheldFromSideChat({ sideChat, tools: agents }),
         );
       const childRunTools = (set: AppManagedToolSet | undefined) =>
@@ -982,7 +997,11 @@ describe("native harness composition", () => {
       // The same sources a Chat turn is composed from, in the order it uses.
       const finalSet = (sideChat: boolean) =>
         combineAppManagedToolSets(
-          composition.forChat({ thread: folderlessThread, windowId: "window-1", sideChat }),
+          composition.forFolderlessThread({
+            thread: folderlessThread,
+            windowId: "window-1",
+            sideChat,
+          }),
           sideChat
             ? offered("octant_side_chat_list_files", "octant_side_chat_read_file")
             : undefined,
@@ -1030,10 +1049,10 @@ describe("native harness composition", () => {
         execute: async () => ({ result: {} }),
       });
       expect(
-        composition.forChat({ thread: folderlessThread, windowId: "window-1" }),
+        composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" }),
       ).toBeUndefined();
       const finalSet = combineAppManagedToolSets(
-        composition.forChat({ thread: folderlessThread, windowId: "window-1" }),
+        composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" }),
         withheldFromSideChat({ sideChat: false, tools: agents }),
       );
       expect(names(finalSet!)).toEqual(["octant_agents"]);
@@ -1079,7 +1098,7 @@ describe("native harness composition", () => {
         const { composition, asked, inspected } = harness();
         const tools =
           mode === "chat"
-            ? composition.forChat({ thread: folderlessThread, windowId: "window-1" })
+            ? composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" })
             : mode === "work"
               ? composition.forWork({
                   thread: folderThread,
@@ -1138,14 +1157,14 @@ describe("native harness composition", () => {
         const { composition } = harness(false, {
           journal: {
             transcripts,
-            latestChatSession: session,
+            latestFolderlessSession: session,
             latestWorkSession: session,
             latestCodeSession: session,
           },
         });
         const tools =
           mode === "chat"
-            ? composition.forChat({ thread: folderlessThread, windowId: "window-1" })
+            ? composition.forFolderlessThread({ thread: folderlessThread, windowId: "window-1" })
             : mode === "work"
               ? composition.forWork({
                   thread: folderThread,
@@ -1184,7 +1203,10 @@ describe("native harness composition", () => {
 
     it("refuses a second opinion once the thread has taken in outside content under Strict below Full access", async () => {
       const { composition, asked } = harness(true);
-      const tools = composition.forChat({ thread: folderlessThread, windowId: "window-1" });
+      const tools = composition.forFolderlessThread({
+        thread: folderlessThread,
+        windowId: "window-1",
+      });
       expect(
         await tools?.execute({
           name: "second-opinion",

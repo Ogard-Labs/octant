@@ -23,7 +23,7 @@ import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { ArrowUp, Lock, MessageCircle } from "../ui/icons";
-import { resolvedContent } from "./chatReply";
+import { resolvedContent } from "./folderlessReply";
 import { folderlessTurnKey } from "./folderlessTranscriptWindow";
 import { useFolderlessTurnSender } from "./folderlessTurnSender";
 import type { FolderlessThreadController } from "./useFolderlessThreadController";

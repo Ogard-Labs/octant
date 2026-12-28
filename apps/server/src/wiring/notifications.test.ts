@@ -183,7 +183,7 @@ describe("wireThreadNotifications live-status precedence", () => {
               pushNotificationTokenStore: store,
               pushRateWindows: new RemotePushRateWindows(),
               pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
-              chatHiddenThreadIds: () => new Set<string>(),
+              folderlessThreadHiddenThreadIds: () => new Set<string>(),
               folderlessThreadService: { hasOpenQuestion: () => false },
               codeOperationRuntime: { hasOpenTurnRequest: () => true },
               coordinatorEscalations: {
@@ -491,7 +491,7 @@ function wireRequestPhone(
       pushNotificationTokenStore: registeredPhone(dir),
       pushRateWindows: new RemotePushRateWindows(),
       pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
-      chatHiddenThreadIds: () => new Set(),
+      folderlessThreadHiddenThreadIds: () => new Set(),
       folderlessThreadService: { hasOpenQuestion: () => false },
       codeOperationRuntime,
       coordinatorEscalations,
@@ -852,7 +852,7 @@ it("releases only unanswered requests outside the open native conversation", asy
               pushNotificationTokenStore: store,
               pushRateWindows: new RemotePushRateWindows(),
               pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
-              chatHiddenThreadIds: () => new Set(),
+              folderlessThreadHiddenThreadIds: () => new Set(),
               folderlessThreadService: {
                 hasOpenQuestion: ({ threadId, attemptId, requestId }) =>
                   threadId === chat &&

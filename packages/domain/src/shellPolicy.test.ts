@@ -13,9 +13,9 @@ import {
   type WorkspacePane,
   type WorkspaceTab,
 } from "@octant/contracts/shell";
-import type { CodeEnvironmentObservation } from "@octant/contracts";
+import type { CheckoutEnvironmentObservation } from "@octant/contracts";
 import {
-  decodeCodeEnvironmentObservation,
+  decodeCheckoutEnvironmentObservation,
   decodeNavigatorAssistantModelRef,
   decodeThreadId,
 } from "@octant/contracts";
@@ -37,9 +37,9 @@ import {
   defaultShellSettings,
   nextMessageSuggestionsOn,
   defaultWindowWorkspace,
-  deriveChatEnvironmentProjection,
-  deriveCodeEnvironmentProjection,
-  deriveWorkEnvironmentProjection,
+  deriveFolderlessThreadEnvironmentProjection,
+  deriveCheckoutEnvironmentProjection,
+  deriveFolderEnvironmentProjection,
   filterEnvironmentSections,
   normalizeEnvironmentPresentationState,
   removeEnvironmentPresentation,
@@ -2417,7 +2417,7 @@ describe("environment capability sections", () => {
 
 describe("chat environment projection", () => {
   it("projects a named virtual Project without filesystem or approval sections", () => {
-    const projection = deriveChatEnvironmentProjection({
+    const projection = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,
       projectName: "Planning",
@@ -2437,7 +2437,7 @@ describe("chat environment projection", () => {
   });
 
   it("names a text thread in no Project No Project and keeps project memory unavailable", () => {
-    const projection = deriveChatEnvironmentProjection({
+    const projection = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,
       threadHasProject: false,
@@ -2454,7 +2454,7 @@ describe("chat environment projection", () => {
   });
 
   it("fails closed when a referenced Chat Project cannot be resolved", () => {
-    const projection = deriveChatEnvironmentProjection({
+    const projection = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,
       threadHasProject: true,
@@ -2468,7 +2468,7 @@ describe("chat environment projection", () => {
   });
 
   it("keeps loading and disconnected context visibly fail closed", () => {
-    const loading = deriveChatEnvironmentProjection({
+    const loading = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "loading",
       hasAuthoritativeThread: false,
       threadHasProject: false,
@@ -2476,7 +2476,7 @@ describe("chat environment projection", () => {
     expect(loading.identity).toMatchObject({ detail: "Loading context", status: "recovery" });
     expect(loading.sections.every((section) => !section.available)).toBe(true);
 
-    const disconnected = deriveChatEnvironmentProjection({
+    const disconnected = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "disconnected",
       hasAuthoritativeThread: false,
       threadHasProject: false,
@@ -2512,14 +2512,14 @@ describe("environment compact identity", () => {
   });
 });
 
-const codeEnvironmentProjectId = decodeProjectId("11111111-1111-4111-8111-111111111111");
+const checkoutEnvironmentProjectId = decodeProjectId("11111111-1111-4111-8111-111111111111");
 
 function readyObservation(
-  overrides: Partial<CodeEnvironmentObservation> = {},
-): CodeEnvironmentObservation {
-  return decodeCodeEnvironmentObservation({
+  overrides: Partial<CheckoutEnvironmentObservation> = {},
+): CheckoutEnvironmentObservation {
+  return decodeCheckoutEnvironmentObservation({
     status: "ready",
-    projectId: codeEnvironmentProjectId,
+    projectId: checkoutEnvironmentProjectId,
     projectName: "Octant",
     repositoryRoot: "/Users/example/Dev/Repos/octant",
     worktreeRoot: "/Users/example/Dev/Repos/octant/.worktrees/issue-204",
@@ -2533,10 +2533,10 @@ function readyObservation(
 function failureObservation(
   status: "unavailable" | "failed",
   reason: string,
-): CodeEnvironmentObservation {
-  return decodeCodeEnvironmentObservation({
+): CheckoutEnvironmentObservation {
+  return decodeCheckoutEnvironmentObservation({
     status,
-    projectId: codeEnvironmentProjectId,
+    projectId: checkoutEnvironmentProjectId,
     projectName: "Octant",
     reason,
     observedAt: "2026-07-23T20:00:00.000Z",
@@ -2545,7 +2545,7 @@ function failureObservation(
 
 describe("code environment projection", () => {
   it("projects an available identity with the branch name as detail for a ready observation", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: readyObservation(),
       projectName: "Octant",
       controllerStatus: "ready",
@@ -2557,7 +2557,7 @@ describe("code environment projection", () => {
   });
 
   it("uses a short detached oid as detail when the branch is detached", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: readyObservation({ branch: { kind: "detached", oid: "a".repeat(40) } }),
       projectName: "Octant",
       controllerStatus: "ready",
@@ -2567,7 +2567,7 @@ describe("code environment projection", () => {
   });
 
   it("reports a recovery identity while the controller is loading", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: undefined,
       projectName: "Octant",
       controllerStatus: "loading",
@@ -2577,7 +2577,7 @@ describe("code environment projection", () => {
   });
 
   it("reports a disconnected identity when the controller errors", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: undefined,
       projectName: "Octant",
       controllerStatus: "error",
@@ -2587,7 +2587,7 @@ describe("code environment projection", () => {
   });
 
   it("reports an unavailable identity when no project is bound", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: undefined,
       projectName: "Octant",
       controllerStatus: "idle",
@@ -2597,7 +2597,7 @@ describe("code environment projection", () => {
   });
 
   it("reports an unavailable identity when the observation is unavailable", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: failureObservation(
         "unavailable",
         "Git is not initialized for this Code Project.",
@@ -2611,8 +2611,8 @@ describe("code environment projection", () => {
   });
 
   it("keeps folder tools available without projecting a Git checkout for a verified folder", () => {
-    const projection = deriveCodeEnvironmentProjection({
-      observation: decodeCodeEnvironmentObservation({
+    const projection = deriveCheckoutEnvironmentProjection({
+      observation: decodeCheckoutEnvironmentObservation({
         ...failureObservation("unavailable", "This folder has no Git checkout."),
         verifiedPlainFolder: true,
         threadId: "00000000-0000-4000-8000-000000000701",
@@ -2633,7 +2633,7 @@ describe("code environment projection", () => {
   });
 
   it("reports a recovery identity when the observation failed", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: failureObservation("failed", "Octant could not inspect Git state."),
       projectName: "Octant",
       controllerStatus: "ready",
@@ -2643,7 +2643,7 @@ describe("code environment projection", () => {
   });
 
   it("exposes capability-valid code sections only when the observation is ready", () => {
-    const ready = deriveCodeEnvironmentProjection({
+    const ready = deriveCheckoutEnvironmentProjection({
       observation: readyObservation(),
       projectName: "Octant",
       controllerStatus: "ready",
@@ -2653,7 +2653,7 @@ describe("code environment projection", () => {
     expect(readyIds).toContain("branch");
     expect(readyIds).not.toContain("confined-root");
 
-    const notReady = deriveCodeEnvironmentProjection({
+    const notReady = deriveCheckoutEnvironmentProjection({
       observation: undefined,
       projectName: "Octant",
       controllerStatus: "loading",
@@ -2665,7 +2665,7 @@ describe("code environment projection", () => {
 
 describe("work environment projection", () => {
   it("projects confined-root identity from the bound Project root", () => {
-    const projection = deriveWorkEnvironmentProjection({
+    const projection = deriveFolderEnvironmentProjection({
       projectName: "Knowledge Base",
       boundRoot: "/Users/example/Documents/work-root",
     });
@@ -2680,7 +2680,7 @@ describe("work environment projection", () => {
   });
 
   it("reports unavailable identity and gated sections without a bound root", () => {
-    const projection = deriveWorkEnvironmentProjection({
+    const projection = deriveFolderEnvironmentProjection({
       projectName: "Knowledge Base",
     });
     expect(projection.identity.status).toBe("unavailable");

@@ -266,7 +266,7 @@ import {
 } from "../extensions/extensionSupervisor";
 import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
 import { ExtensionPackageStore } from "../extensions/extensionPackageStore";
-import { createStoredExtensionMaterialLoader } from "../extensions/extensionChatResolver";
+import { createStoredExtensionMaterialLoader } from "../extensions/folderlessExtensionResolver";
 import {
   isExtensionCompatibilityCompatible,
   isExtensionPackageCompatible,
@@ -2728,8 +2728,8 @@ export function wireProviders(deps: ProvidersDependencies) {
         return { instanceId: result.instance.id };
       },
     });
-    const chatDataDirectory = textStorageDirectory(providerDataDirectory);
-    const folderlessAttachmentStore = new FolderlessAttachmentStore(chatDataDirectory);
+    const textDataDirectory = textStorageDirectory(providerDataDirectory);
+    const folderlessAttachmentStore = new FolderlessAttachmentStore(textDataDirectory);
     const openUsageCache: typeof openSqlite = (path) => {
       if (options.usageCacheFile === undefined) {
         if (process.platform === "win32")
@@ -3223,7 +3223,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         ),
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
       folderlessAttachmentStore,
-      chatDataDirectory,
+      textDataDirectory,
       claudeResumeIdentityStore,
       checkoutThreadDrivers,
       configuredDriverOptions,

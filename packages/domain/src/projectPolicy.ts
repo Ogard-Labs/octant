@@ -13,8 +13,8 @@ import {
   type BindingRevisionId,
   type BoundProject,
   type CanonicalProjectBinding,
-  type ChatProject,
-  type CodeProject,
+  type MemoryProject,
+  type CheckoutProject,
   type CodeProjectAgentDefaultBranchPush,
   type CodeProjectAgentMerge,
   type CodeProjectDelegatedCode,
@@ -26,7 +26,7 @@ import {
   type CodeProjectAgentPullRequestComments,
   type CodeProjectPullRequestBackgroundRefresh,
   type CodeAccessPersistence,
-  type WorkProject,
+  type FolderProject,
   type WorkProjectDeveloperTools,
   type WorkProjectPermissionMode,
   type WorkProjectStatusFile,
@@ -139,7 +139,7 @@ interface CreateProjectFields {
   readonly createdAt: UtcTimestamp;
 }
 
-type CreateChatProjectInput = CreateProjectFields & { readonly type: typeof THREAD_ROUTE.text };
+type CreateMemoryProjectInput = CreateProjectFields & { readonly type: typeof THREAD_ROUTE.text };
 type CreateBoundProjectFields = CreateProjectFields & {
   readonly binding: CanonicalProjectBinding;
   readonly revisionId: BindingRevisionId;
@@ -153,13 +153,13 @@ type CreateCodeProjectInput = CreateBoundProjectFields & {
   readonly type: typeof THREAD_ROUTE.checkout;
 };
 export type CreateProjectInput =
-  | CreateChatProjectInput
+  | CreateMemoryProjectInput
   | CreateWorkProjectInput
   | CreateCodeProjectInput;
 
-export function createProject(input: CreateChatProjectInput): ChatProject;
-export function createProject(input: CreateWorkProjectInput): WorkProject;
-export function createProject(input: CreateCodeProjectInput): CodeProject;
+export function createProject(input: CreateMemoryProjectInput): MemoryProject;
+export function createProject(input: CreateWorkProjectInput): FolderProject;
+export function createProject(input: CreateCodeProjectInput): CheckoutProject;
 export function createProject(input: CreateProjectInput): Project;
 export function createProject(input: CreateProjectInput): Project {
   const name = normalizeName(input.name);
@@ -269,9 +269,9 @@ export function changeProjectColor(
 
 export function changeCodeProjectGithubProfile(
   project: Project,
-  profile: NonNullable<CodeProject["githubProfile"]> | null,
+  profile: NonNullable<CheckoutProject["githubProfile"]> | null,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout || project.origin === "scratch") {
     reject("binding-not-allowed", "Choose a GitHub login for a Project with a repository.");
   }
@@ -291,7 +291,7 @@ export function changeCodeProjectAccess(
   project: Project,
   codeAccessPersistence: CodeAccessPersistence,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support saved access policies");
   }
@@ -323,7 +323,7 @@ export function changeWorkProjectPermissionMode(
   /** The sandbox at Full access for new threads; absent returns it to Settings. */
   fullAccessSandbox?: boolean,
   strict?: boolean | null,
-): WorkProject {
+): FolderProject {
   if (project.type !== THREAD_ROUTE.folder) {
     reject("binding-not-allowed", "This Project does not support that default access setting");
   }
@@ -361,7 +361,7 @@ export function changeWorkProjectAutoReviewer(
   project: Project,
   autoReviewer: AutoReviewer | undefined,
   updatedAt: UtcTimestamp,
-): WorkProject {
+): FolderProject {
   if (project.type !== THREAD_ROUTE.folder) {
     reject("binding-not-allowed", "This Project does not support that Auto reviewer");
   }
@@ -385,7 +385,7 @@ export function changeCodeProjectAutoReviewer(
   project: Project,
   autoReviewer: AutoReviewer | undefined,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support that Auto reviewer");
   }
@@ -413,7 +413,7 @@ export function changeCodeProjectPermissionMode(
   /** The sandbox at Full access for new threads; absent returns it to Settings. */
   fullAccessSandbox?: boolean,
   strict?: boolean | null,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support that default access setting");
   }
@@ -460,7 +460,7 @@ export function changeCodeProjectActions(
   project: Project,
   actions: ReadonlyArray<ProjectAction>,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support terminal actions");
   }
@@ -488,7 +488,7 @@ export function changeWorkProjectActions(
   project: Project,
   actions: ReadonlyArray<ProjectAction>,
   updatedAt: UtcTimestamp,
-): WorkProject {
+): FolderProject {
   if (project.type !== THREAD_ROUTE.folder) {
     reject("binding-not-allowed", "This Project does not support those actions");
   }
@@ -520,7 +520,7 @@ export function changeWorkProjectDeveloperTools(
     readonly changedBy: WorkProjectDeveloperTools["changedBy"];
   },
   updatedAt: UtcTimestamp,
-): WorkProject {
+): FolderProject {
   if (project.type !== THREAD_ROUTE.folder) {
     reject("binding-not-allowed", "This Project does not have a Developer tools switch");
   }
@@ -601,7 +601,7 @@ export function changeCodeProjectPullRequestBackgroundRefresh(
   project: Project,
   pullRequestBackgroundRefresh: CodeProjectPullRequestBackgroundRefresh,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support automatic pull request refresh");
   }
@@ -645,7 +645,7 @@ export function changeCodeProjectAgentMerge(
   project: Project,
   agentMerge: CodeProjectAgentMerge,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support agent merges");
   }
@@ -664,7 +664,7 @@ export function changeCodeProjectDelegatedCode(
   project: Project,
   delegatedCode: CodeProjectDelegatedCode | undefined,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not accept delegated work");
   }
@@ -690,7 +690,7 @@ export function changeCodeProjectOwnToolchain(
   project: Project,
   ownToolchain: CodeProjectOwnToolchain,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support toolchains");
   }
@@ -755,7 +755,7 @@ export function changeCodeProjectAgentPullRequestComments(
   project: Project,
   agentPullRequestComments: CodeProjectAgentPullRequestComments,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support agent comments");
   }
@@ -779,7 +779,7 @@ export function changeCodeProjectIssueUpdates(
     readonly agentsMayUpdateIssues?: boolean | undefined;
   },
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support linked issues");
   }
@@ -809,7 +809,7 @@ export function changeCodeProjectAgentDefaultBranchPush(
   project: Project,
   agentDefaultBranchPush: CodeProjectAgentDefaultBranchPush,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support pushing to a default branch");
   }
@@ -829,7 +829,7 @@ export function changeWorkProjectStatusFile(
   project: Project,
   statusFile: WorkProjectStatusFile,
   updatedAt: UtcTimestamp,
-): WorkProject {
+): FolderProject {
   if (project.type !== THREAD_ROUTE.folder) {
     reject("binding-not-allowed", "This Project does not support a status file");
   }
@@ -1087,7 +1087,7 @@ export function changeCodeProjectDesktopRecipe(
   recipe: DesktopRecipe | null,
   offered: ReadonlyArray<LeasableDesktopProvider>,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     reject("binding-not-allowed", "This Project does not support that desktop recipe");
   }
@@ -1110,7 +1110,7 @@ export function changeWorkProjectDesktopRecipe(
   recipe: DesktopRecipe | null,
   offered: ReadonlyArray<LeasableDesktopProvider>,
   updatedAt: UtcTimestamp,
-): WorkProject {
+): FolderProject {
   if (project.type !== THREAD_ROUTE.folder) {
     reject("binding-not-allowed", "This Project does not support that desktop recipe");
   }

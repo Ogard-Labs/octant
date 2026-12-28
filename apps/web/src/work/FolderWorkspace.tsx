@@ -242,7 +242,7 @@ import {
   recoveredComposerThreadDraft,
 } from "../composer/composerStashDraft";
 import type { ComposerStashBinding, ComposerStashSubmission } from "../composer/useComposerStash";
-import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
+import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_TURN_ATTACHMENTS } from "@octant/contracts";
 import { useWorkFileMentions } from "./useWorkFileMentions";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
@@ -464,7 +464,7 @@ type FolderTranscriptRow =
       readonly handoff?: TranscriptHandoffEntry;
     };
 
-const WORK_TRANSCRIPT_RECONNECTING_MESSAGE = "The thread is reconnecting.";
+const FOLDER_TRANSCRIPT_RECONNECTING_MESSAGE = "The thread is reconnecting.";
 const MAX_RECENT_FOLDER_THREADS = 8;
 const recentFolderThreadsByClient = new WeakMap<FolderTurnClient, Map<string, WorkLoadedTurns>>();
 
@@ -503,7 +503,7 @@ function rememberRecentFolderThread(
 }
 
 /** How many turns a folder thread opens on, and how many each Load earlier adds. */
-const WORK_TRANSCRIPT_PAGE_TURNS = 30;
+const FOLDER_TRANSCRIPT_PAGE_TURNS = 30;
 
 /**
  * The newest page of a folder thread, read through the window route, or through
@@ -584,7 +584,7 @@ async function readNewestFolderTurns(
     try {
       const window = await client.transcriptWindow(
         threadId,
-        { limit: WORK_TRANSCRIPT_PAGE_TURNS },
+        { limit: FOLDER_TRANSCRIPT_PAGE_TURNS },
         signal,
       );
       return {
@@ -904,7 +904,7 @@ export interface FolderWorkspaceProps {
   readonly initialThread?: ThreadWithFolderGrant;
   readonly projects?: ReadonlyArray<ProjectSummary>;
   /** Work's Strict default in Settings, which a thread and Project that did not choose follow. */
-  readonly workDefaultStrict?: boolean;
+  readonly folderDefaultStrict?: boolean;
   readonly onDisplayReadyChange?: (ready: boolean) => void;
   readonly changeRevision?: number;
   readonly threadClient: FolderThreadClient;
@@ -1226,8 +1226,11 @@ function withoutHostTools(props: FolderWorkspaceProps): FolderWorkspaceProps {
 
 export function FolderWorkspace(given: FolderWorkspaceProps) {
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
-  const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
-  const props = serverWorkProject === undefined ? given : withoutHostTools(given);
+  const serverFolderProject = serverCodeProjectFor(
+    useServerCodeProjects().folderProjects,
+    projectId,
+  );
+  const props = serverFolderProject === undefined ? given : withoutHostTools(given);
   const readOnly = props.readOnly === true || props.transfer?.notice !== undefined;
   const archiveRestore = useArchivedThreadRestore();
   const onOpenCitedFile = props.onOpenCitedFile;
@@ -1236,7 +1239,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     [onOpenCitedFile],
   );
   const cloudMachineWakeNotice = useCloudMachineProjectWake({
-    project: serverWorkProject,
+    project: serverFolderProject,
     autoWake: !readOnly,
   });
   const [thread, setThread] = useState<ThreadWithFolderGrant | undefined>(props.initialThread);
@@ -1294,13 +1297,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         : resolveStrict({
             project:
               trustNoticeProject?.type === THREAD_ROUTE.folder ? trustNoticeProject : undefined,
-            settings: { defaultStrict: props.workDefaultStrict },
+            settings: { defaultStrict: props.folderDefaultStrict },
           })),
   });
   // A thread on a server is offered only connectors reached over an address.
   const serverReach = useServerConnectorReach(
     props.extensionClient,
-    serverWorkProject !== undefined,
+    serverFolderProject !== undefined,
   );
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
@@ -1982,7 +1985,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     try {
       const page = await turnClient.transcriptWindow(
         props.threadId,
-        { limit: WORK_TRANSCRIPT_PAGE_TURNS, before: oldest.requestId },
+        { limit: FOLDER_TRANSCRIPT_PAGE_TURNS, before: oldest.requestId },
         abort.signal,
       );
       if (abort.signal.aborted) return;
@@ -2104,8 +2107,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         threadId: props.threadId,
         binding: thread?.bindingRevisionId ?? null,
       },
-      attachmentLimit: MAX_WORK_TURN_ATTACHMENTS,
-      attachmentByteLimit: MAX_WORK_ATTACHMENT_BYTES,
+      attachmentLimit: MAX_FOLDER_TURN_ATTACHMENTS,
+      attachmentByteLimit: MAX_FOLDER_ATTACHMENT_BYTES,
       readsImages: imageSupport !== false,
       context: ["file", "thread", "extension", "side-chat", "continuation"],
     },
@@ -2157,10 +2160,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   });
   const atMenu = useComposerAtMenu({
     agentScope:
-      serverWorkProject !== undefined
+      serverFolderProject !== undefined
         ? undefined
         : { mode: THREAD_ROUTE.folder, threadId: String(props.threadId) },
-    modelGroups: serverWorkProject !== undefined ? undefined : props.providerGroups,
+    modelGroups: serverFolderProject !== undefined ? undefined : props.providerGroups,
     provider: providerMentions,
     textarea: () => textareaRef.current,
     draft: composerDraft.text,
@@ -2436,7 +2439,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 error.status < 500;
               if (!changeDriven || permanentlyRefused) throw error;
               setRecoveringTranscript(props.threadId);
-              setErrorMessage(WORK_TRANSCRIPT_RECONNECTING_MESSAGE);
+              setErrorMessage(FOLDER_TRANSCRIPT_RECONNECTING_MESSAGE);
               await waitUntilDocumentVisible(streamAbort.signal);
               if (streamAbort.signal.aborted) return;
               await waitForWorkStreamReconnect(streamAbort.signal, retryMs);
@@ -2446,7 +2449,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           if (cancelled || requestGeneration !== transcriptGeneration.current) return;
           setRecoveringTranscript(undefined);
           setErrorMessage((current) =>
-            current === WORK_TRANSCRIPT_RECONNECTING_MESSAGE ? undefined : current,
+            current === FOLDER_TRANSCRIPT_RECONNECTING_MESSAGE ? undefined : current,
           );
           setLoaded((current) =>
             withNewestFolderTurns(current, String(props.threadId), transcript),
@@ -3309,7 +3312,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
     hostId: props.hostId,
-    refused: serverWorkProject !== undefined || creating || completionLocked,
+    refused: serverFolderProject !== undefined || creating || completionLocked,
     onFiles: (files) =>
       void attachAllowingFiles(
         files,
@@ -3408,8 +3411,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const folder = thread?.workingDirectory;
   // A server thread's folder is named where it is: `alias:folder` on its server.
   const root =
-    serverWorkProject !== undefined
-      ? serverWorkProject.location
+    serverFolderProject !== undefined
+      ? serverFolderProject.location
       : project?.type === THREAD_ROUTE.folder &&
           project.bindingRevisionId === thread?.bindingRevisionId
         ? chosenFolder?.kind === "extra"
@@ -3431,8 +3434,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       ? (root?.split(/[/\\]/).filter(Boolean).at(-1) ?? "Project folder")
       : folder;
   const placeControl =
-    thread === undefined ? null : serverWorkProject !== undefined ? (
-      <ComposerServerPlace location={path ?? serverWorkProject.location} />
+    thread === undefined ? null : serverFolderProject !== undefined ? (
+      <ComposerServerPlace location={path ?? serverFolderProject.location} />
     ) : (
       <ComposerPlace
         group="folder"
@@ -3738,7 +3741,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
 
-  const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
+  const connectionLost = errorMessage === FOLDER_TRANSCRIPT_RECONNECTING_MESSAGE;
   const anotherComputer = onAnotherComputer(props.hostId);
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   const connectionNotice = useThreadConnectionNotice({
@@ -3765,7 +3768,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       !readOnly &&
       !completionLocked &&
       !anotherComputer &&
-      !serverWorkProject &&
+      !serverFolderProject &&
       thread?.id === props.threadId &&
       thread.lifecycle === "active" &&
       thread.completedAt === undefined,
@@ -4279,7 +4282,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               role="log"
               trail={
                 <>
-                  {serverWorkProject === undefined ? (
+                  {serverFolderProject === undefined ? (
                     <ProjectHookResultsPanel
                       key={`hooks-${String(props.threadId)}`}
                       mode={THREAD_ROUTE.folder}
@@ -4885,7 +4888,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         ? true
                         : resolveStrict({
                             project: project?.type === THREAD_ROUTE.folder ? project : undefined,
-                            settings: { defaultStrict: props.workDefaultStrict },
+                            settings: { defaultStrict: props.folderDefaultStrict },
                           }))
                     }
                     legacyStrict={thread.strict === undefined && thread.fullAccessSandbox === true}

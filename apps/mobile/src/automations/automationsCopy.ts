@@ -359,7 +359,7 @@ export const AUTOMATIONS_COPY = {
   accessFull: t(
     "Full access means no sandbox and no prompts, so a run may change files and run commands with nobody asked. Ask first, every run asks.",
   ),
-  chatAccess: t("This Project has no file, command or Git access to configure."),
+  memoryProjectAccess: t("This Project has no file, command or Git access to configure."),
   quietSetting: t("Stay quiet when there's nothing to do"),
   quietNote: t(
     "If a completed run reports nothing to do, Octant settles the thread without an alert only when it can confirm no files changed and no requests are open. The summary stays in run history.",

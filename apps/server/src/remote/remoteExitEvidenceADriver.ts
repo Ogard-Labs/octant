@@ -20,8 +20,8 @@ import {
   createDefaultDeviceKeyStore,
   createRemotePairingClient,
   createRemoteSessionBridge,
-  exerciseRemoteChatMutation,
-  exerciseRemoteChatSurface,
+  exerciseRemoteFolderlessMutation,
+  exerciseRemoteFolderlessThreadSurface,
   exerciseRemoteCodeMutation,
   exerciseRemoteCodeSurface,
   exerciseRemoteWorkMutation,
@@ -102,8 +102,8 @@ export interface EvidenceADriver {
   connect(): Promise<RedactedDriverState>;
   resume(): Promise<RedactedDriverState>;
   state(): Promise<RedactedDriverState>;
-  runChatSurface(): Promise<DriverOperationResult>;
-  runChatMutation(): Promise<DriverOperationResult>;
+  runFolderlessThreadSurface(): Promise<DriverOperationResult>;
+  runFolderlessMutation(): Promise<DriverOperationResult>;
   runWorkSurface(): Promise<DriverOperationResult>;
   runWorkMutation(): Promise<DriverOperationResult>;
   runCodeSurface(): Promise<DriverOperationResult>;
@@ -384,8 +384,9 @@ window.__evidenceA = {
     return redactState();
   },
 
-  runChatSurface: () => classify(() => exerciseRemoteChatSurface({ bridge })),
-  runChatMutation: () => classify(() => exerciseRemoteChatMutation({ bridge })),
+  runFolderlessThreadSurface: () =>
+    classify(() => exerciseRemoteFolderlessThreadSurface({ bridge })),
+  runFolderlessMutation: () => classify(() => exerciseRemoteFolderlessMutation({ bridge })),
   runWorkSurface: () => classify(() => exerciseRemoteWorkSurface({ bridge })),
   runWorkMutation: () => classify(() => exerciseRemoteWorkMutation({ bridge })),
   runCodeSurface: () => classify(() => exerciseRemoteCodeSurface({ bridge })),

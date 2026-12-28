@@ -7,10 +7,10 @@ import { App } from "../App";
 import { FIRST_PARTY_PLUGINS_EFFECTIVE } from "./contributionRegistry";
 import {
   chats,
-  chatShellBootstrap,
+  folderlessShellBootstrap,
   openMoreDestination,
   client,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   codes,
   projectBootstrap,
   projectId,
@@ -19,8 +19,8 @@ import {
   providers,
   providersWithToolModel,
   windowId,
-  workProjectId,
-  workProjects,
+  folderProjectId,
+  folderProjects,
   workShellBootstrap,
   folderThreadId,
 } from "../App.test-fixtures";
@@ -64,7 +64,7 @@ describe("WorkspaceRailLayers", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -91,7 +91,7 @@ describe("WorkspaceRailLayers", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -160,7 +160,7 @@ describe("WorkspaceRailLayers", () => {
         })}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
@@ -182,7 +182,7 @@ describe("WorkspaceRailLayers", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -289,7 +289,7 @@ describe("WorkspaceRailLayers", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -349,7 +349,7 @@ describe("WorkspaceRailLayers", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -392,7 +392,7 @@ describe("WorkspaceRailLayers", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -425,7 +425,7 @@ describe("WorkspaceRailLayers", () => {
       cards: [
         {
           threadId: folderThreadId,
-          projectId: workProjectId,
+          projectId: folderProjectId,
           title: "Draft brief",
           status: "ready" as const,
           statusReason: "idle-unmet-delivery" as const,
@@ -454,7 +454,7 @@ describe("WorkspaceRailLayers", () => {
         threads: [
           decodeThreadWithFolderGrant({
             id: folderThreadId,
-            projectId: workProjectId,
+            projectId: folderProjectId,
             title: "Draft brief",
             lifecycle: "active",
             providerInstanceId: "90000000-0000-4000-8000-000000000001",
@@ -476,7 +476,7 @@ describe("WorkspaceRailLayers", () => {
         folderlessThreadClient={chats()}
         checkoutThreadClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
+        projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
@@ -522,7 +522,7 @@ describe("WorkspaceRailLayers", () => {
         folderlessThreadClient={chats()}
         checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
+        projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
@@ -556,7 +556,7 @@ describe("WorkspaceRailLayers", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
       />,
     );
 
@@ -579,7 +579,7 @@ describe("WorkspaceRailLayers", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
       />,
     );
 
@@ -600,7 +600,7 @@ describe("WorkspaceRailLayers", () => {
       vi.fn(async () => jsonResponse({ entries: [], runs: [], items: [] })),
     );
     const user = userEvent.setup();
-    const shell = client(chatShellBootstrap());
+    const shell = client(folderlessShellBootstrap());
     render(
       <App
         automationClient={

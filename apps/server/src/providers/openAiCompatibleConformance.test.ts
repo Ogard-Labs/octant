@@ -176,7 +176,7 @@ describe("OpenAI-compatible harness endpoint conformance", () => {
             ? Promise.reject(new DOMException("The request was aborted.", "AbortError"))
             : protocol === "responses"
               ? responsesTextStream("responses answer")
-              : chatStream("chat answer"),
+              : folderlessStream("chat answer"),
       }).harnessEndpoint;
 
       await expect(
@@ -227,7 +227,7 @@ describe("OpenAI-compatible session compaction conformance", () => {
             if (String(url).endsWith("/models")) return models();
             requests += 1;
             if (requests === 3) await hold.promise;
-            return chatStream("noted");
+            return folderlessStream("noted");
           },
           clock: () => "2026-07-15T12:00:00.000Z",
         }),
@@ -312,10 +312,10 @@ function chatStreamingFixture(): CompatibleFetch {
     if (String(url).endsWith("/models")) return models();
     const body = JSON.parse(String(init?.body)) as { messages?: { content: string }[] };
     const isProbe = body.messages?.some((m) => m.content === "echo ready") ?? false;
-    if (isProbe) return chatStream("probe ok");
+    if (isProbe) return folderlessStream("probe ok");
     completed += 1;
     if (completed === 2) return hangingResponse(init?.signal ?? undefined);
-    return chatStream("chat answer");
+    return folderlessStream("chat answer");
   };
 }
 
@@ -396,7 +396,7 @@ function hangingResponse(signal?: AbortSignal): Response {
   );
 }
 
-function chatStream(text: string): Response {
+function folderlessStream(text: string): Response {
   const chunks = [
     {
       id: "chatcmpl_fixture",

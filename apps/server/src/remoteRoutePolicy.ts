@@ -37,16 +37,16 @@ import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connecto
 import {
   CODE_OWNER_UNLOCKED_MERGE_PATHS,
   ATTACHMENT_MEDIA_TYPE_PATTERN,
-  CHAT_ATTACHMENT_MEDIA_TYPES,
-  CODE_ATTACHMENT_MEDIA_TYPES,
+  FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
+  CHECKOUT_ATTACHMENT_MEDIA_TYPES,
   HUB_WAKE_MAX_SPOKES,
   HUB_PUSH_BODY_MAX_BYTES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HUB_WINDOW_NOTE_HEADER,
   MAX_BROWSER_RECORDING_BYTES,
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
   THREAD_IMAGE_CHUNK_BYTES,
-  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
   OWNER_IDENTITY_KEY_HEADER,
   OWNER_SESSION_HEADER,
   OWNER_UNLOCK_HEADER,
@@ -62,7 +62,7 @@ import {
   SERVICE_OFFERS_DECIDE_PATH,
   SERVICE_OFFERS_PATH,
   SERVICE_OFFER_DECISION_MAX_BYTES,
-  WORK_ATTACHMENT_MEDIA_TYPES,
+  FOLDER_ATTACHMENT_MEDIA_TYPES,
   RELAYED_ADMIN_REFUSED,
   MAX_PEER_THREAD_ACT_BODY_BYTES,
 } from "@octant/contracts";
@@ -135,8 +135,8 @@ const UNAUTHENTICATED_SERVER_PROXY_BODY_BYTES = 4_096;
  * needs rather than the largest file a person at the host may attach.
  */
 export const REMOTE_ATTACHMENT_UPLOAD_MAX_BODY_BYTES = Math.min(
-  MAX_WORK_ATTACHMENT_BYTES,
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
 );
 const UNAUTHENTICATED_SERVER_PROXY_PER_SOURCE = 4;
 
@@ -1628,9 +1628,15 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     [
       // Every mode takes a file of any type (maintainer decision, 2026-11-16):
       // Chat decides at send whether its model takes it natively or as text.
-      ["/api/chat/attachments", "POST", THREAD_ROUTE.text, CHAT_ATTACHMENT_MEDIA_TYPES, true],
-      ["/api/work/attachments", "PUT", THREAD_ROUTE.folder, WORK_ATTACHMENT_MEDIA_TYPES, true],
-      ["/api/code/attachments", "PUT", THREAD_ROUTE.checkout, CODE_ATTACHMENT_MEDIA_TYPES, true],
+      ["/api/chat/attachments", "POST", THREAD_ROUTE.text, FOLDERLESS_ATTACHMENT_MEDIA_TYPES, true],
+      ["/api/work/attachments", "PUT", THREAD_ROUTE.folder, FOLDER_ATTACHMENT_MEDIA_TYPES, true],
+      [
+        "/api/code/attachments",
+        "PUT",
+        THREAD_ROUTE.checkout,
+        CHECKOUT_ATTACHMENT_MEDIA_TYPES,
+        true,
+      ],
     ] as const
   ).map(([path, method, mode, mediaTypes, anyType]) => ({
     kind: "exact" as const,

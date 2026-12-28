@@ -16,7 +16,7 @@ import { HarnessRetryEventFields } from "./harnessRetry";
 import { ProviderChildObservationState } from "./providers";
 import { Effect, Schema } from "effect";
 import { AgentResultsSteeredIntoTurn, HelperQuestionsSteeredIntoTurn } from "./agentRun";
-import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
+import { CanvasContextSelection, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { ThreadDeliveryMark } from "./sideTasks";
 import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
 import { ContextCompactionSettledRecord } from "./context";
@@ -79,14 +79,14 @@ const boundedNonEmptyText = (maximumBytes: number) =>
  * turn settles; a settled turn too heavy for one stream frame is read from
  * the transcript snapshot instead.
  */
-export const MAX_WORK_TURN_RESPONSE_BYTES = 32 * 1024 * 1024;
+export const MAX_FOLDER_TURN_RESPONSE_BYTES = 32 * 1024 * 1024;
 /**
  * The most one live Work stream frame may weigh. A client refuses a heavier
  * line, so the host sends a view to the transcript snapshot instead of a
  * settled turn that would not fit.
  */
-export const MAX_WORK_TURN_STREAM_FRAME_BYTES = 160 * 1024;
-export const MAX_WORK_TURN_FAILURE_BYTES = 8 * 1024;
+export const MAX_FOLDER_TURN_STREAM_FRAME_BYTES = 160 * 1024;
+export const MAX_FOLDER_TURN_FAILURE_BYTES = 8 * 1024;
 
 /**
  * Idempotent request identity for one Work provider turn start. Retries and
@@ -102,17 +102,17 @@ export type FolderAttachmentId = typeof FolderAttachmentId.Type;
 
 /**
  * Work attachments are files of any type (maintainer decision, 2026-11-16). An
- * image in {@link WORK_ATTACHMENT_MEDIA_TYPES} goes to a model that reads images
+ * image in {@link FOLDER_ATTACHMENT_MEDIA_TYPES} goes to a model that reads images
  * as a picture; any other file stays in the thread's attachments folder, which
  * the session reads at every level and never writes, and the turn names its
  * path for the agent to open with its own tools.
  */
-export const WORK_ATTACHMENT_MEDIA_TYPES = NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES;
+export const FOLDER_ATTACHMENT_MEDIA_TYPES = NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES;
 export const FolderAttachmentMediaType = AnyAttachmentMediaType;
 export type FolderAttachmentMediaType = typeof FolderAttachmentMediaType.Type;
-export const MAX_WORK_ATTACHMENT_BYTES = 10_485_760;
-export const MAX_WORK_TURN_ATTACHMENTS = 20;
-export const MAX_WORK_ATTACHMENT_DISPLAY_NAME_LENGTH = 255;
+export const MAX_FOLDER_ATTACHMENT_BYTES = 10_485_760;
+export const MAX_FOLDER_TURN_ATTACHMENTS = 20;
+export const MAX_FOLDER_ATTACHMENT_DISPLAY_NAME_LENGTH = 255;
 const FolderAttachmentDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 
 /**
@@ -123,11 +123,11 @@ export const FolderAttachmentReference = Schema.Struct({
   attachmentId: FolderAttachmentId,
   displayName: Schema.Trimmed.check(
     Schema.isNonEmpty(),
-    Schema.isMaxLength(MAX_WORK_ATTACHMENT_DISPLAY_NAME_LENGTH),
+    Schema.isMaxLength(MAX_FOLDER_ATTACHMENT_DISPLAY_NAME_LENGTH),
   ),
   mediaType: FolderAttachmentMediaType,
   byteLength: Schema.Int.check(
-    Schema.isBetween({ minimum: 1, maximum: MAX_WORK_ATTACHMENT_BYTES }),
+    Schema.isBetween({ minimum: 1, maximum: MAX_FOLDER_ATTACHMENT_BYTES }),
   ),
   digest: FolderAttachmentDigest,
   source: Schema.optional(ConversationInputReference.fields.source),
@@ -199,7 +199,7 @@ export const FolderTurnFailure = Schema.Struct({
     "stale",
     "rate-limited",
   ]),
-  message: boundedNonEmptyText(MAX_WORK_TURN_FAILURE_BYTES),
+  message: boundedNonEmptyText(MAX_FOLDER_TURN_FAILURE_BYTES),
   /**
    * The provider's own usage-limit signal, when stopping this turn was one.
    * Kept beside the message so a "temporary/exhausted/billing" truth survives
@@ -229,7 +229,7 @@ export type FolderTurnFailure = typeof FolderTurnFailure.Type;
  */
 export const FolderTranscriptEntry = Schema.Struct({
   role: Schema.Literals(["user", "assistant"]),
-  text: boundedText(MAX_WORK_TURN_RESPONSE_BYTES),
+  text: boundedText(MAX_FOLDER_TURN_RESPONSE_BYTES),
   status: Schema.optional(
     Schema.Literals(["running", "waiting", "completed", "cancelled", "failed", "interrupted"]),
   ),
@@ -241,7 +241,7 @@ export type FolderTranscriptEntry = typeof FolderTranscriptEntry.Type;
  * `truncated` and the surface re-reads the folder, which is cheaper and more
  * honest than naming a thousand files in a transcript.
  */
-export const MAX_WORK_TURN_WRITTEN_PATHS = 32;
+export const MAX_FOLDER_TURN_WRITTEN_PATHS = 32;
 
 /**
  * The files in the bound folder that changed while one turn ran.
@@ -257,7 +257,9 @@ export const MAX_WORK_TURN_WRITTEN_PATHS = 32;
  * partial list as everything that happened.
  */
 export const FolderTurnWrittenFiles = Schema.Struct({
-  paths: Schema.Array(NonEmptyTrimmedString).check(Schema.isMaxLength(MAX_WORK_TURN_WRITTEN_PATHS)),
+  paths: Schema.Array(NonEmptyTrimmedString).check(
+    Schema.isMaxLength(MAX_FOLDER_TURN_WRITTEN_PATHS),
+  ),
   truncated: Schema.Boolean,
 });
 export type FolderTurnWrittenFiles = typeof FolderTurnWrittenFiles.Type;
@@ -340,10 +342,10 @@ export const FolderTurnState = Schema.Struct({
   extensionSelections: Schema.optional(
     Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32)),
   ),
-  response: Schema.optional(boundedText(MAX_WORK_TURN_RESPONSE_BYTES)),
+  response: Schema.optional(boundedText(MAX_FOLDER_TURN_RESPONSE_BYTES)),
   transcript: Schema.Array(FolderTranscriptEntry).check(Schema.isMaxLength(8)),
   attachments: Schema.optional(
-    Schema.Array(FolderAttachmentReference).check(Schema.isMaxLength(MAX_WORK_TURN_ATTACHMENTS)),
+    Schema.Array(FolderAttachmentReference).check(Schema.isMaxLength(MAX_FOLDER_TURN_ATTACHMENTS)),
   ),
   /** The attached images a Sees images model described, and which model. */
   describedImages: Schema.optional(DescribedTurnImages),
@@ -442,7 +444,7 @@ export const StartFolderThreadTurnCommand = Schema.Struct({
    */
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   attachmentIds: Schema.optional(
-    Schema.Array(FolderAttachmentId).check(Schema.isMaxLength(MAX_WORK_TURN_ATTACHMENTS)),
+    Schema.Array(FolderAttachmentId).check(Schema.isMaxLength(MAX_FOLDER_TURN_ATTACHMENTS)),
   ),
   /**
    * `#thread` mentions this turn points at. Ids only: the host re-derives the
@@ -463,7 +465,9 @@ export const StartFolderThreadTurnCommand = Schema.Struct({
   ),
   /** Opaque artifact/element references reauthorized under this thread's scope at turn time. */
   canvasSelections: Schema.optional(
-    Schema.Array(CanvasContextSelection).check(Schema.isMaxLength(MAX_CHAT_TURN_CANVAS_SELECTIONS)),
+    Schema.Array(CanvasContextSelection).check(
+      Schema.isMaxLength(MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS),
+    ),
   ),
   /**
    * Set only by the host's own delivery of owed reports — a finished
@@ -522,16 +526,16 @@ export type FolderTurnCancelResult = typeof FolderTurnCancelResult.Type;
  * answer then holds its newest turns, because a client that cannot decode the
  * answer cannot open the thread at all.
  */
-export const MAX_WORK_TRANSCRIPT_TURNS = 64;
+export const MAX_FOLDER_TRANSCRIPT_TURNS = 64;
 
 /**
  * Thread-scoped transcript bootstrap for reconnect. Returns the newest
- * `MAX_WORK_TRANSCRIPT_TURNS` turns, oldest first, of the exact folder thread
+ * `MAX_FOLDER_TRANSCRIPT_TURNS` turns, oldest first, of the exact folder thread
  * the window is authorized to read.
  */
 export const FolderThreadTranscript = Schema.Struct({
   threadId: ThreadId,
-  turns: Schema.Array(FolderTurnState).check(Schema.isMaxLength(MAX_WORK_TRANSCRIPT_TURNS)),
+  turns: Schema.Array(FolderTurnState).check(Schema.isMaxLength(MAX_FOLDER_TRANSCRIPT_TURNS)),
   liveCursor: Schema.Int.pipe(
     Schema.check(Schema.isGreaterThanOrEqualTo(0)),
     Schema.withDecodingDefaultType(Effect.succeed(0)),
@@ -541,7 +545,7 @@ export type FolderThreadTranscript = typeof FolderThreadTranscript.Type;
 
 /**
  * One page of a folder thread: a contiguous run of at most
- * `MAX_WORK_TRANSCRIPT_TURNS` turns, oldest first, that may stop short of the
+ * `MAX_FOLDER_TRANSCRIPT_TURNS` turns, oldest first, that may stop short of the
  * limit to keep the answer's text bounded. Without an anchor it is the newest
  * turns; with `before` it is the turns just before the named one, so a client
  * walks back by naming its oldest loaded turn. `liveCursor` is the stream
@@ -550,7 +554,7 @@ export type FolderThreadTranscript = typeof FolderThreadTranscript.Type;
 export const FolderThreadTranscriptWindow = Schema.Struct({
   version: Schema.Literal(1),
   threadId: ThreadId,
-  turns: Schema.Array(FolderTurnState).check(Schema.isMaxLength(MAX_WORK_TRANSCRIPT_TURNS)),
+  turns: Schema.Array(FolderTurnState).check(Schema.isMaxLength(MAX_FOLDER_TRANSCRIPT_TURNS)),
   liveCursor: NonNegativeInt,
   ...ThreadWindowBoundsFields,
   /**
@@ -565,7 +569,7 @@ export type FolderThreadTranscriptWindow = typeof FolderThreadTranscriptWindow.T
 
 /** What a window read asks for: a page size and at most one anchor turn. */
 export const FolderThreadTranscriptWindowRequest = Schema.Struct({
-  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_WORK_TRANSCRIPT_TURNS })),
+  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_FOLDER_TRANSCRIPT_TURNS })),
   before: Schema.optional(FolderTurnRequestId),
 });
 export type FolderThreadTranscriptWindowRequest = typeof FolderThreadTranscriptWindowRequest.Type;
@@ -577,7 +581,7 @@ export const FolderTurnStreamFrame = Schema.Union([
     sequence: PositiveInt,
     threadId: ThreadId,
     requestId: FolderTurnRequestId,
-    text: boundedText(MAX_WORK_TURN_RESPONSE_BYTES),
+    text: boundedText(MAX_FOLDER_TURN_RESPONSE_BYTES),
   }),
   Schema.Struct({
     kind: Schema.Literal("turn-tasks"),
@@ -681,7 +685,7 @@ export const FolderTurnAccepted = Schema.Struct({
   trackerMentions: Schema.optional(TrackerMentions),
   prompt: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200_000)),
   attachments: Schema.optional(
-    Schema.Array(FolderAttachmentReference).check(Schema.isMaxLength(MAX_WORK_TURN_ATTACHMENTS)),
+    Schema.Array(FolderAttachmentReference).check(Schema.isMaxLength(MAX_FOLDER_TURN_ATTACHMENTS)),
   ),
   /** The attached images a Sees images model described, and which model. */
   describedImages: Schema.optional(DescribedTurnImages),
@@ -720,7 +724,7 @@ export const FolderTurnUpdated = Schema.Struct({
   threadId: ThreadId,
   turnId: FolderTurnId,
   status: Schema.Literals(["running", "completed", "cancelled", "failed", "waiting"]),
-  response: Schema.optional(boundedText(MAX_WORK_TURN_RESPONSE_BYTES)),
+  response: Schema.optional(boundedText(MAX_FOLDER_TURN_RESPONSE_BYTES)),
   transcript: Schema.optional(Schema.Array(FolderTranscriptEntry).check(Schema.isMaxLength(8))),
   wroteFiles: Schema.optional(FolderTurnWrittenFiles),
   failure: Schema.optional(FolderTurnFailure),
@@ -752,7 +756,7 @@ export const RewindFolderThreadCommand = Schema.Struct({
 export type RewindFolderThreadCommand = typeof RewindFolderThreadCommand.Type;
 
 /** The most turns one rewind names; a longer tail is refused rather than half removed. */
-export const MAX_WORK_REWOUND_TURNS = 10_000;
+export const MAX_FOLDER_REWOUND_TURNS = 10_000;
 
 /**
  * The journaled removal: the turns a rewind took out of the thread, in thread
@@ -765,7 +769,7 @@ export const FolderThreadRewound = Schema.Struct({
   threadId: ThreadId,
   fromRequestId: FolderTurnRequestId,
   removedRequestIds: Schema.NonEmptyArray(FolderTurnRequestId).check(
-    Schema.isMaxLength(MAX_WORK_REWOUND_TURNS),
+    Schema.isMaxLength(MAX_FOLDER_REWOUND_TURNS),
   ),
   rewoundAt: UtcTimestamp,
 });
@@ -813,7 +817,7 @@ export const FolderTurnStallNoticed = Schema.Struct({
 });
 export type FolderTurnStallNoticed = typeof FolderTurnStallNoticed.Type;
 
-export const WORK_TURN_EVENT_NAMES = [
+export const FOLDER_TURN_EVENT_NAMES = [
   "work.turn-accepted@1",
   "work.turn-updated@1",
   "work.turn-loop-noticed@1",
@@ -821,13 +825,13 @@ export const WORK_TURN_EVENT_NAMES = [
   "work.turn-stall-noticed@1",
   "thread.folder-rewound@1",
 ] as const;
-export type FolderTurnEventName = (typeof WORK_TURN_EVENT_NAMES)[number];
+export type FolderTurnEventName = (typeof FOLDER_TURN_EVENT_NAMES)[number];
 
 /**
  * What a Work turn accepted before Work shared Code's capability set ran
  * with; a turn journaled without facts replays as these.
  */
-export const WORK_TURN_CAPABILITIES: FolderTurnCapabilityFacts = {
+export const FOLDER_TURN_CAPABILITIES: FolderTurnCapabilityFacts = {
   workspace: "project-backed",
   confinement: "project-root-confined",
   shell: "denied",

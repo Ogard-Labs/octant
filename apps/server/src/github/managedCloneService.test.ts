@@ -1262,7 +1262,7 @@ describe("a confirmed batch the host runs", () => {
         },
       },
       projects: {
-        createCodeProject: async (input) => {
+        createCheckoutProject: async (input) => {
           created.push({
             name: input.name,
             receiptId: input.receiptId,

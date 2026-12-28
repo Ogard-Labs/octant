@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
-import { useServerCodeProjects, type ServerCodeProject } from "./serverProjectEntries";
+import { useServerCodeProjects, type ServerCheckoutProject } from "./serverProjectEntries";
 
 export interface CloudMachineProjectWakeStatus {
   readonly kind: "waking" | "resuming" | "failed" | "suspended";
@@ -27,7 +27,7 @@ export interface CloudMachineProjectWakeStatus {
  * refusal.
  */
 export function useCloudMachineProjectWakeStatus(input: {
-  readonly project: ServerCodeProject | undefined;
+  readonly project: ServerCheckoutProject | undefined;
   readonly autoWake?: boolean | undefined;
 }): CloudMachineProjectWakeStatus | undefined {
   const { cloudMachineWake, wakeCloudMachine, refreshCloudMachine } = useServerCodeProjects();
@@ -128,7 +128,7 @@ export function useCloudMachineProjectWakeStatus(input: {
  * the Code and Work composers.
  */
 export function useCloudMachineProjectWake(input: {
-  readonly project: ServerCodeProject | undefined;
+  readonly project: ServerCheckoutProject | undefined;
   readonly autoWake?: boolean | undefined;
 }): ComposerNoticeItem | undefined {
   const status = useCloudMachineProjectWakeStatus(input);

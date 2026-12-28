@@ -10,7 +10,7 @@ import {
   CodeCheckoutId,
   CodeRelativePath,
   CodeTerminalId,
-  MAX_CODE_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
 } from "./checkoutThreads";
 import {
   AccountMoveNativeSessionHandoff,
@@ -110,7 +110,9 @@ const ConversationTurnStartedEvent = Schema.Struct({
   ),
   /** Images sent with this turn. Absent when the turn attached none. */
   attachments: Schema.optional(
-    Schema.Array(CheckoutAttachmentReference).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    Schema.Array(CheckoutAttachmentReference).check(
+      Schema.isMaxLength(MAX_CHECKOUT_TURN_ATTACHMENTS),
+    ),
   ),
   /**
    * The attached images Sees images described because the thread's model
@@ -126,7 +128,7 @@ const ConversationTurnStartedEvent = Schema.Struct({
         describedBy: ImageDescribedBy,
         description: CodeEvidenceReference,
       }),
-    ).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_CHECKOUT_TURN_ATTACHMENTS)),
   ),
   /**
    * The checkout as it stood just before the provider was asked, so the user

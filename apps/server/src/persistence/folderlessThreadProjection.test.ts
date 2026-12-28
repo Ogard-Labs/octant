@@ -27,7 +27,7 @@ import { refreshPlannerStatistics } from "./plannerStatistics";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { searchThreads } from "./threadSearchProjection";
 import {
-  CHAT_SETTINGS_AGGREGATE_ID,
+  FOLDERLESS_SETTINGS_AGGREGATE_ID,
   readFolderlessThreadBootstrapThreads,
   readFolderlessContent,
   readFolderlessSettings,
@@ -36,10 +36,10 @@ import {
   readFolderlessThreadView,
   readFolderlessThreadWindow,
   FOLDERLESS_THREAD_WINDOW_BYTES,
-  CHAT_TURN_ORDER_SQL,
+  FOLDERLESS_TURN_ORDER_SQL,
   readArchivedThreadsWithoutFolder,
   readFolderlessThreadNavigation,
-  readPendingChatPurges,
+  readPendingFolderlessPurges,
   readThreadFollowUp,
   readThreadWorkList,
   searchFolderlessThreads,
@@ -79,7 +79,7 @@ function openConnection(): SqliteConnection {
   return connection;
 }
 
-function chatRuntime() {
+function folderlessThreadRuntime() {
   const runtime = createPhase1RuntimeRegistries();
   const projection = runtime.projections.get("chat");
   if (projection === undefined) throw new Error("chat projection must be registered");
@@ -87,7 +87,7 @@ function chatRuntime() {
 }
 
 function journal(connection: SqliteConnection) {
-  const { runtime } = chatRuntime();
+  const { runtime } = folderlessThreadRuntime();
   return new Journal({
     connection,
     registry: runtime.events,
@@ -499,7 +499,7 @@ describe("FolderlessThreadProjection", () => {
     const contentDigest = digest(body);
 
     store.append({
-      aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
+      aggregate: { aggregateType: "chat-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
       expectedVersion: 0,
       events: [
         pending("chat.settings-updated@1", {
@@ -633,7 +633,7 @@ describe("FolderlessThreadProjection", () => {
 
   it("tracks pending purges and tombstones deleted threads without requiring purged bodies on rebuild", () => {
     const connection = openConnection();
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const store = journal(connection);
     const created = thread();
     const body = "purge me";
@@ -704,7 +704,7 @@ describe("FolderlessThreadProjection", () => {
       )
       .run(ids.turn, ids.thread, 1, "{}", 1, now, 1);
 
-    expect(readPendingChatPurges(connection)).toEqual([
+    expect(readPendingFolderlessPurges(connection)).toEqual([
       {
         threadId: decodeThreadId(ids.thread),
         requestedAt: now,
@@ -737,7 +737,7 @@ describe("FolderlessThreadProjection", () => {
     expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))?.lifecycle).toBe(
       "deleted",
     );
-    expect(readPendingChatPurges(connection)).toEqual([]);
+    expect(readPendingFolderlessPurges(connection)).toEqual([]);
     expect(
       connection
         .prepare(
@@ -823,7 +823,7 @@ describe("FolderlessThreadProjection", () => {
   it("shows a child result steered into a running turn on that turn, through replay and a rebuild", () => {
     const connection = openConnection();
     const store = journal(connection);
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const runId = "82000000-0000-4000-8000-000000000060";
     const record = {
       kind: "agent-result-steered",
@@ -936,7 +936,7 @@ describe("FolderlessThreadProjection", () => {
   it("shows a helper's question steered into a running turn, journaled through the host's own event registry", () => {
     const connection = openConnection();
     const store = journal(connection);
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const runId = "82000000-0000-4000-8000-000000000060";
     const requestId = "82000000-0000-4000-8000-000000000061";
     let next = 0;
@@ -1109,7 +1109,7 @@ describe("FolderlessThreadProjection", () => {
     it("shows a message steered into a running Chat turn on that turn, once, across replay and rebuild", () => {
       const connection = openConnection();
       const store = journal(connection);
-      const { projection } = chatRuntime();
+      const { projection } = folderlessThreadRuntime();
       seedRunningTurn(store);
       steer(store, "chat", messageId);
       steer(store, "chat", messageId);
@@ -1667,7 +1667,7 @@ describe("FolderlessThreadProjection", () => {
 
   it("writes no more for a streamed delta late in a long reply than for an early one, and rebuilds the same reply", () => {
     const connection = openConnection();
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const store = journal(connection);
     // Every string the host binds into a write, so a projection that rewrote
     // the attempt row and turn JSON per delta shows up as bytes that grow
@@ -1814,7 +1814,7 @@ describe("FolderlessThreadProjection", () => {
 
   it("puts a journaled tool step on its attempt, keeps the reply streamed so far, and replays it without a second row", () => {
     const connection = openConnection();
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const store = journal(connection);
     const refA = { contentId: ids.content, digest: digest("a"), byteLength: 1 };
     const refB = {
@@ -2025,7 +2025,7 @@ describe("FolderlessThreadProjection", () => {
 
   it("replays turn loop and stall notices onto the Chat attempt idempotently", () => {
     const connection = openConnection();
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const store = journal(connection);
     const refA = { contentId: ids.content, digest: digest("a"), byteLength: 1 };
 
@@ -2148,7 +2148,7 @@ describe("FolderlessThreadProjection", () => {
 
   it("replays the same appended event without duplicating its reference", () => {
     const connection = openConnection();
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const store = journal(connection);
     const refA = { contentId: ids.content, digest: digest("a"), byteLength: 1 };
     const refB = {
@@ -2277,7 +2277,7 @@ describe("FolderlessThreadProjection", () => {
 
   it("projects work lists and follow-up with stable ordering and acknowledgement", () => {
     const connection = openConnection();
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const store = journal(connection);
 
     store.append({
@@ -2388,7 +2388,7 @@ describe("FolderlessThreadProjection", () => {
 
   it("rebuilds thread metadata deterministically for active threads", () => {
     const connection = openConnection();
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const store = journal(connection);
     const first = thread({ id: ids.thread, title: "Alpha" });
     const second = thread({
@@ -2430,7 +2430,7 @@ describe("FolderlessThreadProjection", () => {
 
   it("rebuilds a thread's pin from the journal, on its navigation row too, and keeps an archived thread archived and pinned", () => {
     const connection = openConnection();
-    const { projection } = chatRuntime();
+    const { projection } = folderlessThreadRuntime();
     const store = journal(connection);
     const record = (
       expectedVersion: number,
@@ -2640,7 +2640,7 @@ describe("FolderlessThreadProjection", () => {
     function limitedRead(connection: SqliteConnection) {
       const prepare = vi.spyOn(connection, "prepare");
       const limited = readFolderlessThreadNavigation(connection)[0]?.limited;
-      const foldedTurnOrder = prepare.mock.calls.some(([sql]) => sql === CHAT_TURN_ORDER_SQL);
+      const foldedTurnOrder = prepare.mock.calls.some(([sql]) => sql === FOLDERLESS_TURN_ORDER_SQL);
       prepare.mockRestore();
       return { limited, foldedTurnOrder };
     }

@@ -81,7 +81,7 @@ export function StartQuickTools(props: {
   // folder here, and the browser would be this computer's, so neither is offered.
   const serverProjects = useServerCodeProjects();
   const serverProject = serverCodeProjectFor(
-    serverProjects.allProjects ?? [...serverProjects.projects, ...serverProjects.workProjects],
+    serverProjects.allProjects ?? [...serverProjects.projects, ...serverProjects.folderProjects],
     props.projectId,
   );
   const onServer = serverProject !== undefined;

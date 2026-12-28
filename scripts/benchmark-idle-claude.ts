@@ -7,7 +7,7 @@ import { arch, cpus, loadavg, release, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  createCodeProject,
+  createCheckoutProject,
   isRecord,
   registerWindowAuthority,
 } from "./packaged-smoke-code-project";
@@ -168,7 +168,7 @@ try {
       );
       return isRecord(probed) && isRecord(probed.result) && probed.result.readiness === "ready";
     });
-    const project = await createCodeProject({
+    const project = await createCheckoutProject({
       serverUrl,
       desktopBridgeSecret: secret,
       window,

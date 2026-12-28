@@ -15,7 +15,7 @@ import {
   decodeAutomationThreadId,
   decodeFolderTurnAccepted,
   decodeStartFolderThreadTurnCommand,
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
 } from "@octant/contracts";
 import { FolderTurnServiceError } from "../work/folderTurnService";
 import { webhookEventData } from "@octant/domain";
@@ -29,7 +29,7 @@ import {
 } from "./automationFileSourceState";
 import {
   createAutomationFolderDispatchPort,
-  type AutomationWorkRouteService,
+  type AutomationFolderThreadRouteService,
   type AutomationFolderTurnService,
 } from "./automationFolderDispatchPort";
 import {
@@ -52,8 +52,8 @@ function workRun(): AutomationThreadRun {
 }
 
 function createThreads(
-  overrides: Partial<AutomationWorkRouteService> = {},
-): AutomationWorkRouteService {
+  overrides: Partial<AutomationFolderThreadRouteService> = {},
+): AutomationFolderThreadRouteService {
   return {
     bootstrap: vi.fn(async () => ({
       threads: [] as ReadonlyArray<{ readonly id: ThreadId }>,
@@ -160,7 +160,7 @@ function retainingPort(run: AutomationThreadRun) {
         kind: "turn-accepted",
         projectId: run.definitionSnapshot.projectId,
         providerSessionId: command.requestId,
-        capabilities: WORK_TURN_CAPABILITIES,
+        capabilities: FOLDER_TURN_CAPABILITIES,
         acceptedAt: now,
         ...(options?.externalData === undefined
           ? {}
@@ -362,7 +362,7 @@ describe("createAutomationFolderDispatchPort", () => {
           kind: "turn-accepted",
           projectId: definition.projectId,
           providerSessionId: command.requestId,
-          capabilities: WORK_TURN_CAPABILITIES,
+          capabilities: FOLDER_TURN_CAPABILITIES,
           acceptedAt: now,
           externalInput: folderExternalInputReceipt(context),
         }),
@@ -1003,7 +1003,7 @@ describe("a recurring routine's run in its own folder thread", () => {
             kind: "turn-accepted",
             projectId: definition.projectId,
             providerSessionId: command.requestId,
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt: now,
             ...(sent?.externalData === undefined
               ? {}

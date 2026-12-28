@@ -155,14 +155,14 @@ export type ShellActions = {
   readonly completeFolderlessThread: FolderlessThreadController["completeThread"];
   readonly completeCodeFollowUp: CheckoutThreadController["completeFollowUp"];
   readonly completeCheckoutThread: CheckoutThreadController["completeThread"];
-  readonly createChat: WorkspaceViewProps["onCreateChat"];
+  readonly createFolderlessThread: WorkspaceViewProps["onCreateFolderlessThread"];
   readonly createProject: ProjectController["create"];
   readonly dismissCrossContextOffer: ShellController["dismissCrossContextOffer"];
   readonly ensureDefaultProject: ProjectController["ensureDefault"];
   readonly enterZen: ZenController["enterZen"];
   readonly focusPane: ShellController["focusPane"];
-  readonly handleCreateChatProjectThread: NonNullable<
-    WorkspaceViewProps["onCreateChatProjectThread"]
+  readonly handleCreateMemoryProjectThread: NonNullable<
+    WorkspaceViewProps["onCreateMemoryProjectThread"]
   >;
   readonly handleCreateFolderThread: (
     projectId: ProjectId,
@@ -336,7 +336,7 @@ export type ShellActions = {
     paneId?: PaneId,
     outcome?: "keep" | "sent" | "discarded",
   ) => KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult>;
-  readonly retryChat: () => void;
+  readonly retryFolderlessTurn: () => void;
   readonly retryCode: () => void;
   readonly retryProjects: () => void;
   readonly retryWork: () => void;
@@ -518,8 +518,8 @@ export type ShellActions = {
     ) => FolderThreadCommand,
   ) => Promise<ThreadRestOutcome>;
   readonly updateSettings: ShellController["updateSettings"];
-  readonly viewAllChatProjectThreads: NonNullable<
-    WorkspaceViewProps["onViewAllChatProjectThreads"]
+  readonly viewAllMemoryProjectThreads: NonNullable<
+    WorkspaceViewProps["onViewAllMemoryProjectThreads"]
   >;
   readonly wakeFolderlessThread: FolderlessThreadController["wakeThread"];
   readonly wakeCheckoutThread: CheckoutThreadController["wakeThread"];

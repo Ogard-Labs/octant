@@ -101,7 +101,7 @@ import {
 
 const decodeRepositoryOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
 const decodeRepositoryName = Schema.decodeUnknownSync(GithubRepositoryName);
-import type { CodeRouteService, PullRequestPairedSession } from "../checkoutThreadRoutes";
+import type { CheckoutThreadRouteService, PullRequestPairedSession } from "../checkoutThreadRoutes";
 import { GitlabTrainWatch } from "./gitlabSwitchObservation";
 import type { GitlabMergeWhenReadyEntry } from "./gitlabMergeRequestActions";
 import type { ForgeWriteTarget, ForgeRouterWrites } from "../forges/forgeRouter";
@@ -296,7 +296,10 @@ export function pullRequestAutoFixRoutes(
   switches: CodeProjectPullRequestSwitchService,
   sessionIsCurrent: (binding: PullRequestPairedSession, sessionNow?: () => number) => boolean,
 ): Required<
-  Pick<CodeRouteService, "setProjectPullRequestAutoFix" | "queryProjectPullRequestSwitches">
+  Pick<
+    CheckoutThreadRouteService,
+    "setProjectPullRequestAutoFix" | "queryProjectPullRequestSwitches"
+  >
 > {
   const bindDevice = (scope: WindowId, binding?: PullRequestPairedSession) =>
     binding &&

@@ -40,7 +40,7 @@ import {
 import { Schema } from "effect";
 import { agentsToolDefinition } from "../agentRun/agentRunManagedTools";
 import {
-  chatRoutineProposalDefinition,
+  folderlessRoutineProposalDefinition,
   routineProposalDefinition,
 } from "../automation/routineProposalTools";
 import { routinesDefinition, workRoutinesDefinition } from "../automation/routineTools";
@@ -326,7 +326,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         ...mediaTools(THREAD_ROUTE.text, ALL_MEDIA),
         canvasTool(THREAD_ROUTE.text, "thread"),
         sideTaskDefinition(THREAD_ROUTE.text, false),
-        chatRoutineProposalDefinition,
+        folderlessRoutineProposalDefinition,
         THREAD_DIALOGUE_TOOL_DEFINITION,
         // A Zen space's assistant is a text thread with this beside the rest.
         ZEN_ASSISTANT_TOOL_DEFINITION,

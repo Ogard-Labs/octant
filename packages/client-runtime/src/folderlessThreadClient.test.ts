@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   FolderlessThreadClientFailure,
   createFolderlessThreadClient,
-  MAX_CHAT_NDJSON_LINE_BYTES,
+  MAX_FOLDERLESS_NDJSON_LINE_BYTES,
 } from "./folderlessThreadClient";
 import { createRequestCoordinator } from "./requestCoordinator";
 
@@ -568,7 +568,7 @@ describe("chat client", () => {
     }).rejects.toBeInstanceOf(FolderlessThreadClientFailure);
 
     const oversizedFetch = vi.fn().mockResolvedValue(
-      new Response(`${"x".repeat(MAX_CHAT_NDJSON_LINE_BYTES + 1)}\n`, {
+      new Response(`${"x".repeat(MAX_FOLDERLESS_NDJSON_LINE_BYTES + 1)}\n`, {
         status: 200,
         headers: { "content-type": "application/x-ndjson" },
       }),
@@ -589,8 +589,8 @@ describe("chat client", () => {
     }).rejects.toBeInstanceOf(FolderlessThreadClientFailure);
 
     const multibyteChar = "\u00e9";
-    const multibyteLine = `${multibyteChar.repeat(Math.floor(MAX_CHAT_NDJSON_LINE_BYTES / 2) + 1)}\n`;
-    expect(multibyteLine.length).toBeLessThan(MAX_CHAT_NDJSON_LINE_BYTES);
+    const multibyteLine = `${multibyteChar.repeat(Math.floor(MAX_FOLDERLESS_NDJSON_LINE_BYTES / 2) + 1)}\n`;
+    expect(multibyteLine.length).toBeLessThan(MAX_FOLDERLESS_NDJSON_LINE_BYTES);
     const multibyteFetch = vi.fn().mockResolvedValue(
       new Response(multibyteLine, {
         status: 200,

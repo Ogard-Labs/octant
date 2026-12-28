@@ -294,7 +294,7 @@ export class AgentMilestoneEvents {
   /** The rows of `row`'s aggregate just before it, oldest first. */
   readonly #earlier: EarlierRows = (row) => {
     const before = Number(row.aggregateVersion) - 1;
-    const count = Math.min(before, CHAT_QUESTION_LOOKBACK);
+    const count = Math.min(before, FOLDERLESS_QUESTION_LOOKBACK);
     return count < 1
       ? []
       : this.#journal.replayAggregate({
@@ -344,7 +344,7 @@ interface Fact {
  * the attempt was waiting on. While an attempt waits it writes nothing, so its
  * waiting row sits just before the row that ends it.
  */
-const CHAT_QUESTION_LOOKBACK = 64;
+const FOLDERLESS_QUESTION_LOOKBACK = 64;
 type EarlierRows = (row: EventEnvelope) => ReadonlyArray<EventEnvelope>;
 
 function milestonesOf(
@@ -514,7 +514,7 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
         resolved(attempt.threadId, question.requestId, "question"),
       );
       // An attempt that ends while it still asks leaves the question unanswered.
-      if (CHAT_ENDED.includes(attempt.outcome)) {
+      if (FOLDERLESS_ENDED.includes(attempt.outcome)) {
         const left = questionLeftOpen(attempt.id, earlier(row));
         // An answer whose own row was never written still ends up listed here.
         const answered = (attempt.answeredQuestions ?? []).some(
@@ -593,7 +593,7 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
   }
 }
 
-const CHAT_ENDED: ReadonlyArray<string> = ["completed", "failed", "cancelled", "interrupted"];
+const FOLDERLESS_ENDED: ReadonlyArray<string> = ["completed", "failed", "cancelled", "interrupted"];
 
 /** The question an attempt's newest earlier row still waited on, if any. */
 function questionLeftOpen(

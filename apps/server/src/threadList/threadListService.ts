@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  MAX_CHAT_NAVIGATION_THREADS,
+  MAX_FOLDERLESS_NAVIGATION_THREADS,
   type GlobalSequence,
   type ThreadBoardPullRequestSummaries,
   type ThreadQuietUpdate,
@@ -72,7 +72,7 @@ interface RuntimeFacts {
   readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries | undefined;
 }
 
-type ChatRuntime = RuntimeFacts & { readonly id: string };
+type FolderlessThreadRuntime = RuntimeFacts & { readonly id: string };
 type ThreadRuntime = RuntimeFacts & { readonly threadId: string };
 
 interface BoardCard {
@@ -117,13 +117,13 @@ export interface ThreadListSources<
   readonly chat: {
     /** Active and archived Chats in navigation order, without hidden sidecars. */
     readonly listSearchableThreads: () => ReadonlyArray<ListedThread>;
-    readonly navigation: () => { readonly threads: ReadonlyArray<ChatRuntime> };
+    readonly navigation: () => { readonly threads: ReadonlyArray<FolderlessThreadRuntime> };
     /**
      * Every active Chat's row without the bound `navigation` keeps, read once
      * per list so a host with thousands of unsettled Chats does not run the
      * navigation query once per Chat.
      */
-    readonly navigationRows: () => ReadonlyArray<ChatRuntime>;
+    readonly navigationRows: () => ReadonlyArray<FolderlessThreadRuntime>;
   };
   readonly work: FolderThreadListSource & {
     readonly navigation: (windowId: WindowId) => Promise<{
@@ -379,13 +379,13 @@ export class ThreadListService<
       const needsRuntime = (thread: ListedThread) =>
         thread.completedAt === undefined || thread.snooze !== undefined;
       const expanded = active.some(
-        (thread, index) => index >= MAX_CHAT_NAVIGATION_THREADS && needsRuntime(thread),
+        (thread, index) => index >= MAX_FOLDERLESS_NAVIGATION_THREADS && needsRuntime(thread),
       );
       const rows = expanded ? chat.navigationRows() : chat.navigation().threads;
       const navigation = new Map(rows.map((row) => [String(row.id), row]));
       return active.flatMap((thread, index) => {
         const row =
-          index < MAX_CHAT_NAVIGATION_THREADS || needsRuntime(thread)
+          index < MAX_FOLDERLESS_NAVIGATION_THREADS || needsRuntime(thread)
             ? navigation.get(String(thread.id))
             : undefined;
         return candidate(mode, thread, row, now, {});

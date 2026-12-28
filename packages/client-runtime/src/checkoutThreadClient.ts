@@ -120,7 +120,7 @@ import {
   type CheckoutThreadView,
   CheckoutThreadViewCleanup,
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
   MAX_CODE_OPERATION_TEXT_BYTES,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   CodeCheckoutIdentity,
@@ -132,7 +132,7 @@ import {
   CodeToolchainInventory,
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
-  CodeTranscriptSearch,
+  CheckoutTranscriptSearch,
   APPROVAL_ANSWERS_READ,
 } from "@octant/contracts";
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
@@ -280,7 +280,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
     readonly limit?: number;
   }): Promise<CheckoutArchivedThreads>;
   /** Message search over the checkout threads the host lists for this window. */
-  searchTranscript(query: string): Promise<CodeTranscriptSearch>;
+  searchTranscript(query: string): Promise<CheckoutTranscriptSearch>;
   thread(threadId: ThreadId, signal?: AbortSignal): Promise<CheckoutThreadView>;
   execute(
     command: CheckoutThreadCommand,
@@ -666,7 +666,7 @@ export function createCheckoutThreadClient(
         fetch,
         url.toString(),
         { method: "GET", headers },
-        decodeHostAnswer(CodeTranscriptSearch),
+        decodeHostAnswer(CheckoutTranscriptSearch),
       );
     },
     async thread(threadId, signal) {
@@ -1394,7 +1394,7 @@ export function createCheckoutThreadClient(
       } catch {
         throw invalidCommand();
       }
-      if (input.bytes.byteLength === 0 || input.bytes.byteLength > MAX_CODE_ATTACHMENT_BYTES) {
+      if (input.bytes.byteLength === 0 || input.bytes.byteLength > MAX_CHECKOUT_ATTACHMENT_BYTES) {
         throw invalidCommand();
       }
       if (input.displayName.trim().length === 0) throw invalidCommand();

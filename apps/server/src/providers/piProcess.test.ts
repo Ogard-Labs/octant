@@ -17,7 +17,7 @@ import { Effect } from "effect";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   windowsStrictRuntimeRefusal,
 } from "@octant/domain/guardrail-policy";
@@ -810,7 +810,7 @@ describe("Pi process boundary", () => {
     });
     expect(await prepare({ mode: "chat", executionPolicy: "approval-gated" })).toMatchObject({
       _tag: "Failure",
-      failure: { category: "incompatible", message: WINDOWS_STRICT_CHAT_REFUSAL },
+      failure: { category: "incompatible", message: WINDOWS_STRICT_FOLDERLESS_REFUSAL },
     });
     expect(await prepare({ executionPolicy: "full-access", strict: true })).toMatchObject({
       _tag: "Failure",

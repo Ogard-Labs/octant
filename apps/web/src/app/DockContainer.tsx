@@ -155,14 +155,14 @@ export interface DockContainerProps {
   readonly launchableBottomPanelSurfaces: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly bottomPanelTabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly canvasRevisionsByThread: ReadonlyMap<ThreadUtilityDockKey, string>;
-  readonly chatProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly folderlessProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly folderlessThreadReadCursorStore: ReturnType<
     typeof createFolderlessThreadReadCursorStore
   >;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
   readonly checkoutThreadNavigationRevision: number;
-  readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
-  readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly checkoutProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly folderProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   /**
    * The active checkout thread's controller, handed over only while a tool that
    * reads it is on screen. The controller is a new object on every event of a
@@ -330,11 +330,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     launchableBottomPanelSurfaces,
     bottomPanelTabs,
     canvasRevisionsByThread,
-    chatProviderGroups,
+    folderlessProviderGroups,
     folderlessThreadReadCursorStore,
     checkoutThreadNavigationRevision,
-    codeProviderGroups,
-    workProviderGroups,
+    checkoutProviderGroups,
+    folderProviderGroups,
     checkoutThreadController,
     checkoutThreadControllers,
     checkoutThreadId,
@@ -396,10 +396,10 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
 
   // A coordinator's workers, from the thread list this window already holds:
   // the Agents tool lists them and asks the host only for their runs.
-  const codeProjectThreads = navigation.codeProjectThreads;
+  const checkoutProjectThreads = navigation.checkoutProjectThreads;
   const threadRows =
     activeMode === THREAD_ROUTE.checkout
-      ? codeProjectThreads
+      ? checkoutProjectThreads
       : activeMode === THREAD_ROUTE.folder
         ? navigation.workPaneThreads
         : navigation.markedFolderlessThreadNavigation;
@@ -419,10 +419,10 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   );
   const coordinatorWorkers = useMemo(
     () =>
-      coordinatorWorkersOf(codeProjectThreads, coordinatorThreadId, (worker) =>
-        modelDisplayName(codeProviderGroups, worker),
+      coordinatorWorkersOf(checkoutProjectThreads, coordinatorThreadId, (worker) =>
+        modelDisplayName(checkoutProviderGroups, worker),
       ),
-    [codeProjectThreads, coordinatorThreadId, codeProviderGroups],
+    [checkoutProjectThreads, coordinatorThreadId, checkoutProviderGroups],
   );
 
   function threadUtility(surface: RightUtilityDockSurfaceId, utilityTab?: ThreadUtilityDockTab) {
@@ -471,7 +471,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 onOpenCoordinatorWorker: (threadId: string) => {
                   // The shell opens a thread by its navigation id, which differs
                   // from the thread id for a thread on another computer.
-                  const row = codeProjectThreads.find((thread) => thread.threadId === threadId);
+                  const row = checkoutProjectThreads.find((thread) => thread.threadId === threadId);
                   if (row !== undefined)
                     actions.selectThread(THREAD_ROUTE.checkout, row.navigationId ?? row.threadId);
                 },
@@ -573,9 +573,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             ? { checkoutThreadView }
             : {})}
           {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
-          chatProviderGroups={chatProviderGroups}
-          codeProviderGroups={codeProviderGroups}
-          workProviderGroups={workProviderGroups}
+          folderlessProviderGroups={folderlessProviderGroups}
+          checkoutProviderGroups={checkoutProviderGroups}
+          folderProviderGroups={folderProviderGroups}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(navigatorDock === undefined ? {} : { navigator: navigatorDock })}
           planClient={planClient}
@@ -865,7 +865,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             const linkedToActiveCheckoutThread =
               dockThread?.mode === THREAD_ROUTE.checkout &&
               pullRequestLinkedToThread(
-                navigation.codeProjectThreads,
+                navigation.checkoutProjectThreads,
                 dockThread.threadId,
                 pullRequest,
               );

@@ -44,8 +44,8 @@ const context = vi.hoisted(() => {
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: async () => ({ rows: context.rows, failures: [] }),
-  fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: async () => [],
+  fetchMobileFolderProjects: async () => [],
+  fetchMobileCheckoutProjects: async () => [],
 }));
 vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../inbox/MobileThreadsContext")>();

@@ -48,12 +48,12 @@ afterEach(async () => {
 function stores(
   options?: Pick<ThreadMessageQueueAttachmentOptions, "discardFolderlessAttachment">,
 ) {
-  const chatStore = new FolderlessAttachmentStore(root);
+  const folderlessThreadStore = new FolderlessAttachmentStore(root);
   const workStore = new FolderAttachmentStore(root);
   const codeStore = new CheckoutAttachmentStore(root);
   const adapter = createThreadMessageQueueAttachments({
     ...options,
-    chatStore,
+    folderlessThreadStore,
     codeStore,
     workStore,
     readFolderlessAttachment: (threadId, attachmentId) =>
@@ -66,7 +66,7 @@ function stores(
       return turnOwned;
     },
   });
-  return { chatStore, codeStore, workStore, adapter };
+  return { folderlessThreadStore, codeStore, workStore, adapter };
 }
 
 function resource(mode: Mode): ThreadMessageQueueResource {
@@ -90,8 +90,8 @@ async function staged(
   const input = resource(mode);
   const reference =
     mode === "chat"
-      ? await current.chatStore.finalize(
-          await current.chatStore.stage({
+      ? await current.folderlessThreadStore.finalize(
+          await current.folderlessThreadStore.stage({
             folderlessThreadId: decodeThreadId(thread),
             folderlessAttachmentId: decodeFolderlessAttachmentId(attachment),
             displayName: "queued.txt",
@@ -148,7 +148,10 @@ async function staged(
 
 function pinned(current: ReturnType<typeof stores>, mode: Mode): boolean {
   return mode === "chat"
-    ? current.chatStore.isQueued(decodeThreadId(thread), decodeFolderlessAttachmentId(attachment))
+    ? current.folderlessThreadStore.isQueued(
+        decodeThreadId(thread),
+        decodeFolderlessAttachmentId(attachment),
+      )
     : mode === "code"
       ? current.codeStore.isQueued(decodeThreadId(thread), decodeCheckoutAttachmentId(attachment))
       : current.workStore.isQueued(decodeThreadId(thread), decodeFolderAttachmentId(attachment));
@@ -156,7 +159,7 @@ function pinned(current: ReturnType<typeof stores>, mode: Mode): boolean {
 
 async function discard(current: ReturnType<typeof stores>, mode: Mode) {
   if (mode === "chat")
-    await current.chatStore.remove(
+    await current.folderlessThreadStore.remove(
       decodeThreadId(thread),
       decodeFolderlessAttachmentId(attachment),
     );
@@ -179,7 +182,7 @@ describe.each(modes)("queued %s attachments", (mode) => {
     expect(restarted.adapter.retain({ ...initial.input, reason: "restore" })).toMatchObject({
       status: "retained",
     });
-    await restarted.chatStore.recover({ isFinalizedAttachmentReferenced: () => false });
+    await restarted.folderlessThreadStore.recover({ isFinalizedAttachmentReferenced: () => false });
     await restarted.codeStore.recover();
     await restarted.workStore.recover();
     await expect(discard(restarted, mode)).rejects.toThrow("queued");
@@ -315,7 +318,7 @@ it("keeps removed Chat metadata cleanup retryable across restart without deletin
     await cleanupStore.remove(decodeThreadId(thread), decodeFolderlessAttachmentId(attachment));
   });
   const initial = await staged("chat", { discardFolderlessAttachment });
-  cleanupStore = initial.chatStore;
+  cleanupStore = initial.folderlessThreadStore;
   expect(await initial.adapter.release({ ...initial.input, reason: "removed" })).toEqual({
     status: "refused",
   });
@@ -325,7 +328,7 @@ it("keeps removed Chat metadata cleanup retryable across restart without deletin
   );
   expect(chatMetadata[0]?.status).toBe("finalized");
   const restarted = stores({ discardFolderlessAttachment });
-  cleanupStore = restarted.chatStore;
+  cleanupStore = restarted.folderlessThreadStore;
   expect(restarted.adapter.retain({ ...initial.input, reason: "restore" })).toMatchObject({
     status: "retained",
   });

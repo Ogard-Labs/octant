@@ -21,7 +21,7 @@ export function offerRowFiles(
  * `take` resolves with whether Chat accepted the file or refused it with a
  * reason, so a drop of several files can name every refusal.
  */
-export function takeChatFiles(
+export function takeFolderlessFiles(
   threadId: string,
   take: (
     file: File,

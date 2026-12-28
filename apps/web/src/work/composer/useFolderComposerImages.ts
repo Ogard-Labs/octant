@@ -1,8 +1,8 @@
 import {
   MAX_TURN_ATTACHMENT_TOTAL_BYTES,
-  MAX_WORK_ATTACHMENT_BYTES,
-  MAX_WORK_TURN_ATTACHMENTS,
-  WORK_ATTACHMENT_MEDIA_TYPES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
+  MAX_FOLDER_TURN_ATTACHMENTS,
+  FOLDER_ATTACHMENT_MEDIA_TYPES,
 } from "@octant/contracts";
 import {
   attachmentCountRefusal,
@@ -206,14 +206,14 @@ export function useFolderComposerImages(): FolderComposerImages {
         // A picture is scaled down before it is sent, so its size as chosen
         // is judged once that is done; any other file is judged now.
         const tooLarge =
-          file.size > (image ? MAX_TURN_ATTACHMENT_TOTAL_BYTES : MAX_WORK_ATTACHMENT_BYTES);
+          file.size > (image ? MAX_TURN_ATTACHMENT_TOTAL_BYTES : MAX_FOLDER_ATTACHMENT_BYTES);
         if (file.size === 0 || tooLarge) {
           refusal = `${pastedImageName(file)} is ${file.size === 0 ? "empty" : "too large to attach"}.`;
           setMessage(refusal);
           continue;
         }
-        if (current.current.length >= MAX_WORK_TURN_ATTACHMENTS) {
-          refusal = attachmentCountRefusal(MAX_WORK_TURN_ATTACHMENTS);
+        if (current.current.length >= MAX_FOLDER_TURN_ATTACHMENTS) {
+          refusal = attachmentCountRefusal(MAX_FOLDER_TURN_ATTACHMENTS);
           setMessage(refusal);
           break;
         }
@@ -246,7 +246,7 @@ export function useFolderComposerImages(): FolderComposerImages {
             if (!stored.includes(file)) return;
             const others = stored.filter((each) => each !== file);
             const refused =
-              fitted.size > MAX_WORK_ATTACHMENT_BYTES ||
+              fitted.size > MAX_FOLDER_ATTACHMENT_BYTES ||
               attachmentTotalRefusal(
                 others
                   .filter((each) => !scalingFiles.has(each))
@@ -265,7 +265,7 @@ export function useFolderComposerImages(): FolderComposerImages {
             if (entry === undefined) return list;
             const others = list.filter((candidate) => candidate.id !== id);
             const settled =
-              fitted.size > MAX_WORK_ATTACHMENT_BYTES
+              fitted.size > MAX_FOLDER_ATTACHMENT_BYTES
                 ? `${entry.displayName} is too large to attach.`
                 : attachmentTotalRefusal(
                     others
@@ -373,7 +373,7 @@ export function useFolderComposerImages(): FolderComposerImages {
     (clipboard: DataTransfer | null): boolean => {
       if (!clipboardHasImage(clipboard)) return false;
       const selection = collectPastedImages(clipboard, {
-        allowedMediaTypes: WORK_ATTACHMENT_MEDIA_TYPES,
+        allowedMediaTypes: FOLDER_ATTACHMENT_MEDIA_TYPES,
         // A pasted screenshot is scaled down before it is sent; `attach`
         // judges what is left.
         maxBytes: MAX_TURN_ATTACHMENT_TOTAL_BYTES,

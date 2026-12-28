@@ -6,7 +6,7 @@ import {
   EventActor,
   MAX_SIDE_CHAT_SOURCE_CHANGED_PATHS,
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
-  decodeCodeEnvironmentObservation,
+  decodeCheckoutEnvironmentObservation,
   decodeMentionableThreadId,
   decodeWindowId,
   type ProjectId,
@@ -60,7 +60,7 @@ function codePorts(turns: ReadonlyArray<never>) {
       },
     })),
     observeCheckout: vi.fn(async () => ({
-      observation: decodeCodeEnvironmentObservation({
+      observation: decodeCheckoutEnvironmentObservation({
         status: "ready",
         projectId,
         projectName: "Octant",

@@ -54,7 +54,7 @@ describe("CodeWorkspace", () => {
       <ServerCodeProjectsContext.Provider
         value={{
           refresh: () => undefined,
-          workProjects: [],
+          folderProjects: [],
           projects: [
             { projectId: serverProjectId, name: "Service", location: "devbox:/home/build/service" },
           ],
@@ -112,7 +112,7 @@ describe("CodeWorkspace", () => {
         <ServerCodeProjectsContext.Provider
           value={{
             refresh: () => undefined,
-            workProjects: [],
+            folderProjects: [],
             projects: [
               {
                 projectId: serverProjectId,
@@ -153,7 +153,7 @@ describe("CodeWorkspace", () => {
     } as never;
     const providerValue = (state: "suspended" | "running") => ({
       refresh: () => undefined,
-      workProjects: [],
+      folderProjects: [],
       wakeCloudMachine,
       cloudMachineWake:
         state === "suspended" ? { [String(serverProjectId)]: { kind: "waking" as const } } : {},

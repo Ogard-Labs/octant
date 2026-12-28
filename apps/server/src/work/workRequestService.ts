@@ -36,7 +36,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 export interface WorkRequestProjectPort {
   projectType(projectId: ProjectId): ThreadRoute | "unknown";
   /** Returns true only while a Work Project can receive new requests. */
-  isActiveWorkProject(projectId: ProjectId): boolean;
+  isActiveFolderProject(projectId: ProjectId): boolean;
   workCanonicalRoot(projectId: ProjectId): string | undefined;
   threadProjectId(threadId: ThreadId): ProjectId | undefined;
   threadProviderInstanceId(threadId: ThreadId): ProviderInstanceId | undefined;
@@ -317,7 +317,7 @@ export class WorkRequestService {
     if (projectType === "unknown" || projectType !== THREAD_ROUTE.folder) {
       return failure("not-found", "This request’s Project could not be found.");
     }
-    if (!this.#projects.isActiveWorkProject(input.projectId)) {
+    if (!this.#projects.isActiveFolderProject(input.projectId)) {
       return failure("unauthorized", "Request Project is archived or unavailable.");
     }
     const canonicalRoot = this.#projects.workCanonicalRoot(input.projectId);
@@ -881,7 +881,7 @@ export class WorkRequestService {
         (entry) =>
           entry.request.status === "pending" &&
           !this.#activeDeliveries.has(String(entry.request.requestId)) &&
-          (!this.#projects.isActiveWorkProject(entry.request.projectId) ||
+          (!this.#projects.isActiveFolderProject(entry.request.projectId) ||
             this.#providerAuthorityDenied(entry.request)),
       )
       .map((entry) => this.#systemSettle(entry.request.requestId, "interrupted"));
@@ -895,13 +895,13 @@ export class WorkRequestService {
   /** Pending requests for a Project, most recently requested first. */
   listPending(projectId: ProjectId, threadId?: ThreadId): ReadonlyArray<WorkRequest> {
     const pending = this.#projection.listPending(projectId, threadId);
-    if (pending.length === 0 || !this.#projects.isActiveWorkProject(projectId)) return [];
+    if (pending.length === 0 || !this.#projects.isActiveFolderProject(projectId)) return [];
     return pending.filter((request) => !this.#providerAuthorityDenied(request));
   }
 
   /** All requests (pending or settled) for one Project-scoped folder thread. */
   listForThread(projectId: ProjectId, threadId: ThreadId): ReadonlyArray<WorkRequest> {
-    if (!this.#projects.isActiveWorkProject(projectId)) return [];
+    if (!this.#projects.isActiveFolderProject(projectId)) return [];
     return this.#projection
       .listForThread(projectId, threadId)
       .filter((request) => request.status !== "pending" || !this.#providerAuthorityDenied(request));

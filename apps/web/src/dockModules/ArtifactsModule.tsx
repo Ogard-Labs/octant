@@ -49,13 +49,13 @@ type Props = Pick<
   ThreadUtilityDockContentProps,
   | "canvasClient"
   | "canvasRevision"
-  | "chatProviderGroups"
-  | "codeProviderGroups"
+  | "folderlessProviderGroups"
+  | "checkoutProviderGroups"
   | "serverUrl"
   | "subject"
   | "threadRunning"
   | "windowCapability"
-  | "workProviderGroups"
+  | "folderProviderGroups"
   | "writtenCanvasId"
 >;
 
@@ -393,9 +393,9 @@ export default function ArtifactsModule(props: Props) {
     const opening = renderArtifactHeader(resolvedOpen.title, null);
     // The Canvas's mode is its owning thread's, so its picker is that mode's.
     const providerGroups = {
-      [THREAD_ROUTE.text]: props.chatProviderGroups,
-      [THREAD_ROUTE.folder]: props.workProviderGroups,
-      [THREAD_ROUTE.checkout]: props.codeProviderGroups,
+      [THREAD_ROUTE.text]: props.folderlessProviderGroups,
+      [THREAD_ROUTE.folder]: props.folderProviderGroups,
+      [THREAD_ROUTE.checkout]: props.checkoutProviderGroups,
     }[resolvedOpen.mode];
     return (
       <div className="dock-canvas-tool">

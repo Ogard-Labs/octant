@@ -60,7 +60,10 @@ import type {
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
 import type { ExtensionPackageStore } from "./extensionPackageStore";
-import type { ExtensionToolExecutionPort, ExtensionToolThread } from "./extensionChatResolver";
+import type {
+  ExtensionToolExecutionPort,
+  ExtensionToolThread,
+} from "./folderlessExtensionResolver";
 import type { ConnectorAccessTarget } from "./connectorAccessStore";
 import { isMcpInputRequired, readGoogleMcpForm } from "./googleMcpForm";
 import {

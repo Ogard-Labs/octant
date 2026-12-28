@@ -113,8 +113,8 @@ describe("ShellService", () => {
   it("opens a moved thread's old link as its tombstone pane after its record was erased, and refuses any other missing thread", () => {
     const departed = decodeThreadId("00000000-0000-4000-8000-000000000230");
     const missing = decodeThreadId("00000000-0000-4000-8000-000000000231");
-    const chatLayout = defaultWindowWorkspace(ids.window).layouts.chat;
-    if (chatLayout.kind !== "pane") throw new Error("expected pane");
+    const folderlessThreadLayout = defaultWindowWorkspace(ids.window).layouts.chat;
+    if (folderlessThreadLayout.kind !== "pane") throw new Error("expected pane");
     const open = (threadId: typeof departed) => ({
       kind: "apply-workspace-operation" as const,
       windowId: ids.window,
@@ -122,7 +122,7 @@ describe("ShellService", () => {
       operation: {
         kind: "open-surface" as const,
         mode: "chat" as const,
-        paneId: chatLayout.paneId,
+        paneId: folderlessThreadLayout.paneId,
         surface: {
           kind: "thread" as const,
           id: "00000000-0000-4000-8000-000000000232" as never,
@@ -527,7 +527,7 @@ describe("ShellService", () => {
     });
     const service = new ShellService({
       persistence: fixture.persistence,
-      serverCodeProjects: {
+      serverCheckoutProjects: {
         has: (candidate) => String(candidate) === String(projectId),
         holdsThread: (thread) => String(thread.id) === serverThreadId,
       },
@@ -612,7 +612,7 @@ describe("ShellService", () => {
         String(threadId) === serverThreadId
           ? ({ id: serverThreadId, projectId, lifecycle: "active" } as never)
           : undefined,
-      serverCodeProjects: {
+      serverCheckoutProjects: {
         has: () => false,
         holdsThread: () => false,
         hasWork: (candidate) => String(candidate) === String(projectId),

@@ -426,11 +426,11 @@ const BoundProjectFields = {
   linearTarget: Schema.optional(ProjectLinearTarget),
 } as const;
 
-export const ChatProject = Schema.Struct({
+export const MemoryProject = Schema.Struct({
   ...ProjectFields,
   type: Schema.Literal(THREAD_ROUTE.text),
 });
-export type ChatProject = typeof ChatProject.Type;
+export type MemoryProject = typeof MemoryProject.Type;
 
 /**
  * Whether Octant keeps a `STATUS.md` at the top of this Work Project's folder:
@@ -596,7 +596,7 @@ export const WorkProjectPermissionMode = Schema.Literals([
 ]);
 export type WorkProjectPermissionMode = typeof WorkProjectPermissionMode.Type;
 
-export const WorkProject = Schema.Struct({
+export const FolderProject = Schema.Struct({
   ...ProjectFields,
   type: Schema.Literal(THREAD_ROUTE.folder),
   ...BoundProjectFields,
@@ -625,9 +625,9 @@ export const WorkProject = Schema.Struct({
   actions: Schema.optional(ProjectActions),
   hooks: Schema.optional(ProjectHooks),
 });
-export type WorkProject = typeof WorkProject.Type;
+export type FolderProject = typeof FolderProject.Type;
 
-export const CodeProject = Schema.Struct({
+export const CheckoutProject = Schema.Struct({
   ...ProjectFields,
   type: Schema.Literal(THREAD_ROUTE.checkout),
   ...BoundProjectFields,
@@ -683,14 +683,14 @@ export const CodeProject = Schema.Struct({
   actions: Schema.optional(ProjectActions),
   hooks: Schema.optional(ProjectHooks),
 });
-export type CodeProject = typeof CodeProject.Type;
+export type CheckoutProject = typeof CheckoutProject.Type;
 
-export const Project = Schema.Union([ChatProject, WorkProject, CodeProject]);
+export const Project = Schema.Union([MemoryProject, FolderProject, CheckoutProject]);
 export type Project = typeof Project.Type;
-export const BoundProject = Schema.Union([WorkProject, CodeProject]);
+export const BoundProject = Schema.Union([FolderProject, CheckoutProject]);
 export type BoundProject = typeof BoundProject.Type;
 
-const WorkProjectSummary = Schema.Struct({
+const FolderProjectSummary = Schema.Struct({
   ...ProjectFields,
   type: Schema.Literal(THREAD_ROUTE.folder),
   binding: CanonicalProjectBinding,
@@ -718,7 +718,7 @@ const WorkProjectSummary = Schema.Struct({
   linearTarget: Schema.optional(ProjectLinearTarget),
 });
 
-const CodeProjectSummary = Schema.Struct({
+const CheckoutProjectSummary = Schema.Struct({
   ...ProjectFields,
   type: Schema.Literal(THREAD_ROUTE.checkout),
   binding: CanonicalProjectBinding,
@@ -771,7 +771,11 @@ const CodeProjectSummary = Schema.Struct({
   linearTarget: Schema.optional(ProjectLinearTarget),
 });
 
-export const ProjectSummary = Schema.Union([ChatProject, WorkProjectSummary, CodeProjectSummary]);
+export const ProjectSummary = Schema.Union([
+  MemoryProject,
+  FolderProjectSummary,
+  CheckoutProjectSummary,
+]);
 export type ProjectSummary = typeof ProjectSummary.Type;
 
 const AvailabilityFields = { projectId: ProjectId, observedAt: UtcTimestamp } as const;
@@ -1204,14 +1208,14 @@ export const ProjectCommand = Schema.Union([
 export type ProjectCommand = typeof ProjectCommand.Type;
 
 export const ProjectCommandResult = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("chat-project-created"), project: ChatProject }),
+  Schema.Struct({ kind: Schema.Literal("chat-project-created"), project: MemoryProject }),
   Schema.Struct({
     kind: Schema.Literal("work-project-created"),
-    project: WorkProject,
+    project: FolderProject,
   }),
-  Schema.Struct({ kind: Schema.Literal("code-project-created"), project: CodeProject }),
+  Schema.Struct({ kind: Schema.Literal("code-project-created"), project: CheckoutProject }),
   /** `skipIfAlreadyAProject` found this active Code Project on the folder; nothing changed. */
-  Schema.Struct({ kind: Schema.Literal("code-project-already-added"), project: CodeProject }),
+  Schema.Struct({ kind: Schema.Literal("code-project-already-added"), project: CheckoutProject }),
   Schema.Struct({
     kind: Schema.Literal("default-project-ensured"),
     project: BoundProject,
@@ -1252,47 +1256,47 @@ export const ProjectCommandResult = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-access-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-github-profile-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-new-thread-workspace-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-pull-request-background-refresh-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-agent-merge-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-delegated-code-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-own-toolchain-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-agent-pull-request-comments-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-agent-default-branch-push-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-issue-updates-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-actions-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("project-hooks-changed"),
@@ -1308,23 +1312,23 @@ export const ProjectCommandResult = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("work-project-status-file-changed"),
-    project: WorkProject,
+    project: FolderProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("work-project-developer-tools-changed"),
-    project: WorkProject,
+    project: FolderProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("work-project-permission-mode-changed"),
-    project: WorkProject,
+    project: FolderProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("work-project-auto-reviewer-changed"),
-    project: WorkProject,
+    project: FolderProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("work-project-actions-changed"),
-    project: WorkProject,
+    project: FolderProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("project-agent-memory-writes-changed"),
@@ -1348,11 +1352,11 @@ export const ProjectCommandResult = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-desktop-recipe-changed"),
-    project: CodeProject,
+    project: CheckoutProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("work-project-desktop-recipe-changed"),
-    project: WorkProject,
+    project: FolderProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("project-design-system-changed"),
@@ -1539,7 +1543,7 @@ export const ProjectExtraFolderRemoved = Schema.Struct({
   removedAt: UtcTimestamp,
 });
 export type ProjectExtraFolderRemoved = typeof ProjectExtraFolderRemoved.Type;
-export const CodeProjectAccessChanged = Schema.Struct({ project: CodeProject });
+export const CodeProjectAccessChanged = Schema.Struct({ project: CheckoutProject });
 export type CodeProjectAccessChanged = typeof CodeProjectAccessChanged.Type;
 /**
  * The Project's default mode changed. The payload is the whole Project, so a
@@ -1547,15 +1551,15 @@ export type CodeProjectAccessChanged = typeof CodeProjectAccessChanged.Type;
  * Settings it overrode.
  */
 export const CodeProjectPermissionModeChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectPermissionModeChanged = typeof CodeProjectPermissionModeChanged.Type;
 /** The Project's Auto reviewer changed; the payload is the whole Project. */
 export const CodeProjectAutoReviewerChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectAutoReviewerChanged = typeof CodeProjectAutoReviewerChanged.Type;
-export const CodeProjectGithubProfileChanged = Schema.Struct({ project: CodeProject });
+export const CodeProjectGithubProfileChanged = Schema.Struct({ project: CheckoutProject });
 export const decodeCodeProjectGithubProfileChanged = Schema.decodeUnknownSync(
   CodeProjectGithubProfileChanged,
   STRICT_DECODE_OPTIONS,
@@ -1563,7 +1567,7 @@ export const decodeCodeProjectGithubProfileChanged = Schema.decodeUnknownSync(
 
 /** Journaled so every window sees the same Project habit after a change. */
 export const CodeProjectNewThreadWorkspaceChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectNewThreadWorkspaceChanged = typeof CodeProjectNewThreadWorkspaceChanged.Type;
 /**
@@ -1572,40 +1576,40 @@ export type CodeProjectNewThreadWorkspaceChanged = typeof CodeProjectNewThreadWo
  * in-memory snapshot.
  */
 export const CodeProjectPullRequestBackgroundRefreshChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectPullRequestBackgroundRefreshChanged =
   typeof CodeProjectPullRequestBackgroundRefreshChanged.Type;
 /** Journaled once per change so the standing permission survives a restart and shows who set it. */
 /** Journaled once per change so a Project's mark for delegated Code work survives a restart and shows who set it. */
 export const CodeProjectDelegatedCodeChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectDelegatedCodeChanged = typeof CodeProjectDelegatedCodeChanged.Type;
-export const CodeProjectAgentMergeChanged = Schema.Struct({ project: CodeProject });
+export const CodeProjectAgentMergeChanged = Schema.Struct({ project: CheckoutProject });
 export type CodeProjectAgentMergeChanged = typeof CodeProjectAgentMergeChanged.Type;
 /** Journaled once per change so the choice survives a restart and shows who made it. */
-export const CodeProjectOwnToolchainChanged = Schema.Struct({ project: CodeProject });
+export const CodeProjectOwnToolchainChanged = Schema.Struct({ project: CheckoutProject });
 export type CodeProjectOwnToolchainChanged = typeof CodeProjectOwnToolchainChanged.Type;
 /** Journaled once per change, as the merge permission is, so it survives a restart and shows who set it. */
 export const CodeProjectAgentPullRequestCommentsChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectAgentPullRequestCommentsChanged =
   typeof CodeProjectAgentPullRequestCommentsChanged.Type;
 /** Journaled once per change, as the merge permission is, so it survives a restart and shows who set it. */
 export const CodeProjectAgentDefaultBranchPushChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectAgentDefaultBranchPushChanged =
   typeof CodeProjectAgentDefaultBranchPushChanged.Type;
 /** Journaled once per change of either linked-issue choice. */
 export const CodeProjectIssueUpdatesChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectIssueUpdatesChanged = typeof CodeProjectIssueUpdatesChanged.Type;
 /** Journaled once per save so every window and a restarted host see the same list. */
-export const CodeProjectActionsChanged = Schema.Struct({ project: CodeProject });
+export const CodeProjectActionsChanged = Schema.Struct({ project: CheckoutProject });
 export type CodeProjectActionsChanged = typeof CodeProjectActionsChanged.Type;
 export const ProjectProviderPolicyChanged = Schema.Struct({
   project: BoundProject,
@@ -1620,7 +1624,7 @@ export const ProjectNativeProvidersChanged = Schema.Struct({
 });
 export type ProjectNativeProvidersChanged = typeof ProjectNativeProvidersChanged.Type;
 export const WorkProjectStatusFileChanged = Schema.Struct({
-  project: WorkProject,
+  project: FolderProject,
 });
 export type WorkProjectStatusFileChanged = typeof WorkProjectStatusFileChanged.Type;
 /**
@@ -1634,20 +1638,20 @@ export const ScratchProjectPromoted = Schema.Struct({
 export type ScratchProjectPromoted = typeof ScratchProjectPromoted.Type;
 /** Journaled with who turned the switch and when, on the Project's own stream. */
 export const WorkProjectDeveloperToolsChanged = Schema.Struct({
-  project: WorkProject,
+  project: FolderProject,
 });
 export type WorkProjectDeveloperToolsChanged = typeof WorkProjectDeveloperToolsChanged.Type;
 /** The Project's own Work mode changed; the payload is the whole Project. */
 export const WorkProjectPermissionModeChanged = Schema.Struct({
-  project: WorkProject,
+  project: FolderProject,
 });
 export type WorkProjectPermissionModeChanged = typeof WorkProjectPermissionModeChanged.Type;
 /** The Work Project's Auto reviewer changed; the payload is the whole Project. */
 export const WorkProjectAutoReviewerChanged = Schema.Struct({
-  project: WorkProject,
+  project: FolderProject,
 });
 export type WorkProjectAutoReviewerChanged = typeof WorkProjectAutoReviewerChanged.Type;
-export const WorkProjectActionsChanged = Schema.Struct({ project: WorkProject });
+export const WorkProjectActionsChanged = Schema.Struct({ project: FolderProject });
 export type WorkProjectActionsChanged = typeof WorkProjectActionsChanged.Type;
 export const ProjectAgentMemoryWritesChanged = Schema.Struct({ project: Project });
 export type ProjectAgentMemoryWritesChanged = typeof ProjectAgentMemoryWritesChanged.Type;
@@ -1667,12 +1671,12 @@ export const ProjectLinearTargetChanged = Schema.Struct({ project: BoundProject 
 export type ProjectLinearTargetChanged = typeof ProjectLinearTargetChanged.Type;
 /** Journaled once per person's save or removal; the lease service reads the Project it leaves. */
 export const CodeProjectDesktopRecipeChanged = Schema.Struct({
-  project: CodeProject,
+  project: CheckoutProject,
 });
 export type CodeProjectDesktopRecipeChanged = typeof CodeProjectDesktopRecipeChanged.Type;
 /** Journaled once per person's save or removal; the lease service reads the Work Project it leaves. */
 export const WorkProjectDesktopRecipeChanged = Schema.Struct({
-  project: WorkProject,
+  project: FolderProject,
 });
 export type WorkProjectDesktopRecipeChanged = typeof WorkProjectDesktopRecipeChanged.Type;
 

@@ -13,7 +13,7 @@ import { decodeFolderThreadNavigationRuntime } from "./folderThreads";
 
 const threadId = "00000000-0000-4000-8000-000000000001";
 const at = "2026-12-07T12:00:00.000Z";
-const chatRow = {
+const textThreadRow = {
   id: threadId,
   title: "Research",
   providerInstanceId: "00000000-0000-4000-8000-000000000002",
@@ -26,15 +26,16 @@ const chatRow = {
 it("keeps the last conversation time when present and still reads older snoozes", () => {
   const snooze = { at, until: "2026-12-08T12:00:00.000Z" };
   const lastActivityAt = "2026-12-07T11:30:00.000Z";
-  expect(decodeFolderlessNavigationRow({ ...chatRow, snooze }).snooze).toEqual(snooze);
+  expect(decodeFolderlessNavigationRow({ ...textThreadRow, snooze }).snooze).toEqual(snooze);
   expect(
-    decodeFolderlessNavigationRow({ ...chatRow, snooze: { ...snooze, lastActivityAt } }).snooze,
+    decodeFolderlessNavigationRow({ ...textThreadRow, snooze: { ...snooze, lastActivityAt } })
+      .snooze,
   ).toEqual({ ...snooze, lastActivityAt });
 });
 
 describe("a navigation row's stopped turn", () => {
   it("decodes a navigation row from a host that reports no failure", () => {
-    expect(decodeFolderlessNavigationRow(chatRow)).not.toHaveProperty("latestTurnFailed");
+    expect(decodeFolderlessNavigationRow(textThreadRow)).not.toHaveProperty("latestTurnFailed");
     expect(decodeFolderThreadNavigationRuntime({ threadId, executing: false })).not.toHaveProperty(
       "latestTurnFailed",
     );
@@ -45,7 +46,7 @@ describe("a navigation row's stopped turn", () => {
 
   it("decodes a failed latest turn and a usage-limit stop on every mode's row", () => {
     expect(
-      decodeFolderlessNavigationRow({ ...chatRow, latestTurnFailed: true, limited: {} }),
+      decodeFolderlessNavigationRow({ ...textThreadRow, latestTurnFailed: true, limited: {} }),
     ).toMatchObject({ latestTurnFailed: true, limited: {} });
     expect(
       decodeFolderThreadNavigationRuntime({

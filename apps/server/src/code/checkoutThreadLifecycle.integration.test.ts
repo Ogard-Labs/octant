@@ -41,7 +41,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import { CodeProjectAccess } from "../codeProjectAccess";
-import { createCodeRouteHandler } from "../checkoutThreadRoutes";
+import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -999,7 +999,7 @@ function makeRuntime(
   const phoneAccess = new CodeProjectAccess({
     readWorkspace: () => undefined,
     isWindowLive: () => false,
-    hasActiveCodeProject: (id) => id === thread.projectId,
+    hasActiveCheckoutProject: (id) => id === thread.projectId,
   });
   const runtime = createCodeOperationRuntime({
     persistence: {
@@ -1123,7 +1123,7 @@ function makeRuntime(
   const unused = (): never => {
     throw new Error("Unexpected phone request.");
   };
-  const route = createCodeRouteHandler({
+  const route = createCheckoutThreadRouteHandler({
     service: {
       settings: unused,
       bootstrap: unused,

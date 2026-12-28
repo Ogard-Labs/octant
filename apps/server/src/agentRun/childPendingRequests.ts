@@ -23,7 +23,10 @@ import { recordHelperWordsIngestion } from "./agentRunDelegation";
 import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
 import { sanitizeRequestText, sanitizedQuestionnaire } from "../work/workRequestRuntime";
-import { windowCanAccessCodeProject, windowCanAccessWorkProject } from "../windowCodeProjectAccess";
+import {
+  windowCanAccessCheckoutProject,
+  windowCanAccessFolderProject,
+} from "../windowCodeProjectAccess";
 
 export interface ChildPendingRequestSources {
   readonly approvals: Pick<NativeHarnessApprovalStore, "waiting">;
@@ -79,13 +82,13 @@ export function windowMayListChildParent(input: {
   const parent = input.parent;
   if (parent === undefined || !parent.active || !input.projectActive) return false;
   if (parent.mode === THREAD_ROUTE.checkout) {
-    return windowCanAccessCodeProject({
+    return windowCanAccessCheckoutProject({
       workspace: input.workspace,
       projectId: parent.projectId,
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
     });
   }
-  return windowCanAccessWorkProject({ workspace: input.workspace, projectId: parent.projectId });
+  return windowCanAccessFolderProject({ workspace: input.workspace, projectId: parent.projectId });
 }
 
 /** What the host reads to decide whether a window may list a waiting child. */

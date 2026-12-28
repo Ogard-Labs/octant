@@ -6,7 +6,7 @@ import {
 import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   readToolEnabledThreadWithoutFolder,
-  readToolEnabledChatView,
+  readToolEnabledTextView,
 } from "../chat/folderlessToolAuthority";
 import {
   documentToolsForTurn,
@@ -236,7 +236,7 @@ import {
   permissionModeOf,
   permissionModeOfFolderThreadAccess,
   readsAsWorkCoordinator,
-  workProjectNewThreadAccess,
+  folderProjectNewThreadAccess,
   folderAccessOf,
   folderAccessOfMode,
 } from "@octant/domain";
@@ -413,7 +413,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   > &
   Pick<
     CheckoutThreadWiring,
-    | "canAccessCodeProject"
+    | "canAccessCheckoutProject"
     | "checkoutAttachments"
     | "codeProjectAccess"
     | "codeWorkingDirectoryProbePath"
@@ -524,7 +524,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     browserToolApprovalService,
     productFeedbackService,
     resolveFeedbackThread,
-    canAccessCodeProject,
+    canAccessCheckoutProject,
     codeProjectAccess,
     isPairedDeviceScope,
     isRestrictedDeviceScope,
@@ -1321,7 +1321,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           try {
             const project = persistence.readProject(decodeProjectId(projectId));
             return project?.type === THREAD_ROUTE.folder
-              ? workProjectNewThreadAccess(
+              ? folderProjectNewThreadAccess(
                   project,
                   folderThreadProjection.settings()?.defaultAccess,
                 )
@@ -2925,7 +2925,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       chat: {
         read: (threadId) => {
           try {
-            return readToolEnabledChatView(
+            return readToolEnabledTextView(
               persistence,
               decodeThreadId(threadId),
               folderlessThreadService,
@@ -3242,12 +3242,12 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // and the level decides who approves each command and write (see
     // folderTurnPosture). Reach outside the Project stays refused below Full
     // access.
-    const WORK_TURN_POSTURE = WORK_GOAL_LOOP_CEILING;
+    const FOLDER_TURN_POSTURE = WORK_GOAL_LOOP_CEILING;
     const folderTurnPosture = (threadId: string) => {
       const thread = folderThreadProjection.read(threadId as never);
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       return {
-        ...WORK_TURN_POSTURE,
+        ...FOLDER_TURN_POSTURE,
         executionPolicy: folderAccessOf(thread.access).executionPolicy,
       };
     };
@@ -3280,7 +3280,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       // What a Work turn is fixed at. There is no per-turn grant to narrow, so
       // a ceiling asking for less than this is refused when the loop starts
       // rather than quietly ignored on every round.
-      modePosture: (threadId) => folderTurnPosture(threadId) ?? WORK_TURN_POSTURE,
+      modePosture: (threadId) => folderTurnPosture(threadId) ?? FOLDER_TURN_POSTURE,
       // Between rounds a folder thread has nothing pending. Its approvals are
       // asked inside a running turn, and a turn's open requests are
       // interrupted when its provider session ends, so each round's requests
@@ -3375,7 +3375,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // a reply; the service's read stamps the head version, as the queue does.
     const readFolderlessThreadHead = (threadId: string) => {
       try {
-        return readToolEnabledChatView(
+        return readToolEnabledTextView(
           persistence,
           decodeThreadId(threadId),
           folderlessThreadService,
@@ -3639,12 +3639,12 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         }
       },
       checkoutSettings: () => persistence.readCheckoutSettings()?.settings,
-      workDefaultAccess: () => folderThreadProjection.settings()?.defaultAccess,
+      folderDefaultAccess: () => folderThreadProjection.settings()?.defaultAccess,
       // Code's start refuses a window its own check refuses; Work's create
       // admits any window that reaches the Project, which the tool checked.
       windowMayStartIn: (windowId, project) =>
         project.type !== THREAD_ROUTE.checkout ||
-        canAccessCodeProject(decodeWindowId(windowId), project.id),
+        canAccessCheckoutProject(decodeWindowId(windowId), project.id),
       defaultModel: (mode) => {
         if (mode === THREAD_ROUTE.checkout) {
           const model = persistence.readCheckoutSettings()?.settings.defaultModel;
@@ -3809,11 +3809,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       clock: () => new Date().toISOString(),
     };
     const queueAttachments = createThreadMessageQueueAttachments({
-      chatStore: folderlessAttachmentStore,
+      folderlessThreadStore: folderlessAttachmentStore,
       codeStore: checkoutAttachments,
       workStore: folderAttachments,
       readFolderlessAttachment: (threadId, attachmentId) =>
-        readToolEnabledChatView(persistence, decodeThreadId(threadId))?.attachments.find(
+        readToolEnabledTextView(persistence, decodeThreadId(threadId))?.attachments.find(
           (attachment) => String(attachment.id) === String(attachmentId),
         ),
       discardFolderlessAttachment: (threadId, attachmentId) =>
@@ -3821,7 +3821,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       isTurnOwned: (mode, threadId, attachmentId) => {
         if (mode === THREAD_ROUTE.text)
           return (
-            readToolEnabledChatView(persistence, decodeThreadId(threadId))?.turns.some((turn) =>
+            readToolEnabledTextView(persistence, decodeThreadId(threadId))?.turns.some((turn) =>
               turn.attachmentIds.some((id) => String(id) === String(attachmentId)),
             ) ?? false
           );
@@ -3966,11 +3966,12 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             );
           if (projectId === undefined) return false;
           return mode === THREAD_ROUTE.checkout
-            ? canAccessCodeProject(windowId, projectId)
+            ? canAccessCheckoutProject(windowId, projectId)
             : windowHoldsProject(windowId, projectId, mode);
         },
         projectType: (projectId) => persistence.readProject(projectId)?.type,
-        hasActiveCodeProject: (projectId) => codeProjectAccess.hasActiveCodeProject(projectId),
+        hasActiveCheckoutProject: (projectId) =>
+          codeProjectAccess.hasActiveCheckoutProject(projectId),
         // The hub's Act item holds only a device that is not the person's; a
         // device the person paired below Full is held to its level instead.
         isPersonDevice: personDevices.isPersonDevice,
@@ -4074,7 +4075,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     yield* Effect.promise(() => threadMessageQueue.recover());
     const sideTaskTurnReaders = {
       folderlessTurns: (threadId: string) =>
-        readToolEnabledChatView(persistence, decodeThreadId(threadId))?.turns,
+        readToolEnabledTextView(persistence, decodeThreadId(threadId))?.turns,
       folderTurns: (threadId: string) =>
         folderTurnProjection.listForThread(decodeThreadId(threadId)),
       checkoutTurns: (threadId: string) =>
@@ -4096,16 +4097,16 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       // navigation does not list answers nothing rather than guessing.
       childStates: (windowId) => {
         const window = decodeWindowId(windowId);
-        const readChat = async () => folderlessThreadService.navigation();
+        const readFolderlessThread = async () => folderlessThreadService.navigation();
         const readWork = async () => folderThreadServiceWithWorkflows.navigation(window);
         const readCode = async () => routeCheckoutThreadService.navigation(window);
-        let chat: ReturnType<typeof readChat> | undefined;
+        let chat: ReturnType<typeof readFolderlessThread> | undefined;
         let work: ReturnType<typeof readWork> | undefined;
         let code: ReturnType<typeof readCode> | undefined;
         return async ({ mode, threadId }) => {
           try {
             if (mode === THREAD_ROUTE.text) {
-              const navigation = await (chat ??= readChat());
+              const navigation = await (chat ??= readFolderlessThread());
               const thread = navigation.threads.find((t) => String(t.id) === threadId);
               if (thread === undefined) return undefined;
               return sideTaskChildState({
@@ -4154,7 +4155,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     // The same facts the receipt shows, read by the host for itself: which
     // window asks to settle a thread does not change what its child is doing.
     threadUnfinishedWorkHost.childStanding = createSideTaskChildStanding({
-      chatRow: (threadId) => folderlessThreadService.navigationRow(decodeThreadId(threadId)),
+      textThreadRow: (threadId) => folderlessThreadService.navigationRow(decodeThreadId(threadId)),
       folderThread: (threadId) => folderThreadProjection.read(decodeThreadId(threadId)),
       workRuntime: (threadId) => observeFolderThreadRuntime(decodeThreadId(threadId)),
       checkoutThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
@@ -4604,8 +4605,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         if (thread === undefined) return false;
         return device
-          ? codeProjectAccess.hasActiveCodeProject(thread.projectId)
-          : canAccessCodeProject(windowId, thread.projectId);
+          ? codeProjectAccess.hasActiveCheckoutProject(thread.projectId)
+          : canAccessCheckoutProject(windowId, thread.projectId);
       } catch {
         return false;
       }

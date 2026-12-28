@@ -121,18 +121,18 @@ export function mobileTodoStartDraft(
   todo: Todo,
   placement: {
     readonly hostId: string;
-    readonly workProjects: ReadonlyArray<{ readonly projectId: string }>;
-    readonly codeProjects: ReadonlyArray<{ readonly projectId: string }>;
+    readonly folderProjects: ReadonlyArray<{ readonly projectId: string }>;
+    readonly checkoutProjects: ReadonlyArray<{ readonly projectId: string }>;
   },
 ): MobileTodoStartDraft {
   const prompt = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
   for (const link of todo.projects) {
     if (String(link.hostId) !== placement.hostId) continue;
     const projectId = String(link.projectId);
-    if (placement.codeProjects.some((project) => project.projectId === projectId)) {
+    if (placement.checkoutProjects.some((project) => project.projectId === projectId)) {
       return { prompt, mode: THREAD_ROUTE.checkout, projectId };
     }
-    if (placement.workProjects.some((project) => project.projectId === projectId)) {
+    if (placement.folderProjects.some((project) => project.projectId === projectId)) {
       return { prompt, mode: THREAD_ROUTE.folder, projectId };
     }
   }

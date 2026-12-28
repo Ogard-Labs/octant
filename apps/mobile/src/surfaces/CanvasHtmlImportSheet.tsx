@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
   importMobileCanvasHtml,
-  mobileChatCanvasHtmlImport,
+  mobileFolderlessCanvasHtmlImport,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { CANVAS_HTML_IMPORT_MAX_BYTES, type CanvasHtmlImportResult } from "@octant/contracts";
@@ -88,7 +88,7 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
     try {
       const result = await importMobileCanvasHtml(
         props.transport,
-        mobileChatCanvasHtmlImport({
+        mobileFolderlessCanvasHtmlImport({
           requestId: globalThis.crypto.randomUUID(),
           threadId: props.threadId,
           projectId: props.projectId,

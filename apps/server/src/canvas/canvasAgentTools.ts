@@ -444,7 +444,7 @@ type CanvasToolOwner =
     };
 
 /** Which owner a text thread's Canvases have: its Chat Project, or the thread alone. */
-type ChatCanvasOwner = "project" | "thread";
+type FolderlessThreadCanvasOwner = "project" | "thread";
 
 type ResolvedCanvasTarget =
   | {
@@ -600,7 +600,7 @@ async function resolveCanvasTarget(
  * wider: a thread in no Project owns its Canvas itself, as it does from a
  * window.
  */
-async function resolveHostRunChatCanvasTarget(
+async function resolveHostRunFolderlessCanvasTarget(
   owner: Extract<CanvasToolOwner, { readonly mode: typeof THREAD_ROUTE.text }>,
   port: CanvasAgentToolPort,
 ): Promise<ResolvedCanvasTarget> {
@@ -639,10 +639,13 @@ const LAYOUT_GROUP_GUIDE =
  * Project has no folder, so its designs reach only images generated in it,
  * and a text thread outside a Project reaches only its own.
  */
-function designAssetGuidance(mode: ThreadRoute, chatOwner: ChatCanvasOwner = "project"): string {
+function designAssetGuidance(
+  mode: ThreadRoute,
+  textOwner: FolderlessThreadCanvasOwner = "project",
+): string {
   const sources =
     mode === THREAD_ROUTE.text
-      ? `Each asset is a generated image made in ${chatOwner === "thread" ? "this thread" : "this Project"}, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}. This thread has no folder, so a file path is refused.`
+      ? `Each asset is a generated image made in ${textOwner === "thread" ? "this thread" : "this Project"}, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}. This thread has no folder, so a file path is refused.`
       : `Each asset is a generated image made in this Project, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}, a file in ${mode === THREAD_ROUTE.folder ? "this thread's folder" : "this thread's checkout"}, {"kind": "project-file", "path": "screens/home.png"} relative to its root (no .., no absolute path, no link that leaves it), or a screenshot this thread kept in its Browser, {"kind": "browser-capture", "captureId": "<captureId from the screenshot result>"}. To redesign an existing site, open it in the Browser, take a screenshot, declare the kept capture as an asset, show it in a before frame, and draw the after frame yourself in HTML and CSS; never copy the page's remote images, styles, or fonts into a frame. Only this thread's own captures resolve, the picture is the small one the Browser keeps (about 40 KB), and it is drawn in the preview but never carried in an export or share.`;
   return `To show a real screenshot, a generated image, or a Project image in a design, declare it in the design's assets as {"assetId": "home-shot", "source": ...} and name it in a frame or in styles as octant-asset:home-shot in src, srcset, url(), or image-set(), written exactly like that. ${sources} The host reads PNG, JPEG, GIF, or WebP (not SVG; draw vector art inline) up to ${String(CANVAS_DESIGN_ASSET_MAX_BYTES / (1024 * 1024))} MB each and ${String(CANVAS_DESIGN_ASSETS_MAX_BYTES / (1024 * 1024))} MB per design, at most ${String(CANVAS_MAX_DESIGN_ASSETS)} per design, and draws a placeholder for one it cannot read; preview names it. The frame itself still loads nothing.`;
 }
@@ -884,7 +887,7 @@ function projectBrandGuidance(projectBrand: CanvasProjectBrand | undefined) {
 function describedGuidance(
   kinds: ReadonlyArray<string>,
   mode: ThreadRoute,
-  chatOwner: ChatCanvasOwner = "project",
+  textOwner: FolderlessThreadCanvasOwner = "project",
   projectBrand?: CanvasProjectBrand,
 ): Readonly<Record<string, string>> {
   const brandGuidance = projectBrandGuidance(projectBrand);
@@ -898,7 +901,7 @@ function describedGuidance(
       kind === "design"
         ? [
             detail,
-            designAssetGuidance(mode, chatOwner),
+            designAssetGuidance(mode, textOwner),
             DESIGN_COMPONENT_GUIDANCE,
             DESIGN_PROTOTYPE_GUIDANCE,
             DESIGN_MOTION_DATA_GUIDANCE,
@@ -913,13 +916,13 @@ function describedGuidance(
 export function canvasToolDescription(
   mode: ThreadRoute,
   scope: "thread" | "run" = "thread",
-  chatOwner: ChatCanvasOwner = "project",
+  textOwner: FolderlessThreadCanvasOwner = "project",
 ): string {
   const where =
     mode === THREAD_ROUTE.text
       ? scope === "run"
         ? "this run"
-        : chatOwner === "thread"
+        : textOwner === "thread"
           ? "this thread"
           : "this Project"
       : mode === THREAD_ROUTE.folder
@@ -1931,7 +1934,7 @@ export function createCanvasAgentTools(
     mode: owner.mode,
     scope: "thread",
     ...(owner.mode === THREAD_ROUTE.text && owner.thread.projectId === undefined
-      ? { chatOwner: "thread" }
+      ? { textOwner: "thread" }
       : {}),
     port: options.port,
     originThreadId: owner.thread.id,
@@ -1944,7 +1947,7 @@ export function createCanvasAgentTools(
         : options.port.brandKit?.(owner.thread.projectId),
     resolveTarget: () =>
       options.hostRun === true && owner.mode === THREAD_ROUTE.text
-        ? resolveHostRunChatCanvasTarget(owner, options.port)
+        ? resolveHostRunFolderlessCanvasTarget(owner, options.port)
         : resolveCanvasTarget(options.windowId, owner, options.port),
   });
 }
@@ -2062,7 +2065,7 @@ function canvasToolSet(options: {
   readonly mode: ThreadRoute;
   readonly scope: "thread" | "run";
   /** Who owns a text thread's Canvases; a Chat Project unless said otherwise. */
-  readonly chatOwner?: ChatCanvasOwner;
+  readonly textOwner?: FolderlessThreadCanvasOwner;
   readonly port: CanvasAgentToolPort;
   readonly originThreadId: string;
   /** The thread or run whose model reads what this tool returns. */
@@ -2084,7 +2087,7 @@ function canvasToolSet(options: {
     definitions: [
       {
         name: CANVAS_TOOL_NAME,
-        description: canvasToolDescription(options.mode, options.scope, options.chatOwner),
+        description: canvasToolDescription(options.mode, options.scope, options.textOwner),
         inputSchema: canvasDefinitionSchema,
       },
     ],
@@ -2168,7 +2171,7 @@ function canvasToolSet(options: {
         return {
           result: {
             blockSchema,
-            guidance: describedGuidance(requested, options.mode, options.chatOwner, projectBrand),
+            guidance: describedGuidance(requested, options.mode, options.textOwner, projectBrand),
             ...(input.blockKinds?.includes("design") === true ? brand : {}),
             ...(examples.length === 0 ? {} : { examples }),
           },

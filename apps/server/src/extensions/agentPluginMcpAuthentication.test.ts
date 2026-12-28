@@ -10,9 +10,9 @@ import type { HostOAuthService } from "../providers/oauth/hostOAuthService";
 import type { ExternalContentIngestionResult } from "../context/externalContentIngestionStore";
 import { McpServerSignIn } from "./mcpServerSignIn";
 import {
-  createExtensionChatResolver,
+  createFolderlessExtensionResolver,
   createStoredExtensionMaterialLoader,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 import { decodeExtensionEffectiveSnapshot } from "@octant/contracts/extension-rpc";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import type { AgentPluginMcpSession } from "./agentPluginMcpClient";
@@ -337,7 +337,7 @@ describe("MCP authentication retirement", () => {
     });
     const state = effective();
     await subject.reconcile(state);
-    const resolver = createExtensionChatResolver({
+    const resolver = createFolderlessExtensionResolver({
       snapshot: () => state,
       resolveEffectiveState: () => state,
       providerFamily: () => state.scope.providerFamily,

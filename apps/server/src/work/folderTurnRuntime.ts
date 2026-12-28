@@ -40,7 +40,7 @@ import type { RuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
 import { boundedToolResultJson } from "../providers/toolResultJson";
 import type { ThreadToolCallRecorder } from "../threadToolCallRecorder";
 import {
-  MAX_WORK_TURN_RESPONSE_BYTES,
+  MAX_FOLDER_TURN_RESPONSE_BYTES,
   type ProviderAttachmentInput,
   type ProviderModelOptionValues,
   type ProviderNativeSetup,
@@ -50,7 +50,7 @@ import {
   type ProviderSessionId,
   type ProviderResumeCursor,
   type StartFolderThreadTurnCommand,
-  DEFAULT_WORK_ACCESS,
+  DEFAULT_FOLDER_THREAD_ACCESS,
   type FolderThreadAccess,
   type FolderTurnFailure,
   type Project,
@@ -551,7 +551,8 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       const announcesNoCall = isNativeHarnessDriverKind(input.driver.kind);
       const recordedOnly = outsideContentRecordedOnly({
         mode: THREAD_ROUTE.folder,
-        executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
+        executionPolicy: folderAccessOf(input.access ?? DEFAULT_FOLDER_THREAD_ACCESS)
+          .executionPolicy,
       });
       // Octant Shield's answer to an approval shows on the transcript beside
       // the turn's tool rows, whether the runtime asked through its session
@@ -574,7 +575,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       if (
         refusesFullAccessSandbox({
           access: {
-            ...folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS),
+            ...folderAccessOf(input.access ?? DEFAULT_FOLDER_THREAD_ACCESS),
             fullAccessSandbox: input.fullAccessSandbox,
           },
           driverKind: input.driver.kind,
@@ -659,7 +660,8 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
             input.sessionTerms,
             {
               strict: startStrict !== false,
-              executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
+              executionPolicy: folderAccessOf(input.access ?? DEFAULT_FOLDER_THREAD_ACCESS)
+                .executionPolicy,
               fullAccessSandbox: startFullAccessSandbox,
               sandboxPolicy: sandboxPolicy !== undefined,
             },
@@ -697,7 +699,8 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
         // at that level does: shell, Git and edits follow it. The provider's
         // own reviewer is enabled only when the host resolved it for this turn
         // (respecting Auto reviewer choice, capability, and Strict taint).
-        executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
+        executionPolicy: folderAccessOf(input.access ?? DEFAULT_FOLDER_THREAD_ACCESS)
+          .executionPolicy,
         ...(input.harnessAutoReviewEnabled === true ? { autoApprove: true } : {}),
         ...(startFullAccessSandbox ? { fullAccessSandbox: true } : {}),
         tools: input.appManagedTools?.definitions ?? [],
@@ -870,8 +873,8 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                     ...(event.kind === "tool-start" ? { toolName: event.toolName } : {}),
                     toolCallId: event.toolCallId,
                     fullAccess:
-                      folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy ===
-                      "full-access",
+                      folderAccessOf(input.access ?? DEFAULT_FOLDER_THREAD_ACCESS)
+                        .executionPolicy === "full-access",
                   });
                   if (observation instanceof Promise) yield* Effect.promise(() => observation);
                 }
@@ -1451,7 +1454,7 @@ function isProviderFailure(error: unknown): error is ProviderFailure {
 }
 
 /**
- * A Work reply bounded to MAX_WORK_TURN_RESPONSE_BYTES. It counts bytes as
+ * A Work reply bounded to MAX_FOLDER_TURN_RESPONSE_BYTES. It counts bytes as
  * deltas arrive: re-encoding the whole reply on every delta made a long reply
  * quadratic. It stops at the first delta that does not fit, because truncating
  * again on every later delta shaved the kept text and its marker each time.
@@ -1464,14 +1467,14 @@ function makeBoundedResponse(): (delta: string) => string {
   return (delta) => {
     if (truncated) return text;
     const deltaBytes = Buffer.byteLength(delta, "utf8");
-    if (bytes + deltaBytes <= MAX_WORK_TURN_RESPONSE_BYTES) {
+    if (bytes + deltaBytes <= MAX_FOLDER_TURN_RESPONSE_BYTES) {
       text += delta;
       bytes += deltaBytes;
       return text;
     }
     truncated = true;
     const kept = Buffer.from(text + delta, "utf8");
-    let end = MAX_WORK_TURN_RESPONSE_BYTES - markerBytes;
+    let end = MAX_FOLDER_TURN_RESPONSE_BYTES - markerBytes;
     // Back off to a character boundary rather than splitting a UTF-8 sequence.
     while (end > 0 && ((kept[end] ?? 0) & 0xc0) === 0x80) end -= 1;
     text = `${kept.subarray(0, end).toString("utf8")}${RESPONSE_TRUNCATION_MARKER}`;

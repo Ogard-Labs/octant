@@ -1,5 +1,5 @@
 import {
-  MAX_CHAT_NDJSON_LINE_BYTES,
+  MAX_FOLDERLESS_NDJSON_LINE_BYTES,
   FolderlessThreadEventFrame,
   type ThreadId,
   decodeHostAnswer,
@@ -20,13 +20,13 @@ export class FolderlessThreadNdjsonFailure extends Error {
  * Iterate Chat event NDJSON from an already-opened Response body.
  * Shared by local FolderlessThreadClient and mobile remote subscribe.
  */
-export async function* iterateChatEventNdjson(
+export async function* iterateFolderlessThreadEventNdjson(
   response: Response,
   threadId: ThreadId,
   afterSequence: number,
   signal: AbortSignal,
 ): AsyncGenerator<FolderlessThreadEventFrame> {
-  for await (const frames of iterateChatEventNdjsonBatches(
+  for await (const frames of iterateFolderlessThreadEventNdjsonBatches(
     response,
     threadId,
     afterSequence,
@@ -37,7 +37,7 @@ export async function* iterateChatEventNdjson(
 }
 
 /** The same frames, with those of one arriving chunk together, so a backlog is drawn once. */
-export async function* iterateChatEventNdjsonBatches(
+export async function* iterateFolderlessThreadEventNdjsonBatches(
   response: Response,
   threadId: ThreadId,
   afterSequence: number,
@@ -48,7 +48,7 @@ export async function* iterateChatEventNdjsonBatches(
   const decodeFrame = decodeHostAnswer(FolderlessThreadEventFrame);
   for await (const lines of iterateNdjsonLineBatches(response.body, {
     signal,
-    maxLineBytes: MAX_CHAT_NDJSON_LINE_BYTES,
+    maxLineBytes: MAX_FOLDERLESS_NDJSON_LINE_BYTES,
     onLineTooLarge: malformedNdjson,
   })) {
     const frames: FolderlessThreadEventFrame[] = [];

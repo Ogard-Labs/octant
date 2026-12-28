@@ -15,7 +15,7 @@ import { assignedCodexHome, threadReachesCheckout } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { CodeFileRootAuthorityPort } from "../code/checkoutThreadService";
 import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import type { CodeRouteService } from "../checkoutThreadRoutes";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { FolderThreadProjection } from "../work/folderThreadProjection";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
@@ -32,7 +32,7 @@ export function repoLessonRoots(deps: {
     | "readThreadWithCheckout"
     | "readCodeCheckout"
   >;
-  readonly code: Pick<CodeRouteService, "read">;
+  readonly code: Pick<CheckoutThreadRouteService, "read">;
   readonly codeSessions: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly codeRoots: CodeFileRootAuthorityPort;
   readonly folderThreads: Pick<FolderThreadProjection, "read">;

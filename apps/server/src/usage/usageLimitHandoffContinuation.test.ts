@@ -84,7 +84,7 @@ function folderlessThread(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function chatView(attemptId: string) {
+function folderlessView(attemptId: string) {
   return decodeFolderlessThreadView({
     thread: folderlessThread(),
     turns: [
@@ -297,7 +297,7 @@ function setup(
     uuid: () => crypto.randomUUID(),
     chat: ports.chat ?? {
       readThread: () => folderlessThread(),
-      readThreadView: () => chatView(ids.attempt),
+      readThreadView: () => folderlessView(ids.attempt),
       execute: async () => ({}),
     },
     work: {
@@ -412,7 +412,7 @@ describe("continuing a thread on the account it was handed to", () => {
     const { run } = setup({
       chat: {
         readThread: () => folderlessThread(),
-        readThreadView: () => chatView(ids.attempt),
+        readThreadView: () => folderlessView(ids.attempt),
         execute,
       },
     });
@@ -492,7 +492,7 @@ describe("continuing a thread on the account it was handed to", () => {
       await detail(chatStop, {
         chat: {
           readThread: () => folderlessThread(),
-          readThreadView: () => chatView(ids.session),
+          readThreadView: () => folderlessView(ids.session),
           execute,
         },
       }),
@@ -501,7 +501,7 @@ describe("continuing a thread on the account it was handed to", () => {
       await detail(chatStop, {
         chat: {
           readThread: () => folderlessThread({ lifecycle: "archived" }),
-          readThreadView: () => chatView(ids.attempt),
+          readThreadView: () => folderlessView(ids.attempt),
           execute,
         },
       }),

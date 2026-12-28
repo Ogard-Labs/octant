@@ -41,19 +41,19 @@ import { t } from "../../language/translate";
 /** Maximum interval between folder thread metadata refreshes while a turn is live. */
 export const WORK_METADATA_REFRESH_INTERVAL_MS = 6_000;
 /** How many turns are read again for what may have changed at the thread's end. */
-const NEWEST_WORK_TURNS = 3;
+const NEWEST_FOLDER_TURNS = 3;
 /**
  * How long after a turn settles its thread is read once more. The computer
  * starts a queued message about a second after the turn before it ended, and
  * no frame says so until the new turn has something to show.
  */
-export const QUEUED_WORK_TURN_READ_MS = 2_000;
+export const QUEUED_FOLDER_TURN_READ_MS = 2_000;
 
 // Both signatures are of the newest turns alone, so a read of those compares
 // with one of the whole window.
 function folderTurnsStateSignature(turns: ReadonlyArray<FolderTurnState>): string {
   return turns
-    .slice(-NEWEST_WORK_TURNS)
+    .slice(-NEWEST_FOLDER_TURNS)
     .map(
       (turn) =>
         `${String(turn.turnId)}:${turn.status}:${turn.failure?.usageLimit === undefined ? "" : "usage-limit"}`,
@@ -64,7 +64,7 @@ function folderTurnsStateSignature(turns: ReadonlyArray<FolderTurnState>): strin
 /** Anything a person would see move in the turns, for the live loop's pace. */
 function folderTurnsActivitySignature(turns: ReadonlyArray<FolderTurnState>): string {
   return turns
-    .slice(-NEWEST_WORK_TURNS)
+    .slice(-NEWEST_FOLDER_TURNS)
     .map(
       (turn) =>
         `${String(turn.turnId)}:${turn.status}:${turn.updatedAt}:${turn.response?.length ?? 0}:${turn.toolSteps?.length ?? 0}`,
@@ -173,7 +173,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
     queuedTurnRead.current = setTimeout(() => {
       if (AppState.currentState !== "active") return;
       void followWith.current?.refresh({ quiet: true, transcriptOnly: true, newestOnly: true });
-    }, QUEUED_WORK_TURN_READ_MS);
+    }, QUEUED_FOLDER_TURN_READ_MS);
   }, []);
   useEffect(() => () => clearTimeout(queuedTurnRead.current), [identity, transport]);
 
@@ -197,7 +197,7 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
           return loadMobileFolderTurns(transport, threadId);
         }
         const newest = await loadMobileFolderTurns(transport, threadId, {
-          limit: NEWEST_WORK_TURNS,
+          limit: NEWEST_FOLDER_TURNS,
         });
         // So many turns came meanwhile that the few no longer touch the ones held.
         return runRef.current === undefined || reachesHeldTurns(runRef.current, newest)

@@ -101,10 +101,10 @@ withWorker("the workflow skill's examples", () => {
     host.realPolicy = true;
     host.workers = makeTestWorkers({ electron, workerEntryPoint });
     await host.start();
-    host.otherProjectRoots.set(host.codeProjectId, host.codeRoot);
+    host.otherProjectRoots.set(host.checkoutProjectId, host.codeRoot);
     const workflows = host.toolService;
-    workflows.held.add(host.codeProjectId);
-    await workflows.write(NAME, exampleSource(), host.codeProjectId);
+    workflows.held.add(host.checkoutProjectId);
+    await workflows.write(NAME, exampleSource(), host.checkoutProjectId);
     host.provider.respond = provider;
     return { host, workflows };
   }
@@ -112,10 +112,15 @@ withWorker("the workflow skill's examples", () => {
   /** Enables the file, starts it with the report and waits for its question. */
   async function startedAtQuestion() {
     const { host, workflows } = await exampleHost();
-    const enabled = await workflows.enableAs(workflows.window, NAME, undefined, host.codeProjectId);
+    const enabled = await workflows.enableAs(
+      workflows.window,
+      NAME,
+      undefined,
+      host.checkoutProjectId,
+    );
     expect(enabled).toMatchObject({ status: "enabled" });
     const started = await workflows.service.start(workflows.window, {
-      projectId: host.codeProjectId,
+      projectId: host.checkoutProjectId,
       name: NAME,
       input: { report: REPORT },
       commandId: randomUUID(),
@@ -132,7 +137,7 @@ withWorker("the workflow skill's examples", () => {
   it("the example validates through the real worker with two agent steps and one question", async () => {
     const { host, workflows } = await exampleHost();
 
-    const checked = await workflows.definitions.check(host.codeProjectId, NAME);
+    const checked = await workflows.definitions.check(host.checkoutProjectId, NAME);
 
     expect(checked).toMatchObject({
       status: "valid",

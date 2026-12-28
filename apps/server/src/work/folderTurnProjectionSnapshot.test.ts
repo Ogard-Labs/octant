@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   decodeProjectId,
   decodeThreadId,
   decodeFolderTurnRequestId,
@@ -32,7 +32,7 @@ import {
 import {
   keepFolderTurnSnapshots,
   readFolderTurnSnapshot,
-  WORK_TURN_SNAPSHOT_SCHEMA_VERSION,
+  FOLDER_TURN_SNAPSHOT_SCHEMA_VERSION,
   writeFolderTurnSnapshot,
 } from "./folderTurnProjectionSnapshot";
 
@@ -75,7 +75,7 @@ const accepted = (thread: string, request: string, prompt: string, acceptedAt: s
   },
   providerSessionId: id("9"),
   prompt,
-  capabilities: WORK_TURN_CAPABILITIES,
+  capabilities: FOLDER_TURN_CAPABILITIES,
   acceptedAt,
 });
 const turnKeys = (thread: string, request: string) => ({
@@ -403,7 +403,7 @@ describe("the Work turn snapshot", () => {
       const connection = storeWithSnapshotAt(through);
       connection
         .prepare("UPDATE work_turn_projection_snapshot SET schema_version = ?")
-        .run(WORK_TURN_SNAPSHOT_SCHEMA_VERSION + 1);
+        .run(FOLDER_TURN_SNAPSHOT_SCHEMA_VERSION + 1);
       expectFullRebuild(connection);
     });
 

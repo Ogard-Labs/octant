@@ -143,14 +143,14 @@ export async function listFolderTurnDecisions(
     sources.projects(windowId),
     sources.threads(windowId),
   ]);
-  const workProjects = new Set(
+  const folderProjects = new Set(
     projects.active
       .filter((project) => project.type === THREAD_ROUTE.folder)
       .map((project) => String(project.id)),
   );
   const pending: PendingRequest[] = [];
   for (const thread of threads) {
-    if (!workProjects.has(String(thread.projectId))) continue;
+    if (!folderProjects.has(String(thread.projectId))) continue;
     if (history?.threadId !== undefined && history.threadId !== String(thread.id)) continue;
     if (thread.lifecycle !== "active" || folderThreadIsDone(thread) || thread.snooze !== undefined)
       continue;

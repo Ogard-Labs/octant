@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
-import { fetchMobileCodeProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
+import { fetchMobileCheckoutProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   changeMobileChatProvider,
@@ -14,7 +14,7 @@ import { fetchMobileProviderCatalog, normalizeMobileModelOptions } from "./mobil
 import {
   createMobileScratchProject,
   createMobileFolderThread,
-  fetchMobileWorkProjects,
+  fetchMobileFolderProjects,
 } from "./mobileFolderThreadClient";
 
 /** What a thread that waits to be made was asked to be, as the person left it. */
@@ -141,11 +141,11 @@ async function makeThread(
   const options =
     thread.modelOptionValues === undefined ? {} : { modelOptionValues: thread.modelOptionValues };
   const findCode = async () =>
-    (await fetchMobileCodeProjects(transport, undefined, { includeScratch: true })).find(
+    (await fetchMobileCheckoutProjects(transport, undefined, { includeScratch: true })).find(
       (project) => project.projectId === projectId,
     );
   const findWork = async () =>
-    (await fetchMobileWorkProjects(transport)).find((project) => project.projectId === projectId);
+    (await fetchMobileFolderProjects(transport)).find((project) => project.projectId === projectId);
 
   let code =
     thread.mode === THREAD_ROUTE.checkout || thread.ownFolder === true

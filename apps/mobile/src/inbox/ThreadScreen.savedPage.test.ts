@@ -28,7 +28,7 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
         lastStanding: undefined as RemoteSessionStanding | undefined,
         shortcuts: {} as ThreadShortcutActions,
         recent: undefined as ReturnType<typeof recentThreadTestSession> | undefined,
-        chatTail: vi.fn(),
+        folderlessTail: vi.fn(),
         noteToolsOff: vi.fn(),
         /** The composer's own press of Send, and the words it holds. */
         composer: {} as {
@@ -67,7 +67,7 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
 // The folder thread's two reads; the computer answers them only while it can be reached.
 vi.mock("@octant/client-runtime", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@octant/client-runtime")),
-  loadMobileChatTail: context.chatTail,
+  loadMobileFolderlessTail: context.folderlessTail,
   loadMobileFolderThread: async (transport: MobileRemoteTransport) => {
     await transport.authenticatedFetch({ method: "GET", path: "/thread" });
     return {
@@ -211,8 +211,8 @@ vi.mock("./useRemoteSessionStanding", () => ({
   useRemoteSessionStanding: () =>
     context.standing ?? { actsAsHostPerson: true, accessLevel: "full" },
 }));
-vi.mock("./thread/chatEventLoop", () => ({
-  runChatEventLoop: async (input: { readonly onView: (view: unknown) => void }) => {
+vi.mock("./thread/folderlessEventLoop", () => ({
+  runFolderlessEventLoop: async (input: { readonly onView: (view: unknown) => void }) => {
     context.streamFrame = input.onView;
   },
 }));
@@ -438,7 +438,7 @@ beforeEach(() => {
   context.recent = undefined;
   context.standing = undefined;
   context.lastStanding = undefined;
-  context.chatTail.mockReset();
+  context.folderlessTail.mockReset();
   context.noteToolsOff.mockReset();
   context.outboxRefusal = undefined;
   context.appListeners.clear();
@@ -456,7 +456,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const chatRow: MobileInboxRow = { ...row, mode: "chat", status: "active" };
+const textThreadRow: MobileInboxRow = { ...row, mode: "chat", status: "active" };
 const toolsOffView = {
   thread: { id: threadId, toolsOff: true, modelId: "fixed-model", providerInstanceId: "provider" },
   turns: [{ id: "first", attempts: [{ outcome: "failed" }] }],
@@ -465,10 +465,10 @@ const toolsOffView = {
 
 it("keeps Tools off history at Full without a composer or thread actions", async () => {
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
-  context.chatTail.mockResolvedValue({ view: toolsOffView, hasEarlier: true });
+  context.folderlessTail.mockResolvedValue({ view: toolsOffView, hasEarlier: true });
   const { transport, state } = computer();
   state.away = false;
-  const { node, root, reach } = await openScreen(transport, { selected: chatRow });
+  const { node, root, reach } = await openScreen(transport, { selected: textThreadRow });
   try {
     expect(node.textContent).toContain("Tools off");
     expect(node.textContent).toContain("Read only");
@@ -507,7 +507,7 @@ it("keeps a saved Tools off page out of the offline composer even with an older 
     page: { mode: "chat", view: toolsOffView },
     savedAt: new Date().toISOString(),
   });
-  const { node, root } = await openScreen(undefined, { selected: chatRow });
+  const { node, root } = await openScreen(undefined, { selected: textThreadRow });
   try {
     expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: toolsOffView });
     expect(context.noteToolsOff).toHaveBeenCalledWith(hostId, threadId);
@@ -523,7 +523,7 @@ it("keeps a saved Tools off page out of the offline composer even with an older 
 it.each([true, false])("honors Tools off offline without a saved page (%s)", async (off) => {
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
   const { node, root } = await openScreen(undefined, {
-    selected: off ? { ...chatRow, toolsOff: true } : chatRow,
+    selected: off ? { ...textThreadRow, toolsOff: true } : textThreadRow,
   });
   try {
     const composer = node.querySelector('[data-testid="composer"]');
@@ -604,8 +604,8 @@ it("says a usage-limit stop in the transcript of a Tools off Chat, which has no 
   const { transport, state } = computer();
   state.away = false;
   const named = async (thread: object) => {
-    context.chatTail.mockResolvedValue({ view: view(thread), hasEarlier: false });
-    const { root } = await openScreen(transport, { selected: chatRow });
+    context.folderlessTail.mockResolvedValue({ view: view(thread), hasEarlier: false });
+    const { root } = await openScreen(transport, { selected: textThreadRow });
     act(() => root.unmount());
     return transcriptCalls.at(-1)?.stopInPill;
   };
@@ -980,12 +980,14 @@ it("offers no earlier Chat page after a refused reopen", async () => {
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
   const { transport, state } = computer();
   state.away = false;
-  context.chatTail.mockResolvedValueOnce({ view: toolsOffView, hasEarlier: true });
-  const first = await openScreen(transport, { selected: chatRow });
+  context.folderlessTail.mockResolvedValueOnce({ view: toolsOffView, hasEarlier: true });
+  const first = await openScreen(transport, { selected: textThreadRow });
   act(() => first.root.unmount());
   transcriptCalls.length = 0;
-  context.chatTail.mockRejectedValueOnce(new MobileInboxFailure("rejected", "Access refused."));
-  const { root, node } = await openScreen(transport, { selected: chatRow });
+  context.folderlessTail.mockRejectedValueOnce(
+    new MobileInboxFailure("rejected", "Access refused."),
+  );
+  const { root, node } = await openScreen(transport, { selected: textThreadRow });
   try {
     expect(transcriptCalls[0]?.chat).toMatchObject({ view: toolsOffView });
     expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: undefined });
@@ -1318,7 +1320,7 @@ it("lists a Chat's images and Canvases as a turn starts or ends, and not with ev
     messages: [],
     lastSequence,
   });
-  context.chatTail.mockResolvedValue({ view: view(1, "streaming"), hasEarlier: false });
+  context.folderlessTail.mockResolvedValue({ view: view(1, "streaming"), hasEarlier: false });
   const reads: Array<string> = [];
   const { transport, state } = computer();
   state.away = false;
@@ -1330,7 +1332,7 @@ it("lists a Chat's images and Canvases as a turn starts or ends, and not with ev
         return transport.authenticatedFetch(input);
       },
     },
-    { selected: chatRow },
+    { selected: textThreadRow },
   );
   const lists = () =>
     ["/api/image/jobs", "/api/canvas/thread-reference-cards"].map(

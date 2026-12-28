@@ -200,7 +200,9 @@ function sweepSummaryCopy(ran: CodeWorktreeCleanupSweepRan): string {
 
 export interface CodeWorktreeSettingsSectionProps {
   readonly offerEnvFileCloning?: boolean;
-  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }> | undefined;
+  readonly checkoutProjects?:
+    | ReadonlyArray<{ readonly id: string; readonly name: string }>
+    | undefined;
   readonly focusedSetting?: SettingsSettingId | undefined;
   readonly settings: CheckoutSettings;
   readonly onUpdate: (input: CheckoutSettingsUpdate) => Promise<boolean>;
@@ -232,7 +234,7 @@ function WorktreeSettingsControls(
   },
 ) {
   const { worktrees, checkLocation, pickLocation, runCleanupNow } = props;
-  const projects = props.codeProjects ?? [];
+  const projects = props.checkoutProjects ?? [];
   const [selectedScope, setSelectedScope] = useState<string>(EVERY_PROJECT);
   const activeProject =
     selectedScope === EVERY_PROJECT

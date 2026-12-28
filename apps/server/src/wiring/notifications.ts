@@ -55,7 +55,7 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
     | "pushRateWindows"
     | "pushReceivingDevicesSlot"
   > &
-  Pick<FolderlessThreadWiring, "chatHiddenThreadIds"> &
+  Pick<FolderlessThreadWiring, "folderlessThreadHiddenThreadIds"> &
   Pick<FoundationsWiring, "folderThreadProjection" | "workCoordinatorProjection"> & {
     readonly folderlessThreadService: Pick<
       FolderlessThreadWiring["folderlessThreadService"],
@@ -89,7 +89,7 @@ function decoded<A>(decode: (value: unknown) => A, value: string): A | undefined
  */
 export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
   const {
-    chatHiddenThreadIds,
+    folderlessThreadHiddenThreadIds,
     hasPushStanding,
     heldSecretValues,
     liveTurns,
@@ -116,13 +116,16 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const modes = enabledModes(settings);
       const filters = settings.mobileThreadViews?.filters ?? [];
       const needsCoordinator = filters.some((filter) => filter.mode === "coordinators");
-      const chatId = decoded(decodeThreadId, threadId);
-      const chat = chatId === undefined ? undefined : persistence.readThreadWithoutFolder(chatId);
+      const folderlessThreadId = decoded(decodeThreadId, threadId);
+      const chat =
+        folderlessThreadId === undefined
+          ? undefined
+          : persistence.readThreadWithoutFolder(folderlessThreadId);
       if (chat !== undefined) {
         if (
           chat.toolsOff === true ||
           !modes.includes(THREAD_ROUTE.text) ||
-          chatHiddenThreadIds().has(threadId)
+          folderlessThreadHiddenThreadIds().has(threadId)
         )
           return undefined;
         if (chat.lifecycle === "deleting" || chat.lifecycle === "deleted") return undefined;
@@ -556,7 +559,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const modes = enabledModes(
         persistence.readShellSettings()?.settings ?? defaultShellSettings(),
       );
-      const hidden = chatHiddenThreadIds();
+      const hidden = folderlessThreadHiddenThreadIds();
       const projectNames = new Map(
         persistence.readProjects().map((project) => [String(project.id), project.name]),
       );

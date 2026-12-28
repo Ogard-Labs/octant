@@ -31,7 +31,7 @@ import {
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
 import { Schema } from "effect";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { MAX_CHAT_ATTACHMENT_BYTES } from "../chat/folderlessAttachmentStore";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "../chat/folderlessAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "../checkoutThreadRoutes";
 import { GitObservationPort } from "../code/gitObservationPort";
 import { GitMutationPort } from "../code/gitMutationPort";
@@ -210,7 +210,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<CheckoutThreadWiring, "folderBrowseService"> &
   Pick<
     ProvidersWiring,
-    "chatDataDirectory" | "extensionApiService" | "imageJobService" | "videoJobService"
+    "textDataDirectory" | "extensionApiService" | "imageJobService" | "videoJobService"
   > &
   Pick<
     FoundationsWiring,
@@ -253,7 +253,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   const {
     agentRunPersistence,
     browserCaptures,
-    chatDataDirectory,
+    textDataDirectory,
     codeRepository,
     contributeChildTools,
     extensionApiService,
@@ -841,7 +841,7 @@ export function wireCanvas(deps: CanvasDependencies) {
               );
               if (attachment === undefined) return undefined;
               const attachmentPath = join(
-                chatDataDirectory,
+                textDataDirectory,
                 "threads",
                 String(request.originThreadId),
                 String(attachment.id),
@@ -909,7 +909,7 @@ export function wireCanvas(deps: CanvasDependencies) {
             await readCanvasRefreshFile({
               filesystem: liveWorkFilesystem,
               file,
-              maxBytes: Math.max(MAX_CHAT_ATTACHMENT_BYTES, MAX_CODE_FILE_BODY_SIZE),
+              maxBytes: Math.max(MAX_FOLDERLESS_ATTACHMENT_BYTES, MAX_CODE_FILE_BODY_SIZE),
             }),
         },
         providerObserved: (providerInstanceId, modelId) => {
@@ -1560,7 +1560,7 @@ export function wireCanvas(deps: CanvasDependencies) {
           return undefined;
         }
       },
-      readChatProjectId: (threadId) => {
+      readMemoryProjectId: (threadId) => {
         try {
           const thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
           return thread?.projectId === undefined ? undefined : String(thread.projectId);

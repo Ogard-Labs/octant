@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
   WINDOWS_SANDBOX_MISSING_REASON,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_NETWORK_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   WINDOWS_STRICT_SHIM_REFUSAL,
@@ -1188,7 +1188,7 @@ describe("Codex launch confinement", () => {
     for (const strict of [true, undefined])
       expect(launch(strict)).toMatchObject({
         status: "refused",
-        failure: { message: WINDOWS_STRICT_CHAT_REFUSAL },
+        failure: { message: WINDOWS_STRICT_FOLDERLESS_REFUSAL },
       });
     expect(prepare).not.toHaveBeenCalled();
   });

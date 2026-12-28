@@ -7,7 +7,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { ProjectStatusMarks } from "./ProjectSidebarSection";
 import { projectThreadRowKey } from "./projectThreadGrouping";
 import { ProjectThreadList, type ProjectThreadListProps } from "./ProjectThreadList";
-import type { ServerCodeProject } from "./serverProjectEntries";
+import type { ServerCheckoutProject } from "./serverProjectEntries";
 
 /**
  * The Code and Work Projects on the person's servers, under the local ones.
@@ -17,7 +17,7 @@ import type { ServerCodeProject } from "./serverProjectEntries";
  * refuses every command a server Project does not take.
  */
 export function ServerProjectsSidebarGroup(props: {
-  readonly projects: ReadonlyArray<ServerCodeProject>;
+  readonly projects: ReadonlyArray<ServerCheckoutProject>;
   /** Server threads in this window; only those in a listed Project appear here. */
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
   readonly activeProjectId?: ProjectId;

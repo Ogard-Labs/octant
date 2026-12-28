@@ -57,7 +57,7 @@ export interface WorkPromotionProjectPort {
  * record of the approval; the port merely creates and reclaims the side
  * effect that the journal records.
  */
-export interface WorkPromotionCheckoutThreadPort {
+export interface FolderPromotionCheckoutThreadPort {
   createApprovalGatedThread(input: {
     readonly authenticatedWindowId: WindowId;
     readonly proposalId: WorkPromotionProposalId;
@@ -89,7 +89,7 @@ export interface WorkPromotionEventStorePort {
 
 export interface WorkPromotionServiceOptions {
   readonly projects: WorkPromotionProjectPort;
-  readonly checkoutThreads: WorkPromotionCheckoutThreadPort;
+  readonly checkoutThreads: FolderPromotionCheckoutThreadPort;
   readonly projection: WorkPromotionProjection;
   readonly eventStore: WorkPromotionEventStorePort;
   readonly actor: typeof EventActor.Type;
@@ -149,7 +149,7 @@ function mapEventStoreFailure(
  */
 export class WorkPromotionService {
   readonly #projects: WorkPromotionProjectPort;
-  readonly #checkoutThreads: WorkPromotionCheckoutThreadPort;
+  readonly #checkoutThreads: FolderPromotionCheckoutThreadPort;
   readonly #projection: WorkPromotionProjection;
   readonly #eventStore: WorkPromotionEventStorePort;
   readonly #actor: typeof EventActor.Type;

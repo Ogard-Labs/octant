@@ -92,7 +92,7 @@ const CANVAS_IMPORT_AUTHORITY = {
  * Project (or none) in its workspace scope and the host checks it before it
  * journals anything.
  */
-export function mobileChatCanvasHtmlImport(input: {
+export function mobileFolderlessCanvasHtmlImport(input: {
   readonly requestId: string;
   readonly threadId: string;
   readonly projectId: string | undefined;

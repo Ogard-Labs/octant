@@ -43,7 +43,7 @@ import {
 } from "@octant/client-runtime";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
-import { createCodeRouteHandler } from "../checkoutThreadRoutes";
+import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { hubActScopeFromHost } from "./hubActScope";
 import { createHubAdministrationRouteHandler } from "./hubAdministrationRoutes";
@@ -275,7 +275,7 @@ function desktopWindow(host: HubTestHost, network: HubTestNetwork) {
 function memberCheckoutThreadRoutes(member: { current?: HubTestHost }) {
   const started: Array<{ readonly projectId: string }> = [];
   const operated: Array<{ readonly kind: string; readonly threadId: string }> = [];
-  const routes = createCodeRouteHandler({
+  const routes = createCheckoutThreadRouteHandler({
     service: {
       navigation: async () => ({ threads: started, activity: [], runtime: [] }),
       execute: async (_window: unknown, command: { readonly kind: string; thread?: unknown }) => {

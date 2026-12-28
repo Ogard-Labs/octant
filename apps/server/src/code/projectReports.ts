@@ -6,7 +6,7 @@ import {
   type CodeProjectReportPage,
   type ProjectId,
 } from "@octant/contracts";
-import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
+import { checkoutTranscriptText } from "../persistence/checkoutTranscriptSearchProjection";
 import { flushDerivedViews } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
@@ -36,7 +36,7 @@ const reportSource = `
     json_extract(worker.thread_json, '$.title') AS title,
     turn.runtime_work_id AS operationId, turn.state, turn.updated_at AS updatedAt,
     max(turn.last_sequence, coalesce(reply.last_sequence, 0), coalesce(rec.sequence, 0)) AS sequence,
-    rec.sequence AS receiptSequence, ${codeTranscriptText("reply", "body_text")} AS replyBody
+    rec.sequence AS receiptSequence, ${checkoutTranscriptText("reply", "body_text")} AS replyBody
   FROM thread_projection AS worker
   JOIN thread_projection AS owner
     ON owner.stream = 'thread.checkout' AND owner.thread_id = json_extract(worker.thread_json, '$.coordinatorThreadId')

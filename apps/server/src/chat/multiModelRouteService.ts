@@ -21,7 +21,7 @@ import {
 import { Schema } from "effect";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import {
-  CHAT_TURN_ROUTE_AGGREGATE_TYPE,
+  FOLDERLESS_TURN_ROUTE_AGGREGATE_TYPE,
   readFolderlessTurnRouteDecision,
 } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -118,7 +118,10 @@ export class MultiModelRouteService {
 
     try {
       this.#persistence.journal.append({
-        aggregate: { aggregateType: CHAT_TURN_ROUTE_AGGREGATE_TYPE, aggregateId: decision.turnId },
+        aggregate: {
+          aggregateType: FOLDERLESS_TURN_ROUTE_AGGREGATE_TYPE,
+          aggregateId: decision.turnId,
+        },
         expectedVersion: 0,
         events: [
           {

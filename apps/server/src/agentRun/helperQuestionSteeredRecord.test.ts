@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ReplayCursor,
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   decodeFolderTurnRequestId,
   type AgentRunId,
   type AgentRunParentThreadId,
@@ -95,7 +95,7 @@ describe("a helper's question steered into its parent's running turn", () => {
             },
             providerSessionId: ids.session,
             prompt: "Delegate the review",
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt: now,
           },
         },

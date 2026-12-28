@@ -86,7 +86,7 @@ import {
   MAX_CODE_OPERATION_TEXT_BYTES,
   OWNER_UNLOCK_HEADER,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   decodeCheckoutAttachmentId,
   decodeCheckoutAttachmentMediaType,
@@ -237,10 +237,10 @@ import {
   type WindowId,
   decodeCheckoutArchivedThreads,
   decodeCodeToolchainInventory,
-  decodeCodeTranscriptSearch,
+  decodeCheckoutTranscriptSearch,
   type ThreadWithCheckout,
   type CodeToolchainInventory,
-  type CodeTranscriptSearch,
+  type CheckoutTranscriptSearch,
 } from "@octant/contracts";
 import {
   decodeCodeOperationEventFrame,
@@ -423,7 +423,7 @@ type BoardBranchRead<Query, Answer> = (
   current: () => boolean,
 ) => Promise<Answer>;
 
-export interface CodeRouteService {
+export interface CheckoutThreadRouteService {
   readonly checkWaitSession?: (
     windowId: WindowId,
     device?: PullRequestPairedSession,
@@ -451,7 +451,7 @@ export interface CodeRouteService {
   readonly searchTranscript?: (
     authenticatedWindowId: WindowId,
     query: string,
-  ) => Promise<CodeTranscriptSearch> | CodeTranscriptSearch;
+  ) => Promise<CheckoutTranscriptSearch> | CheckoutTranscriptSearch;
   /** The threads search across modes may look in: what bootstrap lists. */
   readonly listSearchableThreads?: (
     authenticatedWindowId: WindowId,
@@ -807,7 +807,7 @@ export interface CodeRouteService {
   ) => Promise<void>;
 }
 
-export interface CodeRouteDependencies {
+export interface CheckoutThreadRouteDependencies {
   /**
    * How far the host's own person has read each thread. Rows go out with it
    * only to that person's windows and devices.
@@ -825,7 +825,7 @@ export interface CodeRouteDependencies {
     current: () => boolean,
     signal: AbortSignal,
   ) => Promise<string | undefined>;
-  readonly service: CodeRouteService;
+  readonly service: CheckoutThreadRouteService;
   readonly forgeAccounts?: ForgeAccountSources;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
@@ -929,7 +929,7 @@ const OUTLASTING_GIT_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new
   "merge-run",
 ]);
 
-export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
+export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRouteDependencies) {
   const now = dependencies.now ?? Date.now;
   const heldStreams = new HeldStreamReaders();
   const changes = new ListChanges(now);
@@ -991,7 +991,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
     let admissionCurrent: () => boolean;
     try {
       if (url.searchParams.has("windowId")) {
-        throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+        throw new CheckoutThreadRouteRejected("Code requests cannot supply window identity.", 400);
       }
       principalContext = authenticateRoutePrincipal({
         request,
@@ -1054,7 +1054,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       }
       return failureResponse(
         { category: "invalid", message: publicMessage(error, "Code request is invalid.") },
-        error instanceof CodeRouteRejected ? error.status : 400,
+        error instanceof CheckoutThreadRouteRejected ? error.status : 400,
         origin,
       );
     }
@@ -1195,7 +1195,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           );
         case "transcript-search":
           if (request.method !== "GET" || [...url.searchParams.keys()].some((key) => key !== "q")) {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.service.searchTranscript === undefined) {
             return failureResponse(
@@ -1205,7 +1205,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           return jsonResponse(
-            decodeCodeTranscriptSearch(
+            decodeCheckoutTranscriptSearch(
               await dependencies.service.searchTranscript(
                 authenticatedWindowId,
                 url.searchParams.get("q") ?? "",
@@ -1221,7 +1221,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             query === "invalid" ||
             url.searchParams.size !== (query === undefined ? 0 : 1)
           ) {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           const value = withCodeReadState(
             await dependencies.service.navigation(authenticatedWindowId),
@@ -1255,7 +1255,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const readsCleanup = url.search === "?reads=worktree-cleanup";
           if (!readsCleanup) requireMethodAndEmptyQuery(request, url, "GET");
           else if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           const threadId = decodePathThreadId(route.threadId);
           return jsonResponse(
@@ -1272,7 +1272,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const body = await readBoundedBytes(request, jsonLimit);
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-            throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code requests cannot supply window identity.",
+              400,
+            );
           }
           let command: CheckoutThreadCommand | undefined;
           try {
@@ -1696,7 +1699,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             operation = decodeCodeOperationCommand(value);
           } catch {
-            throw new CodeRouteRejected("Thread command is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Thread command is invalid.", 400);
           }
           if (dependencies.service.executeOperation === undefined) {
             return failureResponse(
@@ -1796,7 +1799,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             }),
           );
           if (operationResult.operationId !== operation.operationId) {
-            throw new CodeRouteRejected("Operation response is unavailable.", 503);
+            throw new CheckoutThreadRouteRejected("Operation response is unavailable.", 503);
           }
           return jsonResponse(operationResult, 200, origin);
         }
@@ -1813,13 +1816,16 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const body = await readBoundedBytes(request, jsonLimit);
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-            throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code requests cannot supply window identity.",
+              400,
+            );
           }
           let command: ProjectTerminalCommand;
           try {
             command = decodeProjectTerminalCommand(value);
           } catch {
-            throw new CodeRouteRejected("Project terminal command is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Project terminal command is invalid.", 400);
           }
           return jsonResponse(
             decodeProjectTerminalResult(
@@ -1868,13 +1874,16 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-            throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code requests cannot supply window identity.",
+              400,
+            );
           }
           let approval: CodeLanguageApprovalRequest;
           try {
             approval = decodeCodeLanguageApprovalRequest(value);
           } catch {
-            throw new CodeRouteRejected("Code language approval is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code language approval is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeLanguageApprovalResult(
@@ -1923,7 +1932,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-            throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code requests cannot supply window identity.",
+              400,
+            );
           }
           const caller = {
             scopeId: authenticatedWindowId,
@@ -1934,7 +1946,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             try {
               return decode(value);
             } catch {
-              throw new CodeRouteRejected("Code debug request is invalid.", 400);
+              throw new CheckoutThreadRouteRejected("Code debug request is invalid.", 400);
             }
           };
           switch (route.kind) {
@@ -1991,11 +2003,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             review = decodeCodeProviderFileReviewCall(value);
           } catch {
-            throw new CodeRouteRejected("Code provider file review is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code provider file review is invalid.", 400);
           }
           const canDecide = callerKind === "local-window" && !agentGrantSession;
           if (review.kind === "decide" && !canDecide)
-            throw new CodeRouteRejected("Only a local window can decide a provider edit.", 403);
+            throw new CheckoutThreadRouteRejected(
+              "Only a local window can decide a provider edit.",
+              403,
+            );
           let active = true;
           const current = () => {
             if (!active || request.signal.aborted || principalAbortSignal?.aborted) return false;
@@ -2015,7 +2030,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           };
           try {
             if (!current())
-              throw new CodeRouteRejected("Code provider file review is unauthorized.", 401);
+              throw new CheckoutThreadRouteRejected(
+                "Code provider file review is unauthorized.",
+                401,
+              );
             const answer =
               dependencies.service.providerFileReview === undefined
                 ? ({ status: "refused", reason: "unsupported" } as const)
@@ -2026,7 +2044,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                     request.signal,
                   );
             if (!current())
-              throw new CodeRouteRejected("Code provider file review is unauthorized.", 401);
+              throw new CheckoutThreadRouteRejected(
+                "Code provider file review is unauthorized.",
+                401,
+              );
             const result = decodeCodeProviderFileReviewResult(answer);
             return jsonResponse(
               result.status === "ready" && !canDecide
@@ -2058,13 +2079,16 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           );
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-            throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code requests cannot supply window identity.",
+              400,
+            );
           }
           const caller = { scopeId: authenticatedWindowId, principal: callerAuthority };
           let featureActive = true;
           const assertFeatureCaller = () => {
             if (!featureActive || request.signal.aborted || principalAbortSignal?.aborted)
-              throw new CodeRouteRejected("Code language read is unauthorized.", 401);
+              throw new CheckoutThreadRouteRejected("Code language read is unauthorized.", 401);
             // A cached transport principal identifies the original window; it
             // cannot authorize a new feature after body/read awaits.
             if (callerKind === "local-window") {
@@ -2079,7 +2103,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                 if (live.windowId !== String(authenticatedWindowId))
                   throw new Error("Window changed");
               } catch {
-                throw new CodeRouteRejected("Code language read is unauthorized.", 401);
+                throw new CheckoutThreadRouteRejected("Code language read is unauthorized.", 401);
               }
             }
           };
@@ -2099,7 +2123,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             try {
               document = decodeCodeLanguageDocumentRequest(value);
             } catch {
-              throw new CodeRouteRejected("Code language document request is invalid.", 400);
+              throw new CheckoutThreadRouteRejected(
+                "Code language document request is invalid.",
+                400,
+              );
             }
             if (document.kind === "change" && document.expectedRevision !== undefined) {
               try {
@@ -2123,7 +2150,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             read = decodeCodeLanguageReadRequest(value);
           } catch {
-            throw new CodeRouteRejected("Code language read is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code language read is invalid.", 400);
           }
 
           if (read.kind === "references" || read.kind === "capabilities") {
@@ -2155,13 +2182,16 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const body = await readBoundedBytes(request, jsonLimit);
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-            throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code requests cannot supply window identity.",
+              400,
+            );
           }
           let input: CodeTerminalInspectionRequest;
           try {
             input = decodeCodeTerminalInspectionRequest(value);
           } catch {
-            throw new CodeRouteRejected("Code terminal inspection is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code terminal inspection is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeTerminalInspection(
@@ -2173,7 +2203,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "terminal-live": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.service.watchTerminal === undefined) {
             return failureResponse(
@@ -2193,7 +2223,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "events": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("HTTP method is not supported for this route.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "HTTP method is not supported for this route.",
+              400,
+            );
           }
           const threadId = decodePathThreadId(route.threadId);
           const { afterSequence, waits } = decodeThreadEventsQuery(url);
@@ -2215,7 +2248,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "operation-events": {
           if (request.method !== "GET" || dependencies.service.subscribeOperation === undefined) {
-            throw new CodeRouteRejected("Code operation replay is unavailable.", 503);
+            throw new CheckoutThreadRouteRejected("Code operation replay is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const operationId = decodePathOperationId(route.operationId);
@@ -2259,7 +2292,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                 // The stream outlives the check the request was admitted by,
                 // and the authority can end while a read waits.
                 if (!liveAdmissionCurrent()) {
-                  throw new CodeRouteRejected("Code request is unauthorized.", 401);
+                  throw new CheckoutThreadRouteRejected("Code request is unauthorized.", 401);
                 }
                 return batch;
               },
@@ -2276,7 +2309,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "conversation": {
           if (request.method !== "GET" || dependencies.service.conversation === undefined) {
-            throw new CodeRouteRejected("Conversation is unavailable.", 503);
+            throw new CheckoutThreadRouteRejected("Conversation is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const answersRead = approvalAnswersRead(url, request);
@@ -2298,7 +2331,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "conversation-window": {
           if (request.method !== "GET" || dependencies.service.conversationWindow === undefined) {
-            throw new CodeRouteRejected("Conversation is unavailable.", 503);
+            throw new CheckoutThreadRouteRejected("Conversation is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const answersRead = approvalAnswersRead(url, request);
@@ -2326,7 +2359,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "operation-steps": {
           if (request.method !== "GET" || dependencies.service.turnSteps === undefined) {
-            throw new CodeRouteRejected("Turn steps are unavailable.", 503);
+            throw new CheckoutThreadRouteRejected("Turn steps are unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const operationId = decodePathOperationId(route.operationId);
@@ -2378,16 +2411,19 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const body = await readBoundedBytes(request, jsonLimit);
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-            throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code requests cannot supply window identity.",
+              400,
+            );
           }
           let command: CodeFollowUpCommand;
           try {
             command = decodeCodeFollowUpCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code follow-up command is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code follow-up command is invalid.", 400);
           }
           if (String(command.threadId) !== String(threadId)) {
-            throw new CodeRouteRejected("Code follow-up thread mismatch.", 400);
+            throw new CheckoutThreadRouteRejected("Code follow-up thread mismatch.", 400);
           }
           return jsonResponse(
             decodeCheckoutThreadFollowUpUpdated(
@@ -2403,7 +2439,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           const current = () => liveAdmissionCurrent() && admissionCurrent();
           if (callerAuthority !== "local-window" || agentGrantSession || !current()) {
-            throw new CodeRouteRejected(
+            throw new CheckoutThreadRouteRejected(
               "Preview branches in a local window or on your paired device with Full access.",
               403,
             );
@@ -2430,12 +2466,13 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             try {
               query = decodeQuery(parseJson(body));
             } catch {
-              throw new CodeRouteRejected("Branch selection is invalid.", 400);
+              throw new CheckoutThreadRouteRejected("Branch selection is invalid.", 400);
             }
-            if (!current()) throw new CodeRouteRejected("Branch preview access changed.", 403);
+            if (!current())
+              throw new CheckoutThreadRouteRejected("Branch preview access changed.", 403);
             const result = await check(authenticatedWindowId, query, signal, current);
             if (!current() || signal.aborted)
-              throw new CodeRouteRejected("Branch preview access changed.", 403);
+              throw new CheckoutThreadRouteRejected("Branch preview access changed.", 403);
             return jsonResponse(decodeAnswer(result), 200, origin);
           }
           return await (route.kind === "branch-conflicts"
@@ -2463,13 +2500,16 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const body = await readBoundedBytes(request, jsonLimit);
           const value = parseJson(body);
           if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, "windowId")) {
-            throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code requests cannot supply window identity.",
+              400,
+            );
           }
           let query: CodeBoardQuery;
           try {
             query = decodeCodeBoardQuery(value);
           } catch {
-            throw new CodeRouteRejected("Board query is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Board query is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeBoardView(
@@ -2531,7 +2571,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodePlannerCommand(value);
           } catch {
-            throw new CodeRouteRejected("The board survey command is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("The board survey command is invalid.", 400);
           }
           return jsonResponse(
             decodeCodePlannerCommandOutcome(
@@ -2577,7 +2617,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodePlannerProposalCommand(value);
           } catch {
-            throw new CodeRouteRejected("The coordinator proposal command is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "The coordinator proposal command is invalid.",
+              400,
+            );
           }
           return jsonResponse(
             decodeCodePlannerProposalOutcome(
@@ -2602,9 +2645,9 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           if (!dependencies.forgeAccounts)
-            throw new CodeRouteRejected("Forge accounts are unavailable.", 503);
+            throw new CheckoutThreadRouteRejected("Forge accounts are unavailable.", 503);
           const accounts = await readForgeAccounts(dependencies.forgeAccounts, request.signal);
-          if (!admissionCurrent()) throw new CodeRouteRejected("The pairing ended.", 401);
+          if (!admissionCurrent()) throw new CheckoutThreadRouteRejected("The pairing ended.", 401);
           return jsonResponse(accounts, 200, origin, { "cache-control": "no-store" });
         }
         case "project-pull-requests": {
@@ -2624,7 +2667,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             query = decodeCodeProjectPullRequestQuery(value);
           } catch {
-            throw new CodeRouteRejected("Project pull-request query is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Project pull-request query is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestView(
@@ -2651,7 +2694,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestRefreshCommand(value);
           } catch {
-            throw new CodeRouteRejected("Project pull-request refresh is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Project pull-request refresh is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestView(
@@ -2685,7 +2728,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             query = decodeCodeProjectPullRequestDetailQuery(value);
           } catch {
-            throw new CodeRouteRejected("Project pull-request detail query is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Project pull-request detail query is invalid.",
+              400,
+            );
           }
           return jsonResponse(
             decodeCodeProjectPullRequestDetailView(
@@ -2718,7 +2764,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestDetailRefreshCommand(value);
           } catch {
-            throw new CodeRouteRejected("Project pull-request detail refresh is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Project pull-request detail refresh is invalid.",
+              400,
+            );
           }
           return jsonResponse(
             decodeCodeProjectPullRequestDetailView(
@@ -2749,7 +2798,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestMergeCommand(value);
           } catch {
-            throw new CodeRouteRejected("Project pull-request merge is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Project pull-request merge is invalid.", 400);
           }
           const unlockRefused = ownerUnlockRefusal(body);
           if (unlockRefused !== undefined) {
@@ -2794,7 +2843,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestStackMergeCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request stack merge is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code project pull-request stack merge is invalid.",
+              400,
+            );
           }
           const unlockRefused = ownerUnlockRefusal(body);
           if (unlockRefused !== undefined) {
@@ -2849,7 +2901,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestStackRebaseCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request stack rebase is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code project pull-request stack rebase is invalid.",
+              400,
+            );
           }
           return jsonResponse(
             decodeCodeProjectPullRequestStackRebaseOutcome(
@@ -2895,7 +2950,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             query = decodeCodeProjectPullRequestActionContextQuery(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request context query is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code project pull-request context query is invalid.",
+              400,
+            );
           }
           return jsonResponse(
             decodeCodeProjectPullRequestActionContext(
@@ -2941,7 +2999,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestActionCommand(value);
           } catch {
-            throw new CodeRouteRejected("Project pull-request action is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Project pull-request action is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestActionOutcome(
@@ -2987,7 +3045,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestImplementationThreadCommand(value);
           } catch {
-            throw new CodeRouteRejected("Project pull request thread command is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Project pull request thread command is invalid.",
+              400,
+            );
           }
           return jsonResponse(
             decodeCodeProjectPullRequestImplementationThreadOutcome(
@@ -3024,7 +3085,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                 ? decodeGitlabSwitchTarget(value)
                 : decodeCodeProjectPullRequestSwitchTarget(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request switch query is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "Code project pull-request switch query is invalid.",
+              400,
+            );
           }
           return jsonResponse(
             decodeCodeProjectPullRequestSwitchesView(
@@ -3073,7 +3137,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             try {
               command = decodeCodeProjectPullRequestMergeWhenReadyCommand(value);
             } catch {
-              throw new CodeRouteRejected("Merge when ready command is invalid.", 400);
+              throw new CheckoutThreadRouteRejected("Merge when ready command is invalid.", 400);
             }
             // Turning Merge when ready on hands the merge to the forge, so it
             // asks what a merge asks; turning it off merges nothing.
@@ -3110,7 +3174,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestAutoFixCommand(value);
           } catch {
-            throw new CodeRouteRejected("Auto-fix command is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Auto-fix command is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestSwitchOutcome(
@@ -3155,7 +3219,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             activityQuery = decodeActivityQuery(value);
           } catch {
-            throw new CodeRouteRejected("The Code Home activity request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected(
+              "The Code Home activity request is invalid.",
+              400,
+            );
           }
           const view = await dependencies.homeActivity.read(
             authenticatedWindowId,
@@ -3168,7 +3235,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             ),
           );
           if (!admissionCurrent()) {
-            throw new CodeRouteRejected("Code Home activity admission ended during the read.", 409);
+            throw new CheckoutThreadRouteRejected(
+              "Code Home activity admission ended during the read.",
+              409,
+            );
           }
           return jsonResponse(encodeActivityView(view), 200, origin);
         }
@@ -3194,7 +3264,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           if (!admissionCurrent()) {
-            throw new CodeRouteRejected("Branches-to-push admission ended before the read.", 409);
+            throw new CheckoutThreadRouteRejected(
+              "Branches-to-push admission ended before the read.",
+              409,
+            );
           }
           const outcome = await dependencies.branchesToPush.read(
             authenticatedWindowId,
@@ -3205,7 +3278,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             ),
           );
           if (!admissionCurrent()) {
-            throw new CodeRouteRejected("Branches-to-push admission ended during the read.", 409);
+            throw new CheckoutThreadRouteRejected(
+              "Branches-to-push admission ended during the read.",
+              409,
+            );
           }
           if (outcome.status === "failed") {
             return failureResponse(
@@ -3228,7 +3304,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             activity = decodeCheckoutThreadComposerActivity(value);
           } catch {
-            throw new CodeRouteRejected("Composer activity is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Composer activity is invalid.", 400);
           }
           await dependencies.service.noteComposerActivity(authenticatedWindowId, activity);
           return new Response(null, { status: 204, headers: corsHeaders(origin) });
@@ -3236,7 +3312,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "operation-content": {
           requireMethodAndEmptyQuery(request, url, "GET");
           if (dependencies.service.readOperationContent === undefined) {
-            throw new CodeRouteRejected("Operation evidence is unavailable.", 503);
+            throw new CheckoutThreadRouteRejected("Operation evidence is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const operationId = decodePathOperationId(route.operationId);
@@ -3267,7 +3343,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             text = fatalUtf8.decode(body);
           } catch {
-            throw new CodeRouteRejected("File content must be valid UTF-8.", 400);
+            throw new CheckoutThreadRouteRejected("File content must be valid UTF-8.", 400);
           }
           const result = await dependencies.service.saveFile(
             authenticatedWindowId,
@@ -3278,7 +3354,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "file-open": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           const openInput = decodeFileOpenQuery(url);
           return jsonResponse(
@@ -3294,7 +3370,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "file-cited": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.service.openCitedFile === undefined) {
             return failureResponse(
@@ -3318,7 +3394,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "line-attribution": {
           if (request.method !== "GET" || url.searchParams.size !== 1)
-            throw new CodeRouteRejected("Line attribution request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Line attribution request is invalid.", 400);
           if ((callerKind !== "local-window" && !directlyPaired) || !admissionCurrent())
             return failureResponse(
               { category: "unauthorized", message: "Line attribution is unauthorized." },
@@ -3331,7 +3407,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             if (raw === null || raw.length > 32_768) throw new Error();
             input = decodeCodeLineAttributionQuery(JSON.parse(raw));
           } catch {
-            throw new CodeRouteRejected("Line attribution request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Line attribution request is invalid.", 400);
           }
           const result = (await dependencies.service.readLineAttribution?.(
             authenticatedWindowId,
@@ -3357,7 +3433,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           const current = () => liveAdmissionCurrent() && admissionCurrent();
           if (callerAuthority !== "local-window" || agentGrantSession || !current())
-            throw new CodeRouteRejected(
+            throw new CheckoutThreadRouteRejected(
               "Compare changes in a local window or on your paired device with Full access.",
               403,
             );
@@ -3366,14 +3442,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             query = decodeCodeChangesSinceMessageQuery(parseJson(body));
           } catch {
-            throw new CodeRouteRejected("The selected message is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("The selected message is invalid.", 400);
           }
           const signal = AbortSignal.any([
             request.signal,
             AbortSignal.timeout(60_000),
             ...(principalAbortSignal ? [principalAbortSignal] : []),
           ]);
-          if (!current()) throw new CodeRouteRejected("Checkout access changed.", 403);
+          if (!current()) throw new CheckoutThreadRouteRejected("Checkout access changed.", 403);
           const result = (await dependencies.service.readChangesSinceMessage?.(
             authenticatedWindowId,
             query,
@@ -3382,7 +3458,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             status: "unavailable",
             explanation: "This host cannot compare changes since a message.",
           };
-          if (!current()) throw new CodeRouteRejected("Checkout access changed.", 403);
+          if (!current()) throw new CheckoutThreadRouteRejected("Checkout access changed.", 403);
           return jsonResponse(decodeCodeChangesSinceMessageResult(result), 200, origin);
         }
         case "git-history": {
@@ -3391,15 +3467,15 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             url.searchParams.size !== 1 ||
             !url.searchParams.has("query")
           )
-            throw new CodeRouteRejected("Git history request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Git history request is invalid.", 400);
           const raw = url.searchParams.get("query") ?? "";
           if (raw.length > 32768)
-            throw new CodeRouteRejected("Git history query is too large.", 400);
+            throw new CheckoutThreadRouteRejected("Git history query is too large.", 400);
           let query: GitHistoryQuery;
           try {
             query = decodeGitHistoryQuery(JSON.parse(raw));
           } catch {
-            throw new CodeRouteRejected("Git history request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Git history request is invalid.", 400);
           }
           if (dependencies.service.readGitHistory === undefined)
             return jsonResponse(
@@ -3416,7 +3492,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "file-listing": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.service.listFiles === undefined) {
             return failureResponse(
@@ -3439,7 +3515,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "file-search": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.service.searchFiles === undefined) {
             return failureResponse(
@@ -3462,7 +3538,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "file-watch": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.service.watchFiles === undefined) {
             return failureResponse(
@@ -3485,7 +3561,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "test-listing": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.service.listTests === undefined) {
             return failureResponse(
@@ -3507,7 +3583,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "test-status": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.service.readRepositoryTestStatus === undefined) {
             return failureResponse(
@@ -3539,7 +3615,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const threadHeader = request.headers.get(THREAD_HEADERS.checkout.threadId);
           if (threadHeader === null || threadHeader.trim() === "") {
-            throw new CodeRouteRejected("Code evidence requires a thread identity.", 400);
+            throw new CheckoutThreadRouteRejected("Code evidence requires a thread identity.", 400);
           }
           const threadId = decodeThreadId(threadHeader);
           const body = await readBoundedBytes(request, MAX_CODE_OPERATION_TEXT_BYTES);
@@ -3547,10 +3623,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             text = fatalUtf8.decode(body);
           } catch {
-            throw new CodeRouteRejected("Code evidence must be valid UTF-8.", 400);
+            throw new CheckoutThreadRouteRejected("Code evidence must be valid UTF-8.", 400);
           }
           if (text.trim() === "") {
-            throw new CodeRouteRejected("Code evidence cannot be empty.", 400);
+            throw new CheckoutThreadRouteRejected("Code evidence cannot be empty.", 400);
           }
           return jsonResponse(
             decodeCodeEvidenceReference(
@@ -3577,7 +3653,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             input = decodeCodeEvidenceBatchRequest(value);
           } catch {
-            throw new CodeRouteRejected("Code evidence batch is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code evidence batch is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeEvidenceBatchResponse(
@@ -3606,7 +3682,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (request.method === "PUT") {
             const upload = readAttachmentUpload(request);
-            const bytes = await readBoundedBytes(request, MAX_CODE_ATTACHMENT_BYTES);
+            const bytes = await readBoundedBytes(request, MAX_CHECKOUT_ATTACHMENT_BYTES);
             return jsonResponse(
               decodeCheckoutAttachmentReference(
                 await service.stageAttachment(authenticatedWindowId, {
@@ -3631,7 +3707,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return jsonResponse({ status: "discarded" }, 200, origin);
           }
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           const identity = readAttachmentIdentity(url);
           const bytes = await service.readAttachment(authenticatedWindowId, identity.threadId, {
@@ -3661,7 +3737,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           const identity = readAttachmentIdentity(url);
           const size = readAttachmentPictureSize(url);
@@ -3684,10 +3760,13 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "checkout-submodules": {
           if (request.method !== "GET") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (dependencies.checkoutSubmodules === undefined) {
-            throw new CodeRouteRejected("Checkout submodule inspection is unavailable.", 503);
+            throw new CheckoutThreadRouteRejected(
+              "Checkout submodule inspection is unavailable.",
+              503,
+            );
           }
           const threadId = decodeThreadId(route.threadId);
           const checkoutId = decodeCodeCheckoutId(route.checkoutId);
@@ -3701,16 +3780,19 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "checkout-submodules-init": {
           if (request.method !== "POST") {
-            throw new CodeRouteRejected("Code request is invalid.", 400);
+            throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
           }
           if (callerAuthority !== "local-window") {
-            throw new CodeRouteRejected(
+            throw new CheckoutThreadRouteRejected(
               "Submodules can be initialized only from a window on this computer or a device you paired.",
               403,
             );
           }
           if (dependencies.checkoutSubmodules === undefined) {
-            throw new CodeRouteRejected("Checkout submodule initialization is unavailable.", 503);
+            throw new CheckoutThreadRouteRejected(
+              "Checkout submodule initialization is unavailable.",
+              503,
+            );
           }
           const threadId = decodeThreadId(route.threadId);
           const checkoutId = decodeCodeCheckoutId(route.checkoutId);
@@ -3728,7 +3810,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
       }
     } catch (error) {
-      if (error instanceof CodeRouteRejected) {
+      if (error instanceof CheckoutThreadRouteRejected) {
         return failureResponse(
           {
             category:
@@ -3849,22 +3931,22 @@ function readAttachmentUpload(request: Request): {
 } {
   const threadHeader = request.headers.get(THREAD_HEADERS.checkout.threadId);
   if (threadHeader === null || threadHeader.trim() === "") {
-    throw new CodeRouteRejected("Code attachment requires a thread identity.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment requires a thread identity.", 400);
   }
   const attachmentHeader = request.headers.get(THREAD_HEADERS.checkout.attachmentId);
   if (attachmentHeader === null || attachmentHeader.trim() === "") {
-    throw new CodeRouteRejected("Code attachment requires an attachment identity.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment requires an attachment identity.", 400);
   }
   const encodedDisplayName = request.headers.get(THREAD_HEADERS.checkout.displayName);
   if (encodedDisplayName === null || encodedDisplayName.trim() === "") {
-    throw new CodeRouteRejected("Code attachment requires a display name.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment requires a display name.", 400);
   }
   const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   let displayName: string;
   try {
     displayName = decodeURIComponent(encodedDisplayName);
   } catch {
-    throw new CodeRouteRejected("Code attachment display name is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment display name is invalid.", 400);
   }
   try {
     return {
@@ -3874,7 +3956,7 @@ function readAttachmentUpload(request: Request): {
       mediaType: decodeCheckoutAttachmentMediaType(mediaType),
     };
   } catch {
-    throw new CodeRouteRejected("Code attachment metadata is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment metadata is invalid.", 400);
   }
 }
 
@@ -3893,7 +3975,7 @@ function readAttachmentTarget(url: URL): {
       attachmentId: decodeCheckoutAttachmentId(url.searchParams.get("attachment") ?? ""),
     };
   } catch {
-    throw new CodeRouteRejected("Code attachment reference is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment reference is invalid.", 400);
   }
 }
 
@@ -3901,7 +3983,7 @@ function readAttachmentPictureSize(url: URL): AttachmentPictureSize {
   try {
     return decodeAttachmentPictureSize(url.searchParams.get("size"));
   } catch {
-    throw new CodeRouteRejected("Code attachment reference is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment reference is invalid.", 400);
   }
 }
 
@@ -3911,7 +3993,7 @@ function readAttachmentPictureSize(url: URL): AttachmentPictureSize {
  * echoing it served an attached `text/html` or `image/svg+xml` as an active
  * page; anything else is handed back as a download of bytes.
  */
-const CODE_ATTACHMENT_SERVED_TYPES: ReadonlySet<string> = new Set([
+const CHECKOUT_ATTACHMENT_SERVED_TYPES: ReadonlySet<string> = new Set([
   "image/png",
   "image/jpeg",
   "image/gif",
@@ -3932,7 +4014,7 @@ const CODE_ATTACHMENT_SERVED_TYPES: ReadonlySet<string> = new Set([
  * their digest; other files are not kept.
  */
 function attachmentReadHeaders(mediaType: string): Readonly<Record<string, string>> {
-  const shown = CODE_ATTACHMENT_SERVED_TYPES.has(mediaType);
+  const shown = CHECKOUT_ATTACHMENT_SERVED_TYPES.has(mediaType);
   const media = shown && (mediaType.startsWith("image/") || mediaType.startsWith("video/"));
   return {
     "content-type": shown ? mediaType : "application/octet-stream",
@@ -3955,10 +4037,10 @@ function readAttachmentIdentity(url: URL): {
   if (
     !Number.isSafeInteger(byteLength) ||
     byteLength <= 0 ||
-    byteLength > MAX_CODE_ATTACHMENT_BYTES ||
+    byteLength > MAX_CHECKOUT_ATTACHMENT_BYTES ||
     !/^[a-f0-9]{64}$/.test(digest)
   ) {
-    throw new CodeRouteRejected("Code attachment reference is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment reference is invalid.", 400);
   }
   const target = readAttachmentTarget(url);
   try {
@@ -3969,7 +4051,7 @@ function readAttachmentIdentity(url: URL): {
       digest,
     };
   } catch {
-    throw new CodeRouteRejected("Code attachment reference is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code attachment reference is invalid.", 400);
   }
 }
 
@@ -4127,7 +4209,7 @@ function contentResponse(content: CodeContentRead, origin: string | null): Respo
     content.byteLength < 0 ||
     content.byteLength > MAX_CODE_OPERATION_EVIDENCE_BYTES
   ) {
-    throw new CodeRouteRejected("Content is unavailable.", 503);
+    throw new CheckoutThreadRouteRejected("Content is unavailable.", 503);
   }
   const contentDigest = decodeDigest(content.digest);
   return new Response(Buffer.from(content.bytes), {
@@ -4147,7 +4229,7 @@ function decodePathThreadId(value: string): ThreadId {
   try {
     return decodeThreadId(decodeURIComponent(value));
   } catch {
-    throw new CodeRouteRejected("Thread ID is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Thread ID is invalid.", 400);
   }
 }
 
@@ -4155,7 +4237,7 @@ function decodePathOperationId(value: string): CodeOperationId {
   try {
     return decodeCodeOperationId(decodeURIComponent(value));
   } catch {
-    throw new CodeRouteRejected("Code operation ID is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code operation ID is invalid.", 400);
   }
 }
 
@@ -4165,7 +4247,7 @@ function decodePathContentId(value: string): string {
     if (!UUID_PATTERN.test(decoded)) throw new Error("invalid content id");
     return decodeContentId(decoded);
   } catch {
-    throw new CodeRouteRejected("Content ID is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Content ID is invalid.", 400);
   }
 }
 
@@ -4176,7 +4258,7 @@ function decodeThreadEventsQuery(url: URL): {
   const wait = url.searchParams.get("wait");
   if (wait === null) return { afterSequence: decodeReplayCursor(url), waits: true };
   if (wait !== "0" || url.searchParams.size !== 2) {
-    throw new CodeRouteRejected("Replay cursor is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Replay cursor is invalid.", 400);
   }
   return {
     afterSequence: decodeReplayCursorValue(url.searchParams.get("afterSequence")),
@@ -4186,30 +4268,30 @@ function decodeThreadEventsQuery(url: URL): {
 
 function decodeReplayCursor(url: URL): number {
   if (url.searchParams.size !== 1) {
-    throw new CodeRouteRejected("Replay cursor is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Replay cursor is invalid.", 400);
   }
   return decodeReplayCursorValue(url.searchParams.get("afterSequence"));
 }
 
 function decodeReplayCursorValue(value: string | null): number {
   if (value === null || !/^(?:0|[1-9]\d*)$/.test(value)) {
-    throw new CodeRouteRejected("Replay cursor is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Replay cursor is invalid.", 400);
   }
   try {
     return decodeGlobalSequence(Number(value));
   } catch {
-    throw new CodeRouteRejected("Replay cursor is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Replay cursor is invalid.", 400);
   }
 }
 
 function decodeOperationReplayCursor(url: URL): number {
   const value = url.searchParams.get("afterCursor");
   if (value === null || url.searchParams.size !== 1 || !/^(?:0|[1-9]\d*)$/.test(value)) {
-    throw new CodeRouteRejected("Code operation replay cursor is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code operation replay cursor is invalid.", 400);
   }
   const cursor = Number(value);
   if (!Number.isSafeInteger(cursor)) {
-    throw new CodeRouteRejected("Code operation replay cursor is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code operation replay cursor is invalid.", 400);
   }
   return cursor;
 }
@@ -4227,7 +4309,7 @@ function decodeConversationPageQuery(url: URL): {
     !/^(?:0|[1-9]\d*)$/.test(after) ||
     !/^[1-9]\d*$/.test(requestedLimit)
   ) {
-    throw new CodeRouteRejected("Conversation cursor is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Conversation cursor is invalid.", 400);
   }
   const afterCursor = Number(after);
   const limit = Number(requestedLimit);
@@ -4236,7 +4318,7 @@ function decodeConversationPageQuery(url: URL): {
     !Number.isSafeInteger(limit) ||
     limit > MAX_CODE_CONVERSATION_PAGE_SIZE
   ) {
-    throw new CodeRouteRejected("Conversation cursor is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Conversation cursor is invalid.", 400);
   }
   return { afterCursor, limit };
 }
@@ -4257,7 +4339,7 @@ function decodeTurnStepsQuery(url: URL): CheckoutConversationTurnStepsRequest {
     !/^(0|[1-9][0-9]{0,3})$/.test(after[0] ?? "0") ||
     !/^[1-9][0-9]{0,2}$/.test(limit[0] ?? "256")
   ) {
-    throw new CodeRouteRejected("Code turn steps query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code turn steps query is invalid.", 400);
   }
   try {
     return decodeCheckoutConversationTurnStepsRequest({
@@ -4265,7 +4347,7 @@ function decodeTurnStepsQuery(url: URL): CheckoutConversationTurnStepsRequest {
       limit: Number(limit[0] ?? "256"),
     });
   } catch {
-    throw new CodeRouteRejected("Code turn steps query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code turn steps query is invalid.", 400);
   }
 }
 
@@ -4280,7 +4362,7 @@ function decodeConversationWindowQuery(url: URL): CodeConversationWindowRequest 
     !/^[1-9][0-9]{0,2}$/.test(limit[0] ?? "") ||
     anchors.some((anchor) => url.searchParams.getAll(anchor).length > 1)
   ) {
-    throw new CodeRouteRejected("Conversation window query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Conversation window query is invalid.", 400);
   }
   const before = url.searchParams.get("before");
   const through = url.searchParams.get("through");
@@ -4291,7 +4373,7 @@ function decodeConversationWindowQuery(url: URL): CodeConversationWindowRequest 
       ...(through === null ? {} : { through }),
     });
   } catch {
-    throw new CodeRouteRejected("Conversation window query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Conversation window query is invalid.", 400);
   }
 }
 
@@ -4312,7 +4394,7 @@ function decodeFileListingQuery(url: URL): Omit<CodeFileListingInput, "signal"> 
     (rootOnly !== null && (rootOnly !== "1" || directory !== null)) ||
     url.searchParams.size > (directory === null && rootOnly === null ? 2 : 3)
   ) {
-    throw new CodeRouteRejected("Code file listing query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code file listing query is invalid.", 400);
   }
   try {
     return {
@@ -4322,7 +4404,7 @@ function decodeFileListingQuery(url: URL): Omit<CodeFileListingInput, "signal"> 
       ...(directory === null ? {} : { directory: decodeCodeProjectFilePath(directory) }),
     };
   } catch {
-    throw new CodeRouteRejected("Code file listing query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code file listing query is invalid.", 400);
   }
 }
 
@@ -4344,7 +4426,7 @@ function decodeFileSearchQuery(url: URL): Omit<CodeSearchFilesInput, "signal"> {
     query.length > MAX_CODE_SEARCH_QUERY_LENGTH ||
     url.searchParams.size > 4
   ) {
-    throw new CodeRouteRejected("Code search query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code search query is invalid.", 400);
   }
   try {
     return {
@@ -4354,7 +4436,7 @@ function decodeFileSearchQuery(url: URL): Omit<CodeSearchFilesInput, "signal"> {
       query,
     };
   } catch {
-    throw new CodeRouteRejected("Code search query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code search query is invalid.", 400);
   }
 }
 
@@ -4375,7 +4457,7 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
     (rootOnly !== null && rootOnly !== "1") ||
     url.searchParams.size !== 2 + targets
   ) {
-    throw new CodeRouteRejected("Code file watch query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code file watch query is invalid.", 400);
   }
   try {
     if (folder !== null && !folder.startsWith("/")) throw new Error("not absolute");
@@ -4405,7 +4487,7 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
         : {}),
     };
   } catch {
-    throw new CodeRouteRejected("Code file watch query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code file watch query is invalid.", 400);
   }
 }
 
@@ -4420,7 +4502,7 @@ function decodeTerminalLiveQuery(url: URL): CodeTerminalLiveRequest {
     (operationId === null ? 0 : 1) +
     (replayLines === null ? 0 : 1);
   if (url.searchParams.size !== allowed) {
-    throw new CodeRouteRejected("Code terminal live query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code terminal live query is invalid.", 400);
   }
   try {
     return decodeCodeTerminalLiveRequest({
@@ -4432,7 +4514,7 @@ function decodeTerminalLiveQuery(url: URL): CodeTerminalLiveRequest {
       ...(replayLines === null ? {} : { replayLines: Number(replayLines) }),
     });
   } catch {
-    throw new CodeRouteRejected("Code terminal live query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code terminal live query is invalid.", 400);
   }
 }
 
@@ -4446,7 +4528,7 @@ function decodeFileOpenQuery(url: URL): Omit<CodeFileOpenInput, "signal"> {
   const checkoutId = url.searchParams.get("checkoutId");
   const path = url.searchParams.get("path");
   if (threadId === null || checkoutId === null || path === null || url.searchParams.size !== 3) {
-    throw new CodeRouteRejected("Code file open query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code file open query is invalid.", 400);
   }
   try {
     return {
@@ -4455,7 +4537,7 @@ function decodeFileOpenQuery(url: URL): Omit<CodeFileOpenInput, "signal"> {
       relativePath: decodeCodeProjectFilePath(path),
     };
   } catch {
-    throw new CodeRouteRejected("Code file open query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code file open query is invalid.", 400);
   }
 }
 
@@ -4476,7 +4558,7 @@ function decodeCitedFileQuery(url: URL): Omit<CodeCitedFileInput, "signal" | "ac
     path.length > MAX_CODE_CITED_FILE_PATH_LENGTH ||
     path.includes("\0")
   ) {
-    throw new CodeRouteRejected("Code cited file query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code cited file query is invalid.", 400);
   }
   try {
     return {
@@ -4485,7 +4567,7 @@ function decodeCitedFileQuery(url: URL): Omit<CodeCitedFileInput, "signal" | "ac
       path,
     };
   } catch {
-    throw new CodeRouteRejected("Code cited file query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code cited file query is invalid.", 400);
   }
 }
 
@@ -4498,12 +4580,12 @@ function decodeTestListingQuery(url: URL): CodeTestListingInput {
   const threadId = url.searchParams.get("threadId");
   const checkoutId = url.searchParams.get("checkoutId");
   if (threadId === null || checkoutId === null || url.searchParams.size !== 2) {
-    throw new CodeRouteRejected("Code repository test listing query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code repository test listing query is invalid.", 400);
   }
   try {
     return { threadId: decodeThreadId(threadId), checkoutId: decodeCheckoutId(checkoutId) };
   } catch {
-    throw new CodeRouteRejected("Code repository test listing query is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code repository test listing query is invalid.", 400);
   }
 }
 
@@ -4523,7 +4605,7 @@ function decodeFileSaveHeaders(headers: Headers): Omit<CodeFileSaveInput, "text"
       expectedDigest: decodeDigest(requiredHeader(headers, "x-octant-code-expected-digest")),
     };
   } catch {
-    throw new CodeRouteRejected("Code file metadata is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code file metadata is invalid.", 400);
   }
 }
 
@@ -4549,12 +4631,12 @@ function archivedPageRequest(
     request.method !== "GET" ||
     [...url.searchParams.keys()].some((key) => key !== "limit" && key !== "before")
   ) {
-    throw new CodeRouteRejected("Code request is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
   }
   const rawLimit = url.searchParams.get("limit");
   const limit = rawLimit === null ? DEFAULT_ARCHIVED_THREADS_PAGE : Number(rawLimit);
   if (!/^\d*$/.test(rawLimit ?? "") || !isArchivedThreadsLimit(limit)) {
-    throw new CodeRouteRejected("Code request is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
   }
   const before = url.searchParams.get("before");
   return before === null || before === "" ? { limit } : { limit, before };
@@ -4562,34 +4644,35 @@ function archivedPageRequest(
 
 function requireMethodAndEmptyQuery(request: Request, url: URL, method: string): void {
   if (request.method !== method || url.search !== "") {
-    throw new CodeRouteRejected("Code request is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code request is invalid.", 400);
   }
 }
 
 function requireJsonContentType(request: Request): void {
   if (request.headers.get("content-type")?.trim().toLowerCase() !== "application/json") {
-    throw new CodeRouteRejected("Code command content type is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code command content type is invalid.", 400);
   }
 }
 
 function requireTextContentType(request: Request): void {
   const value = request.headers.get("content-type")?.trim().toLowerCase() ?? "";
   if (!/^text\/plain;\s*charset=utf-8$/.test(value)) {
-    throw new CodeRouteRejected("Code file content type is invalid.", 400);
+    throw new CheckoutThreadRouteRejected("Code file content type is invalid.", 400);
   }
 }
 
 async function readBoundedBytes(request: Request, maximumBytes: number): Promise<Uint8Array> {
   const declared = request.headers.get("content-length");
   if (declared !== null) {
-    if (!/^\d+$/.test(declared)) throw new CodeRouteRejected("Content length is invalid.", 400);
+    if (!/^\d+$/.test(declared))
+      throw new CheckoutThreadRouteRejected("Content length is invalid.", 400);
     if (BigInt(declared) > BigInt(maximumBytes)) {
-      throw new CodeRouteRejected("Request body is too large.", 413);
+      throw new CheckoutThreadRouteRejected("Request body is too large.", 413);
     }
   }
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.byteLength > maximumBytes) {
-    throw new CodeRouteRejected("Request body is too large.", 413);
+    throw new CheckoutThreadRouteRejected("Request body is too large.", 413);
   }
   return bytes;
 }
@@ -4599,12 +4682,12 @@ function parseJson(bytes: Uint8Array): unknown {
   try {
     text = fatalUtf8.decode(bytes);
   } catch {
-    throw new CodeRouteRejected("Command body must be valid UTF-8 JSON.", 400);
+    throw new CheckoutThreadRouteRejected("Command body must be valid UTF-8 JSON.", 400);
   }
   try {
     return JSON.parse(text);
   } catch {
-    throw new CodeRouteRejected("Command body must be valid JSON.", 400);
+    throw new CheckoutThreadRouteRejected("Command body must be valid JSON.", 400);
   }
 }
 
@@ -4683,7 +4766,7 @@ function ndjsonLinesResponse(
  * would grow a reply with a hole in it.
  */
 async function readOperationEventBatch(input: {
-  readonly service: CodeRouteService;
+  readonly service: CheckoutThreadRouteService;
   readonly windowId: WindowId;
   readonly threadId: ThreadId;
   readonly operationId: CodeOperationId;
@@ -4703,7 +4786,7 @@ async function readOperationEventBatch(input: {
     input.signal,
   );
   if (source === undefined) {
-    throw new CodeRouteRejected("Code operation replay is unavailable.", 503);
+    throw new CheckoutThreadRouteRejected("Code operation replay is unavailable.", 503);
   }
   for await (const value of source) {
     const frame = decodeCodeOperationEventFrame(value);
@@ -4712,7 +4795,7 @@ async function readOperationEventBatch(input: {
       frame.operationId !== operationId ||
       frame.cursor !== cursor + 1
     ) {
-      throw new CodeRouteRejected("Operation replay requires a snapshot.", 409);
+      throw new CheckoutThreadRouteRejected("Operation replay requires a snapshot.", 409);
     }
     cursor = frame.cursor;
     frames.push(frame);
@@ -4731,7 +4814,7 @@ async function readOperationEventBatch(input: {
 
 /** The frames with the text their content references stand for, where it can be read. */
 async function withOperationText(
-  service: CodeRouteService,
+  service: CheckoutThreadRouteService,
   windowId: WindowId,
   threadId: ThreadId,
   frames: ReadonlyArray<CodeOperationEventFrame>,
@@ -4920,7 +5003,7 @@ function serializeNdjsonFrame(frame: CheckoutThreadEventFrame | CodeOperationStr
       : decodeCheckoutThreadEventFrame(frame);
   const line = `${JSON.stringify(decoded)}\n`;
   if (Buffer.byteLength(line, "utf8") > MAX_CODE_NDJSON_LINE_BYTES) {
-    throw new CodeRouteRejected("Code replay frame is too large.", 400);
+    throw new CheckoutThreadRouteRejected("Code replay frame is too large.", 400);
   }
   return line;
 }
@@ -5004,7 +5087,7 @@ function corsHeaders(origin: string | null): Headers {
 }
 
 function publicMessage(error: unknown, fallback: string): string {
-  return error instanceof CodeRouteRejected ? error.message : fallback;
+  return error instanceof CheckoutThreadRouteRejected ? error.message : fallback;
 }
 
 const decodeForgeTarget = Schema.decodeUnknownSync(CodeProjectPullRequestForgeTarget, {
@@ -5025,7 +5108,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function refuseRendererAuthoredIdentity(value: unknown): void {
   if (!isRecord(value)) return;
   if (Object.prototype.hasOwnProperty.call(value, "windowId")) {
-    throw new CodeRouteRejected("Code requests cannot supply window identity.", 400);
+    throw new CheckoutThreadRouteRejected("Code requests cannot supply window identity.", 400);
   }
   if (
     Object.prototype.hasOwnProperty.call(value, "owner") ||
@@ -5033,12 +5116,12 @@ function refuseRendererAuthoredIdentity(value: unknown): void {
     Object.prototype.hasOwnProperty.call(value, "root") ||
     Object.prototype.hasOwnProperty.call(value, "credentials")
   ) {
-    throw new CodeRouteRejected("Code requests cannot supply repository identity.", 400);
+    throw new CheckoutThreadRouteRejected("Code requests cannot supply repository identity.", 400);
   }
 }
 
-class CodeRouteRejected extends Error {
-  override readonly name = "CodeRouteRejected";
+class CheckoutThreadRouteRejected extends Error {
+  override readonly name = "CheckoutThreadRouteRejected";
 
   constructor(
     message: string,

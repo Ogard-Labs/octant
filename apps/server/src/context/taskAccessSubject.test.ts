@@ -84,7 +84,7 @@ function fixture() {
     folderSettings: () => ({
       defaultAccess: codeDefault === "full-access" ? "full-access" : "ask-first",
     }),
-    canAccessCodeProject: () => allowed,
+    canAccessCheckoutProject: () => allowed,
     session,
     activeCode: (thread) => (plan ? { ...thread, executionPolicy: "plan" } : thread),
     runningWork: () => running,

@@ -110,7 +110,7 @@ import {
   ownReviewerLabel,
   reviewVerdictsLabel,
   sessionRollbackLabel,
-  windowsChatBoundaryLabel,
+  windowsFolderlessThreadBoundaryLabel,
   providerDetectionBlockedReason,
   providerProcessDiagnosticFacts,
   providerProcessFailureSummary,
@@ -920,7 +920,10 @@ function latestVersionProp(
 
 function ProviderRow(props: ProviderRowProps) {
   const hostPlatform = useHostPlatform();
-  const windowsChatNotice = windowsChatBoundaryLabel(props.instance.driverKind, hostPlatform);
+  const windowsChatNotice = windowsFolderlessThreadBoundaryLabel(
+    props.instance.driverKind,
+    hostPlatform,
+  );
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(props.needsAttention);
   const [renameSaved, setRenameSaved] = useState(false);

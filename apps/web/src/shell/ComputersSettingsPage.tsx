@@ -122,8 +122,8 @@ export default function ComputersSettingsPage(props: {
       }
       servers={{
         cloudMachineProvisioningEnabled: view.settings.cloudMachineProvisioningEnabled,
-        codeProjectId: view.codeProjectId,
-        workProjectId: view.workProjectId,
+        checkoutProjectId: view.checkoutProjectId,
+        folderProjectId: view.folderProjectId,
         ...(view.folderSettings?.settings?.defaultStrict === undefined
           ? {}
           : { workStrict: view.folderSettings.settings.defaultStrict }),

@@ -53,7 +53,7 @@ const failureCategories = new Set<ProviderFailureCategory>([
 
 type ChatCapability = "nativeAttachments" | "nativeWebResearch" | "appManagedTools" | "citations";
 
-const chatEventKindsByCapability: ReadonlyArray<
+const folderlessThreadEventKindsByCapability: ReadonlyArray<
   readonly [ChatCapability, ReadonlyArray<ProviderRuntimeEvent["kind"]>]
 > = [
   ["nativeWebResearch", ["research-started", "research-completed"]],
@@ -437,11 +437,11 @@ function assertToolSendHonesty(
   return true;
 }
 
-function assertChatEventCapabilities(
+function assertFolderlessEventCapabilities(
   capabilities: ProviderProbeResult["capabilities"],
   events: ReadonlyArray<ProviderRuntimeEvent>,
 ): void {
-  for (const [capability, eventKinds] of chatEventKindsByCapability) {
+  for (const [capability, eventKinds] of folderlessThreadEventKindsByCapability) {
     const support = capabilities[capability];
     const emittedKinds = eventKinds.filter((kind) => events.some((event) => event.kind === kind));
     const missingKinds = eventKinds.filter((kind) => !emittedKinds.includes(kind));
@@ -454,7 +454,7 @@ function assertChatEventCapabilities(
   }
 }
 
-function assertChatEventSequence(events: ReadonlyArray<ProviderRuntimeEvent>): void {
+function assertFolderlessThreadEventSequence(events: ReadonlyArray<ProviderRuntimeEvent>): void {
   for (let index = 1; index < events.length; index += 1) {
     const previous = events[index - 1];
     const current = events[index];
@@ -553,8 +553,8 @@ export async function runProviderChatConformance(
         }
 
         yield* Fiber.join(collector);
-        assertChatEventSequence(events);
-        assertChatEventCapabilities(probe.capabilities, events);
+        assertFolderlessThreadEventSequence(events);
+        assertFolderlessEventCapabilities(probe.capabilities, events);
 
         if (probe.capabilities.citations === "supported" && Exit.isSuccess(sendExit)) {
           const citation = events.find((event) => event.kind === "citation");

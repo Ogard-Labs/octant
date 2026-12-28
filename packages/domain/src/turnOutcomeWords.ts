@@ -48,7 +48,7 @@ export function turnWorkedFor(
  * slugs share the one table; a code nobody wrote copy for still gets a
  * sentence rather than silence.
  */
-const CHAT_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
+const FOLDERLESS_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
   "capacity-unavailable": "The provider could not take this turn right now.",
   "event-budget-exceeded": "The turn exceeded its event limit and was stopped.",
   exhausted: "The spend ceiling for this scope is exhausted.",
@@ -86,7 +86,7 @@ export function folderlessAttemptFailureSentence(failure: FolderlessAttemptFailu
   return (
     failure.message ??
     failure.diagnostic?.stderrContext ??
-    CHAT_FAILURE_SENTENCES[String(failure.code)] ??
+    FOLDERLESS_FAILURE_SENTENCES[String(failure.code)] ??
     "The turn failed."
   );
 }

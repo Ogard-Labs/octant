@@ -21,7 +21,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import {
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   decodeAgentResultSteered,
   decodeThreadMessageSteered,
 } from "@octant/contracts";
@@ -632,7 +632,7 @@ export class FolderTurnProjection {
           transcript: item.settlement.transcript ?? turn.transcript,
           version: item.journaledVersion + 1,
           updatedAt,
-          capabilities: turn.capabilities ?? WORK_TURN_CAPABILITIES,
+          capabilities: turn.capabilities ?? FOLDER_TURN_CAPABILITIES,
         }),
       );
     }

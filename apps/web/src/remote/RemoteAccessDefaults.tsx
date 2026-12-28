@@ -68,9 +68,9 @@ export function RemoteAccessDefaults(props: RemoteAccessDefaultsProps) {
       <h2 className="remote-shell__section-title">Default access</h2>
       <span className="text-xs text-muted-foreground">New threads on this computer</span>
       {props.mode === THREAD_ROUTE.checkout ? (
-        <CodeDefaultMode client={props.checkoutThreadClient} connected={props.connected} />
+        <CheckoutDefaultMode client={props.checkoutThreadClient} connected={props.connected} />
       ) : (
-        <WorkDefaultMode client={props.folderThreadClient} connected={props.connected} />
+        <FolderDefaultMode client={props.folderThreadClient} connected={props.connected} />
       )}
       {boundProjects.map((project) => (
         <div className="flex flex-col gap-1" key={String(project.id)}>
@@ -182,7 +182,7 @@ function ProjectStandingPermissions(props: {
  * Chat mode for a Full person-paired browser only while a choice is kept so
  * the person can take it back with "Ask again".
  */
-export function RemoteChatGenerationDefaults(props: {
+export function RemoteFolderlessGenerationDefaults(props: {
   readonly projectClient: ProjectClient;
   readonly connected: boolean;
 }) {
@@ -287,7 +287,7 @@ function DefaultModeSelect(props: {
   );
 }
 
-function WorkDefaultMode(props: {
+function FolderDefaultMode(props: {
   readonly client: Pick<FolderThreadClient, "bootstrap" | "execute">;
   readonly connected: boolean;
 }) {
@@ -309,7 +309,7 @@ function WorkDefaultMode(props: {
   );
 }
 
-function CodeDefaultMode(props: {
+function CheckoutDefaultMode(props: {
   readonly client: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
   readonly connected: boolean;
 }) {

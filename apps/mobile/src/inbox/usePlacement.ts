@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  createMobileChatWithFirstTurn,
+  createMobileTextThreadWithFirstTurn,
   decodeMobileModelOptionId,
   keepDeclaredModelOptionValues,
   RESTRICTED_REMOTE_SESSION,
@@ -131,7 +131,7 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
     });
 
   /** Callers check the placement host, health, and access first; this only sends. */
-  const createChat = useCallback(
+  const createFolderlessThread = useCallback(
     async (
       prompt: string,
       onCreated?: (row: MobileInboxRow) => void,
@@ -144,7 +144,7 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
       },
     ): Promise<MobileInboxRow> => {
       if (placementTransport === undefined) {
-        throw new Error("createChat requires a placement host.");
+        throw new Error("createFolderlessThread requires a placement host.");
       }
       const decoded =
         modelOverride !== undefined
@@ -154,7 +154,7 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
             : decodeMobileModelOptionId(modelOptionId);
       const optionValues =
         modelOverride !== undefined ? (modelOverride.modelOptionValues ?? {}) : modelOptionValues;
-      return createMobileChatWithFirstTurn({
+      return createMobileTextThreadWithFirstTurn({
         transport: placementTransport,
         prompt,
         ...(typedByPerson === true ? { typedByPerson } : {}),
@@ -185,6 +185,6 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
     setModelOptionValue,
     selectedModel,
     modelLabel,
-    createChat,
+    createFolderlessThread,
   };
 }

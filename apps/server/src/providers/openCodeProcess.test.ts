@@ -21,7 +21,7 @@ import { Effect, Result, Fiber } from "effect";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   windowsStrictRuntimeRefusal,
 } from "@octant/domain/guardrail-policy";
@@ -970,9 +970,9 @@ describe("OpenCodeProcessPort", () => {
       ],
       [
         { mode: "chat", executionPolicy: "approval-gated", strict: true },
-        WINDOWS_STRICT_CHAT_REFUSAL,
+        WINDOWS_STRICT_FOLDERLESS_REFUSAL,
       ],
-      [{ mode: "chat", executionPolicy: "plan" }, WINDOWS_STRICT_CHAT_REFUSAL],
+      [{ mode: "chat", executionPolicy: "plan" }, WINDOWS_STRICT_FOLDERLESS_REFUSAL],
     ] as const) {
       const prepare = vi.fn((input: { executable: string; args: ReadonlyArray<string> }) => ({
         command: input.executable,

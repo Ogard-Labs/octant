@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   accountMoveContinuesOn,
   accountMoveCopiesSession,
-  chatSessionTail,
+  folderlessSessionTail,
   pendingThreadHandoff,
   threadHandoffDisclosure,
   undeliveredHandoff,
@@ -243,21 +243,25 @@ describe("the session a text thread's next message takes up", () => {
 
   it("is the latest turn's latest attempt in a thread that was never rewound", () => {
     const first = attempt(native, "2026-12-01T10:00:00.000Z");
-    const tail = chatSessionTail([turn("a", 1, [first])]);
+    const tail = folderlessSessionTail([turn("a", 1, [first])]);
     expect(tail).toMatchObject({ attempt: first, rewound: false });
-    expect(chatSessionTail([])).toEqual({ turn: undefined, attempt: undefined, rewound: false });
+    expect(folderlessSessionTail([])).toEqual({
+      turn: undefined,
+      attempt: undefined,
+      rewound: false,
+    });
   });
 
   it("is the rewound tail's, marked rewound, until an attempt runs on a kept turn", () => {
     const kept = attempt(native, "2026-12-01T10:00:00.000Z");
     const removed = attempt(hosted, "2026-12-01T10:05:00.000Z");
     const rewound = [turn("a", 1, [kept]), turn("b", 2, [removed], "2026-12-01T10:10:00.000Z")];
-    expect(chatSessionTail(rewound)).toMatchObject({ attempt: removed, rewound: true });
+    expect(folderlessSessionTail(rewound)).toMatchObject({ attempt: removed, rewound: true });
 
     // A retry of the kept turn after the rewind started a session of its own.
     const retried = attempt(native, "2026-12-01T10:15:00.000Z");
     expect(
-      chatSessionTail([
+      folderlessSessionTail([
         turn("a", 1, [kept, retried]),
         turn("b", 2, [removed], "2026-12-01T10:10:00.000Z"),
       ]),
@@ -266,7 +270,7 @@ describe("the session a text thread's next message takes up", () => {
 
   it("is nothing when the rewind kept no turn: the thread starts again as it did at first", () => {
     const removed = attempt(native, "2026-12-01T10:05:00.000Z");
-    expect(chatSessionTail([turn("a", 1, [removed], "2026-12-01T10:10:00.000Z")])).toEqual({
+    expect(folderlessSessionTail([turn("a", 1, [removed], "2026-12-01T10:10:00.000Z")])).toEqual({
       turn: undefined,
       attempt: undefined,
       rewound: true,

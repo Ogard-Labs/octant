@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ThreadWithCheckout, EventEnvelope, Project } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { createCheckpointChatPort, createCheckpointCodePort } from "./threadCheckpointPorts";
+import { createCheckpointFolderlessPort, createCheckpointCodePort } from "./threadCheckpointPorts";
 
 const ids = {
   folderlessThread: "22222222-2222-4222-8222-222222222222",
@@ -77,7 +77,7 @@ describe("Chat's side of a checkpoint", () => {
       kind: "thread-created",
       thread: { id: ids.branch },
     }));
-    const port = createCheckpointChatPort({
+    const port = createCheckpointFolderlessPort({
       readThreadWithoutFolder: () => ({ id: ids.folderlessThread, version: 9 }) as never,
       readFolderlessThreadView: () => undefined,
       readProject: () => activeProject,
@@ -102,7 +102,7 @@ describe("Chat's side of a checkpoint", () => {
   });
 
   it("reports a refusal from Chat rather than a thread that was never created", async () => {
-    const port = createCheckpointChatPort({
+    const port = createCheckpointFolderlessPort({
       readThreadWithoutFolder: () => ({ id: ids.folderlessThread, version: 9 }) as never,
       readFolderlessThreadView: () => undefined,
       readProject: () => activeProject,

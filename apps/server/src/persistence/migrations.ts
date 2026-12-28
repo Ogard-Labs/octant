@@ -649,7 +649,7 @@ CREATE INDEX context_capacity_subject_idx
   ON context_capacity_projection(subject_type, subject_id);
 `;
 
-const CHAT_PROJECTIONS_SQL = `
+const FOLDERLESS_PROJECTIONS_SQL = `
 CREATE TABLE chat_settings_projection (
   projection_key TEXT PRIMARY KEY CHECK(projection_key = 'chat-settings'),
   schema_version INTEGER NOT NULL CHECK(schema_version > 0),
@@ -796,7 +796,7 @@ CREATE INDEX chat_purge_pending_idx
   WHERE state = 'pending';
 `;
 
-const CODE_PROJECTIONS_SQL = `
+const CHECKOUT_PROJECTIONS_SQL = `
 CREATE TABLE code_settings_projection (
   projection_key TEXT PRIMARY KEY CHECK(projection_key = 'code-settings'),
   schema_version INTEGER NOT NULL CHECK(schema_version > 0),
@@ -1396,7 +1396,7 @@ CREATE INDEX agent_run_content_subject_idx
   ON agent_run_content_store(subject_type, subject_id);
 `;
 
-const CHAT_TURN_ROUTE_PROJECTIONS_SQL = `
+const FOLDERLESS_TURN_ROUTE_PROJECTIONS_SQL = `
 CREATE TABLE chat_turn_route_projection (
   turn_id TEXT PRIMARY KEY CHECK(length(trim(turn_id)) > 0),
   thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
@@ -1418,7 +1418,7 @@ CREATE INDEX chat_turn_route_thread_idx
  * the content so a hit can deep-link. Rebuildable from journal turn/attempt
  * events once content rows exist (written in the same append beforeEvents).
  */
-const CHAT_TRANSCRIPT_SEARCH_PROJECTION_SQL = `
+const FOLDERLESS_TRANSCRIPT_SEARCH_PROJECTION_SQL = `
 CREATE TABLE chat_transcript_search_projection (
   content_id TEXT PRIMARY KEY CHECK(length(trim(content_id)) > 0),
   turn_id TEXT NOT NULL CHECK(length(trim(turn_id)) > 0),
@@ -1734,12 +1734,12 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
   {
     version: 7,
     name: "create_chat_projections",
-    sql: CHAT_PROJECTIONS_SQL,
+    sql: FOLDERLESS_PROJECTIONS_SQL,
   },
   {
     version: 8,
     name: "create_code_projections",
-    sql: CODE_PROJECTIONS_SQL,
+    sql: CHECKOUT_PROJECTIONS_SQL,
   },
   {
     version: 9,
@@ -1869,7 +1869,7 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
   {
     version: 34,
     name: "create_chat_turn_route_projection",
-    sql: CHAT_TURN_ROUTE_PROJECTIONS_SQL,
+    sql: FOLDERLESS_TURN_ROUTE_PROJECTIONS_SQL,
   },
   {
     version: 35,
@@ -1994,7 +1994,7 @@ ALTER TABLE code_runtime_projection
   {
     version: 55,
     name: "create_chat_transcript_search_projection",
-    sql: CHAT_TRANSCRIPT_SEARCH_PROJECTION_SQL,
+    sql: FOLDERLESS_TRANSCRIPT_SEARCH_PROJECTION_SQL,
   },
   {
     version: 56,

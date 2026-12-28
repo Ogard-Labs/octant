@@ -4,7 +4,7 @@ import {
   ServerCodeProjectsContext,
   serverProjectEntries,
   useServerCodeProjectsSource,
-  type ServerCodeProject,
+  type ServerCheckoutProject,
 } from "./serverProjectEntries";
 import { useCloudMachineProjectWake } from "./useCloudMachineProjectWake";
 
@@ -76,7 +76,7 @@ describe("useServerCodeProjectsSource", () => {
     );
     await waitFor(() => expect(result.current.projects).toHaveLength(1));
     expect(result.current.projects.map((project) => project.name)).toEqual(["Service"]);
-    expect(result.current.workProjects).toEqual([
+    expect(result.current.folderProjects).toEqual([
       {
         projectId: "77777777-7777-4777-8777-777777777778",
         name: "Notes",
@@ -136,7 +136,7 @@ describe("useServerCodeProjectsSource", () => {
       );
     }
 
-    function OpenedProject(props: { readonly project: ServerCodeProject | undefined }) {
+    function OpenedProject(props: { readonly project: ServerCheckoutProject | undefined }) {
       const notice = useCloudMachineProjectWake({ project: props.project });
       if (notice === undefined) return <div>Awake</div>;
       return (
@@ -194,7 +194,7 @@ describe("useServerCodeProjectsSource", () => {
       );
     }
 
-    function ReadOnlyOpenedProject(props: { readonly project: ServerCodeProject | undefined }) {
+    function ReadOnlyOpenedProject(props: { readonly project: ServerCheckoutProject | undefined }) {
       const notice = useCloudMachineProjectWake({ project: props.project, autoWake: false });
       return <div>{notice?.text ?? "None"}</div>;
     }
@@ -241,7 +241,9 @@ describe("useServerCodeProjectsSource", () => {
       );
     }
 
-    function ReadOnlyResumingProject(props: { readonly project: ServerCodeProject | undefined }) {
+    function ReadOnlyResumingProject(props: {
+      readonly project: ServerCheckoutProject | undefined;
+    }) {
       const notice = useCloudMachineProjectWake({ project: props.project, autoWake: false });
       return (
         <div>
@@ -300,7 +302,7 @@ describe("useServerCodeProjectsSource", () => {
     }
 
     function OpenedProject(props: {
-      readonly project: ServerCodeProject | undefined;
+      readonly project: ServerCheckoutProject | undefined;
       readonly onRefresh: () => void;
     }) {
       const notice = useCloudMachineProjectWake({ project: props.project });

@@ -4,7 +4,11 @@ import type { AddressInfo, Socket } from "node:net";
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
 import { parseListenerRequestHost, requestUrlStaysOnHost } from "./listenerRequestHost";
 import { deriveTransportFactsFromPeer } from "./remoteRequestFacts";
-import { MAX_CHAT_ATTACHMENT_BYTES, type OctantServer, type RequestTransportFacts } from "./server";
+import {
+  MAX_FOLDERLESS_ATTACHMENT_BYTES,
+  type OctantServer,
+  type RequestTransportFacts,
+} from "./server";
 import type { PrivateListenerNamedTls, PrivateListenerTls } from "./privateListener";
 import {
   WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
@@ -41,7 +45,7 @@ export async function nodeServe(options: NodeServeOptions): Promise<OctantServer
       options.hostname,
       options.tailnetTls?.serverName,
       listenerTrust,
-      options.maxRequestBodySize ?? MAX_CHAT_ATTACHMENT_BYTES,
+      options.maxRequestBodySize ?? MAX_FOLDERLESS_ATTACHMENT_BYTES,
       activeBridges,
       activeReaders,
     ).catch(() => {

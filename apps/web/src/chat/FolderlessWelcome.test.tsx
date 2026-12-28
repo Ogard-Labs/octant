@@ -38,12 +38,12 @@ describe("FolderlessWelcome", () => {
 
   it("submits the reasoning level chosen before the first message", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
+    const onCreateFolderlessThread = vi.fn();
     const providerId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000001");
     const modelId = decodeProviderModelId("reasoning-model");
     const { rerender } = render(
       <FolderlessWelcome
-        onCreateChat={onCreateChat}
+        onCreateFolderlessThread={onCreateFolderlessThread}
         selectedProviderInstanceId={providerId}
         selectedModelId={modelId}
         providerGroups={[
@@ -104,41 +104,41 @@ describe("FolderlessWelcome", () => {
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateChat).toHaveBeenCalledWith("Hello", { effort: "high" });
+    expect(onCreateFolderlessThread).toHaveBeenCalledWith("Hello", { effort: "high" });
 
-    onCreateChat.mockClear();
+    onCreateFolderlessThread.mockClear();
     rerender(
       <FolderlessWelcome
-        onCreateChat={onCreateChat}
+        onCreateFolderlessThread={onCreateFolderlessThread}
         selectedProviderInstanceId={providerId}
         selectedModelId={decodeProviderModelId("other-model")}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateChat).toHaveBeenCalledExactlyOnceWith("Hello");
-    onCreateChat.mockClear();
+    expect(onCreateFolderlessThread).toHaveBeenCalledExactlyOnceWith("Hello");
+    onCreateFolderlessThread.mockClear();
     rerender(
       <FolderlessWelcome
-        onCreateChat={onCreateChat}
+        onCreateFolderlessThread={onCreateFolderlessThread}
         selectedProviderInstanceId={providerId}
         selectedModelId={modelId}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateChat).toHaveBeenCalledExactlyOnceWith("Hello");
+    expect(onCreateFolderlessThread).toHaveBeenCalledExactlyOnceWith("Hello");
   });
 
   it("sends a first message that names @computer as plain text", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    render(<FolderlessWelcome onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(<FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} />);
 
     await user.type(
       screen.getByRole("textbox", { name: "First message" }),
       "@computer describe my screen",
     );
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateChat).toHaveBeenCalledWith("@computer describe my screen");
+    expect(onCreateFolderlessThread).toHaveBeenCalledWith("@computer describe my screen");
   });
 
   it("opens the host command list from Chat's first-message composer", async () => {
@@ -155,7 +155,7 @@ describe("FolderlessWelcome", () => {
           },
         ]}
       >
-        <FolderlessWelcome onCreateChat={vi.fn()} />
+        <FolderlessWelcome onCreateFolderlessThread={vi.fn()} />
       </OctantCommandProvider>,
     );
 
@@ -170,19 +170,19 @@ describe("FolderlessWelcome", () => {
 
   it("starts a conversation from the harness composer", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    render(<FolderlessWelcome onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(<FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} />);
 
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
     expect(screen.queryByText("Octant Chat")).not.toBeInTheDocument();
     expect(screen.queryByText(/Start a calm, focused conversation/)).not.toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Ship the preview");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateChat).toHaveBeenCalledWith("Ship the preview");
+    expect(onCreateFolderlessThread).toHaveBeenCalledWith("Ship the preview");
   });
 
   it("is the question and the composer alone: no ideas, no counts and no list", async () => {
-    const { container } = render(<FolderlessWelcome onCreateChat={vi.fn()} />);
+    const { container } = render(<FolderlessWelcome onCreateFolderlessThread={vi.fn()} />);
     const column = container.querySelector(".welcome");
     const children = Array.from(column?.children ?? []);
     expect(children.map((child) => child.classList[0])).toEqual([
@@ -202,7 +202,7 @@ describe("FolderlessWelcome", () => {
       return (
         <NewTaskDraftsContext.Provider value={drafts}>
           <NewTaskDraftScopeContext.Provider value="chat-welcome:test">
-            <FolderlessWelcome onCreateChat={vi.fn()} />
+            <FolderlessWelcome onCreateFolderlessThread={vi.fn()} />
           </NewTaskDraftScopeContext.Provider>
         </NewTaskDraftsContext.Provider>
       );
@@ -219,7 +219,9 @@ describe("FolderlessWelcome", () => {
   it("keeps provider and model selection visible in the new Chat composer", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
-    render(<FolderlessWelcome onCreateChat={vi.fn()} onOpenSettings={onOpenSettings} />);
+    render(
+      <FolderlessWelcome onCreateFolderlessThread={vi.fn()} onOpenSettings={onOpenSettings} />,
+    );
 
     const providerControl = screen.getByRole("button", { name: "Set up a provider" });
     expect(providerControl).toBeEnabled();
@@ -229,8 +231,8 @@ describe("FolderlessWelcome", () => {
 
   it("stages a file before the chat exists and sends it with the first message", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    render(<FolderlessWelcome onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(<FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} />);
     const file = new File(["# Notes"], "notes.md", { type: "text/markdown" });
 
     await user.upload(screen.getByLabelText("Choose attachment file"), file);
@@ -242,30 +244,39 @@ describe("FolderlessWelcome", () => {
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Summarize{Enter}");
 
-    expect(onCreateChat).toHaveBeenCalledWith("Summarize", undefined, undefined, [file]);
+    expect(onCreateFolderlessThread).toHaveBeenCalledWith("Summarize", undefined, undefined, [
+      file,
+    ]);
     expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
   });
 
   it("keeps a staged file when the first send fails, and clears it once a send succeeds", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    render(<FolderlessWelcome onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    render(<FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} />);
     const file = new File(["notes"], "notes.txt", { type: "text/plain" });
     const box = screen.getByRole("textbox", { name: "First message" });
 
     await user.upload(screen.getByLabelText("Choose attachment file"), file);
     await user.type(box, "Summarize{Enter}");
-    expect(onCreateChat).toHaveBeenLastCalledWith("Summarize", undefined, undefined, [file]);
+    expect(onCreateFolderlessThread).toHaveBeenLastCalledWith("Summarize", undefined, undefined, [
+      file,
+    ]);
     expect(await screen.findByRole("list", { name: "Attachments" })).toHaveTextContent("notes.txt");
 
     await user.type(box, "{Enter}");
-    expect(onCreateChat).toHaveBeenLastCalledWith("Summarize", undefined, undefined, [file]);
+    expect(onCreateFolderlessThread).toHaveBeenLastCalledWith("Summarize", undefined, undefined, [
+      file,
+    ]);
     await vi.waitFor(() => expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull());
   });
 
   it("refuses a twenty-first file before the chat exists, with the hint to send it in a follow-up", async () => {
     const user = userEvent.setup();
-    render(<FolderlessWelcome onCreateChat={vi.fn()} />);
+    render(<FolderlessWelcome onCreateFolderlessThread={vi.fn()} />);
     const input = screen.getByLabelText("Choose attachment file");
 
     for (let index = 1; index <= 21; index += 1) {
@@ -293,20 +304,20 @@ describe("FolderlessWelcome", () => {
         }),
     );
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    render(<FolderlessWelcome onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(<FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} />);
 
     await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
     await user.type(screen.getByRole("textbox", { name: "First message" }), "What is this?{Enter}");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateChat).not.toHaveBeenCalled();
+    expect(onCreateFolderlessThread).not.toHaveBeenCalled();
 
     const scaled = picture("screen.png", 2);
     finishScaling(scaled);
-    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
-    expect(onCreateChat.mock.calls[0]?.[3]?.[0]).toBe(scaled);
+    await waitFor(() => expect(onCreateFolderlessThread).toHaveBeenCalledTimes(1));
+    expect(onCreateFolderlessThread.mock.calls[0]?.[3]?.[0]).toBe(scaled);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(onCreateChat).toHaveBeenCalledTimes(1);
+    expect(onCreateFolderlessThread).toHaveBeenCalledTimes(1);
   });
 
   it("sends the message as it stands once a picture is scaled, with what was typed while waiting", async () => {
@@ -318,8 +329,8 @@ describe("FolderlessWelcome", () => {
         }),
     );
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    render(<FolderlessWelcome onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(<FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} />);
     const message = screen.getByRole("textbox", { name: "First message" });
 
     await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
@@ -327,8 +338,8 @@ describe("FolderlessWelcome", () => {
     await user.type(message, " And the colours?");
     finishScaling(picture("screen.png", 2));
 
-    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
-    expect(onCreateChat.mock.calls[0]?.[0]).toBe("What is this? And the colours?");
+    await waitFor(() => expect(onCreateFolderlessThread).toHaveBeenCalledTimes(1));
+    expect(onCreateFolderlessThread.mock.calls[0]?.[0]).toBe("What is this? And the colours?");
   });
 
   it("holds the draft in place while a picture is still being scaled down", async () => {
@@ -340,7 +351,7 @@ describe("FolderlessWelcome", () => {
         }),
     );
     const user = userEvent.setup();
-    render(<FolderlessWelcome onCreateChat={vi.fn()} />);
+    render(<FolderlessWelcome onCreateFolderlessThread={vi.fn()} />);
     await user.type(screen.getByRole("textbox", { name: "First message" }), "What is this?");
     await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
 
@@ -376,7 +387,7 @@ describe("FolderlessWelcome", () => {
 
   it("refuses a file too large to attach and the picture that takes the message past its total", async () => {
     const user = userEvent.setup();
-    render(<FolderlessWelcome onCreateChat={vi.fn()} />);
+    render(<FolderlessWelcome onCreateFolderlessThread={vi.fn()} />);
     const input = screen.getByLabelText("Choose attachment file");
 
     await user.upload(input, picture("huge.png", 26));
@@ -397,22 +408,22 @@ describe("FolderlessWelcome", () => {
 
   it("drops a staged file the person removes before sending", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    render(<FolderlessWelcome onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(<FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} />);
     const file = new File(["notes"], "notes.txt", { type: "text/plain" });
 
     await user.upload(screen.getByLabelText("Choose attachment file"), file);
     await user.click(screen.getByRole("button", { name: "Remove notes.txt" }));
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello{Enter}");
 
-    expect(onCreateChat).toHaveBeenCalledWith("Hello");
+    expect(onCreateFolderlessThread).toHaveBeenCalledWith("Hello");
   });
 
   it("announces the host's error when the welcome composer disconnects", () => {
     render(
       <FolderlessWelcome
         errorMessage="The host is offline."
-        onCreateChat={vi.fn()}
+        onCreateFolderlessThread={vi.fn()}
         status="disconnected"
       />,
     );
@@ -422,14 +433,17 @@ describe("FolderlessWelcome", () => {
   it("lets a failure be put away, down to the connection it also lost", async () => {
     const user = userEvent.setup();
     const { rerender } = render(
-      <FolderlessWelcome errorMessage="The chat could not be created." onCreateChat={vi.fn()} />,
+      <FolderlessWelcome
+        errorMessage="The chat could not be created."
+        onCreateFolderlessThread={vi.fn()}
+      />,
     );
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("The chat could not be created.")).toBeNull();
     rerender(
       <FolderlessWelcome
         errorMessage="The chat could not be created."
-        onCreateChat={vi.fn()}
+        onCreateFolderlessThread={vi.fn()}
         onRetry={vi.fn()}
         status="disconnected"
       />,
@@ -440,34 +454,40 @@ describe("FolderlessWelcome", () => {
 
   it("says the connection is lost before a file it could not take", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<FolderlessWelcome onCreateChat={vi.fn()} status="ready" />);
+    const { rerender } = render(
+      <FolderlessWelcome onCreateFolderlessThread={vi.fn()} status="ready" />,
+    );
     await user.upload(
       screen.getByLabelText("Choose attachment file"),
       new File([], "empty.txt", { type: "text/plain" }),
     );
     expect(shownNotice()).toHaveTextContent("empty.txt is empty.");
-    rerender(<FolderlessWelcome onCreateChat={vi.fn()} status="disconnected" />);
+    rerender(<FolderlessWelcome onCreateFolderlessThread={vi.fn()} status="disconnected" />);
     expect(shownNotice()).toHaveTextContent("Connection lost.");
   });
 
   it("disables creation and offers to reconnect when the host gives no error message", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
+    const onCreateFolderlessThread = vi.fn();
     const onRetry = vi.fn();
     render(
-      <FolderlessWelcome onCreateChat={onCreateChat} onRetry={onRetry} status="disconnected" />,
+      <FolderlessWelcome
+        onCreateFolderlessThread={onCreateFolderlessThread}
+        onRetry={onRetry}
+        status="disconnected"
+      />,
     );
 
     expect(screen.getByRole("button", { name: "Create thread" })).toBeDisabled();
     expect(screen.getByText("Connection lost.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Reconnect" }));
     expect(onRetry).toHaveBeenCalledOnce();
-    expect(onCreateChat).not.toHaveBeenCalled();
+    expect(onCreateFolderlessThread).not.toHaveBeenCalled();
   });
 
   it("⌘↩ on Chat welcome starts the thread in the background and leaves a fresh draft", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn(
+    const onCreateFolderlessThread = vi.fn(
       (
         _prompt: string,
         _options: unknown,
@@ -477,12 +497,14 @@ describe("FolderlessWelcome", () => {
       ) => {
         stay?.report({
           status: "started",
-          threadId: `chat-${String(onCreateChat.mock.calls.length)}`,
+          threadId: `chat-${String(onCreateFolderlessThread.mock.calls.length)}`,
         });
         return true;
       },
     );
-    render(<FolderlessWelcome onCreateChat={onCreateChat} startsInBackground />);
+    render(
+      <FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} startsInBackground />,
+    );
 
     const file = new File(["# Notes"], "notes.md", { type: "text/markdown" });
     await user.upload(screen.getByLabelText("Choose attachment file"), file);
@@ -490,10 +512,12 @@ describe("FolderlessWelcome", () => {
     await user.type(prompt, "Draft first topic");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
 
-    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
-    expect(onCreateChat.mock.calls[0]?.[0]).toBe("Draft first topic");
-    expect(onCreateChat.mock.calls[0]?.[3]).toEqual([file]);
-    expect(onCreateChat.mock.calls[0]?.[4]).toMatchObject({ report: expect.any(Function) });
+    await waitFor(() => expect(onCreateFolderlessThread).toHaveBeenCalledTimes(1));
+    expect(onCreateFolderlessThread.mock.calls[0]?.[0]).toBe("Draft first topic");
+    expect(onCreateFolderlessThread.mock.calls[0]?.[3]).toEqual([file]);
+    expect(onCreateFolderlessThread.mock.calls[0]?.[4]).toMatchObject({
+      report: expect.any(Function),
+    });
     expect(prompt).toHaveValue("");
     expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
     await waitFor(() => expect(noticePill()).toHaveTextContent("Thread started"));
@@ -501,9 +525,9 @@ describe("FolderlessWelcome", () => {
     // A second start right away gets listed beside the first.
     await user.type(prompt, "Draft second topic");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
-    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(2));
-    expect(onCreateChat.mock.calls[1]?.[0]).toBe("Draft second topic");
-    expect(onCreateChat.mock.calls[1]?.[3]).toBeUndefined();
+    await waitFor(() => expect(onCreateFolderlessThread).toHaveBeenCalledTimes(2));
+    expect(onCreateFolderlessThread.mock.calls[1]?.[0]).toBe("Draft second topic");
+    expect(onCreateFolderlessThread.mock.calls[1]?.[3]).toBeUndefined();
     await waitFor(() => expect(noticePill()).toHaveTextContent("2 threads started"));
     const messages = await openNotices(user);
     await waitFor(() => expect(within(messages).getAllByText(/started\./)).toHaveLength(2));
@@ -515,7 +539,7 @@ describe("FolderlessWelcome", () => {
   it("with ⌘↩ always, ⌘⇧↩ starts a text thread and stays while Enter breaks the line", async () => {
     writeComposerSendKey("mod-enter");
     const user = userEvent.setup();
-    const onCreateChat = vi.fn(
+    const onCreateFolderlessThread = vi.fn(
       (
         _prompt: string,
         _options: unknown,
@@ -527,23 +551,27 @@ describe("FolderlessWelcome", () => {
         return true;
       },
     );
-    render(<FolderlessWelcome onCreateChat={onCreateChat} startsInBackground />);
+    render(
+      <FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} startsInBackground />,
+    );
 
     const prompt = screen.getByRole("textbox", { name: "First message" });
     await user.type(prompt, "Keep composing");
     await user.keyboard("{Enter}");
-    expect(onCreateChat).not.toHaveBeenCalled();
+    expect(onCreateFolderlessThread).not.toHaveBeenCalled();
 
     await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
-    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
-    expect(onCreateChat.mock.calls[0]?.[4]).toMatchObject({ report: expect.any(Function) });
+    await waitFor(() => expect(onCreateFolderlessThread).toHaveBeenCalledTimes(1));
+    expect(onCreateFolderlessThread.mock.calls[0]?.[4]).toMatchObject({
+      report: expect.any(Function),
+    });
     expect(prompt).toHaveValue("");
   });
 
   it("restores the prompt and staged files when a Chat start-and-stay creates nothing, unless the next draft began", async () => {
     const user = userEvent.setup();
     let refuse: () => void = () => undefined;
-    const onCreateChat = vi.fn(
+    const onCreateFolderlessThread = vi.fn(
       (
         _prompt: string,
         _options: unknown,
@@ -558,14 +586,16 @@ describe("FolderlessWelcome", () => {
           };
         }),
     );
-    render(<FolderlessWelcome onCreateChat={onCreateChat} startsInBackground />);
+    render(
+      <FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} startsInBackground />,
+    );
 
     const file = new File(["notes"], "notes.txt", { type: "text/plain" });
     await user.upload(screen.getByLabelText("Choose attachment file"), file);
     const prompt = screen.getByRole("textbox", { name: "First message" });
     await user.type(prompt, "First draft");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
-    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onCreateFolderlessThread).toHaveBeenCalledTimes(1));
     expect(prompt).toHaveValue("");
     expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
 
@@ -578,7 +608,7 @@ describe("FolderlessWelcome", () => {
     await user.clear(prompt);
     await user.type(prompt, "Retry draft");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
-    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(onCreateFolderlessThread).toHaveBeenCalledTimes(2));
     await user.type(prompt, "Next topic");
     await act(async () => refuse());
     await waitFor(() => expect(noticePill()).toHaveTextContent("Couldn't start 2 threads"));
@@ -592,12 +622,12 @@ describe("FolderlessWelcome", () => {
 
   it("does not start and stay on Chat welcome when the create path cannot carry it", async () => {
     const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    render(<FolderlessWelcome onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(<FolderlessWelcome onCreateFolderlessThread={onCreateFolderlessThread} />);
 
     const prompt = screen.getByRole("textbox", { name: "First message" });
     await user.type(prompt, "Normal send");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
-    expect(onCreateChat).toHaveBeenCalledExactlyOnceWith("Normal send");
+    expect(onCreateFolderlessThread).toHaveBeenCalledExactlyOnceWith("Normal send");
   });
 });

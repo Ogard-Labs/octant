@@ -17,7 +17,7 @@ import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import {
   decodeFolderlessAttachment,
-  MAX_CHAT_TURN_ATTACHMENTS,
+  MAX_FOLDERLESS_TURN_ATTACHMENTS,
 } from "@octant/contracts/folderless-threads";
 import {
   decodeMentionableThreadId,
@@ -1139,17 +1139,17 @@ describe("Chat host queue", () => {
     });
     const say = vi.fn();
     const files = Array.from(
-      { length: MAX_CHAT_TURN_ATTACHMENTS },
+      { length: MAX_FOLDERLESS_TURN_ATTACHMENTS },
       (_, index) => new File(["x"], `${index + 1}.png`, { type: "image/png" }),
     );
     await offerFilesToThread("chat", threadId, files, say);
     // The probe files took a place each, so the last of the drop finds none.
-    await waitFor(() => expect(upload).toHaveBeenCalledTimes(MAX_CHAT_TURN_ATTACHMENTS));
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(MAX_FOLDERLESS_TURN_ATTACHMENTS));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(upload).toHaveBeenCalledTimes(MAX_CHAT_TURN_ATTACHMENTS);
+    expect(upload).toHaveBeenCalledTimes(MAX_FOLDERLESS_TURN_ATTACHMENTS);
     expect(say).toHaveBeenCalledWith(
       expect.stringContaining(
-        `${MAX_CHAT_TURN_ATTACHMENTS}.png was not added. A message carries at most ${MAX_CHAT_TURN_ATTACHMENTS} attachments. Send the rest in a follow-up message.`,
+        `${MAX_FOLDERLESS_TURN_ATTACHMENTS}.png was not added. A message carries at most ${MAX_FOLDERLESS_TURN_ATTACHMENTS} attachments. Send the rest in a follow-up message.`,
       ),
     );
   });

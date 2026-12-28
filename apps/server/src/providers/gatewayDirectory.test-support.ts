@@ -12,7 +12,7 @@ import {
   type DirectoryOAuthBinding,
   type DirectoryOAuthHost,
 } from "@octant/provider-sdk/directory-oauth";
-import { chatStream } from "./foundryDirectory.test-support";
+import { folderlessStream } from "./foundryDirectory.test-support";
 
 /**
  * An OpenAI-compatible or Anthropic-compatible gateway signed in with its
@@ -133,7 +133,7 @@ export function gatewayEndpoint(
     const url = String(input);
     if (url.endsWith("/models")) return Response.json({ data: [{ id: GATEWAY_MODEL }] });
     const reply = options.reply ?? "Hello from the gateway.";
-    return url.endsWith("/messages") ? messagesStream(reply) : chatStream(reply);
+    return url.endsWith("/messages") ? messagesStream(reply) : folderlessStream(reply);
   };
   return Object.assign(fetch, { authorizations });
 }

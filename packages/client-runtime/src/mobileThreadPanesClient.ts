@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   CodeConversationWindow,
-  CodeEnvironmentObservation,
+  CheckoutEnvironmentObservation,
   CodeEvidenceBatchResponse,
   ContextInspectorResult,
   ContextInspectorSnapshot,
@@ -78,10 +78,10 @@ export interface MobileThreadScope {
 }
 
 /** The checkout the checkout thread works in: name, branch, folder and uncommitted totals. */
-export function loadMobileCodeEnvironment(
+export function loadMobileCheckoutEnvironment(
   transport: MobileRemoteTransport,
   scope: Pick<MobileThreadScope, "threadId" | "projectId">,
-): Promise<MobilePaneRead<CodeEnvironmentObservation>> {
+): Promise<MobilePaneRead<CheckoutEnvironmentObservation>> {
   const failure = "The environment could not be read.";
   return attempt(
     async () =>
@@ -91,7 +91,7 @@ export function loadMobileCodeEnvironment(
           path: `/api/projects/${encodeURIComponent(scope.projectId)}/environment`,
           query: `?threadId=${encodeURIComponent(scope.threadId)}`,
         }),
-        decodeHostAnswer(CodeEnvironmentObservation),
+        decodeHostAnswer(CheckoutEnvironmentObservation),
         failure,
       ),
     failure,

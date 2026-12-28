@@ -127,8 +127,8 @@ export interface ShellSettingsSurfaceProps {
   readonly serverUrl?: string;
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectActionStoragePrefix?: string;
-  readonly codeProjectId?: ProjectId | undefined;
-  readonly workProjectId?: ProjectId | undefined;
+  readonly checkoutProjectId?: ProjectId | undefined;
+  readonly folderProjectId?: ProjectId | undefined;
   readonly onOpenServerProject?: (project: ServerProject) => void;
   readonly onOpenWorkflowHistory?: () => void;
   readonly onOpenRelayedServerProjectPreview?: ServerProjectRelayedPreviewOpener;
@@ -152,7 +152,7 @@ export interface ShellSettingsSurfaceProps {
     target: ProjectLinearTarget | null,
   ) => Promise<boolean>;
   readonly usageClient: UsageClient;
-  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly checkoutProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly providerUsageLimitsClient?: ProviderUsageLimitsClient;
   readonly localUsageHistoryClient?: LocalUsageHistoryClient;
   readonly onOpenUsageSubject?: (subjectType: string, subjectId: string) => void;
@@ -276,8 +276,8 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
           {...(props.serverProjectsClient === undefined
             ? {}
             : { serverProjectsClient: props.serverProjectsClient })}
-          codeProjectId={props.codeProjectId}
-          workProjectId={props.workProjectId}
+          checkoutProjectId={props.checkoutProjectId}
+          folderProjectId={props.folderProjectId}
           {...(props.onOpenServerProject === undefined
             ? {}
             : { onOpenServerProject: props.onOpenServerProject })}
@@ -322,7 +322,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             ? {}
             : { onProjectLinearTargetChange: props.onProjectLinearTargetChange })}
           usageClient={props.usageClient}
-          {...(props.codeProjects === undefined ? {} : { codeProjects: props.codeProjects })}
+          {...(props.checkoutProjects === undefined
+            ? {}
+            : { checkoutProjects: props.checkoutProjects })}
           {...(props.providerUsageLimitsClient === undefined
             ? {}
             : { providerUsageLimitsClient: props.providerUsageLimitsClient })}

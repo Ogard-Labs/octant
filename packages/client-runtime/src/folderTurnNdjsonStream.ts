@@ -1,5 +1,5 @@
 import {
-  MAX_WORK_TURN_STREAM_FRAME_BYTES,
+  MAX_FOLDER_TURN_STREAM_FRAME_BYTES,
   FolderTurnStreamFrame,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -31,7 +31,7 @@ export async function* iterateFolderTurnNdjson(
   const decodeFrame = decodeHostAnswer(FolderTurnStreamFrame);
   for await (const lines of iterateNdjsonLineBatches(response.body, {
     signal: input.signal,
-    maxLineBytes: MAX_WORK_TURN_STREAM_FRAME_BYTES,
+    maxLineBytes: MAX_FOLDER_TURN_STREAM_FRAME_BYTES,
     onLineTooLarge: () => input.invalid("Turn stream frame is too large."),
     ...(input.onBytes === undefined ? {} : { onBytes: input.onBytes }),
   })) {

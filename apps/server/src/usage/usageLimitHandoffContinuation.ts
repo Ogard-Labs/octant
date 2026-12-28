@@ -16,7 +16,7 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
-  resendChatStoppedAttempt,
+  resendFolderlessStoppedAttempt,
   resendCodeStoppedTurn,
   resendWorkStoppedTurn,
   type StoppedTurnResend,
@@ -114,7 +114,7 @@ export class UsageLimitHandoffContinuation {
     const deps = this.#options.ports;
     const resend =
       stop.mode === THREAD_ROUTE.text
-        ? await this.#resendChat(stop)
+        ? await this.#resendFolderlessTurn(stop)
         : stop.mode === THREAD_ROUTE.folder
           ? await resendWorkStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId })
           : await resendCodeStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId });
@@ -171,9 +171,9 @@ export class UsageLimitHandoffContinuation {
    * A Chat retry answers as soon as the host journaled the new attempt, not
    * when the reply ends, so the outcome lands on the thread while it runs.
    */
-  #resendChat(stop: HandedOffStop): Promise<StoppedTurnResend> {
+  #resendFolderlessTurn(stop: HandedOffStop): Promise<StoppedTurnResend> {
     return new Promise((resolve) => {
-      resendChatStoppedAttempt(
+      resendFolderlessStoppedAttempt(
         this.#options.ports,
         { threadId: stop.threadId, turnId: stop.turnId, attemptId: stop.stopId },
         {

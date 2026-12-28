@@ -16,7 +16,7 @@ import {
   journalPullRequestActionV2,
 } from "../code/gitlabMergeRequestActions";
 import { PullRequestLinkService } from "../code/pullRequestLinkService";
-import type { CodeRouteService } from "../checkoutThreadRoutes";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import { createForgeRouter, type ForgeRouterWrites } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import type { Journal } from "../persistence/journal";
@@ -191,7 +191,7 @@ export function gitlabPhoneProject(
       notifyPerson: vi.fn(),
     },
   });
-  const service: Partial<CodeRouteService> = {
+  const service: Partial<CheckoutThreadRouteService> = {
     refreshProjectPullRequests: (scope, command, signal) =>
       projects.refresh(scope, command, signal ?? AbortSignal.timeout(5000)),
     refreshProjectPullRequestDetail: (scope, command, signal) =>

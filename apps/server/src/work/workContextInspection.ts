@@ -20,7 +20,7 @@ import type {
 import type { ContextHarnessService } from "../context/contextHarnessService";
 import {
   sendsWorkBlock,
-  WORK_TURN_SAFE_INPUT_TOKENS,
+  FOLDER_TURN_SAFE_INPUT_TOKENS,
   type FolderTurnContextPlan,
 } from "./folderTurnContext";
 
@@ -159,7 +159,7 @@ export async function observeWorkContext(input: {
       decodeModelContextLimits({
         providerInstanceId: input.plan.manifest.providerInstanceId,
         modelId: input.plan.manifest.modelId,
-        contextWindow: WORK_TURN_SAFE_INPUT_TOKENS + 4_096,
+        contextWindow: FOLDER_TURN_SAFE_INPUT_TOKENS + 4_096,
         extendedContext: { kind: "unavailable" },
         reasoning: "unknown",
         compaction: "unknown",

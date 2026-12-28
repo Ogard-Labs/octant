@@ -13,9 +13,9 @@ import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 
 const {
   listInbox,
-  workProjects,
+  folderProjects,
   createScratch,
-  createChat,
+  createFolderlessThread,
   createCode,
   createWork,
   promoteScratch,
@@ -23,9 +23,9 @@ const {
   models,
 } = vi.hoisted(() => ({
   listInbox: vi.fn(),
-  workProjects: vi.fn(),
+  folderProjects: vi.fn(),
   createScratch: vi.fn(),
-  createChat: vi.fn(),
+  createFolderlessThread: vi.fn(),
   createCode: vi.fn(),
   createWork: vi.fn(),
   promoteScratch: vi.fn(),
@@ -51,10 +51,10 @@ vi.mock("../outbox/OutboxContext", () => ({
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: listInbox,
-  fetchMobileWorkProjects: workProjects,
-  fetchMobileCodeProjects: async () => [],
+  fetchMobileFolderProjects: folderProjects,
+  fetchMobileCheckoutProjects: async () => [],
   createMobileScratchProject: createScratch,
-  createMobileChatWithFirstTurn: createChat,
+  createMobileTextThreadWithFirstTurn: createFolderlessThread,
   createMobileCodeFromPrompt: createCode,
   createMobileWorkFromPrompt: createWork,
   promoteMobileScratchProject: promoteScratch,
@@ -185,7 +185,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
   it("lets the offline demo send a message without requesting a private folder", async () => {
     mockSession.environment = { kind: "mock", offlineDemo: true };
     listInbox.mockResolvedValue({ rows: [], failures: [] });
-    workProjects.mockResolvedValue([]);
+    folderProjects.mockResolvedValue([]);
     const made: MobileInboxRow = {
       hostId,
       mode: "chat",
@@ -194,7 +194,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
       status: "active",
       freshness: "2026-11-24T12:00:00.000Z",
     };
-    createChat.mockResolvedValue(made);
+    createFolderlessThread.mockResolvedValue(made);
     const opened = vi.fn();
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     await mount(
@@ -219,7 +219,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
 
   it("hides private Projects and preserves the binding returned by an older host", async () => {
     listInbox.mockResolvedValue({ rows: [], failures: [] });
-    workProjects.mockResolvedValue([
+    folderProjects.mockResolvedValue([
       {
         projectId: scratchProjectId,
         name: "Old scratch",
@@ -303,7 +303,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
 
   it("starts a private thread on send, keeps the draft on refusal, and never borrows a named Project", async () => {
     listInbox.mockResolvedValue({ rows: [], failures: [] });
-    workProjects.mockResolvedValue([
+    folderProjects.mockResolvedValue([
       { projectId: regularProjectId, name: "Atlas", bindingRevisionId: "other" },
     ]);
     const scratch = {
@@ -382,7 +382,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
       accessLevel: "approve-and-steer",
     };
     listInbox.mockResolvedValue({ rows: [], failures: [] });
-    workProjects.mockResolvedValue([
+    folderProjects.mockResolvedValue([
       {
         projectId: regularProjectId,
         name: "Atlas",
@@ -433,7 +433,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
         freshness: "2026-11-24T10:00:00.000Z",
         projectId: regularProjectId,
       };
-      const chatRow: MobileInboxRow = {
+      const textThreadRow: MobileInboxRow = {
         hostId,
         mode: "chat",
         threadId: "t-chat",
@@ -443,7 +443,7 @@ describe("phone No Project scratch folder start and Turn into project", () => {
       };
 
       const groups = arrangeMobileThreads({
-        rows: [scratchRow, regularRow, chatRow],
+        rows: [scratchRow, regularRow, textThreadRow],
         arrangement: "projects",
         projectName: (row) => (row.projectId === regularProjectId ? "Atlas" : undefined),
         isScratchProject: (row) => row.projectId === scratchProjectId,

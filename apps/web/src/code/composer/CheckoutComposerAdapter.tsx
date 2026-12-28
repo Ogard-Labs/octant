@@ -5,7 +5,7 @@ import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typ
 import { useDismissibleMessage } from "../../composer/useDismissibleMessage";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { attachAllowingFiles } from "../../composer/attachmentMediaType";
-import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
+import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_TURN_ATTACHMENTS } from "@octant/contracts";
 import {
   useNewTaskComposerStash,
   type ComposerStashSource,
@@ -532,8 +532,11 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     setPrompt(promptRequest.text);
     textareaRef.current?.focus();
   }, [promptRequest]);
-  const serverCodeProject = serverCodeProjectFor(useServerCodeProjects().projects, props.projectId);
-  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverCodeProject });
+  const serverCheckoutProject = serverCodeProjectFor(
+    useServerCodeProjects().projects,
+    props.projectId,
+  );
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverCheckoutProject });
   const mentionListId = useId();
   const images = useFolderComposerImages();
   // A model that cannot read images may still take one when Sees images can
@@ -814,8 +817,8 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     files: {
       current: images.staged.map((attachment) => attachment.file),
       change: images.replaceDraftFiles,
-      attachmentLimit: MAX_WORK_TURN_ATTACHMENTS,
-      attachmentByteLimit: MAX_WORK_ATTACHMENT_BYTES,
+      attachmentLimit: MAX_FOLDER_TURN_ATTACHMENTS,
+      attachmentByteLimit: MAX_FOLDER_ATTACHMENT_BYTES,
       readsImages: imageSupport !== false,
     },
     threads: { current: threadMentions.chips, change: threadMentions.restore },

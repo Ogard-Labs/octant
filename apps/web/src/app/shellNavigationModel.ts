@@ -14,7 +14,7 @@ export interface ShellNavigationModel {
   >;
   /** Projects whose own conversation holds something unread, for the Project's mark. */
   readonly unreadProjects: ReadonlySet<string>;
-  readonly codeProjectThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly checkoutProjectThreads: ReadonlyArray<ThreadNavigationItem>;
   /** The Code rows the sidebar lists: workers hidden by Show workers are left out. */
   readonly codeSidebarThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly liveThreadTitles: ReadonlyMap<string, string>;
@@ -32,7 +32,7 @@ export interface ShellNavigationModel {
    * The Work rows every list and count reads. A Project's own conversation
    * belongs to its Project, so it is not among them.
    */
-  readonly workProjectThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly folderProjectThreads: ReadonlyArray<ThreadNavigationItem>;
   /** Every Work row, with the Project conversations a pane may show or be asked about. */
   readonly workPaneThreads: ReadonlyArray<ThreadNavigationItem>;
 }

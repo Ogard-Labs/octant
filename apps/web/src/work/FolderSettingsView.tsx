@@ -3,7 +3,11 @@ import {
   StrictPreferenceControl,
   strictPreferenceValue,
 } from "../settings/StrictPreferenceControl";
-import type { AutoReviewer, ProviderRegistrySnapshot, WorkDefaultAccess } from "@octant/contracts";
+import type {
+  AutoReviewer,
+  ProviderRegistrySnapshot,
+  FolderDefaultAccess,
+} from "@octant/contracts";
 import { accessLevelName, buildModelPickerGroups } from "@octant/domain";
 import { useMemo, type ReactNode } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
@@ -28,7 +32,7 @@ const AUTO_REVIEWER_OPTIONS: ReadonlyArray<{
   { id: "octant-shield", label: "Octant Shield" },
 ];
 
-const ACCESS_ORDER: ReadonlyArray<WorkDefaultAccess> = [
+const ACCESS_ORDER: ReadonlyArray<FolderDefaultAccess> = [
   "auto",
   "ask-first",
   "auto-accept-edits",
@@ -36,7 +40,7 @@ const ACCESS_ORDER: ReadonlyArray<WorkDefaultAccess> = [
   "full-access",
 ];
 
-const ACCESS_NOTES: Readonly<Record<WorkDefaultAccess, string>> = {
+const ACCESS_NOTES: Readonly<Record<FolderDefaultAccess, string>> = {
   auto: "The provider's own reviewer approves each command and file change, or it asks you when there is none.",
   "ask-first": "Asks before running a command or changing a file in the Project folder.",
   "auto-accept-edits":
@@ -133,7 +137,7 @@ export function FolderSettingsView(props: {
         scope="host"
         settingId="work-default-access"
       >
-        <OctantToggleGroup<WorkDefaultAccess>
+        <OctantToggleGroup<FolderDefaultAccess>
           aria-label="Default access for folder threads"
           disabled={props.controller.busy}
           onValueChange={(value) => {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
-  loadMobileCodeEnvironment,
+  loadMobileCheckoutEnvironment,
   loadMobileContextMeter,
   loadMobileLocalServers,
   loadMobileWorkingTreeFileDiff,
@@ -513,7 +513,7 @@ describe("phone thread panes", () => {
   });
 
   it("says the host refused a read instead of failing when a paired device may not have it", async () => {
-    const read = await loadMobileCodeEnvironment(
+    const read = await loadMobileCheckoutEnvironment(
       transportAnswering(() => jsonResponse({ category: "unauthorized" }, 403)),
       { threadId, projectId },
     );

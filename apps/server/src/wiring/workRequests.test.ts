@@ -25,7 +25,7 @@ import {
   type ClientPrincipal,
 } from "../clientPrincipal";
 import { createHubActScopeSlot } from "../hub/hubActScope";
-import { chatImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
+import { folderlessImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
@@ -201,8 +201,8 @@ describe("wireWorkRequests service offers", () => {
             }
             const thread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
             const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
-            return chatImageScopeAllowedForWindow({
-              chatAdmits:
+            return folderlessImageScopeAllowedForWindow({
+              admitsFolderlessThread:
                 workspace === undefined
                   ? undefined
                   : (projectId) =>

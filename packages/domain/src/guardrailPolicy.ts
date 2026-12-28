@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { isAcpAgentKind } from "@octant/contracts/acp-agent-profiles";
-import { DEFAULT_WORK_ACCESS } from "@octant/contracts";
+import { DEFAULT_FOLDER_THREAD_ACCESS } from "@octant/contracts";
 import type {
   AutoReviewer,
   GuardrailLevel,
@@ -12,7 +12,7 @@ import type {
   ToolActionAuthority,
   ToolNetworkEgressPolicy,
   FolderThreadAccess,
-  WorkDefaultAccess,
+  FolderDefaultAccess,
   WorkPlanReturnAccess,
   FolderTurnCapabilityFacts,
 } from "@octant/contracts";
@@ -212,7 +212,7 @@ export const WINDOWS_STRICT_REFUSAL =
   "Windows Strict currently works only at Full access with Codex. Switch to Full access with Codex, turn Strict off to use the provider's own approvals, or run on a Mac or Linux host.";
 
 /** Why Chat under Strict refuses on a Windows host. */
-export const WINDOWS_STRICT_CHAT_REFUSAL =
+export const WINDOWS_STRICT_FOLDERLESS_REFUSAL =
   "Windows Strict does not support text conversations yet. Turn Strict off for this thread, or run it on a Mac or Linux host.";
 
 /** Why a legacy Full-access-only sandbox record without canonical Strict refuses on Windows. */
@@ -317,7 +317,7 @@ export function windowsProviderLaunch(input: {
 }): WindowsProviderLaunch {
   if (input.strict === true) {
     if (input.mode === THREAD_ROUTE.text)
-      return { status: "refused", reason: WINDOWS_STRICT_CHAT_REFUSAL };
+      return { status: "refused", reason: WINDOWS_STRICT_FOLDERLESS_REFUSAL };
     if (input.executionPolicy !== "full-access") {
       return { status: "refused", reason: WINDOWS_STRICT_REFUSAL };
     }
@@ -330,7 +330,7 @@ export function windowsProviderLaunch(input: {
   if (input.mode === THREAD_ROUTE.text) {
     return input.strict === false
       ? { status: "unconfined", approvals: "provider" }
-      : { status: "refused", reason: WINDOWS_STRICT_CHAT_REFUSAL };
+      : { status: "refused", reason: WINDOWS_STRICT_FOLDERLESS_REFUSAL };
   }
   if (input.executionPolicy === "full-access") {
     return { status: "unconfined", approvals: "none" };
@@ -588,7 +588,7 @@ export function projectLimitRefusal(
  * The Work default (Settings › Threads, a Work Project's start mode) a Code mode
  * picker choice stands for, Plan included.
  */
-export function folderThreadAccessOfPermissionMode(mode: PermissionMode): WorkDefaultAccess {
+export function folderThreadAccessOfPermissionMode(mode: PermissionMode): FolderDefaultAccess {
   switch (mode) {
     case "auto":
       return "auto";
@@ -613,16 +613,16 @@ export function folderAccessOfMode(mode: PermissionMode): FolderThreadAccess {
  * else Settings › Threads, which reads as Ask first until it is first
  * saved, as a new folder thread itself does.
  */
-export function workProjectNewThreadAccess(
+export function folderProjectNewThreadAccess(
   project: {
     readonly defaultPermissionMode?: PermissionMode | undefined;
     readonly accessLimit?: ProjectAccessLimit | undefined;
   },
-  workDefaultAccess: FolderThreadAccess | undefined,
+  folderDefaultAccess: FolderThreadAccess | undefined,
 ): FolderThreadAccess {
   const mode =
     project.defaultPermissionMode ??
-    permissionModeOfFolderThreadAccess(workDefaultAccess ?? DEFAULT_WORK_ACCESS);
+    permissionModeOfFolderThreadAccess(folderDefaultAccess ?? DEFAULT_FOLDER_THREAD_ACCESS);
   return folderAccessOfMode(clampToProjectLimit(mode, project.accessLimit));
 }
 

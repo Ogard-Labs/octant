@@ -12,18 +12,24 @@ import { NewThreadProvider, useNewThread } from "./NewThreadContext";
 import { NewThreadScreen } from "./NewThreadScreen";
 import { liveThreadDrafts } from "./threadDrafts";
 
-const { listInbox, createChat, createWork, createCode, codeProjects, models, phone } = vi.hoisted(
-  () => ({
-    listInbox: vi.fn(),
-    createChat: vi.fn(),
-    createWork: vi.fn(),
-    createCode: vi.fn(),
-    codeProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
-    models: { options: [] as ReadonlyArray<unknown> },
-    /** What the phone keeps through a restart. */
-    phone: { secure: new Map<string, string>(), files: new Map<string, string>() },
-  }),
-);
+const {
+  listInbox,
+  createFolderlessThread,
+  createWork,
+  createCode,
+  checkoutProjects,
+  models,
+  phone,
+} = vi.hoisted(() => ({
+  listInbox: vi.fn(),
+  createFolderlessThread: vi.fn(),
+  createWork: vi.fn(),
+  createCode: vi.fn(),
+  checkoutProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
+  models: { options: [] as ReadonlyArray<unknown> },
+  /** What the phone keeps through a restart. */
+  phone: { secure: new Map<string, string>(), files: new Map<string, string>() },
+}));
 // The phone's key store and files outlive a restart; the modules that read them do not.
 vi.mock("../hosts/expoSecureStorage", () => ({
   createExpoSecureStringStorage: () => ({
@@ -56,9 +62,9 @@ vi.mock("../outbox/OutboxContext", () => ({
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: listInbox,
-  fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: codeProjects,
-  createMobileChatWithFirstTurn: createChat,
+  fetchMobileFolderProjects: async () => [],
+  fetchMobileCheckoutProjects: checkoutProjects,
+  createMobileTextThreadWithFirstTurn: createFolderlessThread,
   createMobileWorkFromPrompt: createWork,
   createMobileCodeFromPrompt: createCode,
 }));
@@ -256,7 +262,7 @@ it("keeps existing threads openable while the placement host refuses new threads
     expect(element("mobile-composer-insert")).toBeNull();
     const input = () => page()?.querySelector('[data-testid="mobile-composer-input"]');
     expect(input()?.hasAttribute("readonly")).toBe(true);
-    expect(createChat).not.toHaveBeenCalled();
+    expect(createFolderlessThread).not.toHaveBeenCalled();
     expect(createWork).not.toHaveBeenCalled();
     expect(createCode).not.toHaveBeenCalled();
     const refresh = page()?.querySelector<HTMLElement>(
@@ -332,7 +338,7 @@ it("starts in the chosen repository through the shared picker with no mode switc
       attachmentModalities: [],
     },
   ];
-  codeProjects.mockResolvedValue([
+  checkoutProjects.mockResolvedValue([
     {
       projectId: "66666666-6666-4666-8666-666666666666",
       name: "Octant",
@@ -411,13 +417,13 @@ it("starts in the chosen repository through the shared picker with no mode switc
     act(() => root.unmount());
     container.remove();
     models.options = [];
-    codeProjects.mockResolvedValue([]);
+    checkoutProjects.mockResolvedValue([]);
   }
 });
 
 it("brings back an unsent New thread message for the same computer after a restart, and starts nothing until Send", async () => {
   listInbox.mockResolvedValue({ rows: [], failures: [] });
-  for (const create of [createChat, createWork, createCode]) create.mockClear();
+  for (const create of [createFolderlessThread, createWork, createCode]) create.mockClear();
   /** The app started afresh: none of the modules of the last run are left. */
   async function launch() {
     vi.resetModules();
@@ -487,7 +493,7 @@ it("brings back an unsent New thread message for the same computer after a resta
     { timeout: 20_000 },
   );
   expect(later.element("mobile-home-composer-project-label")?.textContent).toContain("No Project");
-  expect(createChat).not.toHaveBeenCalled();
+  expect(createFolderlessThread).not.toHaveBeenCalled();
   expect(createWork).not.toHaveBeenCalled();
   expect(createCode).not.toHaveBeenCalled();
   await later.quit();
@@ -504,7 +510,7 @@ it.each([
     container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
   const pressNew = () => act(async () => element("new")?.click());
   const picker = () => element("mobile-home-composer-project-label");
-  codeProjects.mockResolvedValue([{ projectId: "atlas", name: "Atlas", root: "/repo/atlas" }]);
+  checkoutProjects.mockResolvedValue([{ projectId: "atlas", name: "Atlas", root: "/repo/atlas" }]);
   const type = (words: string) =>
     act(async () => {
       const input = element("mobile-composer-input") as HTMLTextAreaElement;
@@ -551,7 +557,7 @@ it.each([
   } finally {
     act(() => root.unmount());
     session.environment = previousEnvironment;
-    codeProjects.mockResolvedValue([]);
+    checkoutProjects.mockResolvedValue([]);
   }
 });
 

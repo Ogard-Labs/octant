@@ -88,7 +88,7 @@ export function admitAgentRunWorkspace(input: {
   }
 
   if (input.requested.kind === "chat-virtual") {
-    return admitChat(input);
+    return admitFolderlessThread(input);
   }
   if (input.requested.kind === "work-root") {
     return admitWork(input);
@@ -96,7 +96,7 @@ export function admitAgentRunWorkspace(input: {
   return admitCode(input);
 }
 
-function admitChat(input: {
+function admitFolderlessThread(input: {
   readonly requested: AgentRunCreationWorkspace;
   readonly role: AgentRunRole;
   readonly parent: AgentRunWorkspaceParentFacts;

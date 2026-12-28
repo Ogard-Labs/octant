@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderCapabilities, ProviderModelId } from "@octant/contracts/providers";
 import {
-  chatProviderServesTurn,
+  folderlessProviderServesTurn,
   selectFolderlessProviderFallback,
-  type ChatProviderTurnFacts,
+  type FolderlessProviderTurnFacts,
 } from "./folderlessProviderFallbackPolicy";
 
 const capabilities = (overrides: Partial<ProviderCapabilities> = {}): ProviderCapabilities => ({
@@ -31,17 +31,19 @@ const active = "80000000-0000-4000-8000-000000000001" as never;
 const spare = "80000000-0000-4000-8000-000000000002" as never;
 const modelId = "model-a" as ProviderModelId;
 
-const facts = (overrides: Partial<ChatProviderTurnFacts> = {}): ChatProviderTurnFacts => ({
+const facts = (
+  overrides: Partial<FolderlessProviderTurnFacts> = {},
+): FolderlessProviderTurnFacts => ({
   readiness: "ready",
   models: [modelId],
   capabilities: capabilities(),
   ...overrides,
 });
 
-describe("chatProviderServesTurn", () => {
+describe("folderlessProviderServesTurn", () => {
   it("serves a turn on a degraded provider that still offers the model", () => {
     expect(
-      chatProviderServesTurn(facts({ readiness: "degraded" }), {
+      folderlessProviderServesTurn(facts({ readiness: "degraded" }), {
         modelId,
         requiredCapabilities: ["streaming"],
       }),
@@ -50,7 +52,7 @@ describe("chatProviderServesTurn", () => {
 
   it("refuses a turn whose provider is unauthenticated", () => {
     expect(
-      chatProviderServesTurn(facts({ readiness: "unauthenticated" }), {
+      folderlessProviderServesTurn(facts({ readiness: "unauthenticated" }), {
         modelId,
         requiredCapabilities: [],
       }),
@@ -59,13 +61,13 @@ describe("chatProviderServesTurn", () => {
 
   it("refuses a turn whose model the provider no longer offers", () => {
     expect(
-      chatProviderServesTurn(facts({ models: [] }), { modelId, requiredCapabilities: [] }),
+      folderlessProviderServesTurn(facts({ models: [] }), { modelId, requiredCapabilities: [] }),
     ).toEqual({ kind: "refuses", reason: "model-unavailable" });
   });
 
   it("refuses a turn needing a capability the provider does not report as supported", () => {
     expect(
-      chatProviderServesTurn(
+      folderlessProviderServesTurn(
         facts({ capabilities: capabilities({ appManagedTools: "unsupported" }) }),
         {
           modelId,

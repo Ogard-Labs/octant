@@ -43,7 +43,7 @@ export interface SidebarPendingRequestSource {
    * Bumps on the Chat navigation topic, which the shared read does not follow
    * because a streaming Chat reply moves it on every delta.
    */
-  readonly chatRevision: number;
+  readonly textRevision: number;
   readonly answerClients: PendingRequestAnswerClients;
   /** The clock the waits read, advanced once a minute by the shell. */
   readonly now: number;
@@ -185,9 +185,9 @@ export function useSidebarPendingRequests(
   // read covers every row listed before it. A sidebar that mounts after that
   // read landed (collapsing the sidebar unmounts it) cannot tell what Chat
   // did while it was gone, so it reads once when it first lists a row.
-  const chatRevision = source?.chatRevision ?? 0;
+  const textRevision = source?.textRevision ?? 0;
   const loaded = source?.shared.read.status === "ready";
-  const readAtChat = useRef<number | undefined>(loaded ? undefined : chatRevision);
+  const readAtFolderless = useRef<number | undefined>(loaded ? undefined : textRevision);
   const listed = useRef<ReadonlySet<string>>(new Set());
   const waitingList = waiting.join("\t");
   useEffect(() => {
@@ -196,10 +196,10 @@ export function useSidebarPendingRequests(
     const before = listed.current;
     listed.current = new Set(now);
     const rowMoved = now.some((key) => !before.has(key));
-    if (!(following || rowMoved) || readAtChat.current === chatRevision) return;
-    readAtChat.current = chatRevision;
+    if (!(following || rowMoved) || readAtFolderless.current === textRevision) return;
+    readAtFolderless.current = textRevision;
     refresh();
-  }, [chatRevision, following, loaded, waitingList, refresh]);
+  }, [textRevision, following, loaded, waitingList, refresh]);
   return forThread;
 }
 

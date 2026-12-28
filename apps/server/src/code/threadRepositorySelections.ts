@@ -111,7 +111,7 @@ export function selectedThreadRepositories(
   return { version: event.aggregateVersion, repositories: matches ? stored.repositories : [] };
 }
 
-type CodeProject = Extract<Project, { type: typeof THREAD_ROUTE.checkout }>;
+type CheckoutProject = Extract<Project, { type: typeof THREAD_ROUTE.checkout }>;
 
 function grantAllowed(
   files: CodeSelectedRepository["fileAccess"],
@@ -133,7 +133,7 @@ export async function executeThreadRepositoryCommand(input: {
   readonly agentRevision?: number;
   readonly save: SaveSelectedFile;
   readonly current: () => {
-    readonly project: CodeProject;
+    readonly project: CheckoutProject;
     readonly strict: boolean;
     readonly posture: ThreadWithCheckout["executionPolicy"];
   };

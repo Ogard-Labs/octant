@@ -82,8 +82,8 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     modes: "all",
     rows: context.rows.filter((row) => (row as MobileInboxRow).hostId === hostId),
   }),
-  fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: async () => context.projects,
+  fetchMobileFolderProjects: async () => [],
+  fetchMobileCheckoutProjects: async () => context.projects,
 }));
 vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../inbox/MobileThreadsContext")>()),
@@ -153,7 +153,7 @@ vi.mock("../inbox/usePlacement", () => ({
   usePlacement: () => ({
     placementTransport: context.placement,
     placementAccessReason: context.accessReason,
-    createChat: async () => context.created,
+    createFolderlessThread: async () => context.created,
     staleGate: { allowProductMutations: true },
     models: { options: [] },
     modelLabel: "Host models",

@@ -15,7 +15,7 @@ import {
   declineMobileWorkCoordinatorProposal,
   dismissMobileWorkQuestion,
   fetchMobileProjectSummary,
-  fetchMobileWorkProjects,
+  fetchMobileFolderProjects,
   followMobileFolderTurns,
   listMobileWorkProjects,
   listMobileWorkRequests,
@@ -387,7 +387,7 @@ describe("mobile work create", () => {
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    expect(await fetchMobileWorkProjects(transport)).toEqual([
+    expect(await fetchMobileFolderProjects(transport)).toEqual([
       {
         projectId,
         name: "Atlas Work",

@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
-  readToolEnabledChatView,
+  readToolEnabledTextView,
 } from "./chat/folderlessToolAuthority";
 import { AGENT_OAUTH_ROUTES } from "@octant/contracts/agent-access";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
@@ -150,7 +150,7 @@ import {
   createHtmlVisualTools,
   type HtmlVisualToolDeps,
 } from "./canvas/htmlVisualTools";
-import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/folderlessAttachmentStore";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "./chat/folderlessAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "./checkoutThreadRoutes";
 import { existsSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -279,7 +279,7 @@ import { createThreadFolderHostPort } from "./threadFolders/threadFolderTools";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
 
-export { MAX_CHAT_ATTACHMENT_BYTES };
+export { MAX_FOLDERLESS_ATTACHMENT_BYTES };
 
 export { MAX_CODE_FILE_BODY_SIZE };
 
@@ -294,7 +294,10 @@ export {
 type InjectedStartOptions = StartOctantServerOptions & {
   readonly acquirePersistence: Effect.Effect<PersistenceService, PersistenceStartupFailed>;
 };
-export { admittedParentChatContext, createAgentRunControlWorkspace } from "./wiring/agentRuns";
+export {
+  admittedParentFolderlessContext,
+  createAgentRunControlWorkspace,
+} from "./wiring/agentRuns";
 export { sameCanvasSkillScope } from "./wiring/canvas";
 export {
   createExistingWorktreeCodeCheckoutObservation,
@@ -874,7 +877,7 @@ export function startOctantServer(
       connectorAppNoteOff,
       githubRoutineEventSources,
       folderlessAttachmentStore,
-      chatDataDirectory,
+      textDataDirectory,
       claudeResumeIdentityStore,
       checkoutThreadDrivers,
       configuredDriverOptions,
@@ -1164,7 +1167,7 @@ export function startOctantServer(
       setThreadWorkCheck,
       buildCheckoutThreadService,
       diskCleanupRoutes,
-      canAccessCodeProject,
+      canAccessCheckoutProject,
       checkoutAttachments,
       codeFileWatch,
       codeProjectAccess,
@@ -1278,7 +1281,7 @@ export function startOctantServer(
     ) =>
       makeConnectorAppSource({
         readAuthority: threadReadAuthority,
-        chatSteps: (threadId, attemptId) => {
+        folderlessThreadSteps: (threadId, attemptId) => {
           const attempt = readFolderlessAttempt(persistence.connection, attemptId);
           return attempt === undefined || String(attempt.threadId) !== String(threadId)
             ? undefined
@@ -1364,7 +1367,7 @@ export function startOctantServer(
       threadReadAuthority,
       agentRunPersistence,
       browserCaptures,
-      chatDataDirectory,
+      textDataDirectory,
       contributeChildTools,
       extensionApiService,
       folderBrowseService,
@@ -1615,7 +1618,7 @@ export function startOctantServer(
       appleToolchainService,
       browserAuthority,
       browserCaptures,
-      canAccessCodeProject,
+      canAccessCheckoutProject,
       canvasAgentToolPort,
       threadProjectAssetRoot,
       codeActiveTurns,
@@ -1789,7 +1792,7 @@ export function startOctantServer(
       browserAuthority,
       serverConnection,
       serverProjectStore,
-      canAccessCodeProject,
+      canAccessCheckoutProject,
       codeProjectAccess,
       codeFileWatch,
       codeOperationRuntime,
@@ -1824,11 +1827,11 @@ export function startOctantServer(
     };
     const {
       folderlessAttemptsCutOffByRestart,
-      chatHiddenThreadIds,
+      folderlessThreadHiddenThreadIds,
       folderlessThreadRoutes,
       folderlessThreadService,
       checkoutThreadMentionDirectory,
-      contributeChatTools,
+      contributeFolderlessTools,
       guardFolderlessAttachmentPurge,
       linkedThreadRoutes,
       navigatorAssistantBindings,
@@ -1878,7 +1881,7 @@ export function startOctantServer(
       canvasAgentToolPort,
       capacityScheduler,
       folderlessAttachmentStore,
-      chatDataDirectory,
+      textDataDirectory,
       checkoutThreadService,
       computerToolsFor,
       computerUseTools,
@@ -2213,7 +2216,7 @@ export function startOctantServer(
       browserAuthority,
       browserCaptures,
       browserModelBindings,
-      canAccessCodeProject,
+      canAccessCheckoutProject,
       canvasAgentToolPort,
       canvasService,
       folderlessAttachmentStore,
@@ -2461,13 +2464,13 @@ export function startOctantServer(
       }
 
       if (mode === THREAD_ROUTE.text || mode === THREAD_ROUTE.folder) {
-        const chatRows = new Map(
+        const textThreadRows = new Map(
           folderlessThreadService.navigation().threads.map((row) => [String(row.id), row] as const),
         );
         for (const thread of persistence.readThreadsWithoutFolder()) {
           const threadId = String(thread.id);
           if (!requested.has(threadId)) continue;
-          const row = chatRows.get(threadId);
+          const row = textThreadRows.get(threadId);
           const working = row?.executing === true;
           const attention = row?.awaitingInput === true;
           const shelf = threadShelf(thread, {
@@ -2690,7 +2693,7 @@ export function startOctantServer(
       sendThreadTurn,
       siblingThreadsService,
       startProjectThread,
-      contributeChatTools,
+      contributeFolderlessTools,
       folderlessThreadService,
       githubExtensionSnapshot,
       codeOperationRuntime,
@@ -2735,7 +2738,7 @@ export function startOctantServer(
       browserExtensionService,
       browserFlowService,
       browserProfileService,
-      canAccessCodeProject,
+      canAccessCheckoutProject,
       capacityScheduler,
       folderlessThreadService,
       codeOperationRuntime,
@@ -2868,7 +2871,7 @@ export function startOctantServer(
       checkoutThreadKeptForOpenPullRequest,
       threadWakeups,
       checkoutThreadService,
-      contributeChatTools,
+      contributeFolderlessTools,
       contributeCodeTools,
       contributeServerCodeTools,
       liveTurns,
@@ -2914,7 +2917,7 @@ export function startOctantServer(
         coordinatorService,
         holdCompletion: (threadId, turnId, deliver) =>
           automationScheduler.holdThreadCompletion(threadId, turnId, deliver),
-        chatHiddenThreadIds,
+        folderlessThreadHiddenThreadIds,
         hasPushStanding,
         heldSecretValues,
         liveTurns,
@@ -3066,7 +3069,7 @@ export function startOctantServer(
         try {
           return (
             windowAuthorityStore.listWindowIds().some((id) => String(id) === window) &&
-            canAccessCodeProject(decodeWindowId(window), decodeProjectId(project))
+            canAccessCheckoutProject(decodeWindowId(window), decodeProjectId(project))
           );
         } catch {
           return false;
@@ -3077,7 +3080,7 @@ export function startOctantServer(
           const scopeId = decodeWindowId(window);
           return (
             credentialScopeCurrent(scopeId) &&
-            canAccessCodeProject(scopeId, decodeProjectId(project))
+            canAccessCheckoutProject(scopeId, decodeProjectId(project))
           );
         } catch {
           return false;
@@ -3096,7 +3099,7 @@ export function startOctantServer(
         },
         windowCurrent: credentialScopeCurrent,
         runtime: codeOperationRuntime,
-        canAccess: canAccessCodeProject,
+        canAccess: canAccessCheckoutProject,
       }),
       pin: commandCredentialRecipientPin(credentialCommandProcess),
       execute: createCommandCredentialExecution({
@@ -3519,7 +3522,7 @@ export function startOctantServer(
     // content-bearing reads/previews while keeping static help and pure host
     // receipts clean), so { results: "host-answers" } avoids double-tainting in
     // wiring/chat.ts.
-    contributeChatTools(
+    contributeFolderlessTools(
       (windowId, thread, turnId) =>
         buildPlatformTools({
           windowId,
@@ -3656,7 +3659,7 @@ export function startOctantServer(
                       ) ?? codeSessionAuthority.effectiveThread(windowId, current)
                     ).executionPolicy,
                   ) &&
-                  canAccessCodeProject(windowId, current.projectId) &&
+                  canAccessCheckoutProject(windowId, current.projectId) &&
                   String(current.projectId) === String(thread.projectId)
                 );
               } catch {
@@ -3675,7 +3678,7 @@ export function startOctantServer(
       | undefined
     > => {
       if (query.mode === THREAD_ROUTE.text) {
-        const view = readToolEnabledChatView(
+        const view = readToolEnabledTextView(
           persistence,
           decodeThreadId(query.threadId),
           folderlessThreadService,
@@ -4503,7 +4506,7 @@ export function startOctantServer(
           const localServer = await serve({
             hostname: options.hostname,
             port: options.port,
-            maxRequestBodySize: MAX_CHAT_ATTACHMENT_BYTES,
+            maxRequestBodySize: MAX_FOLDERLESS_ATTACHMENT_BYTES,
             fetch: async (request) => {
               const url = new URL(request.url);
               if (url.pathname === "/health") {

@@ -6,7 +6,7 @@ import {
   createPackagedChatSmokeDirectories,
   findOwnedPackagedChatProcesses,
   isFinalizedPackagedAttachment,
-  packagedChatEnvironment,
+  packagedFolderlessThreadEnvironment,
   startPackagedChatProviderFixture,
   withPackagedFolderlessThreadLifecycle,
   type PackagedChatProcess,
@@ -227,7 +227,7 @@ describe("packaged Chat smoke isolation", () => {
     const directories = createPackagedChatSmokeDirectories(root);
 
     expect(
-      packagedChatEnvironment(
+      packagedFolderlessThreadEnvironment(
         {
           HOME: "/Users/ambient",
           OCTANT_CREDENTIAL_BROKER_TOKEN: "private-value",

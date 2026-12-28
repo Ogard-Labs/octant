@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectSummary, WorkspaceTab } from "@octant/contracts";
-import { deriveChatEnvironmentProjection } from "@octant/domain/shell-policy";
+import { deriveFolderlessThreadEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Link, MessagesSquare, Paperclip, type IconComponent, NotebookPen } from "../ui/icons";
@@ -24,7 +24,7 @@ type FolderlessWorkspaceTab = Extract<
   WorkspaceTab,
   { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.text }
 >;
-type ChatProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.text }>;
+type MemoryProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.text }>;
 
 export interface FolderlessEnvironmentProps {
   /** Where the thread runs and how it moves to another computer; absent, no computer row. */
@@ -59,10 +59,10 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
   const view = props.controller.activeView;
   const projectId = view?.thread.projectId;
   const project = props.projects.find(
-    (candidate): candidate is ChatProject =>
+    (candidate): candidate is MemoryProject =>
       candidate.type === THREAD_ROUTE.text && candidate.id === projectId,
   );
-  const projection = deriveChatEnvironmentProjection({
+  const projection = deriveFolderlessThreadEnvironmentProjection({
     controllerStatus: props.controller.status,
     hasAuthoritativeThread: view !== undefined,
     threadHasProject: projectId !== undefined,
@@ -82,7 +82,7 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
         add={adds}
         contextSubjectKey={`thread.text:${String(props.tab.threadId)}`}
         git={
-          <ChatEnvironmentFacts
+          <FolderlessThreadEnvironmentFacts
             available={projection.identity.status === "available"}
             controller={props.controller}
             {...(project === undefined ? {} : { project })}
@@ -147,10 +147,10 @@ export function FolderlessEnvironment(props: FolderlessEnvironmentProps) {
   );
 }
 
-function ChatEnvironmentFacts(props: {
+function FolderlessThreadEnvironmentFacts(props: {
   readonly available: boolean;
   readonly controller: FolderlessThreadController;
-  readonly project?: ChatProject;
+  readonly project?: MemoryProject;
   readonly unavailableMessage: string;
 }) {
   const view = props.controller.activeView;
@@ -169,7 +169,7 @@ function ChatEnvironmentFacts(props: {
   }
 
   return (
-    <ChatEnvironmentCounts
+    <FolderlessThreadEnvironmentCounts
       controller={props.controller}
       {...(props.project === undefined ? {} : { project: props.project })}
       view={view}
@@ -184,9 +184,9 @@ function ChatEnvironmentFacts(props: {
  * panel is open, say they are being counted until it answers, and offer to try
  * again when it fails.
  */
-function ChatEnvironmentCounts(props: {
+function FolderlessThreadEnvironmentCounts(props: {
   readonly controller: FolderlessThreadController;
-  readonly project?: ChatProject;
+  readonly project?: MemoryProject;
   readonly view: FolderlessThreadView;
 }) {
   const transcriptWindow = props.controller.transcriptWindow;

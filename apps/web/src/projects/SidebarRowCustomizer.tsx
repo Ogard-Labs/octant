@@ -58,7 +58,7 @@ export function useSidebarRowPreviewThreads(
     const projectName = projectNameForThread(thread);
     const remoteHost =
       serverCodeProjectFor(serverProjects.projects, projectId)?.serverName ??
-      serverCodeProjectFor(serverProjects.workProjects, projectId)?.serverName;
+      serverCodeProjectFor(serverProjects.folderProjects, projectId)?.serverName;
     const counts = threadRowCounts(thread);
     const pullRequest = thread.pullRequests?.items[0];
     const morePullRequests = morePullRequestsThanTheFirst(thread.pullRequests);

@@ -19,7 +19,7 @@ import {
 } from "@octant/contracts";
 import { archivedThreadRows, type ArchivedThreadsPosition } from "../archivedThreadsPage";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
-import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
+import type { CheckoutTranscriptSearchRows } from "../persistence/checkoutTranscriptSearchProjection";
 import {
   decodeCodeRelativePath,
   decodeEventActor,
@@ -99,7 +99,7 @@ import {
   resolveConfinedDesktopFilePath,
 } from "../codeExternalEditorRoutes";
 import { withCodeBoard, withCodeOperationRuntime } from "../wiring/codeRuntime";
-import { createCodeRouteHandler } from "../checkoutThreadRoutes";
+import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { BindingReceiptStore } from "../bindingReceiptStore";
 import {
@@ -128,7 +128,7 @@ import {
   CheckoutThreadServiceError,
   checkoutThreadNavigationCheckoutChip,
   type CheckoutThreadServiceOptions,
-  type CodePersistencePort,
+  type CheckoutThreadPersistencePort,
   type CodeWorktreeBranchNamesPort,
   type CodeWorktreeBranchSuggestionPort,
   type CodeWorktreeRefsPort,
@@ -1614,8 +1614,8 @@ describe("CheckoutThreadService reads", () => {
     const fixture = serviceFixture({ threads: [waiting, hidden] });
     fixture.access.canBrowseProject.mockImplementation((projectId) => projectId === ids.project);
     const operationId = decodeCodeOperationId("00000000-0000-4000-8000-000000009001");
-    const searchCodeTranscript = vi.fn(
-      (_query: string, visible: ReadonlySet<string>): CodeTranscriptSearchRows => ({
+    const searchCheckoutTranscript = vi.fn(
+      (_query: string, visible: ReadonlySet<string>): CheckoutTranscriptSearchRows => ({
         // A match the projection should never have returned still stays out.
         matches: [waiting.id, hidden.id].map((threadId) => ({
           threadId,
@@ -1626,11 +1626,11 @@ describe("CheckoutThreadService reads", () => {
         truncated: visible.size > 1,
       }),
     );
-    Object.assign(fixture.persistence, { searchCodeTranscript });
+    Object.assign(fixture.persistence, { searchCheckoutTranscript });
 
     const result = await fixture.service.searchTranscript(ids.window, " parser ");
 
-    expect(searchCodeTranscript).toHaveBeenCalledWith("parser", new Set([String(waiting.id)]));
+    expect(searchCheckoutTranscript).toHaveBeenCalledWith("parser", new Set([String(waiting.id)]));
     expect(result).toEqual({
       query: "parser",
       truncated: false,
@@ -1778,7 +1778,7 @@ describe("CheckoutThreadService reads", () => {
     const store = new WindowAuthorityStore();
     const capability = "A".repeat(43);
     store.register({ windowId: ids.window, capability, now: 0 });
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       service: composed,
       windowAuthorityStore: store,
       now: () => 1,
@@ -1821,7 +1821,7 @@ describe("CheckoutThreadService reads", () => {
     const store = new WindowAuthorityStore();
     const capability = "A".repeat(43);
     store.register({ windowId: ids.window, capability, now: 0 });
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       service: composed,
       windowAuthorityStore: store,
       now: () => 1,
@@ -1858,7 +1858,7 @@ describe("CheckoutThreadService reads", () => {
 
   it("authorizes content through its owning file reference and verifies stored metadata", async () => {
     const readCodeFileReferencesByContentId = vi.fn<
-      CodePersistencePort["readCodeFileReferencesByContentId"]
+      CheckoutThreadPersistencePort["readCodeFileReferencesByContentId"]
     >(() => []);
     const fixture = serviceFixture({ readCodeFileReferencesByContentId });
     const bytes = new TextEncoder().encode("hello");
@@ -2005,7 +2005,7 @@ describe("private thread folders and repository selections", () => {
     const store = new WindowAuthorityStore();
     const capability = "A".repeat(43);
     store.register({ windowId: ids.window, capability, now: 0 });
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       service: withCodeBoard(
         withCodeOperationRuntime(fixture.service, {} as never),
         vi.fn() as never,
@@ -3825,7 +3825,7 @@ describe("CheckoutThreadService commands", () => {
     const fixture = serviceFixture();
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
-      hasActiveCodeProject: (id) => String(id) === String(ids.project),
+      hasActiveCheckoutProject: (id) => String(id) === String(ids.project),
       isWindowLive: () => true,
     });
     fixture.access.canAccessProject.mockImplementation((scope, project) =>
@@ -10665,7 +10665,7 @@ describe("CheckoutThreadService.listTests", () => {
   });
 });
 
-type ProviderInstanceReader = NonNullable<CodePersistencePort["readProviderInstance"]>;
+type ProviderInstanceReader = NonNullable<CheckoutThreadPersistencePort["readProviderInstance"]>;
 
 function serviceFixture(
   options: {
@@ -10680,7 +10680,7 @@ function serviceFixture(
     readonly observedCheckout?: typeof checkout;
     readonly clock?: () => string;
     readonly allCheckouts?: ReadonlyArray<CodeCheckoutIdentity>;
-    readonly activity?: ReturnType<CodePersistencePort["readCheckoutThreadActivity"]>;
+    readonly activity?: ReturnType<CheckoutThreadPersistencePort["readCheckoutThreadActivity"]>;
     readonly approve?: boolean;
     readonly project?: Project;
     readonly reports?: ReturnType<typeof projectReportsReader>;
@@ -10721,7 +10721,7 @@ function serviceFixture(
     readonly terminalSessions?: TerminalSessionImportPort;
     readonly isProviderModelAllowed?: CheckoutThreadServiceOptions["isProviderModelAllowed"];
     readonly serverCheckout?: CheckoutThreadServiceOptions["serverCheckout"];
-    readonly readCodeFileReferencesByContentId?: CodePersistencePort["readCodeFileReferencesByContentId"];
+    readonly readCodeFileReferencesByContentId?: CheckoutThreadPersistencePort["readCodeFileReferencesByContentId"];
     readonly threadStrict?: CheckoutThreadServiceOptions["threadStrict"];
     readonly threadRepositories?: CheckoutThreadServiceOptions["threadRepositories"];
     readonly resolveThreadExtraFolders?: CheckoutThreadServiceOptions["resolveThreadExtraFolders"];
@@ -10737,7 +10737,10 @@ function serviceFixture(
     readCheckoutSettings: vi.fn(() => undefined),
     readCodeRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<ThreadId>) => {
       // Answers from the per-thread read, so a test that shapes one shapes both.
-      const byThread = new Map<string, ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>>();
+      const byThread = new Map<
+        string,
+        ReturnType<CheckoutThreadPersistencePort["readCodeRuntimeWorks"]>
+      >();
       for (const threadId of threadIds) {
         byThread.set(String(threadId), persistence.readCodeRuntimeWorks(threadId));
       }
@@ -10746,7 +10749,7 @@ function serviceFixture(
     readCodeCheckoutsById: vi.fn((checkoutIds: ReadonlyArray<string>) => {
       const byId = new Map<
         string,
-        NonNullable<ReturnType<CodePersistencePort["readCodeCheckout"]>>
+        NonNullable<ReturnType<CheckoutThreadPersistencePort["readCodeCheckout"]>>
       >();
       for (const checkoutId of checkoutIds) {
         const found = persistence.readCodeCheckout(checkoutId);
@@ -10786,11 +10789,13 @@ function serviceFixture(
     ),
     readCheckoutThreadActivity: vi.fn(
       () =>
-        options.activity ?? ([] as ReturnType<CodePersistencePort["readCheckoutThreadActivity"]>),
+        options.activity ??
+        ([] as ReturnType<CheckoutThreadPersistencePort["readCheckoutThreadActivity"]>),
     ),
     readCheckoutThreadActivityTime: vi.fn((_id: ThreadId): UtcTimestamp | undefined => undefined),
     readCodeRuntimeWorks: vi.fn(
-      (_threadId: ThreadId) => [] as ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>,
+      (_threadId: ThreadId) =>
+        [] as ReturnType<CheckoutThreadPersistencePort["readCodeRuntimeWorks"]>,
     ),
     readCodeCheckout: vi.fn((checkoutId: string) =>
       checkoutList.find((candidate) => String(candidate.id) === checkoutId),
@@ -10798,14 +10803,16 @@ function serviceFixture(
     readCodeCheckoutAggregateVersion: vi.fn(() => 0),
     readCodeCheckouts: vi.fn(() => [...checkoutList]),
     readCodeFileReference: vi.fn(
-      () => undefined as ReturnType<CodePersistencePort["readCodeFileReference"]>,
+      () => undefined as ReturnType<CheckoutThreadPersistencePort["readCodeFileReference"]>,
     ),
     readCodeFileReferences: vi.fn(
-      () => [] as ReturnType<CodePersistencePort["readCodeFileReferences"]>,
+      () => [] as ReturnType<CheckoutThreadPersistencePort["readCodeFileReferences"]>,
     ),
     readCodeFileReferencesByContentId:
       options.readCodeFileReferencesByContentId ??
-      vi.fn(() => [] as ReturnType<CodePersistencePort["readCodeFileReferencesByContentId"]>),
+      vi.fn(
+        () => [] as ReturnType<CheckoutThreadPersistencePort["readCodeFileReferencesByContentId"]>,
+      ),
     readCheckoutThreadView: vi.fn((threadId) => {
       const found = threads.find((candidate) => candidate.id === threadId);
       if (found === undefined) return undefined;
@@ -10884,7 +10891,7 @@ function serviceFixture(
     ...(options.unfinishedWork === undefined ? {} : { unfinishedWork: options.unfinishedWork }),
     ...(options.openFollowUps === undefined ? {} : { openFollowUps: options.openFollowUps }),
     ...options.reports,
-    persistence: persistence as unknown as CodePersistencePort,
+    persistence: persistence as unknown as CheckoutThreadPersistencePort,
     access,
     checkouts,
     roots,

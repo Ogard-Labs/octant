@@ -4,9 +4,9 @@ import {
   ThreadId,
   decodeThreadId,
   CheckoutAttachmentReference,
-  MAX_CHAT_TURN_ATTACHMENTS,
-  MAX_CODE_TURN_ATTACHMENTS,
-  MAX_WORK_TURN_ATTACHMENTS,
+  MAX_FOLDERLESS_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
+  MAX_FOLDER_TURN_ATTACHMENTS,
   ThreadQueueMessageId,
   UtcTimestamp,
   FolderAttachmentReference,
@@ -14,8 +14,8 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
-  MAX_CHAT_ATTACHMENT_BYTES,
-  MAX_CHAT_ATTACHMENT_DISPLAY_NAME_LENGTH,
+  MAX_FOLDERLESS_ATTACHMENT_BYTES,
+  MAX_FOLDERLESS_ATTACHMENT_DISPLAY_NAME_LENGTH,
   type FolderlessAttachmentStore,
 } from "../chat/folderlessAttachmentStore";
 import type { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
@@ -30,16 +30,16 @@ import {
   type ThreadMessageQueueResource,
 } from "./threadMessageQueuePort";
 
-const chatReference = Schema.Struct({
+const folderlessThreadReference = Schema.Struct({
   folderlessThreadId: ThreadId,
   folderlessAttachmentId: FolderlessAttachmentId,
   displayName: Schema.String.pipe(
     Schema.check(Schema.isMinLength(1)),
-    Schema.check(Schema.isMaxLength(MAX_CHAT_ATTACHMENT_DISPLAY_NAME_LENGTH)),
+    Schema.check(Schema.isMaxLength(MAX_FOLDERLESS_ATTACHMENT_DISPLAY_NAME_LENGTH)),
   ),
   size: Schema.Int.pipe(
     Schema.check(Schema.isGreaterThan(0)),
-    Schema.check(Schema.isLessThanOrEqualTo(MAX_CHAT_ATTACHMENT_BYTES)),
+    Schema.check(Schema.isLessThanOrEqualTo(MAX_FOLDERLESS_ATTACHMENT_BYTES)),
   ),
   hash: Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
   finalizedAt: UtcTimestamp,
@@ -49,8 +49,8 @@ const privateContext = Schema.Union([
     mode: Schema.Literal(THREAD_ROUTE.text),
     threadId: ThreadId,
     messageId: ThreadQueueMessageId,
-    attachments: Schema.Array(chatReference).pipe(
-      Schema.check(Schema.isMaxLength(MAX_CHAT_TURN_ATTACHMENTS)),
+    attachments: Schema.Array(folderlessThreadReference).pipe(
+      Schema.check(Schema.isMaxLength(MAX_FOLDERLESS_TURN_ATTACHMENTS)),
     ),
   }),
   Schema.Struct({
@@ -58,7 +58,7 @@ const privateContext = Schema.Union([
     threadId: ThreadId,
     messageId: ThreadQueueMessageId,
     attachments: Schema.Array(CheckoutAttachmentReference).pipe(
-      Schema.check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+      Schema.check(Schema.isMaxLength(MAX_CHECKOUT_TURN_ATTACHMENTS)),
     ),
   }),
   Schema.Struct({
@@ -66,7 +66,7 @@ const privateContext = Schema.Union([
     threadId: ThreadId,
     messageId: ThreadQueueMessageId,
     attachments: Schema.Array(FolderAttachmentReference).pipe(
-      Schema.check(Schema.isMaxLength(MAX_WORK_TURN_ATTACHMENTS)),
+      Schema.check(Schema.isMaxLength(MAX_FOLDER_TURN_ATTACHMENTS)),
     ),
   }),
 ]);
@@ -76,7 +76,7 @@ const decodePrivateContext = Schema.decodeUnknownSync(privateContext, {
 });
 
 export interface ThreadMessageQueueAttachmentOptions {
-  readonly chatStore: FolderlessAttachmentStore;
+  readonly folderlessThreadStore: FolderlessAttachmentStore;
   readonly codeStore: CheckoutAttachmentStore;
   readonly workStore: FolderAttachmentStore;
   readonly readFolderlessAttachment: (
@@ -150,7 +150,7 @@ export function createThreadMessageQueueAttachments(
     switch (input.payload.mode) {
       case THREAD_ROUTE.text: {
         const threadId = decodeThreadId(input.scope.threadId);
-        const attachments: Array<typeof chatReference.Type> = [];
+        const attachments: Array<typeof folderlessThreadReference.Type> = [];
         for (const id of input.payload.attachmentIds ?? []) {
           const ref = options.readFolderlessAttachment(threadId, id);
           if (
@@ -196,8 +196,12 @@ export function createThreadMessageQueueAttachments(
     switch (context.mode) {
       case THREAD_ROUTE.text:
         return reason === "enqueue"
-          ? options.chatStore.claimQueued(context.threadId, owner, context.attachments)
-          : options.chatStore.restoreQueuedOwnership(context.threadId, owner, context.attachments);
+          ? options.folderlessThreadStore.claimQueued(context.threadId, owner, context.attachments)
+          : options.folderlessThreadStore.restoreQueuedOwnership(
+              context.threadId,
+              owner,
+              context.attachments,
+            );
       case THREAD_ROUTE.checkout:
         return reason === "enqueue"
           ? options.codeStore.claimQueued(
@@ -265,7 +269,7 @@ export function createThreadMessageQueueAttachments(
     const owner = String(input.messageId);
     const result =
       context.mode === THREAD_ROUTE.text
-        ? await options.chatStore.releaseQueued(context.threadId, owner, disposition)
+        ? await options.folderlessThreadStore.releaseQueued(context.threadId, owner, disposition)
         : context.mode === THREAD_ROUTE.checkout
           ? await options.codeStore.releaseQueued(context.threadId, owner, disposition)
           : await options.workStore.releaseQueued(context.threadId, owner, disposition);
@@ -282,7 +286,7 @@ export function createThreadMessageQueueAttachments(
             attachment === undefined ||
             attachment.status === "purged" ||
             attachment.turnId !== undefined ||
-            options.chatStore.isQueued(context.threadId, ref.folderlessAttachmentId) ||
+            options.folderlessThreadStore.isQueued(context.threadId, ref.folderlessAttachmentId) ||
             options.isTurnOwned(THREAD_ROUTE.text, input.scope.threadId, ref.folderlessAttachmentId)
           )
             continue;
@@ -306,7 +310,7 @@ export function createThreadMessageQueueAttachments(
       const owner = String(input.messageId);
       const result =
         context.mode === THREAD_ROUTE.text
-          ? await options.chatStore.prepareQueued(context.threadId, owner)
+          ? await options.folderlessThreadStore.prepareQueued(context.threadId, owner)
           : context.mode === THREAD_ROUTE.checkout
             ? await options.codeStore.prepareQueued(context.threadId, owner)
             : await options.workStore.prepareQueued(context.threadId, owner);

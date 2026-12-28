@@ -1909,7 +1909,7 @@ export function agentMessageSender(
  * A tool call carries what the turn kept of it: its argument and its latest
  * progress or result message.
  */
-export function codeTranscriptEntries<TPart>(
+export function checkoutTranscriptEntries<TPart>(
   turns: ReadonlyArray<{
     readonly operationId: unknown;
     readonly providerInstanceId: unknown;

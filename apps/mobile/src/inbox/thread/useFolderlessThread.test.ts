@@ -15,9 +15,9 @@ interface FakeView {
 type Held = { readonly view: FakeView; readonly hasEarlier: boolean } | undefined;
 
 const runtimeMocks = vi.hoisted(() => ({
-  loadMobileChatTail: vi.fn(),
+  loadMobileFolderlessTail: vi.fn(),
   loadMobileEarlierFolderlessTurns: vi.fn(),
-  runChatEventLoop: vi.fn(),
+  runFolderlessEventLoop: vi.fn(),
   sendMobileFolderlessTurn: vi.fn(),
   retryMobileFolderlessTurn: vi.fn(),
   interruptMobileFolderlessTurn: vi.fn(),
@@ -27,9 +27,9 @@ const runtimeMocks = vi.hoisted(() => ({
 
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
-  loadMobileChatTail: runtimeMocks.loadMobileChatTail,
+  loadMobileFolderlessTail: runtimeMocks.loadMobileFolderlessTail,
   loadMobileEarlierFolderlessTurns: runtimeMocks.loadMobileEarlierFolderlessTurns,
-  prependChatPage: (current: FakeView, page: FakeView): FakeView => ({
+  prependFolderlessPage: (current: FakeView, page: FakeView): FakeView => ({
     ...current,
     turns: [...page.turns, ...current.turns],
   }),
@@ -41,7 +41,9 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   latestUsageLimitedFolderlessAttempt: () => undefined,
 }));
 
-vi.mock("./chatEventLoop", () => ({ runChatEventLoop: runtimeMocks.runChatEventLoop }));
+vi.mock("./folderlessEventLoop", () => ({
+  runFolderlessEventLoop: runtimeMocks.runFolderlessEventLoop,
+}));
 
 vi.mock("./useThreadAttachments", () => ({
   useThreadAttachments: () => ({
@@ -129,15 +131,15 @@ function render(
 beforeEach(() => {
   runtimeMocks.latestActiveFolderlessAttempt.mockReset();
   runtimeMocks.latestRetryableFolderlessAttempt.mockReset();
-  runtimeMocks.loadMobileChatTail.mockReset();
+  runtimeMocks.loadMobileFolderlessTail.mockReset();
   runtimeMocks.loadMobileEarlierFolderlessTurns.mockReset();
-  runtimeMocks.runChatEventLoop.mockReset();
-  runtimeMocks.runChatEventLoop.mockReturnValue(new Promise(() => undefined));
+  runtimeMocks.runFolderlessEventLoop.mockReset();
+  runtimeMocks.runFolderlessEventLoop.mockReturnValue(new Promise(() => undefined));
 });
 
 it("never renders another computer's Tools off page when two thread IDs match", async () => {
   const privateView = { ...view("first"), thread: { id: "chat-1", toolsOff: true } };
-  runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: privateView, hasEarlier: false });
+  runtimeMocks.loadMobileFolderlessTail.mockResolvedValue({ view: privateView, hasEarlier: false });
   const { root, latest, mount, seen } = render();
   try {
     await mount();
@@ -152,7 +154,7 @@ it("never renders another computer's Tools off page when two thread IDs match", 
 });
 
 it("reads Tools off turns but refuses ordinary Chat commands and model changes", async () => {
-  runtimeMocks.loadMobileChatTail.mockResolvedValue({
+  runtimeMocks.loadMobileFolderlessTail.mockResolvedValue({
     view: {
       ...view("first"),
       thread: { id: "chat-1", providerInstanceId: "p", modelId: "fixed", toolsOff: true },
@@ -201,7 +203,7 @@ it("keeps a pending Chat pick distinct from the host's settings when its sheet r
       },
     ],
   }));
-  runtimeMocks.loadMobileChatTail.mockResolvedValue({
+  runtimeMocks.loadMobileFolderlessTail.mockResolvedValue({
     view: {
       ...view(),
       thread: { id: "chat-1", providerInstanceId: "p", modelId: "first", version: 2 },
@@ -226,12 +228,15 @@ it("keeps a pending Chat pick distinct from the host's settings when its sheet r
 });
 
 it("ends the event loop's wait when a reply starts, and only then", async () => {
-  runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: view("first"), hasEarlier: false });
+  runtimeMocks.loadMobileFolderlessTail.mockResolvedValue({
+    view: view("first"),
+    hasEarlier: false,
+  });
   const { root, latest, mount } = render();
   await mount();
   const read = () => act(async () => void (await latest.current?.refresh()));
   await read();
-  const loop = runtimeMocks.runChatEventLoop.mock.lastCall?.[0] as {
+  const loop = runtimeMocks.runFolderlessEventLoop.mock.lastCall?.[0] as {
     readonly onRest: (wake: () => void) => () => void;
   };
   const wake = vi.fn();
@@ -259,7 +264,7 @@ it("ends the event loop's wait when a reply starts, and only then", async () => 
 
 it("pages earlier until a search hit's turn older than the newest window is on the phone", async () => {
   const join = newestWindowJoinedOnto(view("e", "f"), true);
-  runtimeMocks.loadMobileChatTail.mockImplementation(
+  runtimeMocks.loadMobileFolderlessTail.mockImplementation(
     async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
   );
   runtimeMocks.loadMobileEarlierFolderlessTurns.mockImplementation(
@@ -288,7 +293,7 @@ it("pages earlier until a search hit's turn older than the newest window is on t
 
 it("stops paging toward a search hit when an earlier page brings no turns", async () => {
   const join = newestWindowJoinedOnto(view("e", "f"), true);
-  runtimeMocks.loadMobileChatTail.mockImplementation(
+  runtimeMocks.loadMobileFolderlessTail.mockImplementation(
     async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
   );
   // A host that answers an empty earlier page while still saying earlier turns exist.
@@ -308,7 +313,7 @@ it("stops paging toward a search hit when an earlier page brings no turns", asyn
 });
 
 it("keeps a page loaded with Load earlier while a newest-window read from the stream was in flight", async () => {
-  runtimeMocks.loadMobileChatTail.mockImplementationOnce(async () => ({
+  runtimeMocks.loadMobileFolderlessTail.mockImplementationOnce(async () => ({
     view: view("c", "d"),
     hasEarlier: true,
     windowed: true,
@@ -320,7 +325,7 @@ it("keeps a page loaded with Load earlier while a newest-window read from the st
   const { root, latest, mount } = render();
   await mount();
   await act(async () => latest.current?.refresh());
-  const loop = runtimeMocks.runChatEventLoop.mock.calls.at(-1)?.[0] as
+  const loop = runtimeMocks.runFolderlessEventLoop.mock.calls.at(-1)?.[0] as
     | { readonly reread: () => Promise<FakeView> }
     | undefined;
   if (loop === undefined) throw new Error("The event loop did not start.");
@@ -332,7 +337,7 @@ it("keeps a page loaded with Load earlier while a newest-window read from the st
     answer = resolve;
   });
   const join = newestWindowJoinedOnto(view("c", "d", "e"), true);
-  runtimeMocks.loadMobileChatTail.mockImplementationOnce(
+  runtimeMocks.loadMobileFolderlessTail.mockImplementationOnce(
     async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => {
       await answered;
       return join(held);
@@ -356,12 +361,15 @@ it("keeps a page loaded with Load earlier while a newest-window read from the st
 });
 
 it("keeps words its stream brought when an older window lands after them", async () => {
-  runtimeMocks.loadMobileChatTail.mockResolvedValueOnce({ view: view("a"), hasEarlier: false });
+  runtimeMocks.loadMobileFolderlessTail.mockResolvedValueOnce({
+    view: view("a"),
+    hasEarlier: false,
+  });
   const { latest, mount, root } = render();
   await mount();
   await act(async () => void (await latest.current?.refresh()));
   let answer: (tail: unknown) => void = () => undefined;
-  runtimeMocks.loadMobileChatTail.mockImplementationOnce(
+  runtimeMocks.loadMobileFolderlessTail.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
         answer = resolve;
@@ -371,7 +379,7 @@ it("keeps words its stream brought when an older window lands after them", async
   await act(async () => {
     refreshed = latest.current?.refresh({ quiet: true });
   });
-  const loop = runtimeMocks.runChatEventLoop.mock.lastCall?.[0] as {
+  const loop = runtimeMocks.runFolderlessEventLoop.mock.lastCall?.[0] as {
     readonly onView: (next: unknown) => void;
   };
   await act(async () => loop.onView({ ...view("a", "b"), lastSequence: 5 }));
@@ -386,7 +394,7 @@ it("keeps words its stream brought when an older window lands after them", async
   });
 
   // One that holds them, and more, is shown.
-  runtimeMocks.loadMobileChatTail.mockResolvedValueOnce({
+  runtimeMocks.loadMobileFolderlessTail.mockResolvedValueOnce({
     view: { ...view("a", "b", "c"), lastSequence: 6 },
     hasEarlier: false,
   });
@@ -398,21 +406,21 @@ it("keeps words its stream brought when an older window lands after them", async
 it("draws the last Chat turns immediately and waits for a fresh answer before following", async () => {
   const recent = recentThreadTestSession();
   const first = render(undefined, [], recent);
-  runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: view("a"), hasEarlier: true });
+  runtimeMocks.loadMobileFolderlessTail.mockResolvedValue({ view: view("a"), hasEarlier: true });
   await first.mount();
   await act(async () => first.latest.current?.refresh());
   act(() => first.root.unmount());
-  runtimeMocks.runChatEventLoop.mockClear();
+  runtimeMocks.runFolderlessEventLoop.mockClear();
   const next = render(undefined, [], recent);
   await next.mount();
   try {
     expect(next.seen.mock.calls[0]).toEqual(["host", view("a")]);
     expect(next.latest.current?.fromMemory).toBe(true);
     expect(next.latest.current?.hasEarlier).toBe(true);
-    expect(runtimeMocks.runChatEventLoop).not.toHaveBeenCalled();
+    expect(runtimeMocks.runFolderlessEventLoop).not.toHaveBeenCalled();
     await act(async () => next.latest.current?.refresh({ quiet: true }));
     expect(next.latest.current?.fromMemory).toBe(false);
-    expect(runtimeMocks.runChatEventLoop).toHaveBeenCalledTimes(1);
+    expect(runtimeMocks.runFolderlessEventLoop).toHaveBeenCalledTimes(1);
   } finally {
     act(() => next.root.unmount());
   }
@@ -421,7 +429,7 @@ it("draws the last Chat turns immediately and waits for a fresh answer before fo
 it("keeps earlier Chat pages on return and joins the newest page onto them", async () => {
   const recent = recentThreadTestSession();
   const first = render(undefined, [], recent);
-  runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: view("b"), hasEarlier: true });
+  runtimeMocks.loadMobileFolderlessTail.mockResolvedValue({ view: view("b"), hasEarlier: true });
   runtimeMocks.loadMobileEarlierFolderlessTurns.mockResolvedValue({
     page: view("a"),
     hasEarlier: false,
@@ -432,7 +440,7 @@ it("keeps earlier Chat pages on return and joins the newest page onto them", asy
   act(() => first.root.unmount());
   const next = render(undefined, [], recent);
   const join = newestWindowJoinedOnto(view("b", "c"), true);
-  runtimeMocks.loadMobileChatTail.mockImplementation(
+  runtimeMocks.loadMobileFolderlessTail.mockImplementation(
     async (_transport: unknown, _threadId: string, held: Held | (() => Held)) => join(held),
   );
   await next.mount();

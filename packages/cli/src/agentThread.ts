@@ -208,7 +208,7 @@ export function questionnaireAnswerText(
     : { kind: "refused", message: step.note ?? "That answer does not fit the question." };
 }
 
-export function snapshotFromChat(view: FolderlessThreadView): AgentThreadSnapshot {
+export function snapshotFromFolderless(view: FolderlessThreadView): AgentThreadSnapshot {
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
   const pendingQuestion = pendingQuestionOf(view);
   return {
@@ -286,7 +286,7 @@ function folderlessThreadPort(
     threadId,
     read: async () => {
       const loaded = await load();
-      return loaded === undefined ? undefined : snapshotFromChat(loaded);
+      return loaded === undefined ? undefined : snapshotFromFolderless(loaded);
     },
     send: async (prompt, extras) => {
       const current = view ?? (await load());
@@ -1179,7 +1179,7 @@ export async function attachAgentThread(
  * Opens an existing text thread in this terminal's window, with its Project
  * when it has one, so the host answers the thread's harness session.
  */
-export async function openChatAgentThread(
+export async function openFolderlessAgentThread(
   session: OpenedLocalControlSession,
   threadId: string,
 ): Promise<HostRefusal | { readonly kind: "opened" }> {
@@ -1232,7 +1232,7 @@ export async function openAgentThreadById(
   if (attached.kind === "attached") {
     return { kind: "opened", mode: attached.mode, projectName: attached.projectName };
   }
-  const opened = await openChatAgentThread(session, threadId);
+  const opened = await openFolderlessAgentThread(session, threadId);
   return opened.kind === "refused" ? opened : { kind: "opened", mode: THREAD_ROUTE.text };
 }
 

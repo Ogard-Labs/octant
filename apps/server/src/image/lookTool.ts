@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpath } from "node:fs/promises";
 import {
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
   type CodeRelativePath,
   type ThreadRoute,
   type ProjectId,
@@ -191,7 +191,7 @@ export async function readImageInsideFolder(
     port: liveCodeTestSourcePort,
     canonicalRoot,
     relativePath,
-    maximumBytes: MAX_CODE_ATTACHMENT_BYTES,
+    maximumBytes: MAX_CHECKOUT_ATTACHMENT_BYTES,
     allowResolved: (path) => secretGuardRefusal(path, { fullAccess }) === undefined,
   });
 }

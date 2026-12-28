@@ -336,7 +336,7 @@ flowchart LR
   journals `[Output truncated by Octant.]` as its last text, interrupts the
   provider, and ends (Chat: interrupted with `output-budget-exceeded`; Code:
   failed, as at its event budget). A Work reply is held to the same 32 MiB
-  (`MAX_WORK_TURN_RESPONSE_BYTES`; 64 KiB until the maintainer decision of
+  (`MAX_FOLDER_TURN_RESPONSE_BYTES`; 64 KiB until the maintainer decision of
   2026-11-14) with the same marker, counted as it arrives and frozen once
   truncated. Work journals the reply once, with the settled
   `work.turn-updated@1`, and a settled turn too heavy for one stream frame
@@ -944,8 +944,8 @@ flowchart LR
   as for Work: the cut-off is offered to the person. An ownership read that
   fails leaves that turn untouched and sweeps the others. A turn nobody owns
   takes the path above, unchanged. The hold checks and the lift-then-sweep
-  preparation are shared with the run (`codeRestartHold`,
-  `prepareCodeContinuation`), and the attempt record stays restart
+  preparation are shared with the run (`checkoutThreadRestartHold`,
+  `prepareCheckoutContinuation`), and the attempt record stays restart
   continuation's own. A harness lift names the operation it is for, and the
   Code runtime then settles that operation alone; a lift without one sweeps
   the thread. The person's usage-limit defaults arm nothing for a Code turn a

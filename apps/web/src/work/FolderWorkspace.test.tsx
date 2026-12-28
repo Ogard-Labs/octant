@@ -607,7 +607,7 @@ describe("FolderWorkspace", () => {
       <ServerCodeProjectsContext.Provider
         value={{
           projects: [],
-          workProjects: [
+          folderProjects: [
             {
               projectId: thread.projectId,
               name: "Notes",

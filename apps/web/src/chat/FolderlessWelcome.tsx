@@ -51,7 +51,7 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
-import { MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/folderless-threads";
+import { MAX_FOLDERLESS_TURN_ATTACHMENTS } from "@octant/contracts/folderless-threads";
 import { MAX_COMPOSER_ATTACHMENT_BYTES } from "./composerAttachmentCapability";
 import {
   attachmentCountRefusal,
@@ -77,7 +77,7 @@ export interface FolderlessWelcomeProps {
   readonly selectedModelId?: ProviderModelId;
   /** Reads the effective skills and servers the `@` list offers. Absent: `@` lists none. */
   readonly extensionClient?: ExtensionClient;
-  readonly onCreateChat: (
+  readonly onCreateFolderlessThread: (
     prompt: string,
     modelOptionValues?: ProviderModelOptionValues,
     extensionSelections?: ReadonlyArray<ExtensionSelection>,
@@ -89,7 +89,7 @@ export interface FolderlessWelcomeProps {
     stay?: DraftStartStay,
   ) => Promise<boolean | void> | boolean | void;
   /**
-   * `onCreateChat` honours a start that stays on the welcome screen, so this
+   * `onCreateFolderlessThread` honours a start that stays on the welcome screen, so this
    * composer may offer ⌘↩ (start and stay).
    */
   readonly startsInBackground?: boolean;
@@ -128,7 +128,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
     hasNextDraft: () => stagedRef.current.length > 0,
   });
   // A file chosen here goes by the rules every composer applies to a message:
-  // at most MAX_CHAT_TURN_ATTACHMENTS files, a large picture scaled down first,
+  // at most MAX_FOLDERLESS_TURN_ATTACHMENTS files, a large picture scaled down first,
   // and the files together within the message's total. This composer staged
   // every file as chosen, so the host refused the first message instead.
   const stageFile = (file: File) => {
@@ -137,8 +137,8 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
       setAttachmentNotice(`${name} is ${file.size === 0 ? "empty" : "too large to attach"}.`);
       return;
     }
-    if (stagedRef.current.length + scaling.current.size >= MAX_CHAT_TURN_ATTACHMENTS) {
-      setAttachmentNotice(attachmentCountRefusal(MAX_CHAT_TURN_ATTACHMENTS));
+    if (stagedRef.current.length + scaling.current.size >= MAX_FOLDERLESS_TURN_ATTACHMENTS) {
+      setAttachmentNotice(attachmentCountRefusal(MAX_FOLDERLESS_TURN_ATTACHMENTS));
       return;
     }
     setAttachmentNotice(undefined);
@@ -205,7 +205,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
     files: {
       current: stagedFiles,
       change: setStagedFiles,
-      attachmentLimit: MAX_CHAT_TURN_ATTACHMENTS,
+      attachmentLimit: MAX_FOLDERLESS_TURN_ATTACHMENTS,
       attachmentByteLimit: MAX_COMPOSER_ATTACHMENT_BYTES,
       readsImages: true,
     },
@@ -265,20 +265,24 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
       const stays = startsInBackground && how === "stay";
       if (!stays) {
         renewFailure();
-        const onCreateChat = withTypedSend(props.onCreateChat, typedScope, sent);
+        const onCreateFolderlessThread = withTypedSend(
+          props.onCreateFolderlessThread,
+          typedScope,
+          sent,
+        );
         const created =
           submitted !== undefined
-            ? onCreateChat(
+            ? onCreateFolderlessThread(
                 sent,
                 options,
                 extensionSelections.length > 0 ? extensionSelections : undefined,
                 submitted,
               )
             : extensionSelections.length > 0
-              ? onCreateChat(sent, options, extensionSelections)
+              ? onCreateFolderlessThread(sent, options, extensionSelections)
               : options === undefined
-                ? onCreateChat(sent)
-                : onCreateChat(sent, options);
+                ? onCreateFolderlessThread(sent)
+                : onCreateFolderlessThread(sent, options);
         // Files and @ extension chips stay staged until the first message has left
         // with them: a refused create or failed upload otherwise loses them while
         // the prompt stays.
@@ -319,7 +323,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
         async (capture) => {
           const outcome = await capture((stay) =>
             sendingTyped(typedByPerson, sentPrompt, () =>
-              props.onCreateChat(
+              props.onCreateFolderlessThread(
                 sentPrompt,
                 options,
                 extensionSelections.length > 0 ? extensionSelections : undefined,

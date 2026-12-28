@@ -73,7 +73,7 @@ import {
 import { ThreadHelperModel } from "./threadHelperModel";
 import { DiagnosticFailureCode } from "./diagnostics";
 import { PreviewContextSelection } from "./previews";
-import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
+import { CanvasContextSelection, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { LinearIssueContextRequest } from "./linearIssueContext";
 import { MessageSender } from "./messageSender";
@@ -132,7 +132,7 @@ export type FolderlessResearchRouting = typeof FolderlessResearchRouting.Type;
  * goes in as text when its bytes are text, and is otherwise refused at send,
  * since Chat has no folder for the model to read a file from.
  */
-export const CHAT_ATTACHMENT_MEDIA_TYPES = [
+export const FOLDERLESS_ATTACHMENT_MEDIA_TYPES = [
   "text/plain",
   "image/png",
   "image/jpeg",
@@ -148,8 +148,8 @@ export type FolderlessAttachmentMediaType = typeof FolderlessAttachmentMediaType
  * context for the rest of the conversation, so the bound is on what one
  * message adds; the rest go in a follow-up message.
  */
-export const MAX_CHAT_TURN_ATTACHMENTS = 20;
-export const MAX_CHAT_TURN_PREVIEW_SELECTIONS = 16;
+export const MAX_FOLDERLESS_TURN_ATTACHMENTS = 20;
+export const MAX_FOLDERLESS_TURN_PREVIEW_SELECTIONS = 16;
 
 export const FolderlessAttemptOutcome = Schema.Literals([
   "queued",
@@ -407,7 +407,7 @@ export const FolderlessAttempt = Schema.Struct({
         describedBy: ImageDescribedBy,
         description: FolderlessContentReference,
       }),
-    ).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_CHAT_TURN_ATTACHMENTS)),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_FOLDERLESS_TURN_ATTACHMENTS)),
   ),
   outcome: FolderlessAttemptOutcome,
   responseRefs: Schema.Array(FolderlessContentReference),
@@ -521,7 +521,9 @@ export const FolderlessTurn = Schema.Struct({
   trackerMentions: Schema.optional(TrackerMentions),
   attachmentIds: Schema.Array(FolderlessAttachmentId),
   originalInputs: Schema.optional(
-    Schema.Array(ConversationInputReference).check(Schema.isMaxLength(MAX_CHAT_TURN_ATTACHMENTS)),
+    Schema.Array(ConversationInputReference).check(
+      Schema.isMaxLength(MAX_FOLDERLESS_TURN_ATTACHMENTS),
+    ),
   ),
   extensionSelections: Schema.optional(
     Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32)),
@@ -746,7 +748,7 @@ export const CreateFolderlessThreadCommand = Schema.Struct({
   helperModel: Schema.optional(ThreadHelperModel),
 });
 
-export const MAX_CHAT_NDJSON_LINE_BYTES = 1_048_576;
+export const MAX_FOLDERLESS_NDJSON_LINE_BYTES = 1_048_576;
 
 export const RenameFolderlessThreadCommand = Schema.Struct({
   kind: Schema.Literal(THREAD_COMMAND.text.rename),
@@ -922,17 +924,19 @@ export const SendFolderlessTurnCommand = Schema.Struct({
   submissionId: Schema.optional(FolderlessSubmissionId),
   attachmentIds: Schema.optional(
     Schema.Array(FolderlessAttachmentId).check(
-      Schema.makeFilter((attachmentIds) => attachmentIds.length <= MAX_CHAT_TURN_ATTACHMENTS),
+      Schema.makeFilter((attachmentIds) => attachmentIds.length <= MAX_FOLDERLESS_TURN_ATTACHMENTS),
     ),
   ),
   previewSelections: Schema.optional(
     Schema.Array(PreviewContextSelection).check(
-      Schema.makeFilter((selections) => selections.length <= MAX_CHAT_TURN_PREVIEW_SELECTIONS),
+      Schema.makeFilter(
+        (selections) => selections.length <= MAX_FOLDERLESS_TURN_PREVIEW_SELECTIONS,
+      ),
     ),
   ),
   canvasSelections: Schema.optional(
     Schema.Array(CanvasContextSelection).check(
-      Schema.makeFilter((selections) => selections.length <= MAX_CHAT_TURN_CANVAS_SELECTIONS),
+      Schema.makeFilter((selections) => selections.length <= MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS),
     ),
   ),
   extensionSelections: Schema.optional(
@@ -1442,13 +1446,13 @@ export type FolderlessThreadBootstrap = typeof FolderlessThreadBootstrap.Type;
  * Bound on a transcript-search query so a pathological needle never reaches
  * the projection scan. Mirrors the Code content-search query bound.
  */
-export const MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH = 200;
+export const MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH = 200;
 
 /** Bound on how many message-body hits one transcript search reports. */
-export const MAX_CHAT_TRANSCRIPT_SEARCH_HITS = 50;
+export const MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS = 50;
 
 /** Bound on the clipped body snippet returned with each hit. */
-export const MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH = 160;
+export const MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH = 160;
 
 /**
  * Inclusive start and exclusive end of a match inside `snippet`, so the
@@ -1473,7 +1477,7 @@ export const FolderlessTranscriptSearchHit = Schema.Struct({
   lifecycle: Schema.Literals(["active", "archived"]),
   projectId: Schema.optional(ProjectId),
   turnId: FolderlessTurnId,
-  snippet: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH)),
+  snippet: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH)),
   matchRanges: Schema.optional(
     Schema.Array(FolderlessTranscriptSearchMatchRange).check(Schema.isMaxLength(8)),
   ),
@@ -1481,9 +1485,9 @@ export const FolderlessTranscriptSearchHit = Schema.Struct({
 export type FolderlessTranscriptSearchHit = typeof FolderlessTranscriptSearchHit.Type;
 
 export const FolderlessTranscriptSearch = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
   hits: Schema.Array(FolderlessTranscriptSearchHit).check(
-    Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS),
+    Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS),
   ),
   truncated: Schema.Boolean,
 });
@@ -1560,10 +1564,10 @@ export const FolderlessNavigationRow = Schema.Struct({
 export type FolderlessNavigationRow = typeof FolderlessNavigationRow.Type;
 
 /** Keep a pathological number of archived/recent rows from becoming a hot read payload. */
-export const MAX_CHAT_NAVIGATION_THREADS = 1_000;
+export const MAX_FOLDERLESS_NAVIGATION_THREADS = 1_000;
 export const FolderlessThreadNavigation = Schema.Struct({
   threads: Schema.Array(FolderlessNavigationRow).check(
-    Schema.isMaxLength(MAX_CHAT_NAVIGATION_THREADS),
+    Schema.isMaxLength(MAX_FOLDERLESS_NAVIGATION_THREADS),
   ),
   /** Sent only to a reader that asks for pages, when older Chats were left out. */
   truncated: Schema.optional(Schema.Literal(true)),
@@ -1607,7 +1611,7 @@ export const FolderlessTurnCreated = Schema.Struct({
 export type FolderlessTurnCreated = typeof FolderlessTurnCreated.Type;
 
 /** The most turns one rewind names; a longer tail is refused rather than half removed. */
-export const MAX_CHAT_REWOUND_TURNS = 10_000;
+export const MAX_FOLDERLESS_REWOUND_TURNS = 10_000;
 
 /**
  * The journaled removal: the turns a rewind took out of the active
@@ -1621,7 +1625,7 @@ export const FolderlessThreadRewound = Schema.Struct({
   rewindId: FolderlessRewindId,
   fromTurnId: FolderlessTurnId,
   removedTurnIds: Schema.NonEmptyArray(FolderlessTurnId).check(
-    Schema.isMaxLength(MAX_CHAT_REWOUND_TURNS),
+    Schema.isMaxLength(MAX_FOLDERLESS_REWOUND_TURNS),
   ),
   rewoundAt: UtcTimestamp,
 });
@@ -1824,7 +1828,7 @@ export const FolderlessThreadEventFrame = Schema.Struct({
 });
 export type FolderlessThreadEventFrame = typeof FolderlessThreadEventFrame.Type;
 
-export const CHAT_EVENT_NAMES = [
+export const FOLDERLESS_EVENT_NAMES = [
   "chat.settings-updated@1",
   "thread.created@1",
   "thread.updated@1",

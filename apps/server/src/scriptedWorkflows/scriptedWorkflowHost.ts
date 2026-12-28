@@ -29,10 +29,10 @@ import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
 import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
 import { readCodeProviderTurnRecordedState } from "../code/codeProviderTurnRecordedState";
 import {
-  codeRestartHold,
-  codeRestartResumability,
-  prepareCodeContinuation,
-} from "../code/codeRestartContinuation";
+  checkoutThreadRestartHold,
+  checkoutThreadRestartResumability,
+  prepareCheckoutContinuation,
+} from "../code/checkoutThreadRestartContinuation";
 import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
 import type {
   CheckoutThreadService,
@@ -534,7 +534,7 @@ export function createScriptedWorkflowCodeReceiver(
       // the thread's own opt-out, a quit and the crash-loop count hold only
       // the host's own. The checks that guard against repeating work stay.
       const { restartContinuationOff: _optedOut, ...asContinued } = thread;
-      return codeRestartHold(
+      return checkoutThreadRestartHold(
         {
           enabled: () => true,
           quitByPerson: false,
@@ -549,7 +549,7 @@ export function createScriptedWorkflowCodeReceiver(
                 detail:
                   "The first message after a move was interrupted. Check this thread before continuing.",
               };
-            return codeRestartResumability(
+            return checkoutThreadRestartResumability(
               deps.providerSessionForThread(held.id, continuation),
               held,
               cutOffOperationId,
@@ -566,7 +566,7 @@ export function createScriptedWorkflowCodeReceiver(
       // A restart left every checkout waiting; one that cannot be revalidated
       // stays waiting, and the turn's own admission then says why.
       await deps.recoverCheckouts().catch(() => undefined);
-      return prepareCodeContinuation(
+      return prepareCheckoutContinuation(
         {
           liftHarnessRecovery: (id) => deps.liftRestartRecovery(String(id)),
           // The sweep leaves every turn a workflow owns to its run.

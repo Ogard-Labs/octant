@@ -24,7 +24,7 @@ import {
   buildCatalogs,
   pinnedSelections,
   type ExtensionSelectionSubject,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 import { draftAddressing, rebindDraftSelections } from "./selectedExtensions";
 
 const decodeProviderFamily = Schema.decodeUnknownSync(ExtensionProviderFamily);

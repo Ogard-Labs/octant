@@ -8,7 +8,7 @@ import { App } from "./App";
 import {
   chats,
   client,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   checkoutThreadRows,
   codes,
   projectWindowCapability,
@@ -115,7 +115,7 @@ describe("reads behind a page", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     const sidebar = await screen.findByRole("navigation", { name: "Projects" });
@@ -166,7 +166,7 @@ describe("reads behind a page", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
         zenClient={zenShowing(String(shown.id), shown.title)}
       />,
     );

@@ -192,17 +192,17 @@ export type CheckoutAttachmentId = typeof CheckoutAttachmentId.Type;
 
 /**
  * Code attachments are files of any type (maintainer decision, 2026-11-16). An
- * image in {@link CODE_ATTACHMENT_MEDIA_TYPES} goes to a model that reads images
+ * image in {@link CHECKOUT_ATTACHMENT_MEDIA_TYPES} goes to a model that reads images
  * as a picture; any other file stays in the thread's attachments folder, which
  * the session reads at every level and never writes, and the turn names its
  * path for the agent to open with its own tools.
  */
-export const CODE_ATTACHMENT_MEDIA_TYPES = NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES;
+export const CHECKOUT_ATTACHMENT_MEDIA_TYPES = NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES;
 export const CheckoutAttachmentMediaType = AnyAttachmentMediaType;
 export type CheckoutAttachmentMediaType = typeof CheckoutAttachmentMediaType.Type;
-export const MAX_CODE_ATTACHMENT_BYTES = 10_485_760;
-export const MAX_CODE_TURN_ATTACHMENTS = 20;
-export const MAX_CODE_ATTACHMENT_DISPLAY_NAME_LENGTH = 255;
+export const MAX_CHECKOUT_ATTACHMENT_BYTES = 10_485_760;
+export const MAX_CHECKOUT_TURN_ATTACHMENTS = 20;
+export const MAX_CHECKOUT_ATTACHMENT_DISPLAY_NAME_LENGTH = 255;
 
 export const CodeRepositoryId = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^repo_[a-f0-9]{64}$/)),
@@ -655,7 +655,7 @@ const RetiredDefaultFolderThreadsSwitch = Schema.optional(Schema.Boolean).pipe(
   }),
 );
 
-export const CodeDefaultModel = Schema.Struct({
+export const CheckoutDefaultModel = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
 });
@@ -857,7 +857,7 @@ const CloneEnvFilesProjectIds = Schema.Array(ProjectId).check(
 );
 
 export const CheckoutSettings = Schema.Struct({
-  defaultModel: Schema.optional(CodeDefaultModel),
+  defaultModel: Schema.optional(CheckoutDefaultModel),
   defaultExecutionPolicy: ProviderExecutionPolicy,
   defaultPermissionPersistence: PermissionPersistence,
   externalEditor: Schema.optional(CodeExternalEditor),
@@ -1334,7 +1334,7 @@ export const CheckoutThreadCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal(THREAD_COMMAND.checkout.openProjectConversation),
     projectId: ProjectId,
-    model: Schema.optional(CodeDefaultModel),
+    model: Schema.optional(CheckoutDefaultModel),
   }),
   Schema.Struct({
     kind: Schema.Literal("prepare-code-project-checkout"),
@@ -1390,7 +1390,7 @@ export const CheckoutThreadCommand = Schema.Union([
   MergeCodeForkContextCommand,
   Schema.Struct({
     kind: Schema.Literal(THREAD_COMMAND.checkout.updateSettings),
-    defaultModel: Schema.optional(Schema.NullOr(CodeDefaultModel)),
+    defaultModel: Schema.optional(Schema.NullOr(CheckoutDefaultModel)),
     expectedVersion: AggregateVersion,
     defaultExecutionPolicy: ProviderExecutionPolicy,
     defaultPermissionPersistence: PermissionPersistence,
@@ -1768,11 +1768,11 @@ export const CheckoutAttachmentReference = Schema.Struct({
   attachmentId: CheckoutAttachmentId,
   displayName: Schema.Trimmed.check(
     Schema.isNonEmpty(),
-    Schema.isMaxLength(MAX_CODE_ATTACHMENT_DISPLAY_NAME_LENGTH),
+    Schema.isMaxLength(MAX_CHECKOUT_ATTACHMENT_DISPLAY_NAME_LENGTH),
   ),
   mediaType: CheckoutAttachmentMediaType,
   byteLength: Schema.Int.check(
-    Schema.isBetween({ minimum: 1, maximum: MAX_CODE_ATTACHMENT_BYTES }),
+    Schema.isBetween({ minimum: 1, maximum: MAX_CHECKOUT_ATTACHMENT_BYTES }),
   ),
   digest: CodeDigest,
 });
@@ -2072,9 +2072,9 @@ export const CODE_EVENT_SCHEMAS = {
   "code.runtime-work-updated@1": CodeRuntimeWorkUpdated,
 } as const;
 
-export type CodePersistenceEventName = keyof typeof CODE_EVENT_SCHEMAS;
+export type CheckoutThreadPersistenceEventName = keyof typeof CODE_EVENT_SCHEMAS;
 export const CODE_EVENT_NAMES = Object.freeze(
-  Object.keys(CODE_EVENT_SCHEMAS) as Array<CodePersistenceEventName>,
+  Object.keys(CODE_EVENT_SCHEMAS) as Array<CheckoutThreadPersistenceEventName>,
 );
 
 export const CodePublicEvent = Schema.Union([
@@ -2920,8 +2920,8 @@ export const decodeCheckoutThreadEventFrame = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-export function decodeCodePersistenceEventPayload(
-  eventName: CodePersistenceEventName | string,
+export function decodeCheckoutThreadPersistenceEventPayload(
+  eventName: CheckoutThreadPersistenceEventName | string,
   payload: unknown,
 ): unknown {
   switch (eventName) {

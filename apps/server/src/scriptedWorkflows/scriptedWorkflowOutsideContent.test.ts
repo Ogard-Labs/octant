@@ -19,7 +19,7 @@ import { ExternalContentIngestionStore } from "../context/externalContentIngesti
 import { JournalWriteFailed } from "../persistence/journalErrors";
 import type { ScriptedWorkflowAgentCaller } from "./scriptedWorkflowService";
 import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
-import { sendPersonTurn } from "./scriptedWorkflowCodeRestart.test-support";
+import { sendPersonTurn } from "./scriptedWorkflowCheckoutThreadRestart.test-support";
 import { scriptedWorkflowNewThreadId } from "./scriptedWorkflowEventStore";
 import {
   RealWorkflowHost,
@@ -70,7 +70,7 @@ async function realHost(
 
 function enable(host: RealWorkflowHost, mode: Mode, name = "triage"): string {
   return mode === "code"
-    ? host.enable(name, "auto", PERSON, host.codeProjectId)
+    ? host.enable(name, "auto", PERSON, host.checkoutProjectId)
     : host.enable(name, "auto");
 }
 

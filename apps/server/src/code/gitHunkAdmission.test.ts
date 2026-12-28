@@ -25,7 +25,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/checkoutThreads";
 import { CodeProjectAccess } from "../codeProjectAccess";
-import { createCodeRouteHandler } from "../checkoutThreadRoutes";
+import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { CodeOperationService, type CodeOperationServiceOptions } from "./codeOperationService";
 import type { GitObservation } from "./gitObservationPort";
@@ -171,7 +171,7 @@ function harness() {
   });
   const access = new CodeProjectAccess({
     readWorkspace: () => ({ contextByMode: { code: { projectId: source.projectId } } }) as never,
-    hasActiveCodeProject: () => true,
+    hasActiveCheckoutProject: () => true,
     isWindowLive: () => windowLive,
   });
   const checked = Promise.withResolvers<void>();
@@ -474,7 +474,7 @@ it("rejects a revoked original local capability after the actual command body wa
   const h = harness();
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
-  const route = createCodeRouteHandler({
+  const route = createCheckoutThreadRouteHandler({
     windowAuthorityStore: store,
     now: () => 1,
     service: { executeOperation: h.service.execute.bind(h.service) } as never,
@@ -585,7 +585,7 @@ it.each(["single", "batch"])(
       entered.resolve();
       return release.promise;
     });
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       windowAuthorityStore: store,
       now: () => 1,
       service: {
@@ -607,7 +607,7 @@ it.each(["single", "batch"])(
           threadId: input.threadId,
           items: await h.service.readEvidenceBatch(scope, input.threadId, input.items, current),
         }),
-      } as Parameters<typeof createCodeRouteHandler>[0]["service"],
+      } as Parameters<typeof createCheckoutThreadRouteHandler>[0]["service"],
     });
     const request =
       kind === "single"

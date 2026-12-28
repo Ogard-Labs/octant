@@ -121,7 +121,7 @@ export function resolveRuntimeProject(
     }
   }
   let best: { readonly id: string; readonly length: number } | undefined;
-  const activeCodeProjects = new Map<
+  const activeCheckoutProjects = new Map<
     string,
     { readonly canonicalRoot: string; readonly bindingRevisionId: string }
   >();
@@ -131,7 +131,7 @@ export function resolveRuntimeProject(
     if (project.type === THREAD_ROUTE.checkout) {
       const revision = project.bindingHistory?.at(-1)?.revisionId;
       if (revision !== undefined) {
-        activeCodeProjects.set(String(project.id), {
+        activeCheckoutProjects.set(String(project.id), {
           canonicalRoot: bound,
           bindingRevisionId: String(revision),
         });
@@ -148,7 +148,7 @@ export function resolveRuntimeProject(
   if (externalLinkedWorktrees !== undefined && persistence.readThreadsWithCheckout !== undefined) {
     for (const thread of persistence.readThreadsWithCheckout()) {
       if (thread.lifecycle === "archived") continue;
-      const project = activeCodeProjects.get(String(thread.projectId));
+      const project = activeCheckoutProjects.get(String(thread.projectId));
       if (project === undefined || String(thread.bindingRevisionId) !== project.bindingRevisionId) {
         continue;
       }

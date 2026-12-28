@@ -6,7 +6,7 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_CONVERSATION_TURN_STEPS,
-  MAX_CODE_TURN_STEPS_READ,
+  MAX_CHECKOUT_TURN_STEPS_READ,
   MAX_CODE_FORK_MERGE_BACKS_PER_TURN,
   CorrelationId,
   EventActor,
@@ -2245,8 +2245,8 @@ export class CodeOperationEventStore {
     const builder = startTurn(start.globalSequence, { ...frame, event: frame.event });
     const configured = input.toolStepLimit(frame.event.executionPolicy === "full-access");
     builder.stepLimit = Math.min(
-      configured === undefined || configured === 0 ? MAX_CODE_TURN_STEPS_READ : configured,
-      MAX_CODE_TURN_STEPS_READ,
+      configured === undefined || configured === 0 ? MAX_CHECKOUT_TURN_STEPS_READ : configured,
+      MAX_CHECKOUT_TURN_STEPS_READ,
     );
     this.#foldTurn(start, builder, decode);
     const end = request.after + request.limit;

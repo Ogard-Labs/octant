@@ -20,7 +20,7 @@ export const AUTOMATION_UI_TEST_IDS = {
   otherRun: "aa000000-0000-4000-8000-000000000011",
   project: "aa000000-0000-4000-8000-000000000020",
   otherProject: "aa000000-0000-4000-8000-000000000021",
-  chatProject: "aa000000-0000-4000-8000-000000000022",
+  memoryProject: "aa000000-0000-4000-8000-000000000022",
   chatExecutionProfile: "aa000000-0000-4000-8000-000000000041",
   chatAuthorityProfile: "aa000000-0000-4000-8000-000000000051",
   bindingRevision: "aa000000-0000-4000-8000-000000000030",
@@ -150,7 +150,7 @@ export function automationCodeDraftFixture(
   } as Partial<AutomationThreadDefinitionDraft>);
 }
 
-const chatAuthority = {
+const folderlessThreadAuthority = {
   filesystem: false,
   shell: false,
   git: false,
@@ -168,24 +168,24 @@ export function automationChatDraftFixture(
   return automationWorkDraftFixture({
     displayName: "Morning briefing",
     mode: "chat",
-    projectId: AUTOMATION_UI_TEST_IDS.chatProject,
+    projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
     binding: {
       kind: "chat",
       hostId: "local",
-      projectId: AUTOMATION_UI_TEST_IDS.chatProject,
+      projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
       projectVersion: 1,
     },
     executionProfile: {
       ...work.executionProfile,
       profileId: AUTOMATION_UI_TEST_IDS.chatExecutionProfile,
       mode: "chat",
-      projectId: AUTOMATION_UI_TEST_IDS.chatProject,
+      projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
     },
     authorityProfile: {
       ...work.authorityProfile,
       profileId: AUTOMATION_UI_TEST_IDS.chatAuthorityProfile,
-      requested: chatAuthority,
-      effective: chatAuthority,
+      requested: folderlessThreadAuthority,
+      effective: folderlessThreadAuthority,
     },
     deliveryTarget: {
       ...work.deliveryTarget,

@@ -8,7 +8,7 @@ import {
   createMobileCodeFromPrompt,
   createMobileScratchProject,
   createRemoteProductFetch,
-  fetchMobileCodeProjects,
+  fetchMobileCheckoutProjects,
   loadMobileCodeConversation,
   MobileCodeCreationFailure,
   type MobileRemoteTransport,
@@ -198,7 +198,7 @@ it(
         await createMobileScratchProject(phone, { title: "Second trip", projectType: "code" }),
       ).toMatchObject({ status: "refused", reason: "unauthorized" });
       // A refused write must leave an authenticated reader and exactly one folder.
-      expect(await fetchMobileCodeProjects(phone, [], { includeScratch: true })).toMatchObject([
+      expect(await fetchMobileCheckoutProjects(phone, [], { includeScratch: true })).toMatchObject([
         { projectId: draft.project.projectId },
       ]);
       expect((await browser.conversationWindow?.(threadId, { limit: 10 }))?.turns).toMatchObject([

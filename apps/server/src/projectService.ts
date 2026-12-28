@@ -22,7 +22,7 @@ import {
   type ActiveMemoryEntry,
   type AgentAuthoredMemoryProvenance,
   type BoundProject,
-  type CodeProject,
+  type CheckoutProject,
   type ConnectedGitHubRepository,
   type GithubProfileRef,
   type ProjectGithubLogins,
@@ -1796,11 +1796,11 @@ export class ProjectService implements ProjectServiceApi {
     });
   }
 
-  #activeCodeProjectAt(canonicalRoot: string): CodeProject | undefined {
+  #activeCodeProjectAt(canonicalRoot: string): CheckoutProject | undefined {
     return this.#persistence
       .readProjects({ type: THREAD_ROUTE.checkout, lifecycle: "active" })
       .find(
-        (candidate): candidate is CodeProject =>
+        (candidate): candidate is CheckoutProject =>
           candidate.type === THREAD_ROUTE.checkout &&
           candidate.binding.canonicalRoot === canonicalRoot,
       );

@@ -1694,8 +1694,8 @@ describe("useShellController", () => {
   });
 
   it("denies a cross-Project canvas drop without journaling an operation", async () => {
-    const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
+    const folderProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
+    const checkoutProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
     const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
     const base = folderThreadBootstrap();
     const workLayout = base.workspace.layouts.work;
@@ -1709,7 +1709,7 @@ describe("useShellController", () => {
       mode: "work" as const,
       title: "Quarterly summary",
       canvasId,
-      projectId: workProjectId,
+      projectId: folderProjectId,
     };
     const bootstrap: ShellBootstrap = {
       ...base,
@@ -1719,12 +1719,12 @@ describe("useShellController", () => {
           ...base.workspace.contextByMode,
           work: {
             ...base.workspace.contextByMode.work,
-            projectId: workProjectId,
+            projectId: folderProjectId,
             boundRoot: "/home/folder",
           },
           code: {
             ...base.workspace.contextByMode.code,
-            projectId: codeProjectId,
+            projectId: checkoutProjectId,
             boundRoot: "/repo",
           },
         },
@@ -1753,8 +1753,8 @@ describe("useShellController", () => {
   });
 
   it("denies a cross-Project preview drop without journaling an operation", async () => {
-    const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
+    const folderProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
+    const checkoutProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
     const base = folderThreadBootstrap();
     const workLayout = base.workspace.layouts.work;
     const codeLayout = base.workspace.layouts.code;
@@ -1767,7 +1767,7 @@ describe("useShellController", () => {
       mode: "work" as const,
       title: "report.pdf",
       targetId: decodePreviewTargetId("11111111-2222-4333-8444-555555555555"),
-      projectId: workProjectId,
+      projectId: folderProjectId,
       hostId: decodePreviewHostId("22222222-3333-4444-8555-666666666666"),
       targetKind: "file" as const,
       opaqueRef: decodePreviewOpaqueRef("opaque-token"),
@@ -1781,12 +1781,12 @@ describe("useShellController", () => {
           ...base.workspace.contextByMode,
           work: {
             ...base.workspace.contextByMode.work,
-            projectId: workProjectId,
+            projectId: folderProjectId,
             boundRoot: "/home/folder",
           },
           code: {
             ...base.workspace.contextByMode.code,
-            projectId: codeProjectId,
+            projectId: checkoutProjectId,
             boundRoot: "/repo",
           },
         },
@@ -2835,13 +2835,13 @@ describe("useShellController", () => {
     await act(async () => result.current.setMode("chat"));
     const chatPane = firstPane(result.current.workspace!.layouts.chat);
     await act(async () => result.current.splitPane(chatPane.paneId, "horizontal"));
-    const chatLayout = result.current.workspace!.layouts.chat;
-    expect(chatLayout.kind).toBe("split");
+    const folderlessThreadLayout = result.current.workspace!.layouts.chat;
+    expect(folderlessThreadLayout.kind).toBe("split");
     await act(async () => result.current.updateSettings({ textThreadsEnabled: false }));
 
     expect(result.current.settings?.textThreadsEnabled).toBe(false);
     expect(result.current.workspace?.activeMode).toBe("code");
-    expect(result.current.workspace?.layouts.chat).toEqual(chatLayout);
+    expect(result.current.workspace?.layouts.chat).toEqual(folderlessThreadLayout);
     expect(server.read().workspace.activeMode).toBe("code");
 
     await act(async () => result.current.setMode("chat"));
@@ -2850,7 +2850,7 @@ describe("useShellController", () => {
 
     await act(async () => result.current.updateSettings({ textThreadsEnabled: true }));
     expect(result.current.workspace?.activeMode).toBe("code");
-    expect(result.current.workspace?.layouts.chat).toEqual(chatLayout);
+    expect(result.current.workspace?.layouts.chat).toEqual(folderlessThreadLayout);
     expect(storageWrite).not.toHaveBeenCalled();
     storageWrite.mockRestore();
   });

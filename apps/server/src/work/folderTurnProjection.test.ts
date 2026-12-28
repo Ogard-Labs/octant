@@ -1,5 +1,5 @@
 import {
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   decodeThreadId,
   decodeFolderTurnAccepted,
   decodeFolderTurnRequestId,
@@ -80,7 +80,7 @@ const rows = [
       },
       providerSessionId: ids.session,
       prompt: "Delegate the review",
-      capabilities: WORK_TURN_CAPABILITIES,
+      capabilities: FOLDER_TURN_CAPABILITIES,
       acceptedAt: now,
     },
   },

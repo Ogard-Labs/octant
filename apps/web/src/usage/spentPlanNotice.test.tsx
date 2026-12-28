@@ -26,7 +26,9 @@ const onStart = vi.fn();
 const starts: ReadonlyArray<readonly [string, (account: ProviderInstanceId) => ReactElement]> = [
   [
     "Chat's",
-    (account) => <FolderlessWelcome onCreateChat={onStart} selectedProviderInstanceId={account} />,
+    (account) => (
+      <FolderlessWelcome onCreateFolderlessThread={onStart} selectedProviderInstanceId={account} />
+    ),
   ],
   [
     "Work's",

@@ -3,10 +3,10 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { decodeHostAnswer } from "./hostAnswer";
 import {
-  WORK_TURN_CAPABILITIES,
-  WORK_TURN_EVENT_NAMES,
+  FOLDER_TURN_CAPABILITIES,
+  FOLDER_TURN_EVENT_NAMES,
   decodeCancelFolderTurnCommand,
-  MAX_WORK_TRANSCRIPT_TURNS,
+  MAX_FOLDER_TRANSCRIPT_TURNS,
   decodeFolderThreadTranscript,
   decodeFolderThreadTranscriptWindow,
   decodeFolderThreadTranscriptWindowRequest,
@@ -72,7 +72,7 @@ describe("work turn handoff", () => {
     authority,
     providerSessionId: ids.session,
     prompt: "Continue",
-    capabilities: WORK_TURN_CAPABILITIES,
+    capabilities: FOLDER_TURN_CAPABILITIES,
     acceptedAt: now,
   } as const;
 
@@ -223,7 +223,7 @@ describe("work turn contracts", () => {
         { role: "user", text: "Summarize the brief" },
         { role: "assistant", text: "Working…", status: "running" },
       ],
-      capabilities: WORK_TURN_CAPABILITIES,
+      capabilities: FOLDER_TURN_CAPABILITIES,
       version: 1,
       acceptedAt: now,
       updatedAt: now,
@@ -254,7 +254,7 @@ describe("work turn contracts", () => {
           status: "accepted",
           prompt: "Summarize the brief",
           transcript: [{ role: "user", text: "Summarize the brief" }],
-          capabilities: WORK_TURN_CAPABILITIES,
+          capabilities: FOLDER_TURN_CAPABILITIES,
           version: 1,
           acceptedAt: now,
           updatedAt: now,
@@ -279,7 +279,7 @@ describe("work turn contracts", () => {
         authority,
         providerSessionId: ids.session,
         prompt: "Summarize the brief",
-        capabilities: WORK_TURN_CAPABILITIES,
+        capabilities: FOLDER_TURN_CAPABILITIES,
         acceptedAt: now,
       }).kind,
     ).toBe("turn-accepted");
@@ -302,7 +302,7 @@ describe("work turn contracts", () => {
           digest: "a".repeat(64),
         },
       ],
-      capabilities: WORK_TURN_CAPABILITIES,
+      capabilities: FOLDER_TURN_CAPABILITIES,
       acceptedAt: now,
     });
     expect(acceptedWithImage.attachments?.[0]?.displayName).toBe("mockup.png");
@@ -323,7 +323,7 @@ describe("work turn contracts", () => {
       }).status,
     ).toBe("completed");
 
-    expect(WORK_TURN_EVENT_NAMES).toEqual([
+    expect(FOLDER_TURN_EVENT_NAMES).toEqual([
       "work.turn-accepted@1",
       "work.turn-updated@1",
       "work.turn-loop-noticed@1",
@@ -372,13 +372,13 @@ describe("work turn contracts", () => {
     expect(decodeFolderThreadTranscriptWindowRequest({ limit: 30 }).limit).toBe(30);
     expect(
       decodeFolderThreadTranscriptWindowRequest({
-        limit: MAX_WORK_TRANSCRIPT_TURNS,
+        limit: MAX_FOLDER_TRANSCRIPT_TURNS,
         before: ids.request,
       }).before,
     ).toBe(ids.request);
     for (const invalid of [
       { limit: 0 },
-      { limit: MAX_WORK_TRANSCRIPT_TURNS + 1 },
+      { limit: MAX_FOLDER_TRANSCRIPT_TURNS + 1 },
       { limit: 1.5 },
       { limit: 30, before: "not-a-turn" },
       { limit: 30, after: ids.request },

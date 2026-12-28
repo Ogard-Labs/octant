@@ -8,12 +8,12 @@ import { decodeFolderlessThreadView } from "@octant/contracts/folderless-threads
 import { decodeThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
-import { ChatPendingQuestions, FolderlessTranscript } from "./FolderlessTranscript";
+import { FolderlessPendingQuestions, FolderlessTranscript } from "./FolderlessTranscript";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { SideTaskProvider } from "../followUps/SideTaskCards";
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
-import { buildChatMarkdownExport } from "./chatMarkdownExport";
+import { buildFolderlessMarkdownExport } from "./folderlessMarkdownExport";
 
 // The transcript tests the words in a fenced block. Starting the editor
 // for its highlighting can outlive the block and query a missing OS theme.
@@ -241,7 +241,7 @@ describe("FolderlessTranscript", () => {
     });
     const bytes = () => new TextEncoder().encode(JSON.stringify(view));
     const original = bytes();
-    const exported = buildChatMarkdownExport({ view, senderOf: () => undefined });
+    const exported = buildFolderlessMarkdownExport({ view, senderOf: () => undefined });
     const onRewindTurn = vi.fn();
     const transcript = (enabled?: boolean) => (
       <TranscriptDisplayMaskContext
@@ -279,7 +279,7 @@ describe("FolderlessTranscript", () => {
       expect(container.innerHTML).not.toContain(raw);
     }
     expect(bytes()).toEqual(original);
-    expect(buildChatMarkdownExport({ view, senderOf: () => undefined })).toEqual(exported);
+    expect(buildFolderlessMarkdownExport({ view, senderOf: () => undefined })).toEqual(exported);
     await chooseTurnAction("Rewind to here…");
     expect(onRewindTurn).toHaveBeenCalledWith({ turnId: ids.turn, prompt, removedTurns: 1 });
 
@@ -667,7 +667,7 @@ describe("FolderlessTranscript", () => {
     render(
       <ReplyDetailContext.Provider value="answers">
         <FolderlessTranscript view={view} />
-        <ChatPendingQuestions onAnswerQuestion={vi.fn()} view={view} />
+        <FolderlessPendingQuestions onAnswerQuestion={vi.fn()} view={view} />
       </ReplyDetailContext.Provider>,
     );
     expect(screen.getByText("Needs you")).toBeVisible();
@@ -1483,7 +1483,7 @@ describe("FolderlessTranscript", () => {
     render(
       <>
         <FolderlessTranscript view={view} />
-        <ChatPendingQuestions onAnswerQuestion={onAnswerQuestion} view={view} />
+        <FolderlessPendingQuestions onAnswerQuestion={onAnswerQuestion} view={view} />
       </>,
     );
 
@@ -1538,7 +1538,7 @@ describe("FolderlessTranscript", () => {
     render(
       <>
         <FolderlessTranscript view={view} />
-        <ChatPendingQuestions onAnswerQuestion={onAnswerQuestion} view={view} />
+        <FolderlessPendingQuestions onAnswerQuestion={onAnswerQuestion} view={view} />
       </>,
     );
     expect(screen.getByLabelText("Answered question")).toHaveTextContent(
@@ -1583,7 +1583,7 @@ describe("FolderlessTranscript", () => {
     render(
       <>
         <FolderlessTranscript view={view} />
-        <ChatPendingQuestions onAnswerQuestion={onAnswerQuestion} view={view} />
+        <FolderlessPendingQuestions onAnswerQuestion={onAnswerQuestion} view={view} />
       </>,
     );
 
@@ -1625,7 +1625,7 @@ describe("FolderlessTranscript", () => {
     render(
       <>
         <FolderlessTranscript view={view} />
-        <ChatPendingQuestions
+        <FolderlessPendingQuestions
           onAnswerQuestion={onAnswerQuestion}
           onDismissQuestion={onDismissQuestion}
           view={view}
@@ -1688,7 +1688,7 @@ describe("FolderlessTranscript", () => {
     const thread = (view: ReturnType<typeof viewFixture>) => (
       <>
         <FolderlessTranscript view={view} />
-        <ChatPendingQuestions onAnswerQuestion={submit} view={view} />
+        <FolderlessPendingQuestions onAnswerQuestion={submit} view={view} />
       </>
     );
     const card = thread(pending(ids.secondAttempt));

@@ -73,11 +73,11 @@ import {
   archivedFolderlessThread,
   bindingReceipt,
   bootstrap,
-  chatShellBootstrap,
+  folderlessShellBootstrap,
   openMoreDestination,
   chats,
   client,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   codes,
   codesRecordingCreates,
   checkoutThreadId,
@@ -105,8 +105,8 @@ import {
   readyEnvironment,
   windowId,
   workDraftShellBootstrap,
-  workProjectId,
-  workProjects,
+  folderProjectId,
+  folderProjects,
   workShellBootstrap,
   folderThreadId,
   backFromLaunchHome,
@@ -214,7 +214,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -241,7 +241,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -311,7 +311,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
@@ -393,7 +393,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
         themeClient={themeClient}
       />,
     );
@@ -424,7 +424,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -540,7 +540,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -586,7 +586,7 @@ describe("App", () => {
         providerPolicy: { mode: "eu-zdr" as const, providerInstanceIds: [] },
       })),
     });
-    const shell = codeShellBootstrap();
+    const shell = checkoutShellBootstrap();
     const key = `octant.code.project-destination.${projectId}`;
     localStorage.removeItem(key);
     // A host seen for the first time reads as read; the thread moved after.
@@ -685,7 +685,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -704,7 +704,7 @@ describe("App", () => {
   it("pins a Project to the rail from its card, and the tile opens its conversation", async () => {
     const user = userEvent.setup();
     const codeApi = await projectConversationCodes();
-    const shell = codeShellBootstrap();
+    const shell = checkoutShellBootstrap();
     const shellApi = client({
       ...shell,
       settings: { ...shell.settings, sidebarCollapsedPresentation: "always" },
@@ -772,7 +772,7 @@ describe("App", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />,
       );
       const list = await screen.findByRole("navigation", { name: "Projects" });
@@ -854,7 +854,7 @@ describe("App", () => {
     });
     vi.mocked(projectApi.environmentForThread).mockResolvedValue(readyEnvironment);
     vi.mocked(projectApi.environment).mockResolvedValue(readyEnvironment);
-    const shellApi = client(codeShellBootstrap());
+    const shellApi = client(checkoutShellBootstrap());
 
     render(
       <App
@@ -898,7 +898,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -930,7 +930,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -977,7 +977,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -1048,7 +1048,7 @@ describe("App", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providersWithToolModel()}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />,
       );
 
@@ -1136,7 +1136,7 @@ describe("App", () => {
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projectApi}
           projectWindowCapability={projectWindowCapability}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />,
       );
 
@@ -1271,7 +1271,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -1792,7 +1792,7 @@ describe("App", () => {
       subscribeResolvedMaterial: vi.fn(() => () => undefined),
       subscribeStartNewAgent,
     };
-    const shellApi = client(chatShellBootstrap());
+    const shellApi = client(folderlessShellBootstrap());
     render(
       <App
         hostBridge={hostBridge}
@@ -1836,7 +1836,7 @@ describe("App", () => {
     const props = {
       hostBridge,
       launch: { serverUrl: "http://127.0.0.1:13773", windowId },
-      shellClient: client(chatShellBootstrap()),
+      shellClient: client(folderlessShellBootstrap()),
     };
     const rendered = render(<App {...props} />);
 
@@ -1993,7 +1993,7 @@ describe("App", () => {
   it("does not report usable interaction while Chat navigation is ready but the workspace is still loading", async () => {
     const shell = deferred<ShellBootstrap>();
     const value = workDraftShellBootstrap();
-    const chatApi = chats();
+    const folderlessApi = chats();
     const shellApi = client(value);
     shellApi.bootstrap.mockImplementation(() => shell.promise);
     vi.stubGlobal("__OCTANT_PERF_TRACE", true);
@@ -2006,17 +2006,17 @@ describe("App", () => {
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hit });
     const view = render(
       <App
-        folderlessThreadClient={chatApi}
+        folderlessThreadClient={folderlessApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
+        projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         shellClient={shellApi}
       />,
     );
     try {
-      await waitFor(() => expect(chatApi.navigation).toHaveResolvedTimes(1));
+      await waitFor(() => expect(folderlessApi.navigation).toHaveResolvedTimes(1));
       await act(painted);
-      expect(chatApi.bootstrap).not.toHaveBeenCalled();
+      expect(folderlessApi.bootstrap).not.toHaveBeenCalled();
       expect(screen.getByRole("status")).toHaveTextContent("Loading Octant workspace");
       expect(usable()).toHaveLength(0);
       await act(async () => shell.resolve(value));
@@ -2215,17 +2215,17 @@ describe("App", () => {
 
   it("lists an archived text thread the host search reports in the Archived group", async () => {
     const user = userEvent.setup();
-    const chatApi = chats();
-    vi.mocked(chatApi.search).mockResolvedValue([archivedFolderlessThread()]);
+    const folderlessApi = chats();
+    vi.mocked(folderlessApi.search).mockResolvedValue([archivedFolderlessThread()]);
     render(
       <App
-        folderlessThreadClient={chatApi}
+        folderlessThreadClient={folderlessApi}
         checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
       />,
     );
 
@@ -2236,24 +2236,24 @@ describe("App", () => {
     // only ever be filled by the host's own lifecycle-spanning thread search.
     const archived = await screen.findByRole("group", { name: "Archived" });
     expect(within(archived).getByRole("option", { name: /Retired chat/ })).toBeVisible();
-    expect(chatApi.search).toHaveBeenCalledWith("Retired");
+    expect(folderlessApi.search).toHaveBeenCalledWith("Retired");
   });
 
   it("never reports a loading or unavailable archived listing as an empty Archived group", async () => {
     const user = userEvent.setup();
-    const chatApi = chats();
+    const folderlessApi = chats();
     const pending = deferred<ReadonlyArray<ThreadWithoutFolder>>();
-    vi.mocked(chatApi.search).mockReturnValue(pending.promise);
+    vi.mocked(folderlessApi.search).mockReturnValue(pending.promise);
     render(
       <App
-        folderlessThreadClient={chatApi}
+        folderlessThreadClient={folderlessApi}
         checkoutThreadClient={codes()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         folderThreadClient={emptyFolderThreads()}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
       />,
     );
 
@@ -2282,7 +2282,7 @@ describe("App", () => {
 
   it("opens a search hit from a non-active Project with the thread's own Project", async () => {
     const user = userEvent.setup();
-    const bound = codeShellBootstrap();
+    const bound = checkoutShellBootstrap();
     const shellApi = client({
       ...bound,
       workspace: {
@@ -2329,7 +2329,7 @@ describe("App", () => {
   it("opens the Canvas itself, in its thread's mode and Project, from a Canvas search hit", async () => {
     const user = userEvent.setup();
     const canvasId = "00000000-0000-4000-8000-0000000009c1";
-    const shellApi = client(codeShellBootstrap());
+    const shellApi = client(checkoutShellBootstrap());
     const threadSearchClient = {
       search: vi.fn(async () => ({
         status: "ready" as const,
@@ -2413,7 +2413,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
         threadSearchClient={threadSearchClient}
       />,
     );
@@ -2433,7 +2433,7 @@ describe("App", () => {
 
   it("opens a palette thread command from a non-active Project with the thread's own Project", async () => {
     const user = userEvent.setup();
-    const bound = codeShellBootstrap();
+    const bound = checkoutShellBootstrap();
     const shellApi = client({
       ...bound,
       workspace: {
@@ -2515,7 +2515,7 @@ describe("App", () => {
   });
 
   it("renders the mode welcome for a surface the server restored as layout-only", async () => {
-    const restored = codeShellBootstrap();
+    const restored = checkoutShellBootstrap();
     const code = restored.workspace.layouts.code;
     if (code.kind !== "pane") throw new Error("default code layout must be a pane");
     // The server restores a pane whose surface no longer resolves as that
@@ -2680,7 +2680,7 @@ describe("App", () => {
 
   it("opens utilities in the right dock and restores each active thread's selection", async () => {
     const user = userEvent.setup();
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const firstPane = initial.workspace.layouts.code;
     if (firstPane.kind !== "pane") throw new Error("Expected the checkout thread pane.");
     const secondPaneId = "00000000-0000-4000-8000-000000000912" as never;
@@ -2830,7 +2830,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -2871,7 +2871,7 @@ describe("App", () => {
 
   it("offers a custom image source from Settings in the Image generator", async () => {
     const user = userEvent.setup();
-    const shell = codeShellBootstrap();
+    const shell = checkoutShellBootstrap();
     render(
       <App
         checkoutThreadClient={codes()}
@@ -2914,7 +2914,7 @@ describe("App", () => {
 
   it("starts a thread from New and asks the host for the blank document beside it", async () => {
     const user = userEvent.setup();
-    const chatApi = chats();
+    const folderlessApi = chats();
     const create = vi.fn(async (_request: CanvasCreateRequest): Promise<CanvasCreateResult> => ({
       kind: "denied",
       denialCode: "mode-mismatch",
@@ -2931,7 +2931,7 @@ describe("App", () => {
     render(
       <App
         canvasClient={canvasApi}
-        folderlessThreadClient={chatApi}
+        folderlessThreadClient={folderlessApi}
         checkoutThreadClient={codes()}
         contextClient={contextClient()}
         isNarrow={false}
@@ -2939,7 +2939,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -2951,7 +2951,7 @@ describe("App", () => {
     // The thread comes first, so the blank document carries the thread it
     // was made in; the thread is named for what it starts.
     await waitFor(() => expect(create).toHaveBeenCalledOnce());
-    expect(chatApi.execute).toHaveBeenCalledWith(
+    expect(folderlessApi.execute).toHaveBeenCalledWith(
       expect.objectContaining({ kind: THREAD_COMMAND.text.create, title: "New document" }),
     );
     expect(create.mock.calls[0]?.[0]).toMatchObject({
@@ -3055,7 +3055,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -3129,7 +3129,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -3202,7 +3202,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -3231,7 +3231,7 @@ describe("App", () => {
 
   it("hands the pane to the Board and gives the dock back afterwards, toggle included", async () => {
     const user = userEvent.setup();
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const workspaceWithContext = {
       ...initial.workspace,
       contextByMode: {
@@ -3280,7 +3280,7 @@ describe("App", () => {
     window.localStorage.clear();
     seedBottomPanelTerminal();
     const user = userEvent.setup();
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const workspaceWithContext = {
       ...initial.workspace,
       contextByMode: {
@@ -3356,7 +3356,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     const dock = await screen.findByRole("complementary", { name: "Side panel" });
@@ -3380,7 +3380,7 @@ describe("App", () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     const codeApi = codes();
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
     const otherId = decodeThreadId("00000000-0000-4000-8000-000000000817");
@@ -3462,7 +3462,7 @@ describe("App", () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     const codeApi = codes();
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
     const otherId = decodeThreadId("00000000-0000-4000-8000-000000000807");
@@ -3557,7 +3557,7 @@ describe("App", () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     const codeApi = codes();
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
     const otherId = decodeThreadId("00000000-0000-4000-8000-000000000807");
@@ -3682,7 +3682,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -3709,7 +3709,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -3736,7 +3736,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -3777,7 +3777,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -3841,7 +3841,7 @@ describe("App", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providersWithToolModel()}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />,
       );
 
@@ -3915,7 +3915,7 @@ describe("App", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providersWithToolModel()}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />,
       );
 
@@ -3967,7 +3967,7 @@ describe("App", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providersWithToolModel()}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />,
       );
 
@@ -3995,7 +3995,7 @@ describe("App", () => {
 
   it("restores the thread beside a maximized side panel when another thread is chosen", async () => {
     const user = userEvent.setup();
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const firstPane = initial.workspace.layouts.code;
     if (firstPane.kind !== "pane") throw new Error("Expected the checkout thread pane.");
     const secondPaneId = "00000000-0000-4000-8000-000000000912" as never;
@@ -4080,7 +4080,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4111,7 +4111,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4144,7 +4144,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4179,7 +4179,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4212,7 +4212,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4262,7 +4262,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4326,7 +4326,7 @@ describe("App", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providersWithToolModel()}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />,
       );
       await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
@@ -4351,7 +4351,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4432,7 +4432,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     const panel = await screen.findByRole("region", { name: "Bottom panel" });
@@ -4474,7 +4474,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4502,7 +4502,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4552,7 +4552,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4601,7 +4601,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4644,7 +4644,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4694,7 +4694,7 @@ describe("App", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -4746,7 +4746,7 @@ describe("App", () => {
         return view;
       }),
     };
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const firstPane = initial.workspace.layouts.code;
     if (firstPane.kind !== "pane") throw new Error("Expected the checkout thread pane.");
     const draftPaneId = "00000000-0000-4000-8000-000000000928" as never;
@@ -4860,7 +4860,7 @@ describe("App", () => {
 
   it("closes the dock when the active pane becomes a Project overview, which holds neither a thread nor a task draft", async () => {
     const user = userEvent.setup();
-    const initial = codeShellBootstrap();
+    const initial = checkoutShellBootstrap();
     const firstPane = initial.workspace.layouts.code;
     if (firstPane.kind !== "pane") throw new Error("Expected the checkout thread pane.");
     const projectPaneId = "00000000-0000-4000-8000-000000000918" as never;
@@ -5016,7 +5016,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -5134,7 +5134,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -5215,7 +5215,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -5255,7 +5255,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projectApi}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
 
@@ -5478,7 +5478,7 @@ describe("prompt links", () => {
         projectClient={projectsWithArchivedCodeProject()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     return codeApi;
@@ -5553,7 +5553,7 @@ describe("prompt links", () => {
         projectClient={options.projectClient ?? projectsWithArchivedCodeProject()}
         projectWindowCapability={projectWindowCapability}
         providerClient={options.providerClient ?? providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     return codeApi;
@@ -6142,7 +6142,7 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const thread = {
       id: folderThreadId,
-      projectId: workProjectId,
+      projectId: folderProjectId,
       title: "Draft brief",
       lifecycle: "active",
       providerInstanceId: "90000000-0000-4000-8000-000000000001",
@@ -6173,7 +6173,7 @@ describe("prompt links", () => {
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
+        projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
@@ -6198,7 +6198,7 @@ describe("prompt links", () => {
     const { hostBridge, send } = linkBridge();
     const folderThread = decodeThreadWithFolderGrant({
       id: folderThreadId,
-      projectId: workProjectId,
+      projectId: folderProjectId,
       title: "Draft brief",
       lifecycle: "active",
       providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
@@ -6228,7 +6228,7 @@ describe("prompt links", () => {
         hostClient={hostClient() as never}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={workProjects()}
+        projectClient={folderProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}

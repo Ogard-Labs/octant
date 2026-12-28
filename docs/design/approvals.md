@@ -1250,7 +1250,7 @@ is granted in place of what was taken away.
     own plan mode, `EnterPlanMode` and `ExitPlanMode` work there as in Code.
     Built: Plan is a Work thread's level (`access: "plan"`, and since
     2026-11-21 also a Settings › Threads default and a Work Project's start
-    mode, `WorkDefaultAccess` and `WorkProjectPermissionMode`), journaled through `change-work-thread-access` like
+    mode, `FolderDefaultAccess` and `WorkProjectPermissionMode`), journaled through `change-work-thread-access` like
     any level change and offered by the web and phone access pickers, the
     owner posture card and `octant agent --access plan`. In Plan, Work is
     read-only on the host as Code's Plan is: the provider launches with

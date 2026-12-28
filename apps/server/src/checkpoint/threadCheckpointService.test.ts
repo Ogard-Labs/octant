@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ThreadCheckpointError,
   ThreadCheckpointService,
-  type ThreadCheckpointChatPort,
-  type ThreadCheckpointCodePort,
+  type ThreadCheckpointTextPort,
+  type ThreadCheckpointCheckoutPort,
 } from "./threadCheckpointService";
 
 const ids = {
@@ -38,7 +38,7 @@ function harness(
     (options.checkpoints ?? []).map((checkpoint) => [String(checkpoint.id), checkpoint]),
   );
   const journal = { append: vi.fn() };
-  const chat: ThreadCheckpointChatPort = {
+  const chat: ThreadCheckpointTextPort = {
     facts: vi.fn(() => ({
       mode: "chat" as const,
       threadId: ids.folderlessThread,
@@ -49,7 +49,7 @@ function harness(
     })),
     branch: vi.fn(async () => ({ status: "created" as const, threadId: ids.branch as never })),
   };
-  const code: ThreadCheckpointCodePort = {
+  const code: ThreadCheckpointCheckoutPort = {
     facts: vi.fn(() => ({
       mode: "code" as const,
       threadId: ids.checkoutThread,

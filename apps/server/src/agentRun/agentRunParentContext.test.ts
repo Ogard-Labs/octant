@@ -40,7 +40,7 @@ import {
   decodeCodeOperationEvent,
 } from "@octant/contracts/code-operation-events";
 import {
-  admittedChatConversationContext,
+  admittedFolderlessConversationContext,
   admittedParentCodeContext,
   admittedParentWorkContext,
   MAX_PARENT_CONTEXT_SOURCE_BYTES,
@@ -950,9 +950,9 @@ describe("admitted Chat conversation context", () => {
   }
   const input = (
     turns: ReadonlyArray<ReturnType<typeof turn>>,
-    overrides: Partial<Parameters<typeof admittedChatConversationContext>[0]> = {},
+    overrides: Partial<Parameters<typeof admittedFolderlessConversationContext>[0]> = {},
     missing?: ReadonlySet<string>,
-  ): Parameters<typeof admittedChatConversationContext>[0] => ({
+  ): Parameters<typeof admittedFolderlessConversationContext>[0] => ({
     threadId: folderlessThreadId,
     purpose: "provider-switch",
     externalContentIngested: false,
@@ -966,7 +966,7 @@ describe("admitted Chat conversation context", () => {
     (purpose) => {
       const readView = vi.fn(() => undefined);
       expect(
-        admittedChatConversationContext(
+        admittedFolderlessConversationContext(
           input([], {
             purpose,
             readThread: () => ({ ...folderlessThread, toolsOff: true }),
@@ -1003,7 +1003,7 @@ describe("admitted Chat conversation context", () => {
           : { attachmentIds: [original.source.attachmentId] }),
       }),
     );
-    const result = admittedChatConversationContext(
+    const result = admittedFolderlessConversationContext(
       input(turns, {
         purpose,
         readView: () =>
@@ -1051,7 +1051,7 @@ describe("admitted Chat conversation context", () => {
         decodeFolderlessTurn({ ...turn(1), originalInputs: [original] }),
         decodeFolderlessTurn({ ...turn(2), originalInputs: [changed] }),
       ];
-      expect(admittedChatConversationContext(input(turns))).toEqual({
+      expect(admittedFolderlessConversationContext(input(turns))).toEqual({
         status: "unavailable",
         reason: "source-changed",
       });
@@ -1066,7 +1066,7 @@ describe("admitted Chat conversation context", () => {
         steeredAt: "2026-10-03T10:00:05.000Z",
       },
     ];
-    const result = admittedChatConversationContext(
+    const result = admittedFolderlessConversationContext(
       input([decodeFolderlessTurn({ ...turn(1), steeredMessages })]),
     );
 
@@ -1083,7 +1083,7 @@ describe("admitted Chat conversation context", () => {
   });
 
   it("reads the active conversation with each message attributed to the provider and model that wrote it", () => {
-    const result = admittedChatConversationContext(input([turn(1), turn(2)]));
+    const result = admittedFolderlessConversationContext(input([turn(1), turn(2)]));
 
     expect(result.status).toBe("available");
     if (result.status !== "available") return;
@@ -1111,7 +1111,7 @@ describe("admitted Chat conversation context", () => {
   });
 
   it("carries the thread's Project and outside-content mark on the source", () => {
-    const result = admittedChatConversationContext(
+    const result = admittedFolderlessConversationContext(
       input([turn(1)], {
         externalContentIngested: true,
         readThread: () => ({ ...folderlessThread, projectId }),
@@ -1126,7 +1126,7 @@ describe("admitted Chat conversation context", () => {
 
   it("leaves out a superseded turn and an answer the turn did not keep, and counts what it dropped", () => {
     const edited = turn(3, [attempt(3)], { supersedes: id(4_001) });
-    const result = admittedChatConversationContext(
+    const result = admittedFolderlessConversationContext(
       input([turn(1), turn(2, [attempt(2, "failed")], { attachments: 2 }), edited]),
     );
 
@@ -1142,7 +1142,7 @@ describe("admitted Chat conversation context", () => {
   });
 
   it("counts an unfinished reply and the attachments it never carries", () => {
-    const result = admittedChatConversationContext(
+    const result = admittedFolderlessConversationContext(
       input([turn(1), turn(2, [attempt(2, "failed")], { attachments: 2 })]),
     );
 
@@ -1164,7 +1164,7 @@ describe("admitted Chat conversation context", () => {
       turn(2, [attempt(2, "completed", [reference(2_002, MAX_PARENT_CONTEXT_SOURCE_BYTES + 1)])]),
       turn(3),
     ];
-    const result = admittedChatConversationContext(
+    const result = admittedFolderlessConversationContext(
       input(turns, {}, new Set([String(contentId(2))])),
     );
 
@@ -1196,7 +1196,7 @@ describe("admitted Chat conversation context", () => {
         byteLength: 3,
       })),
     ];
-    const result = admittedChatConversationContext(
+    const result = admittedFolderlessConversationContext(
       input(turns, { readView: () => ({ turns, contents }) as never }),
     );
 
@@ -1218,7 +1218,7 @@ describe("admitted Chat conversation context", () => {
     const turns = [turn(1)];
     const missing = new Set(bodies(turns).map((content) => content.contentId));
 
-    expect(admittedChatConversationContext(input(turns, {}, missing))).toEqual({
+    expect(admittedFolderlessConversationContext(input(turns, {}, missing))).toEqual({
       status: "unavailable",
       reason: "source-empty",
     });
@@ -1226,7 +1226,7 @@ describe("admitted Chat conversation context", () => {
 
   it("keeps the newest messages within the block bound and counts the earlier ones", () => {
     const turns = Array.from({ length: 15 }, (_, index) => turn(index + 1));
-    const result = admittedChatConversationContext(input(turns));
+    const result = admittedFolderlessConversationContext(input(turns));
 
     expect(result.status).toBe("available");
     if (result.status !== "available") return;
@@ -1238,27 +1238,31 @@ describe("admitted Chat conversation context", () => {
 
   it("refuses a thread that is gone, deleting, unreadable or has no recorded conversation", () => {
     const turns = [turn(1)];
-    expect(admittedChatConversationContext(input(turns, { readThread: () => undefined }))).toEqual({
+    expect(
+      admittedFolderlessConversationContext(input(turns, { readThread: () => undefined })),
+    ).toEqual({
       status: "unavailable",
       reason: "thread-unavailable",
     });
     expect(
-      admittedChatConversationContext(
+      admittedFolderlessConversationContext(
         input(turns, {
           readThread: () => ({ ...folderlessThread, lifecycle: "deleting" as const }),
         }),
       ),
     ).toEqual({ status: "unavailable", reason: "thread-unavailable" });
-    expect(admittedChatConversationContext(input(turns, { readView: () => undefined }))).toEqual({
+    expect(
+      admittedFolderlessConversationContext(input(turns, { readView: () => undefined })),
+    ).toEqual({
       status: "unavailable",
       reason: "source-point-unavailable",
     });
-    expect(admittedChatConversationContext(input([]))).toEqual({
+    expect(admittedFolderlessConversationContext(input([]))).toEqual({
       status: "unavailable",
       reason: "source-empty",
     });
     expect(
-      admittedChatConversationContext(
+      admittedFolderlessConversationContext(
         input(turns, {
           readView: () => {
             throw new Error("projection unavailable");
@@ -1275,14 +1279,14 @@ describe("admitted Chat conversation context", () => {
       attempts: [],
     });
 
-    expect(admittedChatConversationContext(input([foreign]))).toEqual({
+    expect(admittedFolderlessConversationContext(input([foreign]))).toEqual({
       status: "unavailable",
       reason: "foreign-thread",
     });
   });
 
   it("words a branch's handoff for the conversation it was branched from", () => {
-    const result = admittedChatConversationContext(input([turn(1)], { purpose: "branch" }));
+    const result = admittedFolderlessConversationContext(input([turn(1)], { purpose: "branch" }));
 
     expect(result.status).toBe("available");
     if (result.status !== "available") return;

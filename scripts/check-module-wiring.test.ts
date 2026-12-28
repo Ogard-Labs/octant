@@ -33,7 +33,7 @@ function server(content: string): ScannedFile {
 describe("findUnregisteredRouteModules", () => {
   it("rejects a route module the server never imports", () => {
     const violations = findUnregisteredRouteModules([
-      server(`import { createChatRouteHandler } from "./folderlessThreadRoutes";`),
+      server(`import { createFolderlessThreadRouteHandler } from "./folderlessThreadRoutes";`),
       { path: "apps/server/src/folderlessThreadRoutes.ts", content: "export const a = 1;" },
       { path: "apps/server/src/goal/goalRoutes.ts", content: "export const b = 1;" },
     ]);

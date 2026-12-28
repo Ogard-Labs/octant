@@ -1495,12 +1495,12 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   async function setCodeSpendCeiling(host: RealWorkflowHost): Promise<void> {
     const reading = decodeSpendCeilingSnapshot(
-      await host.boot.json(`/api/spend-ceilings?projectId=${host.codeProjectId}`, "GET"),
+      await host.boot.json(`/api/spend-ceilings?projectId=${host.checkoutProjectId}`, "GET"),
     );
     const result = decodeSpendCeilingCommandResult(
       await host.boot.json("/api/spend-ceilings/commands", "POST", {
         kind: "set-spend-ceiling",
-        scope: { kind: "project", projectId: host.codeProjectId },
+        scope: { kind: "project", projectId: host.checkoutProjectId },
         expectedVersion: reading.project?.version ?? 0,
         policy: { tokenBudget: 1 },
         window: { kind: "calendar", period: "month", timeZone: "UTC" },
@@ -1604,7 +1604,7 @@ describe("Code launch evidence through the real Code runtime", () => {
       });
       const ids = { definitionId: "", runId: "" };
       host.codeBarriers.beforeAcceptance = () => {
-        if (column === "archive") setProjectLifecycle(host, "archived", host.codeProjectId);
+        if (column === "archive") setProjectLifecycle(host, "archived", host.checkoutProjectId);
         else commit(host, ids.definitionId, ids.runId, column);
       };
       Object.assign(ids, await host.startCodeStep("[fx:code-change]"));
@@ -1668,7 +1668,7 @@ describe("Code launch evidence through the real Code runtime", () => {
   it("a resumed existing session is never recorded as the selected session: the receipt holds the requested session and the operation, read back after a reboot, and differs from the selected one", async () => {
     const host = await codeHost();
     const first = { brief: "[fx:code-first] Start the notes." };
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     host.script(runId).agent("code-step", first);
     await waitForEvent(host, runId, "step-settled");
@@ -1703,7 +1703,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a marked run's new checkout thread passes its creation boundary, is marked after creation, and its turn is accepted", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     markOutsideContent(host, runId);
     host.script(runId).agent("code-step", { brief: "[fx:code-marked] Label the report." });
@@ -1720,7 +1720,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a mark the person cleared between creation and the send is recorded again before the turn is accepted", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     markOutsideContent(host, runId);
     const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
@@ -1809,7 +1809,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     host.codeBarriers.afterCreationBoundary = () => {
       boundaries += 1;
     };
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     // The branch the step's worktree would take is already taken, so Code cannot make it.
     const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
@@ -1947,7 +1947,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a fenced send is unsent and names its cause", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     // Disabled once the thread exists and the turn is staged, before Code's admission check.
     host.codeBarriers.beforeSend = () => host.disable(definitionId);
     const runId = await host.startRun(definitionId);
@@ -1974,7 +1974,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a refusal after the start record and before running is unsent, never accepted", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     host.codeBarriers.beforeAcceptance = () => host.disable(definitionId);
     // The send's answer is lost: only Code's records and the fence's own record survive the crash.
     const unsentBlocked = failAppends(host, ["launch-unsent"]);
@@ -2037,7 +2037,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a paused harness session pauses the run as harness-paused", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     const first = { brief: "[fx:code-harness-first] Start the notes." };
     host.script(runId).agent("code-step", first);

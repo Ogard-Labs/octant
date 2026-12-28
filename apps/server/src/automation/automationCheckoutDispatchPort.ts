@@ -36,7 +36,7 @@ import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { automationCodeOperationId } from "./automationRunIdentity";
 
-export interface AutomationCodeRouteService {
+export interface AutomationCheckoutThreadRouteService {
   readonly execute: (
     scopeId: WindowId,
     command: unknown,
@@ -70,7 +70,7 @@ export type AutomationSourceBranch =
   | { readonly kind: "unavailable"; readonly message: string };
 
 export interface CreateAutomationCheckoutDispatchPortOptions {
-  readonly checkoutThreadService: AutomationCodeRouteService;
+  readonly checkoutThreadService: AutomationCheckoutThreadRouteService;
   readonly operations: AutomationCodeOperationService;
   readonly evidence: AutomationCodeEvidencePort;
   readonly clock: () => UtcTimestamp;
@@ -507,7 +507,7 @@ async function resolveThread(
 }
 
 async function readThreadIfPresent(
-  checkoutThreadService: AutomationCodeRouteService,
+  checkoutThreadService: AutomationCheckoutThreadRouteService,
   scopeId: WindowId,
   threadId: ThreadId,
 ): Promise<boolean> {

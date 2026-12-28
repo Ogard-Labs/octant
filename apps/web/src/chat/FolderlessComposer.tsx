@@ -117,7 +117,7 @@ export interface FolderlessComposerModelOption {
  */
 const MODEL_OPTION_DEFAULT_ID = "(provider default)";
 
-export type ChatFileSelectionResult =
+export type FolderlessFileSelectionResult =
   | { readonly status: "accepted" }
   | { readonly status: "refused"; readonly reason: string };
 
@@ -149,7 +149,7 @@ export interface FolderlessComposerProps {
    */
   readonly onFileSelected: (
     file: File,
-  ) => ChatFileSelectionResult | Promise<ChatFileSelectionResult>;
+  ) => FolderlessFileSelectionResult | Promise<FolderlessFileSelectionResult>;
   readonly onModelChange: (modelId: string) => void;
   readonly onProviderChange: (providerId: string) => void;
   readonly onResearchChange: (research: {
@@ -548,7 +548,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
           </li>
         </ul>
       )}
-      <ChatPendingAttachments
+      <FolderlessPendingAttachments
         attachments={props.pendingAttachments ?? []}
         removeDisabled={props.attachmentRemovalDisabled}
         {...(props.onRemoveAttachment === undefined ? {} : { onRemove: props.onRemoveAttachment })}
@@ -918,7 +918,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
 }
 
 /** The files a Chat composer holds, each a chip that opens what it names. */
-function ChatPendingAttachments(props: {
+function FolderlessPendingAttachments(props: {
   readonly attachments: NonNullable<FolderlessComposerProps["pendingAttachments"]>;
   readonly removeDisabled: boolean | undefined;
   readonly onRemove?: (attachmentId: FolderlessAttachmentId) => void;

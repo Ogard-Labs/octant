@@ -14,7 +14,7 @@ import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
 import type { TerminalLauncher } from "../code/terminalService";
 import type { FileHelperProcessTransport } from "../code/fileHelperProcessTransport";
 import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
-import type { CodeRouteService } from "../checkoutThreadRoutes";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type {
   ComputerUseNativeAdapter,
   ComputerUseRuntime,
@@ -41,7 +41,7 @@ import { LatencyStatsProjection } from "../latencyStatsProjection";
 import type { ExtensionPackageResolverPort } from "../extensions/extensionApiService";
 import type { ExtensionActivationPolicyPort } from "../extensions/extensionActivationService";
 import type { ExtensionSupervisorPort } from "../extensions/extensionLifecycleService";
-import type { ExtensionToolExecutionPort } from "../extensions/extensionChatResolver";
+import type { ExtensionToolExecutionPort } from "../extensions/folderlessExtensionResolver";
 import type { SkillDiscoveryRootProvider } from "../extensions/skillDiscoveryService";
 import { AgentPluginMcpSessionManager } from "../extensions/agentPluginMcpSessionManager";
 import { LocalPluginFolderRegistry } from "../extensions/localPluginFolderRegistry";
@@ -216,7 +216,7 @@ export interface StartOctantServerOptions {
   readonly isProjectConfinedPath?: (projectRoot: string, absolutePath: string) => boolean;
   readonly gitEnvironmentPort?: Pick<GitEnvironmentPort, "observe" | "close"> &
     Partial<Pick<GitEnvironmentPort, "branchChanges" | "commitsBehind" | "remoteDefaultBranch">>;
-  readonly checkoutThreadService?: CodeRouteService;
+  readonly checkoutThreadService?: CheckoutThreadRouteService;
   readonly codeOperationRuntime?: CodeOperationRuntime;
   readonly computerUseRuntime?: ComputerUseRuntime;
   readonly computerUseDesktop?: DesktopComputerUsePort;

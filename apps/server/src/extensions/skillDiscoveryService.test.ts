@@ -10,7 +10,7 @@ import type {
 import { filterSkillCatalogForScope, type SkillCatalog } from "@octant/plugin-host";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCodeProfileSkillResolver } from "../code/codeProfileSkillResolver";
-import { buildCatalogs } from "./extensionChatResolver";
+import { buildCatalogs } from "./folderlessExtensionResolver";
 import { SkillDiscoveryService } from "./skillDiscoveryService";
 import { extraSkillRootsFromSettings } from "./skillFolderRoots";
 import { createThreadSkillDiscoveryRootProvider } from "./threadSkillDiscoveryRootProvider";
@@ -426,7 +426,7 @@ describe("a Project-root skill stays with its own Project", () => {
   const alphaSecondThread = String(decodeThreadId("51000000-0000-4000-8000-000000000012"));
   const betaThread = String(decodeThreadId("51000000-0000-4000-8000-000000000021"));
   const folderlessThread = "51000000-0000-4000-8000-000000000031";
-  const chatProject = "51000000-0000-4000-8000-000000000003";
+  const memoryProject = "51000000-0000-4000-8000-000000000003";
 
   async function discoverTwoProjects(): Promise<SkillCatalog> {
     const root = await mkdtemp(join(tmpdir(), "octant-two-projects-"));
@@ -501,7 +501,7 @@ describe("a Project-root skill stays with its own Project", () => {
       "shared-notes",
     ]);
     // A Chat Project has no filesystem; a Project root never reaches Chat.
-    expect(offered("chat", chatProject, folderlessThread)).toEqual(["shared-notes"]);
+    expect(offered("chat", memoryProject, folderlessThread)).toEqual(["shared-notes"]);
     expect(offered("chat", null, folderlessThread)).toEqual(["shared-notes"]);
 
     // The resolver a turn is composed through, for a thread and for a new-task draft.

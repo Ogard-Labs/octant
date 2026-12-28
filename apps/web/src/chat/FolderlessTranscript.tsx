@@ -33,7 +33,7 @@ import {
   NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
 } from "@octant/theme/status-presentation";
-import { attemptReplyText, resolvedContent } from "./chatReply";
+import { attemptReplyText, resolvedContent } from "./folderlessReply";
 import type { PickerGroup } from "@octant/domain";
 import { threadHandoffDisclosure } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
@@ -95,7 +95,7 @@ import {
 } from "../transcript/LoadEarlierMessages";
 import type {
   FolderlessTranscriptWindowState,
-  ChatWindowPageState,
+  FolderlessWindowPageState,
 } from "./folderlessTranscriptWindow";
 
 /** What a conversation with no message in it says in its place. */
@@ -366,7 +366,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
     }
     return map;
   }, [turns]);
-  const chatReplyInFlight = turns.some((turn) =>
+  const folderlessReplyInFlight = turns.some((turn) =>
     turn.attempts.some(
       (attempt) => attempt.outcome === "queued" || attempt.outcome === "streaming",
     ),
@@ -503,7 +503,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
   const trail =
     detached !== undefined && props.transcriptWindow !== undefined ? (
       <div className="thread-column">
-        <ChatDetachedRangeEnd
+        <FolderlessDetachedRangeEnd
           hasLater={detached.hasLater}
           later={detached.later}
           onJumpToLatest={props.transcriptWindow.onJumpToLatest}
@@ -589,7 +589,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
         const routeDecision = routeDecisionByTurn.get(String(turn.id));
         const attachmentList =
           attachments.length > 0 ? (
-            <ChatSentAttachments
+            <FolderlessSentAttachments
               attachmentById={attachmentById}
               ids={turn.attachmentIds}
               read={props.readAttachment}
@@ -926,7 +926,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
               loadedTurnIds={loadedTurnIds}
               // A Chat branch waits for every reply in flight in the thread, not
               // only the offering turn's, so the card holds the fork choice too.
-              running={chatReplyInFlight || turn.attempts.at(-1)?.outcome === "waiting"}
+              running={folderlessReplyInFlight || turn.attempts.at(-1)?.outcome === "waiting"}
               turnId={String(turn.id)}
             />
           </div>
@@ -948,7 +948,10 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
   );
 }
 
-function pageRowState(state: ChatWindowPageState, hasMore: boolean): LoadEarlierMessagesState {
+function pageRowState(
+  state: FolderlessWindowPageState,
+  hasMore: boolean,
+): LoadEarlierMessagesState {
   if (state === "loading" || state === "failed") return state;
   return hasMore ? "idle" : "none-left";
 }
@@ -957,9 +960,9 @@ function pageRowState(state: ChatWindowPageState, hasMore: boolean): LoadEarlier
  * The row under a detached range: the page after it, and the way back to the
  * newest messages. It keeps one height in every state, like the row above.
  */
-function ChatDetachedRangeEnd(props: {
+function FolderlessDetachedRangeEnd(props: {
   readonly hasLater: boolean;
-  readonly later: ChatWindowPageState;
+  readonly later: FolderlessWindowPageState;
   readonly onLoadLater: () => void;
   readonly onJumpToLatest: () => void;
 }) {
@@ -1118,7 +1121,7 @@ function RouteReceipt(props: { readonly decision: FolderlessTurnRouteDecision })
   );
 }
 
-export interface ChatPendingQuestionsProps {
+export interface FolderlessPendingQuestionsProps {
   readonly view: FolderlessThreadView;
   /**
    * Answers a question a running attempt asked and is blocked on. Absent when
@@ -1145,7 +1148,7 @@ export interface ChatPendingQuestionsProps {
  * summary stays there; only the open card moves, so a long reply cannot carry
  * it out of view.
  */
-export function ChatPendingQuestions(props: ChatPendingQuestionsProps) {
+export function FolderlessPendingQuestions(props: FolderlessPendingQuestionsProps) {
   const { onAnswerQuestion, onDismissQuestion } = props;
   if (onAnswerQuestion === undefined) return null;
   const waiting = activeFolderlessTurns(props.view.turns).flatMap((turn) =>
@@ -1767,7 +1770,7 @@ function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
  * A sent Chat message's files, each a chip that opens what it names. It printed
  * their names as text before, and nothing opened.
  */
-function ChatSentAttachments(props: {
+function FolderlessSentAttachments(props: {
   readonly ids: ReadonlyArray<FolderlessAttachmentId>;
   readonly attachmentById: ReadonlyMap<string, FolderlessAttachment>;
   readonly read: ((attachment: FolderlessAttachment) => Promise<Blob>) | undefined;

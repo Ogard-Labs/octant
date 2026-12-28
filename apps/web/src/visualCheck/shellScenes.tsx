@@ -34,7 +34,7 @@ import { ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
 import {
   ServerCodeProjectsContext,
-  type ServerCodeProjects,
+  type ServerCheckoutProjects,
 } from "../projects/serverProjectEntries";
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
@@ -748,7 +748,7 @@ const THREAD_TOOLS = RIGHT_UTILITY_DOCK_SURFACES.filter(
 
 /** The thread list as `SidebarContainer` fills it for Code. */
 /** The storefront Project as one bound to a folder on a server. */
-const SHELL_SERVER_PROJECTS: ServerCodeProjects = {
+const SHELL_SERVER_PROJECTS: ServerCheckoutProjects = {
   catalog: "ready",
   projects: [
     {
@@ -758,7 +758,7 @@ const SHELL_SERVER_PROJECTS: ServerCodeProjects = {
       serverName: "studio-linux",
     },
   ],
-  workProjects: [],
+  folderProjects: [],
   refresh: noop,
 };
 

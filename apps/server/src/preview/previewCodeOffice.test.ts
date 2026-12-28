@@ -40,7 +40,10 @@ import {
   CodeOperationService,
   type CodeOperationServiceOptions,
 } from "../code/codeOperationService";
-import { CheckoutThreadService, type CodePersistencePort } from "../code/checkoutThreadService";
+import {
+  CheckoutThreadService,
+  type CheckoutThreadPersistencePort,
+} from "../code/checkoutThreadService";
 import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
 import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
 import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
@@ -224,7 +227,7 @@ async function fixture(
     },
     currentIdentity: (path) => ({ canonicalPath: realpathSync(path), ...identity(path) }),
   });
-  const persistence: Partial<CodePersistencePort> = {
+  const persistence: Partial<CheckoutThreadPersistencePort> = {
     readThreadWithCheckout: () => state.thread,
     readCodeCheckout: () => checkout,
     readCodeFileReference: () => undefined,
@@ -232,7 +235,7 @@ async function fixture(
   const checkoutThreadService = new CheckoutThreadService({
     roots,
     access: { canAccessProject: () => state.canRead, canBrowseProject: () => true },
-    persistence: persistence as CodePersistencePort,
+    persistence: persistence as CheckoutThreadPersistencePort,
     checkouts: { observe: vi.fn() },
     workingDirectories: { resolve: vi.fn() },
     files: { inspect, open: vi.fn(), save: vi.fn() },

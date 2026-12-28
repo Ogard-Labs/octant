@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import type { ThreadUtilityDockSubject } from "../shell/dockModuleContext";
-import { chatAnswers, sessionAnswers, type ThreadAnswer } from "./threadAnswers";
+import { folderlessThreadAnswers, sessionAnswers, type ThreadAnswer } from "./threadAnswers";
 
 const REFRESH_MS = 10_000;
 const NO_ANSWERS: ReadonlyArray<ThreadAnswer> = [];
@@ -36,7 +36,9 @@ export function useThreadAnswers(
     let inFlight = false;
     const load = async () => {
       if (mode === THREAD_ROUTE.text && folderlessThreadClient !== undefined)
-        return chatAnswers(await folderlessThreadClient.thread(decodeThreadId(threadId)));
+        return folderlessThreadAnswers(
+          await folderlessThreadClient.thread(decodeThreadId(threadId)),
+        );
       const session = await nativeHarnessClient?.session(threadId);
       return session === undefined || session === null ? NO_ANSWERS : sessionAnswers(session);
     };

@@ -62,7 +62,7 @@ export function createPackagedChatSmokeDirectories(root: string): PackagedChatSm
   };
 }
 
-export function packagedChatEnvironment(
+export function packagedFolderlessThreadEnvironment(
   source: NodeJS.ProcessEnv,
   directories: PackagedChatSmokeDirectories,
 ): NodeJS.ProcessEnv {
@@ -373,7 +373,7 @@ async function main(): Promise<void> {
       ]);
       return {
         directories,
-        env: packagedChatEnvironment(process.env, directories),
+        env: packagedFolderlessThreadEnvironment(process.env, directories),
         fixture: await startPackagedChatProviderFixture(),
       };
     },

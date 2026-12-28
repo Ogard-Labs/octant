@@ -31,7 +31,7 @@ import { randomUUID } from "node:crypto";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import {
   decodeContextSubjectRef,
-  DEFAULT_WORK_ACCESS,
+  DEFAULT_FOLDER_THREAD_ACCESS,
   decodeBrowserThreadId,
   sameToolActionAuthority,
   decodeThreadId,
@@ -41,7 +41,7 @@ import {
 } from "@octant/contracts";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { threadsFinishedBy } from "../threadArchiveWatch";
-import { chatImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
+import { folderlessImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
 import { assertReadableThreadWithoutFolder } from "../chat/folderlessThreadService";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
@@ -98,7 +98,7 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
   Pick<HarnessStateWiring, "serverProjectStore"> &
   Pick<IntegrationsWiring, "agentMessageProjection"> &
   Pick<WorkspaceWiring, "contextHarness" | "projectService" | "spendCeilingService"> &
-  Pick<CheckoutThreadWiring, "canAccessCodeProject"> &
+  Pick<CheckoutThreadWiring, "canAccessCheckoutProject"> &
   Pick<ProvidersWiring, "configuredDriverOptions" | "providerUsageLimitsService"> &
   Pick<
     BrowserWiring,
@@ -152,7 +152,7 @@ export function wireContext(deps: ContextDependencies) {
     browserCaptures,
     browserModelBindings,
     browserToolApprovalService,
-    canAccessCodeProject,
+    canAccessCheckoutProject,
     capacityScheduler,
     folderlessThreadService,
     codeOperationRuntime,
@@ -209,8 +209,8 @@ export function wireContext(deps: ContextDependencies) {
           return true;
         }
         const workspace = readWindowReach(windowId);
-        return chatImageScopeAllowedForWindow({
-          chatAdmits:
+        return folderlessImageScopeAllowedForWindow({
+          admitsFolderlessThread:
             workspace === undefined
               ? undefined
               : (projectId) =>
@@ -269,11 +269,11 @@ export function wireContext(deps: ContextDependencies) {
       const workspace = readWindowReach(windowId);
       return windowCanOpenProject({
         project: persistence.readProject(decodeProjectId(projectId)),
-        chatAdmits:
+        admitsFolderlessThread:
           workspace === undefined
             ? undefined
             : (id) => windowAdmitsProject(workspace, THREAD_ROUTE.text, id),
-        canAccessCodeProject: (id) => canAccessCodeProject(windowId, id),
+        canAccessCheckoutProject: (id) => canAccessCheckoutProject(windowId, id),
       });
     } catch {
       return false;
@@ -300,7 +300,7 @@ export function wireContext(deps: ContextDependencies) {
   // The native session a text or folder thread's next turn would resume, read
   // as that turn's admission reads it: the thread's provider, its model or one
   // the provider can carry the session on to, and a cursor to resume from.
-  const chatRuntimeSession = (threadId: string) => {
+  const folderlessThreadRuntimeSession = (threadId: string) => {
     const id = decodeThreadId(threadId);
     const thread = readToolEnabledThreadWithoutFolder(persistence, id);
     if (thread === undefined) return undefined;
@@ -391,9 +391,9 @@ export function wireContext(deps: ContextDependencies) {
           ),
         scratchRoot: (threadId) => folderlessThreadService.scratchRoot(decodeThreadId(threadId)),
         runtimeSessions: {
-          exists: (threadId) => chatRuntimeSession(threadId) !== undefined,
+          exists: (threadId) => folderlessThreadRuntimeSession(threadId) !== undefined,
           open: async (threadId) => {
-            const session = chatRuntimeSession(threadId);
+            const session = folderlessThreadRuntimeSession(threadId);
             if (session === undefined) return undefined;
             const { thread } = session;
             return {
@@ -786,8 +786,8 @@ export function wireContext(deps: ContextDependencies) {
           defaultExecutionPolicy: "approval-gated",
         },
       folderSettings: () =>
-        folderThreadProjection.settings() ?? { defaultAccess: DEFAULT_WORK_ACCESS },
-      canAccessCodeProject,
+        folderThreadProjection.settings() ?? { defaultAccess: DEFAULT_FOLDER_THREAD_ACCESS },
+      canAccessCheckoutProject,
       session: codeSessionAuthority,
       activeCode: (thread) => codeOperationRuntime?.threadWithActiveTurnPosture?.(thread) ?? thread,
       runningWork: (id) => folderTurnService.runningTurnAccess(id),
@@ -899,7 +899,8 @@ export function wireContext(deps: ContextDependencies) {
     if (work?.completionConfirmed === true) return undefined;
     if (!isToolAllowedByAllowlist(code?.toolConstraints ?? [], BROWSER_TOOL_NAME)) return undefined;
     const policy =
-      code?.executionPolicy ?? folderAccessOf(work?.access ?? DEFAULT_WORK_ACCESS).executionPolicy;
+      code?.executionPolicy ??
+      folderAccessOf(work?.access ?? DEFAULT_FOLDER_THREAD_ACCESS).executionPolicy;
     if (policy === "plan") return undefined;
     const inspectedContext = browserAutomationService.inspectThread(
       windowId,

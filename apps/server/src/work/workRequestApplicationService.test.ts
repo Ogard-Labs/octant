@@ -415,7 +415,7 @@ describe("WorkRequestApplicationService.listPendingForWindow", () => {
     const requests = new WorkRequestService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: (id: unknown) => String(id) === String(projectId),
+        isActiveFolderProject: (id: unknown) => String(id) === String(projectId),
         workCanonicalRoot: () => "/work",
         threadProjectId: () => projectId,
         threadProviderInstanceId: () => pendingRequest.providerInstanceId,

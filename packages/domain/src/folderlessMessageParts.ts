@@ -113,7 +113,7 @@ const OPEN_FENCE_TAIL = /^```(?:reasoning|thinking)[^\n]*\n/gm;
  * host reads it and surfaces offer it as chips, so it is left out here, even
  * while it is still streaming in.
  */
-export function parseChatMessageBody(streamed: string): ReadonlyArray<FolderlessMessagePart> {
+export function parseFolderlessMessageBody(streamed: string): ReadonlyArray<FolderlessMessagePart> {
   const body = withoutOpenFollowUpBlock(withoutProviderCitationMarkers(streamed));
   if (body.length === 0) return [{ kind: "markdown", text: "" }];
 
@@ -340,7 +340,7 @@ export function resolveFolderlessMessageParts(input: {
   if (input.role.toLowerCase() === "research") {
     return [{ kind: "reasoning", text: input.body }];
   }
-  return parseChatMessageBody(input.body);
+  return parseFolderlessMessageBody(input.body);
 }
 
 /** Parse a markdown substring into renderable blocks (no dependency). */

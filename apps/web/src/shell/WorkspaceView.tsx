@@ -344,9 +344,9 @@ const FolderEnvironment = lazy(() =>
     default: module.FolderEnvironment,
   })),
 );
-const ChatProjectOverview = lazy(() =>
-  import("../chat/ChatProjectOverview").then(({ ChatProjectOverview }) => ({
-    default: ChatProjectOverview,
+const MemoryProjectOverview = lazy(() =>
+  import("../chat/MemoryProjectOverview").then(({ MemoryProjectOverview }) => ({
+    default: MemoryProjectOverview,
   })),
 );
 const CodeProjectWork = lazy(() =>
@@ -530,7 +530,7 @@ export interface WorkspaceViewProps {
   readonly onKeepContentTab?: (threadId: string) => void;
   readonly onArrangeSideBySide?: (paneId: PaneId, surfaces: ReadonlyArray<WorkspaceTab>) => void;
   readonly onClosePane: (paneId: PaneId) => Promise<boolean | void> | boolean | void;
-  readonly onCreateChat: (
+  readonly onCreateFolderlessThread: (
     prompt?: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
     paneId?: PaneId,
@@ -538,7 +538,7 @@ export interface WorkspaceViewProps {
     attachments?: ReadonlyArray<File>,
     stay?: import("../composer/draftStartStay").DraftStartStay,
   ) => Promise<boolean | void> | boolean | void;
-  readonly onCreateChatProjectThread?: (
+  readonly onCreateMemoryProjectThread?: (
     projectId: ProjectId,
     draft: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
@@ -548,7 +548,7 @@ export interface WorkspaceViewProps {
     title: string,
     projectId?: ProjectId,
   ) => void;
-  readonly onViewAllChatProjectThreads?: (projectId: ProjectId) => void;
+  readonly onViewAllMemoryProjectThreads?: (projectId: ProjectId) => void;
   /** Opens the Side Chat tab for a sidecar the host has already resolved. */
   readonly onOpenSideChat?: (sidecar: SideChatSidecar) => void;
   readonly onCreateFolderThread?: (
@@ -785,7 +785,7 @@ export interface WorkspaceViewProps {
     strict?: boolean | "inherit" | "keep",
   ) => Promise<boolean>;
   /** Work's Strict default in Settings, for folder threads and Projects that did not choose. */
-  readonly workDefaultStrict?: boolean;
+  readonly folderDefaultStrict?: boolean;
   readonly onProjectAccessLimitChange?: (
     projectId: ProjectId,
     accessLimit: import("@octant/contracts/projects").ProjectAccessLimit | undefined,
@@ -870,9 +870,9 @@ export interface WorkspaceViewProps {
     mode?: ThreadRoute,
   ) => void;
   readonly draftProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
-  readonly chatProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
-  readonly codeProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
-  readonly workProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
+  readonly folderlessProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
+  readonly checkoutProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
+  readonly folderProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
   /** Current thread titles, so an open pane follows a rename made anywhere. */
   readonly liveThreadTitles?: ReadonlyMap<string, string>;
   /** Resolved provider marks for thread-owned pane tabs. */
@@ -968,7 +968,7 @@ export interface WorkspaceViewProps {
   readonly defaultFolder?: string;
   readonly workScratchFolders?: boolean;
   readonly codeScratchFolders?: boolean;
-  readonly codeDefaultFolderThreads?: boolean;
+  readonly checkoutDefaultFolderThreads?: boolean;
   readonly onRequestPromoteScratchProject?: (request: {
     readonly projectId: ProjectId;
     readonly threadTitle: string;
@@ -1813,7 +1813,7 @@ function coordinatorWorkersSourceFor(
   const threads = props.checkoutThreadController.navigation ?? [];
   const coordinator = threads.find((thread) => String(thread.threadId) === String(tab.threadId));
   if (coordinator?.coordinator !== true) return undefined;
-  const groups = props.codeProviderGroups ?? props.draftProviderGroups ?? [];
+  const groups = props.checkoutProviderGroups ?? props.draftProviderGroups ?? [];
   return {
     rows: coordinatorWorkerRows(threads, String(tab.threadId), (thread) =>
       thread.modelId === undefined
@@ -2299,7 +2299,7 @@ function renderCodeTab(
           ? {}
           : { nativeHarnessClient: props.nativeHarnessClient })}
         modelName={(model) =>
-          modelDisplayName(props.codeProviderGroups ?? props.draftProviderGroups ?? [], model)
+          modelDisplayName(props.checkoutProviderGroups ?? props.draftProviderGroups ?? [], model)
         }
         onSettleWorker={async (workerId) => {
           const worker = checkoutThreadController.bootstrap?.threads.find(
@@ -2427,9 +2427,9 @@ function renderCodeTab(
             })}
         tab={tab}
         {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-        {...(props.codeProviderGroups === undefined && props.draftProviderGroups === undefined
+        {...(props.checkoutProviderGroups === undefined && props.draftProviderGroups === undefined
           ? {}
-          : { providerGroups: props.codeProviderGroups ?? props.draftProviderGroups })}
+          : { providerGroups: props.checkoutProviderGroups ?? props.draftProviderGroups })}
         {...(harnessAutoReviewSupported === undefined ? {} : { harnessAutoReviewSupported })}
         strictDefault={strictDefault}
         {...(autoReview === undefined ? {} : { autoReview })}
@@ -3102,9 +3102,9 @@ function renderNonCodeTab(
             ? {}
             : { workScratchFolders: props.workScratchFolders })}
           {...(props.codeScratchFolders === true ? { codeScratchFolders: true } : {})}
-          {...(props.codeDefaultFolderThreads === undefined
+          {...(props.checkoutDefaultFolderThreads === undefined
             ? {}
-            : { codeDefaultFolderThreads: props.codeDefaultFolderThreads })}
+            : { checkoutDefaultFolderThreads: props.checkoutDefaultFolderThreads })}
           {...(props.onEnsureDefaultProject === undefined
             ? {}
             : { onEnsureDefaultProject: props.onEnsureDefaultProject })}
@@ -3248,7 +3248,7 @@ function renderNonCodeTab(
       ? workCoordinatorWorkerRows(workRows, String(tab.threadId), (row) =>
           row.modelId === undefined || row.providerInstanceId === undefined
             ? "Model unknown"
-            : modelDisplayName(props.workProviderGroups ?? [], {
+            : modelDisplayName(props.folderProviderGroups ?? [], {
                 providerInstanceId: row.providerInstanceId,
                 modelId: row.modelId,
               }),
@@ -3414,7 +3414,7 @@ function renderNonCodeTab(
                     transfer={transfer}
                     {...(isWorkProjectConversation ? { projectConversation: true } : {})}
                     projects={props.projects}
-                    {...(props.workDefaultStrict === true ? { workDefaultStrict: true } : {})}
+                    {...(props.folderDefaultStrict === true ? { folderDefaultStrict: true } : {})}
                     {...(props.revealTurn?.mode === THREAD_ROUTE.folder &&
                     String(props.revealTurn.threadId) === String(tab.threadId)
                       ? {
@@ -3447,7 +3447,7 @@ function renderNonCodeTab(
                     threadClient={folderThreadClient}
                     threadId={tab.threadId}
                     title={tab.title}
-                    providerGroups={props.workProviderGroups ?? []}
+                    providerGroups={props.folderProviderGroups ?? []}
                     {...(props.canvasClient === undefined
                       ? {}
                       : { canvasClient: props.canvasClient })}
@@ -3575,9 +3575,9 @@ function renderNonCodeTab(
     const liveCanvas = props.canvasRevisionsById?.get(String(tab.canvasId));
     // The Canvas's mode is its owning thread's, so its picker is that mode's.
     const canvasProviderGroups = {
-      [THREAD_ROUTE.text]: props.chatProviderGroups,
-      [THREAD_ROUTE.folder]: props.workProviderGroups,
-      [THREAD_ROUTE.checkout]: props.codeProviderGroups,
+      [THREAD_ROUTE.text]: props.folderlessProviderGroups,
+      [THREAD_ROUTE.folder]: props.folderProviderGroups,
+      [THREAD_ROUTE.checkout]: props.checkoutProviderGroups,
     }[tab.mode];
     const agentEditing =
       liveCanvas !== undefined && props.runningThreadIds?.has(liveCanvas.originThreadId) === true;
@@ -3778,17 +3778,17 @@ function renderNonCodeTab(
             : { onNewThread: () => props.onNewThreadInProject?.(project.id) })}
           {...(project.type === THREAD_ROUTE.text
             ? {
-                chatOverview: (
+                memoryProjectOverview: (
                   <NewTaskDraftScopeContext.Provider value={`chat-overview:${String(project.id)}`}>
-                    <ChatProjectOverview
+                    <MemoryProjectOverview
                       client={props.folderlessThreadClient}
                       controller={props.folderlessThreadController}
                       {...(project.lifecycle === "active" &&
                       props.folderlessThreadController.status === "ready" &&
-                      props.onCreateChatProjectThread !== undefined
+                      props.onCreateMemoryProjectThread !== undefined
                         ? {
                             onCreateThread: (draft, modelOptionValues) =>
-                              props.onCreateChatProjectThread?.(
+                              props.onCreateMemoryProjectThread?.(
                                 project.id,
                                 draft,
                                 modelOptionValues,
@@ -3815,11 +3815,11 @@ function renderNonCodeTab(
                               ),
                           })}
                       {...(project.lifecycle !== "active" ||
-                      props.onViewAllChatProjectThreads === undefined
+                      props.onViewAllMemoryProjectThreads === undefined
                         ? {}
                         : {
                             onViewAllProjectThreads: () =>
-                              props.onViewAllChatProjectThreads?.(project.id),
+                              props.onViewAllMemoryProjectThreads?.(project.id),
                           })}
                       {...(props.projectClient === undefined
                         ? {}
@@ -3878,7 +3878,7 @@ function renderNonCodeTab(
                         })}
                     providerGroups={providerGroupsForProject(
                       project,
-                      props.codeProviderGroups ?? props.draftProviderGroups ?? [],
+                      props.checkoutProviderGroups ?? props.draftProviderGroups ?? [],
                     )}
                     {...(props.draftSelectedProviderInstanceId === undefined
                       ? {}
@@ -3990,13 +3990,13 @@ function renderNonCodeTab(
                     projectId={project.id}
                     projectName={project.name}
                     {...(pickerHasReadyInstance(
-                      props.workProviderGroups ?? props.draftProviderGroups ?? [],
+                      props.folderProviderGroups ?? props.draftProviderGroups ?? [],
                     )
                       ? { providersReady: true }
                       : {})}
                     providerGroups={providerGroupsForProject(
                       project,
-                      props.workProviderGroups ?? props.draftProviderGroups ?? [],
+                      props.folderProviderGroups ?? props.draftProviderGroups ?? [],
                     )}
                     {...(props.draftSelectedModelId === undefined
                       ? {}
@@ -4158,9 +4158,15 @@ function renderNonCodeTab(
           {...(props.extensionClient === undefined
             ? {}
             : { extensionClient: props.extensionClient })}
-          onCreateChat={(prompt, modelOptionValues, extensionSelections, attachments, stay) => {
+          onCreateFolderlessThread={(
+            prompt,
+            modelOptionValues,
+            extensionSelections,
+            attachments,
+            stay,
+          ) => {
             if (stay !== undefined) {
-              return props.onCreateChat(
+              return props.onCreateFolderlessThread(
                 prompt,
                 modelOptionValues,
                 paneId,
@@ -4170,7 +4176,7 @@ function renderNonCodeTab(
               );
             }
             if (attachments !== undefined) {
-              return props.onCreateChat(
+              return props.onCreateFolderlessThread(
                 prompt,
                 modelOptionValues,
                 paneId,
@@ -4178,9 +4184,14 @@ function renderNonCodeTab(
                 attachments,
               );
             } else if (extensionSelections === undefined) {
-              return props.onCreateChat(prompt, modelOptionValues, paneId);
+              return props.onCreateFolderlessThread(prompt, modelOptionValues, paneId);
             } else {
-              return props.onCreateChat(prompt, modelOptionValues, paneId, extensionSelections);
+              return props.onCreateFolderlessThread(
+                prompt,
+                modelOptionValues,
+                paneId,
+                extensionSelections,
+              );
             }
           }}
           providerGroups={props.draftProviderGroups ?? []}
@@ -4300,7 +4311,7 @@ function coordinatorProposalsFor(
             })}
         providerGroups={providerGroupsForProject(
           project,
-          props.codeProviderGroups ?? props.draftProviderGroups ?? [],
+          props.checkoutProviderGroups ?? props.draftProviderGroups ?? [],
         )}
         {...(props.draftSelectedProviderInstanceId === undefined
           ? {}

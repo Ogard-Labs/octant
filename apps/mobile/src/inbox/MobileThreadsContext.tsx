@@ -16,10 +16,10 @@ import {
   createMachineChangeClient,
   createMobileProductFetch,
   createThreadReadOutbox,
-  fetchMobileCodeProjects,
+  fetchMobileCheckoutProjects,
   fetchMobileProviderCatalog,
   fetchMobileServerProjects,
-  fetchMobileWorkProjects,
+  fetchMobileFolderProjects,
   listAllHostsMobileInbox,
   MOBILE_LIST_READ_TIMEOUT_MS,
   MOBILE_PRODUCT_BASE_URL,
@@ -1228,8 +1228,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         // Both lists name the computer's server Projects, which are read once.
         const serverProjects = await fetchMobileServerProjects(transport);
         const [work, code] = await Promise.all([
-          fetchMobileWorkProjects(transport, serverProjects).catch(() => undefined),
-          fetchMobileCodeProjects(transport, serverProjects, { includeScratch: true }).catch(
+          fetchMobileFolderProjects(transport, serverProjects).catch(() => undefined),
+          fetchMobileCheckoutProjects(transport, serverProjects, { includeScratch: true }).catch(
             () => undefined,
           ),
         ]);

@@ -378,7 +378,7 @@ describe("ProjectThreadRows", () => {
       projects: [
         { projectId, name: "Service", location: "studio-linux:/srv", serverName: "studio-linux" },
       ],
-      workProjects: [],
+      folderProjects: [],
       refresh: vi.fn(),
     };
     const { rerender } = render(

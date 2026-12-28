@@ -22,7 +22,7 @@ import {
   type PlacementTarget,
 } from "./threadPlacement";
 
-type CodeProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
+type CheckoutProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 interface Reading {
   readonly snapshot?: HostResourceSnapshot | undefined;
   readonly connection?: RemoteConnection | undefined;
@@ -47,11 +47,11 @@ function availability(): Record<string, number> {
   return {};
 }
 
-function isCode(project: ProjectSummary): project is CodeProject {
+function isCode(project: ProjectSummary): project is CheckoutProject {
   return project.type === THREAD_ROUTE.checkout && project.lifecycle === "active";
 }
 
-export function canLinkProjects(local: CodeProject, remote: CodeProject) {
+export function canLinkProjects(local: CheckoutProject, remote: CheckoutProject) {
   const here = local.connectedRepository;
   const there = remote.connectedRepository;
   return (
@@ -187,7 +187,7 @@ export function useThreadPlacement(
 
   const computers = federation?.lifecycle.list().filter((host) => host.through !== "hub") ?? [];
   const projects = localProjects.filter(isCode);
-  function choose(project: CodeProject, manual?: string, availableHere = true) {
+  function choose(project: CheckoutProject, manual?: string, availableHere = true) {
     if (!preferences.enabled || !federation) return undefined;
     const now = Date.now();
     const targets: PlacementTarget[] = [];

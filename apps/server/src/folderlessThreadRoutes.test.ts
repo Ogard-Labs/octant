@@ -21,7 +21,7 @@ import { openSqlite } from "./persistence/sqlitePort";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { MachineChangeFeed } from "./machineChangeFeed";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
-import { createChatRouteHandler, imagesCurrentFor } from "./folderlessThreadRoutes";
+import { createFolderlessThreadRouteHandler, imagesCurrentFor } from "./folderlessThreadRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import {
@@ -1591,7 +1591,7 @@ async function withStoredChats(
 function routeFixture(
   overrides: Record<string, unknown> = {},
   maxJsonBodySize?: number,
-  dependencies: Partial<Parameters<typeof createChatRouteHandler>[0]> = {},
+  dependencies: Partial<Parameters<typeof createFolderlessThreadRouteHandler>[0]> = {},
 ) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
@@ -1628,7 +1628,7 @@ function routeFixture(
     subscribe: vi.fn(async function* () {}),
     ...overrides,
   };
-  return createChatRouteHandler({
+  return createFolderlessThreadRouteHandler({
     service: service as never,
     windowAuthorityStore: store,
     now: () => 1,
@@ -1967,7 +1967,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       const store = new WindowAuthorityStore();
       store.register({ windowId, capability, now: 0 });
       store.register({ windowId: otherWindowId, capability: otherCapability, now: 0 });
-      const route = createChatRouteHandler({
+      const route = createFolderlessThreadRouteHandler({
         service: {
           bootstrap: vi.fn(),
           navigation: vi.fn(),

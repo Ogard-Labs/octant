@@ -17,8 +17,8 @@ import type { HostRestartRecovery } from "@octant/contracts";
 import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
   QUIT_HOLD_DETAIL,
-  type CodeRestartContinuationAttempts,
-} from "../code/codeRestartContinuation";
+  type CheckoutThreadRestartContinuationAttempts,
+} from "../code/checkoutThreadRestartContinuation";
 import { restartContinuationId } from "../harness/restartContinuation";
 import type { CoordinatorService } from "./coordinatorService";
 import type { OpenCoordinatorWake } from "./coordinatorWakeJournal";
@@ -36,7 +36,7 @@ export interface CoordinatorWakeRestartContinuationPorts {
   readonly optedOut: (threadId: string) => boolean;
   /** Threads Code restart recovery held this start; their wakes wait with them. */
   readonly heldByCode: ReadonlySet<string>;
-  readonly attempts: CodeRestartContinuationAttempts;
+  readonly attempts: CheckoutThreadRestartContinuationAttempts;
   readonly coordinator: Pick<
     CoordinatorService,
     "continueWakeAfterRestart" | "holdWakeAfterRestart"

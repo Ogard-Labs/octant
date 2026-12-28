@@ -6,7 +6,7 @@ import { App } from "./App";
 import {
   client,
   checkoutThreadId,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   codes,
   projectWindowCapability,
   projects,
@@ -110,7 +110,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await openFirstTerminal(user);
@@ -161,7 +161,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await openFirstTerminal(user);
@@ -218,7 +218,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await openFirstTerminal(user);

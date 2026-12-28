@@ -13,7 +13,7 @@ import CodeWorkspaceTab from "./CodeWorkspaceTab";
 import { nativeCodeWorkspaceApprovals } from "./codeWorkspaceApprovals";
 import {
   ServerCodeProjectsContext,
-  type ServerCodeProjects,
+  type ServerCheckoutProjects,
 } from "../projects/serverProjectEntries";
 
 /**
@@ -611,7 +611,7 @@ describe("CodeWorkspaceTab code files", () => {
     );
     const serverProjectId = decodeProjectId("70000000-0000-4000-8000-000000000088");
     const wakeCloudMachine = vi.fn();
-    const providerValue = (state: "suspended" | "running"): ServerCodeProjects => ({
+    const providerValue = (state: "suspended" | "running"): ServerCheckoutProjects => ({
       catalog: "ready",
       projects: [
         {
@@ -628,7 +628,7 @@ describe("CodeWorkspaceTab code files", () => {
           },
         },
       ],
-      workProjects: [],
+      folderProjects: [],
       refresh: vi.fn(),
       wakeCloudMachine,
       cloudMachineWake:

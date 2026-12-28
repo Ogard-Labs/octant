@@ -124,11 +124,11 @@ function steeredEntries(
   }));
 }
 
-export interface ThreadExportChatPort {
+export interface ThreadExportTextPort {
   readonly read: (threadId: string) => FolderlessThreadView | undefined;
 }
 
-export interface ThreadExportWorkPort {
+export interface ThreadExportFolderPort {
   readonly read: (
     windowId: WindowId,
     threadId: string,
@@ -151,7 +151,7 @@ export interface ThreadExportHostWorkPort {
   >;
 }
 
-export interface ThreadExportCodePort {
+export interface ThreadExportCheckoutPort {
   readonly readThread: (
     windowId: WindowId,
     threadId: string,
@@ -219,16 +219,16 @@ export interface ThreadExportHostCodePort {
 export interface ThreadExportServiceOptions {
   readonly hostId: HostId;
   readonly clock: () => string;
-  readonly chat: ThreadExportChatPort;
-  readonly work: ThreadExportWorkPort;
-  readonly code: ThreadExportCodePort;
+  readonly chat: ThreadExportTextPort;
+  readonly work: ThreadExportFolderPort;
+  readonly code: ThreadExportCheckoutPort;
   /**
    * Dedicated host-wide readers used only by `exportThreadForHostExport` for
    * local-owner host export (`GET /api/host-control/export`), never by ordinary
    * window-scoped `exportThread` or `readToolCallRecords`.
    */
   readonly hostExport?: {
-    readonly [THREAD_ROUTE.text]?: ThreadExportChatPort;
+    readonly [THREAD_ROUTE.text]?: ThreadExportTextPort;
     readonly [THREAD_ROUTE.folder]?: ThreadExportHostWorkPort;
     readonly [THREAD_ROUTE.checkout]?: ThreadExportHostCodePort;
   };
@@ -265,10 +265,10 @@ export interface ThreadExportServiceOptions {
 export class ThreadExportService {
   readonly #hostId: HostId;
   readonly #clock: () => string;
-  readonly #chat: ThreadExportChatPort;
-  readonly #work: ThreadExportWorkPort;
-  readonly #code: ThreadExportCodePort;
-  readonly #hostExportChat: ThreadExportChatPort | undefined;
+  readonly #chat: ThreadExportTextPort;
+  readonly #work: ThreadExportFolderPort;
+  readonly #code: ThreadExportCheckoutPort;
+  readonly #hostExportFolderlessThread: ThreadExportTextPort | undefined;
   readonly #hostExportWork: ThreadExportHostWorkPort | undefined;
   readonly #hostExportCode: ThreadExportHostCodePort | undefined;
   readonly #canvases: Pick<CanvasProjection, "byThread">;
@@ -282,7 +282,7 @@ export class ThreadExportService {
     this.#chat = options.chat;
     this.#work = options.work;
     this.#code = options.code;
-    this.#hostExportChat = options.hostExport?.chat;
+    this.#hostExportFolderlessThread = options.hostExport?.chat;
     this.#hostExportWork = options.hostExport?.work;
     this.#hostExportCode = options.hostExport?.code;
     this.#canvases = options.canvases;
@@ -454,7 +454,7 @@ export class ThreadExportService {
     hostExportScope = false,
     write: WriteMessage = sentWords,
   ): ThreadExportSource | undefined {
-    const chat = hostExportScope ? (this.#hostExportChat ?? this.#chat) : this.#chat;
+    const chat = hostExportScope ? (this.#hostExportFolderlessThread ?? this.#chat) : this.#chat;
     const view = chat.read(threadId);
     const access = decideThreadExportAccess({
       exists: view !== undefined && view.thread.lifecycle !== "deleted",

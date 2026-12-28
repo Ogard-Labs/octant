@@ -460,7 +460,7 @@ describe("a workflow waiting on a pull request", () => {
   });
 
   async function publishedStep(h: ScriptedTestHarness) {
-    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.checkoutProjects.add(PROJECT_ID);
     const run = await h.start(h.enable("published"), "published");
     const agent = h.script(run);
     const brief = { brief: "Open a draft pull request." };

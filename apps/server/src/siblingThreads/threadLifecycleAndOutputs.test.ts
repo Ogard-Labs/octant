@@ -45,7 +45,7 @@ import {
 } from "./siblingThreadTools";
 import {
   offeredProviderModels,
-  codeTranscriptEntries,
+  checkoutTranscriptEntries,
   createCheckoutThreadLifecyclePort,
   createCheckoutThreadReadPort,
   formatPendingQuestionResponse,
@@ -2336,7 +2336,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       prompt: `prompt-${idx}`,
       assistant: [`answer-${idx}`],
     }));
-    const entries = codeTranscriptEntries(turns, "messages", (part) => part);
+    const entries = checkoutTranscriptEntries(turns, "messages", (part) => part);
     const texts = entries.map((entry) => entry.text);
     expect(texts).toContain("prompt-0");
     expect(texts).toContain("answer-0");
@@ -3195,7 +3195,7 @@ describe("paged reads of checkout threads", () => {
       prompt: `prompt ${String(index)}`,
       assistant: [`answer ${String(index)}`],
       ...overrides,
-    } as Parameters<typeof codeTranscriptEntries<string>>[0][number];
+    } as Parameters<typeof checkoutTranscriptEntries<string>>[0][number];
   }
 
   function unframed(result: unknown): Record<string, unknown> {
@@ -3236,7 +3236,7 @@ describe("paged reads of checkout threads", () => {
           ? []
           : siblingTurns === undefined
             ? undefined
-            : codeTranscriptEntries(
+            : checkoutTranscriptEntries(
                 siblingTurns,
                 view,
                 (part) => {
@@ -3377,7 +3377,7 @@ describe("paged reads of checkout threads", () => {
       ),
     ];
     for (const view of ["messages", "activity"] as const) {
-      const entries = codeTranscriptEntries(turns, view, (part) => part);
+      const entries = checkoutTranscriptEntries(turns, view, (part) => part);
       expect(entries.map((entry) => entry.text).join("\n")).not.toContain("older connector");
       expect(entries.map((entry) => entry.text).join("\n")).not.toContain("mail_read");
       expect(entries.map((entry) => entry.text).join("\n")).not.toContain("connector said no");
@@ -3390,7 +3390,7 @@ describe("paged reads of checkout threads", () => {
     // already asked the connector rule about the thread, so nothing is left out.
     const mixed = [...turns, checkoutTurn(99, { providerInstanceId: "provider-b" })];
     expect(
-      codeTranscriptEntries(mixed, "messages", (part) => part).map((entry) => entry.text),
+      checkoutTranscriptEntries(mixed, "messages", (part) => part).map((entry) => entry.text),
     ).toContain("older connector output");
   });
 
@@ -4533,7 +4533,7 @@ describe("thread actions for every running turn", () => {
 });
 
 describe("thread actions across Projects", () => {
-  const workProjectId = decodeProjectId("30000000-0000-4000-8000-000000000003");
+  const folderProjectId = decodeProjectId("30000000-0000-4000-8000-000000000003");
   const foreignRef = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
   const snapshot = (
     id: string,
@@ -4562,10 +4562,10 @@ describe("thread actions across Projects", () => {
           ? snapshot(String(foreignThreadId), foreignProjectId, foreignMode, foreignSwitchOn)
           : undefined,
     project: (id: unknown) =>
-      String(id) === String(workProjectId) || String(id) === String(foreignProjectId)
+      String(id) === String(folderProjectId) || String(id) === String(foreignProjectId)
         ? {
-            projectId: String(id) === String(workProjectId) ? workProjectId : foreignProjectId,
-            mode: String(id) === String(workProjectId) ? ("work" as const) : ("code" as const),
+            projectId: String(id) === String(folderProjectId) ? folderProjectId : foreignProjectId,
+            mode: String(id) === String(folderProjectId) ? ("work" as const) : ("code" as const),
             windowCanReachProject: true,
             providerRuleAdmitsCaller: true,
             crossProjectThreadReadsEnabled: foreignSwitchOn,
@@ -4694,14 +4694,14 @@ describe("thread actions across Projects", () => {
     });
     const outcome = await run({
       operation: "launch",
-      projectId: String(workProjectId),
+      projectId: String(folderProjectId),
       title: "Collect the invoices",
       message: "Gather March's invoices.",
     });
     expect(outcome).toMatchObject({ isError: false, result: { status: "launched" } });
     expect(host.askApproval).not.toHaveBeenCalled();
     expect(host.started[0]).toMatchObject({
-      projectId: String(workProjectId),
+      projectId: String(folderProjectId),
       title: "Collect the invoices",
       level: "auto",
     });
@@ -4723,7 +4723,7 @@ describe("thread actions across Projects", () => {
       windowId,
       callerThreadId: String(threadId),
       callerProjectId: String(projectId),
-      projectId: String(workProjectId),
+      projectId: String(folderProjectId),
       mode: "work",
       strict: false,
       threads: [{ title: "One" }],
@@ -4735,7 +4735,7 @@ describe("thread actions across Projects", () => {
       windowId,
       callerThreadId: String(threadId),
       callerProjectId: String(projectId),
-      projectId: String(workProjectId),
+      projectId: String(folderProjectId),
       mode: "work",
       strict: false,
       threads: [{ title: "Two" }],
@@ -4748,7 +4748,7 @@ describe("thread actions across Projects", () => {
       windowId,
       callerThreadId: String(threadId),
       callerProjectId: String(projectId),
-      projectId: String(workProjectId),
+      projectId: String(folderProjectId),
       mode: "work",
       strict: false,
     } as const;
@@ -4773,7 +4773,7 @@ describe("thread actions across Projects", () => {
       windowId,
       callerThreadId: String(threadId),
       callerProjectId: String(projectId),
-      projectId: String(workProjectId),
+      projectId: String(folderProjectId),
       mode: "work",
       strict: false,
       threads: [{ title: "Three", level: "full-access" }],
@@ -4832,7 +4832,7 @@ describe("thread actions across Projects", () => {
         windowId,
         callerThreadId: String(threadId),
         callerProjectId: String(projectId),
-        projectId: String(workProjectId),
+        projectId: String(folderProjectId),
         mode: "work",
         strict: true,
         threads: [spec],
@@ -5091,7 +5091,7 @@ describe("thread actions across Projects", () => {
     const host = createCrossProjectLaunchHost({
       readProject: (id) => (id === String(foreignProjectId) ? codeProject : undefined),
       checkoutSettings: () => ({ defaultExecutionPolicy: "auto-accept-edits" }),
-      workDefaultAccess: () => "auto",
+      folderDefaultAccess: () => "auto",
       windowMayStartIn: (window) => window !== String(shutOut),
       defaultModel: () => ({ providerInstanceId: "anthropic-1", modelId: "claude-x" }),
       providerModels: () => [],
@@ -5112,7 +5112,7 @@ describe("thread actions across Projects", () => {
     );
     expect(host.newThreadLevel(windowId, String(foreignProjectId))).toBe("auto-accept-edits");
     expect(host.newThreadLevel(shutOut, String(foreignProjectId))).toBeUndefined();
-    expect(host.newThreadLevel(windowId, String(workProjectId))).toBeUndefined();
+    expect(host.newThreadLevel(windowId, String(folderProjectId))).toBeUndefined();
 
     const start = (
       workspaceStrategy?: NonNullable<Parameters<typeof host.start>[1]["workspaceStrategy"]>,
@@ -5194,7 +5194,7 @@ describe("thread actions across Projects", () => {
       createCrossProjectLaunchHost({
         readProject: () => read,
         checkoutSettings: () => undefined,
-        workDefaultAccess: () => "auto",
+        folderDefaultAccess: () => "auto",
         windowMayStartIn: () => true,
         defaultModel: () => ({ providerInstanceId: "anthropic-1", modelId: "claude-x" }),
         providerModels: () => [
@@ -5241,7 +5241,7 @@ describe("thread actions across Projects", () => {
     const noDefault = createCrossProjectLaunchHost({
       readProject: () => project(),
       checkoutSettings: () => undefined,
-      workDefaultAccess: () => "auto",
+      folderDefaultAccess: () => "auto",
       windowMayStartIn: () => true,
       defaultModel: () => undefined,
       providerModels: () => [],
@@ -5325,7 +5325,7 @@ describe("thread actions across Projects", () => {
     });
     const launch = await run({
       operation: "launch",
-      projectId: String(workProjectId),
+      projectId: String(folderProjectId),
       title: "Blocked",
     });
     expect(launch.isError).toBe(true);

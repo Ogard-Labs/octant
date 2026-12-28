@@ -114,8 +114,8 @@ import {
   type FolderlessThreadBootstrap,
   type FolderlessThreadNavigation,
   type FolderlessNavigationRow,
-  MAX_CHAT_NAVIGATION_THREADS,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  MAX_FOLDERLESS_NAVIGATION_THREADS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   type FolderlessThreadCommandResult,
   type FolderlessContentBody,
   type FolderlessContentReference,
@@ -256,10 +256,10 @@ import type {
   CompletedThreadArchiveOutcome,
 } from "../completedThreadArchiveSweep";
 import {
-  chatProviderServesTurn,
+  folderlessProviderServesTurn,
   selectFolderlessProviderFallback,
   type ChatProviderCapabilityName,
-  type ChatProviderTurnFacts,
+  type FolderlessProviderTurnFacts,
 } from "@octant/domain/folderless-provider-fallback-policy";
 import {
   decideConversationSession,
@@ -279,7 +279,7 @@ import { resolveFolderlessMessageParts } from "@octant/domain/folderless-message
 import { agentResultDeliveryBatchPrompt } from "../agentRun/agentResultDeliveryPrompt";
 import type { AccountSessionCarrier } from "../providers/accountSessionCarry";
 import {
-  admittedChatConversationContext,
+  admittedFolderlessConversationContext,
   type AgentRunParentContextSelection,
 } from "../agentRun/agentRunParentContext";
 import {
@@ -337,7 +337,7 @@ import type { PersistenceService } from "../persistence/persistenceService";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { ProjectionApplicationFailed } from "../persistence/projection";
 import {
-  CHAT_SETTINGS_AGGREGATE_ID,
+  FOLDERLESS_SETTINGS_AGGREGATE_ID,
   readAggregateVersion,
   readFolderlessAttempt,
   readFolderlessThreadBootstrapThreads,
@@ -364,8 +364,8 @@ import { createDiagnosticsFailureIncidentEvent } from "../diagnosticsExportServi
 import { FolderlessAttachmentStore } from "./folderlessAttachmentStore";
 import {
   folderlessAttachedFiles,
-  chatHistoryAttachedTexts,
-  MAX_CHAT_ATTACHED_TEXT_CHARACTERS,
+  folderlessHistoryAttachedTexts,
+  MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS,
 } from "./folderlessAttachedFiles";
 import { FolderlessScratchStore } from "./folderlessScratchStore";
 import {
@@ -412,7 +412,7 @@ import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
-const DEFAULT_CHAT_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
+const DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
 const THREAD_ID_IN_USE_MESSAGE = "That thread ID is already in use.";
 /**
  * What a turn is planned against when neither the provider nor the reviewed
@@ -423,8 +423,8 @@ const THREAD_ID_IN_USE_MESSAGE = "That thread ID is already in use.";
  * models with room for far more. A window this size admits an ordinary thread
  * whole and leaves a model with a smaller window to say so itself.
  */
-const FALLBACK_CHAT_CONTEXT_WINDOW = 256_000;
-const FALLBACK_CHAT_MAX_OUTPUT = 1_024;
+const FALLBACK_FOLDERLESS_CONTEXT_WINDOW = 256_000;
+const FALLBACK_FOLDERLESS_MAX_OUTPUT = 1_024;
 
 type ConfiguredFolderlessSettings = FolderlessSettings & {
   readonly defaultProviderInstanceId: ProviderInstanceId;
@@ -464,13 +464,13 @@ const SIDE_CHAT_READ_TOOL_NAMES: ReadonlySet<string> = new Set([
  * work-list and follow-up updates journal on their own aggregates, and a
  * session's compaction settles on the context ledger.
  */
-const CHAT_STREAM_AGGREGATE_TYPES = [
+const FOLDERLESS_STREAM_AGGREGATE_TYPES = [
   "thread.text",
   "thread-work-list",
   "thread-follow-up",
 ] as const;
 
-const CHAT_EVENT_NAMES = new Set([
+const FOLDERLESS_EVENT_NAMES = new Set([
   "chat.settings-updated@1",
   "thread.created@1",
   "thread.updated@1",
@@ -592,7 +592,7 @@ function threadAsRoutedFor(
 function providerTurnFacts(
   probe: ProviderProbeResult,
   appManagedTools: ProviderCapabilitySupport,
-): ChatProviderTurnFacts {
+): FolderlessProviderTurnFacts {
   return {
     readiness: probe.readiness,
     models: probe.models.map((model) => model.id),
@@ -607,7 +607,9 @@ function providerTurnFacts(
  * — including `automatic`, which may land on either — so the route decision is
  * the single check a candidate has to pass.
  */
-const CHAT_TURN_REQUIRED_CAPABILITIES: ReadonlyArray<ChatProviderCapabilityName> = ["streaming"];
+const FOLDERLESS_TURN_REQUIRED_CAPABILITIES: ReadonlyArray<ChatProviderCapabilityName> = [
+  "streaming",
+];
 
 function poolCandidateKey(candidate: MultiModelPoolCandidate): string {
   return `${candidate.hostId}:${candidate.providerInstanceId}:${candidate.modelId}`;
@@ -1445,7 +1447,7 @@ function withFolderlessThreadHeadVersion(
 
 // The ordinary execution pipeline can probe runtimes, acquire scratch and
 // resolve tools even for plain text. A restricted thread never enters it.
-function assertOrdinaryChat(thread: ThreadWithoutFolder | undefined): void {
+function assertOrdinaryFolderless(thread: ThreadWithoutFolder | undefined): void {
   if (thread?.toolsOff === true) {
     throw new FolderlessThreadServiceError({
       category: "unauthorized",
@@ -1454,13 +1456,13 @@ function assertOrdinaryChat(thread: ThreadWithoutFolder | undefined): void {
   }
 }
 
-const CHAT_COMPLETE_REFUSALS = {
+const FOLDERLESS_COMPLETE_REFUSALS = {
   archived: "An archived thread cannot be settled.",
   executing: "Wait for the running answer to finish before settling this thread.",
   "awaiting-input": "This thread is waiting on you; answer it before settling it.",
 } as const;
 
-const CHAT_SNOOZE_REFUSALS = {
+const FOLDERLESS_SNOOZE_REFUSALS = {
   archived: "An archived thread cannot be snoozed.",
   "awaiting-input": "This thread is waiting on you; answer it before snoozing it.",
   "wake-time-not-in-future": "Pick a wake time that is still ahead.",
@@ -1518,7 +1520,7 @@ function restoredQuestionContinuationPrompt(
   return lines.join("\n");
 }
 
-export interface ChatSubscribeOptions {
+export interface FolderlessThreadSubscribeOptions {
   /**
    * Put the body behind each streamed delta on its `attempt-updated` or
    * `attempt-response-appended` frame.
@@ -2012,9 +2014,9 @@ export class FolderlessThreadService {
         excludeIds: [...this.#hiddenThreadIds()],
         ...(options.excludeToolsOff ? { excludeToolsOff: true } : {}),
         ...(options.before === undefined ? {} : { before: options.before }),
-        limit: MAX_CHAT_NAVIGATION_THREADS + 1,
+        limit: MAX_FOLDERLESS_NAVIGATION_THREADS + 1,
       }),
-      MAX_CHAT_NAVIGATION_THREADS,
+      MAX_FOLDERLESS_NAVIGATION_THREADS,
       "updated",
     );
     return {
@@ -2196,7 +2198,7 @@ export class FolderlessThreadService {
     if (trimmed.length === 0) {
       return { query: "", hits: [], truncated: false };
     }
-    if (trimmed.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
+    if (trimmed.length > MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
       throw new FolderlessThreadServiceError({
         category: "invalid",
         message: "Transcript search query is too long.",
@@ -2264,7 +2266,7 @@ export class FolderlessThreadService {
   }
 
   readForTools(threadId: ThreadId): FolderlessThreadView {
-    assertOrdinaryChat(this.readThread(threadId));
+    assertOrdinaryFolderless(this.readThread(threadId));
     return this.read(threadId);
   }
 
@@ -2331,7 +2333,7 @@ export class FolderlessThreadService {
     })();
     if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff === true)
       return false;
-    return thread.projectId === undefined || this.#isActiveChatProject(thread.projectId);
+    return thread.projectId === undefined || this.#isActiveMemoryProject(thread.projectId);
   }
 
   /**
@@ -2351,7 +2353,7 @@ export class FolderlessThreadService {
     // turn an answer into a new conversational message after a restart.
     if (question.secret === true || question.questionnaire?.personOnly === true) return false;
     if (thread.lifecycle !== "active" || thread.toolsOff) return false;
-    if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId))
+    if (thread.projectId !== undefined && !this.#isActiveMemoryProject(thread.projectId))
       return false;
     let ownership: "provider" | "host" | "host-resumable" | undefined;
     try {
@@ -2410,7 +2412,8 @@ export class FolderlessThreadService {
       }
       const thread = this.#persistence.readThreadWithoutFolder(threadId);
       if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff) continue;
-      if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId)) continue;
+      if (thread.projectId !== undefined && !this.#isActiveMemoryProject(thread.projectId))
+        continue;
       const view = this.#persistence.readFolderlessThreadView(thread.id);
       if (view === undefined || hasAttemptInFlight(view)) continue;
       const tail = activeFolderlessTurns(view.turns).at(-1);
@@ -2517,7 +2520,8 @@ export class FolderlessThreadService {
       if (hidden.has(threadId)) continue;
       const thread = this.#persistence.readThreadWithoutFolder(decodeThreadId(threadId));
       if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff) continue;
-      if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId)) continue;
+      if (thread.projectId !== undefined && !this.#isActiveMemoryProject(thread.projectId))
+        continue;
       const view = this.#persistence.readFolderlessThreadView(thread.id);
       if (view === undefined) continue;
       for (const turn of view.turns) {
@@ -2547,7 +2551,7 @@ export class FolderlessThreadService {
       }
       const command = decodeFolderlessThreadCommand(input);
       if ("threadId" in command && command.threadId !== undefined) {
-        assertOrdinaryChat(this.#persistence.readThreadWithoutFolder(command.threadId));
+        assertOrdinaryFolderless(this.#persistence.readThreadWithoutFolder(command.threadId));
       }
       if (
         command.kind === THREAD_COMMAND.text.sendTurn ||
@@ -2755,7 +2759,7 @@ export class FolderlessThreadService {
     threadId: ThreadId,
     attachmentId: FolderlessAttachmentId,
   ): Promise<{ readonly bytes: Uint8Array; readonly metadata: FolderlessAttachment }> {
-    assertOrdinaryChat(assertReadableThreadWithoutFolder(this.#persistence, threadId));
+    assertOrdinaryFolderless(assertReadableThreadWithoutFolder(this.#persistence, threadId));
     const row = this.#persistence.connection
       .prepare("SELECT attachment_json FROM chat_attachment_projection WHERE attachment_id = ?")
       .get(attachmentId) as { readonly attachment_json: string } | undefined;
@@ -2850,7 +2854,7 @@ export class FolderlessThreadService {
     threadId: ThreadId,
     afterSequence: number,
     signal?: AbortSignal,
-    options?: ChatSubscribeOptions,
+    options?: FolderlessThreadSubscribeOptions,
   ): AsyncGenerator<FolderlessThreadEventFrame, number> {
     this.#assertReadableThread(threadId);
     // The slices that hold this thread's frames, each read through the
@@ -2861,8 +2865,8 @@ export class FolderlessThreadService {
     // order.
     const aggregateTypes =
       options?.compaction === true
-        ? [...CHAT_STREAM_AGGREGATE_TYPES, "context-ledger"]
-        : CHAT_STREAM_AGGREGATE_TYPES;
+        ? [...FOLDERLESS_STREAM_AGGREGATE_TYPES, "context-ledger"]
+        : FOLDERLESS_STREAM_AGGREGATE_TYPES;
     let cursor = afterSequence;
     while (!signal?.aborted) {
       const batches = aggregateTypes.map((aggregateType) =>
@@ -2887,7 +2891,7 @@ export class FolderlessThreadService {
           if (frame !== undefined) yield frame;
           continue;
         }
-        if (!CHAT_EVENT_NAMES.has(envelope.eventName)) continue;
+        if (!FOLDERLESS_EVENT_NAMES.has(envelope.eventName)) continue;
         // A strict reader that did not opt in sees each appended envelope as
         // a whole attempt read back from the projection, and consecutive
         // envelopes of one attempt all answer with the same current state:
@@ -2937,7 +2941,7 @@ export class FolderlessThreadService {
         message: "Thread is not awaiting purge.",
       });
     }
-    const pending = this.#persistence.readPendingChatPurges();
+    const pending = this.#persistence.readPendingFolderlessPurges();
     if (!pending.some((entry) => String(entry.threadId) === String(threadId))) {
       const existing = this.#persistence.readThreadWithoutFolder(threadId);
       if (existing?.lifecycle === "deleted") {
@@ -2969,7 +2973,7 @@ export class FolderlessThreadService {
   }
 
   async recoverPendingDeletions(): Promise<void> {
-    for (const pending of this.#persistence.readPendingChatPurges()) {
+    for (const pending of this.#persistence.readPendingFolderlessPurges()) {
       try {
         await this.finalizePendingDeletion(pending.threadId);
       } catch {
@@ -3250,7 +3254,7 @@ export class FolderlessThreadService {
     this.#assertReady();
     if (command.threadId !== undefined) this.#assertThreadIdFree(command.threadId);
     if (command.projectId !== undefined) {
-      this.#assertActiveChatProject(command.projectId);
+      this.#assertActiveMemoryProject(command.projectId);
     }
     if (command.issueContext !== undefined && command.linearIssueContext !== undefined) {
       throw new FolderlessThreadServiceError({
@@ -3476,7 +3480,7 @@ export class FolderlessThreadService {
   ): Promise<FolderlessThreadCommandResult> {
     this.#assertReady();
     const threadId = decodeThreadId(
-      "threadId" in command ? command.threadId : CHAT_SETTINGS_AGGREGATE_ID,
+      "threadId" in command ? command.threadId : FOLDERLESS_SETTINGS_AGGREGATE_ID,
     );
     if (command.kind === THREAD_COMMAND.text.updateSettings) {
       const timestamp = decodeTimestamp(this.#clock());
@@ -3608,7 +3612,10 @@ export class FolderlessThreadService {
         updatedAt: timestamp,
       } satisfies FolderlessSettings;
       this.#persistence.journal.append({
-        aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
+        aggregate: {
+          aggregateType: "chat-settings",
+          aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID,
+        },
         expectedVersion: command.expectedVersion,
         events: [
           this.#pending(
@@ -3631,7 +3638,7 @@ export class FolderlessThreadService {
     const timestamp = decodeTimestamp(this.#clock());
     let next = current;
     if (command.kind === THREAD_COMMAND.text.pin) {
-      if (current.projectId !== undefined) this.#assertActiveChatProject(current.projectId);
+      if (current.projectId !== undefined) this.#assertActiveMemoryProject(current.projectId);
       next = decodeThreadWithoutFolder(
         editThread(current, { kind: "pin", pinned: command.pinned }, timestamp),
       );
@@ -3664,7 +3671,7 @@ export class FolderlessThreadService {
       };
     } else if (command.kind === THREAD_COMMAND.text.move) {
       if (command.projectId !== undefined) {
-        this.#assertActiveChatProject(command.projectId);
+        this.#assertActiveMemoryProject(command.projectId);
       }
       next = {
         ...current,
@@ -3703,7 +3710,7 @@ export class FolderlessThreadService {
           message:
             decision.reason === "unfinished-work"
               ? unfinishedWorkRefusal(decision.work)
-              : CHAT_COMPLETE_REFUSALS[decision.reason],
+              : FOLDERLESS_COMPLETE_REFUSALS[decision.reason],
         });
       }
       next = decodeThreadWithoutFolder(
@@ -3737,7 +3744,7 @@ export class FolderlessThreadService {
       if (decision.status === "refused") {
         throw new FolderlessThreadServiceError({
           category: "invalid",
-          message: CHAT_SNOOZE_REFUSALS[decision.reason],
+          message: FOLDERLESS_SNOOZE_REFUSALS[decision.reason],
         });
       }
       next = decodeThreadWithoutFolder(
@@ -4870,7 +4877,7 @@ export class FolderlessThreadService {
     this.#assertReady();
     const thread = this.#requireActiveThread(command.threadId);
     this.#assertExpectedThreadVersion(thread, command.expectedVersion);
-    if (thread.projectId !== undefined) this.#assertActiveChatProject(thread.projectId);
+    if (thread.projectId !== undefined) this.#assertActiveMemoryProject(thread.projectId);
     const view = this.#requireThreadView(command.threadId);
     this.#assertNoActiveTurn(view, thread.id);
     this.#assertNotCompacting(thread.id);
@@ -4936,7 +4943,7 @@ export class FolderlessThreadService {
     this.#assertReady();
     const source = this.#requireActiveThread(command.threadId);
     this.#assertExpectedThreadVersion(source, command.expectedVersion);
-    if (source.projectId !== undefined) this.#assertActiveChatProject(source.projectId);
+    if (source.projectId !== undefined) this.#assertActiveMemoryProject(source.projectId);
     const view = this.#requireThreadView(command.threadId);
     this.#assertNoActiveTurn(view, source.id);
     const carried = folderlessTurnsThrough(view.turns, command.turnId);
@@ -5195,7 +5202,7 @@ export class FolderlessThreadService {
     commit: (write: () => void) => void,
   ): Promise<ThreadWithoutFolder> {
     this.#assertReady();
-    if (input.projectId !== undefined) this.#assertActiveChatProject(input.projectId);
+    if (input.projectId !== undefined) this.#assertActiveMemoryProject(input.projectId);
     const threadId = input.threadId;
     this.#assertThreadIdFree(threadId);
     const settings = this.#requireFolderlessSettings();
@@ -5431,7 +5438,7 @@ export class FolderlessThreadService {
     };
     let selection: AgentRunParentContextSelection;
     try {
-      selection = admittedChatConversationContext({
+      selection = admittedFolderlessConversationContext({
         threadId: thread.id,
         purpose: reason,
         ...(source.excludeTurnId === undefined
@@ -5923,7 +5930,7 @@ export class FolderlessThreadService {
     if (decision.status === "refused") {
       throw new FolderlessThreadServiceError({
         category: "invalid",
-        message: CHAT_SNOOZE_REFUSALS[decision.reason],
+        message: FOLDERLESS_SNOOZE_REFUSALS[decision.reason],
       });
     }
     // Snoozing is the person's shelving act, so it rewrites the rest fields a
@@ -6769,7 +6776,7 @@ export class FolderlessThreadService {
      */
     freshContext = false,
   ): Promise<PreparedFolderlessTurn> {
-    assertOrdinaryChat(requestedThread);
+    assertOrdinaryFolderless(requestedThread);
     const settings = this.#requireFolderlessSettings();
     // Every send, retry, resume and delivery is prepared here, before its
     // turn or attempt is journaled: the provider it was routed to (a pool's
@@ -7321,7 +7328,7 @@ export class FolderlessThreadService {
               currentContentId: currentRef.contentId,
               maxCharacters: Math.max(
                 0,
-                MAX_CHAT_ATTACHED_TEXT_CHARACTERS - attachedFiles.characters,
+                MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS - attachedFiles.characters,
               ),
               ...(transferredAttachmentIds === undefined
                 ? {}
@@ -7537,9 +7544,9 @@ export class FolderlessThreadService {
       const modelId = decodeProviderModelId(routed.modelId);
       const facts = providerTurnFacts(probe, this.#effectiveAppManagedTools(probe, modelId));
       if (
-        chatProviderServesTurn(facts, {
+        folderlessProviderServesTurn(facts, {
           modelId,
-          requiredCapabilities: CHAT_TURN_REQUIRED_CAPABILITIES,
+          requiredCapabilities: FOLDERLESS_TURN_REQUIRED_CAPABILITIES,
         }).kind !== "serves"
       ) {
         return false;
@@ -7588,7 +7595,7 @@ export class FolderlessThreadService {
     const decision = selectFolderlessProviderFallback({
       preference,
       activeProviderInstanceId: providerInstanceId,
-      requiredCapabilities: CHAT_TURN_REQUIRED_CAPABILITIES,
+      requiredCapabilities: FOLDERLESS_TURN_REQUIRED_CAPABILITIES,
       candidate: candidateFacts,
     });
     if (decision.kind === "selected" && candidate !== undefined) {
@@ -7994,7 +8001,7 @@ export class FolderlessThreadService {
     return {
       defaultResearchEnabled: false,
       defaultResearchRouting: "automatic",
-      defaultPersonalityInstructions: DEFAULT_CHAT_PERSONALITY_INSTRUCTIONS,
+      defaultPersonalityInstructions: DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS,
       version: 0 as AggregateVersion,
       updatedAt: decodeTimestamp(this.#clock()),
     };
@@ -8216,8 +8223,8 @@ export class FolderlessThreadService {
     return {
       providerInstanceId: probe.instanceId,
       modelId,
-      contextWindow: reviewed?.contextWindow ?? FALLBACK_CHAT_CONTEXT_WINDOW,
-      maxOutput: reviewed?.maxOutput ?? FALLBACK_CHAT_MAX_OUTPUT,
+      contextWindow: reviewed?.contextWindow ?? FALLBACK_FOLDERLESS_CONTEXT_WINDOW,
+      maxOutput: reviewed?.maxOutput ?? FALLBACK_FOLDERLESS_MAX_OUTPUT,
       ...(reviewed === undefined ? {} : { reasoning: reviewed.reasoning }),
       source: reviewed === undefined ? "conservative-fallback" : "reviewed-catalog",
       confidence: "low",
@@ -8410,7 +8417,7 @@ export class FolderlessThreadService {
       });
       return attachments.length === 0 ? [] : [{ turnId: String(turn.id), attachments }];
     });
-    return chatHistoryAttachedTexts(turnInputs, { maxCharacters: options.maxCharacters });
+    return folderlessHistoryAttachedTexts(turnInputs, { maxCharacters: options.maxCharacters });
   }
 
   /**
@@ -10242,7 +10249,7 @@ export class FolderlessThreadService {
 
   #requireActiveThread(threadId: ThreadId): ThreadWithoutFolder {
     const thread = this.#persistence.readThreadWithoutFolder(threadId);
-    assertOrdinaryChat(thread);
+    assertOrdinaryFolderless(thread);
     if (thread === undefined || thread.lifecycle === "deleted") {
       throw new FolderlessThreadServiceError({
         category: "invalid",
@@ -10291,7 +10298,7 @@ export class FolderlessThreadService {
    * them so the stored plan can say which ones it already carries.
    */
   sessionCompactionConversation(threadId: ThreadId): ReadonlyArray<SessionConversationMessage> {
-    assertOrdinaryChat(this.#persistence.readThreadWithoutFolder(threadId));
+    assertOrdinaryFolderless(this.#persistence.readThreadWithoutFolder(threadId));
     const view = this.#persistence.readFolderlessThreadView(threadId);
     if (view === undefined) return [];
     return this.#buildCompactionConversation(view);
@@ -10307,11 +10314,11 @@ export class FolderlessThreadService {
     threadId: ThreadId,
   ): Promise<ReadonlyArray<SessionConversationMessage>> {
     const thread = this.#persistence.readThreadWithoutFolder(threadId);
-    assertOrdinaryChat(thread);
+    assertOrdinaryFolderless(thread);
     const view = this.#persistence.readFolderlessThreadView(threadId);
     if (thread === undefined || view === undefined) return [];
     const attachedTextsByTurnId = await this.#priorTurnAttachedTexts(thread, view, {
-      maxCharacters: MAX_CHAT_ATTACHED_TEXT_CHARACTERS,
+      maxCharacters: MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS,
     });
     return this.#buildCompactionConversation(view, attachedTextsByTurnId);
   }
@@ -10363,7 +10370,7 @@ export class FolderlessThreadService {
 
   /** The thread's scratch folder, where its provider sessions start. */
   async scratchRoot(threadId: ThreadId): Promise<string> {
-    assertOrdinaryChat(this.#persistence.readThreadWithoutFolder(threadId));
+    assertOrdinaryFolderless(this.#persistence.readThreadWithoutFolder(threadId));
     return this.#scratchStore.acquire(threadId);
   }
 
@@ -10633,15 +10640,15 @@ export class FolderlessThreadService {
     }
   }
 
-  #isActiveChatProject(projectId: Parameters<PersistenceService["readProject"]>[0]): boolean {
+  #isActiveMemoryProject(projectId: Parameters<PersistenceService["readProject"]>[0]): boolean {
     const project = this.#persistence.readProject(projectId);
     return (
       project !== undefined && project.lifecycle === "active" && project.type === THREAD_ROUTE.text
     );
   }
 
-  #assertActiveChatProject(projectId: Parameters<PersistenceService["readProject"]>[0]): void {
-    if (!this.#isActiveChatProject(projectId)) {
+  #assertActiveMemoryProject(projectId: Parameters<PersistenceService["readProject"]>[0]): void {
+    if (!this.#isActiveMemoryProject(projectId)) {
       throw new FolderlessThreadServiceError({
         category: "invalid",
         message: "This Project is unavailable for this thread.",

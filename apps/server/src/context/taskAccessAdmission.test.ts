@@ -60,7 +60,7 @@ function setup(remote = false) {
   const access = new CodeProjectAccess({
     readWorkspace: () => (remote ? undefined : workspace),
     isWindowLive: () => store.listWindowIds().some((id) => id === scope),
-    hasActiveCodeProject: (id) => projectActive && id === project,
+    hasActiveCheckoutProject: (id) => projectActive && id === project,
   });
   const privateRead = vi.fn(() => undefined);
   const subjectReader = createTaskAccessSubjectReader({
@@ -83,7 +83,7 @@ function setup(remote = false) {
       }) as unknown as Project,
     checkoutSettings: () => undefined,
     folderSettings: () => undefined,
-    canAccessCodeProject: (scopeId, projectId) => access.canAccessProject(scopeId, projectId),
+    canAccessCheckoutProject: (scopeId, projectId) => access.canAccessProject(scopeId, projectId),
     session: new CodeSessionAuthorityStore(),
     activeCode: (thread) => ({ ...thread, executionPolicy: "plan" }),
     runningWork: () => undefined,

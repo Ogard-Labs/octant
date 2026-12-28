@@ -52,7 +52,7 @@ import {
   attachAgentThread,
   agentThreadPort,
   openAgentThreadById,
-  openChatAgentThread,
+  openFolderlessAgentThread,
   type AgentPendingQuestion,
   type AgentThreadPort,
   createAgentThread,
@@ -426,7 +426,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
     return await showThreadState(input, input.command.threadId, input.command.json);
   }
 
-  if (input.command.detach === true && (await detachWouldStartChat(input))) {
+  if (input.command.detach === true && (await detachWouldStartFolderless(input))) {
     input.stderr.write(DETACH_NEEDS_WORK_OR_CODE);
     return 1;
   }
@@ -530,7 +530,7 @@ const DETACH_NEEDS_WORK_OR_CODE =
  * created: an explicit `--mode chat`, or `auto` with no Project here or named.
  * An existing thread is checked once it is opened.
  */
-async function detachWouldStartChat(input: RunAgentCliCommandInput): Promise<boolean> {
+async function detachWouldStartFolderless(input: RunAgentCliCommandInput): Promise<boolean> {
   if (input.command.action !== "agent") return false;
   if (input.command.mode === THREAD_ROUTE.text) return true;
   if (input.command.mode !== "auto") return false;
@@ -1447,7 +1447,7 @@ async function openedFolderlessThread(
   input: RunAgentCliCommandInput,
   threadId: string,
 ): Promise<string | undefined> {
-  const opened = await openChatAgentThread(input.session, threadId);
+  const opened = await openFolderlessAgentThread(input.session, threadId);
   if (opened.kind === "refused") {
     input.stderr.write(`${opened.message}\n`);
     return undefined;

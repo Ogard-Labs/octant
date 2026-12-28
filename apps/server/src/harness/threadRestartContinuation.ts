@@ -1,6 +1,6 @@
 /**
  * The host's own continuation of the Chat answers and Work turns a restart
- * cut off. It follows the Code continuation (code/codeRestartContinuation.ts):
+ * cut off. It follows the Code continuation (code/checkoutThreadRestartContinuation.ts):
  * each cut-off turn is continued once, as the host, with the message a
  * person's Resume sends, through the mode's ordinary turn admission, which
  * rechecks authority, posture and the spend ceiling as it admits it. A thread
@@ -22,8 +22,8 @@ import {
   MAX_REPORTED_RESTART_THREADS,
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
   QUIT_HOLD_DETAIL,
-  type CodeRestartContinuationAttempts,
-} from "../code/codeRestartContinuation";
+  type CheckoutThreadRestartContinuationAttempts,
+} from "../code/checkoutThreadRestartContinuation";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "./restartContinuation";
 
 /** A Chat attempt or Work turn this start found the previous host still running. */
@@ -65,7 +65,7 @@ export interface ThreadRestartContinuationPorts {
    * names the tool. Undefined when every such call is known to have ended.
    */
   readonly uncertainToolCall: (turn: ThreadTurnCutOffByRestart) => string | undefined;
-  readonly attempts: CodeRestartContinuationAttempts;
+  readonly attempts: CheckoutThreadRestartContinuationAttempts;
   /**
    * Starts the continuation as the host under its one identity. Resolves once
    * the mode admitted the turn, or with the reason it refused.

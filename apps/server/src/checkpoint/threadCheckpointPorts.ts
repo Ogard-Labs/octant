@@ -23,9 +23,12 @@ import {
   type CheckpointFolderlessThreadFacts,
   type CheckpointCheckoutThreadFacts,
 } from "@octant/domain";
-import type { ThreadCheckpointChatPort, ThreadCheckpointCodePort } from "./threadCheckpointService";
+import type {
+  ThreadCheckpointTextPort,
+  ThreadCheckpointCheckoutPort,
+} from "./threadCheckpointService";
 
-export interface CheckpointChatPortDeps {
+export interface CheckpointTextPortDeps {
   readonly readThreadWithoutFolder: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly readFolderlessThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
@@ -41,7 +44,9 @@ export interface CheckpointChatPortDeps {
  * touching the first, so a checkpoint restore adds a reason to call it rather
  * than a second way to do it.
  */
-export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCheckpointChatPort {
+export function createCheckpointFolderlessPort(
+  deps: CheckpointTextPortDeps,
+): ThreadCheckpointTextPort {
   return {
     facts: (
       threadId: ThreadId,
@@ -88,7 +93,7 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
   };
 }
 
-export interface CheckpointCodePortDeps {
+export interface CheckpointCheckoutPortDeps {
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /** The first journaled frame of one Code operation, which starts its turn. */
@@ -112,7 +117,9 @@ export interface CheckpointCodePortDeps {
  * branch so returning to a point never competes for the branch the original
  * work is still delivering on.
  */
-export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCheckpointCodePort {
+export function createCheckpointCodePort(
+  deps: CheckpointCheckoutPortDeps,
+): ThreadCheckpointCheckoutPort {
   return {
     facts: (
       threadId: ThreadId,

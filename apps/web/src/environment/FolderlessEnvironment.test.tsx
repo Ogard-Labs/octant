@@ -30,7 +30,7 @@ function chatTab(
   }) as Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "chat" }>;
 }
 
-function chatProject(): ProjectSummary {
+function memoryProject(): ProjectSummary {
   return {
     id: projectId,
     type: "chat",
@@ -120,7 +120,7 @@ describe("the text thread environment summary", () => {
         <FolderlessEnvironment
           controller={authoritative}
           environmentOpen
-          projects={[chatProject()]}
+          projects={[memoryProject()]}
           tab={tabA}
         >
           <div>First view</div>
@@ -129,7 +129,7 @@ describe("the text thread environment summary", () => {
           active={false}
           controller={authoritative}
           environmentOpen
-          projects={[chatProject()]}
+          projects={[memoryProject()]}
           tab={tabB}
         >
           <div>Second view</div>
@@ -194,7 +194,7 @@ describe("the text thread environment summary", () => {
           },
         }}
         environmentOpen
-        projects={[chatProject()]}
+        projects={[memoryProject()]}
         tab={tabA}
       >
         <div />
@@ -238,7 +238,7 @@ describe("the text thread environment summary", () => {
       <FolderlessEnvironment
         controller={{ ...base, activeView, readWholeThread, transcriptWindow: windowState }}
         environmentOpen
-        projects={[chatProject()]}
+        projects={[memoryProject()]}
         tab={tabA}
       >
         <div />
@@ -263,7 +263,7 @@ describe("the text thread environment summary", () => {
       <FolderlessEnvironment
         controller={{ ...base, readWholeThread, transcriptWindow: windowState }}
         environmentOpen
-        projects={[chatProject()]}
+        projects={[memoryProject()]}
         tab={tabA}
       >
         <div />
@@ -280,7 +280,7 @@ describe("the text thread environment summary", () => {
 
   it("leaves out a count of none, keeps Counting and Unavailable, and never drops a Project named for a number", async () => {
     const base = controller();
-    const zeroName = { ...chatProject(), name: "0 Ventures" } as ProjectSummary;
+    const zeroName = { ...memoryProject(), name: "0 Ventures" } as ProjectSummary;
     const first = render(
       <FolderlessEnvironment controller={base} environmentOpen projects={[zeroName]} tab={tabA}>
         <div />
@@ -300,7 +300,7 @@ describe("the text thread environment summary", () => {
           transcriptWindow: windowState,
         }}
         environmentOpen
-        projects={[chatProject()]}
+        projects={[memoryProject()]}
         tab={tabA}
       >
         <div />
@@ -319,7 +319,7 @@ describe("the text thread environment summary", () => {
           transcriptWindow: windowState,
         }}
         environmentOpen
-        projects={[chatProject()]}
+        projects={[memoryProject()]}
         tab={tabA}
       >
         <div />

@@ -17,8 +17,8 @@ const projectEnterpriseId = "20000000-0000-4000-8000-000000000023";
 
 const {
   listInbox,
-  codeProjects,
-  workProjects,
+  checkoutProjects,
+  folderProjects,
   modelsState,
   discardPickedCopy,
   pasteImage,
@@ -31,7 +31,7 @@ const {
   uploadAttachmentsMock,
 } = vi.hoisted(() => ({
   listInbox: vi.fn(async () => ({ rows: [] })),
-  codeProjects: vi.fn(async () => [
+  checkoutProjects: vi.fn(async () => [
     {
       projectId: "20000000-0000-4000-8000-000000000021",
       name: "Alpha",
@@ -57,7 +57,7 @@ const {
       connectedRepositoryHost: "github.example.com",
     },
   ]),
-  workProjects: vi.fn(async () => []),
+  folderProjects: vi.fn(async () => []),
   modelsState: {
     value: {
       options: [
@@ -140,9 +140,9 @@ vi.mock("../outbox/OutboxContext", () => ({
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: listInbox,
-  fetchMobileWorkProjects: workProjects,
-  fetchMobileCodeProjects: codeProjects,
-  createMobileChatWithFirstTurn: createChatMock,
+  fetchMobileFolderProjects: folderProjects,
+  fetchMobileCheckoutProjects: checkoutProjects,
+  createMobileTextThreadWithFirstTurn: createChatMock,
   createMobileScratchProject: createScratchMock,
   createMobileWorkFromPrompt: createWorkMock,
   createMobileCodeFromPrompt: createCodeMock,
@@ -504,8 +504,8 @@ describe("prompt links in NewThreadContext", () => {
       expect(draft.page.checkout?.workspace).toBe("current-checkout");
       await draft.loseReply();
       expect(createCodeMock.mock.calls[0]?.[0]).not.toHaveProperty("workspace");
-      const projects = await codeProjects();
-      codeProjects.mockResolvedValueOnce(
+      const projects = await checkoutProjects();
+      checkoutProjects.mockResolvedValueOnce(
         projects.map((project) => ({ ...project, newThreadWorkspace: "managed-worktree" })),
       );
       const next = { ...hostTransport };
@@ -1337,7 +1337,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(modelPickerControls.values).toEqual({ reasoningEffort: "high" });
     expect(page?.modelLabel).toBe("Sonnet · High");
 
-    // Sending the linked draft carries its draft-local option values to createMobileChatWithFirstTurn.
+    // Sending the linked draft carries its draft-local option values to createMobileTextThreadWithFirstTurn.
     await act(async () => {
       page?.onSubmit();
       await Promise.resolve();

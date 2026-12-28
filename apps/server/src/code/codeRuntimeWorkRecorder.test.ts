@@ -8,7 +8,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import {
   readCodeRuntimeWork,
   readCodeRuntimeWorkAggregateVersion,
-  reconcileCodeRestart,
+  reconcileCheckoutThreadRestart,
 } from "../persistence/checkoutThreadProjection";
 import {
   CodeGitOperationId,
@@ -186,7 +186,11 @@ describe("CodeRuntimeWorkRecorder", () => {
         commitOid: "a".repeat(40),
       });
 
-      reconcileCodeRestart({ connection, journal, reconciledAt: "2026-08-31T10:05:00.000Z" });
+      reconcileCheckoutThreadRestart({
+        connection,
+        journal,
+        reconciledAt: "2026-08-31T10:05:00.000Z",
+      });
 
       expect(
         readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(String(push.id))),

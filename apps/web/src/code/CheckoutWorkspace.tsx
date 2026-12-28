@@ -128,7 +128,7 @@ import {
   recoveredComposerThreadDraft,
 } from "../composer/composerStashDraft";
 import type { ComposerStashBinding, ComposerStashSubmission } from "../composer/useComposerStash";
-import { MAX_CODE_ATTACHMENT_BYTES, MAX_CODE_TURN_ATTACHMENTS } from "@octant/contracts";
+import { MAX_CHECKOUT_ATTACHMENT_BYTES, MAX_CHECKOUT_TURN_ATTACHMENTS } from "@octant/contracts";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type {
@@ -587,9 +587,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     enabled: !readOnly && !serverCheckout,
   });
   const hostAccounts = useHostProviderAccounts();
-  const serverCodeProjects = useServerCodeProjects().projects;
+  const serverCheckoutProjects = useServerCodeProjects().projects;
   const serverProject = serverCheckout
-    ? serverCodeProjectFor(serverCodeProjects, view?.thread.projectId)
+    ? serverCodeProjectFor(serverCheckoutProjects, view?.thread.projectId)
     : undefined;
   const displayReady = props.controller.conversationHistory === "loaded";
   // The host removed this thread's worktree folder: the thread keeps its
@@ -1925,8 +1925,8 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         threadId: props.threadId,
         binding: view.checkout.id,
       },
-      attachmentLimit: props.attachmentClient === undefined ? 0 : MAX_CODE_TURN_ATTACHMENTS,
-      attachmentByteLimit: MAX_CODE_ATTACHMENT_BYTES,
+      attachmentLimit: props.attachmentClient === undefined ? 0 : MAX_CHECKOUT_TURN_ATTACHMENTS,
+      attachmentByteLimit: MAX_CHECKOUT_ATTACHMENT_BYTES,
       readsImages: seesImages.takesImages !== false,
       context: ["file", "thread", "extension", "side-chat", "review", "continuation"],
     },

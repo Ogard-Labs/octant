@@ -12,7 +12,7 @@ export type CodeUtilityProps = Pick<
   | "appleProjectPath"
   | "appleToolchainClient"
   | "checkoutThreadController"
-  | "codeProviderGroups"
+  | "checkoutProviderGroups"
   | "hostBridge"
   | "projectClient"
   | "projectExtraFolders"
@@ -77,9 +77,9 @@ export function CodeUtilityModule(
           ? {}
           : { appleToolchainClient: props.appleToolchainClient })}
         controller={controller}
-        {...(props.codeProviderGroups === undefined
+        {...(props.checkoutProviderGroups === undefined
           ? {}
-          : { providerGroups: props.codeProviderGroups })}
+          : { providerGroups: props.checkoutProviderGroups })}
         {...(harnessAutoReviewSupported === undefined ? {} : { harnessAutoReviewSupported })}
         {...(autoReview === undefined ? {} : { autoReview })}
         {...(props.projectExtraFolders === undefined

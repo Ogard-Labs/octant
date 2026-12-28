@@ -27,7 +27,7 @@ const report = (parentMode: SideTaskReportOwed["parentMode"]) =>
     owedAt: now,
   });
 
-function chatPort(
+function folderlessThreadPort(
   lifecycle: ThreadWithoutFolder["lifecycle"],
   refusal?: FolderlessThreadServiceError,
 ) {
@@ -53,7 +53,7 @@ describe("a parent that cannot take a side task's report", () => {
   it.each(["deleting", "deleted"] as const)(
     "settles the report for good when the Chat parent is %s",
     async (lifecycle) => {
-      const { port, execute } = chatPort(lifecycle);
+      const { port, execute } = folderlessThreadPort(lifecycle);
       await expect(port.dispatch(parent, [report("chat")])).resolves.toMatchObject({
         kind: "refused",
       });
@@ -62,10 +62,10 @@ describe("a parent that cannot take a side task's report", () => {
   );
 
   it.each([
-    ["archived", chatPort("archived")],
+    ["archived", folderlessThreadPort("archived")],
     [
       "on a provider that takes no unattended turn",
-      chatPort(
+      folderlessThreadPort(
         "active",
         new FolderlessThreadServiceError({
           category: "unauthorized",
@@ -80,7 +80,7 @@ describe("a parent that cannot take a side task's report", () => {
   });
 
   it("counts a Chat parent changed a moment ago as busy, but not one whose model pool has no model", async () => {
-    const stale = chatPort(
+    const stale = folderlessThreadPort(
       "active",
       new FolderlessThreadServiceError({ category: "stale", message: "Chat thread changed." }),
     );
@@ -88,7 +88,7 @@ describe("a parent that cannot take a side task's report", () => {
       kind: "deferred",
       parentRunning: true,
     });
-    const noModel = chatPort(
+    const noModel = folderlessThreadPort(
       "active",
       new FolderlessThreadServiceError({
         category: "waiting",
@@ -102,7 +102,7 @@ describe("a parent that cannot take a side task's report", () => {
 
   it("says a deferred report waits for the parent's running turn, even one that ended during the try", async () => {
     let running = true;
-    const { port } = chatPort("active");
+    const { port } = folderlessThreadPort("active");
     const noted = noteRunningParent(port, () => {
       const answer = running;
       running = false;

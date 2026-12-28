@@ -44,7 +44,7 @@ import { ResearchRouter } from "../apps/server/src/chat/research/researchRouter"
 import { ThreadWorkService } from "../apps/server/src/chat/threadWorkService";
 import { ContextHarnessService } from "../apps/server/src/context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../apps/server/src/context/contextRuntime";
-import { CHAT_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/folderlessThreadProjection";
+import { FOLDERLESS_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/folderlessThreadProjection";
 import {
   Persistence,
   makePersistenceLive,
@@ -551,7 +551,7 @@ async function seedInto(input: {
       updatedAt: clock(),
     });
     persistence.journal.append({
-      aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
+      aggregate: { aggregateType: "chat-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
       expectedVersion: currentVersion,
       events: [
         {

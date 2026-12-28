@@ -1459,7 +1459,7 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         providerSessions: { answerApproval },
         projects: {
           projectType: () => "work",
-          isActiveWorkProject: () => true,
+          isActiveFolderProject: () => true,
           workCanonicalRoot: () => dir,
           threadProjectId: () => approval.projectId,
           threadProviderInstanceId: () => approval.providerInstanceId,

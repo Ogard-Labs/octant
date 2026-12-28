@@ -17,7 +17,7 @@ import { WorkPromotionEventStoreError } from "./workPromotionEventStore";
 import { WorkPromotionProjection } from "./workPromotionProjection";
 import {
   WorkPromotionService,
-  type WorkPromotionCheckoutThreadPort,
+  type FolderPromotionCheckoutThreadPort,
   type WorkPromotionProjectPort,
 } from "./workPromotionService";
 
@@ -52,7 +52,7 @@ const deliveryTarget = decodeCodeDeliveryTarget({
 interface TestHarness {
   service: WorkPromotionService;
   projection: WorkPromotionProjection;
-  checkoutThreadPort: WorkPromotionCheckoutThreadPort & {
+  checkoutThreadPort: FolderPromotionCheckoutThreadPort & {
     creations: Array<{
       proposalId: typeof ids.proposal;
       originArtifactRefs: ReadonlyArray<string>;

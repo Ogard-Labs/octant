@@ -14,7 +14,7 @@ import {
 } from "@octant/contracts";
 import { THREAD_EXPORT_FORMAT } from "@octant/contracts/thread-export";
 import { describe, expect, it } from "vitest";
-import { ThreadExportService, type ThreadExportCodePort } from "./threadExportService";
+import { ThreadExportService, type ThreadExportCheckoutPort } from "./threadExportService";
 
 const now = "2026-08-19T12:00:00.000Z";
 const windowId = "70000000-0000-4000-8000-000000000001";
@@ -33,7 +33,7 @@ function reference(contentId: string, digest: string) {
   return { contentId, digest: digest.repeat(64), byteLength: 12 };
 }
 
-function chatView() {
+function folderlessView() {
   return decodeFolderlessThreadView({
     thread: {
       id: threadId,
@@ -124,7 +124,7 @@ function service(
     readonly browserCaptures?: {
       readonly list: (threadId: string) => ReadonlyArray<unknown>;
     };
-    readonly code?: ThreadExportCodePort;
+    readonly code?: ThreadExportCheckoutPort;
     readonly toolCalls?: {
       readonly list: (mode: "chat" | "work", threadId: string) => ReadonlyArray<unknown>;
       readonly read?: (
@@ -198,7 +198,7 @@ function workFixture(): {
 
 describe("ThreadExportService", () => {
   it("prepares only speaker text for a private Chat or Work document", async () => {
-    const view = chatView();
+    const view = folderlessView();
     const fixture = service({
       chat: {
         ...view,
@@ -255,7 +255,7 @@ describe("ThreadExportService", () => {
     ).toBeUndefined();
   });
   it("exports a thread the caller can already read, with transcript, evidence, and a cut time", async () => {
-    const outcome = await service({ chat: chatView() }).exportThread(
+    const outcome = await service({ chat: folderlessView() }).exportThread(
       windowId as never,
       "local-window",
       { mode: "chat", threadId },
@@ -283,7 +283,7 @@ describe("ThreadExportService", () => {
 
   it("exports a key printed in the transcript as the redaction mark", async () => {
     const fakeKey = `sk-ant-api03-${"g".repeat(24)}`;
-    const view = chatView();
+    const view = folderlessView();
     const leaked = {
       ...view,
       contents: view.contents.map((content) =>
@@ -304,7 +304,7 @@ describe("ThreadExportService", () => {
     const jobId = "a1000000-0000-4000-8000-000000000021";
     const attachmentId = "a1000000-0000-4000-8000-000000000022";
     const outcome = await service({
-      chat: chatView(),
+      chat: folderlessView(),
       generatedImages: {
         listByScope: () => [
           {
@@ -363,7 +363,7 @@ describe("ThreadExportService", () => {
       capturedAt,
     });
     const outcome = await service({
-      chat: chatView(),
+      chat: folderlessView(),
       browserCaptures: {
         list: (id) => {
           listed.push(id);
@@ -410,7 +410,7 @@ describe("ThreadExportService", () => {
         return [record];
       },
     };
-    const chat = await service({ chat: chatView(), toolCalls }).exportThread(
+    const chat = await service({ chat: folderlessView(), toolCalls }).exportThread(
       windowId as never,
       "local-window",
       { mode: "chat", threadId },
@@ -433,7 +433,7 @@ describe("ThreadExportService", () => {
 
   it("exports a key a tool call's record somehow held as the redaction mark", async () => {
     const outcome = await service({
-      chat: chatView(),
+      chat: folderlessView(),
       toolCalls: {
         list: () => [
           {
@@ -452,7 +452,7 @@ describe("ThreadExportService", () => {
 
   it("leaves tool-call records out of an export a paired device asks for", async () => {
     const outcome = await service({
-      chat: chatView(),
+      chat: folderlessView(),
       toolCalls: {
         list: () => {
           throw new Error("a paired device must not reach the tool-call records");
@@ -466,10 +466,10 @@ describe("ThreadExportService", () => {
 
   it("exports a thread that kept no tool-call record exactly as it would without the record store", async () => {
     const withStore = await service({
-      chat: chatView(),
+      chat: folderlessView(),
       toolCalls: { list: () => [] },
     }).exportThread(windowId as never, "local-window", { mode: "chat", threadId });
-    const without = await service({ chat: chatView() }).exportThread(
+    const without = await service({ chat: folderlessView() }).exportThread(
       windowId as never,
       "local-window",
       { mode: "chat", threadId },
@@ -495,7 +495,7 @@ describe("ThreadExportService", () => {
       },
     };
     expect(
-      await service({ chat: chatView(), toolCalls }).readToolCallRecords(
+      await service({ chat: folderlessView(), toolCalls }).readToolCallRecords(
         windowId as never,
         "local-window",
         { mode: "chat", threadId, turnId },
@@ -523,7 +523,7 @@ describe("ThreadExportService", () => {
       },
     };
     expect(
-      await service({ chat: chatView(), toolCalls }).readToolCallRecords(
+      await service({ chat: folderlessView(), toolCalls }).readToolCallRecords(
         windowId as never,
         "remote-device",
         { mode: "chat", threadId, turnId },
@@ -544,7 +544,7 @@ describe("ThreadExportService", () => {
       }),
     ).toEqual({ kind: "refused", reason: "not-found" });
     expect(
-      await service({ chat: chatView(), toolCalls }).readToolCallRecords(
+      await service({ chat: folderlessView(), toolCalls }).readToolCallRecords(
         windowId as never,
         "local-window",
         { mode: "code", threadId, turnId },
@@ -554,7 +554,7 @@ describe("ThreadExportService", () => {
 
   it("leaves Browser captures out of an export a paired device asks for", async () => {
     const outcome = await service({
-      chat: chatView(),
+      chat: folderlessView(),
       browserCaptures: {
         list: () => {
           throw new Error("a paired device must not reach the captures");
@@ -595,13 +595,13 @@ describe("ThreadExportService", () => {
   });
 
   it("exports a thread without captures exactly as it would without the capture service", async () => {
-    const without = await service({ chat: chatView() }).exportThread(
+    const without = await service({ chat: folderlessView() }).exportThread(
       windowId as never,
       "local-window",
       { mode: "chat", threadId },
     );
     const empty = await service({
-      chat: chatView(),
+      chat: folderlessView(),
       browserCaptures: { list: () => [] },
     }).exportThread(windowId as never, "local-window", { mode: "chat", threadId });
     expect(JSON.stringify(empty)).toBe(JSON.stringify(without));
@@ -609,7 +609,7 @@ describe("ThreadExportService", () => {
 
   it("still exports the thread when its captures cannot be listed", async () => {
     const outcome = await service({
-      chat: chatView(),
+      chat: folderlessView(),
       browserCaptures: {
         list: () => {
           throw new Error("journal unavailable");
@@ -624,7 +624,7 @@ describe("ThreadExportService", () => {
   });
 
   it("lets a paired device export a thread it can already read", async () => {
-    const outcome = await service({ chat: chatView() }).exportThread(
+    const outcome = await service({ chat: folderlessView() }).exportThread(
       windowId as never,
       "remote-device",
       { mode: "chat", threadId },
@@ -634,7 +634,7 @@ describe("ThreadExportService", () => {
 
   it("refuses a provider or a thread the caller cannot read", async () => {
     expect(
-      await service({ chat: chatView() }).exportThread(windowId as never, "provider", {
+      await service({ chat: folderlessView() }).exportThread(windowId as never, "provider", {
         mode: "chat",
         threadId,
       }),
@@ -649,7 +649,7 @@ describe("ThreadExportService", () => {
 
   it("a Chat export lists a steered message as the person's, after its turn's reply", async () => {
     const steeredAt = decodeUtcTimestamp("2026-10-03T18:00:05.000Z");
-    const view = chatView();
+    const view = folderlessView();
     const chat = {
       ...view,
       turns: view.turns.map((turn) => ({
@@ -676,7 +676,7 @@ describe("ThreadExportService", () => {
 
   it("an export never lists what another agent steered in as the person's, also from before senders were kept", async () => {
     const steeredAt = decodeUtcTimestamp("2026-10-03T18:00:05.000Z");
-    const view = chatView();
+    const view = folderlessView();
     const chat = {
       ...view,
       turns: view.turns.map((turn) => ({
@@ -814,7 +814,7 @@ describe("ThreadExportService", () => {
         _operationId: unknown,
         contentId: string,
       ) => ({ bytes: new TextEncoder().encode(contentId === "prompt" ? prompt : "Done.") }),
-    } as unknown as ThreadExportCodePort;
+    } as unknown as ThreadExportCheckoutPort;
     const exports = service({ code });
 
     const read = await exports.exportThread(windowId as never, "local-window", {
@@ -942,7 +942,7 @@ describe("ThreadExportService", () => {
           ),
         };
       },
-    } as unknown as ThreadExportCodePort;
+    } as unknown as ThreadExportCheckoutPort;
 
     const outcome = await service({ code }).exportThread(windowId as never, "local-window", {
       mode: "code",

@@ -15,7 +15,7 @@ export const folderlessTurnKey = (turn: FolderlessTurnView): string => String(tu
  * waiting for the next message, a route receipt whose turn was never
  * accepted) comes from `head` alone, because only the newest read knows it.
  */
-export function joinChatViews(
+export function joinFolderlessViews(
   head: FolderlessThreadView,
   other: FolderlessThreadView,
   turns: ReadonlyArray<FolderlessTurnView>,
@@ -70,7 +70,7 @@ export function joinChatViews(
  * otherwise the two runs cannot be shown to touch, and the window replaces
  * what was held, taking its own bound on earlier turns.
  */
-export function refreshChatTail(
+export function refreshFolderlessTail(
   current: FolderlessThreadView,
   currentHasEarlier: boolean,
   newest: FolderlessThreadWindow,
@@ -80,17 +80,17 @@ export function refreshChatTail(
     return { view: newest.view, hasEarlier: newest.hasEarlier };
   }
   return {
-    view: joinChatViews(newest.view, current, refreshed.turns),
+    view: joinFolderlessViews(newest.view, current, refreshed.turns),
     hasEarlier: currentHasEarlier,
   };
 }
 
 /** Put an earlier page above a run of turns. */
-export function prependChatPage(
+export function prependFolderlessPage(
   current: FolderlessThreadView,
   page: FolderlessThreadView,
 ): FolderlessThreadView {
-  return joinChatViews(
+  return joinFolderlessViews(
     current,
     page,
     prependEarlierTurns(current.turns, page.turns, folderlessTurnKey),
@@ -98,12 +98,12 @@ export function prependChatPage(
 }
 
 /** Put a later page below a run of turns. */
-export function appendChatPage(
+export function appendFolderlessPage(
   current: FolderlessThreadView,
   page: FolderlessThreadView,
 ): FolderlessThreadView {
   const held = new Set(current.turns.map(folderlessTurnKey));
-  return joinChatViews(current, page, [
+  return joinFolderlessViews(current, page, [
     ...current.turns,
     ...page.turns.filter((turn) => !held.has(folderlessTurnKey(turn))),
   ]);

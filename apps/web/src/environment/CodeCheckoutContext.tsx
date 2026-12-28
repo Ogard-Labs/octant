@@ -1,7 +1,10 @@
-import type { CodeEnvironmentObservation } from "@octant/contracts";
+import type { CheckoutEnvironmentObservation } from "@octant/contracts";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
-export type CodeCheckoutFacts = Extract<CodeEnvironmentObservation, { readonly status: "ready" }>;
+export type CodeCheckoutFacts = Extract<
+  CheckoutEnvironmentObservation,
+  { readonly status: "ready" }
+>;
 
 /**
  * The checkout reading a pane may need beyond the ready facts: the whole
@@ -9,7 +12,7 @@ export type CodeCheckoutFacts = Extract<CodeEnvironmentObservation, { readonly s
  * answer with an observation at all.
  */
 export interface CodeCheckoutState {
-  readonly observation?: CodeEnvironmentObservation | undefined;
+  readonly observation?: CheckoutEnvironmentObservation | undefined;
   readonly errorMessage?: string | undefined;
 }
 
@@ -26,7 +29,7 @@ const CodeCheckoutContext = createContext<CodeCheckoutState | undefined>(undefin
  * would drop.
  */
 export function CodeCheckoutProvider(props: {
-  readonly observation?: CodeEnvironmentObservation | undefined;
+  readonly observation?: CheckoutEnvironmentObservation | undefined;
   readonly errorMessage?: string | undefined;
   readonly children: ReactNode;
 }) {

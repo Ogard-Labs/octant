@@ -108,7 +108,9 @@ const RESTING_CAPABILITIES: DockToolCapabilities = {
  */
 export function restingDockToolButtons(mode: ThreadRoute): DockToolButtonsModel {
   const capabilities =
-    mode === THREAD_ROUTE.text ? { ...RESTING_CAPABILITIES, chatMode: true } : RESTING_CAPABILITIES;
+    mode === THREAD_ROUTE.text
+      ? { ...RESTING_CAPABILITIES, folderlessMode: true }
+      : RESTING_CAPABILITIES;
   const tools = RIGHT_UTILITY_DOCK_SURFACES.filter(
     (surface) =>
       (surface.modes as ReadonlyArray<ThreadRoute>).includes(mode) &&

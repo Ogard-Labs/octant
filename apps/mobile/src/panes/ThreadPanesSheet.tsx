@@ -7,7 +7,7 @@ import { pullRequestStateInk } from "../ui/statusPresentation";
 import {
   listMobileThreadDirectory,
   loadMobileCodeBoardCard,
-  loadMobileCodeEnvironment,
+  loadMobileCheckoutEnvironment,
   loadMobileCodeFilePreview,
   loadMobileContextMeter,
   loadMobileGitHistory,
@@ -95,7 +95,7 @@ export interface ThreadPanesContentProps {
   readonly mode: MobileInboxMode;
   readonly threadId: string;
   /** The Project id for folder threads, used to list the bound folder in Files. */
-  readonly workProjectId?: string | undefined;
+  readonly folderProjectId?: string | undefined;
   /** The checkout thread once loaded; Environment, Review, and Files need its Project and checkout. */
   readonly checkoutThread: ThreadWithCheckout | undefined;
   readonly hasGitCheckout: boolean;
@@ -330,7 +330,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
               mode={props.mode}
               threadId={props.threadId}
               transport={props.transport}
-              workProjectId={props.workProjectId}
+              folderProjectId={props.folderProjectId}
             />
           ) : active === "context" ? (
             <ContextPane mode={props.mode} threadId={props.threadId} transport={props.transport} />
@@ -481,7 +481,7 @@ function EnvironmentPane(props: {
   const [createPrOpen, setCreatePrOpen] = useState(false);
   const key = `${props.transport.hostId}:${props.scope.threadId}:${String(refreshEpoch)}`;
   const environment = usePaneRead(
-    () => loadMobileCodeEnvironment(props.transport, props.scope),
+    () => loadMobileCheckoutEnvironment(props.transport, props.scope),
     `env:${key}`,
   );
   const servers = usePaneRead(
@@ -1329,7 +1329,7 @@ function FilesPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
-  readonly workProjectId: string | undefined;
+  readonly folderProjectId: string | undefined;
   readonly codeScope: PaneScope | undefined;
 }) {
   const { colors } = useTheme();
@@ -1347,11 +1347,11 @@ function FilesPane(props: {
             threadId: props.codeScope.threadId,
             checkoutId: props.codeScope.checkoutId,
           } as const)
-      : props.mode === THREAD_ROUTE.folder && props.workProjectId !== undefined
+      : props.mode === THREAD_ROUTE.folder && props.folderProjectId !== undefined
         ? ({
             mode: THREAD_ROUTE.folder,
             threadId: props.threadId,
-            projectId: props.workProjectId,
+            projectId: props.folderProjectId,
           } as const)
         : undefined;
 

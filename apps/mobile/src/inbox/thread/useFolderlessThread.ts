@@ -11,13 +11,13 @@ import {
   latestActiveFolderlessAttempt,
   latestRetryableFolderlessAttempt,
   latestUsageLimitedFolderlessAttempt,
-  loadMobileChatTail,
+  loadMobileFolderlessTail,
   loadMobileEarlierFolderlessTurns,
   MobileInboxFailure,
-  prependChatPage,
+  prependFolderlessPage,
   retryMobileFolderlessTurn,
   sendMobileFolderlessTurn,
-  type MobileChatTail,
+  type MobileFolderlessTail,
   type MobileModelOption,
 } from "@octant/client-runtime";
 import type {
@@ -27,7 +27,7 @@ import type {
   ThreadWorkItem,
 } from "@octant/contracts";
 import { folderlessSettingsToSend } from "../modelSettings";
-import { runChatEventLoop } from "./chatEventLoop";
+import { runFolderlessEventLoop } from "./folderlessEventLoop";
 import { modelOptionForThread } from "./pendingAttachments";
 import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
@@ -35,7 +35,7 @@ import { useRecentThread } from "./useRecentThread";
 import { useThreadAttachments } from "./useThreadAttachments";
 import { t } from "../../language/translate";
 
-export interface ChatModelChoice {
+export interface FolderlessModelChoice {
   readonly selectedId: string;
   readonly values: ProviderModelOptionValues | undefined;
 }
@@ -106,7 +106,7 @@ export function useFolderlessThread(
     [identity],
   );
   const applyTail = useCallback(
-    (tail: MobileChatTail) => {
+    (tail: MobileFolderlessTail) => {
       // Frames that came while the window was on its way are already shown, and
       // the stream will not bring them again. A window that lacks them is old.
       const shown = liveSequence.current;
@@ -127,7 +127,7 @@ export function useFolderlessThread(
     if (transport === undefined || threadId === undefined) {
       return Promise.reject(new Error("No thread selected."));
     }
-    return loadMobileChatTail(transport, threadId, heldNow);
+    return loadMobileFolderlessTail(transport, threadId, heldNow);
   }, [heldNow, threadId, transport]);
   const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments(THREAD_ROUTE.text, {
@@ -236,12 +236,12 @@ export function useFolderlessThread(
     if (!enabled || !hasView || start === undefined) return;
     if (transport === undefined || identity === undefined || threadId === undefined) return;
     const controller = new AbortController();
-    void runChatEventLoop({
+    void runFolderlessEventLoop({
       transport,
       threadId,
       view: () => viewRef.current ?? start,
       reread: async () => {
-        const tail = await loadMobileChatTail(transport, threadId, heldNow);
+        const tail = await loadMobileFolderlessTail(transport, threadId, heldNow);
         if (guard.isSelected(identity)) {
           setHasEarlier(tail.hasEarlier);
           ui.setLoadError?.(undefined);
@@ -328,7 +328,7 @@ export function useFolderlessThread(
     choiceWaits && modelOptionId !== undefined
       ? { selectedId: modelOptionId, values: chosenValues }
       : undefined;
-  const restoreModelChoice = (choice: ChatModelChoice) => {
+  const restoreModelChoice = (choice: FolderlessModelChoice) => {
     if (toolsOff) return;
     const model = modelOptions.find((option) => option.id === choice.selectedId);
     if (!model) return;
@@ -477,7 +477,7 @@ export function useFolderlessThread(
         setEarlier("idle");
         return;
       }
-      showView(prependChatPage(current, loadedPage.page));
+      showView(prependFolderlessPage(current, loadedPage.page));
       setHasEarlier(loadedPage.hasEarlier);
       setEarlier("idle");
     } catch {

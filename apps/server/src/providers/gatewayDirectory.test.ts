@@ -18,7 +18,7 @@ import { Cause, Effect, Exit, Fiber, Option, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeAnthropicCompatibleDriver } from "./anthropicCompatibleDriver";
-import { chatStream } from "./foundryDirectory.test-support";
+import { folderlessStream } from "./foundryDirectory.test-support";
 import {
   GATEWAY_CLIENT,
   GATEWAY_ISSUER,
@@ -77,7 +77,7 @@ const gateways: ReadonlyArray<{
     name: "OpenAI-compatible",
     baseUrl: "https://llm.example.test/v1/",
     otherBaseUrl: "https://llm-staging.example.test/v1/",
-    stream: chatStream,
+    stream: folderlessStream,
     make: (input) =>
       makeOpenAiCompatibleDriver({
         instanceId,

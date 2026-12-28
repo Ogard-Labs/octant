@@ -46,7 +46,7 @@ vi.mock("./app/ThreadPaneContainer", async (original) => {
 });
 
 // Observe streamed Chat workspace renders without altering rendered behavior.
-const chatBoundary = vi.hoisted(() => ({
+const folderlessThreadBoundary = vi.hoisted(() => ({
   observing: false,
   renders: 0,
   latest: undefined as import("./chat/FolderlessWorkspace").FolderlessWorkspaceProps | undefined,
@@ -57,9 +57,9 @@ vi.mock("./chat/FolderlessWorkspace", async (original) => {
   return {
     ...actual,
     FolderlessWorkspace: (props: import("./chat/FolderlessWorkspace").FolderlessWorkspaceProps) => {
-      if (chatBoundary.observing) {
-        chatBoundary.renders += 1;
-        chatBoundary.latest = props;
+      if (folderlessThreadBoundary.observing) {
+        folderlessThreadBoundary.renders += 1;
+        folderlessThreadBoundary.latest = props;
       }
       return createElement(actual.FolderlessWorkspace, props);
     },
@@ -90,7 +90,7 @@ vi.mock("./palette/useCommandSkills", async (original) => {
 // Server Projects come from the host's catalog, which no test here serves; this
 // lets one test name them.
 const serverProjectsStub = vi.hoisted(() => ({
-  projects: [] as ReadonlyArray<import("./projects/serverProjectEntries").ServerCodeProject>,
+  projects: [] as ReadonlyArray<import("./projects/serverProjectEntries").ServerCheckoutProject>,
 }));
 vi.mock("./projects/serverProjectEntries", async (original) => {
   const actual = await original<typeof import("./projects/serverProjectEntries")>();
@@ -315,7 +315,7 @@ const firstSendDisk = useFirstSendDisk(createdFolderlessThreadId, folderThreadId
 
 export {
   paneBoundary,
-  chatBoundary,
+  folderlessThreadBoundary,
   commandAudience,
   serverProjectsStub,
   federationGate,

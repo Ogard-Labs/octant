@@ -7,7 +7,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
-import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
+import { RemoteAccessDefaults, RemoteFolderlessGenerationDefaults } from "./RemoteAccessDefaults";
 
 const settings = {
   defaultExecutionPolicy: "approval-gated",
@@ -415,7 +415,7 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("shows Ask again for a Chat Project holding a retained image generation choice and hides when none is kept", async () => {
-    const chatProject = decodeProjectSummary({
+    const memoryProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000099",
       type: "chat",
       name: "Research",
@@ -430,7 +430,7 @@ describe("default modes on a browser the host's own person paired", () => {
         modelId: "gpt-image-2",
       },
     });
-    let current = chatProject;
+    let current = memoryProject;
     const executeProject = vi.fn(async () => {
       const { imageGenerationChoice: _removed, ...rest } = current;
       current = decodeProjectSummary({ ...rest, version: current.version + 1 });
@@ -442,13 +442,13 @@ describe("default modes on a browser the host's own person paired", () => {
     } as unknown as ProjectClient;
     const user = userEvent.setup();
 
-    render(<RemoteChatGenerationDefaults connected projectClient={projectClient} />);
+    render(<RemoteFolderlessGenerationDefaults connected projectClient={projectClient} />);
 
     const button = await screen.findByRole("button", { name: "Ask again" });
     await user.click(button);
     expect(executeProject).toHaveBeenCalledWith({
       kind: "change-project-image-generation-choice",
-      projectId: chatProject.id,
+      projectId: memoryProject.id,
       expectedVersion: 2,
     });
     await waitFor(() =>

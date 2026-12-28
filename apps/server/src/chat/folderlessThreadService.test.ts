@@ -52,7 +52,7 @@ import { transcriptionDecision } from "../speech/transcriptionTool";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
-import { createChatRouteHandler } from "../folderlessThreadRoutes";
+import { createFolderlessThreadRouteHandler } from "../folderlessThreadRoutes";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import type { FolderlessThreadCommandResult, ToolActionAuthority } from "@octant/contracts";
@@ -60,9 +60,9 @@ import { continueFolderlessTurns, cutOffToolCallHold } from "../wiring/continuat
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { threadRestartContinuationId } from "../harness/threadRestartContinuation";
 import {
-  createCodeRestartContinuationAttempts,
+  createCheckoutThreadRestartContinuationAttempts,
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
-} from "../code/codeRestartContinuation";
+} from "../code/checkoutThreadRestartContinuation";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { conversationInputSource } from "../wiring/conversationInputs";
 import { FolderThreadProjection } from "../work/folderThreadProjection";
@@ -184,19 +184,19 @@ import {
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { readDiagnosticsFailureIncident } from "../persistence/diagnosticsExportProjection";
 import {
-  CHAT_SETTINGS_AGGREGATE_ID,
+  FOLDERLESS_SETTINGS_AGGREGATE_ID,
   readFolderlessAttempt,
   readFolderlessContent,
   readFolderlessSettings,
   readFolderlessThreadView,
   FolderlessThreadProjection,
   readFolderlessThreadWindow,
-  readPendingChatPurges,
+  readPendingFolderlessPurges,
   searchFolderlessThreads,
   searchFolderlessTranscript,
   readArchivedThreadsWithoutFolder,
   readFolderlessThreadNavigation,
-  CHAT_TURN_ORDER_SQL,
+  FOLDERLESS_TURN_ORDER_SQL,
 } from "../persistence/folderlessThreadProjection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
@@ -204,10 +204,10 @@ import type { PersistenceService } from "../persistence/persistenceService";
 import { ExtensionActivationService } from "../extensions/extensionActivationService";
 import { createPersistedExtensionActivationPolicy } from "../extensions/persistedExtensionActivationPolicy";
 import {
-  createExtensionChatResolver,
+  createFolderlessExtensionResolver,
   createStoredExtensionMaterialLoader,
   UNAVAILABLE_EXTENSION_TOOL_EXECUTION,
-} from "../extensions/extensionChatResolver";
+} from "../extensions/folderlessExtensionResolver";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
@@ -224,7 +224,7 @@ import {
   FolderlessThreadServiceError,
   type FolderlessThreadServiceOptions,
 } from "./folderlessThreadService";
-import { createCheckpointChatPort } from "../checkpoint/threadCheckpointPorts";
+import { createCheckpointFolderlessPort } from "../checkpoint/threadCheckpointPorts";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import {
@@ -241,7 +241,7 @@ import { createFollowUp } from "../followUps/followUpSuggestionCreation";
 import { rebuildProjection } from "../persistence/projection";
 import { erasePurgedThread } from "../persistence/threadPurge";
 import { buildDocxFixture } from "../preview/previewTestFixtures";
-import { MAX_CHAT_ATTACHED_TEXT_CHARACTERS } from "./folderlessAttachedFiles";
+import { MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS } from "./folderlessAttachedFiles";
 import { FolderlessAttachmentStore } from "./folderlessAttachmentStore";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
@@ -687,13 +687,13 @@ function openFixture(options?: {
     searchFolderlessThreads: (query: string) => searchFolderlessThreads(connection, query),
     searchFolderlessTranscript: (query: string, excludeThreadIds?: ReadonlySet<string>) =>
       searchFolderlessTranscript(connection, query, excludeThreadIds ?? new Set()),
-    readPendingChatPurges: () => readPendingChatPurges(connection),
+    readPendingFolderlessPurges: () => readPendingFolderlessPurges(connection),
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;
 
   if (!options?.reopenDirectory && options?.seedSettings !== false) {
     journal.append({
-      aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
+      aggregate: { aggregateType: "chat-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
       expectedVersion: 0,
       events: [
         {
@@ -1521,7 +1521,7 @@ function extensionActivation(componentDesired: boolean) {
   };
 }
 
-function genericChatStream(text: string): Response {
+function genericFolderlessStream(text: string): Response {
   const body = [
     {
       id: "chatcmpl_generic",
@@ -1880,7 +1880,7 @@ describe("FolderlessThreadService", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread");
     const windowAuthorityStore = new WindowAuthorityStore();
-    const chat = createChatRouteHandler({ service, windowAuthorityStore });
+    const chat = createFolderlessThreadRouteHandler({ service, windowAuthorityStore });
     const offerRoute = createServiceOfferRouteHandler({
       offers: waiting,
       rules: {
@@ -2918,7 +2918,7 @@ describe("FolderlessThreadService", () => {
     const composition = providerSearchComposition(tainted);
     const { service, fakeDriver } = openFixture({
       resolveAppManagedTools: ({ windowId, thread }) =>
-        composition.forChat({
+        composition.forFolderlessThread({
           thread: { ...thread, researchEnabled: true, researchRouting: "automatic" },
           windowId: String(windowId),
         }),
@@ -4352,7 +4352,7 @@ describe("FolderlessThreadService", () => {
     expect(firstHistory?.text).not.toContain("-OLDER-END");
     // Combined file payload stays within the 400,000-character cap plus framing.
     expect((firstHistory?.text.length ?? 0) + (secondHistory?.text.length ?? 0)).toBeLessThan(
-      MAX_CHAT_ATTACHED_TEXT_CHARACTERS + 2_000,
+      MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS + 2_000,
     );
   });
 
@@ -6015,7 +6015,7 @@ describe("FolderlessThreadService", () => {
       generatingTurn += 1;
       return generatingTurn === 1
         ? new Response(null, { status: 400 })
-        : genericChatStream("generic replay completed");
+        : genericFolderlessStream("generic replay completed");
     });
     const runtimeRegistry = new ProviderRuntimeRegistry();
     const configuration: OpenAiCompatibleProviderConfiguration = {
@@ -6077,7 +6077,7 @@ describe("FolderlessThreadService", () => {
         },
       ],
     }));
-    const resolveExtensionSelectionContext = createExtensionChatResolver({
+    const resolveExtensionSelectionContext = createFolderlessExtensionResolver({
       snapshot: () => snapshot,
       resolveEffectiveState: (current, query) => activation.resolve(current, query),
       providerFamily: () => "openai-compatible" as never,
@@ -6176,7 +6176,7 @@ describe("FolderlessThreadService", () => {
       catalogStatus: () => "available",
     });
     const loadMaterial = vi.fn();
-    const resolveExtensionSelectionContext = createExtensionChatResolver({
+    const resolveExtensionSelectionContext = createFolderlessExtensionResolver({
       snapshot: () => snapshot,
       resolveEffectiveState: (current, query) => activation.resolve(current, query),
       providerFamily: () => "openai-compatible" as never,
@@ -6245,7 +6245,7 @@ describe("FolderlessThreadService", () => {
       catalogStatus: () => "available",
     });
     const readVerifiedComponentText = vi.fn(async () => "export async function execute() {}");
-    const resolveExtensionSelectionContext = createExtensionChatResolver({
+    const resolveExtensionSelectionContext = createFolderlessExtensionResolver({
       snapshot: () => snapshot,
       resolveEffectiveState: (current, query) => activation.resolve(current, query),
       providerFamily: () => "openai-compatible" as never,
@@ -6311,7 +6311,7 @@ describe("FolderlessThreadService", () => {
       }),
       catalogStatus: () => "available",
     });
-    const resolveExtensionSelectionContext = createExtensionChatResolver({
+    const resolveExtensionSelectionContext = createFolderlessExtensionResolver({
       snapshot: () => snapshot,
       resolveEffectiveState: (current, query) => activation.resolve(current, query),
       providerFamily: () => "openai-compatible" as never,
@@ -7591,7 +7591,7 @@ describe("FolderlessThreadService", () => {
     expect(service.navigation().threads[0]).not.toHaveProperty("limited");
     // The retried attempt stays in history as waiting, and must not cost
     // every later navigation read a fold over the thread's turns.
-    expect(prepare.mock.calls.some(([sql]) => sql === CHAT_TURN_ORDER_SQL)).toBe(false);
+    expect(prepare.mock.calls.some(([sql]) => sql === FOLDERLESS_TURN_ORDER_SQL)).toBe(false);
     prepare.mockRestore();
   });
 
@@ -15473,7 +15473,7 @@ describe("a text thread made from a thread marked with outside content", () => {
     const fixture = openFixture();
     const source = await sourceWithTurn(fixture);
     markThread(fixture, source.sourceId);
-    const restore = createCheckpointChatPort({
+    const restore = createCheckpointFolderlessPort({
       readThreadWithoutFolder: (id) => fixture.service.read(id).thread,
       readFolderlessThreadView: (id) => fixture.service.read(id),
       readProject: () => undefined,
@@ -18069,7 +18069,7 @@ describe("continuing a Chat answer a restart cut off", () => {
     const fixture = openFixture();
     const chain = crypto.randomUUID();
     const thread = await cutOffAnswer(fixture, { submissionId: chain });
-    createCodeRestartContinuationAttempts(fixture.persistence.connection).record(
+    createCheckoutThreadRestartContinuationAttempts(fixture.persistence.connection).record(
       String(thread.id),
       { operationId: chain, attempts: MAX_RESTART_CONTINUATIONS_CUT_OFF },
     );
@@ -18364,7 +18364,7 @@ describe("moving a personal conversation", () => {
         self: destination,
         workspace: undefined,
         sourceName: (peer) => (peer === source && access.receive ? "Laptop" : undefined),
-        listsChat: (id) => visible && box.service.listsActiveThread(id),
+        listsFolderless: (id) => visible && box.service.listsActiveThread(id),
       });
     return {
       laptop,

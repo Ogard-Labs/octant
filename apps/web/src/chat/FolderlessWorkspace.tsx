@@ -59,7 +59,7 @@ import type { AutomationClient, ThreadMentionClient } from "@octant/client-runti
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
 import {
   buildImageAttachmentCapability,
-  chatFileRefusal,
+  folderlessFileRefusal,
   COMPOSER_IMAGE_MEDIA_TYPES,
   supportsAttachmentFile,
 } from "./composerAttachmentCapability";
@@ -95,7 +95,7 @@ import { ComposerPoolControl } from "../providers/ComposerPoolControl";
 import {
   accountMoveContinuesOn,
   accountMoveCopiesSession,
-  chatSessionTail,
+  folderlessSessionTail,
   pendingThreadHandoff,
   undeliveredHandoff,
 } from "../providers/conversationHandoff";
@@ -116,7 +116,7 @@ import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import type { CitedFile } from "../markdown/citedFile";
 import {
-  ChatPendingQuestions,
+  FolderlessPendingQuestions,
   FolderlessTranscript,
   type FolderlessTranscriptProps,
 } from "./FolderlessTranscript";
@@ -161,7 +161,7 @@ import {
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import type { HostId } from "@octant/contracts/host";
-import { MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/folderless-threads";
+import { MAX_FOLDERLESS_TURN_ATTACHMENTS } from "@octant/contracts/folderless-threads";
 import { MAX_COMPOSER_ATTACHMENT_BYTES } from "./composerAttachmentCapability";
 import {
   attachmentCountRefusal,
@@ -307,7 +307,7 @@ interface PendingAttachment {
   readonly file: File;
 }
 
-interface ChatSendContext {
+interface FolderlessSendContext {
   readonly attachmentIds: ReadonlyArray<FolderlessAttachmentId>;
   readonly previewSelections: ReadonlyArray<PreviewContextSelection>;
   readonly canvasSelections: ReadonlyArray<CanvasContextSelection>;
@@ -405,7 +405,8 @@ function OrdinaryFolderlessWorkspace(
             attempt !== undefined && attempt.outcome !== "queued" && attempt.outcome !== "streaming"
           );
         }).length;
-  const chatStarted = view !== undefined && view.turns.some((turn) => turn.attempts.length > 0);
+  const folderlessStarted =
+    view !== undefined && view.turns.some((turn) => turn.attempts.length > 0);
   const accountMoveTargets =
     view === undefined || props.providerGroups === undefined
       ? []
@@ -417,7 +418,7 @@ function OrdinaryFolderlessWorkspace(
   // text when the selected provider keeps its own session and the conversation
   // so far is not in one of its sessions; the person sees that boundary above
   // the composer before sending.
-  const sessionTail = chatSessionTail(view?.turns ?? []);
+  const sessionTail = folderlessSessionTail(view?.turns ?? []);
   // A branch whose turns are all copies of its original's has no session of
   // its own: its first message starts one from text, and no move copies one.
   const branchWithoutOwnTurn =
@@ -860,8 +861,9 @@ function OrdinaryFolderlessWorkspace(
     let stop: (() => void) | undefined;
     let closed = false;
     void import("../composer/threadFileOffers").then(
-      ({ takeChatFiles }) => {
-        if (!closed) stop = takeChatFiles(offeredThreadId, (file) => takeOfferedFile.current(file));
+      ({ takeFolderlessFiles }) => {
+        if (!closed)
+          stop = takeFolderlessFiles(offeredThreadId, (file) => takeOfferedFile.current(file));
       },
       () => {},
     );
@@ -923,7 +925,7 @@ function OrdinaryFolderlessWorkspace(
   // next file only once this one has a verdict, and Send is enabled again as
   // soon as no upload is in flight, so waiting on the host's discard left a
   // gap in which a message went out without the rest of the drop.
-  const attachChatFile = (
+  const attachFolderlessFile = (
     file: File,
   ): Promise<
     { readonly status: "accepted" } | { readonly status: "refused"; readonly reason: string }
@@ -944,16 +946,16 @@ function OrdinaryFolderlessWorkspace(
       setAttachmentStatus({ kind: "failed", message });
       return Promise.resolve({ status: "refused", reason: message });
     }
-    // A turn takes at most MAX_CHAT_TURN_ATTACHMENTS files and the host
+    // A turn takes at most MAX_FOLDERLESS_TURN_ATTACHMENTS files and the host
     // refuses a send with more, so a draft past it could not go out until the
     // person removed some. Files still uploading count, and the uploading ref
     // is kept current here: a drop hands its files over in one tick, before
     // the state that renders their chips does.
     if (
       pendingAttachmentsRef.current.length + uploadingAttachmentsRef.current.length >=
-      MAX_CHAT_TURN_ATTACHMENTS
+      MAX_FOLDERLESS_TURN_ATTACHMENTS
     ) {
-      const message = attachmentCountRefusal(MAX_CHAT_TURN_ATTACHMENTS);
+      const message = attachmentCountRefusal(MAX_FOLDERLESS_TURN_ATTACHMENTS);
       setAttachmentStatus({ kind: "failed", message });
       return Promise.resolve({ status: "refused", reason: message });
     }
@@ -991,7 +993,7 @@ function OrdinaryFolderlessWorkspace(
         const refusal =
           (isImageAttachment(file)
             ? undefined
-            : chatFileRefusal(
+            : folderlessFileRefusal(
                 providerState.observation,
                 view.thread.modelId,
                 { type: mediaType },
@@ -1057,7 +1059,7 @@ function OrdinaryFolderlessWorkspace(
       }
     })();
   };
-  takeOfferedFile.current = attachChatFile;
+  takeOfferedFile.current = attachFolderlessFile;
   const connectionLost = props.controller.status === "disconnected";
   const canvasClient = props.canvasClient;
   const imageClient = props.imageGenerationClient ?? props.imageResults;
@@ -1251,7 +1253,7 @@ function OrdinaryFolderlessWorkspace(
         composerId: thread.id,
         threadId: thread.id,
       },
-      attachmentLimit: MAX_CHAT_TURN_ATTACHMENTS,
+      attachmentLimit: MAX_FOLDERLESS_TURN_ATTACHMENTS,
       attachmentByteLimit: MAX_COMPOSER_ATTACHMENT_BYTES,
       readsImages: imageAttachmentCapability.kind === "supported",
       context: [
@@ -1313,7 +1315,7 @@ function OrdinaryFolderlessWorkspace(
           const mediaType = attachmentMediaType(file);
           const bytes = new Uint8Array(await file.arrayBuffer());
           if (!isImageAttachment(file)) {
-            const refusal = chatFileRefusal(
+            const refusal = folderlessFileRefusal(
               providerState.observation,
               thread.modelId,
               { type: mediaType },
@@ -1586,7 +1588,7 @@ function OrdinaryFolderlessWorkspace(
     });
   }
 
-  function consumeContext(context: ChatSendContext): void {
+  function consumeContext(context: FolderlessSendContext): void {
     const attachmentIds = new Set(context.attachmentIds.map((id) => String(id)));
     setPendingAttachments((current) => {
       const next = current.filter((attachment) => !attachmentIds.has(String(attachment.id)));
@@ -1690,7 +1692,7 @@ function OrdinaryFolderlessWorkspace(
       ).trim();
       const attachmentIds = claimedAttachments.map((attachment) => attachment.id);
       if (outgoing.trim().length === 0 && attachmentIds.length === 0) return false;
-      const context: ChatSendContext = {
+      const context: FolderlessSendContext = {
         attachmentIds,
         canvasSelections: canvasSelectionsForSend,
         extensionReceipts: extensionReceiptsForSend,
@@ -2403,7 +2405,7 @@ function OrdinaryFolderlessWorkspace(
               proposal cards. It draws nothing while nothing asks. */}
           <PendingRequests>
             {readOnly ? null : (
-              <ChatPendingQuestions
+              <FolderlessPendingQuestions
                 onAnswerQuestion={({
                   turnId,
                   attemptId,
@@ -2533,7 +2535,7 @@ function OrdinaryFolderlessWorkspace(
                 canvas: pendingCanvasSelections.length,
                 receipts: pendingExtensionSelections.length,
               },
-              () => chatPromptsNewestFirst(view, folderlessTurnSender),
+              () => folderlessPromptsNewestFirst(view, folderlessTurnSender),
             )}
             stash={stash}
             readOnly={readOnly}
@@ -2689,7 +2691,7 @@ function OrdinaryFolderlessWorkspace(
             model={{
               // Without picker groups there is no ownership to reason about, so a
               // started thread's fallback keeps only its own model.
-              options: chatStarted
+              options: folderlessStarted
                 ? providerState.modelOptions.filter(
                     (option) => option.id === String(view.thread.modelId),
                   )
@@ -2723,7 +2725,7 @@ function OrdinaryFolderlessWorkspace(
                   },
                 })}
             {...(threadDropKey === undefined ? {} : { threadDropKey })}
-            onFileSelected={attachChatFile}
+            onFileSelected={attachFolderlessFile}
             onModelChange={(modelId) => {
               // The same queue as the picker rail's selection: a model switch the
               // queue cannot see is one an option change cannot know it has to
@@ -2742,7 +2744,7 @@ function OrdinaryFolderlessWorkspace(
                   // Any earlier attempt ties the thread to its provider's
                   // session, if the provider keeps one. See
                   // startedConversationPickerGroups for which moves stay open.
-                  providerGroups: chatStarted
+                  providerGroups: folderlessStarted
                     ? startedConversationPickerGroups(props.providerGroups, {
                         providerInstanceId: view.thread.providerInstanceId,
                         modelId: view.thread.modelId,
@@ -3033,7 +3035,7 @@ function OrdinaryFolderlessWorkspace(
                   },
                 })}
             provider={{
-              options: chatStarted
+              options: folderlessStarted
                 ? providerState.providerOptions.filter(
                     (option) => option.id === String(view.thread.providerInstanceId),
                   )
@@ -3272,7 +3274,7 @@ function researchBackend(
 }
 
 /** The person's own prompts in a text thread, newest first: none that anyone else sent. */
-function chatPromptsNewestFirst(
+function folderlessPromptsNewestFirst(
   view: FolderlessThreadView,
   senderOf: FolderlessTurnSender,
 ): ReadonlyArray<SentPrompt> {

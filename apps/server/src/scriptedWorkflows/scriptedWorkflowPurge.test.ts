@@ -737,7 +737,7 @@ describe("erasing a Code Project during a Code creation", () => {
     const host = await RealWorkflowHost.create();
     hosts.push(host);
     host.codeProject = true;
-    const erasing = () => host.engine.ownership.isErasing(host.codeProjectId);
+    const erasing = () => host.engine.ownership.isErasing(host.checkoutProjectId);
     // Every recovery the workflow asks Code for, and whether the barrier stood.
     const recoveries: Array<{ readonly threadId: string; readonly erasing: boolean }> = [];
     host.wrapCode = (code) => ({
@@ -823,7 +823,7 @@ describe("erasing a Code Project during a Code creation", () => {
 
 function eraseCodeProject(host: RealWorkflowHost) {
   return host.boot.json("/api/host-control/thread-purge", "POST", {
-    scope: { kind: "project", projectId: host.codeProjectId },
+    scope: { kind: "project", projectId: host.checkoutProjectId },
     confirm: true,
   });
 }

@@ -41,7 +41,7 @@ import {
   decodeFolderTurnState,
   decodeFolderTurnRequestId,
   decodeFolderTurnId,
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   ReplayCursor,
   type EventEnvelope,
   type Project,
@@ -171,7 +171,7 @@ describe("owner Work access recovery", () => {
 const ids = {
   window: decodeWindowId("72000000-0000-4000-8000-000000000001"),
   project: decodeProjectId("72000000-0000-4000-8000-000000000002"),
-  chatProject: decodeProjectId("72000000-0000-4000-8000-000000000003"),
+  memoryProject: decodeProjectId("72000000-0000-4000-8000-000000000003"),
   thread: decodeThreadId("72000000-0000-4000-8000-000000000004"),
   provider: "72000000-0000-4000-8000-000000000005",
   binding: "72000000-0000-4000-8000-000000000008",
@@ -1491,7 +1491,7 @@ describe("FolderThreadService", () => {
       providerEnabled: false,
       accessibleProjects: [],
       project: {
-        id: ids.chatProject,
+        id: ids.memoryProject,
         type: "chat",
         name: "Chat only",
         lifecycle: "active",
@@ -3655,7 +3655,7 @@ describe("a Work Project's highest level", () => {
         thread({ access: "full-access", fullAccessSandbox: true }),
         thread({ id: planning, access: "plan", planReturnAccess: "auto" }),
         thread({ id: within, access: "ask-first" }),
-        thread({ id: elsewhere, projectId: ids.chatProject, access: "full-access" }),
+        thread({ id: elsewhere, projectId: ids.memoryProject, access: "full-access" }),
       ],
       project: limited("ask-first"),
       clock: () => later,
@@ -4960,7 +4960,7 @@ describe("forking a folder thread from one of its turns", () => {
               ],
             }
           : {}),
-        capabilities: WORK_TURN_CAPABILITIES,
+        capabilities: FOLDER_TURN_CAPABILITIES,
         acceptedAt: now,
       });
       turns.apply({

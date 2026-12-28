@@ -84,7 +84,7 @@ export function sessionAnswers(view: NativeHarnessSessionView): ReadonlyArray<Th
 }
 
 /** The questions a text thread's replies asked while they were being written. */
-export function chatAnswers(view: FolderlessThreadView): ReadonlyArray<ThreadAnswer> {
+export function folderlessThreadAnswers(view: FolderlessThreadView): ReadonlyArray<ThreadAnswer> {
   return newestFirst(
     view.turns
       .flatMap((turn) => turn.attempts)

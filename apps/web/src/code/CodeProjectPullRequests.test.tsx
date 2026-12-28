@@ -29,7 +29,7 @@ const projectA = "10000000-0000-4000-8000-000000000001";
 const projectB = "10000000-0000-4000-8000-000000000002";
 const projectAId = decodeProjectId(projectA);
 const projectBId = decodeProjectId(projectB);
-const workProjectId = decodeProjectId("10000000-0000-4000-8000-000000000003");
+const folderProjectId = decodeProjectId("10000000-0000-4000-8000-000000000003");
 const threadId = "20000000-0000-4000-8000-000000000001";
 const generatedAt = "2026-08-22T08:00:00.000Z";
 
@@ -2250,7 +2250,7 @@ describe("CodeProjectPullRequests", () => {
           })
         }
         presentation="dock"
-        projectId={workProjectId}
+        projectId={folderProjectId}
         refresh={async () => view()}
       />,
     );

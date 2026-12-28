@@ -1,7 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { managedMoveCommand } from "../environment/personalCodeMoves";
+import { managedMoveCommand } from "../environment/personalCheckoutMoves";
 import { personalMoveHistory } from "../environment/personalMoveHistory";
 import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import {
@@ -57,7 +57,7 @@ import { CodePlannerService } from "./codePlannerService";
 import {
   CheckoutThreadService,
   type CodeForkPoint,
-  type CodePersistencePort,
+  type CheckoutThreadPersistencePort,
   type CheckoutThreadServiceOptions,
 } from "./checkoutThreadService";
 import {
@@ -188,7 +188,7 @@ function harness(
     readonly cloneDependencies?: ManagedWorktreeServiceOptions["cloneDependencies"];
     readonly runDependencyClone?: ManagedCheckoutThreadCreationDeps["runDependencyClone"];
     /** A real journal, for what a creation leaves behind; defaults to a mock. */
-    readonly journal?: CodePersistencePort["journal"];
+    readonly journal?: CheckoutThreadPersistencePort["journal"];
     /** The host store the real journal writes to, for which mode holds an id. */
     readonly connection?: SqliteConnection;
     readonly uuid?: () => string;
@@ -261,7 +261,7 @@ function harness(
     replay: vi.fn(() => []),
     replayAggregate: vi.fn(() => []),
   };
-  const persistence: CodePersistencePort = {
+  const persistence: CheckoutThreadPersistencePort = {
     journal: options.journal ?? journal,
     readCheckoutSettings: () => undefined,
     readThreadWithCheckout: (id) =>
@@ -1253,7 +1253,7 @@ describe("a thread made from a thread marked with outside content", () => {
   it("leaves no mark on a thread whose creation fails after the mark", async () => {
     const host = markingHost();
     host.markSource();
-    const failingJournal: CodePersistencePort["journal"] = {
+    const failingJournal: CheckoutThreadPersistencePort["journal"] = {
       append: (request) => {
         if (JSON.stringify(request).includes('"eventName":"thread.created@1"')) {
           throw new Error("disk full");

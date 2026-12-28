@@ -32,7 +32,7 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import type { HostId } from "@octant/contracts/host";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import { useCodeCheckoutObservation } from "../environment/CodeCheckoutContext";
-import { useCodeEnvironmentController } from "../environment/useCodeEnvironmentController";
+import { useCheckoutEnvironmentController } from "../environment/useCheckoutEnvironmentController";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWakeStatus } from "../projects/useCloudMachineProjectWake";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
@@ -113,7 +113,7 @@ export default function CodeWorkspaceTab(props: {
   // only once the checkout is actually broken, so no read runs just for text
   // while the checkout is healthy.
   const contextCheckout = useCodeCheckoutObservation();
-  const checkoutEnvironment = useCodeEnvironmentController({
+  const checkoutEnvironment = useCheckoutEnvironmentController({
     ...(props.projectClient === undefined ? {} : { client: props.projectClient }),
     enabled:
       contextCheckout === undefined &&
@@ -137,10 +137,10 @@ export default function CodeWorkspaceTab(props: {
     () => nativeCodeWorkspaceApprovals(props.hostBridge, view),
     [props.hostBridge, view?.thread.id, view?.thread.projectId],
   );
-  const serverCodeProjects = useServerCodeProjects().projects;
+  const serverCheckoutProjects = useServerCodeProjects().projects;
   const serverProject =
     view?.checkout.kind === "remote-root" && view.thread.id === props.tab.threadId
-      ? serverCodeProjectFor(serverCodeProjects, view.thread.projectId)
+      ? serverCodeProjectFor(serverCheckoutProjects, view.thread.projectId)
       : undefined;
   // CodeWorkspace owns the auto-wake request and placeholder; here we only
   // read wake readiness so file and test fetches wait until the machine runs.

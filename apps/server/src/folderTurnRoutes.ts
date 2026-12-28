@@ -1,6 +1,6 @@
 import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
-  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
   FolderTurnFailure as FolderTurnFailureSchema,
   decodeFolderAttachmentId,
   decodeFolderAttachmentMediaType,
@@ -11,7 +11,7 @@ import {
   decodeFolderThreadTranscriptWindow,
   decodeFolderThreadTranscriptWindowRequest,
   decodeFolderTurnStreamFrame,
-  MAX_WORK_TURN_STREAM_FRAME_BYTES,
+  MAX_FOLDER_TURN_STREAM_FRAME_BYTES,
   decodeCancelFolderTurnCommand,
   decodeFolderTurnCancelResult,
   decodeFolderThreadRewindResult,
@@ -143,7 +143,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
   const now = dependencies.now ?? Date.now;
   const heldStreams = new HeldStreamReaders();
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
-  const fileLimit = dependencies.maxFileBodySize ?? MAX_WORK_ATTACHMENT_BYTES;
+  const fileLimit = dependencies.maxFileBodySize ?? MAX_FOLDER_ATTACHMENT_BYTES;
 
   const hubActTurnRefusal = (
     request: Request,
@@ -611,7 +611,7 @@ function folderTurnStreamResponse(input: {
         if (next.done === true) return close();
         const frame = decodeFolderTurnStreamFrame(next.value);
         const line = encoder.encode(JSON.stringify(frame));
-        if (line.byteLength > MAX_WORK_TURN_STREAM_FRAME_BYTES) {
+        if (line.byteLength > MAX_FOLDER_TURN_STREAM_FRAME_BYTES) {
           // A client refuses a heavier line and would ask for the same one at
           // every reconnect. A settled turn that kept thousands of tool steps
           // weighs this much, so the view reads the transcript instead and
@@ -819,7 +819,7 @@ function readAttachmentIdentity(url: URL): {
   if (
     !Number.isSafeInteger(byteLength) ||
     byteLength <= 0 ||
-    byteLength > MAX_WORK_ATTACHMENT_BYTES ||
+    byteLength > MAX_FOLDER_ATTACHMENT_BYTES ||
     !/^[a-f0-9]{64}$/.test(digest)
   ) {
     throw new FolderTurnRouteRejected("Work attachment reference is invalid.", 400);
@@ -867,7 +867,7 @@ function readAttachmentFileReference(url: URL): {
     keys !== "attachment,byteLength,digest,thread" ||
     !Number.isSafeInteger(byteLength) ||
     byteLength <= 0 ||
-    byteLength > MAX_WORK_ATTACHMENT_BYTES ||
+    byteLength > MAX_FOLDER_ATTACHMENT_BYTES ||
     !/^[a-f0-9]{64}$/.test(digest)
   ) {
     throw new FolderTurnRouteRejected("Work attachment reference is invalid.", 400);

@@ -39,8 +39,8 @@ import {
 } from "./personMemoryStore";
 import type { SpendCeilingTurnRequest } from "../spendCeilingService";
 import {
-  chatLastMessageAt,
-  chatPersonMessages,
+  folderlessLastMessageAt,
+  folderlessPersonMessages,
   codeLastMessageAt,
   codePersonMessages,
   personMemorySpend,
@@ -304,7 +304,7 @@ describe("person memory", () => {
       byteLength: 1,
     });
     const turnId = Schema.decodeUnknownSync(FolderlessTurnId);
-    const messages = chatPersonMessages(
+    const messages = folderlessPersonMessages(
       {
         turns: [
           { id: turnId("dddddddd-0000-4000-8000-000000000001"), userMessageRef: asked },
@@ -2014,7 +2014,7 @@ describe("which turns the person typed", () => {
       ],
     };
 
-    const messages = chatPersonMessages(view, 60, (turn) =>
+    const messages = folderlessPersonMessages(view, 60, (turn) =>
       h.store.countsAsPersonWords({ mode: "chat", threadId: THREAD_1, ...turn }),
     );
 
@@ -2042,7 +2042,7 @@ describe("which turns the person typed", () => {
       { messageId: unmarkedId, body: "A button said this", steeredAt: "2026-11-01T12:25:00.000Z" },
       { messageId: steeredId, body: "I always use pnpm", steeredAt: "2026-11-01T12:30:00.000Z" },
     ]);
-    const messages = chatPersonMessages(
+    const messages = folderlessPersonMessages(
       {
         turns: [
           {
@@ -2063,7 +2063,9 @@ describe("which turns the person typed", () => {
       ["I always use pnpm", true],
     ]);
     expect(
-      chatLastMessageAt("2026-11-01T12:10:00.000Z", [{ steeredAt: "2026-11-01T12:30:00.000Z" }]),
+      folderlessLastMessageAt("2026-11-01T12:10:00.000Z", [
+        { steeredAt: "2026-11-01T12:30:00.000Z" },
+      ]),
     ).toBe("2026-11-01T12:30:00.000Z");
   });
 
@@ -2078,7 +2080,7 @@ describe("which turns the person typed", () => {
       digest: "a".repeat(64),
       byteLength: 1,
     });
-    const messages = chatPersonMessages(
+    const messages = folderlessPersonMessages(
       {
         turns: [
           {

@@ -155,7 +155,7 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
       props.onSettingsChange({ nextMessageSuggestions: next }),
     value: settings.nextMessageSuggestions,
   };
-  const chatRows = (
+  const textThreadRows = (
     <>
       {showChat}
       <NextMessageSuggestionsModeSetting {...suggestions} mode={THREAD_ROUTE.text} />
@@ -175,14 +175,14 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
           title="Text conversations and folder threads"
         >
           {props.folderlessThreadController?.bootstrap === undefined ? (
-            <SettingGroup label="Text conversations">{chatRows}</SettingGroup>
+            <SettingGroup label="Text conversations">{textThreadRows}</SettingGroup>
           ) : (
             <FolderlessSettingsView
               {...(props.folderlessThreadController.settingsMessage === undefined
                 ? {}
                 : { message: props.folderlessThreadController.settingsMessage })}
               focusedSetting={focusedSetting}
-              leading={chatRows}
+              leading={textThreadRows}
               onOpenProviders={props.onOpenProviders}
               onUpdate={props.folderlessThreadController.updateSettings}
               {...(props.providerController?.snapshot === undefined

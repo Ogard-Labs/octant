@@ -188,7 +188,7 @@ export interface ManagedCloneServiceOptions {
  * The window that confirmed may be closed by then, so the host binds it.
  */
 export interface ManagedCloneProjectPort {
-  createCodeProject(input: {
+  createCheckoutProject(input: {
     readonly windowId: WindowId;
     readonly name: string;
     readonly receiptId: BindingReceiptId;
@@ -1407,7 +1407,7 @@ export class ManagedCloneService {
     const projects = this.#projects;
     if (projects === undefined) return undefined;
     try {
-      const created = await projects.createCodeProject({
+      const created = await projects.createCheckoutProject({
         windowId,
         name,
         receiptId: receipt.receiptId,

@@ -120,7 +120,7 @@ function fixture(options?: {
     readFolderlessThreadView: () => undefined,
     readFolderlessContent: () => undefined,
     searchFolderlessThreads: () => [],
-    readPendingChatPurges: () => [],
+    readPendingFolderlessPurges: () => [],
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;
   journal.append({

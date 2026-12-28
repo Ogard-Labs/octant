@@ -184,7 +184,7 @@ export interface SidebarContainerProps {
     | "reopenCheckoutThread"
     | "requestMoveToProject"
     | "requestPromoteScratchProject"
-    | "retryChat"
+    | "retryFolderlessTurn"
     | "retryCode"
     | "retryProjects"
     | "retryWork"
@@ -230,15 +230,15 @@ export interface SidebarContainerProps {
   readonly activeFolderThreadId?: string;
   readonly allProjects: ProjectController["allProjects"];
   readonly availabilityByProject: ProjectController["availabilityByProject"];
-  readonly chatErrorMessage?: string;
-  readonly chatProjectThreadListRequest?: {
+  readonly folderlessThreadErrorMessage?: string;
+  readonly memoryProjectThreadListRequest?: {
     readonly projectId: ProjectId;
     readonly sequence: number;
   };
   readonly folderlessThreadReadCursorStore: ReturnType<
     typeof createFolderlessThreadReadCursorStore
   >;
-  readonly chatStatus: FolderlessThreadController["status"];
+  readonly folderlessThreadStatus: FolderlessThreadController["status"];
   readonly checkoutThreadReadCursorStore: CheckoutThreadReadCursorStore;
   readonly codeStatus: CheckoutThreadControllerStatus;
   readonly codeErrorMessage?: string | undefined;
@@ -323,10 +323,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     activeFolderThreadId,
     allProjects,
     availabilityByProject,
-    chatErrorMessage,
-    chatProjectThreadListRequest,
+    folderlessThreadErrorMessage,
+    memoryProjectThreadListRequest,
     folderlessThreadReadCursorStore,
-    chatStatus,
+    folderlessThreadStatus,
     checkoutThreadReadCursorStore,
     codeStatus,
     contextHealthByProject,
@@ -384,7 +384,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     openSelectedProject,
     openSettings,
     renameCheckoutThread,
-    retryChat,
+    retryFolderlessTurn,
     retryProjects,
     searchEveryThread,
     updateSettings,
@@ -705,12 +705,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     isEnvironmentSelected(environmentSelection, String(LOCAL_HOST_ID));
   const readyModes = useMemo(() => {
     const status = {
-      [THREAD_ROUTE.text]: chatStatus,
+      [THREAD_ROUTE.text]: folderlessThreadStatus,
       [THREAD_ROUTE.folder]: workStatus,
       [THREAD_ROUTE.checkout]: codeStatus,
     };
     return modes.filter((mode) => showLocal && status[mode] === "ready");
-  }, [chatStatus, codeStatus, modes, showLocal, workStatus]);
+  }, [folderlessThreadStatus, codeStatus, modes, showLocal, workStatus]);
   const pendingThreadSources: ProjectThreadSource[] = [];
   if (codeStatus !== "ready") {
     pendingThreadSources.push({
@@ -1004,10 +1004,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             })}
         {...(showLocal && textThreadsEnabled
           ? {
-              ...(chatErrorMessage === undefined
+              ...(folderlessThreadErrorMessage === undefined
                 ? {}
-                : { textThreadErrorMessage: chatErrorMessage }),
-              ...(chatStatus === "ready" ? {} : { textThreadStatus: chatStatus }),
+                : { textThreadErrorMessage: folderlessThreadErrorMessage }),
+              ...(folderlessThreadStatus === "ready"
+                ? {}
+                : { textThreadStatus: folderlessThreadStatus }),
             }
           : {})}
         navigation={placeNavigation}
@@ -1019,7 +1021,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onOpenNavigator={openNavigator}
         onOpenSettings={(deepLink) => void openSettings(deepLink)}
         {...(props.zenEnabled ? { onOpenZen: () => void enterZen() } : {})}
-        onRetryTextThreads={retryChat}
+        onRetryTextThreads={retryFolderlessTurn}
         {...(githubIssuesReadAvailable ? { githubIssuesReadAvailable: true } : {})}
         inboxCount={inboxCount}
         todosCount={todosCount}
@@ -1168,8 +1170,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     }}
                     {...(activeProjectId === undefined ? {} : { activeProjectId })}
                     {...(activeMode === THREAD_ROUTE.text &&
-                    chatProjectThreadListRequest !== undefined
-                      ? { expandProjectThreadsRequest: chatProjectThreadListRequest }
+                    memoryProjectThreadListRequest !== undefined
+                      ? { expandProjectThreadsRequest: memoryProjectThreadListRequest }
                       : {})}
                     {...(openThreadKey === undefined ? {} : { activeThreadId: openThreadKey })}
                     {...(openThreadKeys === undefined || openThreadKeys.length === 0

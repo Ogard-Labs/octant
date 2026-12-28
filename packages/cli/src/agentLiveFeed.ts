@@ -67,14 +67,14 @@ export function followAgentThread(
   if (session.stream === undefined) return;
   const follow =
     mode === THREAD_ROUTE.text
-      ? followChat
+      ? followFolderlessThread
       : mode === THREAD_ROUTE.folder
         ? followWork
         : followCode;
   void follow(session, threadId, wake, signal).catch(() => undefined);
 }
 
-async function followChat(
+async function followFolderlessThread(
   session: OpenedLocalControlSession,
   threadId: string,
   wake: AgentWake,

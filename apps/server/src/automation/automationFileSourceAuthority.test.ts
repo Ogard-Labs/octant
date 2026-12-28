@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
-import { CodexProviderInstance, WorkProject } from "@octant/contracts";
+import { CodexProviderInstance, FolderProject } from "@octant/contracts";
 import { captureAutomationDefinitionSnapshot } from "./automationRunIdentity";
 import { automationDefinitionFixture, AUTOMATION_TEST_IDS } from "./automationTestFixtures";
 import { resolveAutomationFileSourceAuthority } from "./automationFileSourceAuthority";
@@ -17,7 +17,7 @@ function fixture() {
     },
     nextDueAt: null,
   });
-  let project = Schema.decodeUnknownSync(WorkProject)({
+  let project = Schema.decodeUnknownSync(FolderProject)({
     id: definition.projectId,
     name: "Inputs",
     type: "work",
@@ -71,20 +71,20 @@ function fixture() {
     captured,
     mutations: {
       archived: () => {
-        project = Schema.decodeUnknownSync(WorkProject)({
+        project = Schema.decodeUnknownSync(FolderProject)({
           ...project,
           lifecycle: "archived",
           version: 2,
         });
       },
       root: () => {
-        project = Schema.decodeUnknownSync(WorkProject)({
+        project = Schema.decodeUnknownSync(FolderProject)({
           ...project,
           binding: { canonicalRoot: "/replacement" },
         });
       },
       binding: () => {
-        project = Schema.decodeUnknownSync(WorkProject)({
+        project = Schema.decodeUnknownSync(FolderProject)({
           ...project,
           bindingHistory: [
             { ...project.bindingHistory[0], revisionId: "11111111-1111-4111-8111-111111111111" },
@@ -101,7 +101,7 @@ function fixture() {
         model = false;
       },
       policy: () => {
-        project = Schema.decodeUnknownSync(WorkProject)({
+        project = Schema.decodeUnknownSync(FolderProject)({
           ...project,
           version: 2,
           providerPolicy: { mode: "whitelist", providerInstanceIds: [] },

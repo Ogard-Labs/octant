@@ -277,7 +277,7 @@ function UserTurn(props: { readonly text: string; readonly at: string }) {
  * running a command. Built from the same parts and classes
  * `CheckoutWorkspace` draws a turn with, minus the controller behind them.
  */
-function CodeTranscriptScene() {
+function CheckoutTranscriptScene() {
   const startedAt = beforeNow(14);
   const liveCommand = runningCommand(RUNNING_ACTIVITY, startedAt);
   return (
@@ -2422,8 +2422,8 @@ interface SurfaceRenderer {
 }
 
 export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
-  { id: "code-transcript", render: () => <CodeTranscriptScene /> },
-  { id: "code-transcript-end", render: () => <CodeTranscriptScene /> },
+  { id: "code-transcript", render: () => <CheckoutTranscriptScene /> },
+  { id: "code-transcript-end", render: () => <CheckoutTranscriptScene /> },
   { id: "message-queue", render: () => <MessageQueueScene /> },
   { id: "composer-pills", render: () => <ComposerPillsScene /> },
   { id: "composer-pills-agents", render: () => <ComposerPillsScene /> },

@@ -112,7 +112,7 @@ export interface MobileTurnTargets {
   readonly reply?: { readonly turnId: string; readonly attemptId: string };
 }
 
-export interface MobileChatMessage {
+export interface MobileTextMessage {
   readonly content: FolderlessContentBody;
   readonly targets?: MobileTurnTargets;
 }
@@ -122,7 +122,7 @@ export interface MobileChatMessage {
  * offers. A turn a rewind removed or an edit replaced is left out, as it is on
  * the desktop; Chat's `contents` also carry the text of those turns.
  */
-export function mobileChatMessages(view: FolderlessThreadView): ReadonlyArray<MobileChatMessage> {
+export function mobileTextMessages(view: FolderlessThreadView): ReadonlyArray<MobileTextMessage> {
   const active = activeFolderlessTurns(view.turns);
   const activeIds = new Set(active.map((turn) => String(turn.id)));
   const turnRefs = (turn: FolderlessThreadView["turns"][number]): ReadonlyArray<string> => [
@@ -189,7 +189,7 @@ export function mobileChatMessages(view: FolderlessThreadView): ReadonlyArray<Mo
   // Emit contents in active turn and attempt order rather than the host's
   // content-id order (random UUIDs), so prompts, retry replies, and anchored
   // handoff dividers always appear chronologically.
-  const ordered: MobileChatMessage[] = [];
+  const ordered: MobileTextMessage[] = [];
   const emitted = new Set<string>();
   const emit = (contentId: string): void => {
     if (emitted.has(contentId) || hidden.has(contentId) || auxiliary.has(contentId)) return;

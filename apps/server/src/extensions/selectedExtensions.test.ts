@@ -1,6 +1,6 @@
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { resolveDraftExtensionReference } from "@octant/plugin-host";
-import { buildCatalogs } from "./extensionChatResolver";
+import { buildCatalogs } from "./folderlessExtensionResolver";
 import { decodeWindowId, decodeThreadWithFolderGrant } from "@octant/contracts";
 import {
   decodeExtensionSnapshot,
@@ -23,7 +23,7 @@ import { createPersistedExtensionActivationPolicy } from "./persistedExtensionAc
 import {
   createStoredExtensionMaterialLoader,
   type ExtensionToolExecutionPort,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 
 const digest = `sha256:${"a".repeat(64)}`;
 const windowId = decodeWindowId("94000000-0000-4000-8000-000000000020");

@@ -178,7 +178,7 @@ jobs:
             cd apps/server
             export OCTANT_DATA_DIR="$RUNNER_TEMP/octant-sandbox-b"
             ../../node_modules/.bin/vitest run --project unit --testTimeout=30000 --maxWorkers=1 \
-              src/environment/personalCodeMoves.integration.test.ts
+              src/environment/personalCheckoutMoves.integration.test.ts
           '
 
           failed=0

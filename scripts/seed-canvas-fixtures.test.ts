@@ -11,7 +11,7 @@ import {
   makePersistenceLive,
   type PersistenceService,
 } from "../apps/server/src/persistence/persistenceService";
-import { CHAT_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/folderlessThreadProjection";
+import { FOLDERLESS_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/folderlessThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../apps/server/src/shellService";
 import { CANVAS_FIXTURE_NAMES, SEED_MARKER_FILE, seedCanvasFixtures } from "./seed-canvas-fixtures";
 
@@ -132,7 +132,10 @@ describe("seeding Canvas fixtures", () => {
     const now = new Date(Date.now() - 60_000).toISOString();
     await inspect(dataDirectory, (persistence) =>
       persistence.journal.append({
-        aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
+        aggregate: {
+          aggregateType: "chat-settings",
+          aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID,
+        },
         expectedVersion: 0,
         events: [
           {

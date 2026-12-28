@@ -26,7 +26,7 @@ import { appToolHostLines } from "../providers/appToolHostLines";
  * reported a window. File mentions are required entries, so exceeding this
  * refuses the turn instead of sending an unplanned 64k-character dump.
  */
-export const WORK_TURN_SAFE_INPUT_TOKENS = 24_000;
+export const FOLDER_TURN_SAFE_INPUT_TOKENS = 24_000;
 
 /**
  * Where a Work turn's files go. Whether a document becomes a file at all is
@@ -89,7 +89,7 @@ export function planFolderTurnContext(input: {
 }): FolderTurnContextPlan {
   const providerInstanceId = decodeProviderInstanceId(input.providerInstanceId);
   const modelId = decodeProviderModelId(input.modelId);
-  const budget = input.safeInputBudget ?? WORK_TURN_SAFE_INPUT_TOKENS;
+  const budget = input.safeInputBudget ?? FOLDER_TURN_SAFE_INPUT_TOKENS;
   const blocksByEntryId = new Map<string, ProviderContextBlock>();
   const contributions = [
     ...(input.leading ?? []),

@@ -594,7 +594,7 @@ export function admittedParentWorkContext(
   }
 }
 
-export interface AdmittedChatConversationInput {
+export interface AdmittedFolderlessConversationInput {
   readonly threadId: ThreadId;
   readonly purpose: Extract<
     ConversationSelectionPurpose,
@@ -629,8 +629,8 @@ export interface AdmittedChatConversationInput {
  * accepted, so it is counted as an unfinished reply instead. The turn being
  * sent is not in the projection yet, so it is never part of its own handoff.
  */
-export function admittedChatConversationContext(
-  input: AdmittedChatConversationInput,
+export function admittedFolderlessConversationContext(
+  input: AdmittedFolderlessConversationInput,
 ): AgentRunParentContextSelection {
   try {
     const thread = input.readThread(input.threadId);

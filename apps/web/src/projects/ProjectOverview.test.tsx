@@ -266,7 +266,7 @@ describe("ProjectOverview", () => {
   it("offers every Project a switch, on until the person turns it off, that lets agents write its memory without asking", async () => {
     const user = userEvent.setup();
     const onAgentMemoryWritesChange = vi.fn(async () => true);
-    const chatProject = {
+    const memoryProject = {
       id: "20000000-0000-4000-8000-000000000004",
       name: "Reading list",
       lifecycle: "active",
@@ -286,7 +286,7 @@ describe("ProjectOverview", () => {
         project={project}
       />
     );
-    const { rerender } = render(overview(chatProject));
+    const { rerender } = render(overview(memoryProject));
 
     openTab("Memory");
     const toggle = screen.getByRole("switch", {
@@ -295,9 +295,9 @@ describe("ProjectOverview", () => {
     expect(toggle).toBeChecked();
     expect(toggle).toHaveAccessibleDescription(/Full access never asks/);
     await user.click(toggle);
-    expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(chatProject.id, false);
+    expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(memoryProject.id, false);
 
-    rerender(overview({ ...chatProject, agentMemoryWrites: "disabled" } as ProjectSummary));
+    rerender(overview({ ...memoryProject, agentMemoryWrites: "disabled" } as ProjectSummary));
     expect(
       screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
     ).not.toBeChecked();
@@ -306,7 +306,7 @@ describe("ProjectOverview", () => {
   it("lets the person restore video confirmation separately from image confirmation", async () => {
     const user = userEvent.setup();
     const onGenerationAskAgain = vi.fn(async () => true);
-    const chatProject = {
+    const memoryProject = {
       id: "20000000-0000-4000-8000-000000000004",
       name: "Reading list",
       lifecycle: "active",
@@ -326,11 +326,11 @@ describe("ProjectOverview", () => {
         project={project}
       />
     );
-    const { rerender } = render(overview(chatProject));
+    const { rerender } = render(overview(memoryProject));
     expect(screen.queryByRole("button", { name: "Ask again" })).not.toBeInTheDocument();
 
     const withImage = {
-      ...chatProject,
+      ...memoryProject,
       imageGenerationChoice: {
         profileInstanceId: "20000000-0000-4000-8000-0000000000a1",
         modelId: "gpt-image-2",
@@ -350,13 +350,13 @@ describe("ProjectOverview", () => {
     const video = screen.getByRole("region", { name: "Video generation" });
     expect(video).toHaveTextContent("gemini-omni-1.2-flash");
     await user.click(within(video).getByRole("button", { name: "Ask again" }));
-    expect(onGenerationAskAgain).toHaveBeenCalledExactlyOnceWith(chatProject.id, "video");
+    expect(onGenerationAskAgain).toHaveBeenCalledExactlyOnceWith(memoryProject.id, "video");
 
     rerender(overview(withImage));
     expect(screen.queryByRole("region", { name: "Video generation" })).not.toBeInTheDocument();
     const image = screen.getByRole("region", { name: "Image generation" });
     await user.click(within(image).getByRole("button", { name: "Ask again" }));
-    expect(onGenerationAskAgain).toHaveBeenLastCalledWith(chatProject.id, "image");
+    expect(onGenerationAskAgain).toHaveBeenLastCalledWith(memoryProject.id, "image");
   });
 
   it("remembers hidden developer actions for one writing Project without changing its grants", async () => {
@@ -595,7 +595,7 @@ describe("ProjectOverview", () => {
   it("composes the Chat overview into a virtual Chat Project", () => {
     render(
       <ProjectOverview
-        chatOverview={<section aria-label="Project overview">Chat-only overview</section>}
+        memoryProjectOverview={<section aria-label="Project overview">Chat-only overview</section>}
         onArchive={vi.fn()}
         onRelink={vi.fn()}
         onRename={vi.fn()}
@@ -1278,7 +1278,7 @@ describe("ProjectOverview", () => {
 });
 
 describe("ProjectOverview threads and recent activity", () => {
-  const chatProject = {
+  const memoryProject = {
     id: "20000000-0000-4000-8000-000000000010",
     name: "Launch planning",
     lifecycle: "active",
@@ -1297,7 +1297,7 @@ describe("ProjectOverview threads and recent activity", () => {
           onArchive={vi.fn()}
           onRelink={vi.fn()}
           onRename={vi.fn()}
-          project={chatProject}
+          project={memoryProject}
         />
       </ProjectThreadsProvider>,
     );
@@ -1311,14 +1311,14 @@ describe("ProjectOverview threads and recent activity", () => {
       status: "ready",
       threads: [
         {
-          projectId: String(chatProject.id),
+          projectId: String(memoryProject.id),
           threadId: "thread-older",
           title: "Kickoff notes",
           updatedAt: "2026-08-10T09:00:00.000Z",
         },
         {
           followUp: true,
-          projectId: String(chatProject.id),
+          projectId: String(memoryProject.id),
           threadId: "thread-newer",
           title: "Launch checklist",
           unread: true,
@@ -1383,7 +1383,7 @@ describe("ProjectOverview threads and recent activity", () => {
           onArchive={vi.fn()}
           onRelink={vi.fn()}
           onRename={vi.fn()}
-          project={chatProject}
+          project={memoryProject}
         />
       </ProjectThreadsProvider>,
     );
@@ -1401,7 +1401,7 @@ describe("ProjectOverview threads and recent activity", () => {
           onArchive={vi.fn()}
           onRelink={vi.fn()}
           onRename={vi.fn()}
-          project={chatProject}
+          project={memoryProject}
         />
       </ProjectThreadsProvider>,
     );
@@ -1415,7 +1415,7 @@ describe("ProjectOverview threads and recent activity", () => {
         onArchive={vi.fn()}
         onRelink={vi.fn()}
         onRename={vi.fn()}
-        project={chatProject}
+        project={memoryProject}
       />,
     );
 

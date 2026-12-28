@@ -19,7 +19,7 @@ import {
   launchModelPair,
   resolveOrchestrationModelOptionValues,
   folderThreadAccessOfPosture,
-  workProjectNewThreadAccess,
+  folderProjectNewThreadAccess,
   folderAccessOfMode,
   type OfferedProviderModels,
 } from "@octant/domain";
@@ -390,7 +390,7 @@ export interface CrossProjectLaunchHostDeps {
     | Parameters<typeof defaultPermissionModeFor>[0]["settings"]
     | undefined;
   /** Work Settings' level for a new thread, when it is saved. */
-  readonly workDefaultAccess: () => FolderThreadAccess | undefined;
+  readonly folderDefaultAccess: () => FolderThreadAccess | undefined;
   /**
    * Whether the window may start a thread in that Project, by the target
    * mode's own check, which the start runs again.
@@ -469,7 +469,7 @@ export function createCrossProjectLaunchHost(
         return folderAccessOfMode(defaultPermissionModeFor({ project, settings }));
       }
       if (project.type !== THREAD_ROUTE.folder) return undefined;
-      return workProjectNewThreadAccess(project, deps.workDefaultAccess());
+      return folderProjectNewThreadAccess(project, deps.folderDefaultAccess());
     },
     admitEntry: (_windowId, projectId, spec) => {
       const project = deps.readProject(projectId);

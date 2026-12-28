@@ -6,13 +6,13 @@ import {
 } from "@octant/contracts/thread-protocol";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
-  CHAT_ATTACHMENT_MEDIA_TYPES,
+  FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
   FolderlessAttachment,
-  CODE_ATTACHMENT_MEDIA_TYPES,
+  CHECKOUT_ATTACHMENT_MEDIA_TYPES,
   CheckoutAttachmentReference,
-  MAX_CODE_ATTACHMENT_BYTES,
-  MAX_WORK_ATTACHMENT_BYTES,
-  WORK_ATTACHMENT_MEDIA_TYPES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
+  FOLDER_ATTACHMENT_MEDIA_TYPES,
   FolderAttachmentReference,
   decodeHostAnswer,
   type ProviderInputModality,
@@ -27,8 +27,8 @@ import type { MobileModelOption } from "./mobileProviderClient";
  * takes larger files.
  */
 export const MOBILE_ATTACHMENT_MAX_BYTES = Math.min(
-  MAX_WORK_ATTACHMENT_BYTES,
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
 );
 
 export type MobileAttachmentMode = ThreadRoute;
@@ -42,9 +42,9 @@ export interface MobileAttachmentOffer {
 }
 
 const MODE_MEDIA_TYPES: Readonly<Record<MobileAttachmentMode, ReadonlyArray<string>>> = {
-  [THREAD_ROUTE.text]: CHAT_ATTACHMENT_MEDIA_TYPES,
-  [THREAD_ROUTE.folder]: WORK_ATTACHMENT_MEDIA_TYPES,
-  [THREAD_ROUTE.checkout]: CODE_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.text]: FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.folder]: FOLDER_ATTACHMENT_MEDIA_TYPES,
+  [THREAD_ROUTE.checkout]: CHECKOUT_ATTACHMENT_MEDIA_TYPES,
 };
 
 function attachmentModality(mediaType: string): ProviderInputModality {

@@ -1126,7 +1126,7 @@ describe("WorkRequestRuntime", () => {
       const service = new WorkRequestService({
         projects: {
           projectType: () => "work",
-          isActiveWorkProject: () => true,
+          isActiveFolderProject: () => true,
           workCanonicalRoot: () => "/work",
           threadProjectId: () => projectId,
           threadProviderInstanceId: () => providerInstanceId,

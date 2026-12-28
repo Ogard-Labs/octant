@@ -11,7 +11,7 @@ import {
   loadMobileFolderlessThread,
   loadMobileFolderThread,
   loadMobileFolderTurns,
-  mobileChatMessages,
+  mobileTextMessages,
   openMobileSideChat,
   prepareMobileSideChatReply,
   readMobileGoalLoop,
@@ -182,7 +182,7 @@ it(
               const reply = await vi.waitFor(
                 async () => {
                   const view = await loadMobileFolderlessThread(phone, sidecarThreadId);
-                  const found = mobileChatMessages(view).find(
+                  const found = mobileTextMessages(view).find(
                     (message) => message.targets?.reply !== undefined,
                   );
                   expect(found?.content.body).toBe("Use the north entrance.");

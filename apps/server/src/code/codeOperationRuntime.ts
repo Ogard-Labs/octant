@@ -133,7 +133,7 @@ import {
   type CheckoutTurnReviewCapture,
   type CheckoutTurnChangedFiles,
   type CodeRelativePath,
-  MAX_CODE_TURN_CHANGED_PATHS,
+  MAX_CHECKOUT_TURN_CHANGED_PATHS,
   type CheckoutTurnReviewPreview,
   type CheckoutConversationTurnStepsRequest,
   type CodeConversationWindowRequest,
@@ -260,7 +260,7 @@ import {
   type TurnActivityTimingTracker,
 } from "@octant/domain";
 import { decodeSpendCeilingReservationId, type SpendCeilingService } from "../spendCeilingService";
-import { WORK_TURN_SAFE_INPUT_TOKENS } from "../work/folderTurnContext";
+import { FOLDER_TURN_SAFE_INPUT_TOKENS } from "../work/folderTurnContext";
 import {
   approvalContextDigest,
   CodeOperationApprovalStore,
@@ -3391,7 +3391,7 @@ export function createCodeOperationRuntime(
             threadId: String(thread.id),
             threadType: "thread.checkout",
             projectId: String(thread.projectId),
-            turnUpperBoundTokens: WORK_TURN_SAFE_INPUT_TOKENS,
+            turnUpperBoundTokens: FOLDER_TURN_SAFE_INPUT_TOKENS,
           });
           if (spendAdmission.status === "refused") {
             // The caller journals the refusal before this call answers, so
@@ -11331,7 +11331,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   async #confirmRewindChange(active: ActiveTurn, path: CodeRelativePath): Promise<void> {
     if (!active.exclusiveCheckpoint || active.providerRoot !== active.checkoutRoot) return;
     active.rewindChanges?.delete(path);
-    if ((active.rewindReports ?? 0) >= MAX_CODE_TURN_CHANGED_PATHS) return;
+    if ((active.rewindReports ?? 0) >= MAX_CHECKOUT_TURN_CHANGED_PATHS) return;
     active.rewindReports = (active.rewindReports ?? 0) + 1;
     const source = this.#reviewSource(active.thread.id, active.operationId);
     if (source?.checkoutId !== active.thread.checkoutId || !source.checkpoint) return;

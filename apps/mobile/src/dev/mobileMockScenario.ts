@@ -46,7 +46,7 @@ import type { MobileHostRegistration } from "../hosts/HostRegistry";
 
 import {
   MOCK_WORKING_TREE_DIFF,
-  mockCodeEnvironment,
+  mockCheckoutEnvironment,
   mockGitHistory,
   mockLocalServers,
   mockUsageQuery,
@@ -92,11 +92,11 @@ const STUDIO_HOST_ID = "11111111-1111-4111-8111-111111111111";
 const MACBOOK_HOST_ID = "22222222-2222-4222-8222-222222222222";
 const DEVBOX_HOST_ID = "33333333-3333-4333-8333-333333333333";
 const FOLDERLESS_THREAD_ID = "40000000-0000-4000-8000-000000000001";
-const CHAT_WAITING_ID = "40000000-0000-4000-8000-000000000002";
+const FOLDERLESS_WAITING_ID = "40000000-0000-4000-8000-000000000002";
 const FOLDER_THREAD_ID = "50000000-0000-4000-8000-000000000001";
 const CHECKOUT_THREAD_ID = "60000000-0000-4000-8000-000000000001";
 const CODE_RESUME_THREAD_ID = "60000000-0000-4000-8000-000000000002";
-const CHAT_EARLIER_ID = "40000000-0000-4000-8000-000000000003";
+const FOLDERLESS_EARLIER_ID = "40000000-0000-4000-8000-000000000003";
 const WORK_WEEK_ID = "50000000-0000-4000-8000-000000000002";
 /**
  * How many earlier turns the review checkout thread holds before its newest one:
@@ -305,7 +305,7 @@ function createFolderlessThread(input: {
   });
 }
 
-function createChatView(
+function createFolderlessView(
   thread: ThreadWithoutFolder,
   rich: boolean,
   clock: SampleClock,
@@ -1034,7 +1034,7 @@ function waitForAbort(signal: AbortSignal | undefined): Promise<Response> {
 function createMockTransport(input: {
   readonly hostId: string;
   readonly folderlessThreads: ReadonlyArray<ThreadWithoutFolder>;
-  readonly chatViews: ReadonlyArray<FolderlessThreadView>;
+  readonly folderlessThreadViews: ReadonlyArray<FolderlessThreadView>;
   readonly folderThreads: ReadonlyArray<ThreadWithFolderGrant>;
   readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout>;
   /** When the usage limit the waiting checkout thread stopped at resets. */
@@ -1083,10 +1083,12 @@ function createMockTransport(input: {
       hostId: MOCK_TODO_HOST_ID,
       todos: todosInOrder([...todos.values()].map((record) => record.todo)),
     });
-  const chatViews = new Map(input.chatViews.map((view) => [String(view.thread.id), view]));
+  const folderlessThreadViews = new Map(
+    input.folderlessThreadViews.map((view) => [String(view.thread.id), view]),
+  );
   const folderThreads = [...input.folderThreads];
   const checkoutThreads = [...input.checkoutThreads];
-  let mockChatMutationSequence = 0;
+  let mockFolderlessMutationSequence = 0;
   // Work turns the phone started in this session, keyed by thread. The mock
   // answers the first read as running and every later read as completed, so a
   // reopened thread shows a finished reply the way the host would.
@@ -1515,7 +1517,7 @@ function createMockTransport(input: {
     {
       studioHostId: STUDIO_HOST_ID,
       travelHostId: MACBOOK_HOST_ID,
-      codeProjectId: CODE_PROJECT_ID,
+      checkoutProjectId: CODE_PROJECT_ID,
       checkoutThreadId: CHECKOUT_THREAD_ID,
       resumeThreadId: CODE_RESUME_THREAD_ID,
       reviewBranch: REVIEW_BRANCH,
@@ -1590,9 +1592,9 @@ function createMockTransport(input: {
         updatedAt: clock.stamp(),
         earlier: clock.earlier,
       });
-      chatViews.set(id, createChatView(thread, false, clock));
+      folderlessThreadViews.set(id, createFolderlessView(thread, false, clock));
     },
-    conversation: (threadId) => chatViews.get(threadId),
+    conversation: (threadId) => folderlessThreadViews.get(threadId),
     stamp: clock.stamp,
   });
 
@@ -1640,7 +1642,7 @@ function createMockTransport(input: {
         const beta =
           mode === "chat" &&
           threadId === FOLDERLESS_THREAD_ID &&
-          chatViews.get(threadId)?.turns.length === 1;
+          folderlessThreadViews.get(threadId)?.turns.length === 1;
         return mockJsonResponse({
           mode,
           threadId,
@@ -2120,7 +2122,7 @@ function createMockTransport(input: {
       }
       if (request.method === "GET" && request.path.startsWith("/api/chat/threads/")) {
         const threadId = decodeURIComponent(request.path.slice("/api/chat/threads/".length));
-        const view = chatViews.get(threadId);
+        const view = folderlessThreadViews.get(threadId);
         return view === undefined
           ? new Response("missing", { status: 404 })
           : mockJsonResponse(view);
@@ -2381,7 +2383,7 @@ function createMockTransport(input: {
         // Matches message bodies the way the host does, naming the turn each one is in.
         const needle = new URLSearchParams(request.query ?? "").get("q")?.toLowerCase() ?? "";
         const hits = folderlessThreads.flatMap((thread) => {
-          const view = chatViews.get(String(thread.id));
+          const view = folderlessThreadViews.get(String(thread.id));
           if (view === undefined || needle.length === 0) return [];
           return view.contents
             .filter((content) => content.body.toLowerCase().includes(needle))
@@ -2473,24 +2475,24 @@ function createMockTransport(input: {
           readonly modelId?: string;
           readonly modelOptionValues?: unknown;
         };
-        const restedChat = applyMockRest(
+        const restedFolderlessThread = applyMockRest(
           folderlessThreads,
           command,
           decodeThreadWithoutFolder,
           clock.stamp(),
         );
-        if (restedChat !== undefined) {
-          return mockJsonResponse({ kind: "thread-updated", thread: restedChat });
+        if (restedFolderlessThread !== undefined) {
+          return mockJsonResponse({ kind: "thread-updated", thread: restedFolderlessThread });
         }
         if (command.kind === THREAD_COMMAND.text.create) {
           const thread = createFolderlessThread({
-            id: command.threadId ?? mockUuid(0x84, ++mockChatMutationSequence),
+            id: command.threadId ?? mockUuid(0x84, ++mockFolderlessMutationSequence),
             title: command.title ?? "New thread",
             updatedAt: clock.stamp(),
             earlier: clock.earlier,
           });
           folderlessThreads.unshift(thread);
-          chatViews.set(String(thread.id), createChatView(thread, false, clock));
+          folderlessThreadViews.set(String(thread.id), createFolderlessView(thread, false, clock));
           return mockJsonResponse({ kind: "thread-created", thread });
         }
         if (command.kind === THREAD_COMMAND.text.changeProvider && command.threadId !== undefined) {
@@ -2515,9 +2517,9 @@ function createMockTransport(input: {
             (entry) => String(entry.id) === command.threadId,
           );
           if (index >= 0) folderlessThreads[index] = updated;
-          const view = chatViews.get(command.threadId);
+          const view = folderlessThreadViews.get(command.threadId);
           if (view !== undefined) {
-            chatViews.set(command.threadId, { ...view, thread: updated });
+            folderlessThreadViews.set(command.threadId, { ...view, thread: updated });
           }
           return mockJsonResponse({ kind: "thread-updated", thread: updated });
         }
@@ -2526,15 +2528,15 @@ function createMockTransport(input: {
           command.threadId !== undefined &&
           command.prompt !== undefined
         ) {
-          const view = chatViews.get(command.threadId);
+          const view = folderlessThreadViews.get(command.threadId);
           if (view === undefined) return new Response("missing", { status: 404 });
           const nextView = appendMockFolderlessTurn(
             view,
             command.prompt,
-            ++mockChatMutationSequence,
+            ++mockFolderlessMutationSequence,
             clock.stamp(),
           );
-          chatViews.set(command.threadId, nextView);
+          folderlessThreadViews.set(command.threadId, nextView);
           const threadIndex = folderlessThreads.findIndex(
             (entry) => String(entry.id) === command.threadId,
           );
@@ -2626,7 +2628,7 @@ function createMockTransport(input: {
         const threadId =
           new URLSearchParams(request.query ?? "").get("threadId") ?? CHECKOUT_THREAD_ID;
         return mockJsonResponse({
-          ...mockCodeEnvironment({
+          ...mockCheckoutEnvironment({
             projectId: CODE_PROJECT_ID,
             threadId,
             checkoutId: CHECKOUT_ID,
@@ -2777,20 +2779,20 @@ export function createMobileMockScenario(
     origin: "https://devbox.octant.invalid",
     label: "Devbox",
   });
-  const mainChat = createFolderlessThread({
+  const mainFolderlessThread = createFolderlessThread({
     id: FOLDERLESS_THREAD_ID,
     title: "Plan the beta release",
     updatedAt: hoursAgo(0.25),
     earlier: clock.earlier,
   });
-  const waitingChat = createFolderlessThread({
-    id: CHAT_WAITING_ID,
+  const waitingFolderlessThread = createFolderlessThread({
+    id: FOLDERLESS_WAITING_ID,
     title: "Plan the device test pass",
     updatedAt: hoursAgo(26),
     earlier: clock.earlier,
   });
-  const earlierChat = createFolderlessThread({
-    id: CHAT_EARLIER_ID,
+  const earlierFolderlessThread = createFolderlessThread({
+    id: FOLDERLESS_EARLIER_ID,
     title: "Sketch the onboarding copy",
     updatedAt: hoursAgo(24 * 12),
     earlier: clock.earlier,
@@ -2813,11 +2815,11 @@ export function createMobileMockScenario(
   });
   const studioTransport = createMockTransport({
     hostId: STUDIO_HOST_ID,
-    folderlessThreads: [mainChat, waitingChat, earlierChat],
-    chatViews: [
-      createChatView(mainChat, true, clock),
-      createChatView(waitingChat, false, clock),
-      createChatView(earlierChat, false, clock),
+    folderlessThreads: [mainFolderlessThread, waitingFolderlessThread, earlierFolderlessThread],
+    folderlessThreadViews: [
+      createFolderlessView(mainFolderlessThread, true, clock),
+      createFolderlessView(waitingFolderlessThread, false, clock),
+      createFolderlessView(earlierFolderlessThread, false, clock),
     ],
     folderThreads: [work, weekWork],
     checkoutThreads: [code, resumeCode],
@@ -2827,7 +2829,7 @@ export function createMobileMockScenario(
   const travelTransport = createMockTransport({
     hostId: MACBOOK_HOST_ID,
     folderlessThreads: [],
-    chatViews: [],
+    folderlessThreadViews: [],
     folderThreads: [],
     checkoutThreads: [],
     clock,

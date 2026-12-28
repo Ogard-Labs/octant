@@ -1,7 +1,7 @@
 import {
-  CODE_ATTACHMENT_MEDIA_TYPES,
-  MAX_CODE_ATTACHMENT_BYTES,
-  MAX_CODE_TURN_ATTACHMENTS,
+  CHECKOUT_ATTACHMENT_MEDIA_TYPES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
   decodeCheckoutAttachmentId,
   type CheckoutAttachmentId,
   type CheckoutAttachmentReference,
@@ -71,7 +71,7 @@ export interface CheckoutAttachments {
   readonly takeForSend: () => ReadonlyArray<CheckoutAttachmentReference>;
 }
 
-const IMAGES = new Set<string>(CODE_ATTACHMENT_MEDIA_TYPES);
+const IMAGES = new Set<string>(CHECKOUT_ATTACHMENT_MEDIA_TYPES);
 
 export { attachmentMediaType, isImageAttachment };
 
@@ -190,8 +190,8 @@ export function useCheckoutAttachments(input: {
             setMessage(refusal);
             continue;
           }
-          if (current.current.length + reserved.current.size >= MAX_CODE_TURN_ATTACHMENTS) {
-            refusal = attachmentCountRefusal(MAX_CODE_TURN_ATTACHMENTS);
+          if (current.current.length + reserved.current.size >= MAX_CHECKOUT_TURN_ATTACHMENTS) {
+            refusal = attachmentCountRefusal(MAX_CHECKOUT_TURN_ATTACHMENTS);
             setMessage(refusal);
             break;
           }
@@ -204,7 +204,7 @@ export function useCheckoutAttachments(input: {
             if (!mounted.current || String(activeThread.current ?? "") !== String(threadId)) {
               break;
             }
-            if (file.size > MAX_CODE_ATTACHMENT_BYTES) {
+            if (file.size > MAX_CHECKOUT_ATTACHMENT_BYTES) {
               refusal = `${file.name || "The file"} is too large to attach.`;
               setMessage(refusal);
               continue;

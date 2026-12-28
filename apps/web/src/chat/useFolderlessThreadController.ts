@@ -26,7 +26,7 @@ import type {
 } from "@octant/contracts/folderless-threads";
 import {
   decodeFolderlessSubmissionId,
-  MAX_CHAT_NAVIGATION_THREADS,
+  MAX_FOLDERLESS_NAVIGATION_THREADS,
 } from "@octant/contracts/folderless-threads";
 import type { SideChatDraftReturnReference } from "@octant/contracts";
 import { decodeUtcTimestamp } from "@octant/contracts";
@@ -48,12 +48,12 @@ import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { applyFolderlessAttemptFrame } from "@octant/client-runtime/folderless-thread-stream-frames";
 import {
-  appendChatPage,
-  CHAT_WINDOW_PAGE_TURNS,
+  appendFolderlessPage,
+  FOLDERLESS_WINDOW_PAGE_TURNS,
   holdsTurn,
   joinDetachedRange,
-  prependChatPage,
-  refreshChatTail,
+  prependFolderlessPage,
+  refreshFolderlessTail,
   wholeThreadWindowState,
   type FolderlessTranscriptWindowState,
 } from "./folderlessTranscriptWindow";
@@ -268,8 +268,8 @@ export interface FolderlessThreadControllerOptions {
 }
 
 /** Chat keeps its own record, so Code's cursors never read as Chat's. */
-const CHAT_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v2";
-const CHAT_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v1";
+const FOLDERLESS_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v2";
+const FOLDERLESS_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v1";
 
 /**
  * Chat's read cursors. The store itself is shared with Code — unread is the
@@ -283,18 +283,18 @@ export function createFolderlessThreadReadCursorStore(
   readSync?: ThreadReadSync,
 ): FolderlessThreadReadCursorStore {
   return createReadCursorStore<ThreadId>({
-    storageKey: CHAT_READ_CURSOR_STORAGE_KEY,
-    legacyStorageKey: CHAT_LEGACY_READ_CURSOR_STORAGE_KEY,
+    storageKey: FOLDERLESS_READ_CURSOR_STORAGE_KEY,
+    legacyStorageKey: FOLDERLESS_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
     ...(readSync === undefined ? {} : { sync: readSync.forMode(THREAD_ROUTE.text) }),
   });
 }
 
 /** Clients that already answered 404 for the window route; asked once per client. */
-const clientsWithoutChatWindow = new WeakSet<FolderlessThreadClient>();
+const clientsWithoutFolderlessThreadWindow = new WeakSet<FolderlessThreadClient>();
 
 /** A read of the newest turns: a window, or the whole thread from a host without one. */
-type ChatTailRead =
+type FolderlessTailRead =
   | { readonly kind: "window"; readonly window: FolderlessThreadWindow }
   | { readonly kind: "whole"; readonly view: FolderlessThreadView };
 
@@ -321,20 +321,23 @@ function withSteeredMessagesFrom(
   return changed ? { ...shown, turns } : shown;
 }
 
-async function readChatTail(
+async function readFolderlessTail(
   client: FolderlessThreadClient,
   threadId: ThreadId,
-): Promise<ChatTailRead> {
+): Promise<FolderlessTailRead> {
   // A test double or an older client may not carry the window read at all.
-  if (typeof client.threadWindow === "function" && !clientsWithoutChatWindow.has(client)) {
+  if (
+    typeof client.threadWindow === "function" &&
+    !clientsWithoutFolderlessThreadWindow.has(client)
+  ) {
     try {
       return {
         kind: "window",
-        window: await client.threadWindow(threadId, { limit: CHAT_WINDOW_PAGE_TURNS }),
+        window: await client.threadWindow(threadId, { limit: FOLDERLESS_WINDOW_PAGE_TURNS }),
       };
     } catch (error) {
       if (!(error instanceof FolderlessThreadClientFailure && error.status === 404)) throw error;
-      clientsWithoutChatWindow.add(client);
+      clientsWithoutFolderlessThreadWindow.add(client);
     }
   }
   return { kind: "whole", view: await client.thread(threadId) };
@@ -371,7 +374,8 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
   const [sidebarThreads, setSidebarThreads] = useState<FolderlessThreadNavigationRows>();
   const shellNavigation = options.navigationOnly !== undefined;
   const navigationOnly = options.navigationOnly === true && options.activeThreadId === undefined;
-  const needsBootstrap = !navigationOnly || sidebarThreads?.length === MAX_CHAT_NAVIGATION_THREADS;
+  const needsBootstrap =
+    !navigationOnly || sidebarThreads?.length === MAX_FOLDERLESS_NAVIGATION_THREADS;
   // A settings write carries the version it expects, and callers build that
   // command from a render. Two of them started before the first returns would
   // both claim the same version, and the server would reject the second — so
@@ -864,7 +868,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
    * keeps the earlier pages the reader loaded while the two runs still touch.
    */
   const applyTailRead = useCallback(
-    (threadId: ThreadId, read: ChatTailRead): FolderlessThreadView | undefined => {
+    (threadId: ThreadId, read: FolderlessTailRead): FolderlessThreadView | undefined => {
       const threadKey = String(threadId);
       if (read.kind === "whole") {
         applyAuthoritativeView(read.view, true);
@@ -900,7 +904,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
         );
         return activeViewRef.current;
       }
-      const refreshed = refreshChatTail(current, state.hasEarlier, newest);
+      const refreshed = refreshFolderlessTail(current, state.hasEarlier, newest);
       // An edit since the detached run was last known whole may have
       // superseded part of it, so it is let go and the newest turns show. The
       // run's own record decides: page reads update the shared count too, so
@@ -929,7 +933,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
       threadId: ThreadId,
       isCurrent: () => boolean,
     ): Promise<FolderlessThreadView | undefined> => {
-      const read = await readChatTail(client, threadId);
+      const read = await readFolderlessTail(client, threadId);
       if (!isCurrent()) return undefined;
       return applyTailRead(threadId, read);
     },
@@ -1069,7 +1073,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
           try {
             let endedCleanly = true;
             const before = cursor;
-            const frames = openChatEventStream(client, threadId, cursor, signal);
+            const frames = openFolderlessThreadEventStream(client, threadId, cursor, signal);
             streamOpenRef.current = true;
             try {
               for (;;) {
@@ -1172,7 +1176,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
 
   const acceptSidebar = useEffectEvent((threads: FolderlessThreadNavigationRows) => {
     if (!navigationOnly) return;
-    if (threads.length === MAX_CHAT_NAVIGATION_THREADS) {
+    if (threads.length === MAX_FOLDERLESS_NAVIGATION_THREADS) {
       if (!bootstrapped.current) setSidebarThreads(threads);
       return;
     }
@@ -1403,7 +1407,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
 
   // A sidebar command can target another thread, or arrive before its view.
   // The host checks the stored choice even for threads absent from both reads.
-  const assertOrdinaryChat = useCallback((threadId: ThreadId) => {
+  const assertOrdinaryFolderless = useCallback((threadId: ThreadId) => {
     const thread = activeViewRef.current?.thread;
     if (
       (thread?.id === threadId && thread.toolsOff === true) ||
@@ -1438,7 +1442,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
           command.threadId !== undefined &&
           command.kind !== THREAD_COMMAND.text.sendToolsOffTurn
         ) {
-          assertOrdinaryChat(command.threadId);
+          assertOrdinaryFolderless(command.threadId);
         }
         const result = await client.execute(command);
         if (!mounted.current) return undefined;
@@ -1587,7 +1591,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
     [
       activateThread,
       applyAuthoritativeView,
-      assertOrdinaryChat,
+      assertOrdinaryFolderless,
       client,
       localWindow,
       loadBootstrap,
@@ -1629,7 +1633,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
       setErrorMessage(undefined);
       setToolCatalogHandoffRequired(false);
       try {
-        assertOrdinaryChat(input.threadId);
+        assertOrdinaryFolderless(input.threadId);
         const attachment = await client.upload(input);
         if (!mounted.current) return attachment;
         const currentThreadId = activeThreadIdRef.current;
@@ -1649,7 +1653,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
         throw error;
       }
     },
-    [assertOrdinaryChat, client, refreshTail],
+    [assertOrdinaryFolderless, client, refreshTail],
   );
 
   // Reads the open thread's newest turns again: a message that left its queue
@@ -1661,7 +1665,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
   const refreshOpenThread = useCallback(async (): Promise<void> => {
     const currentThreadId = activeThreadIdRef.current;
     if (currentThreadId === undefined) return;
-    const read = await readChatTail(client, currentThreadId);
+    const read = await readFolderlessTail(client, currentThreadId);
     if (!mounted.current || String(activeThreadIdRef.current ?? "") !== String(currentThreadId)) {
       return;
     }
@@ -1702,7 +1706,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
       setErrorMessage(undefined);
       setToolCatalogHandoffRequired(false);
       try {
-        assertOrdinaryChat(input.threadId);
+        assertOrdinaryFolderless(input.threadId);
         const attachment = await client.discard(input);
         if (!mounted.current) return attachment;
         const currentThreadId = activeThreadIdRef.current;
@@ -1722,7 +1726,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
         throw error;
       }
     },
-    [assertOrdinaryChat, client, refreshTail],
+    [assertOrdinaryFolderless, client, refreshTail],
   );
 
   /**
@@ -1759,7 +1763,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
     mark("loading");
     try {
       const page = await client.threadWindow(threadId, {
-        limit: CHAT_WINDOW_PAGE_TURNS,
+        limit: FOLDERLESS_WINDOW_PAGE_TURNS,
         before: oldest.id,
       });
       if (!isCurrent()) return;
@@ -1774,7 +1778,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
           return;
         }
         applyTail(
-          prependChatPage(currentTail, page.view),
+          prependFolderlessPage(currentTail, page.view),
           {
             ...current,
             hasEarlier: page.hasEarlier,
@@ -1798,7 +1802,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
           supersededTurnCount: page.supersededTurnCount,
           detached: {
             ...current.detached,
-            view: prependChatPage(current.detached.view, page.view),
+            view: prependFolderlessPage(current.detached.view, page.view),
             hasEarlier: page.hasEarlier,
             earlier: "idle",
           },
@@ -1839,7 +1843,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
     applyWindowState({ ...state, detached: { ...detached, later: "loading" } });
     try {
       const page = await client.threadWindow(threadId, {
-        limit: CHAT_WINDOW_PAGE_TURNS,
+        limit: FOLDERLESS_WINDOW_PAGE_TURNS,
         after: newest.id,
       });
       if (!isCurrent()) return;
@@ -1853,7 +1857,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
           supersededTurnCount: page.supersededTurnCount,
           detached: {
             ...current.detached,
-            view: appendChatPage(current.detached.view, page.view),
+            view: appendFolderlessPage(current.detached.view, page.view),
             hasLater: page.hasLater,
             later: "idle",
             // The page was anchored on the run's last turn, so the whole run
@@ -1913,7 +1917,7 @@ export function useFolderlessThreadController(options: FolderlessThreadControlle
       if (holdsTurn(state.detached?.view, key)) return true;
       try {
         const page = await client.threadWindow(threadId, {
-          limit: CHAT_WINDOW_PAGE_TURNS,
+          limit: FOLDERLESS_WINDOW_PAGE_TURNS,
           through: turnId,
         });
         if (
@@ -2558,7 +2562,7 @@ export function acceptFolderlessThreadEventFrame(
   return Number.isFinite(frame.sequence) && frame.sequence > afterSequence;
 }
 
-function openChatEventStream(
+function openFolderlessThreadEventStream(
   client: FolderlessThreadClient,
   threadId: ThreadId,
   afterSequence: number,

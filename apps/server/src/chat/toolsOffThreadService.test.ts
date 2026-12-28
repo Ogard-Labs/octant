@@ -27,7 +27,7 @@ import {
 import { connectorAppCallThread } from "../extensions/connectorAppToolCalls";
 import { conversationInputSource } from "../wiring/conversationInputs";
 import { FolderThreadProjection } from "../work/folderThreadProjection";
-import { createChatRouteHandler } from "../folderlessThreadRoutes";
+import { createFolderlessThreadRouteHandler } from "../folderlessThreadRoutes";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import { HostDrain } from "../hostDrain";
@@ -43,7 +43,7 @@ import { FolderlessThreadService } from "./folderlessThreadService";
 import { ResearchRouter } from "./research/researchRouter";
 import { createFolderlessThreadMentionDirectory } from "./threadMentionService";
 import { ThreadWorkService } from "./threadWorkService";
-import { createToolsOffChatHost, ToolsOffThreadService } from "./toolsOffThreadService";
+import { createToolsOffFolderlessHost, ToolsOffThreadService } from "./toolsOffThreadService";
 
 const now = "2026-12-18T08:00:00.000Z";
 const clock = () => now;
@@ -225,11 +225,11 @@ async function hostFixture() {
     clock,
     uuid: randomUUID,
   });
-  const route = createChatRouteHandler({
+  const route = createFolderlessThreadRouteHandler({
     service: ordinary,
     windowAuthorityStore,
     now: () => 1,
-    toolsOff: createToolsOffChatHost({
+    toolsOff: createToolsOffFolderlessHost({
       persistence,
       capacityScheduler,
       hostDrain,

@@ -64,7 +64,10 @@ import {
   isPairedDeviceSessionCurrent,
 } from "../remoteRequestProofService";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
-import { createCodeRouteHandler, type CodeRouteService } from "../checkoutThreadRoutes";
+import {
+  createCheckoutThreadRouteHandler,
+  type CheckoutThreadRouteService,
+} from "../checkoutThreadRoutes";
 import { createIssueActionRouteHandler } from "../issueActionRoutes";
 import { gitlabPhoneProject } from "./gitlabPhone.test-support";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
@@ -424,7 +427,9 @@ function seedPairedRequests(connection: ReturnType<typeof openSqlite>) {
   return { deviceId, sessionId, fingerprint: keyFacts.fingerprint, signedRequest };
 }
 
-function checkoutThreadService(overrides: Partial<CodeRouteService> = {}): CodeRouteService {
+function checkoutThreadService(
+  overrides: Partial<CheckoutThreadRouteService> = {},
+): CheckoutThreadRouteService {
   return {
     bootstrap: vi.fn(),
     navigation: vi.fn(),
@@ -475,7 +480,7 @@ describe("Forge access from a paired device", () => {
         (binding, now) => isPairedDeviceSessionCurrent(connection, binding, (now ?? Date.now)()),
       );
       const verify = vi.fn();
-      const route = createCodeRouteHandler({
+      const route = createCheckoutThreadRouteHandler({
         windowAuthorityStore: new WindowAuthorityStore(),
         service: checkoutThreadService(fixture.service),
         pairedMergeUnlock: () => ({ required: () => true, verify }),
@@ -731,7 +736,7 @@ describe("Forge access from a paired device", () => {
     );
     let github = true;
     let gitlab = true;
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       windowAuthorityStore: new WindowAuthorityStore(),
       service: checkoutThreadService(),
       forgeAccounts: {

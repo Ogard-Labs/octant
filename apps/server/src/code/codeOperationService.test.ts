@@ -54,7 +54,7 @@ import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-co
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 import { CodeProjectAccess } from "../codeProjectAccess";
-import { createCodeRouteHandler } from "../checkoutThreadRoutes";
+import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
 
@@ -7764,7 +7764,7 @@ describe("CodeOperationService live terminal output", () => {
       let strict = false;
       const access = new CodeProjectAccess({
         readWorkspace: () => undefined,
-        hasActiveCodeProject: () => true,
+        hasActiveCheckoutProject: () => true,
         isWindowLive: () => true,
       });
       const { service, shell } = await fixture({
@@ -7774,7 +7774,7 @@ describe("CodeOperationService live terminal output", () => {
       });
       strict = true;
       const clientLeaves = new AbortController();
-      const handler = createCodeRouteHandler({
+      const handler = createCheckoutThreadRouteHandler({
         service: {
           watchTerminal: (windowId: WindowId, input: never) =>
             service.watchTerminal(windowId, input),

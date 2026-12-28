@@ -24,7 +24,7 @@ const seconds: Readonly<Record<string, number>> = {
   "src/shell/DraftThreadWorkspace.test.tsx": 16,
   "src/App.threadRest.test.tsx": 15,
   // Server unit
-  "src/environment/personalCodeMoves.integration.test.ts": 189,
+  "src/environment/personalCheckoutMoves.integration.test.ts": 189,
   "src/code/codeOperationRuntime.test.ts": 173,
   "src/chat/folderlessThreadService.test.ts": 101,
   "src/scriptedWorkflows/scriptedWorkflowAgentRecovery.test.ts": 71,
@@ -59,7 +59,7 @@ const seconds: Readonly<Record<string, number>> = {
   "src/work/folderTurnService.test.ts": 19,
   "src/extensions/extensionToolGrants.test.ts": 19,
   "src/code/managedWorktreeNodePorts.test.ts": 19,
-  "src/environment/personalWorkMoves.integration.test.ts": 16,
+  "src/environment/personalFolderMoves.integration.test.ts": 16,
   "src/code/codeOperationEventStore.test.ts": 16,
   "src/server.test.ts": 16,
   "src/hub/hubLinkRoutes.test.ts": 15,

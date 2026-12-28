@@ -1,6 +1,6 @@
 import {
   decodeCodeRelativePath,
-  MAX_CODE_TURN_CHANGED_PATHS,
+  MAX_CHECKOUT_TURN_CHANGED_PATHS,
   type CodeCheckoutId,
   type CheckoutTurnChangedFile,
   type CheckoutTurnChangedFiles,
@@ -37,9 +37,10 @@ export function turnChangedFiles(
     });
   }
   return {
-    files: accepted.slice(0, MAX_CODE_TURN_CHANGED_PATHS),
+    files: accepted.slice(0, MAX_CHECKOUT_TURN_CHANGED_PATHS),
     total: changes.length,
-    truncated: accepted.length < changes.length || accepted.length > MAX_CODE_TURN_CHANGED_PATHS,
+    truncated:
+      accepted.length < changes.length || accepted.length > MAX_CHECKOUT_TURN_CHANGED_PATHS,
   };
 }
 
@@ -52,7 +53,7 @@ export interface RepositoryTreeChanges {
 /**
  * Combine tree changes observed across several repositories in a multi-repo
  * checkout thread, tagging each entry with its repository label and checkout id
- * while keeping the single global path bound (`MAX_CODE_TURN_CHANGED_PATHS`).
+ * while keeping the single global path bound (`MAX_CHECKOUT_TURN_CHANGED_PATHS`).
  */
 export function turnChangedFilesAcrossRepositories(
   groups: ReadonlyArray<RepositoryTreeChanges>,
@@ -80,8 +81,8 @@ export function turnChangedFilesAcrossRepositories(
   }
   if (total === 0) return undefined;
   return {
-    files: accepted.slice(0, MAX_CODE_TURN_CHANGED_PATHS),
+    files: accepted.slice(0, MAX_CHECKOUT_TURN_CHANGED_PATHS),
     total,
-    truncated: accepted.length < total || accepted.length > MAX_CODE_TURN_CHANGED_PATHS,
+    truncated: accepted.length < total || accepted.length > MAX_CHECKOUT_TURN_CHANGED_PATHS,
   };
 }

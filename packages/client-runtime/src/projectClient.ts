@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type AggregateVersion,
   type BoundProject,
-  CodeEnvironmentObservation,
+  CheckoutEnvironmentObservation,
   type ThreadId,
   type HostId,
   type ImportProviderFoldersRequest,
@@ -75,13 +75,13 @@ export interface ProjectClient {
     projectId: ProjectId,
     signal?: AbortSignal,
     fresh?: boolean,
-  ): Promise<CodeEnvironmentObservation>;
+  ): Promise<CheckoutEnvironmentObservation>;
   environmentForThread(
     projectId: ProjectId,
     threadId: ThreadId,
     signal?: AbortSignal,
     fresh?: boolean,
-  ): Promise<CodeEnvironmentObservation>;
+  ): Promise<CheckoutEnvironmentObservation>;
   executeMemory(command: MemoryCommand): Promise<MemoryCommandResult>;
   /** Memory changes this window's agents asked for, waiting for the person. */
   listMemoryProposals(signal?: AbortSignal): Promise<ReadonlyArray<ProjectMemoryProposal>>;
@@ -242,7 +242,7 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
         options.fetch,
         url.toString(),
         { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
-        decodeHostAnswer(CodeEnvironmentObservation),
+        decodeHostAnswer(CheckoutEnvironmentObservation),
       );
     },
     environmentForThread(projectId, threadId, signal, fresh = false) {
@@ -256,7 +256,7 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
         options.fetch,
         url.toString(),
         { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
-        decodeHostAnswer(CodeEnvironmentObservation),
+        decodeHostAnswer(CheckoutEnvironmentObservation),
       );
     },
     executeMemory(command) {

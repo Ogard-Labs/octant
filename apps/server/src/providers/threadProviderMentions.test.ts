@@ -387,16 +387,16 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       nativeSetup: expect.objectContaining({ skills: true }),
     });
 
-    const chatProject = fixture({ projectType: "chat" });
+    const memoryProject = fixture({ projectType: "chat" });
     expect(
-      await readThreadProviderMentions(chatProject.sources, windowId, {
+      await readThreadProviderMentions(memoryProject.sources, windowId, {
         kind: "draft-mentions",
         mode: "code",
         projectId,
         providerInstanceId: instanceId,
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
-    expect(chatProject.listMentions).not.toHaveBeenCalled();
+    expect(memoryProject.listMentions).not.toHaveBeenCalled();
   });
 
   it.each(["waiting", "interrupted"] as const)(

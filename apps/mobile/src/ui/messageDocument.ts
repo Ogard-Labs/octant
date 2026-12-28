@@ -3,7 +3,7 @@
  * web/desktop can share the same resolver later.
  */
 export {
-  parseChatMessageBody as parseMessageDocument,
+  parseFolderlessMessageBody as parseMessageDocument,
   parseMarkdownBlocks,
   resolveFolderlessMessageParts,
   type MarkdownBlock,

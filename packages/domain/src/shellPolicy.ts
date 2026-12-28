@@ -91,7 +91,7 @@ import { DEFAULT_SIDEBAR_BACKGROUND } from "@octant/contracts/theme";
 import { DEFAULT_AVATAR_ACCENT, DEFAULT_USER_AVATAR } from "@octant/contracts/user-profile";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ThreadId, CodeEnvironmentObservation } from "@octant/contracts";
+import type { ThreadId, CheckoutEnvironmentObservation } from "@octant/contracts";
 import { browserProfileKey, resolveRememberedBrowserProfileSites } from "./browserProfilePolicy";
 import { trimTrailingSlashes } from "./trimTrailing";
 import { resolveAvailableMode } from "./modePolicy";
@@ -497,20 +497,20 @@ export function buildCompactIdentity(input: {
   return { host: input.host, label: input.label, detail: input.detail, status: input.status };
 }
 
-export type ChatEnvironmentControllerStatus =
+export type FolderlessThreadEnvironmentControllerStatus =
   | "loading"
   | "ready"
   | "disconnected"
   | "conflict-reload";
 
-export interface ChatEnvironmentProjectionInput {
-  readonly controllerStatus: ChatEnvironmentControllerStatus;
+export interface FolderlessThreadEnvironmentProjectionInput {
+  readonly controllerStatus: FolderlessThreadEnvironmentControllerStatus;
   readonly hasAuthoritativeThread: boolean;
   readonly projectName?: string;
   readonly threadHasProject: boolean;
 }
 
-export interface ChatEnvironmentProjection {
+export interface FolderlessThreadEnvironmentProjection {
   readonly identity: EnvironmentCompactIdentity;
   readonly sections: ReadonlyArray<EnvironmentSectionDescriptor>;
 }
@@ -521,10 +521,10 @@ export interface ChatEnvironmentProjection {
  * A missing referenced Project fails closed; an unfiled thread remains an
  * explicit virtual context without Project-scoped memory.
  */
-export function deriveChatEnvironmentProjection(
-  input: ChatEnvironmentProjectionInput,
-): ChatEnvironmentProjection {
-  const identity = deriveChatEnvironmentIdentity(input);
+export function deriveFolderlessThreadEnvironmentProjection(
+  input: FolderlessThreadEnvironmentProjectionInput,
+): FolderlessThreadEnvironmentProjection {
+  const identity = deriveFolderlessThreadEnvironmentIdentity(input);
   const hasAuthoritativeContext = identity.status === "available";
   return {
     identity,
@@ -537,8 +537,8 @@ export function deriveChatEnvironmentProjection(
   };
 }
 
-function deriveChatEnvironmentIdentity(
-  input: ChatEnvironmentProjectionInput,
+function deriveFolderlessThreadEnvironmentIdentity(
+  input: FolderlessThreadEnvironmentProjectionInput,
 ): EnvironmentCompactIdentity {
   if (input.controllerStatus === "disconnected") {
     return buildCompactIdentity({
@@ -598,26 +598,26 @@ function deriveChatEnvironmentIdentity(
 
 /**
  * Controller status for a thread environment, mirroring the renderer-side
- * `useCodeEnvironmentController` status without coupling the pure domain layer
+ * `useCheckoutEnvironmentController` status without coupling the pure domain layer
  * to React. The domain only needs to know whether facts are loading, ready,
  * unreachable, or idle (no project bound).
  */
-export type CodeEnvironmentControllerStatus = "idle" | "loading" | "ready" | "error";
+export type CheckoutEnvironmentControllerStatus = "idle" | "loading" | "ready" | "error";
 
-export interface CodeEnvironmentProjectionInput {
-  readonly observation: CodeEnvironmentObservation | undefined;
+export interface CheckoutEnvironmentProjectionInput {
+  readonly observation: CheckoutEnvironmentObservation | undefined;
   readonly projectName: string;
-  readonly controllerStatus: CodeEnvironmentControllerStatus;
+  readonly controllerStatus: CheckoutEnvironmentControllerStatus;
 }
 
-export interface CodeEnvironmentProjection {
+export interface CheckoutEnvironmentProjection {
   readonly identity: EnvironmentCompactIdentity;
   readonly sections: ReadonlyArray<EnvironmentSectionDescriptor>;
   readonly verifiedPlainFolder: boolean;
 }
 
 /**
- * Project an authoritative {@link CodeEnvironmentObservation} into the compact
+ * Project an authoritative {@link CheckoutEnvironmentObservation} into the compact
  * identity and capability-valid Code sections consumed by the thread
  * Environment panel. The identity follows the authoritative thread
  * environment/worktree: `local` host (Code is local-only for now), the project
@@ -625,10 +625,10 @@ export interface CodeEnvironmentProjection {
  * the controller + observation so unavailable, stale, disconnected, and
  * recovery states stay distinguishable in the compact control.
  */
-export function deriveCodeEnvironmentProjection(
-  input: CodeEnvironmentProjectionInput,
-): CodeEnvironmentProjection {
-  const identity = deriveCodeEnvironmentIdentity(input);
+export function deriveCheckoutEnvironmentProjection(
+  input: CheckoutEnvironmentProjectionInput,
+): CheckoutEnvironmentProjection {
+  const identity = deriveCheckoutEnvironmentIdentity(input);
   const hasGitCheckout = input.observation?.status === "ready";
   const verifiedPlainFolder =
     input.observation?.status === "unavailable" && input.observation.verifiedPlainFolder === true;
@@ -639,12 +639,12 @@ export function deriveCodeEnvironmentProjection(
   return { identity, sections, verifiedPlainFolder };
 }
 
-export interface WorkEnvironmentProjectionInput {
+export interface FolderEnvironmentProjectionInput {
   readonly projectName: string;
   readonly boundRoot?: string;
 }
 
-export interface WorkEnvironmentProjection {
+export interface FolderEnvironmentProjection {
   readonly identity: EnvironmentCompactIdentity;
   readonly sections: ReadonlyArray<EnvironmentSectionDescriptor>;
 }
@@ -654,9 +654,9 @@ export interface WorkEnvironmentProjection {
  * Environment sections. Artifact and approval bodies remain gated by their
  * owning contracts; this projection only exposes the confined root.
  */
-export function deriveWorkEnvironmentProjection(
-  input: WorkEnvironmentProjectionInput,
-): WorkEnvironmentProjection {
+export function deriveFolderEnvironmentProjection(
+  input: FolderEnvironmentProjectionInput,
+): FolderEnvironmentProjection {
   const boundRoot = input.boundRoot?.trim();
   const hasBoundRoot = boundRoot !== undefined && boundRoot.length > 0;
   const sections = filterEnvironmentSections(THREAD_ROUTE.folder, { hasBoundRoot });
@@ -688,8 +688,8 @@ function confinedRootDetail(boundRoot: string): string {
   return segments.at(-1) ?? trimmed;
 }
 
-function deriveCodeEnvironmentIdentity(
-  input: CodeEnvironmentProjectionInput,
+function deriveCheckoutEnvironmentIdentity(
+  input: CheckoutEnvironmentProjectionInput,
 ): EnvironmentCompactIdentity {
   const { controllerStatus, observation, projectName } = input;
   if (controllerStatus === "loading") {
@@ -735,13 +735,13 @@ function deriveCodeEnvironmentIdentity(
   return buildCompactIdentity({
     host: LOCAL_HOST_ID,
     label: projectName,
-    detail: codeEnvironmentDetail(observation),
+    detail: checkoutEnvironmentDetail(observation),
     status: "available",
   });
 }
 
-function codeEnvironmentDetail(
-  observation: Extract<CodeEnvironmentObservation, { status: "ready" }>,
+function checkoutEnvironmentDetail(
+  observation: Extract<CheckoutEnvironmentObservation, { status: "ready" }>,
 ): string {
   if (observation.branch.kind === "detached") {
     return `detached ${observation.branch.oid.slice(0, 12)}`;

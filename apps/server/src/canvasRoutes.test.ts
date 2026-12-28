@@ -2040,7 +2040,7 @@ describe("canvas routes", () => {
         }),
       });
 
-      const workProjectId = decodeProjectId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+      const folderProjectId = decodeProjectId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
       const otherWorkProjectId = decodeProjectId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
       const folderThreadId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
       const workCanvasId = decodeCanvasId("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
@@ -2108,7 +2108,7 @@ describe("canvas routes", () => {
           provenance: {
             hostId: "local" as never,
             mode: "work" as const,
-            projectId: workProjectId,
+            projectId: folderProjectId,
             threadId: folderThreadId as never,
             actor: {
               kind: "local-user" as const,
@@ -2167,7 +2167,7 @@ describe("canvas routes", () => {
         },
       );
 
-      let activeProject = workProjectId;
+      let activeProject = folderProjectId;
       const resolveDesignAssets = async (
         block: { readonly blockId: unknown; readonly assets?: ReadonlyArray<unknown> | undefined },
         provenance: Parameters<typeof resolveCanvasDesignAssets>[1],
@@ -2205,7 +2205,7 @@ describe("canvas routes", () => {
           bootstrap: async () => ({
             active: [
               {
-                id: workProjectId,
+                id: folderProjectId,
                 name: "Work Project",
                 type: "work",
                 lifecycle: "active",
@@ -3402,7 +3402,7 @@ describe("canvas routes", () => {
           readers.has(String(scopeId))
             ? { kind: "readable", projectId: null }
             : { kind: "refused" },
-        chatSteps: () => [],
+        folderlessThreadSteps: () => [],
         folderTurns: async () =>
           [
             {
@@ -3612,7 +3612,7 @@ describe("canvas routes", () => {
       const pageDigest = connectorAppPageDigest(html);
       return makeConnectorAppSource({
         readAuthority: async () => ({ kind: "readable", projectId: null }),
-        chatSteps: () => [],
+        folderlessThreadSteps: () => [],
         folderTurns: async () =>
           [
             {

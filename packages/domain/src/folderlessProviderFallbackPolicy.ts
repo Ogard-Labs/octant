@@ -14,25 +14,25 @@ export type ChatProviderCapabilityName = keyof ProviderCapabilities;
  * Only the facts a provider reports about itself: the readiness of the
  * instance, the models it currently offers, and the capabilities it declares.
  */
-export interface ChatProviderTurnFacts {
+export interface FolderlessProviderTurnFacts {
   readonly readiness: ProviderReadiness;
   readonly models: ReadonlyArray<ProviderModelId>;
   readonly capabilities: ProviderCapabilities;
 }
 
-export interface ChatProviderTurnRequirements {
+export interface FolderlessProviderTurnRequirements {
   readonly modelId: ProviderModelId;
   readonly requiredCapabilities: ReadonlyArray<ChatProviderCapabilityName>;
 }
 
-export type ChatProviderTurnRefusal =
+export type FolderlessProviderTurnRefusal =
   | "provider-unavailable"
   | "model-unavailable"
   | "capability-unavailable";
 
-export type ChatProviderTurnDecision =
+export type FolderlessProviderTurnDecision =
   | { readonly kind: "serves" }
-  | { readonly kind: "refuses"; readonly reason: ChatProviderTurnRefusal };
+  | { readonly kind: "refuses"; readonly reason: FolderlessProviderTurnRefusal };
 
 /**
  * Whether a provider instance can serve this turn as observed right now.
@@ -43,10 +43,10 @@ export type ChatProviderTurnDecision =
  * as supported refuses, so an honestly unsupported capability is never
  * assumed present.
  */
-export function chatProviderServesTurn(
-  facts: ChatProviderTurnFacts,
-  requirements: ChatProviderTurnRequirements,
-): ChatProviderTurnDecision {
+export function folderlessProviderServesTurn(
+  facts: FolderlessProviderTurnFacts,
+  requirements: FolderlessProviderTurnRequirements,
+): FolderlessProviderTurnDecision {
   if (facts.readiness !== "ready" && facts.readiness !== "degraded") {
     return { kind: "refuses", reason: "provider-unavailable" };
   }
@@ -70,13 +70,13 @@ export interface FolderlessProviderFallbackInput {
   readonly activeProviderInstanceId: ProviderInstanceId;
   readonly requiredCapabilities: ReadonlyArray<ChatProviderCapabilityName>;
   /** The fallback instance's own observed facts, absent when it could not be observed. */
-  readonly candidate: ChatProviderTurnFacts | undefined;
+  readonly candidate: FolderlessProviderTurnFacts | undefined;
 }
 
 export type FolderlessProviderFallbackRefusal =
   | "no-preference"
   | "same-provider"
-  | ChatProviderTurnRefusal;
+  | FolderlessProviderTurnRefusal;
 
 export type FolderlessProviderFallbackDecision =
   | {
@@ -105,7 +105,7 @@ export function selectFolderlessProviderFallback(
   if (input.candidate === undefined) {
     return { kind: "refuses", reason: "provider-unavailable" };
   }
-  const served = chatProviderServesTurn(input.candidate, {
+  const served = folderlessProviderServesTurn(input.candidate, {
     modelId: preference.modelId,
     requiredCapabilities: input.requiredCapabilities,
   });

@@ -287,7 +287,7 @@ describe("automation contracts", () => {
     });
 
   it("decodes a Chat routine that keeps Chat's authority and has no level or thread to return to", () => {
-    const chatAuthority = {
+    const folderlessThreadAuthority = {
       ...approvalAuthority,
       filesystem: false,
       shell: false,
@@ -306,8 +306,8 @@ describe("automation contracts", () => {
       executionProfile: { ...definition.executionProfile, mode: "chat" as const },
       authorityProfile: {
         ...definition.authorityProfile,
-        requested: chatAuthority,
-        effective: chatAuthority,
+        requested: folderlessThreadAuthority,
+        effective: folderlessThreadAuthority,
       },
       deliveryTarget: { ...target, mode: "chat" as const },
     };
@@ -319,8 +319,8 @@ describe("automation contracts", () => {
           ...chat,
           authorityProfile: {
             ...chat.authorityProfile,
-            requested: { ...chatAuthority, [widened]: true },
-            effective: { ...chatAuthority, [widened]: true },
+            requested: { ...folderlessThreadAuthority, [widened]: true },
+            effective: { ...folderlessThreadAuthority, [widened]: true },
           },
         }),
       ).toThrow();
@@ -501,7 +501,7 @@ describe("automation contracts", () => {
   });
 
   it("still refuses a file or event routine in Chat", () => {
-    const chatAuthority = {
+    const folderlessThreadAuthority = {
       ...approvalAuthority,
       filesystem: false,
       shell: false,
@@ -520,8 +520,8 @@ describe("automation contracts", () => {
       executionProfile: { ...definition.executionProfile, mode: "chat" as const },
       authorityProfile: {
         ...definition.authorityProfile,
-        requested: chatAuthority,
-        effective: chatAuthority,
+        requested: folderlessThreadAuthority,
+        effective: folderlessThreadAuthority,
       },
       deliveryTarget: { ...target, mode: "chat" as const },
       nextDueAt: null,
@@ -537,7 +537,7 @@ describe("automation contracts", () => {
   });
 
   it("accepts and runs a recurring routine in a text thread", () => {
-    const chatAuthority = {
+    const folderlessThreadAuthority = {
       ...approvalAuthority,
       filesystem: false,
       shell: false,
@@ -556,8 +556,8 @@ describe("automation contracts", () => {
       executionProfile: { ...definition.executionProfile, mode: "chat" as const },
       authorityProfile: {
         ...definition.authorityProfile,
-        requested: chatAuthority,
-        effective: chatAuthority,
+        requested: folderlessThreadAuthority,
+        effective: folderlessThreadAuthority,
       },
       deliveryTarget: { ...target, mode: "chat" as const },
       targetPolicy: "same-thread" as const,

@@ -17,7 +17,7 @@ import {
   type ExtensionMaterialLoaderPort,
   type ExtensionToolExecutionPort,
   type ExtensionToolThread,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 import { composeSelectedExtensionCapabilities } from "./extensionAddressingService";
 import type {
   ThreadWithCheckout,

@@ -39,7 +39,7 @@ export const MOCK_WORKING_TREE_DIFF = [
   "+| Hardening ports     | ... |",
 ].join("\n");
 
-export function mockCodeEnvironment(input: {
+export function mockCheckoutEnvironment(input: {
   readonly projectId: string;
   readonly threadId: string;
   readonly checkoutId: string;

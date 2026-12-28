@@ -202,10 +202,10 @@ export function buildAutomationEditorCatalog(
       }
     }
     for (const project of input.serverProjects?.work ?? []) {
-      projects.push(serverWorkProjectOption(input.hostId, project));
+      projects.push(serverFolderProjectOption(input.hostId, project));
     }
     for (const project of input.serverProjects?.code ?? []) {
-      const option = serverCodeProjectOption(input.hostId, project);
+      const option = serverCheckoutProjectOption(input.hostId, project);
       if (option !== undefined) projects.push(option);
     }
 
@@ -226,11 +226,11 @@ export function buildAutomationEditorCatalog(
         // A Chat routine keeps Chat's authority, which no Work or Code profile
         // authority describes, so a Chat-compatible profile offers its own.
         if (profile.compatibleModes.includes(THREAD_ROUTE.text)) {
-          const chatAuthority = authorityOptionFromProfile(profile, THREAD_ROUTE.text);
+          const folderlessThreadAuthority = authorityOptionFromProfile(profile, THREAD_ROUTE.text);
           const key = `${String(profile.id)}:chat`;
-          if (chatAuthority !== undefined && !seenAuthority.has(key)) {
+          if (folderlessThreadAuthority !== undefined && !seenAuthority.has(key)) {
             seenAuthority.add(key);
-            authorityProfiles.push(chatAuthority);
+            authorityProfiles.push(folderlessThreadAuthority);
           }
         }
 
@@ -450,7 +450,7 @@ function codeBindingFromPrepared(
  */
 const SERVER_PROJECT_VERSION = 1 as AutomationProjectOption["projectVersion"];
 
-function serverWorkProjectOption(
+function serverFolderProjectOption(
   hostId: string,
   project: AutomationServerWorkProject,
 ): AutomationProjectOption {
@@ -474,7 +474,7 @@ function serverWorkProjectOption(
   };
 }
 
-function serverCodeProjectOption(
+function serverCheckoutProjectOption(
   hostId: string,
   project: AutomationServerCodeProject,
 ): AutomationProjectOption | undefined {

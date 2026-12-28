@@ -87,7 +87,7 @@ function port(
   };
   const value = {
     chat: { execute, upload, discard, reportError, lastExecuteError: { current: undefined } },
-    chatProjectId: undefined,
+    memoryProjectId: undefined,
     openThread: vi.fn(async () => true),
     readThreadVersion,
     seedDraft: vi.fn(),

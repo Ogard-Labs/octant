@@ -2985,7 +2985,7 @@ describe("another computer's agents starting and steering threads here", () => {
 });
 
 describe("the act route through the receiving computer's real thread-actions host", () => {
-  const chatProjectId = decodeProjectId("20000000-0000-4000-8000-000000000020");
+  const memoryProjectId = decodeProjectId("20000000-0000-4000-8000-000000000020");
   const archivedProjectId = decodeProjectId("20000000-0000-4000-8000-000000000021");
   const archivedThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000030");
   const strictThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000031");
@@ -3008,7 +3008,7 @@ describe("the act route through the receiving computer's real thread-actions hos
     });
     const asked = fakeAskedHost({ current: { state: "idle" } });
     const extraProjects = new Map([
-      [String(chatProjectId), { id: chatProjectId, type: "chat", lifecycle: "active" }],
+      [String(memoryProjectId), { id: memoryProjectId, type: "chat", lifecycle: "active" }],
       [String(archivedProjectId), { id: archivedProjectId, type: "code", lifecycle: "archived" }],
     ]);
     const calls: Array<{ readonly method: string; readonly input: Record<string, unknown> }> = [];
@@ -3274,7 +3274,7 @@ describe("the act route through the receiving computer's real thread-actions hos
     const refusedAlike = { status: 403, body: { status: "refused", kind: "unauthorized" } };
 
     // A provider-ruled Project, a Chat Project and an archived Project.
-    for (const projectId of [restrictedProjectId, chatProjectId, archivedProjectId]) {
+    for (const projectId of [restrictedProjectId, memoryProjectId, archivedProjectId]) {
       expect(
         await post(
           act("send", { message: "Hi." }, { projectId, threadId: String(remoteThreadId) }),

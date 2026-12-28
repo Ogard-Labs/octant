@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts";
 import { render, renderHook, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { codeShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
+import { checkoutShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
 import { HomeSectionsView } from "../home/sections/HomeSectionsView";
 import { todayAt, turnsReport } from "../home/sections/HomeSectionsView.test-fixtures";
 import { pullRequestCardCapability } from "../home/pullRequests";
@@ -15,7 +15,7 @@ import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequ
 import { useHomeReadSources, type HomeStartInput } from "./homeStart";
 
 const settings = settingsPastFirstRun();
-const workspace = codeShellBootstrap().workspace;
+const workspace = checkoutShellBootstrap().workspace;
 const emptyMap = new Map<string, never>();
 const noAskClients = {};
 const none: ReadonlyArray<never> = [];
@@ -314,7 +314,7 @@ describe("Home's sources", () => {
         actions: { openProjectCreate } as never,
         githubClient: { readCatalogue: vi.fn() } as never,
         githubRepositoryCatalogueCapability: { readable: true },
-        codeProjects: [
+        checkoutProjects: [
           {
             id: projectId,
             type: "code",

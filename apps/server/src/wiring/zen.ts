@@ -1,5 +1,5 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { readToolEnabledChatView } from "../chat/folderlessToolAuthority";
+import { readToolEnabledTextView } from "../chat/folderlessToolAuthority";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
 import { assistantTranscript } from "../chat/assistantTranscript";
@@ -76,7 +76,7 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   Pick<CodeToolingWiring, "projectTerminals"> &
   Pick<
     FolderlessThreadWiring,
-    "folderlessThreadService" | "contributeChatTools" | "navigatorAssistantBindings"
+    "folderlessThreadService" | "contributeFolderlessTools" | "navigatorAssistantBindings"
   > &
   Pick<FolderThreadWiring, "folderTurnService" | "sendThreadTurn" | "startProjectThread"> &
   Pick<
@@ -113,7 +113,7 @@ export function wireZen(deps: ZenDependencies) {
     hubActScopeSlot,
     folderlessThreadService,
     codeOperationRuntime,
-    contributeChatTools,
+    contributeFolderlessTools,
     navigatorAssistantBindings,
     persistence,
     projectService,
@@ -240,7 +240,7 @@ export function wireZen(deps: ZenDependencies) {
               message: "Navigator conversation is unavailable.",
             });
           }
-          const view = readToolEnabledChatView(
+          const view = readToolEnabledTextView(
             persistence,
             opened.snapshot.threadId,
             folderlessThreadService,
@@ -260,7 +260,7 @@ export function wireZen(deps: ZenDependencies) {
       },
       read: (threadId) => {
         try {
-          return readToolEnabledChatView(persistence, threadId, folderlessThreadService);
+          return readToolEnabledTextView(persistence, threadId, folderlessThreadService);
         } catch {
           return undefined;
         }
@@ -309,7 +309,7 @@ export function wireZen(deps: ZenDependencies) {
     zenLayout: { layout: (windowId) => zenLayoutOf(zenService.bootstrap(windowId).space) },
     isEffective: zenIsEffective,
   });
-  contributeChatTools((windowId, thread) => zenAssistantTools.forThread(windowId, thread));
+  contributeFolderlessTools((windowId, thread) => zenAssistantTools.forThread(windowId, thread));
   const zenRoutes = createZenRouteHandler({
     zenService,
     windowAuthorityStore,
@@ -338,7 +338,7 @@ export function wireZen(deps: ZenDependencies) {
       },
       read: (threadId) => {
         try {
-          const view = readToolEnabledChatView(persistence, threadId, folderlessThreadService);
+          const view = readToolEnabledTextView(persistence, threadId, folderlessThreadService);
           if (view === undefined) return undefined;
           return {
             threadId: view.thread.id,
@@ -409,12 +409,12 @@ export function wireZen(deps: ZenDependencies) {
     });
   const navigatorConversation = (threadId: ThreadId) => {
     try {
-      return readToolEnabledChatView(persistence, threadId, folderlessThreadService)?.thread;
+      return readToolEnabledTextView(persistence, threadId, folderlessThreadService)?.thread;
     } catch {
       return undefined;
     }
   };
-  contributeChatTools(
+  contributeFolderlessTools(
     navigatorThreadTools({
       navigatorThreadId,
       personTurn: navigatorPersonTurn,
@@ -453,7 +453,7 @@ export function wireZen(deps: ZenDependencies) {
     navigatorOpens.revokeWindow(windowId);
     navigatorFollowed.revokeWindow(windowId);
   });
-  contributeChatTools(
+  contributeFolderlessTools(
     (windowId, thread) => {
       const own = navigatorThreadId();
       if (own === undefined || String(own) !== String(thread.id)) return undefined;

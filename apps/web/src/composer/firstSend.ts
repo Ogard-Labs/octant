@@ -55,7 +55,7 @@ const unknown = { kind: "unknown" } as const;
 
 /** A lost create reply and a failed account switch both precede dispatch.
  * Only the original host can confirm the default account's thread exists. */
-export function chatBeforeDispatch(receipt: FirstSendReceipt): boolean {
+export function folderlessBeforeDispatch(receipt: FirstSendReceipt): boolean {
   return (
     receipt.mode === THREAD_ROUTE.text &&
     (receipt.phase === "creating" || receipt.phase === "created")
@@ -105,7 +105,7 @@ export async function checkFirstSend(
       ) {
         // Chat creates under the default account before applying a selection.
         // If that step stopped, the original private draft is still unsent.
-        if (chatBeforeDispatch(receipt)) return { kind: "saved-only", title: thread.title };
+        if (folderlessBeforeDispatch(receipt)) return { kind: "saved-only", title: thread.title };
         return unknown;
       }
       return { kind: phase === "sending" ? "accepted" : "unsent", title: thread.title, location };

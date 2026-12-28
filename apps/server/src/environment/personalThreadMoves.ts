@@ -2,7 +2,7 @@ import { THREAD_ROUTE, MOVE_FIELD } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import {
   automationIsFollowUp,
-  MAX_CHAT_TURN_ATTACHMENTS,
+  MAX_FOLDERLESS_TURN_ATTACHMENTS,
   decodeFolderlessAttachmentId,
   decodeEventActor,
   decodeUtcTimestamp,
@@ -54,9 +54,9 @@ import { moveHead, INCOMING_MOVE, OUTGOING_MOVE } from "../persistence/threadMov
 import { portableText } from "./movePreflight";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
-import { managedMoveCommand, type personalCodeMoves } from "./personalCodeMoves";
+import { managedMoveCommand, type personalCheckoutMoves } from "./personalCheckoutMoves";
 import { movePreflightMessage, moveSpaceAvailable, journalEstimate } from "./movePreflight";
-import { folderMoveCommand, type personalWorkMoves } from "./personalWorkMoves";
+import { folderMoveCommand, type personalFolderMoves } from "./personalFolderMoves";
 import { bindMoveCanvases, reviewCanvases } from "./moveCanvases";
 import type { CanvasService } from "../canvas/canvasService";
 import type { ThreadExportBundle } from "@octant/contracts/thread-export";
@@ -97,8 +97,8 @@ interface MoveOptions {
   readonly canvases?: Pick<CanvasService, "carryMovedCanvas">;
   readonly phones?: import("./movePhoneApprovals").MovePhoneApprovals;
   readonly activity?: PersonalMoveActivity;
-  readonly folderMoves?: ReturnType<typeof personalWorkMoves>;
-  readonly checkoutMoves?: ReturnType<typeof personalCodeMoves>;
+  readonly folderMoves?: ReturnType<typeof personalFolderMoves>;
+  readonly checkoutMoves?: ReturnType<typeof personalCheckoutMoves>;
   readonly persistence: Pick<
     PersistenceService,
     | "journal"
@@ -262,7 +262,10 @@ function portable(value: MovedConversation) {
   for (const turn of value.turns) {
     const indexes = turn.attachmentIndexes;
     if (!indexes) continue;
-    if (indexes.length > MAX_CHAT_TURN_ATTACHMENTS || new Set(indexes).size !== indexes.length)
+    if (
+      indexes.length > MAX_FOLDERLESS_TURN_ATTACHMENTS ||
+      new Set(indexes).size !== indexes.length
+    )
       return false;
     for (const index of indexes) {
       if (!attachments[index]) return false;

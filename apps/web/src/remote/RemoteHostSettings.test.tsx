@@ -23,9 +23,9 @@ import { RemoteHostSettings } from "./RemoteHostSettings";
 import "../shell/SettingsView";
 import "./RemoteHostDesktopRecipes";
 
-const codeProjectId = "65000000-0000-4000-8000-000000000001";
-const workProjectId = "65000000-0000-4000-8000-000000000002";
-const chatProjectId = "65000000-0000-4000-8000-000000000003";
+const checkoutProjectId = "65000000-0000-4000-8000-000000000001";
+const folderProjectId = "65000000-0000-4000-8000-000000000002";
+const memoryProjectId = "65000000-0000-4000-8000-000000000003";
 const claudeId = "65000000-0000-4000-8000-000000000010";
 const now = "2026-11-12T10:00:00.000Z";
 const foundryId = "65000000-0000-4000-8000-000000000010";
@@ -171,9 +171,9 @@ describe("RemoteHostSettings", () => {
         projectClient={{
           bootstrap: vi.fn(async () => ({
             active: [
-              { id: codeProjectId, name: "Code Repo", type: "code", lifecycle: "active" },
-              { id: workProjectId, name: "Work Docs", type: "work", lifecycle: "active" },
-              { id: chatProjectId, name: "Chat Notes", type: "chat", lifecycle: "active" },
+              { id: checkoutProjectId, name: "Code Repo", type: "code", lifecycle: "active" },
+              { id: folderProjectId, name: "Work Docs", type: "work", lifecycle: "active" },
+              { id: memoryProjectId, name: "Chat Notes", type: "chat", lifecycle: "active" },
             ],
             archived: [],
           })) as never,
@@ -305,7 +305,9 @@ describe("RemoteHostSettings", () => {
         }}
         projectClient={{
           bootstrap: vi.fn(async () => ({
-            active: [{ id: codeProjectId, name: "Code Repo", type: "code", lifecycle: "active" }],
+            active: [
+              { id: checkoutProjectId, name: "Code Repo", type: "code", lifecycle: "active" },
+            ],
             archived: [],
           })) as never,
         }}

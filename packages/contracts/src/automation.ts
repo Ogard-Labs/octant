@@ -819,7 +819,7 @@ function automationProjectBindingMatches(definition: {
   );
 }
 
-function automationAuthorityIsChat(authority: AgentRunAuthority): boolean {
+function automationAuthorityIsFolderless(authority: AgentRunAuthority): boolean {
   return !authority.filesystem && !authority.shell && !authority.git && !authority.subagents;
 }
 
@@ -864,8 +864,8 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
         definition.runLevel !== undefined ||
         definition.quietWhenNothingToDo !== undefined ||
         definition.agentMerge !== undefined ||
-        !automationAuthorityIsChat(definition.authorityProfile.requested) ||
-        !automationAuthorityIsChat(definition.authorityProfile.effective)))
+        !automationAuthorityIsFolderless(definition.authorityProfile.requested) ||
+        !automationAuthorityIsFolderless(definition.authorityProfile.effective)))
   ) {
     return false;
   }

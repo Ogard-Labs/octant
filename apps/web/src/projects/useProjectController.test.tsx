@@ -24,7 +24,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useProjectController } from "./useProjectController";
 
-const chatId = decodeProjectId("00000000-0000-4000-8000-000000000801");
+const folderlessThreadId = decodeProjectId("00000000-0000-4000-8000-000000000801");
 const codeId = decodeProjectId("00000000-0000-4000-8000-000000000802");
 const memoryId = decodeMemoryEntryId("00000000-0000-4000-8000-000000000821");
 const revisionId = decodeBindingRevisionId("00000000-0000-4000-8000-000000000822");
@@ -66,7 +66,7 @@ function project(
 
 function bootstrap(): ProjectBootstrap {
   return {
-    active: [project(chatId, "chat"), project(codeId, "code")],
+    active: [project(folderlessThreadId, "chat"), project(codeId, "code")],
     archived: [],
     availability: [
       {
@@ -150,7 +150,7 @@ describe("useProjectController", () => {
       };
       const initial = bootstrap();
       const kept = decodeProject(
-        project(chatId, "chat", {
+        project(folderlessThreadId, "chat", {
           imageGenerationChoice: choice,
           videoGenerationChoice: choice,
         }),
@@ -162,13 +162,17 @@ describe("useProjectController", () => {
         project: kept,
       });
       const { result } = renderHook(() =>
-        useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+        useProjectController({
+          activeMode: "chat",
+          activeProjectId: folderlessThreadId,
+          client: server.api,
+        }),
       );
       await waitFor(() => expect(result.current.status).toBe("ready"));
-      await act(async () => result.current.askAgainForGeneration(chatId, media));
+      await act(async () => result.current.askAgainForGeneration(folderlessThreadId, media));
       expect(server.api.executeProject).toHaveBeenCalledExactlyOnceWith({
         kind: "change-project-image-generation-choice",
-        projectId: chatId,
+        projectId: folderlessThreadId,
         expectedVersion: kept.version,
         ...(media === "video" ? { media } : {}),
       });
@@ -178,7 +182,11 @@ describe("useProjectController", () => {
   it("exposes the authoritative Project client to composed Project views", async () => {
     const server = client();
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(result.current.client).toBe(server.api);
@@ -187,15 +195,15 @@ describe("useProjectController", () => {
   it("loads memory on demand and sends authoritative versioned mutations without source content", async () => {
     const server = client();
     vi.mocked(server.api.memory).mockResolvedValue({
-      projectId: chatId,
+      projectId: folderlessThreadId,
       active: [
         {
           id: memoryId,
-          projectId: chatId,
+          projectId: folderlessThreadId,
           kind: "decision",
           content: "Keep memory explicit.",
           provenance: { kind: "user-authored" },
-          author: { kind: "local-user", actorId: chatId as never },
+          author: { kind: "local-user", actorId: folderlessThreadId as never },
           status: "active",
           version: 3 as never,
           createdAt: "2026-07-14T08:00:00.000Z" as never,
@@ -209,11 +217,15 @@ describe("useProjectController", () => {
       entry: {} as never,
     });
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.loadMemory(chatId));
+    await act(async () => result.current.loadMemory(folderlessThreadId));
     expect(result.current.memory?.active[0]?.content).toBe("Keep memory explicit.");
 
     await act(async () => result.current.transferMemory(memoryId, codeId));
@@ -221,7 +233,7 @@ describe("useProjectController", () => {
     const command = vi.mocked(server.api.executeMemory).mock.calls[0]?.[0];
     expect(command).toMatchObject({
       kind: "transfer-memory-entry",
-      sourceProjectId: chatId,
+      sourceProjectId: folderlessThreadId,
       sourceEntryId: memoryId,
       destinationProjectId: codeId,
       expectedVersion: 3,
@@ -238,21 +250,31 @@ describe("useProjectController", () => {
     const mutation = deferred<MemoryCommandResult>();
     vi.mocked(server.api.executeMemory).mockImplementationOnce(() => mutation.promise);
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     let oldLoad!: Promise<void>;
     act(() => {
-      oldLoad = result.current.loadMemory(chatId);
+      oldLoad = result.current.loadMemory(folderlessThreadId);
     });
     await act(async () => result.current.loadMemory(codeId));
-    await act(async () => older.resolve({ projectId: chatId, active: [], history: [] }));
+    await act(async () =>
+      older.resolve({ projectId: folderlessThreadId, active: [], history: [] }),
+    );
     await oldLoad;
     expect(result.current.memory?.projectId).toBe(codeId);
 
-    vi.mocked(server.api.memory).mockResolvedValue({ projectId: chatId, active: [], history: [] });
-    await act(async () => result.current.loadMemory(chatId));
+    vi.mocked(server.api.memory).mockResolvedValue({
+      projectId: folderlessThreadId,
+      active: [],
+      history: [],
+    });
+    await act(async () => result.current.loadMemory(folderlessThreadId));
     let first!: Promise<boolean>;
     act(() => {
       first = result.current.createMemory("fact", "Local-first.");
@@ -268,7 +290,7 @@ describe("useProjectController", () => {
 
   it("suppresses a second transfer while destination memory is still loading", async () => {
     const server = client();
-    const source = { projectId: chatId, active: [], history: [] };
+    const source = { projectId: folderlessThreadId, active: [], history: [] };
     const destination = deferred<Awaited<ReturnType<ProjectClient["memory"]>>>();
     vi.mocked(server.api.memory)
       .mockResolvedValueOnce(source)
@@ -279,10 +301,14 @@ describe("useProjectController", () => {
       entry: {} as never,
     });
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
-    await act(async () => result.current.loadMemory(chatId));
+    await act(async () => result.current.loadMemory(folderlessThreadId));
 
     let first!: Promise<boolean>;
     act(() => {
@@ -299,9 +325,9 @@ describe("useProjectController", () => {
     const server = client();
     const destination = deferred<Awaited<ReturnType<ProjectClient["memory"]>>>();
     vi.mocked(server.api.memory)
-      .mockResolvedValueOnce({ projectId: chatId, active: [], history: [] })
+      .mockResolvedValueOnce({ projectId: folderlessThreadId, active: [], history: [] })
       .mockImplementationOnce(() => destination.promise)
-      .mockResolvedValue({ projectId: chatId, active: [], history: [] });
+      .mockResolvedValue({ projectId: folderlessThreadId, active: [], history: [] });
     vi.mocked(server.api.executeMemory).mockResolvedValue({
       kind: "memory-entry-transferred",
       entry: {} as never,
@@ -309,10 +335,10 @@ describe("useProjectController", () => {
     const { result, rerender } = renderHook(
       ({ activeProjectId }: { activeProjectId: ProjectId }) =>
         useProjectController({ activeMode: "chat", activeProjectId, client: server.api }),
-      { initialProps: { activeProjectId: chatId } },
+      { initialProps: { activeProjectId: folderlessThreadId } },
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
-    await act(async () => result.current.loadMemory(chatId));
+    await act(async () => result.current.loadMemory(folderlessThreadId));
 
     let transfer!: Promise<boolean>;
     act(() => {
@@ -325,11 +351,11 @@ describe("useProjectController", () => {
     expect(server.api.executeMemory).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "transfer-memory-entry",
-        sourceProjectId: chatId,
+        sourceProjectId: folderlessThreadId,
         destinationProjectId: codeId,
       }),
     );
-    expect(result.current.memory?.projectId).toBe(chatId);
+    expect(result.current.memory?.projectId).toBe(folderlessThreadId);
     expect(result.current.memoryStatus).toBe("ready");
     expect(result.current.announcement).toBe("Project memory transferred with provenance.");
   });
@@ -337,13 +363,21 @@ describe("useProjectController", () => {
   it("keeps an already dispatched command honest but suppresses memory updates after disclosure closes", async () => {
     const server = client();
     const mutation = deferred<MemoryCommandResult>();
-    vi.mocked(server.api.memory).mockResolvedValue({ projectId: chatId, active: [], history: [] });
+    vi.mocked(server.api.memory).mockResolvedValue({
+      projectId: folderlessThreadId,
+      active: [],
+      history: [],
+    });
     vi.mocked(server.api.executeMemory).mockImplementationOnce(() => mutation.promise);
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
-    await act(async () => result.current.loadMemory(chatId));
+    await act(async () => result.current.loadMemory(folderlessThreadId));
 
     let command!: Promise<boolean>;
     act(() => {
@@ -408,7 +442,9 @@ describe("useProjectController", () => {
     await act(async () => result.current.search("Research"));
     expect(server.api.search).toHaveBeenCalledWith("Research");
     expect(result.current.searchStatus).toBe("success");
-    expect(result.current.searchResults.map((candidate) => candidate.id)).toEqual([chatId]);
+    expect(result.current.searchResults.map((candidate) => candidate.id)).toEqual([
+      folderlessThreadId,
+    ]);
     await act(async () => result.current.search("  "));
     expect(result.current.searchStatus).toBe("idle");
     expect(result.current.searchResults).toEqual([]);
@@ -441,7 +477,7 @@ describe("useProjectController", () => {
     const older = deferred<ReadonlyArray<ProjectSummary>>();
     const newer = deferred<ReadonlyArray<ProjectSummary>>();
     vi.mocked(server.api.search)
-      .mockResolvedValueOnce([project(chatId, "chat")])
+      .mockResolvedValueOnce([project(folderlessThreadId, "chat")])
       .mockImplementationOnce(() => older.promise)
       .mockImplementationOnce(() => newer.promise);
     const { result } = renderHook(() =>
@@ -450,7 +486,9 @@ describe("useProjectController", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () => result.current.search("Initial"));
-    expect(result.current.searchResults.map((candidate) => candidate.id)).toEqual([chatId]);
+    expect(result.current.searchResults.map((candidate) => candidate.id)).toEqual([
+      folderlessThreadId,
+    ]);
     let olderSearch!: Promise<void>;
     act(() => {
       olderSearch = result.current.search("Research");
@@ -464,7 +502,7 @@ describe("useProjectController", () => {
     await act(async () => newer.resolve([project(codeId, "code")]));
     await newerSearch;
     expect(result.current.searchResults.map((candidate) => candidate.id)).toEqual([codeId]);
-    await act(async () => older.resolve([project(chatId, "chat")]));
+    await act(async () => older.resolve([project(folderlessThreadId, "chat")]));
     await olderSearch;
     expect(result.current.searchResults.map((candidate) => candidate.id)).toEqual([codeId]);
   });
@@ -521,11 +559,15 @@ describe("useProjectController", () => {
       currentVersion: 2 as ProjectSummary["version"],
     } satisfies Partial<ProjectClientFailure>);
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.rename(chatId, "New name"));
+    await act(async () => result.current.rename(folderlessThreadId, "New name"));
 
     expect(server.api.bootstrap).toHaveBeenCalledTimes(2);
     expect(result.current.activeProject?.name).toBe("Research");
@@ -535,15 +577,19 @@ describe("useProjectController", () => {
   it("renames with the authoritative expected version and reloads the committed Project", async () => {
     const server = client();
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.rename(chatId, "Field notes"));
+    await act(async () => result.current.rename(folderlessThreadId, "Field notes"));
 
     expect(server.api.executeProject).toHaveBeenCalledWith({
       kind: "rename-project",
-      projectId: chatId,
+      projectId: folderlessThreadId,
       expectedVersion: 1,
       name: "Field notes",
     });
@@ -555,16 +601,20 @@ describe("useProjectController", () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () => {
-      await result.current.setColor(chatId, "blue");
+      await result.current.setColor(folderlessThreadId, "blue");
     });
     expect(server.api.executeProject).toHaveBeenLastCalledWith({
       kind: "change-project-color",
-      projectId: chatId,
+      projectId: folderlessThreadId,
       expectedVersion: 1,
       color: "blue",
     });
@@ -572,7 +622,7 @@ describe("useProjectController", () => {
     // Choosing the colour the Project already has sends nothing.
     vi.mocked(server.api.executeProject).mockClear();
     await act(async () => {
-      await result.current.setColor(chatId, null);
+      await result.current.setColor(folderlessThreadId, null);
     });
     expect(server.api.executeProject).not.toHaveBeenCalled();
   });
@@ -603,7 +653,10 @@ describe("useProjectController", () => {
     vi.mocked(server.api.executeProject).mockClear();
     let refused: boolean | undefined;
     await act(async () => {
-      refused = await result.current.setCodeNewThreadWorkspace(chatId, "managed-worktree");
+      refused = await result.current.setCodeNewThreadWorkspace(
+        folderlessThreadId,
+        "managed-worktree",
+      );
     });
     expect(refused).toBe(false);
     expect(server.api.executeProject).not.toHaveBeenCalled();
@@ -630,7 +683,10 @@ describe("useProjectController", () => {
     vi.mocked(server.api.executeProject).mockClear();
     let refused: boolean | undefined;
     await act(async () => {
-      refused = await result.current.setCodePullRequestBackgroundRefresh(chatId, "enabled");
+      refused = await result.current.setCodePullRequestBackgroundRefresh(
+        folderlessThreadId,
+        "enabled",
+      );
     });
     expect(refused).toBe(false);
     let alreadyDisabled: boolean | undefined;
@@ -667,7 +723,7 @@ describe("useProjectController", () => {
     let refused: boolean | undefined;
     let alreadyDisabled: boolean | undefined;
     await act(async () => {
-      refused = await result.current.setCodeOwnToolchain(chatId, "enabled");
+      refused = await result.current.setCodeOwnToolchain(folderlessThreadId, "enabled");
       alreadyDisabled = await result.current.setCodeOwnToolchain(codeId, "disabled");
     });
     expect(refused).toBe(false);
@@ -705,7 +761,7 @@ describe("useProjectController", () => {
     let alreadyDisabled: boolean | undefined;
     let alreadyCommenting: boolean | undefined;
     await act(async () => {
-      refused = await result.current.setCodeAgentPullRequestComments(chatId, "enabled");
+      refused = await result.current.setCodeAgentPullRequestComments(folderlessThreadId, "enabled");
       alreadyDisabled = await result.current.setCodeAgentDefaultBranchPush(codeId, "disabled");
       // A Project that never set the switch already lets agents comment.
       alreadyCommenting = await result.current.setCodeAgentPullRequestComments(codeId, "enabled");
@@ -728,7 +784,7 @@ describe("useProjectController", () => {
     let refused: boolean | undefined;
     let alreadyEnabled: boolean | undefined;
     await act(async () => {
-      refused = await result.current.setCodeAgentMerge(chatId, "disabled");
+      refused = await result.current.setCodeAgentMerge(folderlessThreadId, "disabled");
       alreadyEnabled = await result.current.setCodeAgentMerge(codeId, "enabled");
     });
     expect(refused).toBe(false);
@@ -1043,13 +1099,17 @@ describe("useProjectController", () => {
   it("refuses to add an extra folder to a Chat Project without sending a command", async () => {
     const server = client();
     const { result } = renderHook(() =>
-      useProjectController({ activeMode: "chat", activeProjectId: chatId, client: server.api }),
+      useProjectController({
+        activeMode: "chat",
+        activeProjectId: folderlessThreadId,
+        client: server.api,
+      }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.addExtraFolder(chatId, `${"R".repeat(42)}A`);
+      outcome = await result.current.addExtraFolder(folderlessThreadId, `${"R".repeat(42)}A`);
     });
 
     expect(outcome).toMatchObject({ status: "refused" });

@@ -1823,8 +1823,8 @@ export function createHostBridge(
     },
     subscribeCodeDeepLinks: (listener: (target: unknown) => void) => {
       const receive: DeepLinkListener = (_event, target) => listener(target);
-      ipc.on(IPC_CHANNELS.codeDeepLink, receive);
-      return () => ipc.removeListener(IPC_CHANNELS.codeDeepLink, receive);
+      ipc.on(IPC_CHANNELS.desktopDeepLink, receive);
+      return () => ipc.removeListener(IPC_CHANNELS.desktopDeepLink, receive);
     },
     subscribeCanvasPrototypeEvents: (listener: (event: unknown) => void) => {
       const receive: MaterialListener = (_event, value) => listener(value);
@@ -4329,9 +4329,9 @@ function rememberWindowState(ipc: IpcRendererPort): IpcRendererPort {
     ipc.on(channel, (_event, value) => latest.set(channel, value));
   }
   const waitingCodeLinks: unknown[] = [];
-  const codeLinkListeners = new Set<MaterialListener>();
-  ipc.on(IPC_CHANNELS.codeDeepLink, (_event, target) => {
-    if (codeLinkListeners.size === 0) waitingCodeLinks.push(target);
+  const desktopLinkListeners = new Set<MaterialListener>();
+  ipc.on(IPC_CHANNELS.desktopDeepLink, (_event, target) => {
+    if (desktopLinkListeners.size === 0) waitingCodeLinks.push(target);
   });
   return {
     invoke: ipc.invoke,
@@ -4340,14 +4340,14 @@ function rememberWindowState(ipc: IpcRendererPort): IpcRendererPort {
       if (WINDOW_STATE_CHANNELS.has(channel) && latest.has(channel)) {
         listener(undefined, latest.get(channel));
       }
-      if (channel === IPC_CHANNELS.codeDeepLink) {
-        codeLinkListeners.add(listener);
+      if (channel === IPC_CHANNELS.desktopDeepLink) {
+        desktopLinkListeners.add(listener);
         for (const target of waitingCodeLinks.splice(0)) listener(undefined, target);
       }
     },
     removeListener: (channel, listener) => {
       ipc.removeListener(channel, listener);
-      if (channel === IPC_CHANNELS.codeDeepLink) codeLinkListeners.delete(listener);
+      if (channel === IPC_CHANNELS.desktopDeepLink) desktopLinkListeners.delete(listener);
     },
   };
 }

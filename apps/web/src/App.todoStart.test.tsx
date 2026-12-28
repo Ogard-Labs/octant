@@ -15,7 +15,7 @@ import { App } from "./App";
 import * as composerStashStorage from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
 import {
-  chatShellBootstrap,
+  folderlessShellBootstrap,
   openMoreDestination,
   chats,
   client,
@@ -74,7 +74,7 @@ function todoClient() {
 }
 
 /** A Chat Project still opens a Chat draft from its own row. */
-function chatProjects() {
+function memoryProjects() {
   writeThreadArrangement("projects", undefined, globalThis, "all");
   return projects({
     active: [
@@ -155,7 +155,7 @@ describe("starting a thread from a to-do", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatShellBootstrap())}
+          shellClient={client(folderlessShellBootstrap())}
           todoClient={todos}
           todoListHostClient={thisHostKeepsList}
         />,
@@ -200,15 +200,15 @@ describe("starting a thread from a to-do", () => {
             finishLink = resolve;
           }),
       );
-      const chatApi = chats();
+      const folderlessApi = chats();
       render(
         <App
-          folderlessThreadClient={chatApi}
+          folderlessThreadClient={folderlessApi}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatShellBootstrap())}
+          shellClient={client(folderlessShellBootstrap())}
           todoClient={todos}
           todoListHostClient={thisHostKeepsList}
         />,
@@ -232,10 +232,10 @@ describe("starting a thread from a to-do", () => {
           thread: { hostId: HOST, threadId: createdFolderlessThreadId, mode: "chat" },
         }),
       );
-      expect(chatApi.execute).toHaveBeenCalledWith(
+      expect(folderlessApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
       );
-      expect(chatApi.execute).not.toHaveBeenCalledWith(
+      expect(folderlessApi.execute).not.toHaveBeenCalledWith(
         expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
       );
       finishLink?.(
@@ -244,7 +244,7 @@ describe("starting a thread from a to-do", () => {
           : { kind: "todo-refused", reason: "not-found", message: "That to-do was removed." },
       );
       await waitFor(() =>
-        expect(chatApi.execute).toHaveBeenCalledWith(
+        expect(folderlessApi.execute).toHaveBeenCalledWith(
           expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
         ),
       );
@@ -254,15 +254,15 @@ describe("starting a thread from a to-do", () => {
   it("links nothing when the person removes the label or leaves for another draft before sending", async () => {
     const user = userEvent.setup();
     const { todos, change } = todoClient();
-    const chatApi = chats();
+    const folderlessApi = chats();
     render(
       <App
-        folderlessThreadClient={chatApi}
+        folderlessThreadClient={folderlessApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={chatProjects()}
+        projectClient={memoryProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={thisHostKeepsList}
       />,
@@ -306,7 +306,7 @@ describe("starting a thread from a to-do", () => {
     await user.click(within(draft).getByRole("button", { name: "Create thread" }));
 
     await waitFor(() =>
-      expect(chatApi.execute).toHaveBeenCalledWith(
+      expect(folderlessApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
       ),
     );
@@ -320,10 +320,10 @@ describe("starting a thread from a to-do", () => {
       <App
         folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={chatProjects()}
+        projectClient={memoryProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={thisHostKeepsList}
       />,
@@ -350,10 +350,10 @@ describe("starting a thread from a to-do", () => {
       <App
         folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={chatProjects()}
+        projectClient={memoryProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={thisHostKeepsList}
       />,
@@ -410,10 +410,10 @@ describe("starting a thread from a to-do", () => {
         <App
           folderlessThreadClient={chats()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          projectClient={chatProjects()}
+          projectClient={memoryProjects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatShellBootstrap())}
+          shellClient={client(folderlessShellBootstrap())}
           todoClient={todos}
           todoListHostClient={thisHostKeepsList}
         />,
@@ -471,7 +471,7 @@ describe("a list kept on another computer", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={listHost}
       />,
@@ -501,7 +501,7 @@ describe("a list kept on another computer", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={listHost}
       />,

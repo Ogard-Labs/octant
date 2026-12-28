@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
-import { MAX_CODE_TURN_CHANGED_PATHS } from "@octant/contracts/code-operations";
+import { MAX_CHECKOUT_TURN_CHANGED_PATHS } from "@octant/contracts/code-operations";
 import { folderContainsPath, type BranchIntegrationStep } from "@octant/domain";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
 import {
@@ -1019,7 +1019,7 @@ export class GitObservationPort {
   ): Promise<ReadonlySet<string>> {
     const paths: string[] = [];
     for (const path of deleted) {
-      if (paths.length >= MAX_CODE_TURN_CHANGED_PATHS) break;
+      if (paths.length >= MAX_CHECKOUT_TURN_CHANGED_PATHS) break;
       if (unsupported.has(path) || path.includes("\uFFFD")) continue;
       try {
         paths.push(decodeCodeRelativePath(path));

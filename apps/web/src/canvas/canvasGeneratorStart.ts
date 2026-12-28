@@ -20,7 +20,7 @@ export interface CanvasGeneratorStartPort {
     "execute" | "lastExecuteError" | "reportError" | "upload" | "discard"
   >;
   /** The Chat Project on screen, when it is an active Chat Project. */
-  readonly chatProjectId: ProjectId | undefined;
+  readonly memoryProjectId: ProjectId | undefined;
   readonly openThread: (threadId: ThreadId, title: string, prompt: string) => Promise<boolean>;
   /** The thread's version as the host holds it now, or undefined when it cannot be read. */
   readonly readThreadVersion: (threadId: ThreadId) => Promise<AggregateVersion | undefined>;
@@ -77,12 +77,12 @@ export async function startCanvasGeneratorThread(
     return undefined;
   }
 
-  const { chat, chatProjectId } = port;
+  const { chat, memoryProjectId } = port;
   const { prompt } = request;
   const created = await chat.execute({
     kind: THREAD_COMMAND.text.create,
     title: request.title,
-    ...(chatProjectId === undefined ? {} : { projectId: chatProjectId }),
+    ...(memoryProjectId === undefined ? {} : { projectId: memoryProjectId }),
   });
   if (created?.kind !== "thread-created") {
     return chat.lastExecuteError.current ?? "The thread could not be created.";

@@ -28,7 +28,7 @@ export interface SideTaskReportFailureWakePorts {
   readonly folderlessTurnMark: (threadId: ThreadId, turnId: string) => ReadMark;
   readonly folderTurnMark: (requestId: FolderTurnRequestId) => ReadMark;
   readonly checkoutTurnMark: (threadId: ThreadId, operationId: CodeOperationId) => ReadMark;
-  readonly wakeChat: (threadId: ThreadId) => void;
+  readonly wakeFolderlessThread: (threadId: ThreadId) => void;
   readonly wakeWork: (threadId: ThreadId) => void;
   readonly wakeCode: (threadId: ThreadId) => void;
   readonly onError?: (message: string, error: unknown) => void;
@@ -161,7 +161,7 @@ export class SideTaskReportFailureWake {
       if (peek.outcome === "interrupted" && !startedHere) return undefined;
       const { attempt } = decodeFolderlessAttemptUpdated(event.payload);
       return isReport(ports.folderlessTurnMark(attempt.threadId, String(attempt.turnId)))
-        ? () => ports.wakeChat(attempt.threadId)
+        ? () => ports.wakeFolderlessThread(attempt.threadId)
         : undefined;
     }
     if (event.eventName === "work.turn-updated@1") {

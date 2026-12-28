@@ -1420,7 +1420,7 @@ describe("Code language service reads for an agent", () => {
         String(id) === String(windowA) || String(id) === String(windowB)
           ? workspaceFor(id)
           : undefined,
-      hasActiveCodeProject: (projectId) => String(projectId) === String(thread.projectId),
+      hasActiveCheckoutProject: (projectId) => String(projectId) === String(thread.projectId),
       isWindowLive: (id) => liveWindows.has(String(id)),
     });
     const test = harness({

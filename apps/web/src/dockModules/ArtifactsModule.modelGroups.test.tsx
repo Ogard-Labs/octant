@@ -74,12 +74,12 @@ it("hands a text thread's Canvas the Chat picker, so its model decides what the 
   render(
     <ArtifactsModule
       canvasClient={canvasClientFor("chat", threadId, null) as never}
-      chatProviderGroups={chatGroups}
-      codeProviderGroups={codeGroups}
+      folderlessProviderGroups={chatGroups}
+      checkoutProviderGroups={codeGroups}
       serverUrl="http://127.0.0.1:4000"
       subject={{ mode: "chat", threadId }}
       windowCapability="cap"
-      workProviderGroups={workGroups}
+      folderProviderGroups={workGroups}
     />,
   );
 
@@ -97,12 +97,12 @@ it("hands a folder thread's Canvas the Work picker", async () => {
   render(
     <ArtifactsModule
       canvasClient={canvasClientFor("work", threadId, projectId) as never}
-      chatProviderGroups={chatGroups}
-      codeProviderGroups={codeGroups}
+      folderlessProviderGroups={chatGroups}
+      checkoutProviderGroups={codeGroups}
       serverUrl="http://127.0.0.1:4000"
       subject={{ mode: "work", threadId, projectId: projectId as never }}
       windowCapability="cap"
-      workProviderGroups={workGroups}
+      folderProviderGroups={workGroups}
     />,
   );
 

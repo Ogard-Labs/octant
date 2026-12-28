@@ -1,8 +1,8 @@
 import { THREAD_SCOPE_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import {
-  MAX_WORK_ATTACHMENT_BYTES,
-  MAX_WORK_ATTACHMENT_DISPLAY_NAME_LENGTH,
-  MAX_WORK_TURN_ATTACHMENTS,
+  MAX_FOLDER_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_DISPLAY_NAME_LENGTH,
+  MAX_FOLDER_TURN_ATTACHMENTS,
   decodeFolderAttachmentId,
   decodeThreadId,
   type ThreadId,
@@ -17,14 +17,14 @@ import {
 
 export type WorkQueuedAttachments = TurnQueuedAttachments<FolderAttachmentReference>;
 
-export { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_ATTACHMENT_DISPLAY_NAME_LENGTH };
+export { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_ATTACHMENT_DISPLAY_NAME_LENGTH };
 
 export class FolderAttachmentTooLarge extends Error {
   readonly category = "invalid" as const;
 
   constructor(readonly byteLength: number) {
     super(
-      `Attachment is too large (${byteLength} bytes). The maximum size is ${MAX_WORK_ATTACHMENT_BYTES} bytes.`,
+      `Attachment is too large (${byteLength} bytes). The maximum size is ${MAX_FOLDER_ATTACHMENT_BYTES} bytes.`,
     );
     this.name = "FolderAttachmentTooLarge";
   }
@@ -52,8 +52,8 @@ export class FolderAttachmentStore extends TurnAttachmentStore<
   constructor(dataDirectory: string) {
     super(dataDirectory, {
       scopesDirectory: THREAD_SCOPE_DIRECTORIES.work,
-      maxBytes: MAX_WORK_ATTACHMENT_BYTES,
-      maxTurnAttachments: MAX_WORK_TURN_ATTACHMENTS,
+      maxBytes: MAX_FOLDER_ATTACHMENT_BYTES,
+      maxTurnAttachments: MAX_FOLDER_TURN_ATTACHMENTS,
       decodeThreadId,
       decodeAttachmentId: (value) => decodeFolderAttachmentId(value),
       tooLarge: (byteLength) => new FolderAttachmentTooLarge(byteLength),

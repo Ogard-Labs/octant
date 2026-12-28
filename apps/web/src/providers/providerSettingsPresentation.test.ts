@@ -11,7 +11,7 @@ import {
   reviewVerdictsLabel,
   sessionRollbackLabel,
   turnModesLabel,
-  windowsChatBoundaryLabel,
+  windowsFolderlessThreadBoundaryLabel,
 } from "./providerSettingsPresentation";
 
 describe("provider Settings presentation", () => {
@@ -374,9 +374,9 @@ describe("ownReviewerLabel", () => {
   });
 });
 
-describe("windowsChatBoundaryLabel", () => {
+describe("windowsFolderlessThreadBoundaryLabel", () => {
   it("explains OpenCode's own permission rules in text conversations on Windows outside Strict", () => {
-    const label = windowsChatBoundaryLabel("opencode", "win32");
+    const label = windowsFolderlessThreadBoundaryLabel("opencode", "win32");
     expect(label).toMatch(
       /OpenCode’s own permission rules keep its file and shell tools off in text conversations/,
     );
@@ -386,19 +386,19 @@ describe("windowsChatBoundaryLabel", () => {
 
   it("explains an ACP agent's own permission handling in text conversations on Windows outside Strict", () => {
     for (const kind of ["mistral-vibe", "kilo", "acp-agent"] as const) {
-      const label = windowsChatBoundaryLabel(kind, "win32");
+      const label = windowsFolderlessThreadBoundaryLabel(kind, "win32");
       expect(label).toMatch(/the agent controls permissions in text conversations/);
       expect(label).toMatch(/Strict stays unavailable/);
     }
   });
 
   it("says nothing on macOS, Linux, or other providers", () => {
-    expect(windowsChatBoundaryLabel("opencode", "darwin")).toBeUndefined();
-    expect(windowsChatBoundaryLabel("opencode", "linux")).toBeUndefined();
-    expect(windowsChatBoundaryLabel("mistral-vibe", "darwin")).toBeUndefined();
-    expect(windowsChatBoundaryLabel("claude", "win32")).toBeUndefined();
-    expect(windowsChatBoundaryLabel("codex", "win32")).toBeUndefined();
-    expect(windowsChatBoundaryLabel("pi", "win32")).toBeUndefined();
+    expect(windowsFolderlessThreadBoundaryLabel("opencode", "darwin")).toBeUndefined();
+    expect(windowsFolderlessThreadBoundaryLabel("opencode", "linux")).toBeUndefined();
+    expect(windowsFolderlessThreadBoundaryLabel("mistral-vibe", "darwin")).toBeUndefined();
+    expect(windowsFolderlessThreadBoundaryLabel("claude", "win32")).toBeUndefined();
+    expect(windowsFolderlessThreadBoundaryLabel("codex", "win32")).toBeUndefined();
+    expect(windowsFolderlessThreadBoundaryLabel("pi", "win32")).toBeUndefined();
   });
 });
 

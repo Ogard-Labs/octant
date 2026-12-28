@@ -246,7 +246,7 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   /** The abort signal each thread preparation was given, in order. */
   readonly creationSignals: AbortSignal[] = [];
   /** Projects whose steps run as Code; every other Project is Work. */
-  readonly codeProjects = new Set<string>();
+  readonly checkoutProjects = new Set<string>();
   /** What the next creation recoveries answer, in order; then `clear`. */
   readonly recoveries: ScriptedWorkflowCreationRecovery[] = [];
   /** Each thread preparation and creation recovery, in order: `prepare:<thread>` or `recover:<thread>`. */
@@ -277,7 +277,7 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   }
 
   readonly modeOf = (projectId: string): "work" | "code" | undefined =>
-    this.codeProjects.has(projectId) ? "code" : undefined;
+    this.checkoutProjects.has(projectId) ? "code" : undefined;
 
   readonly recoverCreation = async (
     threadId: string,

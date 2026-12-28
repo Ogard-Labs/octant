@@ -174,7 +174,7 @@ export function workActiveWork(input: {
  * delivery, so an idle Chat is no work to list; the same derivation names the
  * two states it can have.
  */
-export function chatActiveWork(
+export function folderlessActiveWork(
   thread: Pick<
     FolderlessNavigationRow,
     "id" | "title" | "executing" | "awaitingInput" | "updatedAt" | "quietUpdate" | "completedAt"

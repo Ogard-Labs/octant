@@ -1,5 +1,5 @@
 import {
-  MAX_WORK_TURN_WRITTEN_PATHS,
+  MAX_FOLDER_TURN_WRITTEN_PATHS,
   type FolderTurnWrittenFiles,
 } from "@octant/contracts/folder-turns";
 import { canonicalizeWorkRelativePath, WorkConfinementRejected } from "@octant/domain";
@@ -51,7 +51,7 @@ export class FolderTurnFileObserver {
 
   constructor(options: FolderTurnFileObserverOptions = {}) {
     this.#watchPort = options.watchPort ?? liveWorkFileWatchPort;
-    this.#maxPaths = options.maxPaths ?? MAX_WORK_TURN_WRITTEN_PATHS;
+    this.#maxPaths = options.maxPaths ?? MAX_FOLDER_TURN_WRITTEN_PATHS;
   }
 
   async snapshot(

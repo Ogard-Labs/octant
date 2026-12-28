@@ -12,7 +12,7 @@ import {
   decodeSpendCeilingReservationId,
   decodeUtcTimestamp,
   decodeThreadWithFolderGrant,
-  type WorkProject,
+  type FolderProject,
 } from "@octant/contracts";
 import type { ShellSettings, ThreadTitleSettings } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain";
@@ -122,7 +122,7 @@ function planTitleStream(): Response {
 
 function fixture(
   plan?: { readonly usageGranted?: boolean; readonly plainKey?: boolean },
-  workProject?: WorkProject,
+  workProject?: FolderProject,
   toolsOff = false,
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-thread-title-"));
@@ -337,7 +337,7 @@ function fixture(
     writeTitle,
     readUsage: () => readAllUsageRecords(connection),
     resolveCredentials: broker.resolve,
-    setWorkProject: (project: WorkProject) => {
+    setWorkProject: (project: FolderProject) => {
       workProject = project;
     },
     setTokenCeiling: () =>

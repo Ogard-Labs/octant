@@ -26,7 +26,7 @@ import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { deterministicUuid } from "../deterministicUuid";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { movePreflightMessage, portableText, shareableProjectName } from "./movePreflight";
-import type { managedMoveCommand, moveProvider } from "./personalCodeMoves";
+import type { managedMoveCommand, moveProvider } from "./personalCheckoutMoves";
 import type { personalMoveHistory } from "./personalMoveHistory";
 import { readMoveCheckout } from "./moveThread";
 

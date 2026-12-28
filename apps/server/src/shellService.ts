@@ -135,7 +135,7 @@ function isServerProjectFor(
 
 export interface ShellServiceOptions {
   readonly persistence: PersistenceService;
-  readonly serverCodeProjects?: ServerCodeProjectBindings;
+  readonly serverCheckoutProjects?: ServerCodeProjectBindings;
   readonly readThreadWithFolderGrant?: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly uuid: () => string;
   readonly clock: () => string;
@@ -172,7 +172,7 @@ function newWindowWorkspace(windowId: WindowId): WindowWorkspace {
 export class ShellService implements ShellServiceApi {
   readonly #persistence: PersistenceService;
   readonly #readThreadWithFolderGrant: ShellServiceOptions["readThreadWithFolderGrant"];
-  readonly #serverCodeProjects: ServerCodeProjectBindings;
+  readonly #serverCheckoutProjects: ServerCodeProjectBindings;
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #home: string | undefined;
@@ -186,7 +186,7 @@ export class ShellService implements ShellServiceApi {
     this.#persistence = options.persistence;
     this.#readThreadWithFolderGrant = options.readThreadWithFolderGrant;
     this.#departedThread = options.departedThread;
-    this.#serverCodeProjects = options.serverCodeProjects ?? NO_SERVER_CODE_PROJECTS;
+    this.#serverCheckoutProjects = options.serverCheckoutProjects ?? NO_SERVER_CODE_PROJECTS;
     this.#uuid = options.uuid;
     this.#clock = options.clock;
     this.#home = options.home;
@@ -756,10 +756,10 @@ export class ShellService implements ShellServiceApi {
                     this.#persistence,
                   ),
                   this.#persistence,
-                  this.#serverCodeProjects,
+                  this.#serverCheckoutProjects,
                 ),
                 this.#persistence,
-                this.#serverCodeProjects,
+                this.#serverCheckoutProjects,
               ),
               this.#persistence,
             ),
@@ -848,10 +848,10 @@ export class ShellService implements ShellServiceApi {
           reconcileContextWithProjects(
             projected?.workspace ?? newWindowWorkspace(command.windowId),
             this.#persistence,
-            this.#serverCodeProjects,
+            this.#serverCheckoutProjects,
           ),
           this.#persistence,
-          this.#serverCodeProjects,
+          this.#serverCheckoutProjects,
         ),
         settings,
       );
@@ -960,7 +960,7 @@ export class ShellService implements ShellServiceApi {
           tab,
           persistence,
           this.#readThreadWithFolderGrant,
-          this.#serverCodeProjects,
+          this.#serverCheckoutProjects,
         ),
       departedThread: (tab) => {
         const departed = this.#departedThread;

@@ -43,7 +43,7 @@ function record(value: unknown): Readonly<Record<string, unknown>> {
 }
 
 /** Creates a Code Project over a new git folder with one commit, and prepares its checkout. */
-export async function createCodeProject(host: RealWorkflowHost): Promise<CodeFixtureProject> {
+export async function createCheckoutProject(host: RealWorkflowHost): Promise<CodeFixtureProject> {
   const folder = join(host.directory, "code-project");
   await mkdir(folder, { recursive: true });
   const git = (...args: string[]) =>

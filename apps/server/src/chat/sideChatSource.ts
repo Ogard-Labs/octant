@@ -5,7 +5,7 @@ import {
   decodeSideChatSourceReceipt,
   decodeThreadId,
   type ThreadId,
-  type CodeEnvironmentObservation,
+  type CheckoutEnvironmentObservation,
   type CheckoutTurnChangedFiles,
   type MentionableThreadId,
   type ThreadRoute,
@@ -225,7 +225,7 @@ export interface SideChatSourceStatePorts {
       projectId: ProjectId,
       threadId: ThreadId,
     ) => Promise<{
-      readonly observation: CodeEnvironmentObservation;
+      readonly observation: CheckoutEnvironmentObservation;
       readonly changedFiles?: {
         readonly files: ReadonlyArray<SideChatUncommittedFile>;
         readonly total: number;

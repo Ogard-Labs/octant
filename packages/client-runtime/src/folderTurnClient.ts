@@ -2,7 +2,7 @@ import { THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
 import {
-  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
   decodeCancelFolderTurnCommand,
   decodeFolderTurnFailure,
   type FolderTurnFailure,
@@ -240,7 +240,7 @@ export function createFolderTurnClient(options: FolderTurnClientOptions): Folder
       } catch {
         throw new FolderTurnClientFailure("Work attachment is invalid.", 0);
       }
-      if (input.bytes.byteLength === 0 || input.bytes.byteLength > MAX_WORK_ATTACHMENT_BYTES) {
+      if (input.bytes.byteLength === 0 || input.bytes.byteLength > MAX_FOLDER_ATTACHMENT_BYTES) {
         throw new FolderTurnClientFailure("Work attachment is invalid.", 0);
       }
       if (input.displayName.trim().length === 0) {

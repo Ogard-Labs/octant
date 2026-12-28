@@ -280,7 +280,7 @@ export type LinkedRepository = Readonly<{ host: string; owner: string; name: str
  * the New thread, thread and pull request forms put a prompt in a draft or a
  * composer and never send it.
  */
-export type CodeDeepLink =
+export type DesktopDeepLink =
   | Readonly<{ kind: "project"; projectId: string }>
   | Readonly<{ kind: "thread"; mode: ThreadRoute; threadId: string; prompt?: string }>
   | Readonly<{ kind: "diff"; threadId: string; checkoutId: string }>

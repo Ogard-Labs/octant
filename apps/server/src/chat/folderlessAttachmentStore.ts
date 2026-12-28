@@ -13,15 +13,16 @@ import {
   type QueuedAttachmentRelease,
 } from "../attachments/managedAttachmentStore";
 
-export const MAX_CHAT_ATTACHMENT_BYTES = 26_214_400;
-export const MAX_CHAT_ATTACHMENT_DISPLAY_NAME_LENGTH = MAX_MANAGED_ATTACHMENT_DISPLAY_NAME_LENGTH;
+export const MAX_FOLDERLESS_ATTACHMENT_BYTES = 26_214_400;
+export const MAX_FOLDERLESS_ATTACHMENT_DISPLAY_NAME_LENGTH =
+  MAX_MANAGED_ATTACHMENT_DISPLAY_NAME_LENGTH;
 
 export class FolderlessAttachmentTooLarge extends Error {
   readonly category = "too-large" as const;
 
   constructor(readonly byteLength: number) {
     super(
-      `Attachment is too large (${byteLength} bytes). The maximum size is ${MAX_CHAT_ATTACHMENT_BYTES} bytes.`,
+      `Attachment is too large (${byteLength} bytes). The maximum size is ${MAX_FOLDERLESS_ATTACHMENT_BYTES} bytes.`,
     );
     this.name = "FolderlessAttachmentTooLarge";
   }
@@ -70,10 +71,10 @@ export interface FolderlessAttachmentRecoveryOptions {
   ) => boolean;
 }
 
-function chatManagedStore(dataDirectory: string): ManagedAttachmentStore {
+function folderlessManagedStore(dataDirectory: string): ManagedAttachmentStore {
   return new ManagedAttachmentStore(dataDirectory, {
     scopesDirectory: THREAD_SCOPE_DIRECTORIES.chat,
-    maxBytes: MAX_CHAT_ATTACHMENT_BYTES,
+    maxBytes: MAX_FOLDERLESS_ATTACHMENT_BYTES,
     decodeScopeId: (value) => String(decodeThreadId(value)),
     decodeAttachmentId: (value) => String(decodeFolderlessAttachmentId(value)),
     tooLarge: (byteLength) => new FolderlessAttachmentTooLarge(byteLength),
@@ -99,7 +100,7 @@ export class FolderlessAttachmentStore {
   readonly #store: ManagedAttachmentStore;
 
   constructor(dataDirectory: string) {
-    this.#store = chatManagedStore(dataDirectory);
+    this.#store = folderlessManagedStore(dataDirectory);
   }
 
   async stage(input: {

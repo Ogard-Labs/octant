@@ -50,7 +50,7 @@ import {
   decodeStartFolderThreadTurnCommand,
   decodeFolderTurnAccepted,
   decodeFolderTurnUpdated,
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
 } from "@octant/contracts/folder-turns";
 import { createAutomationClient } from "../../../../packages/client-runtime/src/automationClient";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -453,7 +453,7 @@ describe("file input reconciliation on the host routine owner", () => {
               : { externalInput: folderExternalInputReceipt(options.externalData) }),
             providerSessionId: command.requestId,
             prompt: command.prompt,
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt: definition.createdAt,
           });
           const completed = decodeFolderTurnUpdated({

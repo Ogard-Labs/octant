@@ -38,7 +38,7 @@ import {
   threadMentionContextResolver,
   type ThreadMentionDirectory,
   type ThreadMentionDirectoryThread,
-  chatMentionWithinReach,
+  folderlessMentionWithinReach,
   codeMentionWithinReach,
 } from "./threadMentionService";
 import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
@@ -708,7 +708,7 @@ describe("ThreadMentionService Side Chat source", () => {
       directory("chat", [thread(folderlessThreadId), thread(sidecarMentionable)]),
     ]);
 
-    const targets = await service.chatDialogueTargets(windowId, [
+    const targets = await service.folderlessDialogueTargets(windowId, [
       folderlessThreadId,
       sidecarMentionable,
     ]);
@@ -1023,7 +1023,7 @@ describe("ThreadMentionService side chat", () => {
 describe("createFolderlessThreadMentionDirectory", () => {
   const threadId = decodeThreadId("00000000-0000-4000-8000-000000000101");
 
-  function chatView() {
+  function folderlessView() {
     return {
       turns: [
         {
@@ -1093,7 +1093,7 @@ describe("createFolderlessThreadMentionDirectory", () => {
           },
         ],
       }),
-      read: () => chatView(),
+      read: () => folderlessView(),
       projectLabel: (id) => (id === "project-1" ? "Launch" : undefined),
     });
 
@@ -1106,7 +1106,7 @@ describe("createFolderlessThreadMentionDirectory", () => {
   it("keeps ordinary prose with slashes intact and skips empty content", async () => {
     const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
-      read: () => chatView(),
+      read: () => folderlessView(),
     });
 
     const transcript = await chat.readTranscript(windowId, folderlessThreadId);
@@ -1126,7 +1126,7 @@ describe("createFolderlessThreadMentionDirectory", () => {
       read: () => ({
         turns: [
           {
-            ...chatView().turns[0]!,
+            ...folderlessView().turns[0]!,
             steeredMessages: [
               {
                 messageId: "m1",
@@ -1136,7 +1136,7 @@ describe("createFolderlessThreadMentionDirectory", () => {
             ],
           },
         ],
-        contents: chatView().contents,
+        contents: folderlessView().contents,
       }),
     });
 
@@ -1751,14 +1751,14 @@ describe("a Code mention's reach in a window showing several Projects", () => {
     expect(
       codeMentionWithinReach({
         workspace,
-        readerCodeProjectId: paneProject,
+        readerCheckoutProjectId: paneProject,
         mentionedProjectId: paneProject,
       }),
     ).toBe(true);
     expect(
       codeMentionWithinReach({
         workspace,
-        readerCodeProjectId: paneProject,
+        readerCheckoutProjectId: paneProject,
         mentionedProjectId: leadProject,
       }),
     ).toBe(false);
@@ -1768,14 +1768,14 @@ describe("a Code mention's reach in a window showing several Projects", () => {
     expect(
       codeMentionWithinReach({
         workspace,
-        readerCodeProjectId: undefined,
+        readerCheckoutProjectId: undefined,
         mentionedProjectId: leadProject,
       }),
     ).toBe(true);
     expect(
       codeMentionWithinReach({
         workspace,
-        readerCodeProjectId: undefined,
+        readerCheckoutProjectId: undefined,
         mentionedProjectId: paneProject,
       }),
     ).toBe(false);
@@ -1796,23 +1796,23 @@ describe("a Chat mention's reach in a window showing several Projects", () => {
 
   it("reaches a Chat composer's own Project and no other pane's", () => {
     expect(
-      chatMentionWithinReach({
+      folderlessMentionWithinReach({
         workspace,
-        readerChatProjectId: paneProject,
+        readerMemoryProjectId: paneProject,
         mentionedProjectId: paneProject,
       }),
     ).toBe(true);
     expect(
-      chatMentionWithinReach({
+      folderlessMentionWithinReach({
         workspace,
-        readerChatProjectId: paneProject,
+        readerMemoryProjectId: paneProject,
         mentionedProjectId: leadProject,
       }),
     ).toBe(false);
     expect(
-      chatMentionWithinReach({
+      folderlessMentionWithinReach({
         workspace,
-        readerChatProjectId: leadProject,
+        readerMemoryProjectId: leadProject,
         mentionedProjectId: paneProject,
       }),
       "the lead's composer does not reach the pane beside it",
@@ -1821,16 +1821,16 @@ describe("a Chat mention's reach in a window showing several Projects", () => {
 
   it("reaches only the Chat lead for a composer that is not a text thread", () => {
     expect(
-      chatMentionWithinReach({
+      folderlessMentionWithinReach({
         workspace,
-        readerChatProjectId: undefined,
+        readerMemoryProjectId: undefined,
         mentionedProjectId: leadProject,
       }),
     ).toBe(true);
     expect(
-      chatMentionWithinReach({
+      folderlessMentionWithinReach({
         workspace,
-        readerChatProjectId: undefined,
+        readerMemoryProjectId: undefined,
         mentionedProjectId: paneProject,
       }),
     ).toBe(false);
@@ -1838,12 +1838,16 @@ describe("a Chat mention's reach in a window showing several Projects", () => {
 
   it("keeps an unscoped text thread within reach of an unscoped composer only", () => {
     expect(
-      chatMentionWithinReach({ workspace, readerChatProjectId: null, mentionedProjectId: null }),
+      folderlessMentionWithinReach({
+        workspace,
+        readerMemoryProjectId: null,
+        mentionedProjectId: null,
+      }),
     ).toBe(true);
     expect(
-      chatMentionWithinReach({
+      folderlessMentionWithinReach({
         workspace,
-        readerChatProjectId: null,
+        readerMemoryProjectId: null,
         mentionedProjectId: paneProject,
       }),
     ).toBe(false);

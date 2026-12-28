@@ -256,7 +256,7 @@ import { combineComposerWithSharedText } from "../share/shareDestinations";
 import {
   INITIAL_LIVE_REFRESH_PACE,
   RECONNECTING_LIVE_REFRESH_PACE,
-  MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS,
+  MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS,
   enteredMobileForeground,
   nextLiveRefreshPace,
   nextTranscriptReadPace,
@@ -487,7 +487,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [keepingFiles, setKeepingFiles] = useState(false);
-  const [chatModelOpen, setChatModelOpen] = useState(false);
+  const [folderlessModelOpen, setFolderlessModelOpen] = useState(false);
   const modelSearch = useRef<ModelSearch | undefined>(undefined);
   const [attachOpen, setAttachOpen] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
@@ -739,8 +739,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     unreachable,
   });
   const lastStanding = hostId === undefined ? undefined : standingKept(hostId);
-  const shownChat = saved.shown?.mode === THREAD_ROUTE.text ? saved.shown.view : chat.view;
-  const confirmedToolsOff = mode === THREAD_ROUTE.text && shownChat?.thread.toolsOff === true;
+  const shownFolderlessThread =
+    saved.shown?.mode === THREAD_ROUTE.text ? saved.shown.view : chat.view;
+  const confirmedToolsOff =
+    mode === THREAD_ROUTE.text && shownFolderlessThread?.thread.toolsOff === true;
   useEffect(() => {
     if (
       confirmedToolsOff &&
@@ -757,7 +759,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     mode === THREAD_ROUTE.text &&
     !toolsOff &&
     !offlineDemo &&
-    !shownChat &&
+    !shownFolderlessThread &&
     (!unreachable || saved.checking);
   const historyOnly = toolsOff || checkingChat || awaitingLiveRead;
   const fullView = !historyOnly && activeSurface !== "conversation" && !viewFloating;
@@ -990,7 +992,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         inFlight = false;
       };
       void orSilent(noticeCheckoutTurn(), undefined).then(done, done);
-    }, MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS);
+    }, MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS);
     return () => clearInterval(timer);
   }, [codeLooksForNewTurn, noticeCheckoutTurn]);
 
@@ -2012,7 +2014,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (offlineDemo || transport === undefined) return [];
     if (mode === THREAD_ROUTE.text)
       return (
-        shownChat?.turns.map((turn) => ({ id: String(turn.id), startedAt: turn.createdAt })) ?? []
+        shownFolderlessThread?.turns.map((turn) => ({
+          id: String(turn.id),
+          startedAt: turn.createdAt,
+        })) ?? []
       );
     if (mode === THREAD_ROUTE.folder)
       return (
@@ -2024,7 +2029,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
         startedAt: turn.startedAt,
       })) ?? []
     );
-  }, [mode, offlineDemo, transport, shownChat?.turns, work.turns, code.conversation?.turns]);
+  }, [
+    mode,
+    offlineDemo,
+    transport,
+    shownFolderlessThread?.turns,
+    work.turns,
+    code.conversation?.turns,
+  ]);
   const threadLinks = useThreadLinks(allThreadRows, hostId, props.onOpenThread);
   const transcriptRows = useThreadTranscriptRows({
     threadLinks,
@@ -2062,7 +2074,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // A saved page is read: nothing on it can be acted on.
     allowProductMutations:
       !historyOnly && saved.shown === undefined && staleGate.allowProductMutations,
-    chat: { ...chat, view: unavailable ? undefined : shownChat },
+    chat: { ...chat, view: unavailable ? undefined : shownFolderlessThread },
     earlier,
     codeConversation:
       saved.shown?.mode === THREAD_ROUTE.checkout ? saved.shown.conversation : code.conversation,
@@ -2389,7 +2401,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           : undefined,
   });
   useEffect(() => {
-    setChatModelOpen(false);
+    setFolderlessModelOpen(false);
     setAttachOpen(false);
     setDetailsOpen(false);
     setFollowOpen(false);
@@ -2402,7 +2414,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     transport,
     // Only the main stage moves onto the phone stack.
     active: liveSheet && props.stageBar?.onCloseBeside === undefined,
-    open: chatModelOpen
+    open: folderlessModelOpen
       ? { kind: "folderless", choice: chat.modelChoice, search: modelSearch }
       : threadModelPicker.draft
         ? { kind: "model", draft: threadModelPicker.draft, search: modelSearch }
@@ -2435,7 +2447,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       if (sheet.kind === "folderless" && mode === THREAD_ROUTE.text) {
         if (sheet.choice) chat.restoreModelChoice(sheet.choice);
         modelSearch.current = sheet.search.current;
-        setChatModelOpen(true);
+        setFolderlessModelOpen(true);
       } else if (sheet.kind === "model" && threadModelPicker.restore(sheet.draft)) {
         modelSearch.current = sheet.search.current;
       }
@@ -2914,7 +2926,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           transport={transport}
           views={surfaces.filter((entry) => entry.id !== "conversation")}
           visible={panesOpen}
-          workProjectId={routinesProjectId}
+          folderProjectId={routinesProjectId}
         />
       </View>
     );
@@ -3470,7 +3482,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       footerHint={fromMemory ? heldAccess?.reason : accessReason}
       inputLabel={MOBILE_COPY.composerField}
       placeholder={
-        selected.sideChat !== undefined && shownChat?.turns.length === 0
+        selected.sideChat !== undefined && shownFolderlessThread?.turns.length === 0
           ? SIDE_CHAT_COPY.placeholder
           : MOBILE_COPY.composerFollowUp
       }
@@ -3519,7 +3531,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             modelDriverKind:
               selectedModel === undefined ? currentModel?.driverKind : selectedModel.driverKind,
             modelLabel,
-            ...(editableSheet ? { onPressModel: () => setChatModelOpen(true) } : {}),
+            ...(editableSheet ? { onPressModel: () => setFolderlessModelOpen(true) } : {}),
             ...(chat.activeAttempt !== undefined && staleGate.allowProductMutations
               ? { onStop: () => void chat.stop() }
               : {}),
@@ -3623,7 +3635,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   <Text style={styles.help}>{t("This conversation is unavailable.")}</Text>
                 ) : error && transcriptRows.length === 0 ? (
                   <Text style={styles.error}>{tShared(error)}</Text>
-                ) : !shownChat && unreachable ? (
+                ) : !shownFolderlessThread && unreachable ? (
                   <Text style={styles.help}>{t("Reconnect to load this conversation.")}</Text>
                 ) : null}
               </View>
@@ -3642,9 +3654,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
             >
               {MOBILE_COPY.toolsOffReadOnly}
             </Text>
-            {shownChat ? (
+            {shownFolderlessThread ? (
               <Text style={styles.connectionStatus}>
-                {t`Fixed model · ${shownChat.thread.modelId}`}
+                {t`Fixed model · ${shownFolderlessThread.thread.modelId}`}
               </Text>
             ) : null}
           </View>
@@ -3803,7 +3815,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   {threadGoal.state === "ready" ? (
                     <ThreadGoalLine goal={threadGoal.goal} onOpen={() => setGoalOpen(true)} />
                   ) : null}
-                  {selected.sideChat === undefined || shownChat?.turns.length !== 0 ? null : (
+                  {selected.sideChat === undefined ||
+                  shownFolderlessThread?.turns.length !== 0 ? null : (
                     <Text style={styles.connectionStatus} testID="mobile-side-chat-notice">
                       {SIDE_CHAT_COPY.notice[selected.sideChat.mode]}
                     </Text>
@@ -3813,11 +3826,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   {mode !== THREAD_ROUTE.text ||
                   toolsOff ||
                   unavailable ||
-                  shownChat === undefined ? null : (
+                  shownFolderlessThread === undefined ? null : (
                     <ThreadWorkShelf
-                      key={`work-list-${String(shownChat.thread.id)}`}
-                      followUp={shownChat.followUp}
-                      items={shownChat.workItems}
+                      key={`work-list-${String(shownFolderlessThread.thread.id)}`}
+                      followUp={shownFolderlessThread.followUp}
+                      items={shownFolderlessThread.workItems}
                       {...(saved.shown === undefined && staleGate.allowProductMutations
                         ? {
                             onCompleteItem: chat.completeWorkItem,
@@ -4955,7 +4968,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             threadId={selected.threadId}
             transport={transport}
             visible={panesOpen}
-            workProjectId={routinesProjectId}
+            folderProjectId={routinesProjectId}
           />
         )}
         {(offlineDemo && openingCanvas === undefined) || transport === undefined ? null : (
@@ -5128,7 +5141,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           modelPreferences={modelPreferences?.(hostId)}
           {...(selected.mode === THREAD_ROUTE.text
             ? {
-                onClose: () => setChatModelOpen(false),
+                onClose: () => setFolderlessModelOpen(false),
                 onChangeValue: chat.setModelOptionValue,
                 onSelect: (id: string) => {
                   chat.setModelOptionId(id);
@@ -5138,14 +5151,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       models.options.find((option) => option.id === id)?.settings,
                     ).length === 0
                   ) {
-                    setChatModelOpen(false);
+                    setFolderlessModelOpen(false);
                   }
                 },
                 options: models.options,
                 selectedId: chat.modelOptionId,
                 settings: selectedModel?.settings,
                 values: chat.modelOptionValues,
-                visible: chatModelOpen && editableSheet,
+                visible: folderlessModelOpen && editableSheet,
               }
             : threadModelPicker.sheet)}
         />

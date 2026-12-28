@@ -85,7 +85,7 @@ async function decodeRemoteResponse<T>(input: {
 }
 
 /** Mode-valid Chat read via authenticated remote transport (project.overview.read). */
-export async function exerciseRemoteChatSurface(input: {
+export async function exerciseRemoteFolderlessThreadSurface(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
   const connection = guardMutation(input.bridge, THREAD_ROUTE.text);
@@ -101,7 +101,7 @@ export async function exerciseRemoteChatSurface(input: {
 }
 
 /** Strict Chat mutation via authenticated remote transport. */
-export async function exerciseRemoteChatMutation(input: {
+export async function exerciseRemoteFolderlessMutation(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {
   const connection = guardMutation(input.bridge, THREAD_ROUTE.text);

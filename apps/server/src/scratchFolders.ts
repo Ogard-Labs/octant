@@ -11,7 +11,7 @@ import {
   scratchFolderName,
   type ScratchRootResolution,
 } from "@octant/host-runtime/paths";
-import type { Project, ProjectId, WorkProject } from "@octant/contracts";
+import type { Project, ProjectId, FolderProject } from "@octant/contracts";
 import {
   scratchFolderCleanupDecision,
   scratchFolderHeldElsewhere,
@@ -383,9 +383,9 @@ export interface ScratchFolderCleanupOptions {
    * Archives the Project as the host's own act at exactly the version read,
    * so no new turn starts in it; refused when the Project changed since.
    */
-  readonly archive: (project: WorkProject) => Promise<ScratchFolderArchive>;
+  readonly archive: (project: FolderProject) => Promise<ScratchFolderArchive>;
   /** Makes an archived Project active again when its folder turned out to stay. */
-  readonly restore: (project: WorkProject) => Promise<void>;
+  readonly restore: (project: FolderProject) => Promise<void>;
   /** A pass's outcomes, so a cleanup that never removes anything can be explained. */
   readonly report?: (outcomes: ReadonlyArray<ScratchFolderCleanupOutcome>) => void;
   readonly holdsGitRepository?: (folder: string) => Promise<boolean>;
@@ -528,7 +528,7 @@ export class ScratchFolderCleanup {
   }
 
   async #consider(
-    project: WorkProject,
+    project: FolderProject,
     root: string,
     findRemover: () => Promise<ScratchFolderRemover | undefined>,
   ): Promise<ScratchFolderCleanupOutcome> {
@@ -631,7 +631,7 @@ export class ScratchFolderCleanup {
   }
 
   /** Everything before the archive; a reason the folder stays, or nothing. */
-  async #candidateRefusal(project: WorkProject, root: string): Promise<string | undefined> {
+  async #candidateRefusal(project: FolderProject, root: string): Promise<string | undefined> {
     const first = this.#stillRemovable(project);
     if (first !== undefined) return first;
     const walk = this.#options.holdsGitRepository ?? holdsGitRepository;
@@ -646,7 +646,7 @@ export class ScratchFolderCleanup {
   }
 
   /** The policy and the binding with no disk read; a reason to keep, or nothing. */
-  #stillRemovable(project: WorkProject): string | undefined {
+  #stillRemovable(project: FolderProject): string | undefined {
     const decision: ScratchFolderCleanupDecision = scratchFolderCleanupDecision({
       project: {
         origin: project.origin,
@@ -674,7 +674,7 @@ export class ScratchFolderCleanup {
    * the staged folder that took its place.
    */
   async #folderCheck(
-    project: WorkProject,
+    project: FolderProject,
     root: string,
     path: string = project.binding.canonicalRoot,
   ): Promise<FolderCheck> {

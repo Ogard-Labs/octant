@@ -18,8 +18,8 @@ import type { AgentRun, AgentRunCommandResult, HostRestartRecovery } from "@octa
 import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
   QUIT_HOLD_DETAIL,
-  type CodeRestartContinuationAttempts,
-} from "../code/codeRestartContinuation";
+  type CheckoutThreadRestartContinuationAttempts,
+} from "../code/checkoutThreadRestartContinuation";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { AGENT_RUN_RESTART_INTERRUPTED_REASON } from "./agentRunPersistenceService";
 
@@ -48,7 +48,7 @@ export interface AgentRunRestartContinuationPorts {
   readonly uncertainToolCall: (run: AgentRun) => string | undefined;
   /** The run version its latest journaled start or resume reached, if the journal says. */
   readonly latestStartVersion: (run: AgentRun) => number | undefined;
-  readonly attempts: CodeRestartContinuationAttempts;
+  readonly attempts: CheckoutThreadRestartContinuationAttempts;
   /** The ordinary run resume, with the parent's live authority read at this moment. */
   readonly resume: (run: AgentRun, message: string) => Promise<AgentRunCommandResult>;
 }

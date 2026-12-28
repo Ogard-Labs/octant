@@ -4,7 +4,7 @@ import path from "node:path";
 import {
   AggregateVersion,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
-  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
   ThreadMessageQueueRequestId,
   ThreadQueueMessageId,
   decodeMentionableThreadId,
@@ -1211,7 +1211,7 @@ export function createFolderThreadLifecyclePort(
           return fail("invalid-attachment", `"${rawPath}" is not a file type a thread can carry.`);
         }
         const info = await stat(canonical).catch(() => undefined);
-        if (info === undefined || !info.isFile() || info.size > MAX_WORK_ATTACHMENT_BYTES) {
+        if (info === undefined || !info.isFile() || info.size > MAX_FOLDER_ATTACHMENT_BYTES) {
           return fail("invalid-attachment", `File "${rawPath}" is unreadable or exceeds 10 MiB.`);
         }
         files.push({

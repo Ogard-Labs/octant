@@ -120,7 +120,7 @@ export interface HomeStartInput {
   /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
   /** Active Code Projects on this computer: their repositories, and the GitHub login of each. */
-  readonly codeProjects?:
+  readonly checkoutProjects?:
     | ReadonlyArray<Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>>
     | undefined;
   readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout>;
@@ -472,7 +472,7 @@ function buildHomeReadSources(
     openSettings: actions.openSettings,
   });
   const localRepositoryKeys = new Set<string>();
-  for (const project of input.codeProjects ?? []) {
+  for (const project of input.checkoutProjects ?? []) {
     if (project.lifecycle !== "active" || project.connectedRepository === undefined) continue;
     localRepositoryKeys.add(
       normalizeRepositoryKey({
@@ -627,7 +627,7 @@ function buildHomeReadSources(
     pullRequests: {
       availability: pullRequests,
       viewerLogin,
-      projectLogins: githubLoginsByProject(input.codeProjects ?? []),
+      projectLogins: githubLoginsByProject(input.checkoutProjects ?? []),
       load: loadHomePullRequests,
       onOpenRow: (row: PullRequestCardRow) => {
         actions.closeWorkspaceReaders();

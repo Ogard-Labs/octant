@@ -470,8 +470,14 @@ describe("WorkspaceView welcome", () => {
       mode: "chat",
       title: "Welcome to Chat",
     } as WorkspaceTab;
-    const onCreateChat = vi.fn();
-    render(<WorkspaceView {...propsFor(tab)} mode="chat" onCreateChat={onCreateChat} />);
+    const onCreateFolderlessThread = vi.fn();
+    render(
+      <WorkspaceView
+        {...propsFor(tab)}
+        mode="chat"
+        onCreateFolderlessThread={onCreateFolderlessThread}
+      />,
+    );
 
     const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(
@@ -480,7 +486,7 @@ describe("WorkspaceView welcome", () => {
     );
     await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
-    expect(onCreateChat).toHaveBeenCalledWith("From this pane", undefined, ids.pane);
+    expect(onCreateFolderlessThread).toHaveBeenCalledWith("From this pane", undefined, ids.pane);
   });
 
   it("keeps the selected Code Project context in the shared composer", async () => {
@@ -3598,7 +3604,7 @@ describe("WorkspaceView Chat surfaces", () => {
       title: project.name,
       projectId: project.id,
     } as WorkspaceTab;
-    const onCreateChatProjectThread = vi.fn(async () => false);
+    const onCreateMemoryProjectThread = vi.fn(async () => false);
     const base = propsFor(tab);
     render(
       <WorkspaceView
@@ -3611,7 +3617,7 @@ describe("WorkspaceView Chat surfaces", () => {
           } as never
         }
         mode="chat"
-        onCreateChatProjectThread={onCreateChatProjectThread}
+        onCreateMemoryProjectThread={onCreateMemoryProjectThread}
         projects={[project]}
         workspace={{
           ...base.workspace,
@@ -3631,7 +3637,7 @@ describe("WorkspaceView Chat surfaces", () => {
     fireEvent.click(within(quickStart).getByRole("button", { name: "Start thread" }));
 
     await waitFor(() =>
-      expect(onCreateChatProjectThread).toHaveBeenCalledWith(
+      expect(onCreateMemoryProjectThread).toHaveBeenCalledWith(
         project.id,
         "Prepare launch brief",
         undefined,
@@ -4022,7 +4028,7 @@ describe("WorkspaceView Chat surfaces", () => {
           } as never
         }
         mode="chat"
-        onCreateChatProjectThread={vi.fn(async () => true)}
+        onCreateMemoryProjectThread={vi.fn(async () => true)}
         projects={[project]}
       />,
     );
@@ -4108,7 +4114,7 @@ describe("WorkspaceView Chat surfaces", () => {
       projectId: project.id,
     } as WorkspaceTab;
     const base = propsFor(tab);
-    const onViewAllChatProjectThreads = vi.fn();
+    const onViewAllMemoryProjectThreads = vi.fn();
     render(
       <WorkspaceView
         {...base}
@@ -4125,7 +4131,7 @@ describe("WorkspaceView Chat surfaces", () => {
           { ...base.folderlessThreadController, bootstrap: { threads }, status: "ready" } as never
         }
         mode="chat"
-        onViewAllChatProjectThreads={onViewAllChatProjectThreads}
+        onViewAllMemoryProjectThreads={onViewAllMemoryProjectThreads}
         projects={[project]}
       />,
     );
@@ -4133,7 +4139,7 @@ describe("WorkspaceView Chat surfaces", () => {
     fireEvent.click(
       (await screen.findAllByRole("button", { name: "View all Project threads" }))[0]!,
     );
-    expect(onViewAllChatProjectThreads).toHaveBeenCalledWith(project.id);
+    expect(onViewAllMemoryProjectThreads).toHaveBeenCalledWith(project.id);
   });
 
   it("does not expose a Project-thread route for an archived Chat Project", async () => {
@@ -4171,7 +4177,7 @@ describe("WorkspaceView Chat surfaces", () => {
           { ...base.folderlessThreadController, bootstrap: { threads }, status: "ready" } as never
         }
         mode="chat"
-        onViewAllChatProjectThreads={vi.fn()}
+        onViewAllMemoryProjectThreads={vi.fn()}
         projects={[project]}
       />,
     );
@@ -4312,10 +4318,10 @@ describe("WorkspaceView Canvas tab", () => {
     render(
       <WorkspaceView
         {...propsFor(tab)}
-        chatProviderGroups={chatGroups}
-        codeProviderGroups={codeGroups}
+        folderlessProviderGroups={chatGroups}
+        checkoutProviderGroups={codeGroups}
         mode="chat"
-        workProviderGroups={workGroups}
+        folderProviderGroups={workGroups}
       />,
     );
 
@@ -4431,7 +4437,7 @@ function propsFor(tab: WorkspaceTab): WorkspaceViewProps {
     mode: "code",
     onActivatePane: vi.fn(),
     onArchiveProject: vi.fn(),
-    onCreateChat: vi.fn(),
+    onCreateFolderlessThread: vi.fn(),
     onClearFocus: vi.fn(),
     onClosePane: vi.fn(),
     onCommitResize: vi.fn(),

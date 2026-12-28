@@ -8,7 +8,7 @@ import { REPLY_SHOW_INTERVAL_MS } from "./replyPace";
 import { createSelectedThreadGuard } from "./selectedThreadGuard";
 import { SILENT_THREAD_READ_MS } from "./silence";
 import {
-  QUEUED_WORK_TURN_READ_MS,
+  QUEUED_FOLDER_TURN_READ_MS,
   useFolderThread,
   WORK_METADATA_REFRESH_INTERVAL_MS,
 } from "./useFolderThread";
@@ -241,7 +241,7 @@ it("shows a settled turn at once, and a queued message's turn soon after it", as
 
   // The computer starts what waited in the queue a moment after the turn before it.
   host.window = windowOf(6, turn("b", "completed", "Hello."), turn("c", "accepted"));
-  await act(async () => vi.advanceTimersByTimeAsync(QUEUED_WORK_TURN_READ_MS));
+  await act(async () => vi.advanceTimersByTimeAsync(QUEUED_FOLDER_TURN_READ_MS));
   expect(shown()).toEqual(["b:Hello.", "c:"]);
   expect(latest).toMatchObject({ live: true, rereads: false });
   await send(streams[0], words(7, "Next", "c"));
@@ -359,12 +359,12 @@ it("looks for a queued message's turn also when a read, not a frame, says the tu
   await act(async () => void (await latest.refresh({ quiet: true, transcriptOnly: true })));
   expect(shown()).toEqual(["b:Hello."]);
   host.window = windowOf(6, turn("b", "completed", "Hello."), turn("c", "accepted"));
-  await act(async () => vi.advanceTimersByTimeAsync(QUEUED_WORK_TURN_READ_MS));
+  await act(async () => vi.advanceTimersByTimeAsync(QUEUED_FOLDER_TURN_READ_MS));
   expect(shown()).toEqual(["b:Hello.", "c:"]);
   // Nothing more is read for a turn that ended long ago.
   host.newest = 0;
   await act(async () => void (await latest.refresh({ quiet: true, transcriptOnly: true })));
-  await act(async () => vi.advanceTimersByTimeAsync(QUEUED_WORK_TURN_READ_MS));
+  await act(async () => vi.advanceTimersByTimeAsync(QUEUED_FOLDER_TURN_READ_MS));
   expect(host.newest).toBe(0);
 });
 

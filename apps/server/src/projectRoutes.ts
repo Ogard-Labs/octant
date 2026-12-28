@@ -22,7 +22,7 @@ import {
   type ProjectRepositoriesList,
   type WindowId,
 } from "@octant/contracts";
-import type { CodeEnvironmentServiceApi } from "./codeEnvironmentService";
+import type { CheckoutEnvironmentServiceApi } from "./checkoutEnvironmentService";
 import { authenticateProjectRequest } from "./projectBindingRoutes";
 import { readPrincipalRouteContext } from "./principalRouteContext";
 import type { ProjectIconReader } from "./projectIcon";
@@ -41,7 +41,7 @@ const HEADERS = "content-type, x-octant-window-capability";
 
 export interface ProjectRouteDependencies {
   readonly service: ProjectServiceApi;
-  readonly environmentService: CodeEnvironmentServiceApi;
+  readonly environmentService: CheckoutEnvironmentServiceApi;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Absent on a host with no icon lookup: every Project then has no icon. */
   readonly icons?: ProjectIconReader;

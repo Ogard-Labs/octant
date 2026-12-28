@@ -7,7 +7,7 @@ import type {
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import {
   decodeCanvasContextSelectionId,
-  MAX_CHAT_TURN_CANVAS_SELECTIONS,
+  MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
@@ -265,7 +265,7 @@ export async function enqueueCanvasCommentTurn(
   };
   const moreEntries = await Promise.all(
     (turn.moreSelections ?? [])
-      .slice(0, MAX_CHAT_TURN_CANVAS_SELECTIONS - 1)
+      .slice(0, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS - 1)
       .map(async (selection, index) => ({
         ...selection,
         id: decodeCanvasContextSelectionId(

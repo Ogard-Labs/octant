@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
 import {
   ServerCodeProjectsContext,
-  type ServerCodeProjects,
+  type ServerCheckoutProjects,
 } from "../projects/serverProjectEntries";
 import { StartQuickTools, StartQuickToolsContext } from "./StartQuickTools";
 
@@ -277,7 +277,7 @@ describe("StartQuickTools", () => {
       projectBrowserClient: { execute: vi.fn() } as never,
     };
     const wakeCloudMachine = vi.fn();
-    const serverCatalog = (state: "suspended" | "running"): ServerCodeProjects => ({
+    const serverCatalog = (state: "suspended" | "running"): ServerCheckoutProjects => ({
       catalog: "ready",
       projects: [
         {
@@ -294,7 +294,7 @@ describe("StartQuickTools", () => {
           },
         },
       ],
-      workProjects: [],
+      folderProjects: [],
       refresh: vi.fn(),
       wakeCloudMachine,
       cloudMachineWake: state === "suspended" ? { [String(projectId)]: { kind: "waking" } } : {},

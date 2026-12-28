@@ -70,7 +70,7 @@ export function threadHandoffDisclosure(
  * retry) started a session of its own and is the one to carry on from. With
  * nothing kept the thread starts again as it did at first.
  */
-export function chatSessionTail(turns: ReadonlyArray<FolderlessTurn>): {
+export function folderlessSessionTail(turns: ReadonlyArray<FolderlessTurn>): {
   readonly turn: FolderlessTurn | undefined;
   readonly attempt: FolderlessAttempt | undefined;
   /** The thread was rewound and no attempt has run since. */

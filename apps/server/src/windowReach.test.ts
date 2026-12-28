@@ -196,7 +196,7 @@ describe("a checkout thread on the Zen desk", () => {
     });
     const access = new CodeProjectAccess({
       readWorkspace: readWindowReach,
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: () => true,
     });
     expect(access.canAccessProject(windowId, onDesk)).toBe(true);
@@ -215,7 +215,7 @@ describe("a checkout thread on the Zen desk", () => {
     const { readWindowReach } = fixture({ space: desk(card("code", ids.code)) });
     const access = new CodeProjectAccess({
       readWorkspace: readWindowReach,
-      hasActiveCodeProject: (id) => id !== onDesk,
+      hasActiveCheckoutProject: (id) => id !== onDesk,
       isWindowLive: () => true,
     });
     expect(access.canAccessProject(windowId, onDesk)).toBe(false);

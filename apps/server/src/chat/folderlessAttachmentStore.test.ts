@@ -10,7 +10,7 @@ import {
 } from "@octant/contracts";
 import {
   FolderlessAttachmentStore,
-  MAX_CHAT_ATTACHMENT_BYTES,
+  MAX_FOLDERLESS_ATTACHMENT_BYTES,
   sanitizeFolderlessAttachmentDisplayName,
 } from "./folderlessAttachmentStore";
 
@@ -166,7 +166,7 @@ describe("size enforcement", () => {
   it("rejects attachments exceeding the maximum size with a typed too-large failure", async () => {
     const threadId = makeThreadId(1);
     const attachmentId = makeAttachmentId(1);
-    const oversized = new Uint8Array(MAX_CHAT_ATTACHMENT_BYTES + 1);
+    const oversized = new Uint8Array(MAX_FOLDERLESS_ATTACHMENT_BYTES + 1);
 
     await expect(
       store.stage({
@@ -181,7 +181,7 @@ describe("size enforcement", () => {
   it("accepts attachments at exactly the maximum size", async () => {
     const threadId = makeThreadId(1);
     const attachmentId = makeAttachmentId(1);
-    const exact = new Uint8Array(MAX_CHAT_ATTACHMENT_BYTES);
+    const exact = new Uint8Array(MAX_FOLDERLESS_ATTACHMENT_BYTES);
     exact[0] = 0xab;
 
     const staged = await store.stage({
@@ -191,7 +191,7 @@ describe("size enforcement", () => {
       bytes: exact,
     });
 
-    expect(staged.size).toBe(MAX_CHAT_ATTACHMENT_BYTES);
+    expect(staged.size).toBe(MAX_FOLDERLESS_ATTACHMENT_BYTES);
   });
 });
 

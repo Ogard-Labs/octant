@@ -98,7 +98,7 @@ async function woken(event: object, mark: ThreadDeliveryMark | undefined) {
     folderlessTurnMark: () => mark,
     folderTurnMark: () => mark,
     checkoutTurnMark: () => mark,
-    wakeChat: () => wakes.push("chat"),
+    wakeFolderlessThread: () => wakes.push("chat"),
     wakeWork: () => wakes.push("work"),
     wakeCode: () => wakes.push("code"),
     onError,
@@ -167,7 +167,7 @@ describe("a report's turn that fails", () => {
         folderlessTurnMark: () => helperQuestion,
         folderTurnMark: () => helperQuestion,
         checkoutTurnMark: () => helperQuestion,
-        wakeChat: () => wakes.push("chat"),
+        wakeFolderlessThread: () => wakes.push("chat"),
         wakeWork: () => wakes.push("work"),
         wakeCode: () => wakes.push("code"),
       });
@@ -207,7 +207,7 @@ describe("a report's turn that fails", () => {
       folderlessTurnMark: () => report,
       folderTurnMark: () => report,
       checkoutTurnMark: () => report,
-      wakeChat: () => wakes.push("chat"),
+      wakeFolderlessThread: () => wakes.push("chat"),
       wakeWork: () => wakes.push("work"),
       wakeCode: () => wakes.push("code"),
     });
@@ -227,7 +227,7 @@ describe("a report's turn that fails", () => {
       folderlessTurnMark: () => report,
       folderTurnMark: () => report,
       checkoutTurnMark: () => report,
-      wakeChat: () => wakes.push("chat"),
+      wakeFolderlessThread: () => wakes.push("chat"),
       wakeWork: () => wakes.push("work"),
       wakeCode: () => wakes.push("code"),
     });
@@ -267,7 +267,7 @@ describe("a report's turn that fails", () => {
       folderlessTurnMark: () => report,
       folderTurnMark: () => report,
       checkoutTurnMark: () => report,
-      wakeChat: () => wakes.push("chat"),
+      wakeFolderlessThread: () => wakes.push("chat"),
       wakeWork: () => wakes.push("work"),
       wakeCode: () => wakes.push("code"),
     });
@@ -291,7 +291,7 @@ describe("a report's turn that fails", () => {
       folderlessTurnMark: () => report,
       folderTurnMark: () => report,
       checkoutTurnMark: () => report,
-      wakeChat: () => wakes.push("chat"),
+      wakeFolderlessThread: () => wakes.push("chat"),
       wakeWork: () => wakes.push("work"),
       wakeCode: () => wakes.push("code"),
     });

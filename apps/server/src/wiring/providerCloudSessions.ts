@@ -162,7 +162,7 @@ export function wireProviderCloudSessions(
               principal.credentialGeneration,
               principal.sessionId,
             ) &&
-            input.codeProjectAccess.hasActiveCodeProject(projectId) &&
+            input.codeProjectAccess.hasActiveCheckoutProject(projectId) &&
             threadUnchanged()
         : () =>
             input.codeProjectAccess.standingAuthority(projectId, () => {

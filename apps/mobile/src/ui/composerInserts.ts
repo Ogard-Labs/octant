@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  mobileChatMessages,
+  mobileTextMessages,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
@@ -57,7 +57,7 @@ export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<s
   if (!page) return [];
   const prompts =
     page.mode === THREAD_ROUTE.text
-      ? mobileChatMessages(page.view).flatMap(({ content, targets }) =>
+      ? mobileTextMessages(page.view).flatMap(({ content, targets }) =>
           content.role === "user" && targets?.rewindPrompt !== undefined ? [content.body] : [],
         )
       : page.mode === THREAD_ROUTE.folder

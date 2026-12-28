@@ -5,9 +5,9 @@ import { CodeReviewFindingReferences } from "./codeOperations";
 import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { Schema } from "effect";
 import { OptionalQuestions } from "./questionnaire";
-import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
+import { CanvasContextSelection, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { SendFolderlessTurnCommand } from "./folderlessThreads";
-import { CheckoutAttachmentId, MAX_CODE_TURN_ATTACHMENTS } from "./checkoutThreads";
+import { CheckoutAttachmentId, MAX_CHECKOUT_TURN_ATTACHMENTS } from "./checkoutThreads";
 import { ComputerUseDestinationSelection } from "./desktopLease";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ExtensionSelection } from "./extensions";
@@ -77,11 +77,11 @@ export const ThreadMessageQueuePayload = Schema.Union([
     prompt: ThreadMessageQueuePrompt,
     typedByPerson: Schema.optional(Schema.Literal(true)),
     attachmentIds: Schema.optional(
-      Schema.Array(CheckoutAttachmentId).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+      Schema.Array(CheckoutAttachmentId).check(Schema.isMaxLength(MAX_CHECKOUT_TURN_ATTACHMENTS)),
     ),
     canvasSelections: Schema.optional(
       Schema.Array(CanvasContextSelection).check(
-        Schema.isMaxLength(MAX_CHAT_TURN_CANVAS_SELECTIONS),
+        Schema.isMaxLength(MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS),
       ),
     ),
     extensionSelections: Schema.optional(

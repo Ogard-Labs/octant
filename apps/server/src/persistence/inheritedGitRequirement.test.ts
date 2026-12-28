@@ -6,13 +6,13 @@ import { decodeCheckoutSettingsUpdated } from "@octant/contracts";
 import { Effect, Result } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import { CODE_SETTINGS_AGGREGATE_ID } from "./checkoutThreadProjection";
+import { CHECKOUT_SETTINGS_AGGREGATE_ID } from "./checkoutThreadProjection";
 import { makePersistenceLive, Persistence, type PersistenceService } from "./persistenceService";
 import { openSqlite } from "./sqlitePort";
 
 const settingsAggregate = {
   aggregateType: "code-settings",
-  aggregateId: String(CODE_SETTINGS_AGGREGATE_ID),
+  aggregateId: String(CHECKOUT_SETTINGS_AGGREGATE_ID),
 };
 const whileOnByDefault = "2026-11-20T09:00:00.000Z";
 const sinceOffByDefault = "2026-12-10T09:00:00.000Z";

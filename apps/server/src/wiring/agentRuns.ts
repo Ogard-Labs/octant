@@ -4,7 +4,7 @@ import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/pr
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import {
   readToolEnabledThreadWithoutFolder,
-  readToolEnabledChatView,
+  readToolEnabledTextView,
 } from "../chat/folderlessToolAuthority";
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
@@ -107,7 +107,7 @@ import type { AgentRunRouteDependencies } from "../agentRun/agentRunRoutes";
 import type { AgentRunControlAdmissionDependencies } from "../agentRun/agentRunControlAdmission";
 import {
   admittedParentWorkContext,
-  admittedChatConversationContext,
+  admittedFolderlessConversationContext,
 } from "../agentRun/agentRunParentContext";
 import {
   createAgentsManagedTools,
@@ -530,7 +530,7 @@ export function resolveAgentRunParentThreadTitle(input: {
  * bounded by the contract, because a child is given the question it was created
  * from, not the parent's whole history.
  */
-export function admittedParentChatContext(
+export function admittedParentFolderlessContext(
   view: FolderlessThreadView,
 ): ReadonlyArray<ProviderContextBlock> {
   if (view.thread?.toolsOff === true) return [];
@@ -1359,7 +1359,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       });
     },
   });
-  const boundCodeProject = (run: AgentRun) => {
+  const boundCheckoutProject = (run: AgentRun) => {
     const workspace = run.workspaceReceipt;
     if (workspace.kind !== "code-worktree") return undefined;
     const thread = persistence.readThreadWithCheckout(decodeThreadId(String(run.parentThreadId)));
@@ -1382,7 +1382,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     port: createAgentRunSessionRuntime({
       githubLaunch: (run) =>
         projectGithubLaunch(() => {
-          const project = boundCodeProject(run);
+          const project = boundCheckoutProject(run);
           if (
             !project ||
             (run.routingReceipt.projectId !== undefined &&
@@ -1448,7 +1448,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         } as const;
         if (workspace.kind !== "code-worktree" || agentRunChildWorktree.current === undefined)
           return refused;
-        if (!boundCodeProject(run)) return refused;
+        if (!boundCheckoutProject(run)) return refused;
         const { code } = await resolveAgentRunPrepareCode(
           persistence,
           managedWorktreeReceipts,
@@ -1844,7 +1844,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       resolve: ({ parentThreadId, mode }) => {
         try {
           if (mode === THREAD_ROUTE.text) {
-            const selected = admittedChatConversationContext({
+            const selected = admittedFolderlessConversationContext({
               threadId: decodeThreadId(String(parentThreadId)),
               purpose: "child-delegation",
               externalContentIngested: readThreadExternalContentTaint(
@@ -2282,7 +2282,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     const stoppable = stoppableByLiveTurn(String(parentThreadId));
     const steering = steeringByLiveTurn(String(parentThreadId));
     if (route === THREAD_ROUTE.text) {
-      const view = readToolEnabledChatView(persistence, decodeThreadId(String(parentThreadId)));
+      const view = readToolEnabledTextView(persistence, decodeThreadId(String(parentThreadId)));
       return observedChildren({
         parentThreadId,
         stoppable,

@@ -5,7 +5,7 @@ import {
   type AutomationThreadDefinitionDraft,
 } from "@octant/contracts";
 import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts/projects";
-import type { ServerWorkProject } from "../projects/serverProjectEntries";
+import type { ServerFolderProject } from "../projects/serverProjectEntries";
 import { buildAutomationEditorCatalog } from "@octant/domain/automation-editor-catalog";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -111,7 +111,7 @@ function ordinaryWorkCatalog(): AutomationEditorCatalog {
   });
 }
 
-const SERVER_WORK_PROJECT: ServerWorkProject = {
+const SERVER_WORK_PROJECT: ServerFolderProject = {
   projectId: decodeProjectId("5e7e0000-0000-4000-8000-0000000000a1"),
   name: "Build box",
   location: "devbox:/srv/app",
@@ -125,7 +125,7 @@ const SERVER_WORK_PROJECT: ServerWorkProject = {
  * read is refused, so it passes empty lists.
  */
 function catalogWithServerProjects(
-  work: ReadonlyArray<ServerWorkProject>,
+  work: ReadonlyArray<ServerFolderProject>,
 ): AutomationEditorCatalog {
   const ordinary = ordinaryWorkCatalog();
   const built = buildAutomationEditorCatalog({

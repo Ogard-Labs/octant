@@ -581,7 +581,7 @@ function AutomationForm(props: {
 
       {mode === THREAD_ROUTE.text ? (
         <ListSection>
-          <ListNote last text={AUTOMATIONS_COPY.chatAccess} />
+          <ListNote last text={AUTOMATIONS_COPY.memoryProjectAccess} />
         </ListSection>
       ) : (
         <>

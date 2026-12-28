@@ -8,18 +8,18 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import {
-  MAX_CHAT_TURN_ATTACHMENTS,
-  MAX_CODE_TURN_ATTACHMENTS,
-  MAX_WORK_TURN_ATTACHMENTS,
+  MAX_FOLDERLESS_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
+  MAX_FOLDER_TURN_ATTACHMENTS,
 } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { defaultAttachmentName } from "./imageBytes";
 import type { PendingAttachment } from "./pendingAttachments";
 
 export const TURN_ATTACHMENT_LIMITS: Readonly<Record<MobileAttachmentMode, number>> = {
-  [THREAD_ROUTE.text]: MAX_CHAT_TURN_ATTACHMENTS,
-  [THREAD_ROUTE.folder]: MAX_WORK_TURN_ATTACHMENTS,
-  [THREAD_ROUTE.checkout]: MAX_CODE_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.text]: MAX_FOLDERLESS_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.folder]: MAX_FOLDER_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.checkout]: MAX_CHECKOUT_TURN_ATTACHMENTS,
 };
 
 export interface StagedThreadAttachmentUpload {

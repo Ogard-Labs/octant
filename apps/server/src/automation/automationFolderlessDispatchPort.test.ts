@@ -22,7 +22,7 @@ import {
 
 const threadId = "aa000000-0000-4000-8000-0000000000f8" as ThreadId;
 const now = "2026-08-10T12:00:00.000Z" as UtcTimestamp;
-const chatAuthority = {
+const folderlessThreadAuthority = {
   filesystem: false,
   shell: false,
   git: false,
@@ -63,8 +63,8 @@ function chatRun(overrides: Partial<AutomationThreadDefinition> = {}): Automatio
       authorityProfile: {
         profileId: AUTOMATION_TEST_IDS.authorityProfile,
         profileVersion: 1,
-        requested: chatAuthority,
-        effective: chatAuthority,
+        requested: folderlessThreadAuthority,
+        effective: folderlessThreadAuthority,
         effectiveAuthorityDigest: "automation-authority-digest",
       },
       deliveryTarget: {

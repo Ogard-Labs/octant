@@ -28,7 +28,7 @@ import { createServerWorkActionTask } from "./serverWorkProjectActions";
 import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { decodeThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
-import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
+import { windowCanAccessFolderProject } from "../windowCodeProjectAccess";
 import * as terminalProcess from "../code/terminalProcessPort";
 import { readProcessIdentity } from "../process/nodeOwnedProcessReceipt";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -201,7 +201,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       canAccessProject: (candidate, id) =>
         candidate === windowId &&
         id === project.id &&
-        (!work || (windowLive && windowCanAccessWorkProject({ workspace, projectId: id }))),
+        (!work || (windowLive && windowCanAccessFolderProject({ workspace, projectId: id }))),
       resolveRoot: localResolve,
       suggestActions: localSuggestions,
       readRunning: () => [],

@@ -1,5 +1,5 @@
 import {
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   decodeThreadId,
   decodeFolderTurnRequestId,
   decodeFolderTurnState,
@@ -28,7 +28,7 @@ function settledTurn() {
     },
     providerSessionId: "11111111-1111-4111-8111-111111111111",
     prompt: "Continue",
-    capabilities: WORK_TURN_CAPABILITIES,
+    capabilities: FOLDER_TURN_CAPABILITIES,
     acceptedAt: now,
     status: "completed",
     transcript: [{ role: "user", text: "Continue" }],

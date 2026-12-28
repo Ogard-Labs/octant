@@ -8,7 +8,7 @@ import {
   type WorkFileListingResult,
   type WorkFilePrintedPathResult,
   type ThreadId,
-  type WorkProject,
+  type FolderProject,
 } from "@octant/contracts";
 import type { PreviewHostId } from "@octant/contracts/previews";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -38,7 +38,7 @@ function isHiddenName(name: string): boolean {
 export interface WorkFileListingRequest {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
-  readonly project?: WorkProject;
+  readonly project?: FolderProject;
   /** Canonical host path of the folder this thread's Project is bound to. */
   readonly rootPath: string;
   /**
@@ -79,7 +79,7 @@ export interface WorkFileListingServiceOptions {
     mint(
       projectId: ProjectId,
       relativePath: string,
-      project?: WorkProject,
+      project?: FolderProject,
     ): WorkFilePreviewTarget | undefined;
   };
   readonly clock?: () => string;
@@ -144,7 +144,7 @@ export class WorkFileListingService {
    */
   async resolvePrinted(request: {
     readonly projectId: ProjectId;
-    readonly project?: WorkProject;
+    readonly project?: FolderProject;
     /** Canonical host path of the folder the Project is bound to. */
     readonly rootPath: string;
     /**

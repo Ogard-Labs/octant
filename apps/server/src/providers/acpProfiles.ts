@@ -418,7 +418,7 @@ export interface AcpProviderProfile {
     mode: string,
   ) => { readonly method: string; readonly params: Readonly<Record<string, unknown>> };
   /** Chat sessions run in the managed home unless the agent needs a real Project root. */
-  readonly chatSessionRoot: "managed-home" | "project-root";
+  readonly folderlessSessionRoot: "managed-home" | "project-root";
   readonly userQuestions: "supported" | "unsupported";
   /** Native releases accepted by signed-in session-form verification. */
   readonly elicitationVersions?: ReadonlyArray<string>;
@@ -650,7 +650,7 @@ const opencodeProfile: AcpProviderProfile = {
   displayName: "OpenCode 2",
   reasoningOptionId: "effort",
   sessionMode: (_mode, policy) => (policy === "plan" ? "plan" : "build"),
-  chatSessionRoot: "project-root",
+  folderlessSessionRoot: "project-root",
   userQuestions: "unsupported",
   resumeMethod: "session/resume",
   closesSessions: true,
@@ -725,7 +725,7 @@ const kiloProfile: AcpProviderProfile = {
   displayName: "Kilo",
   reasoningOptionId: "effort",
   sessionMode: () => "octant",
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -868,7 +868,7 @@ const devinProfile: AcpProviderProfile = {
     if (policy === "full-access") return "bypass";
     return "ask";
   },
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   // Devin 3000.10.27 accepts session/new but refuses the optional
@@ -1011,7 +1011,7 @@ const vibeProfile: AcpProviderProfile = {
     hooks: "supported",
     projectCode: "supported",
   },
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "unsupported",
   // Vibe 3.0.3 asks its questions as an ACP form elicitation, which the
   // shared questionnaire carries (maintainer decision, 2026-11-14). The
@@ -1232,7 +1232,7 @@ const grokProfile: AcpProviderProfile = {
     if (policy === "full-access") return "bypassPermissions";
     return "default";
   },
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1340,7 +1340,7 @@ const gooseProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1419,7 +1419,7 @@ const glmProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1523,7 +1523,7 @@ const geminiProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1588,7 +1588,7 @@ const copilotProfile: AcpProviderProfile = {
   displayName: "GitHub Copilot",
   reasoningOptionId: "thinking",
   sessionMode: () => "default",
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1678,7 +1678,7 @@ const clineProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1753,7 +1753,7 @@ const qwenProfile: AcpProviderProfile = {
     method: "session/set_mode",
     params: { sessionId, modeId: mode },
   }),
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "supported",
   resumeMethod: "session/load",
   closesSessions: true,
@@ -1826,7 +1826,7 @@ const fxProfile: AcpProviderProfile = {
   sessionMode: (_mode, policy) => (policy === "full-access" ? "code" : "ask"),
   // fx 0.0.13 answered `session/set_mode` with an unknown mode id with success.
   acceptsUnknownModeIds: true,
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   userQuestions: "unsupported",
   resumeMethod: "session/resume",
   closesSessions: true,
@@ -1890,7 +1890,7 @@ const kimiProfile: AcpProviderProfile = {
     if (policy === "full-access") return "yolo";
     return "default";
   },
-  chatSessionRoot: "project-root",
+  folderlessSessionRoot: "project-root",
   userQuestions: "supported",
   resumeMethod: "session/resume",
   closesSessions: false,
@@ -1997,7 +1997,7 @@ const antigravityProfile: AcpProviderProfile = {
   discoverModelOptions: true,
   sessionMode: () => "default",
   selectsNoMode: true,
-  chatSessionRoot: "managed-home",
+  folderlessSessionRoot: "managed-home",
   // Its questions arrive as permission requests whose tool call id starts
   // with `interaction_`; options with neither an allow nor a reject kind are
   // asked as a question (`toleratesStrayUpdates`), and an allow beside a

@@ -5,7 +5,7 @@ import {
 } from "@octant/contracts";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
 import { describe, expect, it } from "vitest";
-import { chatShellBootstrap } from "../App.test-fixtures";
+import { folderlessShellBootstrap } from "../App.test-fixtures";
 import { rememberWorkspaceContent, settleThreadPreview } from "./workspaceContentTabs";
 import { encodeWorkspaceContent, decodeWorkspaceContent } from "./workspaceContentPersistence";
 
@@ -37,7 +37,7 @@ function open(workspace: WindowWorkspace, index: number): WindowWorkspace {
 
 /** Opens threads in order, each through `rememberWorkspaceContent`, and returns the tab titles. */
 function tabsAfter(opens: ReadonlyArray<number>) {
-  let workspace = chatShellBootstrap().workspace;
+  let workspace = folderlessShellBootstrap().workspace;
   let tabs: ReturnType<typeof rememberWorkspaceContent> = new Map();
   for (const index of opens) {
     const next = open(workspace, index);
@@ -49,7 +49,7 @@ function tabsAfter(opens: ReadonlyArray<number>) {
 
 describe("what a pane keeps in its row", () => {
   it("upgrades old kept tabs without adopting a different pane's authority", () => {
-    const workspace = open(chatShellBootstrap().workspace, 0);
+    const workspace = open(folderlessShellBootstrap().workspace, 0);
     const pane = workspace.layouts.chat;
     if (pane.kind !== "pane") throw new Error("Expected one pane");
     const saved = (kind: string) =>
@@ -74,7 +74,7 @@ describe("what a pane keeps in its row", () => {
   });
 
   it("restores a kept reference only in the same authority context and omits a temporary preview", () => {
-    const first = open(chatShellBootstrap().workspace, 0);
+    const first = open(folderlessShellBootstrap().workspace, 0);
     const second = open(first, 1);
     const tabs = rememberWorkspaceContent(
       rememberWorkspaceContent(new Map(), first, first),
@@ -113,7 +113,7 @@ describe("what a pane keeps in its row", () => {
   });
 
   it("keeps the conversation in the row when a canvas opens over it", () => {
-    const first = open(chatShellBootstrap().workspace, 0);
+    const first = open(folderlessShellBootstrap().workspace, 0);
     const pane = first.layouts.chat;
     if (pane.kind !== "pane") throw new Error("Expected one Chat pane.");
     const withCanvas = applyWorkspaceOperation(
@@ -141,7 +141,7 @@ describe("what a pane keeps in its row", () => {
   });
 
   it("keeps the conversation in the row when a pull request the thread worked on opens over it", () => {
-    const base = chatShellBootstrap().workspace;
+    const base = folderlessShellBootstrap().workspace;
     const codePane = base.layouts.code;
     if (codePane.kind !== "pane") throw new Error("Expected one Code pane.");
     const threadId = "00000000-0000-4000-8000-000000000940";
@@ -210,7 +210,7 @@ describe("what a pane keeps in its row", () => {
   });
 
   it("keeps a canvas beside the conversation, where it stood, when another thread opens", () => {
-    const first = open(chatShellBootstrap().workspace, 0);
+    const first = open(folderlessShellBootstrap().workspace, 0);
     const pane = first.layouts.chat;
     if (pane.kind !== "pane") throw new Error("Expected one Chat pane.");
     const canvas = decodeWorkspaceTab({
@@ -229,7 +229,7 @@ describe("what a pane keeps in its row", () => {
   });
 
   it("prunes a restored row that still holds several conversations", () => {
-    const first = open(chatShellBootstrap().workspace, 0);
+    const first = open(folderlessShellBootstrap().workspace, 0);
     const second = open(first, 1);
     const third = open(second, 2);
     const pane = third.layouts.chat;
@@ -248,7 +248,7 @@ describe("what a pane keeps in its row", () => {
 
 describe("which thread is the single-click preview", () => {
   it("passes the preview to the thread a single click just opened", () => {
-    const opened = open(chatShellBootstrap().workspace, 1);
+    const opened = open(folderlessShellBootstrap().workspace, 1);
     expect(settleThreadPreview({ current: THREADS[0], pending: THREADS[1] }, opened)).toEqual({
       current: THREADS[1],
     });
@@ -256,12 +256,12 @@ describe("which thread is the single-click preview", () => {
 
   it("forgets a replaced preview, so opening it again another way keeps its tab", () => {
     // Thread 0 was the preview; a search opened thread 2 over it.
-    const opened = open(chatShellBootstrap().workspace, 2);
+    const opened = open(folderlessShellBootstrap().workspace, 2);
     expect(settleThreadPreview({ current: THREADS[0] }, opened)).toEqual({});
   });
 
   it("keeps the preview while its thread is still showing", () => {
-    const opened = open(chatShellBootstrap().workspace, 0);
+    const opened = open(folderlessShellBootstrap().workspace, 0);
     expect(settleThreadPreview({ current: THREADS[0] }, opened)).toEqual({ current: THREADS[0] });
   });
 });

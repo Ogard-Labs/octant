@@ -13,15 +13,15 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   client,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   checkoutThreadId,
   codes,
   projectId,
   projectWindowCapability,
   projects,
   windowId,
-  workProjectId,
-  workProjects,
+  folderProjectId,
+  folderProjects,
   folderThreadId,
 } from "./App.test-fixtures";
 
@@ -151,9 +151,9 @@ function shell(input: {
       checkoutThreadClient={input.checkoutThreadClient}
       isNarrow={false}
       launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-      projectClient={input.folderThreadClient === undefined ? projects() : workProjects()}
+      projectClient={input.folderThreadClient === undefined ? projects() : folderProjects()}
       projectWindowCapability={projectWindowCapability}
-      shellClient={input.shellClient ?? client(codeShellBootstrap())}
+      shellClient={input.shellClient ?? client(checkoutShellBootstrap())}
       {...(input.folderThreadClient === undefined
         ? {}
         : { folderThreadClient: input.folderThreadClient as never })}
@@ -211,7 +211,7 @@ describe("Review request on a waiting subagent", () => {
     const agentRunClient = agentRuns();
     let listed = false;
     const checkoutThreadClient = codesWithLateThread(() => listed);
-    const shellClient = client(codeShellBootstrap());
+    const shellClient = client(checkoutShellBootstrap());
     hostListsPendingRequests(
       childRequest({
         mode: "code",
@@ -255,7 +255,7 @@ describe("Review request on a waiting subagent", () => {
 
   it("says so when the thread list still does not hold the parent after a re-read", async () => {
     const user = userEvent.setup();
-    const shellClient = client(codeShellBootstrap());
+    const shellClient = client(checkoutShellBootstrap());
     hostListsPendingRequests(
       childRequest({
         mode: "code",
@@ -286,10 +286,10 @@ describe("Review request on a waiting subagent", () => {
 
   it("switches a Code window to Work when the waiting subagent's parent is a folder thread", async () => {
     const user = userEvent.setup();
-    const shellClient = client(codeShellBootstrap());
+    const shellClient = client(checkoutShellBootstrap());
     const thread = decodeThreadWithFolderGrant({
       id: folderThreadId,
-      projectId: workProjectId,
+      projectId: folderProjectId,
       title: "Quarterly brief",
       lifecycle: "active",
       providerInstanceId: "90000000-0000-4000-8000-000000000001",
@@ -306,7 +306,7 @@ describe("Review request on a waiting subagent", () => {
         mode: "work",
         threadId: String(folderThreadId),
         threadTitle: "Quarterly brief",
-        projectId: String(workProjectId),
+        projectId: String(folderProjectId),
       }),
     );
     render(

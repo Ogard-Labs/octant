@@ -184,7 +184,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       clock: () => new Date().toISOString(),
       isEffective: githubIntegrationIsEffective,
       projects: {
-        createCodeProject: async ({ windowId, name, receiptId, actor }) => {
+        createCheckoutProject: async ({ windowId, name, receiptId, actor }) => {
           const service = cloneProjects.service;
           if (service === undefined) return { status: "failed" };
           const created = await service.executeProject(
@@ -276,7 +276,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const shellService = new ShellService({
       persistence,
       readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
-      serverCodeProjects: {
+      serverCheckoutProjects: {
         has: (projectId) => serverProjectStore.codeProject(String(projectId)) !== undefined,
         holdsThread: (thread) => serverProjectOf(serverProjectStore, thread) !== undefined,
         hasWork: (projectId) => serverProjectStore.workProject(String(projectId)) !== undefined,

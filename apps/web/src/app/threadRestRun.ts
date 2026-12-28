@@ -164,7 +164,7 @@ function senders(actions: ThreadRestShellActions) {
         return actions.restoreCheckoutThread(id);
     }
   };
-  const sendChat = async (
+  const sendFolderlessTurn = async (
     threadId: string,
     change: RestStep,
     version?: AggregateVersion,
@@ -272,7 +272,7 @@ function senders(actions: ThreadRestShellActions) {
     (threadId: string, change: RestStep, version?: AggregateVersion) => Promise<RestOutcome>
   > = {
     [THREAD_ROUTE.checkout]: sendCode,
-    [THREAD_ROUTE.text]: sendChat,
+    [THREAD_ROUTE.text]: sendFolderlessTurn,
     [THREAD_ROUTE.folder]: sendWork,
   };
   return send;

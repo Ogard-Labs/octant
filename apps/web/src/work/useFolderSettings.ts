@@ -3,7 +3,7 @@ import type {
   AutoReviewer,
   ProviderInstanceId,
   ProviderModelId,
-  WorkDefaultAccess,
+  FolderDefaultAccess,
   FolderSettings,
 } from "@octant/contracts";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
@@ -13,7 +13,7 @@ export interface FolderSettingsChange {
   readonly defaultModel?:
     | { readonly providerInstanceId: ProviderInstanceId; readonly modelId: ProviderModelId }
     | undefined;
-  readonly defaultAccess?: WorkDefaultAccess;
+  readonly defaultAccess?: FolderDefaultAccess;
   /** Absent keeps the stored choice. */
   readonly defaultFullAccessSandbox?: boolean;
   /** Absent keeps the stored choice. */

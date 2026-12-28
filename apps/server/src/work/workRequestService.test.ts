@@ -114,7 +114,7 @@ function createService(
   const clock = { ticks: 0, now: () => (clock.ticks++ === 0 ? clockNow : clockLater) };
   const projects: WorkRequestProjectPort = options.projects ?? {
     projectType: (id) => (id === ids.project ? "work" : "unknown"),
-    isActiveWorkProject: (id) => id === ids.project,
+    isActiveFolderProject: (id) => id === ids.project,
     workCanonicalRoot: () => "/work",
     threadProjectId: () => ids.project,
     threadProviderInstanceId: () => ids.provider,
@@ -475,7 +475,7 @@ describe("WorkRequestService.record", () => {
     const { service } = createService({
       projects: {
         projectType: () => "chat",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -500,7 +500,7 @@ describe("WorkRequestService.record", () => {
     const { service } = createService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => false,
+        isActiveFolderProject: () => false,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -525,7 +525,7 @@ describe("WorkRequestService.record", () => {
     const { service } = createService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => undefined,
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -550,7 +550,7 @@ describe("WorkRequestService.record", () => {
     const { service } = createService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.otherProvider,
@@ -576,7 +576,7 @@ describe("WorkRequestService.record", () => {
     const { service } = createService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProviderInstanceId: () => ids.provider,
         threadApprovalPosture: () => "ask-first",
@@ -601,7 +601,7 @@ describe("WorkRequestService.record", () => {
     const { service } = createService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProviderInstanceId: () => ids.provider,
         threadApprovalPosture: () => "ask-first",
@@ -1158,7 +1158,7 @@ describe("WorkRequestService.resolve", () => {
     const service = new WorkRequestService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -1311,7 +1311,7 @@ describe("WorkRequestService.resolve", () => {
     const { service } = createService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => currentProvider,
@@ -1337,7 +1337,7 @@ describe("WorkRequestService.resolve", () => {
     const { service } = createService({
       projects: {
         projectType: (id) => (id === ids.project ? "work" : "unknown"),
-        isActiveWorkProject: (id) => id === ids.project,
+        isActiveFolderProject: (id) => id === ids.project,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -1383,7 +1383,7 @@ describe("WorkRequestService.resolve", () => {
     const { service } = createService({
       projects: {
         projectType: (id) => (id === ids.project ? "work" : "unknown"),
-        isActiveWorkProject: (id) => id === ids.project,
+        isActiveFolderProject: (id) => id === ids.project,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -1772,7 +1772,7 @@ describe("WorkRequestService hydration and listing", () => {
   it("hydrates a fresh projection from the authoritative journal after restart", () => {
     const projects: WorkRequestProjectPort = {
       projectType: (id) => (id === ids.project ? "work" : "unknown"),
-      isActiveWorkProject: (id) => id === ids.project,
+      isActiveFolderProject: (id) => id === ids.project,
       workCanonicalRoot: () => "/work",
       threadProjectId: () => ids.project,
       threadProviderInstanceId: () => ids.provider,
@@ -1885,7 +1885,7 @@ describe("WorkRequestService hydration and listing", () => {
     const { service, projection } = createService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => active,
+        isActiveFolderProject: () => active,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => currentProvider,
@@ -1948,7 +1948,7 @@ describe("WorkRequestService hydration and listing", () => {
     const first = new WorkRequestService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -1992,7 +1992,7 @@ describe("WorkRequestService hydration and listing", () => {
     const restarted = new WorkRequestService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -2031,7 +2031,7 @@ describe("WorkRequestService hydration and listing", () => {
     const first = new WorkRequestService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,
@@ -2062,7 +2062,7 @@ describe("WorkRequestService hydration and listing", () => {
     const restarted = new WorkRequestService({
       projects: {
         projectType: () => "work",
-        isActiveWorkProject: () => true,
+        isActiveFolderProject: () => true,
         workCanonicalRoot: () => "/work",
         threadProjectId: () => ids.project,
         threadProviderInstanceId: () => ids.provider,

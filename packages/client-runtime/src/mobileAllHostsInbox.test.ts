@@ -254,7 +254,7 @@ describe("listAllHostsMobileInbox", () => {
   });
 
   it("carries a thread's limit, waiting and failure facts to its row in every mode", async () => {
-    const chatId = "00000000-0000-4000-8000-0000000000c1";
+    const folderlessThreadId = "00000000-0000-4000-8000-0000000000c1";
     const resetsAt = "2026-08-05T15:00:00.000Z";
     const host = hostWithArchivedThreads({
       codeRuntime: [
@@ -276,7 +276,7 @@ describe("listAllHostsMobileInbox", () => {
       ],
       folderlessThreadNavigation: [
         {
-          id: chatId,
+          id: folderlessThreadId,
           title: "Chat",
           providerInstanceId: "10000000-0000-4000-8000-000000000001",
           updatedAt: now,
@@ -289,7 +289,7 @@ describe("listAllHostsMobileInbox", () => {
       ],
     });
     const chat = decodeThreadWithoutFolder({
-      id: chatId,
+      id: folderlessThreadId,
       title: "Chat",
       lifecycle: "active",
       providerInstanceId: "10000000-0000-4000-8000-000000000001",

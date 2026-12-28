@@ -36,7 +36,7 @@ export interface CreateAgentRunForestCanvasSnapshotInput {
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   readonly readProject: (projectId: string) => AgentRunForestCanvasProject | undefined;
-  readonly readChatProjectId: (threadId: string) => string | undefined;
+  readonly readMemoryProjectId: (threadId: string) => string | undefined;
   readonly createCanvas: (
     request: unknown,
     context: AgentRunForestCanvasCreateContext,
@@ -85,7 +85,11 @@ export function createAgentRunForestCanvasSnapshot(
     return { kind: "denied", message: "The thread's workspace is unavailable." };
   }
 
-  const projectId = projectIdForSnapshot(workspace, input.parentThreadId, input.readChatProjectId);
+  const projectId = projectIdForSnapshot(
+    workspace,
+    input.parentThreadId,
+    input.readMemoryProjectId,
+  );
   if (projectId === undefined) {
     return { kind: "denied", message: "The thread's Project is unavailable." };
   }
@@ -153,11 +157,11 @@ export function createAgentRunForestCanvasSnapshot(
 function projectIdForSnapshot(
   workspace: CanvasWorkspaceScope,
   parentThreadId: string,
-  readChatProjectId: (threadId: string) => string | undefined,
+  readMemoryProjectId: (threadId: string) => string | undefined,
 ): string | undefined {
   if (workspace.projectId !== null && workspace.projectId !== undefined) {
     return String(workspace.projectId);
   }
   if (workspace.kind !== "chat-virtual") return undefined;
-  return readChatProjectId(parentThreadId);
+  return readMemoryProjectId(parentThreadId);
 }

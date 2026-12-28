@@ -8,7 +8,7 @@ import {
 } from "@octant/client-runtime/folderless-thread-client";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import {
-  MAX_CHAT_NAVIGATION_THREADS,
+  MAX_FOLDERLESS_NAVIGATION_THREADS,
   decodeFolderlessAttachmentId,
   decodeFolderlessThreadBootstrap,
   decodeFolderlessThreadNavigation,
@@ -345,7 +345,7 @@ describe("Chat in the shared sidebar", () => {
   });
 
   it("keeps older Chats when the newest page may be incomplete", async () => {
-    const page = Array.from({ length: MAX_CHAT_NAVIGATION_THREADS }, (_, i) => ({
+    const page = Array.from({ length: MAX_FOLDERLESS_NAVIGATION_THREADS }, (_, i) => ({
       ...row,
       id: decodeThreadId(`82100000-0000-4000-8000-${String(i).padStart(12, "0")}`),
     }));
@@ -363,7 +363,7 @@ describe("Chat in the shared sidebar", () => {
       }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
-    expect(result.current.navigation).toHaveLength(MAX_CHAT_NAVIGATION_THREADS + 1);
+    expect(result.current.navigation).toHaveLength(MAX_FOLDERLESS_NAVIGATION_THREADS + 1);
     expect(result.current.navigation.at(-1)?.threadId).toBe(threadId);
     expect(client.bootstrap).toHaveBeenCalledOnce();
   });

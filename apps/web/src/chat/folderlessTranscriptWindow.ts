@@ -1,29 +1,29 @@
 import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
-  appendChatPage,
+  appendFolderlessPage,
   folderlessTurnKey,
-  joinChatViews,
-  prependChatPage,
-  refreshChatTail,
+  joinFolderlessViews,
+  prependFolderlessPage,
+  refreshFolderlessTail,
 } from "@octant/client-runtime/folderless-thread-window-join";
 
 /** How many turns the client asks for per page; the host answers at most 50. */
-export const CHAT_WINDOW_PAGE_TURNS = 30;
+export const FOLDERLESS_WINDOW_PAGE_TURNS = 30;
 
-export type ChatWindowPageState = "idle" | "loading" | "failed";
+export type FolderlessWindowPageState = "idle" | "loading" | "failed";
 
 /**
  * A run of turns the reader jumped to that does not reach the newest turn. It
  * is shown in place of the newest turns until it is joined to them or left;
  * the newest turns keep receiving live updates meanwhile.
  */
-export interface ChatDetachedRange {
+export interface FolderlessDetachedRange {
   readonly view: FolderlessThreadView;
   readonly hasEarlier: boolean;
   readonly hasLater: boolean;
-  readonly earlier: ChatWindowPageState;
-  readonly later: ChatWindowPageState;
+  readonly earlier: FolderlessWindowPageState;
+  readonly later: FolderlessWindowPageState;
   /**
    * How many superseded turns the thread had when every turn in this run was
    * last known active: when the read that made the run answered, or a later
@@ -49,8 +49,8 @@ export interface FolderlessTranscriptWindowState {
   /** Stays set once earlier messages were offered, so the row keeps its place. */
   readonly offerEarlier: boolean;
   readonly supersededTurnCount: number;
-  readonly earlier: ChatWindowPageState;
-  readonly detached?: ChatDetachedRange;
+  readonly earlier: FolderlessWindowPageState;
+  readonly detached?: FolderlessDetachedRange;
   /**
    * Names the run on screen. It changes when the transcript shows a different
    * run (a jump, Jump to latest, a run let go), so the list starts over, and
@@ -60,7 +60,13 @@ export interface FolderlessTranscriptWindowState {
   readonly shownRun: number;
 }
 
-export { appendChatPage, folderlessTurnKey, joinChatViews, prependChatPage, refreshChatTail };
+export {
+  appendFolderlessPage,
+  folderlessTurnKey,
+  joinFolderlessViews,
+  prependFolderlessPage,
+  refreshFolderlessTail,
+};
 
 /** The window state for a whole-thread read from a host without the window route. */
 export function wholeThreadWindowState(
@@ -85,14 +91,14 @@ export function wholeThreadWindowState(
 export function joinDetachedRange(
   tail: FolderlessThreadView,
   tailHasEarlier: boolean,
-  detached: ChatDetachedRange,
+  detached: FolderlessDetachedRange,
 ): { readonly view: FolderlessThreadView; readonly hasEarlier: boolean } | undefined {
   const held = new Set(tail.turns.map(folderlessTurnKey));
   if (!detached.view.turns.some((turn) => held.has(folderlessTurnKey(turn)))) return undefined;
   const opening = detached.view.turns[0];
   const startsEarlier = opening !== undefined && !held.has(folderlessTurnKey(opening));
   return {
-    view: prependChatPage(tail, detached.view),
+    view: prependFolderlessPage(tail, detached.view),
     hasEarlier: startsEarlier ? detached.hasEarlier : tailHasEarlier,
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  parseChatMessageBody,
+  parseFolderlessMessageBody,
   parseMarkdownBlocks,
   resolveFolderlessMessageParts,
   withoutFollowUpBlocks,
@@ -15,7 +15,7 @@ describe("resolveFolderlessMessageParts", () => {
     "~~~xml\n<think>example payload</think>\n~~~",
     "```xml\n<think>streaming example</think>",
   ])("keeps reasoning markers inside code literal: %s", (body) => {
-    expect(parseChatMessageBody(body)).toEqual([{ kind: "markdown", text: body }]);
+    expect(parseFolderlessMessageBody(body)).toEqual([{ kind: "markdown", text: body }]);
   });
 
   it("prefers structured parts when present", () => {
@@ -34,13 +34,17 @@ describe("resolveFolderlessMessageParts", () => {
   });
 
   it("parses body fences when parts absent", () => {
-    const parts = parseChatMessageBody("```reasoning\nConsider the host first.\n```\n\nHello");
+    const parts = parseFolderlessMessageBody(
+      "```reasoning\nConsider the host first.\n```\n\nHello",
+    );
     expect(parts[0]).toEqual({ kind: "reasoning", text: "Consider the host first." });
     expect(parts[1]).toMatchObject({ kind: "markdown" });
   });
 
   it("parses think tags that models emit inline as reasoning", () => {
-    const parts = parseChatMessageBody("<think>Weighing the two options.</think>The short answer.");
+    const parts = parseFolderlessMessageBody(
+      "<think>Weighing the two options.</think>The short answer.",
+    );
     expect(parts).toEqual([
       { kind: "reasoning", text: "Weighing the two options." },
       { kind: "markdown", text: "The short answer." },
@@ -48,7 +52,7 @@ describe("resolveFolderlessMessageParts", () => {
   });
 
   it("leaves a reply without reasoning parts as one markdown part", () => {
-    expect(parseChatMessageBody("Just prose, no tags.")).toEqual([
+    expect(parseFolderlessMessageBody("Just prose, no tags.")).toEqual([
       { kind: "markdown", text: "Just prose, no tags." },
     ]);
   });
@@ -67,47 +71,47 @@ describe("parseMarkdownBlocks", () => {
   });
 });
 
-describe("parseChatMessageBody while streaming", () => {
+describe("parseFolderlessMessageBody while streaming", () => {
   it("parses an open think tail as reasoning while a reply streams", () => {
-    const parts = parseChatMessageBody("<think>Weighing the two options.");
+    const parts = parseFolderlessMessageBody("<think>Weighing the two options.");
     expect(parts).toEqual([{ kind: "reasoning", text: "Weighing the two options." }]);
   });
 
   it("keeps prose before an open reasoning tail as markdown", () => {
-    const parts = parseChatMessageBody("The short answer is coming. <think>weighing options");
+    const parts = parseFolderlessMessageBody("The short answer is coming. <think>weighing options");
     expect(parts[0]).toMatchObject({ kind: "markdown" });
     expect(parts[1]).toMatchObject({ kind: "reasoning", text: "weighing options" });
   });
 
   it("parses an open reasoning fence tail as reasoning", () => {
-    const parts = parseChatMessageBody("```reasoning\nWeighing the two options.\n");
+    const parts = parseFolderlessMessageBody("```reasoning\nWeighing the two options.\n");
     expect(parts).toEqual([{ kind: "reasoning", text: "Weighing the two options." }]);
   });
 
   it("keeps a reply without any reasoning opener as plain markdown", () => {
-    const parts = parseChatMessageBody("Just prose, still streaming.");
+    const parts = parseFolderlessMessageBody("Just prose, still streaming.");
     expect(parts).toEqual([{ kind: "markdown", text: "Just prose, still streaming." }]);
   });
 });
 
-describe("parseChatMessageBody with follow-up suggestions", () => {
+describe("parseFolderlessMessageBody with follow-up suggestions", () => {
   const block =
     '```octant-follow-ups\n{"suggestions":[{"title":"Tests","prompt":"Add tests.","target":"new-thread"}]}\n```';
 
   it("leaves the suggestion block out of the reply a person reads", () => {
-    expect(parseChatMessageBody(`Done. The parser handles lists.\n\n${block}`)).toEqual([
+    expect(parseFolderlessMessageBody(`Done. The parser handles lists.\n\n${block}`)).toEqual([
       { kind: "markdown", text: "Done. The parser handles lists." },
     ]);
   });
 
   it("hides a suggestion block that is still streaming in", () => {
-    expect(parseChatMessageBody('Done.\n\n```octant-follow-ups\n{"suggestions":[{"ti')).toEqual([
-      { kind: "markdown", text: "Done." },
-    ]);
+    expect(
+      parseFolderlessMessageBody('Done.\n\n```octant-follow-ups\n{"suggestions":[{"ti'),
+    ).toEqual([{ kind: "markdown", text: "Done." }]);
   });
 
   it("shows nothing rather than raw JSON when the block is the whole reply", () => {
-    expect(parseChatMessageBody(block)).toEqual([{ kind: "markdown", text: "" }]);
+    expect(parseFolderlessMessageBody(block)).toEqual([{ kind: "markdown", text: "" }]);
   });
 });
 
@@ -162,13 +166,13 @@ describe("withoutFollowUpBlocks for a surface that prints text", () => {
   });
 });
 
-describe("parseChatMessageBody on hostile model output", () => {
+describe("parseFolderlessMessageBody on hostile model output", () => {
   it("reads a reply full of unclosed reasoning tags without rescanning it from every tag", () => {
     // Rescanning from every opener takes tens of seconds at this size; one
     // pass takes milliseconds, so the bound leaves room for any CI machine.
     const body = "<thinking>a".repeat(100_000);
     const started = performance.now();
-    const parts = parseChatMessageBody(body);
+    const parts = parseFolderlessMessageBody(body);
     expect(performance.now() - started).toBeLessThan(5_000);
     expect(parts.length).toBeGreaterThan(0);
   });
@@ -179,22 +183,22 @@ describe("provider citation markers", () => {
 
   it("renders a reply with citation markers as the text on both sides of them", () => {
     expect(
-      parseChatMessageBody(
+      parseFolderlessMessageBody(
         `First claim.${marker("turn9view0")} Middle text.${marker("turn12search0")} Last sentence.`,
       ),
     ).toEqual([{ kind: "markdown", text: "First claim. Middle text. Last sentence." }]);
   });
 
   it("holds back a citation marker that is still streaming in", () => {
-    expect(parseChatMessageBody("The final sentence.\uE200cite\uE202turn3sea")).toEqual([
+    expect(parseFolderlessMessageBody("The final sentence.\uE200cite\uE202turn3sea")).toEqual([
       { kind: "markdown", text: "The final sentence." },
     ]);
   });
 
   it("drops a citation marker inside a fenced code block like any other", () => {
-    expect(parseChatMessageBody('```ts\nconst cite = "\uE200cite\uE202x\uE201";\n```')).toEqual([
-      { kind: "markdown", text: '```ts\nconst cite = "";\n```' },
-    ]);
+    expect(
+      parseFolderlessMessageBody('```ts\nconst cite = "\uE200cite\uE202x\uE201";\n```'),
+    ).toEqual([{ kind: "markdown", text: '```ts\nconst cite = "";\n```' }]);
   });
 
   it("returns a body without markers unchanged", () => {
@@ -203,14 +207,14 @@ describe("provider citation markers", () => {
   });
 });
 
-describe("parseChatMessageBody with a closing decision", () => {
+describe("parseFolderlessMessageBody with a closing decision", () => {
   const block =
     '```octant-decision\n{"ask":"Open the pull request now?","options":[{"label":"Open it","recommended":true},{"label":"Wait"}]}\n```';
 
   it("shows the why under the ask and each option's detail after it", () => {
     const rich =
       '```octant-decision\n{"ask":"Release now?","why":"Tests are green.","options":[{"label":"Tonight","recommended":true,"detail":"Rollback is ready"},{"label":"Wait"}]}\n```';
-    expect(parseChatMessageBody(rich)).toEqual([
+    expect(parseFolderlessMessageBody(rich)).toEqual([
       {
         kind: "markdown",
         text: "Release now?\n\nTests are green.\n\n1. Tonight (recommended) — Rollback is ready\n2. Wait",
@@ -219,17 +223,17 @@ describe("parseChatMessageBody with a closing decision", () => {
   });
 
   it("reads the decision as its ask and numbered options instead of raw JSON", () => {
-    expect(parseChatMessageBody(`The fix is ready.\n\n${block}`)).toEqual([
+    expect(parseFolderlessMessageBody(`The fix is ready.\n\n${block}`)).toEqual([
       { kind: "markdown", text: "The fix is ready." },
       { kind: "markdown", text: "Open the pull request now?\n\n1. Open it (recommended)\n2. Wait" },
     ]);
   });
 
   it("hides a decision block that is still streaming in or cannot be read", () => {
-    expect(parseChatMessageBody('Ready.\n\n```octant-decision\n{"ask":"Op')).toEqual([
+    expect(parseFolderlessMessageBody('Ready.\n\n```octant-decision\n{"ask":"Op')).toEqual([
       { kind: "markdown", text: "Ready." },
     ]);
-    expect(parseChatMessageBody("Ready.\n\n```octant-decision\n{not json}\n```")).toEqual([
+    expect(parseFolderlessMessageBody("Ready.\n\n```octant-decision\n{not json}\n```")).toEqual([
       { kind: "markdown", text: "Ready." },
     ]);
   });

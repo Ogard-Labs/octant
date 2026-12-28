@@ -16,7 +16,7 @@ import {
   ExtensionActivationService,
   createLocalExtensionActivationPolicy,
 } from "./extensionActivationService";
-import { buildCatalogs, createStoredExtensionMaterialLoader } from "./extensionChatResolver";
+import { buildCatalogs, createStoredExtensionMaterialLoader } from "./folderlessExtensionResolver";
 import { ExtensionLifecycleService, NOOP_EXTENSION_SUPERVISOR } from "./extensionLifecycleService";
 import { ExtensionPackageStore } from "./extensionPackageStore";
 import { calculateExtensionPackageDigest, inspectExtensionPackage } from "./packageInspector";

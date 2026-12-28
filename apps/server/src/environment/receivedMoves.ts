@@ -4,7 +4,10 @@ import { threadRoute } from "@octant/domain/thread-policy";
 import type { ReceivedMoves } from "@octant/contracts/thread-move-requests";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
-import { windowCanAccessCodeProject, windowCanAccessWorkProject } from "../windowCodeProjectAccess";
+import {
+  windowCanAccessCheckoutProject,
+  windowCanAccessFolderProject,
+} from "../windowCodeProjectAccess";
 import { moveMatchesThread, readMoveThread } from "./moveThread";
 
 /** A recent list. The type/sequence index bounds the work even when many moves were cancelled. */
@@ -13,7 +16,7 @@ export function receivedMoves(input: {
   readonly workspace: WindowReach | undefined;
   readonly self: string;
   readonly sourceName: (id: string) => string | undefined;
-  readonly listsChat: (threadId: string) => boolean;
+  readonly listsFolderless: (threadId: string) => boolean;
 }): ReceivedMoves {
   const { persistence, workspace } = input;
   const { connection, journal } = persistence;
@@ -63,14 +66,14 @@ export function receivedMoves(input: {
       )
         continue;
       const visible = move.code
-        ? windowCanAccessCodeProject({
+        ? windowCanAccessCheckoutProject({
             workspace,
             projectId,
-            hasActiveCodeProject: (id) => id === project.id,
+            hasActiveCheckoutProject: (id) => id === project.id,
           })
-        : windowCanAccessWorkProject({ workspace, projectId });
+        : windowCanAccessFolderProject({ workspace, projectId });
       if (!visible) continue;
-    } else if (!input.listsChat(threadId)) continue;
+    } else if (!input.listsFolderless(threadId)) continue;
     rows.push({ mode: threadRoute(thread), threadId, from });
     if (rows.length === 32) break;
   }

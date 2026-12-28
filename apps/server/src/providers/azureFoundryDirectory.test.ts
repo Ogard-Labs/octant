@@ -19,7 +19,7 @@ import {
   FOUNDRY_POINTER,
   FOUNDRY_TENANT,
   FoundryGrantBroker,
-  chatStream,
+  folderlessStream,
   foundryDirectoryConfiguration,
   foundryEndpoint,
 } from "./foundryDirectory.test-support";
@@ -60,7 +60,7 @@ describe("Azure AI Foundry organization sign-in", () => {
           const body = (await answered.json()) as {
             readonly choices: ReadonlyArray<{ readonly message: { readonly content: string } }>;
           };
-          return chatStream(body.choices[0]?.message.content ?? "");
+          return folderlessStream(body.choices[0]?.message.content ?? "");
         };
         const driver = makeAzureFoundryDriver({
           instanceId,

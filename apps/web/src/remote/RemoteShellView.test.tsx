@@ -38,7 +38,7 @@ const hostId = decodeStableHostId(HOST_ID);
 const now = "2026-08-03T00:00:00.000Z";
 const providerInstanceId = "10000000-0000-4000-8000-000000000001";
 const folderlessThreadId = "40000000-0000-4000-8000-000000000001";
-const chatProjectId = "30000000-0000-4000-8000-000000000001";
+const memoryProjectId = "30000000-0000-4000-8000-000000000001";
 
 async function waitUntil(predicate: () => boolean, timeoutMs = 5000): Promise<void> {
   const start = Date.now();
@@ -60,7 +60,7 @@ async function pemFromPublicKey(publicKey: CryptoKey): Promise<string> {
 
 const folderlessThread = {
   id: folderlessThreadId,
-  projectId: chatProjectId,
+  projectId: memoryProjectId,
   title: "Planning from the phone",
   lifecycle: "active",
   providerInstanceId,
@@ -101,8 +101,8 @@ interface ProductRequest {
 }
 
 /** A fake host that answers the reads the remote workspace performs. */
-const workProjectId = "30000000-0000-4000-8000-000000000002";
-const codeProjectId = "30000000-0000-4000-8000-000000000003";
+const folderProjectId = "30000000-0000-4000-8000-000000000002";
+const checkoutProjectId = "30000000-0000-4000-8000-000000000003";
 const bindingRevisionId = "31000000-0000-4000-8000-000000000001";
 const boundProject = {
   lifecycle: "active",
@@ -150,10 +150,10 @@ function answerProduct(
     if (withBoundProjects && method === "GET" && path === "/api/projects/bootstrap") {
       return Response.json({
         active: [
-          { ...boundProject, id: workProjectId, name: "Reports", type: "work" },
+          { ...boundProject, id: folderProjectId, name: "Reports", type: "work" },
           {
             ...boundProject,
-            id: codeProjectId,
+            id: checkoutProjectId,
             name: "Octant",
             type: "code",
             codeAccessPersistence: "current-session",
@@ -162,7 +162,7 @@ function answerProduct(
           },
         ],
         archived: [],
-        availability: [workProjectId, codeProjectId].map((projectId) => ({
+        availability: [folderProjectId, checkoutProjectId].map((projectId) => ({
           projectId,
           status: "available",
           observedAt: now,
@@ -197,7 +197,7 @@ function answerProduct(
       if (command.kind === "get-worktree-remote-facts") {
         return Response.json({
           kind: "worktree-remote-facts-retrieved",
-          projectId: codeProjectId,
+          projectId: checkoutProjectId,
           facts: remoteFacts,
         });
       }
@@ -227,7 +227,7 @@ function answerProduct(
               {
                 approvalId: "70000000-0000-4000-8000-000000000001",
                 threadId: folderlessThreadId,
-                projectId: chatProjectId,
+                projectId: memoryProjectId,
                 extensionId: "70000000-0000-4000-8000-000000000002",
                 packageId: "70000000-0000-4000-8000-000000000003",
                 componentId: "server",
@@ -246,7 +246,7 @@ function answerProduct(
       return Response.json({
         mode: "chat",
         threadId: folderlessThreadId,
-        projectId: chatProjectId,
+        projectId: memoryProjectId,
         cards: withCanvas
           ? [
               {
@@ -259,7 +259,7 @@ function answerProduct(
                 scope: {
                   hostId: "local",
                   mode: "chat",
-                  workspace: { kind: "chat-virtual", projectId: chatProjectId },
+                  workspace: { kind: "chat-virtual", projectId: memoryProjectId },
                 },
                 originThreadId: folderlessThreadId,
                 status: "ready",
@@ -286,7 +286,7 @@ function answerProduct(
     if (withCanvas && method === "GET" && path === "/api/canvas/get") {
       return Response.json({
         kind: "ready",
-        workspace: { kind: "chat-virtual", projectId: chatProjectId },
+        workspace: { kind: "chat-virtual", projectId: memoryProjectId },
         version: {
           schemaVersion: 1,
           canvasId: "20000000-0000-4000-8000-000000000002",
@@ -533,7 +533,7 @@ function answerProduct(
       return Response.json({
         active: [
           {
-            id: chatProjectId,
+            id: memoryProjectId,
             name: "Remote Chat",
             lifecycle: "active",
             pinned: true,
@@ -1373,7 +1373,7 @@ describe("RemoteShellView", () => {
       ).toContainEqual(
         expect.objectContaining({
           kind: THREAD_COMMAND.folder.create,
-          projectId: workProjectId,
+          projectId: folderProjectId,
           bindingRevisionId,
           providerInstanceId,
           modelId: "model-a",
@@ -1411,7 +1411,7 @@ describe("RemoteShellView", () => {
         expect.objectContaining({
           kind: THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({
-            projectId: codeProjectId,
+            projectId: checkoutProjectId,
             checkoutId: preparedCheckout.id,
             title: "Review this PR, do not merge",
             executionPolicy: "full-access",

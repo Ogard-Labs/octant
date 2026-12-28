@@ -1,8 +1,8 @@
 import { THREAD_SCOPE_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import {
-  MAX_CODE_ATTACHMENT_BYTES,
-  MAX_CODE_ATTACHMENT_DISPLAY_NAME_LENGTH,
-  MAX_CODE_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_DISPLAY_NAME_LENGTH,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
   decodeCheckoutAttachmentId,
   decodeThreadId,
   type ThreadId,
@@ -17,14 +17,14 @@ import {
 
 export type CodeQueuedAttachments = TurnQueuedAttachments<CheckoutAttachmentReference>;
 
-export { MAX_CODE_ATTACHMENT_BYTES, MAX_CODE_ATTACHMENT_DISPLAY_NAME_LENGTH };
+export { MAX_CHECKOUT_ATTACHMENT_BYTES, MAX_CHECKOUT_ATTACHMENT_DISPLAY_NAME_LENGTH };
 
 export class CheckoutAttachmentTooLarge extends Error {
   readonly category = "invalid" as const;
 
   constructor(readonly byteLength: number) {
     super(
-      `Attachment is too large (${byteLength} bytes). The maximum size is ${MAX_CODE_ATTACHMENT_BYTES} bytes.`,
+      `Attachment is too large (${byteLength} bytes). The maximum size is ${MAX_CHECKOUT_ATTACHMENT_BYTES} bytes.`,
     );
     this.name = "CheckoutAttachmentTooLarge";
   }
@@ -52,8 +52,8 @@ export class CheckoutAttachmentStore extends TurnAttachmentStore<
   constructor(dataDirectory: string) {
     super(dataDirectory, {
       scopesDirectory: THREAD_SCOPE_DIRECTORIES.code,
-      maxBytes: MAX_CODE_ATTACHMENT_BYTES,
-      maxTurnAttachments: MAX_CODE_TURN_ATTACHMENTS,
+      maxBytes: MAX_CHECKOUT_ATTACHMENT_BYTES,
+      maxTurnAttachments: MAX_CHECKOUT_TURN_ATTACHMENTS,
       decodeThreadId,
       decodeAttachmentId: (value) => decodeCheckoutAttachmentId(value),
       tooLarge: (byteLength) => new CheckoutAttachmentTooLarge(byteLength),

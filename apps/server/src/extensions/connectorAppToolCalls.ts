@@ -8,7 +8,7 @@ import type {
 import type { FoundConnectorApp } from "../connectorAppSource";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 import type { AgentPluginMcpSessionManager } from "./agentPluginMcpSessionManager";
-import type { ExtensionToolThread } from "./extensionChatResolver";
+import type { ExtensionToolThread } from "./folderlessExtensionResolver";
 
 /** Who asked, as the route resolved the authenticated principal. */
 export interface ConnectorAppToolCallCaller {

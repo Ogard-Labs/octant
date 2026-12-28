@@ -3,7 +3,7 @@ import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import {
   DEFAULT_CODE_NEW_THREAD_WORKSPACE,
   type CodeNewThreadWorkspace,
-  type CodeProject,
+  type CheckoutProject,
   type Project,
   type ProjectSummary,
 } from "@octant/contracts/projects";
@@ -19,7 +19,7 @@ import { ProjectPolicyRejected } from "./projectPolicy";
  */
 
 /** A Project record or summary that may carry the habit. */
-type CodeWorkspaceHabitCarrier = Pick<CodeProject, "type" | "newThreadWorkspace">;
+type CodeWorkspaceHabitCarrier = Pick<CheckoutProject, "type" | "newThreadWorkspace">;
 
 /**
  * Resolve the habit a Code Project's create path should preselect.
@@ -50,7 +50,7 @@ export function changeCodeProjectNewThreadWorkspace(
   project: Project,
   newThreadWorkspace: CodeNewThreadWorkspace,
   updatedAt: UtcTimestamp,
-): CodeProject {
+): CheckoutProject {
   if (project.type !== THREAD_ROUTE.checkout) {
     throw new ProjectPolicyRejected(
       "binding-not-allowed",

@@ -95,7 +95,7 @@ const WORKER_DIFF = [
 interface MockPullRequestIds {
   readonly studioHostId: string;
   readonly travelHostId: string;
-  readonly codeProjectId: string;
+  readonly checkoutProjectId: string;
   readonly checkoutThreadId: string;
   readonly resumeThreadId: string;
   /** The review thread's delivery branch, which its pull request is opened from. */
@@ -214,7 +214,7 @@ function base(input: {
 function seedRows(hostId: string, ids: MockPullRequestIds, clock: SampleClock): MockRow[] {
   if (hostId === ids.studioHostId) {
     const octant = base({
-      projectId: ids.codeProjectId,
+      projectId: ids.checkoutProjectId,
       projectName: "Octant",
       repositoryName: "octant",
     });
@@ -407,7 +407,7 @@ export function createMockPullRequests(
       ? [
           {
             kind: "connected" as const,
-            projectId: ids.codeProjectId,
+            projectId: ids.checkoutProjectId,
             projectName: "Octant",
             repositoryOwner: SAMPLE_OWNER,
             repositoryName: "octant",

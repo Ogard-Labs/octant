@@ -190,7 +190,7 @@ import {
   readyWorktreeSet,
   type ManagedWorktreeSetReceiptStore,
 } from "../code/managedWorktreeSetReceiptStore";
-import { CodeEnvironmentService } from "../codeEnvironmentService";
+import { CheckoutEnvironmentService } from "../checkoutEnvironmentService";
 import { GitMutationPort } from "../code/gitMutationPort";
 import { GitObservationPort } from "../code/gitObservationPort";
 import { GitService } from "../code/gitService";
@@ -1355,11 +1355,11 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     // derived from the Project alone: nothing here observes a folder of this
     // host for it, and no local root resolves it.
     const checkouts = withServerCodeCheckouts(serverProjectStore, localCheckouts);
-    const isServerCodeProject = (projectId: ProjectId) =>
+    const isServerCheckoutProject = (projectId: ProjectId) =>
       serverProjectStore.codeProject(String(projectId)) !== undefined;
-    const isCodeProject = (projectId: ProjectId) =>
+    const isCheckoutProject = (projectId: ProjectId) =>
       projectService.hasActiveProject(projectId, THREAD_ROUTE.checkout) ||
-      isServerCodeProject(projectId);
+      isServerCheckoutProject(projectId);
     const roots = createExistingWorktreeCodeFileRootAuthority({
       projects: projectService,
       readProject: persistence.readProject,
@@ -1415,7 +1415,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             (project) =>
               project.type === THREAD_ROUTE.checkout &&
               project.origin !== "scratch" &&
-              !isServerCodeProject(project.id),
+              !isServerCheckoutProject(project.id),
           )
           .flatMap((project) => {
             if (project.type !== THREAD_ROUTE.checkout) return [];
@@ -1520,7 +1520,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       log: (message) => console.warn(message),
     });
     checkoutFetchCadence.start();
-    const environmentService = new CodeEnvironmentService({
+    const environmentService = new CheckoutEnvironmentService({
       projects: projectService,
       git: gitEnvironmentPort,
       backgroundFetchStopped: (projectId) => checkoutFetchCadence.stopReason(projectId),
@@ -1547,7 +1547,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       env: process.env,
       discoveryPorts: providerFolderDiscoveryPorts,
       readProviderInstances: () => persistence.readProviderInstances(),
-      readCodeProjects: () => persistence.readProjects({ type: THREAD_ROUTE.checkout }),
+      readCheckoutProjects: () => persistence.readProjects({ type: THREAD_ROUTE.checkout }),
       isHostStrict: resolveHostStrict,
       requireGitRepository: () =>
         persistence.readCheckoutSettings()?.settings.requireGitRepository ?? false,
@@ -1643,14 +1643,14 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     });
     const codeProjectAccess = new CodeProjectAccess({
       readWorkspace: readWindowReach,
-      hasActiveCodeProject: isCodeProject,
+      hasActiveCheckoutProject: isCheckoutProject,
       // A renderer reload keeps its registration; a crashed or closed primary
       // window that reopens registers the same window id again.
       isWindowLive: (scopeId) =>
         windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)),
       isPairedDevice: isPairedDeviceScope,
     });
-    const canAccessCodeProject = (scopeId: WindowId, projectId: ProjectId) =>
+    const canAccessCheckoutProject = (scopeId: WindowId, projectId: ProjectId) =>
       codeProjectAccess.canAccessProject(scopeId, projectId);
     const isCodeProviderModelAllowed = (input: {
       readonly projectId: ProjectId;
@@ -1659,7 +1659,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
     }): boolean => {
       // A server Project has no provider policy of its own; its turn admits
       // only the Octant Harness, which the runtime checks before it binds.
-      if (isServerCodeProject(input.projectId)) return true;
+      if (isServerCheckoutProject(input.projectId)) return true;
       const project = persistence.readProject(input.projectId);
       if (project?.type !== THREAD_ROUTE.checkout) return false;
       return isProjectPolicyTargetAllowed(project, input.providerInstanceId, input.modelId);
@@ -1830,8 +1830,8 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           },
           persistence,
           access: {
-            canBrowseProject: isCodeProject,
-            canAccessProject: canAccessCodeProject,
+            canBrowseProject: isCheckoutProject,
+            canAccessProject: canAccessCheckoutProject,
           },
           checkouts,
           hasThreadHistory: (id) => codeProjectHasThreadHistory(persistence.connection, id),
@@ -1842,7 +1842,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             receipts: bindingReceiptStore,
             homeDirectory: homedir(),
             latest: (key) => persistence.journal.latestAggregateEvent(key),
-            canAccess: canAccessCodeProject,
+            canAccess: canAccessCheckoutProject,
             observe: (thread, canonicalRoot, signal, expected, candidates) =>
               observeThreadRepository({
                 projectId: thread.projectId,
@@ -2418,7 +2418,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           .flatMap((project) =>
             project.type === THREAD_ROUTE.checkout &&
             project.origin !== "scratch" &&
-            !isServerCodeProject(project.id)
+            !isServerCheckoutProject(project.id)
               ? [project.binding.canonicalRoot]
               : [],
           ),
@@ -2431,7 +2431,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       forge: projectPullRequestPorts.actionPort ?? projectPullRequestPorts.actions,
       folder: (projectId) => {
         const project = persistence.readProject(projectId);
-        if (project?.type !== THREAD_ROUTE.checkout || isServerCodeProject(project.id))
+        if (project?.type !== THREAD_ROUTE.checkout || isServerCheckoutProject(project.id))
           return undefined;
         return {
           repositoryRoot: project.binding.canonicalRoot,
@@ -2537,7 +2537,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       },
       buildCheckoutThreadService,
       diskCleanupRoutes,
-      canAccessCodeProject,
+      canAccessCheckoutProject,
       checkoutAttachments,
       codeFileWatch,
       codeProjectAccess,
@@ -2553,7 +2553,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       // from: connected repositories of Projects the window admits now.
       listActivityRepositories: async (windowId: WindowId) =>
         (await projectPullRequestService.listConnectedRepositories(windowId)).filter((repository) =>
-          canAccessCodeProject(windowId, repository.projectId),
+          canAccessCheckoutProject(windowId, repository.projectId),
         ),
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,

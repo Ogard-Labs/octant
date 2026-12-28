@@ -374,7 +374,7 @@ export class RealWorkflowHost {
    * provider and model.
    */
   codeProject = false;
-  readonly codeProjectId = randomUUID();
+  readonly checkoutProjectId = randomUUID();
   /**
    * What each ingestion record a Work or Code adapter asked for answered, in
    * order. The host records them as the engine does: through its own store,
@@ -935,7 +935,7 @@ export class RealWorkflowHost {
       "code-step",
       level,
       { kind: "local-user" },
-      this.codeProjectId,
+      this.checkoutProjectId,
     );
     const runId = await this.startRun(definitionId);
     this.script(runId).agent("code-step", { brief: `${marker} Label the report.`, ...options });
@@ -1026,7 +1026,7 @@ export class RealWorkflowHost {
     const created = decodeProjectCommandResult(
       await json("/api/projects/commands", "POST", {
         kind: "create-code-project",
-        projectId: this.codeProjectId,
+        projectId: this.checkoutProjectId,
         expectedVersion: 0,
         hostId: LOCAL_HOST_ID,
         name: "Workflow Code test",

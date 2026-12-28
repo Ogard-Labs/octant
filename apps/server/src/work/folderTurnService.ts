@@ -74,10 +74,10 @@ import {
   type AutomationRunReference,
   CorrelationId,
   EventId,
-  MAX_WORK_TRANSCRIPT_TURNS,
+  MAX_FOLDER_TRANSCRIPT_TURNS,
   ProviderSessionId,
   UtcTimestamp,
-  DEFAULT_WORK_ACCESS,
+  DEFAULT_FOLDER_THREAD_ACCESS,
   decodeCancelFolderTurnCommand,
   decodeContextSubjectRef,
   decodeProviderResumeCursor,
@@ -93,7 +93,7 @@ import {
   decodeFolderTurnState,
   decodeStartFolderThreadTurnCommand,
   decodeRewindFolderThreadCommand,
-  MAX_WORK_REWOUND_TURNS,
+  MAX_FOLDER_REWOUND_TURNS,
   decodeFolderThreadRewindResult,
   type FolderThreadRewindResult,
   type AccountMoveSessionHandoff,
@@ -203,7 +203,7 @@ import {
   planFolderTurnContext,
   includeWorkToolDefinitions,
   type FolderTurnContextPlan,
-  WORK_TURN_SAFE_INPUT_TOKENS,
+  FOLDER_TURN_SAFE_INPUT_TOKENS,
   type FolderTurnContextContribution,
 } from "./folderTurnContext";
 import type { FolderTurnWrittenFiles } from "@octant/contracts/folder-turns";
@@ -303,7 +303,7 @@ function takeStockInstruction(reasons: ReadonlyArray<WorkResumeBriefReason>): st
  * observations, so a page of the maximum 64 turns could otherwise pass the
  * 8 MiB a paired device's response is cut at and fail to decode there.
  */
-export const WORK_TRANSCRIPT_WINDOW_BYTES = 2 * 1024 * 1024;
+export const FOLDER_TRANSCRIPT_WINDOW_BYTES = 2 * 1024 * 1024;
 
 /** Why the host refuses a turn on a folder thread a person marked Done. */
 const WORK_REWIND_WHILE_TURN_RUNS =
@@ -1178,7 +1178,8 @@ export class FolderTurnService {
     this.#uuid = dependencies.uuid;
     this.#clock = dependencies.clock;
     this.#expectedHostId = dependencies.expectedHostId ?? "local";
-    this.#safeInputBudgetTokens = dependencies.safeInputBudgetTokens ?? WORK_TURN_SAFE_INPUT_TOKENS;
+    this.#safeInputBudgetTokens =
+      dependencies.safeInputBudgetTokens ?? FOLDER_TURN_SAFE_INPUT_TOKENS;
     this.#liveUpdates = dependencies.liveUpdates ?? new FolderTurnLiveStore();
     this.#usageStore = dependencies.usageStore;
     this.#liveTurns = dependencies.liveTurns;
@@ -2136,8 +2137,11 @@ export class FolderTurnService {
       options?.runLevel !== undefined && thread?.access !== "plan"
         ? options.runLevel
         : options?.accessCeiling === undefined
-          ? (thread?.access ?? DEFAULT_WORK_ACCESS)
-          : clampFolderThreadAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
+          ? (thread?.access ?? DEFAULT_FOLDER_THREAD_ACCESS)
+          : clampFolderThreadAccess(
+              thread?.access ?? DEFAULT_FOLDER_THREAD_ACCESS,
+              options.accessCeiling,
+            );
     const baseAccess = folderThreadAccessWithinProjectLimit(
       askedAccess,
       limiting?.type === THREAD_ROUTE.folder ? limiting.accessLimit : undefined,
@@ -3285,7 +3289,7 @@ export class FolderTurnService {
             // level, a ceiling that moved it off the thread's) or a usage-limit
             // continuation of one: its continuation keeps what was chosen for
             // it, and any other follows its thread, as the next turn would.
-            ...(turnAccess !== (thread?.access ?? DEFAULT_WORK_ACCESS) ||
+            ...(turnAccess !== (thread?.access ?? DEFAULT_FOLDER_THREAD_ACCESS) ||
             (options?.limitRecovery === true && options.accessCeiling !== undefined)
               ? { access: turnAccess }
               : {}),
@@ -3582,7 +3586,7 @@ export class FolderTurnService {
         "That message is no longer part of this thread's conversation.",
       );
     }
-    if (removed.length > MAX_WORK_REWOUND_TURNS) {
+    if (removed.length > MAX_FOLDER_REWOUND_TURNS) {
       throw this.#failure(
         "invalid",
         "Rewinding this far removes more turns than one rewind can. Rewind to a later message.",
@@ -3765,7 +3769,7 @@ export class FolderTurnService {
     }
     return decodeFolderThreadTranscript({
       threadId,
-      turns: this.#readableTurns(threadId, -MAX_WORK_TRANSCRIPT_TURNS),
+      turns: this.#readableTurns(threadId, -MAX_FOLDER_TRANSCRIPT_TURNS),
       liveCursor: this.#liveUpdates.head(threadId),
     });
   }
@@ -3774,7 +3778,7 @@ export class FolderTurnService {
    * One page of the thread for a client that opens on its newest turns and
    * loads earlier ones on request. The page walks back from the newest turn,
    * or from just before `before`, until it holds `limit` turns or its encoded
-   * turns would pass `WORK_TRANSCRIPT_WINDOW_BYTES`; it
+   * turns would pass `FOLDER_TRANSCRIPT_WINDOW_BYTES`; it
    * always holds at least one turn when the thread has one. A `before` the
    * thread does not hold is `stale`: the client re-reads the newest page.
    */
@@ -3806,7 +3810,7 @@ export class FolderTurnService {
       if (candidate === undefined) break;
       const turn = withSender(this.#withLive(candidate));
       const size = Buffer.byteLength(JSON.stringify(turn), "utf8");
-      if (turns.length > 0 && bytes + size > WORK_TRANSCRIPT_WINDOW_BYTES) break;
+      if (turns.length > 0 && bytes + size > FOLDER_TRANSCRIPT_WINDOW_BYTES) break;
       bytes += size;
       turns.unshift(turn);
       start -= 1;
@@ -4087,7 +4091,8 @@ export class FolderTurnService {
       input.thread?.documentDelivery === "native-artifacts"
         ? input.driver.nativeArtifactTool?.({
             mode: THREAD_ROUTE.folder,
-            executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
+            executionPolicy: folderAccessOf(input.access ?? DEFAULT_FOLDER_THREAD_ACCESS)
+              .executionPolicy,
           })
         : undefined;
     const finalPlan = includeWorkToolDefinitions({
@@ -5631,7 +5636,7 @@ export class FolderTurnService {
     access: FolderThreadAccess | undefined,
     strict: boolean,
   ): boolean {
-    const resolvedAccess = folderAccessOf(access ?? DEFAULT_WORK_ACCESS);
+    const resolvedAccess = folderAccessOf(access ?? DEFAULT_FOLDER_THREAD_ACCESS);
     if (resolvedAccess.autoApprove !== true || thread === undefined) return false;
     if (this.#chosenAutoReviewer?.(thread) === "octant-shield") return false;
     const capabilities = this.#resolveProviderCapabilities?.(thread);

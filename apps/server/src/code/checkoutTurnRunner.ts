@@ -95,11 +95,11 @@ import {
 } from "../providers/turnBudget";
 import type { CredentialLaunchPosture } from "../providers/providerOwnChannels";
 
-export const MAX_CODE_TURN_EVENT_BYTES = 64 * 1024;
+export const MAX_CHECKOUT_TURN_EVENT_BYTES = 64 * 1024;
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-const MAX_CODE_TURN_INPUT_BYTES = MAX_CODE_TURN_EVENT_BYTES * 4;
-const MAX_CODE_TURN_FIELD_BYTES = 8 * 1024;
-const MAX_CODE_TURN_INPUT_ITEMS = 64;
+const MAX_CHECKOUT_TURN_INPUT_BYTES = MAX_CHECKOUT_TURN_EVENT_BYTES * 4;
+const MAX_CHECKOUT_TURN_FIELD_BYTES = 8 * 1024;
+const MAX_CHECKOUT_TURN_INPUT_ITEMS = 64;
 // Discrete events only (tool calls, approvals, file changes); streaming
 // deltas are exempt. Agentic turns routinely run hundreds of tool calls.
 // Inactivity window, not a wall clock: a turn lives as long as the provider
@@ -893,7 +893,7 @@ export class CheckoutTurnRunner {
                   toolNames,
                   yield* normalizeProviderEvent(input, sanitizedEvent, compactions.compacted),
                 );
-                if (serializedBytes(normalized) > MAX_CODE_TURN_EVENT_BYTES) {
+                if (serializedBytes(normalized) > MAX_CHECKOUT_TURN_EVENT_BYTES) {
                   return yield* fail("failed", "Normalized Code event exceeded its byte budget.");
                 }
                 // Only a claimed mutation has something the checkout can confirm.
@@ -1308,7 +1308,7 @@ function normalizeProviderEvent(
     occurredAt: event.occurredAt,
     ...(event.synthesized === true ? { synthesized: true as const } : {}),
   } as const;
-  const text = (value: string) => boundedUtf8(value, MAX_CODE_TURN_FIELD_BYTES);
+  const text = (value: string) => boundedUtf8(value, MAX_CHECKOUT_TURN_FIELD_BYTES);
   const observation = (claimText?: string) =>
     input
       .reconcileObservation({
@@ -1711,9 +1711,9 @@ function boundProviderEventInput(event: ProviderRuntimeEvent): ProviderRuntimeEv
 }
 
 function boundProviderValue(value: unknown): unknown {
-  if (typeof value === "string") return boundedUtf8(value, MAX_CODE_TURN_INPUT_BYTES);
+  if (typeof value === "string") return boundedUtf8(value, MAX_CHECKOUT_TURN_INPUT_BYTES);
   if (Array.isArray(value)) {
-    return value.slice(0, MAX_CODE_TURN_INPUT_ITEMS).map(boundProviderValue);
+    return value.slice(0, MAX_CHECKOUT_TURN_INPUT_ITEMS).map(boundProviderValue);
   }
   if (typeof value !== "object" || value === null) return value;
   return Object.fromEntries(
@@ -1736,7 +1736,7 @@ function boundedToolAnswer(
     const resultJson = JSON.stringify(result);
     if (
       resultJson === undefined ||
-      Buffer.byteLength(resultJson, "utf8") > MAX_CODE_TURN_EVENT_BYTES
+      Buffer.byteLength(resultJson, "utf8") > MAX_CHECKOUT_TURN_EVENT_BYTES
     ) {
       return {
         resultJson: JSON.stringify({ error: "tool-result-too-large" }),

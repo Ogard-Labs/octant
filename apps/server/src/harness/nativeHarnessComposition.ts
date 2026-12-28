@@ -253,7 +253,7 @@ export interface NativeHarnessCompositionOptions {
    */
   readonly journal?: {
     readonly transcripts: Pick<NativeHarnessTranscriptStore, "load">;
-    readonly latestChatSession: (
+    readonly latestFolderlessSession: (
       threadId: Thread["id"],
     ) => NativeHarnessJournaledSession | undefined;
     readonly latestWorkSession: (
@@ -424,7 +424,7 @@ export interface NativeHarnessComposition {
     readonly hostNote?: string;
     readonly signal?: AbortSignal;
   }) => Promise<PreparedThreadCommand>;
-  readonly forChat: (input: {
+  readonly forFolderlessThread: (input: {
     readonly thread: ThreadWithoutFolder;
     readonly windowId: string;
     /**
@@ -951,7 +951,7 @@ export function createNativeHarnessComposition(
     tagScope: SecretEgressTagScope,
     proxied: NativeHarnessShellPort,
     resolveEgress: () => ReturnType<typeof resolveDefaultThreadEgressPolicy>,
-    codeProjectId?: string,
+    checkoutProjectId?: string,
   ): NativeHarnessShellPort => ({
     run: (input) => {
       const network = materializeHarnessToolNetwork(resolveEgress());
@@ -971,7 +971,7 @@ export function createNativeHarnessComposition(
         network === "allow"
           ? taggingSecretEgress(
               tagScope,
-              projectCommandShell(codeProjectId) ?? options.fullAccessShell ?? options.shell,
+              projectCommandShell(checkoutProjectId) ?? options.fullAccessShell ?? options.shell,
             )
           : options.offlineShell;
       return (shell ?? unavailableShell).run(input);
@@ -1371,7 +1371,7 @@ export function createNativeHarnessComposition(
           executionPolicy: authority.executionPolicy,
         }),
       });
-    const codeProjectId =
+    const checkoutProjectId =
       mode === THREAD_ROUTE.checkout && projectId !== undefined ? String(projectId) : undefined;
     const commandsProxied =
       authority.network && options.proxiedShell !== undefined && projectId !== undefined;
@@ -1389,7 +1389,7 @@ export function createNativeHarnessComposition(
           !authority.network
             ? options.offlineShell
             : options.proxiedShell === undefined
-              ? (projectCommandShell(codeProjectId) ?? options.shell)
+              ? (projectCommandShell(checkoutProjectId) ?? options.shell)
               : projectId === undefined
                 ? unavailableShell
                 : postureShell(
@@ -1401,7 +1401,7 @@ export function createNativeHarnessComposition(
                       parentThreadId,
                     }),
                     childEgress,
-                    codeProjectId,
+                    checkoutProjectId,
                   ),
         ),
       ),
@@ -1607,7 +1607,7 @@ export function createNativeHarnessComposition(
         },
       };
     },
-    forChat: ({ thread, sideChat = false }) => {
+    forFolderlessThread: ({ thread, sideChat = false }) => {
       if (!options.isHarnessProvider(thread.providerInstanceId))
         return sideChat ? undefined : externalQuestion(thread, THREAD_ROUTE.text);
       const threadId = String(thread.id);
@@ -1634,7 +1634,7 @@ export function createNativeHarnessComposition(
             : journalLookupFor({
                 mode: THREAD_ROUTE.text,
                 providerInstanceId: thread.providerInstanceId,
-                latestSession: () => options.journal?.latestChatSession(thread.id),
+                latestSession: () => options.journal?.latestFolderlessSession(thread.id),
                 secrets: [],
               })),
           ...secondOpinion({

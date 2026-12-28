@@ -72,14 +72,14 @@ export type FolderThreadCompletionEvidence = typeof FolderThreadCompletionEviden
  * mode) offer: every Work level, Plan included (maintainer decision,
  * 2026-11-21), so a new thread may start read-only.
  */
-export const WorkDefaultAccess = Schema.Literals([
+export const FolderDefaultAccess = Schema.Literals([
   "ask-first",
   "auto-accept-edits",
   "auto",
   "full-access",
   "plan",
 ]);
-export type WorkDefaultAccess = typeof WorkDefaultAccess.Type;
+export type FolderDefaultAccess = typeof FolderDefaultAccess.Type;
 
 /**
  * The guardrail level a folder thread runs at, in the words a checkout thread's
@@ -111,7 +111,7 @@ export const WorkPlanReturnAccess = Schema.Literals(["ask-first", "auto-accept-e
 export type WorkPlanReturnAccess = typeof WorkPlanReturnAccess.Type;
 
 /** The access a folder thread starts with when nothing else is set. */
-export const DEFAULT_WORK_ACCESS: WorkDefaultAccess = "ask-first";
+export const DEFAULT_FOLDER_THREAD_ACCESS: FolderDefaultAccess = "ask-first";
 
 /**
  * The provider session begun outside Octant that an empty folder thread was
@@ -140,7 +140,7 @@ export const ThreadDocumentFields = {
    * access existed decodes as ask-first, which is what it had.
    */
   access: FolderThreadAccess.pipe(
-    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_WORK_ACCESS)),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_FOLDER_THREAD_ACCESS)),
   ),
   /**
    * The level the thread returns to when the person approves its plan,
@@ -466,7 +466,7 @@ export type CancelFolderUsageResumeCommand = typeof CancelFolderUsageResumeComma
 export const FolderSettings = Schema.Struct({
   defaultProviderInstanceId: Schema.optional(ProviderInstanceId),
   defaultModelId: Schema.optional(ProviderModelId),
-  defaultAccess: WorkDefaultAccess,
+  defaultAccess: FolderDefaultAccess,
   /** New folder threads at Full access keep the sandbox. Absent is off. */
   defaultFullAccessSandbox: Schema.optional(Schema.Boolean),
   /** Strict for folder threads whose thread and Project did not choose. Absent is off. */
@@ -508,7 +508,7 @@ export const UpdateFolderSettingsCommand = Schema.Struct({
   expectedVersion: AggregateVersion,
   defaultProviderInstanceId: Schema.optional(ProviderInstanceId),
   defaultModelId: Schema.optional(ProviderModelId),
-  defaultAccess: WorkDefaultAccess,
+  defaultAccess: FolderDefaultAccess,
   /** Absent keeps the stored choice. */
   defaultFullAccessSandbox: Schema.optional(Schema.Boolean),
   /** Absent keeps the stored choice. */

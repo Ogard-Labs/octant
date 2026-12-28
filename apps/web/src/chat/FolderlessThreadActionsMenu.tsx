@@ -33,7 +33,7 @@ import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { buildChatMarkdownExport } from "./chatMarkdownExport";
+import { buildFolderlessMarkdownExport } from "./folderlessMarkdownExport";
 import { useFolderlessTurnSender } from "./folderlessTurnSender";
 import { MoveToAccountDialog, type MoveToAccountDialogProps } from "./MoveToAccountDialog";
 import { MoveToProjectDialog, type MoveToProjectDialogProps } from "./MoveToProjectDialog";
@@ -147,7 +147,7 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
         return undefined;
       }
     }
-    return buildChatMarkdownExport({
+    return buildFolderlessMarkdownExport({
       view,
       senderOf,
       ...(props.connectionStatus === undefined ? {} : { connectionStatus: props.connectionStatus }),

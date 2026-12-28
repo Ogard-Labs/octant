@@ -24,7 +24,7 @@ import type { PersistenceService } from "../persistence/persistenceService";
 import { CodePlannerService, type CodePlannerServiceOptions } from "./codePlannerService";
 import { CheckoutThreadProjection } from "../persistence/checkoutThreadProjection";
 import { rebuildProjection } from "../persistence/projection";
-import { createCodeRouteHandler } from "../checkoutThreadRoutes";
+import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createPlannerProposalTask } from "../../../web/src/code/plannerProposalCreation";
 
@@ -709,7 +709,7 @@ describe("planner work proposals", () => {
     const store = new WindowAuthorityStore();
     const capability = "A".repeat(43);
     store.register({ windowId, capability, now: 0 });
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       service: {
         executePlannerProposal: (window: WindowId, command: unknown, signal: AbortSignal) =>
           world.service.resolveProposal(window, command, signal),

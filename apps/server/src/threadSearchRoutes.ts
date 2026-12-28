@@ -4,8 +4,8 @@ import {
   decodeThreadFind,
   decodeThreadSearch,
   MAX_THREAD_FIND_MATCHES,
-  MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   MAX_THREAD_SEARCH_PROJECTS,
   THREAD_SEARCH_SCOPES,
   type ThreadSearch,
@@ -155,7 +155,7 @@ function parseSearchRequest(url: URL): ParsedSearch {
       url.searchParams.has("scope") ||
       url.searchParams.has("project") ||
       url.searchParams.getAll("q").length !== 1 ||
-      query.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH
+      query.length > MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH
     ) {
       return { status: "refused", message: "Search request is invalid." };
     }
@@ -171,7 +171,7 @@ function parseSearchRequest(url: URL): ParsedSearch {
     return { status: "refused", message: "Search request is invalid." };
   }
   const query = (url.searchParams.get("q") ?? "").trim();
-  if (query.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
+  if (query.length > MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
     return { status: "refused", message: "Search query is too long." };
   }
   const scope = url.searchParams.get("scope") ?? "all";
@@ -237,7 +237,7 @@ async function searchAcrossModes(
       threadId: thread.id,
       updatedAt: thread.updatedAt,
     })),
-    MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
+    MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
   );
   const hits = found.matches.flatMap((match) =>
     hitOf(match, listed.get(`${match.mode}:${match.threadId}`)),

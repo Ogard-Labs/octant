@@ -9,12 +9,12 @@ import {
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { ModelSearch } from "../../ui/ModelPickerSheet";
 import type { ModelDraft } from "./useThreadModelPicker";
-import type { ChatModelChoice } from "./useFolderlessThread";
+import type { FolderlessModelChoice } from "./useFolderlessThread";
 
 type OpenSheet =
   | {
       readonly kind: "folderless";
-      readonly choice: ChatModelChoice | undefined;
+      readonly choice: FolderlessModelChoice | undefined;
       readonly search: RefObject<ModelSearch | undefined>;
     }
   | {

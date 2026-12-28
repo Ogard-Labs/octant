@@ -1,4 +1,4 @@
-import { decodeWindowId, MAX_CHAT_TRANSCRIPT_SEARCH_HITS } from "@octant/contracts";
+import { decodeWindowId, MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS } from "@octant/contracts";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
@@ -55,7 +55,7 @@ describe("search across modes", () => {
     expect(search).toHaveBeenCalledExactlyOnceWith(
       "test",
       [{ mode: "chat", threadId: folderlessThread, updatedAt: now }],
-      MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
+      MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
     );
     expect((await remote(`thread=chat:${hiddenThread}`))?.status).toBe(404);
     expect(search).toHaveBeenCalledOnce();

@@ -2,7 +2,7 @@ import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
-  readToolEnabledChatView,
+  readToolEnabledTextView,
 } from "../chat/folderlessToolAuthority";
 import { workBindingReceiptId, codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
 import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
@@ -213,7 +213,7 @@ import {
   defaultPermissionModeFor,
   permissionModeOf,
   folderThreadAccessOfPermissionMode,
-  workProjectNewThreadAccess,
+  folderProjectNewThreadAccess,
   defaultShellSettings,
   effectiveInactiveSettleDays,
   isAutomationRunLifecycleActive,
@@ -298,7 +298,7 @@ export type AutomationDependencies = {
     | "contributeServerCodeTools"
     | "routeCheckoutThreadService"
   > &
-  Pick<FolderlessThreadWiring, "folderlessThreadService" | "contributeChatTools"> &
+  Pick<FolderlessThreadWiring, "folderlessThreadService" | "contributeFolderlessTools"> &
   Pick<
     FolderThreadWiring,
     "folderThreadService" | "folderThreadServiceWithWorkflows" | "folderTurnService"
@@ -389,7 +389,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     readHarnessProcessReceipts,
     hostDrain,
     folderlessThreadService,
-    contributeChatTools,
+    contributeFolderlessTools,
     codeCompletedThreadSource,
     codeInactiveThreadSource,
     checkoutThreadKeptForOpenPullRequest,
@@ -627,7 +627,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     if (input.mode === THREAD_ROUTE.text) {
       let view;
       try {
-        view = readToolEnabledChatView(
+        view = readToolEnabledTextView(
           persistence,
           decodeThreadId(input.threadId),
           folderlessThreadService,
@@ -1136,7 +1136,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     clock: () => new Date().toISOString() as UtcTimestamp,
     uuid: randomUUID,
   });
-  const automationChatDispatch = createAutomationFolderlessDispatchPort({
+  const automationFolderlessDispatch = createAutomationFolderlessDispatchPort({
     chat: {
       toolsOff: (threadId) => persistence.readThreadWithoutFolder(threadId)?.toolsOff === true,
       read: (threadId) => folderlessThreadService.read(threadId),
@@ -1407,7 +1407,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       if (mode !== THREAD_ROUTE.folder) return undefined;
       const project = persistence.readProject(decodeProjectId(projectId));
       return project?.type === THREAD_ROUTE.folder
-        ? workProjectNewThreadAccess(project, folderThreadProjection.settings()?.defaultAccess)
+        ? folderProjectNewThreadAccess(project, folderThreadProjection.settings()?.defaultAccess)
         : undefined;
     } catch {
       return undefined;
@@ -1653,7 +1653,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     projection: persistence.automationProjection,
     code: automationCodeDispatch,
     work: automationWorkDispatch,
-    chat: automationChatDispatch,
+    chat: automationFolderlessDispatch,
     capacity: createAutomationCapacityAdmission({
       scheduler: capacityScheduler,
       newReservationId: randomUUID,
@@ -1802,7 +1802,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     },
     readFolderTurn: (requestId) => folderTurnProjection.lookup(requestId),
     readCheckoutTurn: readCodeRoutineTurn,
-    readThreadWithoutFolder: (threadId) => readToolEnabledChatView(persistence, threadId),
+    readThreadWithoutFolder: (threadId) => readToolEnabledTextView(persistence, threadId),
     onRunStatusChanged: observeRunStatusChanged,
     store: automationEventStore,
     projection: persistence.automationProjection,
@@ -2369,7 +2369,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   // itself, and nothing else; one outside a Project has nowhere for a routine
   // to live. Chat has no level, so Strict and the person's setting decide the
   // card. Its answer is the host's own receipt, so it does not mark the thread.
-  contributeChatTools(
+  contributeFolderlessTools(
     (windowId, thread) =>
       thread.projectId === undefined
         ? undefined

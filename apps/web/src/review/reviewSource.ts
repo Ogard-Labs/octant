@@ -252,7 +252,7 @@ async function readCodeReply(
   };
 }
 
-async function readChatReply(
+async function readFolderlessReply(
   client: Pick<FolderlessThreadClient, "thread">,
   entry: ReviewEntry,
 ): Promise<ReviewReply | undefined> {
@@ -350,7 +350,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
     async loadReply(entry, signal) {
       if (entry.mode === THREAD_ROUTE.checkout)
         return await readCodeReply(clients.code, entry, signal);
-      if (entry.mode === THREAD_ROUTE.text) return await readChatReply(clients.chat, entry);
+      if (entry.mode === THREAD_ROUTE.text) return await readFolderlessReply(clients.chat, entry);
       if (clients.folderTurns === undefined) return undefined;
       return await readWorkReply(clients.folderTurns, entry, signal);
     },

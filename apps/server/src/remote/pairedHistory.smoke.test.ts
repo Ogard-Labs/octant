@@ -12,7 +12,7 @@ import {
   loadMobileCodeConversation,
   loadMobileNativeHarnessSession,
   loadMobileFolderTranscript,
-  subscribeMobileChatEvents,
+  subscribeMobileFolderlessThreadEvents,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { createFolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
@@ -23,7 +23,7 @@ import { CodeEvidenceStore } from "../code/codeEvidenceStore";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import {
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
-  MAX_WORK_TRANSCRIPT_TURNS,
+  MAX_FOLDER_TRANSCRIPT_TURNS,
   decodeThreadId,
   decodeCodeOperationId,
   decodeEventActor,
@@ -49,7 +49,7 @@ const pageSize = 30;
 // replay are about 54 KB. Window budgets allow room for envelope growth while
 // rejecting twice the measured payload. The assertions also pin row identities,
 // frame cursors, and request counts so fewer rows and smaller duplicates fail.
-const chatWindowBytes = 100_000;
+const folderlessThreadWindowBytes = 100_000;
 const workWindowBytes = 160_000;
 const codeWindowBytes = 65_000;
 const threadId = decodeThreadId("83000000-0000-4000-8000-000000000001");
@@ -144,8 +144,8 @@ function seedChat(persistence: PersistenceService) {
 
 function seedProjectHistory(persistence: PersistenceService, total: number) {
   const now = new Date().toISOString();
-  const workProjectId = randomUUID();
-  const codeProjectId = randomUUID();
+  const folderProjectId = randomUUID();
+  const checkoutProjectId = randomUUID();
   const providerInstanceId = decodeProviderInstanceId(randomUUID());
   const bindingRevisionId = randomUUID();
   const providerSessionId = decodeProviderSessionId(randomUUID());
@@ -176,8 +176,8 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
     });
   const binding = { canonicalRoot: persistence.dataDirectory };
   for (const [projectId, type] of [
-    [workProjectId, "work"],
-    [codeProjectId, "code"],
+    [folderProjectId, "work"],
+    [checkoutProjectId, "code"],
   ] as const) {
     append("project", projectId, 0, "project.created@1", {
       project: {
@@ -215,14 +215,14 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
   };
   append("thread.folder", work, 0, "thread.created@1", {
     kind: "thread-created",
-    thread: { ...thread, id: work, projectId: workProjectId },
+    thread: { ...thread, id: work, projectId: folderProjectId },
   });
   append("thread.checkout", code, 0, "thread.created@1", {
     kind: "thread-created",
     thread: {
       ...thread,
       id: code,
-      projectId: codeProjectId,
+      projectId: checkoutProjectId,
       bindingRevisionId,
       checkoutId,
       repositoryId: `repo_${"a".repeat(64)}`,
@@ -257,10 +257,10 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
       requestId,
       threadId: work,
       turnId,
-      projectId: workProjectId,
+      projectId: folderProjectId,
       authority: {
         hostId: "local",
-        projectId: workProjectId,
+        projectId: folderProjectId,
         bindingRevisionId,
         workingDirectory: ".",
         confinementPosture: "project-root-confined",
@@ -448,7 +448,7 @@ it.each([
                   sequences(total - pageSize + 1, pageSize),
                 );
                 verifyFolderlessContents(newest.view, total - pageSize + 1);
-                record("Chat cold open", newest.view.turns.length, chatWindowBytes);
+                record("Chat cold open", newest.view.turns.length, folderlessThreadWindowBytes);
                 const before = newest.view.turns[0]?.id;
                 if (before === undefined) throw new Error("Missing previous-page anchor");
                 const older = await chat.threadWindow(threadId, { limit: pageSize, before });
@@ -457,7 +457,7 @@ it.each([
                   sequences(total - 2 * pageSize + 1, pageSize),
                 );
                 verifyFolderlessContents(older.view, total - 2 * pageSize + 1);
-                record("Chat previous page", older.view.turns.length, chatWindowBytes);
+                record("Chat previous page", older.view.turns.length, folderlessThreadWindowBytes);
                 const newestWork = await work.transcriptWindow(projectThreads.work, {
                   limit: pageSize,
                 });
@@ -491,14 +491,14 @@ it.each([
                 verifyWorkContents(olderWork.turns, total - 2 * pageSize + 1, pageSize);
                 record("Work previous page", olderWork.turns.length, workWindowBytes);
 
-                const codePageSize = 20;
+                const checkoutPageSize = 20;
                 const newestCode = await code.conversationWindow?.(projectThreads.code, {
-                  limit: codePageSize,
+                  limit: checkoutPageSize,
                 });
                 if (newestCode === undefined) throw new Error("Missing Code window");
                 expect(newestCode).toMatchObject({ hasEarlier: true, hasLater: false });
                 expect(newestCode.turns.map((turn) => turn.operationId)).toEqual(
-                  projectThreads.codeOperations.slice(-codePageSize),
+                  projectThreads.codeOperations.slice(-checkoutPageSize),
                 );
                 const verifyCodeContent = async (
                   turns: ReadonlyArray<CheckoutConversationTurn>,
@@ -536,7 +536,7 @@ it.each([
                     ).toEqual([projectReply(first + index)]);
                   }
                 };
-                await verifyCodeContent(newestCode.turns, total - codePageSize + 1);
+                await verifyCodeContent(newestCode.turns, total - checkoutPageSize + 1);
                 const readCodeReplay = async (afterCursor: number) => {
                   const frames = [];
                   for await (const frame of code.subscribeOperation(
@@ -563,15 +563,15 @@ it.each([
                 const beforeCode = newestCode.turns[0]?.operationId;
                 if (beforeCode === undefined) throw new Error("Missing Code page anchor");
                 const olderCode = await code.conversationWindow?.(projectThreads.code, {
-                  limit: codePageSize,
+                  limit: checkoutPageSize,
                   before: beforeCode,
                 });
                 if (olderCode === undefined) throw new Error("Missing Code window");
                 expect(olderCode).toMatchObject({ hasEarlier: true, hasLater: true });
                 expect(olderCode.turns.map((turn) => turn.operationId)).toEqual(
-                  projectThreads.codeOperations.slice(-2 * codePageSize, -codePageSize),
+                  projectThreads.codeOperations.slice(-2 * checkoutPageSize, -checkoutPageSize),
                 );
-                await verifyCodeContent(olderCode.turns, total - 2 * codePageSize + 1);
+                await verifyCodeContent(olderCode.turns, total - 2 * checkoutPageSize + 1);
                 record("Code previous page", olderCode.turns.length, codeWindowBytes, 2);
                 const fullChat =
                   transport === "browser session"
@@ -579,7 +579,11 @@ it.each([
                     : await loadMobileFolderlessThread(mobile, threadId);
                 expect(fullChat.turns).toHaveLength(total);
                 expect(() =>
-                  record("oversized Chat response", fullChat.turns.length, chatWindowBytes),
+                  record(
+                    "oversized Chat response",
+                    fullChat.turns.length,
+                    folderlessThreadWindowBytes,
+                  ),
                 ).toThrow(/less than or equal/);
                 measurements.push({
                   scenario: "Chat full transcript rejected",
@@ -636,8 +640,8 @@ it.each([
                   const mobileWork = await loadMobileFolderTranscript(mobile, projectThreads.work);
                   verifyWorkContents(
                     mobileWork.turns,
-                    total - MAX_WORK_TRANSCRIPT_TURNS + 1,
-                    MAX_WORK_TRANSCRIPT_TURNS,
+                    total - MAX_FOLDER_TRANSCRIPT_TURNS + 1,
+                    MAX_FOLDER_TRANSCRIPT_TURNS,
                   );
                   measurements.push({
                     scenario: "Mobile Work transcript (64-row cap)",
@@ -651,16 +655,16 @@ it.each([
                   const mobileCode = await loadMobileCodeConversation(mobile, projectThreads.code);
                   expect(mobileCode).toMatchObject({ hasEarlier: true, hasLater: false });
                   expect(mobileCode.turns.map((turn) => turn.operationId)).toEqual(
-                    projectThreads.codeOperations.slice(-codePageSize),
+                    projectThreads.codeOperations.slice(-checkoutPageSize),
                   );
                   expect(mobileCode.turns.map(({ prompt, reply }) => [prompt, reply])).toEqual(
-                    sequences(total - codePageSize + 1, codePageSize).map((sequence) => [
+                    sequences(total - checkoutPageSize + 1, checkoutPageSize).map((sequence) => [
                       projectPrompt(sequence),
                       projectReply(sequence),
                     ]),
                   );
                   record("Mobile Code cold open", mobileCode.turns.length, codeWindowBytes, 2);
-                  const through = projectThreads.codeOperations.at(-codePageSize - 1);
+                  const through = projectThreads.codeOperations.at(-checkoutPageSize - 1);
                   if (through === undefined) throw new Error("Missing Mobile Code page anchor");
                   const olderMobileCode = await loadMobileCodeConversation(
                     mobile,
@@ -669,13 +673,12 @@ it.each([
                   );
                   expect(olderMobileCode).toMatchObject({ hasEarlier: true, hasLater: true });
                   expect(olderMobileCode.turns.map((turn) => turn.operationId)).toEqual(
-                    projectThreads.codeOperations.slice(-2 * codePageSize, -codePageSize),
+                    projectThreads.codeOperations.slice(-2 * checkoutPageSize, -checkoutPageSize),
                   );
                   expect(olderMobileCode.turns.map(({ prompt, reply }) => [prompt, reply])).toEqual(
-                    sequences(total - 2 * codePageSize + 1, codePageSize).map((sequence) => [
-                      projectPrompt(sequence),
-                      projectReply(sequence),
-                    ]),
+                    sequences(total - 2 * checkoutPageSize + 1, checkoutPageSize).map(
+                      (sequence) => [projectPrompt(sequence), projectReply(sequence)],
+                    ),
                   );
                   record(
                     "Mobile Code anchored page",
@@ -751,7 +754,7 @@ it.each([
                   const replay =
                     transport === "browser session"
                       ? chat.subscribe(threadId, cursor, signal)
-                      : subscribeMobileChatEvents({
+                      : subscribeMobileFolderlessThreadEvents({
                           transport: mobile,
                           threadId,
                           afterSequence: cursor,
@@ -781,7 +784,7 @@ it.each([
                       projectThreads.code,
                     );
                     expect(refreshedCode.turns.map((turn) => turn.operationId)).toEqual(
-                      projectThreads.codeOperations.slice(-codePageSize),
+                      projectThreads.codeOperations.slice(-checkoutPageSize),
                     );
                     expect(refreshedCode.turns.at(-1)?.reply).toBe(
                       [projectReply(total), ...missedText].join(""),
@@ -795,7 +798,7 @@ it.each([
                   }
                 }
                 process.stdout.write(
-                  `${JSON.stringify({ build, total, transport, pageSize, codePageSize, measurements })}\n`,
+                  `${JSON.stringify({ build, total, transport, pageSize, checkoutPageSize, measurements })}\n`,
                 );
               } finally {
                 workHeads.mockRestore();

@@ -1,7 +1,7 @@
 import { decodeWorkspaceTab, type WorkspaceTab } from "@octant/contracts/shell";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { codeShellBootstrap, workShellBootstrap } from "../App.test-fixtures";
+import { checkoutShellBootstrap, workShellBootstrap } from "../App.test-fixtures";
 import type { WindowPlace } from "../shell/windowHistory";
 import { findWorkspacePane } from "../shell/workspaceTabLifecycle";
 import { useInboxNavigation } from "./inboxNavigation";
@@ -14,7 +14,7 @@ const position = {
   scrollTop: 140,
 } as const;
 const workspace = workShellBootstrap().workspace;
-const destination = codeShellBootstrap().workspace.layouts.code;
+const destination = checkoutShellBootstrap().workspace.layouts.code;
 if (destination.kind !== "pane" || destination.surface.kind !== "thread") {
   throw new Error("Expected a checkout thread");
 }

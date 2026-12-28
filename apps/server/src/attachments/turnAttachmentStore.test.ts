@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  MAX_CODE_ATTACHMENT_BYTES,
-  MAX_CODE_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
   decodeCheckoutAttachmentId,
   decodeThreadId,
   type ThreadId,
@@ -13,8 +13,8 @@ import {
   type CheckoutAttachmentReference,
 } from "@octant/contracts";
 import {
-  MAX_WORK_ATTACHMENT_BYTES,
-  MAX_WORK_TURN_ATTACHMENTS,
+  MAX_FOLDER_ATTACHMENT_BYTES,
+  MAX_FOLDER_TURN_ATTACHMENTS,
   decodeFolderAttachmentId,
   type FolderAttachmentId,
   type FolderAttachmentMediaType,
@@ -421,8 +421,8 @@ turnAttachmentSuite<
 >({
   name: "Code",
   scopesDirectory: "code-threads",
-  maxBytes: MAX_CODE_ATTACHMENT_BYTES,
-  maxTurnAttachments: MAX_CODE_TURN_ATTACHMENTS,
+  maxBytes: MAX_CHECKOUT_ATTACHMENT_BYTES,
+  maxTurnAttachments: MAX_CHECKOUT_TURN_ATTACHMENTS,
   tooLarge: CheckoutAttachmentTooLarge,
   invalid: CheckoutAttachmentInvalid,
   makeStore: (root) => new CheckoutAttachmentStore(root),
@@ -439,8 +439,8 @@ turnAttachmentSuite<
 >({
   name: "Work",
   scopesDirectory: "work-threads",
-  maxBytes: MAX_WORK_ATTACHMENT_BYTES,
-  maxTurnAttachments: MAX_WORK_TURN_ATTACHMENTS,
+  maxBytes: MAX_FOLDER_ATTACHMENT_BYTES,
+  maxTurnAttachments: MAX_FOLDER_TURN_ATTACHMENTS,
   tooLarge: FolderAttachmentTooLarge,
   invalid: FolderAttachmentInvalid,
   makeStore: (root) => new FolderAttachmentStore(root),

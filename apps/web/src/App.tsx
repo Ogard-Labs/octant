@@ -107,7 +107,7 @@ import { useNewThreadDraftSession } from "./app/useNewThreadDraftSession";
 import { useRailPins } from "./app/useRailPins";
 import { readerPresentation, useWorkspaceReaders } from "./app/useWorkspaceReaders";
 import { useFolderSettings } from "./work/useFolderSettings";
-import { draftWorkMode } from "./work/draftFolderThreadAccess";
+import { draftFolderMode } from "./work/draftFolderThreadAccess";
 import { folderThreadAccessOfMode } from "./work/workPermissionModes";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
 import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
@@ -366,7 +366,7 @@ import {
   resolveSidebarDestinationContributions,
 } from "./shell/contributionRegistry";
 import { useWhatsNewAfterUpdate } from "./settings/useWhatsNewAfterUpdate";
-import { pairedComputersOf, type CodeDeepLink, type OctantHostBridge } from "./shell/hostBridge";
+import { pairedComputersOf, type DesktopDeepLink, type OctantHostBridge } from "./shell/hostBridge";
 import { windowIdFromHostBridge } from "./host/windowIdFromHostBridge";
 import { openExternalUrl } from "./shell/openExternalUrl";
 import {
@@ -646,7 +646,7 @@ import {
   createFolderlessThreadReadCursorStore,
   useFolderlessThreadController,
 } from "./chat/useFolderlessThreadController";
-import { useAutomaticChatDefault } from "./chat/useAutomaticChatDefault";
+import { useAutomaticFolderlessDefault } from "./chat/useAutomaticFolderlessDefault";
 import { ShellFrame } from "./shell/ShellFrame";
 import { HomePinningContext, useHomePinningPort } from "./home/homePinningContext";
 import { useRepositoryPullRequests } from "./environment/useRepositoryPullRequests";
@@ -1863,7 +1863,7 @@ function LaunchedShell(
   const [pendingUsageFilter, setPendingUsageFilter] = useState<UsageQueryFilter | undefined>(
     undefined,
   );
-  const [chatProjectThreadListRequest, setChatProjectThreadListRequest] = useState<
+  const [memoryProjectThreadListRequest, setMemoryProjectThreadListRequest] = useState<
     { readonly projectId: ProjectId; readonly sequence: number } | undefined
   >(undefined);
   // Environment's button was pressed while the side panel was hidden: its card
@@ -2116,7 +2116,7 @@ function LaunchedShell(
   }, [setSidebarCollapsedPersistent, sidebarDrawerOpen, sidebarIsDrawer]);
   const [previewContextWidth, setPreviewContextWidth] = useState<number>();
   const [dockWidthChosen, setDockWidthChosen] = useState(false);
-  const [pendingCodeDeepLink, setPendingCodeDeepLink] = useState<CodeDeepLink>();
+  const [pendingDesktopDeepLink, setPendingDesktopDeepLink] = useState<DesktopDeepLink>();
   // The model a link chose lasts for that mode's draft only: never saved as a
   // choice. Each mode holds its own, so a link or a pick in another mode leaves
   // it alone.
@@ -2625,7 +2625,7 @@ function LaunchedShell(
   }, [threadBoardAvailable]);
   // Code Projects on the person's servers live in their own catalog, not the
   // Project catalog the sidebar and the composer otherwise read.
-  const serverCodeProjects = useServerCodeProjectsSource(
+  const serverCheckoutProjects = useServerCodeProjectsSource(
     launchedClients.serverProjectsClient,
     launchedClients.shieldServersClient,
   );
@@ -2764,28 +2764,28 @@ function LaunchedShell(
   );
   // Zen's cards and Navigator are on screen while they cover the panes, so
   // they read through the store itself.
-  const chatReads = useMemo(
+  const folderlessThreadReads = useMemo(
     () => createFolderlessThreadReadCursorStore(undefined, threadReadSync),
     [threadReadSync],
   );
   const folderlessThreadReadCursorStore = useMemo(
-    () => coveredReads.over(chatReads),
-    [chatReads, coveredReads],
+    () => coveredReads.over(folderlessThreadReads),
+    [folderlessThreadReads, coveredReads],
   );
-  const chatSearchEnabled = controller.settings?.textThreadsEnabled === true;
+  const folderlessSearchEnabled = controller.settings?.textThreadsEnabled === true;
   const workSearchEnabled = controller.settings?.folderThreadsEnabled === true;
   const searchableModes = useMemo(
     () =>
       enabledModes({
-        textThreadsEnabled: chatSearchEnabled,
+        textThreadsEnabled: folderlessSearchEnabled,
         folderThreadsEnabled: workSearchEnabled,
       }),
-    [chatSearchEnabled, workSearchEnabled],
+    [folderlessSearchEnabled, workSearchEnabled],
   );
-  const archivedChatSearch = useArchivedFolderlessThreadSearch({
+  const archivedFolderlessSearch = useArchivedFolderlessThreadSearch({
     client: folderlessThreadClient,
     query: searchQuery,
-    enabled: searchOpen && chatSearchEnabled,
+    enabled: searchOpen && folderlessSearchEnabled,
   });
   // Code and Work lists leave archived threads out too, so the overlay's
   // Archived group reads the host's archive pages for the mode it searches.
@@ -4144,9 +4144,9 @@ function LaunchedShell(
     () => pendingRequestWorkspaceScopeKey(committedWorkspace),
     [committedWorkspace],
   );
-  const settledChatRevision = useDebouncedValue(machineChanges.navigation[THREAD_ROUTE.text], 350);
+  const settledTextRevision = useDebouncedValue(machineChanges.navigation[THREAD_ROUTE.text], 350);
   const decisionRevision =
-    settledChatRevision +
+    settledTextRevision +
     machineChanges.navigation[THREAD_ROUTE.folder] +
     machineChanges.navigation[THREAD_ROUTE.checkout] +
     machineChanges.toolApprovals;
@@ -4775,7 +4775,7 @@ function LaunchedShell(
     const subscribe = props.hostBridge?.subscribeCodeDeepLinks;
     if (subscribe === undefined) return;
     return subscribe((target) => {
-      setPendingCodeDeepLink(target);
+      setPendingDesktopDeepLink(target);
       setLinkHost(true);
     });
   }, [props.hostBridge]);
@@ -4811,7 +4811,7 @@ function LaunchedShell(
     });
   }, [props.hostBridge?.subscribeOpenSettings]);
   useEffect(() => {
-    const target = pendingCodeDeepLink;
+    const target = pendingDesktopDeepLink;
     if (
       target === undefined ||
       controller.status !== "ready" ||
@@ -4826,7 +4826,7 @@ function LaunchedShell(
           String(candidate.id) === target.projectId && candidate.type === THREAD_ROUTE.checkout,
       );
       if (project === undefined) return;
-      setPendingCodeDeepLink(undefined);
+      setPendingDesktopDeepLink(undefined);
       void controller.openProject(project.id, THREAD_ROUTE.checkout, project.name);
       return;
     }
@@ -4835,10 +4835,10 @@ function LaunchedShell(
     );
     if (thread === undefined) return;
     if ("checkoutId" in target && String(thread.checkoutId) !== target.checkoutId) {
-      setPendingCodeDeepLink(undefined);
+      setPendingDesktopDeepLink(undefined);
       return;
     }
-    setPendingCodeDeepLink(undefined);
+    setPendingDesktopDeepLink(undefined);
     if (target.kind === "file") {
       void controller.openCodeSurface({
         kind: "code-file",
@@ -4866,7 +4866,7 @@ function LaunchedShell(
   }, [
     checkoutThreadController.bootstrap,
     controller,
-    pendingCodeDeepLink,
+    pendingDesktopDeepLink,
     projectController.allProjects,
   ]);
   // What the sidebar marks. The window inspects the active pane's thread, and
@@ -5010,7 +5010,7 @@ function LaunchedShell(
     activeMode === THREAD_ROUTE.checkout &&
     activeCheckoutThreadId !== undefined &&
     serverCodeProjectFor(
-      serverCodeProjects.projects,
+      serverCheckoutProjects.projects,
       checkoutThreadController.activeView !== undefined &&
         String(checkoutThreadController.activeView.thread.id) === String(activeCheckoutThreadId)
         ? checkoutThreadController.activeView.thread.projectId
@@ -5058,19 +5058,19 @@ function LaunchedShell(
     activeMode === THREAD_ROUTE.folder &&
     activeFolderThreadId !== undefined &&
     serverCodeProjectFor(
-      serverCodeProjects.workProjects,
+      serverCheckoutProjects.folderProjects,
       folderThreadNavigation.bootstrap?.threads.find(
         (thread) => String(thread.id) === String(activeFolderThreadId),
       )?.projectId,
     ) !== undefined;
-  const dockChatMode = activeMode === THREAD_ROUTE.text;
+  const dockFolderlessMode = activeMode === THREAD_ROUTE.text;
   const dockHasCitedFile =
     dockThreadKey !== undefined && citedFileOpenedByThread.has(dockThreadKey);
   const dockToolCapabilities = useMemo<DockToolCapabilities>(
     () => ({
       ...(dockServerCheckout ? { serverCheckout: true } : {}),
       ...(dockServerWork ? { serverWork: true } : {}),
-      ...(dockChatMode ? { chatMode: true, hasCitedFile: dockHasCitedFile } : {}),
+      ...(dockFolderlessMode ? { folderlessMode: true, hasCitedFile: dockHasCitedFile } : {}),
       addAgentInvoked: dockAddAgentInvoked,
       hasAppleSimulator: dockHasAppleSimulator,
       hasCanvasDocument: writtenCanvasKind === "canvas" ? true : dockHasCanvasDocument,
@@ -5083,7 +5083,7 @@ function LaunchedShell(
     }),
     [
       dockAddAgentInvoked,
-      dockChatMode,
+      dockFolderlessMode,
       dockHasAppleSimulator,
       dockHasCanvasDocument,
       dockHasChildRuns,
@@ -5697,7 +5697,7 @@ function LaunchedShell(
   const zenLiveThreadClients = useMemo<ZenLiveThreadClients>(
     () => ({
       folderlessThreadClient,
-      folderlessThreadReadCursorStore: chatReads,
+      folderlessThreadReadCursorStore: folderlessThreadReads,
       checkoutThreadClient,
       checkoutThreadReadCursorStore: codeReads,
       providerController,
@@ -5712,7 +5712,7 @@ function LaunchedShell(
     }),
     [
       folderlessThreadClient,
-      chatReads,
+      folderlessThreadReads,
       checkoutThreadClient,
       codeReads,
       providerController,
@@ -5786,20 +5786,20 @@ function LaunchedShell(
     },
     [folderSettings, checkoutThreadController],
   );
-  const workDefaultModel = folderSettings.settings;
+  const folderDefaultModel = folderSettings.settings;
   const firstRunWorkModel = useMemo(() => {
-    if (workDefaultModel?.defaultProviderInstanceId === undefined) return undefined;
-    if (workDefaultModel.defaultModelId === undefined) return undefined;
+    if (folderDefaultModel?.defaultProviderInstanceId === undefined) return undefined;
+    if (folderDefaultModel.defaultModelId === undefined) return undefined;
     return {
-      providerInstanceId: workDefaultModel.defaultProviderInstanceId,
-      modelId: workDefaultModel.defaultModelId,
+      providerInstanceId: folderDefaultModel.defaultProviderInstanceId,
+      modelId: folderDefaultModel.defaultModelId,
     };
-  }, [workDefaultModel?.defaultProviderInstanceId, workDefaultModel?.defaultModelId]);
+  }, [folderDefaultModel?.defaultProviderInstanceId, folderDefaultModel?.defaultModelId]);
   // Chat stores the pair as two independent optional fields, and the contract
   // only allows them together. Reading it as one value keeps a half-configured
   // default from ever reaching a picker as a selection.
   const folderlessSettings = folderlessThreadController.bootstrap?.settings;
-  const firstRunChatDefault = useMemo(() => {
+  const firstRunFolderlessDefault = useMemo(() => {
     if (folderlessSettings?.defaultProviderInstanceId === undefined) return undefined;
     if (folderlessSettings.defaultModelId === undefined) return undefined;
     return {
@@ -5898,7 +5898,7 @@ function LaunchedShell(
     [firstRunHostStrict, props.launch.serverUrl, props.projectWindowCapability],
   );
 
-  const codeProviderGroups = useMemo(
+  const checkoutProviderGroups = useMemo(
     () =>
       buildModelPickerGroups({
         instances: providerController.instances,
@@ -5916,7 +5916,7 @@ function LaunchedShell(
   );
   const checkoutTurnAttributionReveal = useMemo(
     () => ({
-      providers: codeProviderGroups,
+      providers: checkoutProviderGroups,
       reveal: (threadId: ThreadId, operationId: CodeOperationId) => {
         const thread = checkoutThreadController.navigation.find(
           (item) => String(item.threadId) === String(threadId),
@@ -5930,9 +5930,9 @@ function LaunchedShell(
         });
       },
     }),
-    [codeProviderGroups, checkoutThreadController.navigation, openShellThread],
+    [checkoutProviderGroups, checkoutThreadController.navigation, openShellThread],
   );
-  const workProviderGroups = useMemo(
+  const folderProviderGroups = useMemo(
     () =>
       buildModelPickerGroups({
         instances: providerController.instances,
@@ -5948,7 +5948,7 @@ function LaunchedShell(
       providerController.defaults.hiddenModels,
     ],
   );
-  const chatProviderGroups = useMemo(
+  const folderlessProviderGroups = useMemo(
     () =>
       buildModelPickerGroups({
         instances: providerController.instances,
@@ -5957,10 +5957,12 @@ function LaunchedShell(
         hiddenModels: providerController.defaults.hiddenModels,
         mode: THREAD_ROUTE.text,
         // Keep an unavailable saved default visible until the person chooses another model.
-        ...(firstRunChatDefault === undefined ? {} : { currentSelection: firstRunChatDefault }),
+        ...(firstRunFolderlessDefault === undefined
+          ? {}
+          : { currentSelection: firstRunFolderlessDefault }),
       }),
     [
-      firstRunChatDefault,
+      firstRunFolderlessDefault,
       providerController.instances,
       providerController.observedByInstance,
       providerController.defaults.providerOrder,
@@ -5997,8 +5999,8 @@ function LaunchedShell(
         ? undefined
         : {
             folderlessThreadClient,
-            readCursorStore: chatReads,
-            modelGroups: chatProviderGroups,
+            readCursorStore: folderlessThreadReads,
+            modelGroups: folderlessProviderGroups,
             ...(providerController.snapshot === undefined
               ? {}
               : { providerSnapshot: providerController.snapshot }),
@@ -6019,8 +6021,8 @@ function LaunchedShell(
           },
     [
       folderlessThreadClient,
-      chatProviderGroups,
-      chatReads,
+      folderlessProviderGroups,
+      folderlessThreadReads,
       navigatorActiveWorkClient,
       navigatorAssistantClient,
       navigatorMentionClient,
@@ -6132,14 +6134,14 @@ function LaunchedShell(
       toggleNavigator,
     ],
   );
-  useAutomaticChatDefault({
+  useAutomaticFolderlessDefault({
     host: folderlessThreadClient,
     controller: folderlessThreadController,
-    groups: chatProviderGroups,
+    groups: folderlessProviderGroups,
   });
   const bootstrapProviderGroups = useMemo(
-    () => [...chatProviderGroups, ...codeProviderGroups, ...workProviderGroups],
-    [chatProviderGroups, codeProviderGroups, workProviderGroups],
+    () => [...folderlessProviderGroups, ...checkoutProviderGroups, ...folderProviderGroups],
+    [folderlessProviderGroups, checkoutProviderGroups, folderProviderGroups],
   );
   // The window's Work task's provider program, offered beside its Project
   // terminal in Zen; the host resolves and decides it again.
@@ -6168,7 +6170,7 @@ function LaunchedShell(
   // unusable and fail only after the work exists.
   const codeProviderChoices = useMemo<ReadonlyArray<CheckoutProviderChoice>>(
     () =>
-      codeProviderGroups.flatMap((group) =>
+      checkoutProviderGroups.flatMap((group) =>
         group.sections.flatMap((section) =>
           section.models.flatMap((picker) =>
             picker.unavailableReason === undefined
@@ -6183,7 +6185,7 @@ function LaunchedShell(
           ),
         ),
       ),
-    [codeProviderGroups],
+    [checkoutProviderGroups],
   );
   const boardProjects = useMemo(
     () =>
@@ -6200,7 +6202,7 @@ function LaunchedShell(
   );
   const workProviderChoices = useMemo<ReadonlyArray<CheckoutProviderChoice>>(
     () =>
-      workProviderGroups.flatMap((group) =>
+      folderProviderGroups.flatMap((group) =>
         group.sections.flatMap((section) =>
           section.models.flatMap((picker) =>
             picker.unavailableReason === undefined
@@ -6215,11 +6217,11 @@ function LaunchedShell(
           ),
         ),
       ),
-    [workProviderGroups],
+    [folderProviderGroups],
   );
-  const chatProviderChoices = useMemo<ReadonlyArray<CheckoutProviderChoice>>(
+  const folderlessProviderChoices = useMemo<ReadonlyArray<CheckoutProviderChoice>>(
     () =>
-      chatProviderGroups.flatMap((group) =>
+      folderlessProviderGroups.flatMap((group) =>
         group.sections.flatMap((section) =>
           section.models.flatMap((picker) =>
             picker.unavailableReason === undefined
@@ -6234,7 +6236,7 @@ function LaunchedShell(
           ),
         ),
       ),
-    [chatProviderGroups],
+    [folderlessProviderGroups],
   );
   // Only the draft being composed can select one of its Project's extra
   // models. Global choices, other panes and automation defaults stay unchanged.
@@ -6246,16 +6248,16 @@ function LaunchedShell(
   const scopedCodeGroups = useMemo(
     () =>
       withProjectModels(
-        codeProviderGroups,
+        checkoutProviderGroups,
         activeMode === THREAD_ROUTE.checkout ? draftModelProject : undefined,
         providerController.draftModels,
       ),
-    [activeMode, codeProviderGroups, draftModelProject, providerController.draftModels],
+    [activeMode, checkoutProviderGroups, draftModelProject, providerController.draftModels],
   );
   const scopedWorkChoices = useMemo(() => {
     if (activeMode !== THREAD_ROUTE.folder || draftModelProject === undefined)
       return workProviderChoices;
-    const additions = workProviderGroups.flatMap((group) =>
+    const additions = folderProviderGroups.flatMap((group) =>
       (
         providerController.draftModels.get(
           String(draftModelProject) + ":" + String(group.instance.id),
@@ -6271,7 +6273,7 @@ function LaunchedShell(
     activeMode,
     draftModelProject,
     workProviderChoices,
-    workProviderGroups,
+    folderProviderGroups,
     providerController.draftModels,
   ]);
   const workSelection = linkedModels.work ?? folderComposerSelection;
@@ -6288,10 +6290,10 @@ function LaunchedShell(
   });
   const draftProviderGroups =
     activeMode === THREAD_ROUTE.text
-      ? chatProviderGroups
+      ? folderlessProviderGroups
       : activeMode === THREAD_ROUTE.folder
-        ? workProviderGroups
-        : codeProviderGroups;
+        ? folderProviderGroups
+        : checkoutProviderGroups;
   const sharedDraftSelection =
     draftProviderInstanceId !== undefined && draftModelId !== undefined
       ? { providerInstanceId: draftProviderInstanceId, modelId: draftModelId }
@@ -6303,13 +6305,16 @@ function LaunchedShell(
       : checkoutThreadController.bootstrap?.settings.defaultModel);
   const rawDraftSelection =
     activeMode === THREAD_ROUTE.checkout ? codeDraftPreferredSelection : sharedDraftSelection;
-  const preferredChatSelection =
-    resolveDraftProviderSelection(chatProviderGroups, linkedModels.chat ?? sharedDraftSelection) ??
-    resolveDraftProviderSelection(chatProviderGroups, firstRunChatDefault) ??
-    firstSelectableProviderSelection(chatProviderGroups);
+  const preferredFolderlessSelection =
+    resolveDraftProviderSelection(
+      folderlessProviderGroups,
+      linkedModels.chat ?? sharedDraftSelection,
+    ) ??
+    resolveDraftProviderSelection(folderlessProviderGroups, firstRunFolderlessDefault) ??
+    firstSelectableProviderSelection(folderlessProviderGroups);
   const visibleDraftSelection =
     activeMode === THREAD_ROUTE.text
-      ? preferredChatSelection
+      ? preferredFolderlessSelection
       : (resolveDraftProviderSelection(
           activeMode === THREAD_ROUTE.checkout ? scopedCodeGroups : draftProviderGroups,
           rawDraftSelection,
@@ -6358,14 +6363,14 @@ function LaunchedShell(
               ? {}
               : { localHostDisplayName: localHost.displayName }),
             agentProfiles,
-            chatProviderChoices,
+            folderlessProviderChoices,
             workProviderChoices,
             codeProviderChoices,
             ...(checkoutThreadController.bootstrap === undefined
               ? {}
               : { checkoutThreadBootstrap: checkoutThreadController.bootstrap }),
-            serverCodeProjects: serverCodeProjects.projects,
-            serverWorkProjects: serverCodeProjects.workProjects,
+            serverCheckoutProjects: serverCheckoutProjects.projects,
+            serverFolderProjects: serverCheckoutProjects.folderProjects,
             folderlessThreadNavigationRows: folderlessThreadController.navigation,
           },
     [
@@ -6373,12 +6378,12 @@ function LaunchedShell(
       props.launch.windowId,
       localHost?.displayName,
       agentProfiles,
-      chatProviderChoices,
+      folderlessProviderChoices,
       workProviderChoices,
       codeProviderChoices,
       checkoutThreadController.bootstrap,
-      serverCodeProjects.projects,
-      serverCodeProjects.workProjects,
+      serverCheckoutProjects.projects,
+      serverCheckoutProjects.folderProjects,
       folderlessThreadController.navigation,
     ],
   );
@@ -6476,7 +6481,10 @@ function LaunchedShell(
   const enabledProjectTypes = new Set(
     enabledModes(controller.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true }),
   );
-  const textOnlyGroups = useMemo(() => toolsOffGroups(chatProviderGroups), [chatProviderGroups]);
+  const textOnlyGroups = useMemo(
+    () => toolsOffGroups(folderlessProviderGroups),
+    [folderlessProviderGroups],
+  );
   const toolsOffStart =
     controller.settings?.textThreadsEnabled === true &&
     String(createHostId) === String(LOCAL_HOST_ID) &&
@@ -7835,7 +7843,7 @@ function LaunchedShell(
         ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
       };
     };
-    const codeProjectThreads: ReadonlyArray<ThreadNavigationItem> =
+    const checkoutProjectThreads: ReadonlyArray<ThreadNavigationItem> =
       checkoutThreadController.status === "ready"
         ? listedCheckoutThreads.map((thread) => ({
             threadId: String(thread.threadId),
@@ -7909,13 +7917,13 @@ function LaunchedShell(
         awaitingInput: thread.activity === "attention",
       }),
     });
-    const workProjectThreads = listedFolderThreads.map(restingFolderThread);
+    const folderProjectThreads = listedFolderThreads.map(restingFolderThread);
     const workPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
     // Workers the person has not asked to see in the sidebar stay out of the
     // list but still count on their coordinator's row. Everything else that
     // reads checkout threads (Needs you, search, the Agents dock) keeps the full list.
     const { threads: codeSidebarThreads, hiddenProjectWorkers } = sidebarThreadsWithWorkers(
-      codeProjectThreads,
+      checkoutProjectThreads,
       checkoutThreadController.bootstrap?.settings,
       checkoutThreadController.bootstrap?.projectConversationIds,
     );
@@ -7924,7 +7932,7 @@ function LaunchedShell(
       checkoutThreads: coordinatorFilter
         ? coordinatorThreads(codeSidebarThreads)
         : codeSidebarThreads,
-      folderThreads: workProjectThreads,
+      folderThreads: folderProjectThreads,
     });
 
     // A row names its provider by mark, not by model, so the instance id every
@@ -7956,7 +7964,7 @@ function LaunchedShell(
     for (const thread of folderlessThreadController.navigation.map(withProviderMark)) {
       rememberThreadProvider(thread);
     }
-    for (const thread of codeProjectThreads.map(withProviderMark)) {
+    for (const thread of checkoutProjectThreads.map(withProviderMark)) {
       rememberThreadProvider(thread);
     }
     for (const thread of workPaneThreads.map(withProviderMark)) {
@@ -7994,7 +8002,11 @@ function LaunchedShell(
       string,
       NonNullable<ThreadNavigationItem["awaitingKind"]>
     >();
-    for (const rows of [codeProjectThreads, workPaneThreads, markedFolderlessThreadNavigation]) {
+    for (const rows of [
+      checkoutProjectThreads,
+      workPaneThreads,
+      markedFolderlessThreadNavigation,
+    ]) {
       for (const thread of rows) {
         if (thread.activity === "working") runningThreadIds.add(thread.threadId);
         else if (thread.activity === "attention" && thread.awaitingKind !== undefined) {
@@ -8011,7 +8023,7 @@ function LaunchedShell(
           .filter((t) => t.projectConversation === true && t.unread === true)
           .map((t) => String(t.projectId)),
       ]),
-      codeProjectThreads,
+      checkoutProjectThreads,
       codeSidebarThreads,
       hiddenProjectWorkers,
       liveThreadTitles,
@@ -8022,7 +8034,7 @@ function LaunchedShell(
       needsPersonByThreadId,
       withProviderMark,
       workPaneThreads,
-      workProjectThreads,
+      folderProjectThreads,
     };
   }, [
     activeMode,
@@ -8098,8 +8110,8 @@ function LaunchedShell(
 
   const threadReferences = useThreadReferenceLists({
     chat: navigationModel.markedFolderlessThreadNavigation,
-    work: navigationModel.workProjectThreads,
-    code: navigationModel.codeProjectThreads,
+    work: navigationModel.folderProjectThreads,
+    code: navigationModel.checkoutProjectThreads,
     withProviderMark: navigationModel.withProviderMark,
     projects: projectController.allProjects,
     onOpen: openCommandThread,
@@ -8115,24 +8127,29 @@ function LaunchedShell(
   // of which thread was open underneath. A saved view never narrows these reads.
   const workingNowThreads = useMemo<ReadonlyArray<WorkingNowThread>>(
     () => [
-      ...(chatSearchEnabled && folderlessThreadController.status === "ready"
+      ...(folderlessSearchEnabled && folderlessThreadController.status === "ready"
         ? navigationModel.markedFolderlessThreadNavigation.map((thread) => ({
             mode: THREAD_ROUTE.text,
             thread,
           }))
         : []),
       ...(workSearchEnabled
-        ? navigationModel.workProjectThreads.map((thread) => ({
+        ? navigationModel.folderProjectThreads.map((thread) => ({
             mode: THREAD_ROUTE.folder,
             thread: navigationModel.withProviderMark(thread),
           }))
         : []),
-      ...navigationModel.codeProjectThreads.map((thread) => ({
+      ...navigationModel.checkoutProjectThreads.map((thread) => ({
         mode: THREAD_ROUTE.checkout,
         thread: navigationModel.withProviderMark(thread),
       })),
     ],
-    [folderlessThreadController.status, chatSearchEnabled, navigationModel, workSearchEnabled],
+    [
+      folderlessThreadController.status,
+      folderlessSearchEnabled,
+      navigationModel,
+      workSearchEnabled,
+    ],
   );
   const runningThreadCount = useMemo(
     () => countRunningThreads(workingNowThreads.map(({ thread }) => thread)),
@@ -8156,8 +8173,8 @@ function LaunchedShell(
       new Map(
         [
           ...navigationModel.markedFolderlessThreadNavigation,
-          ...navigationModel.workProjectThreads,
-          ...navigationModel.codeProjectThreads,
+          ...navigationModel.folderProjectThreads,
+          ...navigationModel.checkoutProjectThreads,
         ].flatMap(({ threadId, updatedAt }) =>
           updatedAt === undefined ? [] : [[threadId, updatedAt] as const],
         ),
@@ -8245,7 +8262,7 @@ function LaunchedShell(
           void folderlessThreadController.wakeThread(decodeThreadId(threadId));
       },
       code(threadId) {
-        if (navigationModel.codeProjectThreads.find((row) => row.threadId === threadId)?.woke)
+        if (navigationModel.checkoutProjectThreads.find((row) => row.threadId === threadId)?.woke)
           void checkoutThreadController.wakeThread(decodeThreadId(threadId));
       },
       [THREAD_ROUTE.folder]: wakeFolderThreadIfDue,
@@ -8272,7 +8289,7 @@ function LaunchedShell(
     },
     loading: {
       [THREAD_ROUTE.text]:
-        chatSearchEnabled &&
+        folderlessSearchEnabled &&
         (folderlessThreadController.status === "loading" ||
           folderlessThreadController.status === "disconnected"),
       [THREAD_ROUTE.checkout]:
@@ -8426,13 +8443,13 @@ function LaunchedShell(
     completeFolderlessThread: folderlessThreadController.completeThread,
     completeCodeFollowUp: checkoutThreadController.completeFollowUp,
     completeCheckoutThread: checkoutThreadController.completeThread,
-    createChat,
+    createFolderlessThread,
     createProject: projectController.create,
     dismissCrossContextOffer: controller.dismissCrossContextOffer,
     ensureDefaultProject: projectController.ensureDefault,
     enterZen: zen.enterZen,
     focusPane: controller.focusPane,
-    handleCreateChatProjectThread,
+    handleCreateMemoryProjectThread,
     handleCreateFolderThread,
     handleDraftCreateCheckoutThread,
     handleDraftCreateThread,
@@ -8555,7 +8572,7 @@ function LaunchedShell(
     restoreCheckoutThreadDoneMark: checkoutThreadController.restoreThreadDoneMark,
     reopenCheckoutThread: checkoutThreadController.reopenThread,
     resetNewTaskDraft,
-    retryChat: () => void folderlessThreadController.retry(),
+    retryFolderlessTurn: () => void folderlessThreadController.retry(),
     retryCode: () => void checkoutThreadController.retry(),
     retryProjects: () => projectController.retry(),
     retryWork: () => void folderThreadNavigation.refresh(),
@@ -8668,7 +8685,7 @@ function LaunchedShell(
     threadInFront: () => replyDetailThread?.threadId,
     tryWorkRestCommand,
     updateSettings: controller.updateSettings,
-    viewAllChatProjectThreads,
+    viewAllMemoryProjectThreads,
     wakeFolderlessThread: folderlessThreadController.wakeThread,
     wakeCheckoutThread: checkoutThreadController.wakeThread,
   }));
@@ -8774,7 +8791,7 @@ function LaunchedShell(
   // The sidebar answers a waiting thread's approval through the same clients
   // the thread view and the Needs you card answer through; it adds no route,
   // and it lists from the window's read rather than a read of its own.
-  const sidebarChatRevision = machineChanges.navigation[THREAD_ROUTE.text];
+  const sidebarTextRevision = machineChanges.navigation[THREAD_ROUTE.text];
   const sidebarPendingRequests = useMemo(
     () =>
       pendingRequestClient === undefined
@@ -8787,7 +8804,7 @@ function LaunchedShell(
               workRequestClient,
               folderTurnClient,
             },
-            chatRevision: sidebarChatRevision,
+            textRevision: sidebarTextRevision,
             now: snoozeClockNow.getTime(),
             shared: windowPendingRequestRead,
           },
@@ -8795,7 +8812,7 @@ function LaunchedShell(
       folderlessThreadClient,
       checkoutThreadClient,
       pendingRequestClient,
-      sidebarChatRevision,
+      sidebarTextRevision,
       snoozeClockNow,
       windowPendingRequestRead,
       workRequestClient,
@@ -8842,7 +8859,7 @@ function LaunchedShell(
     checkoutThreadNavigationRevision: machineChanges.navigation[THREAD_ROUTE.checkout],
     folderThreadNavigationRevision: machineChanges.navigation[THREAD_ROUTE.folder],
     sidebarListsThreads: !presentedSidebarCollapsed,
-    codeProjects: homeActiveCodeProjects,
+    checkoutProjects: homeActiveCodeProjects,
     checkoutThreads: checkoutThreadController.bootstrap?.threads ?? NO_CHECKOUT_THREADS,
     counts: threadCounts,
     feedRevision: pendingRequestFeedRevision,
@@ -9039,13 +9056,13 @@ function LaunchedShell(
   // presentation but changes nothing a button shows, so the model is kept by
   // value: the memoised chrome re-renders only when a button's state changes.
   // Chat offers Decisions and any task list without forcing the dock open.
-  const dockOffersChatTools =
+  const dockOffersFolderlessTools =
     activeMode === THREAD_ROUTE.text &&
     dockThreadId !== undefined &&
     (dockThreadShowsTasks || pendingRequestClient !== undefined) &&
     !startScreenActive;
   const dockToolButtonsKey = JSON.stringify(
-    dockAvailable || dockOffersChatTools
+    dockAvailable || dockOffersFolderlessTools
       ? buildDockToolButtons({
           surfaces: dockToolSurfaces,
           unavailable: Object.fromEntries(
@@ -9661,11 +9678,11 @@ function LaunchedShell(
   const threadSearchThreads = !searchOpen
     ? []
     : [
-        ...(chatSearchEnabled
+        ...(folderlessSearchEnabled
           ? listedSearchThreads({
               mode: THREAD_ROUTE.text,
               current: folderlessThreadController.bootstrap?.threads ?? [],
-              archived: archivedChatSearch.threads,
+              archived: archivedFolderlessSearch.threads,
             })
           : []),
         ...(workSearchEnabled
@@ -9687,12 +9704,16 @@ function LaunchedShell(
       ];
   const threadSearchListing = combinedThreadListing([
     threadSearchListingForStatus(checkoutThreadController.status),
-    ...(chatSearchEnabled ? [threadSearchListingForStatus(folderlessThreadController.status)] : []),
+    ...(folderlessSearchEnabled
+      ? [threadSearchListingForStatus(folderlessThreadController.status)]
+      : []),
     ...(workSearchEnabled ? [threadSearchListingForStatus(folderThreadNavigation.status)] : []),
   ]);
   const threadSearchArchivedListing = combinedThreadListing([
     threadSearchArchivedListingForStatus(archivedCodeSearch.status),
-    ...(chatSearchEnabled ? [threadSearchArchivedListingForStatus(archivedChatSearch.status)] : []),
+    ...(folderlessSearchEnabled
+      ? [threadSearchArchivedListingForStatus(archivedFolderlessSearch.status)]
+      : []),
     ...(workSearchEnabled ? [threadSearchArchivedListingForStatus(archivedWorkSearch.status)] : []),
   ]);
   const threadSearchContentListing = threadSearchContentListingForStatus(transcriptSearch.status);
@@ -9718,10 +9739,10 @@ function LaunchedShell(
   const sidebarWidth = previewSidebarWidth ?? controller.settings.sidebarWidth;
 
   const {
-    codeProjectThreads,
+    checkoutProjectThreads,
     markedFolderlessThreadNavigation,
     workPaneThreads,
-    workProjectThreads,
+    folderProjectThreads,
   } = navigationModel;
 
   // Work has no controller of its own for thread metadata: a rest command
@@ -9776,7 +9797,7 @@ function LaunchedShell(
   function threadRestRow(mode: ThreadRoute, threadId: string): ThreadNavigationItem | undefined {
     const rows =
       mode === THREAD_ROUTE.checkout
-        ? navigationModel.codeProjectThreads
+        ? navigationModel.checkoutProjectThreads
         : mode === THREAD_ROUTE.folder
           ? navigationModel.workPaneThreads
           : folderlessThreadController.status === "ready"
@@ -9851,7 +9872,7 @@ function LaunchedShell(
       ...(folderlessThreadController.errorMessage === undefined
         ? {}
         : { errorMessage: folderlessThreadController.errorMessage }),
-      onRetry: actions.retryChat,
+      onRetry: actions.retryFolderlessTurn,
       onSelectThread: (id) => selectThread(THREAD_ROUTE.text, id),
       threads: markedFolderlessThreadNavigation,
       // The same handler as the sidebar row, so the host decides and Undo is offered.
@@ -9865,7 +9886,7 @@ function LaunchedShell(
         : { errorMessage: checkoutThreadController.errorMessage }),
       onRetry: actions.retryCode,
       onSelectThread: (id) => selectThread(THREAD_ROUTE.checkout, id),
-      threads: codeProjectThreads,
+      threads: checkoutProjectThreads,
     },
     [THREAD_ROUTE.folder]: {
       status: folderThreadNavigation.status,
@@ -9874,7 +9895,7 @@ function LaunchedShell(
         : { errorMessage: folderThreadNavigation.errorMessage }),
       onRetry: actions.retryWork,
       onSelectThread: (id) => selectThread(THREAD_ROUTE.folder, id),
-      threads: workProjectThreads,
+      threads: folderProjectThreads,
       // The same handler as the sidebar row, so the host decides and Undo is offered.
       onPinThread: (threadId, pinned) =>
         threadRestRowActions(actions).work.onPinThread?.(threadId, pinned),
@@ -9904,7 +9925,7 @@ function LaunchedShell(
     if (needsProjectSurface) await controller.openProject(project.id, project.type, project.name);
     if (!conversation || projectOpenRequest.current !== request) return;
     if (isWorkConversation) {
-      const groups = providerGroupsForProject(project, workProviderGroups);
+      const groups = providerGroupsForProject(project, folderProviderGroups);
       const model = firstSelectableProviderSelection(groups);
       try {
         const opened = await folderThreadClient.execute({
@@ -9944,7 +9965,7 @@ function LaunchedShell(
       }
       return;
     }
-    const groups = providerGroupsForProject(project, codeProviderGroups);
+    const groups = providerGroupsForProject(project, checkoutProviderGroups);
     const model =
       resolveDraftProviderSelection(groups, codeDraftPreferredSelection) ??
       firstSelectableProviderSelection(groups);
@@ -9985,8 +10006,8 @@ function LaunchedShell(
     setProjectsListOpen(true);
   }
 
-  function viewAllChatProjectThreads(projectId: ProjectId) {
-    setChatProjectThreadListRequest((current) => ({
+  function viewAllMemoryProjectThreads(projectId: ProjectId) {
+    setMemoryProjectThreadListRequest((current) => ({
       projectId,
       sequence: (current?.sequence ?? 0) + 1,
     }));
@@ -10046,7 +10067,7 @@ function LaunchedShell(
       readonly takeIn?: SavedComposerDraft | undefined;
     },
   ): Promise<boolean> {
-    const serverProject = serverCodeProjectFor(serverCodeProjects.projects, projectId);
+    const serverProject = serverCodeProjectFor(serverCheckoutProjects.projects, projectId);
     if (serverProject !== undefined) {
       return openDraftInKnownProject(
         serverProject.projectId,
@@ -10055,12 +10076,15 @@ function LaunchedShell(
         options,
       );
     }
-    const serverWorkProject = serverCodeProjectFor(serverCodeProjects.workProjects, projectId);
-    if (serverWorkProject !== undefined) {
+    const serverFolderProject = serverCodeProjectFor(
+      serverCheckoutProjects.folderProjects,
+      projectId,
+    );
+    if (serverFolderProject !== undefined) {
       return openDraftInKnownProject(
-        serverWorkProject.projectId,
+        serverFolderProject.projectId,
         THREAD_ROUTE.folder,
-        serverWorkProject.name,
+        serverFolderProject.name,
         options,
       );
     }
@@ -10330,8 +10354,8 @@ function LaunchedShell(
     // Use the same creation-capable catalog as the composer. Work entries
     // without a binding revision are only available to Project-level tools.
     const servers = [
-      ...(accepts(THREAD_ROUTE.checkout) ? serverCodeProjects.projects : []),
-      ...(accepts(THREAD_ROUTE.folder) ? serverCodeProjects.workProjects : []),
+      ...(accepts(THREAD_ROUTE.checkout) ? serverCheckoutProjects.projects : []),
+      ...(accepts(THREAD_ROUTE.folder) ? serverCheckoutProjects.folderProjects : []),
     ];
     return [
       ...local,
@@ -10415,7 +10439,7 @@ function LaunchedShell(
     openNewThreadIn(mode, project?.id, { takeIn: entry });
   }
 
-  function createChat(
+  function createFolderlessThread(
     prompt?: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
     paneId?: PaneId,
@@ -10570,25 +10594,25 @@ function LaunchedShell(
   // Starts a text thread in the Chat Project on screen, when one is active,
   // and opens it; undefined when the host would not start one.
   async function openNewFolderlessThread(title: string) {
-    const candidateChatProjectId =
+    const candidateMemoryProjectId =
       controller.workspace === undefined
         ? undefined
         : activePaneContext(controller.workspace, THREAD_ROUTE.text).projectId;
-    const activeChatProjectId =
-      candidateChatProjectId !== undefined &&
-      candidateChatProjectId !== null &&
+    const activeMemoryProjectId =
+      candidateMemoryProjectId !== undefined &&
+      candidateMemoryProjectId !== null &&
       projectController.projects.some(
         (candidate) =>
-          candidate.id === candidateChatProjectId &&
+          candidate.id === candidateMemoryProjectId &&
           candidate.type === THREAD_ROUTE.text &&
           candidate.lifecycle === "active",
       )
-        ? candidateChatProjectId
+        ? candidateMemoryProjectId
         : undefined;
     const createdThread = await folderlessThreadController.execute({
       kind: THREAD_COMMAND.text.create,
       title,
-      ...(activeChatProjectId === undefined ? {} : { projectId: activeChatProjectId }),
+      ...(activeMemoryProjectId === undefined ? {} : { projectId: activeMemoryProjectId }),
     });
     if (createdThread?.kind !== "thread-created") return undefined;
     const thread = createdThread.thread;
@@ -10603,7 +10627,7 @@ function LaunchedShell(
     const thread =
       canvasClient?.create === undefined ? undefined : await openNewFolderlessThread(start.title);
     if (thread === undefined) {
-      createChat();
+      createFolderlessThread();
       return;
     }
     if (!thread.opened) return;
@@ -10683,7 +10707,7 @@ function LaunchedShell(
             ? undefined
             : await openNewFolderlessThread("Design Studio");
         if (thread === undefined) {
-          createChat();
+          createFolderlessThread();
           return;
         }
         if (thread.opened) await createDesign(thread.id, thread.projectId);
@@ -10709,8 +10733,8 @@ function LaunchedShell(
       name: project.name,
       groups:
         project.type === THREAD_ROUTE.checkout
-          ? providerGroupsForProject(project, codeProviderGroups)
-          : workProviderGroups,
+          ? providerGroupsForProject(project, checkoutProviderGroups)
+          : folderProviderGroups,
       ...(visibleDraftSelection === undefined ? {} : { preferred: visibleDraftSelection }),
     };
   }
@@ -10760,7 +10784,7 @@ function LaunchedShell(
     return startCanvasGeneratorThread(request, {
       projectDraft: { actions, drafts: newTaskDrafts, setLinkedModels },
       chat: folderlessThreadController,
-      chatProjectId: projectController.projects.some(
+      memoryProjectId: projectController.projects.some(
         (project) =>
           project.id === candidate &&
           project.type === THREAD_ROUTE.text &&
@@ -11106,7 +11130,7 @@ function LaunchedShell(
     return attachmentIds;
   }
 
-  async function handleCreateChatProjectThread(
+  async function handleCreateMemoryProjectThread(
     projectId: ProjectId,
     prompt: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
@@ -11311,7 +11335,7 @@ function LaunchedShell(
       // A server Project is not in the Project catalog. The host prepares its
       // checkout and creates its thread through the same Code commands, and
       // refuses whatever the composer should not have offered.
-      const serverProject = serverCodeProjectFor(serverCodeProjects.projects, draftProjectId);
+      const serverProject = serverCodeProjectFor(serverCheckoutProjects.projects, draftProjectId);
       const resolution =
         serverProject === undefined && input.scratch !== true
           ? resolveDraftProject({
@@ -11381,7 +11405,7 @@ function LaunchedShell(
         resolveDraftProviderSelection(
           project !== undefined && project.id === draftModelProject
             ? scopedCodeGroups
-            : codeProviderGroups,
+            : checkoutProviderGroups,
           codeDraftPreferredSelection,
         );
       const providerInstanceId =
@@ -11412,7 +11436,9 @@ function LaunchedShell(
           showDraftError("Choose a Project before starting this thread.");
           return false;
         }
-        if (!resolveDraftProviderSelection(codeProviderGroups, { providerInstanceId, modelId })) {
+        if (
+          !resolveDraftProviderSelection(checkoutProviderGroups, { providerInstanceId, modelId })
+        ) {
           showDraftError("Choose a model that can use tools or turn tools off.");
           return false;
         }
@@ -11764,12 +11790,13 @@ function LaunchedShell(
     const shownWorkMode =
       overview || mode !== THREAD_ROUTE.folder || stay !== undefined
         ? undefined
-        : draftWorkMode({
+        : draftFolderMode({
             picked: newTaskDrafts.readAccessMode(scope),
             defaults: guardrailDefaults,
             projectId: draftProjectId,
             onServer:
-              serverCodeProjectFor(serverCodeProjects.workProjects, draftProjectId) !== undefined,
+              serverCodeProjectFor(serverCheckoutProjects.folderProjects, draftProjectId) !==
+              undefined,
           });
     const folderThreadAccess =
       stay !== undefined
@@ -11811,15 +11838,15 @@ function LaunchedShell(
     let firstPromptAnnouncedFor: import("@octant/contracts").ThreadId | undefined;
     try {
       if (mode === THREAD_ROUTE.text) {
-        const draftSelection = preferredChatSelection;
-        if (draftSelection === undefined && chatProviderGroups.length > 0) {
+        const draftSelection = preferredFolderlessSelection;
+        if (draftSelection === undefined && folderlessProviderGroups.length > 0) {
           showDraftError(
             "No model is visible for this thread. Re-enable a model in Settings first.",
           );
           return false;
         }
         const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
-        const chatDraftProjectId =
+        const folderlessThreadDraftProjectId =
           draftProjectId ??
           (controller.workspace === undefined || activePaneId === undefined
             ? undefined
@@ -11830,7 +11857,7 @@ function LaunchedShell(
         attempt = await reserveFirstSend(
           source,
           { mode: THREAD_ROUTE.text, submissionId },
-          chatDraftProjectId,
+          folderlessThreadDraftProjectId,
           draftSelection?.providerInstanceId,
         );
         // A welcome belongs to its pane. Move only the generation that issued
@@ -11854,7 +11881,9 @@ function LaunchedShell(
             kind: THREAD_COMMAND.text.create,
             threadId: decodeThreadId(attempt.threadId),
             title,
-            ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
+            ...(folderlessThreadDraftProjectId === undefined
+              ? {}
+              : { projectId: folderlessThreadDraftProjectId }),
             ...(issueContext === undefined ? {} : { issueContext }),
             ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
             ...(helperModel === undefined ? {} : { helperModel }),
@@ -11878,7 +11907,12 @@ function LaunchedShell(
         let thread = result.thread;
         if (
           overview &&
-          !(await openCreatedFolderlessThread(thread.id, thread.title, "", chatDraftProjectId))
+          !(await openCreatedFolderlessThread(
+            thread.id,
+            thread.title,
+            "",
+            folderlessThreadDraftProjectId,
+          ))
         )
           return true;
         if (
@@ -12035,7 +12069,7 @@ function LaunchedShell(
           return false;
         }
         const codeDraftSelection = resolveDraftProviderSelection(
-          codeProviderGroups,
+          checkoutProviderGroups,
           codeDraftPreferredSelection,
         );
         const providerInstanceId =
@@ -12200,7 +12234,7 @@ function LaunchedShell(
           // with no issue, terminal session, or extension of this host.
           const resolution = resolveWorkDraftProject({
             draftProjectId,
-            serverProjects: serverCodeProjects.workProjects,
+            serverProjects: serverCheckoutProjects.folderProjects,
             candidates: projectController.projects.filter(
               (
                 candidate,
@@ -12215,8 +12249,8 @@ function LaunchedShell(
             showDraftError(unresolvedDraftProjectMessage(projectController.status));
             return false;
           }
-          const serverWorkProject = resolution.kind === "server" ? resolution.project : undefined;
-          onServer = serverWorkProject !== undefined;
+          const serverFolderProject = resolution.kind === "server" ? resolution.project : undefined;
+          onServer = serverFolderProject !== undefined;
           project =
             resolution.kind === "server"
               ? {
@@ -12550,9 +12584,9 @@ function LaunchedShell(
   );
   const serverActionsProject =
     activeMode === THREAD_ROUTE.checkout
-      ? serverCodeProjectFor(serverCodeProjects.projects, activeProjectId)
+      ? serverCodeProjectFor(serverCheckoutProjects.projects, activeProjectId)
       : activeMode === THREAD_ROUTE.folder
-        ? serverCodeProjects.workProjects.find(
+        ? serverCheckoutProjects.folderProjects.find(
             (project) =>
               project.projectId === activeProjectId && project.developerToolsEnabled === true,
           )
@@ -12613,7 +12647,7 @@ function LaunchedShell(
         [
           [THREAD_ROUTE.checkout, navigationModel.codeSidebarThreads],
           [THREAD_ROUTE.text, navigationModel.markedFolderlessThreadNavigation],
-          [THREAD_ROUTE.folder, navigationModel.workProjectThreads],
+          [THREAD_ROUTE.folder, navigationModel.folderProjectThreads],
         ] as const
       )
         .filter(([mode]) => searchableModes.includes(mode))
@@ -13045,12 +13079,12 @@ function LaunchedShell(
                   availabilityByProject={projectController.availabilityByProject}
                   {...(folderlessThreadController.errorMessage === undefined
                     ? {}
-                    : { chatErrorMessage: folderlessThreadController.errorMessage })}
-                  {...(chatProjectThreadListRequest === undefined
+                    : { folderlessThreadErrorMessage: folderlessThreadController.errorMessage })}
+                  {...(memoryProjectThreadListRequest === undefined
                     ? {}
-                    : { chatProjectThreadListRequest })}
+                    : { memoryProjectThreadListRequest })}
                   folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
-                  chatStatus={folderlessThreadController.status}
+                  folderlessThreadStatus={folderlessThreadController.status}
                   checkoutThreadReadCursorStore={checkoutThreadReadCursorStore}
                   codeStatus={checkoutThreadController.status}
                   contextHealthByProject={contextHealthByProject}
@@ -13222,7 +13256,7 @@ function LaunchedShell(
                               : { automationCatalogSource })}
                             availabilityByProject={projectController.availabilityByProject}
                             {...(railAvailable ? { railPins } : {})}
-                            boundCodeProjectId={controller.boundCodeProjectId}
+                            boundCheckoutProjectId={controller.boundCheckoutProjectId}
                             clients={launchedClients}
                             threadBoardOpen={threadBoardOpen}
                             threadBoardAvailable={threadBoardAvailable}
@@ -13240,7 +13274,7 @@ function LaunchedShell(
                                     checkoutThreadController.bootstrap.settings,
                                 })}
                             codePullRequestsOpen={codePullRequestsOpen}
-                            codeProviderGroups={codeProviderGroups}
+                            checkoutProviderGroups={checkoutProviderGroups}
                             checkoutThreads={checkoutThreadController.bootstrap?.threads}
                             folderlessThreadRows={folderlessThreadController.navigation}
                             environmentNames={environmentNames}
@@ -13296,7 +13330,7 @@ function LaunchedShell(
                             settings={controller.settings}
                             windowCapability={props.projectWindowCapability}
                             folderThreadNavigationRows={folderThreadNavigation.navigation}
-                            workProviderGroups={workProviderGroups}
+                            folderProviderGroups={folderProviderGroups}
                             folderThreads={folderThreadNavigation.bootstrap?.threads}
                             workspace={controller.workspace}
                           />
@@ -13324,15 +13358,15 @@ function LaunchedShell(
                         threadBrowserPages={threadBrowserPages}
                         canvasRevisionsById={canvasRevisionsById}
                         folderlessThreadController={folderlessThreadController}
-                        chatProviderGroups={chatProviderGroups}
+                        folderlessProviderGroups={folderlessProviderGroups}
                         folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
                         clients={launchedClients}
                         {...(folderSettings.settings?.defaultStrict === true
-                          ? { workDefaultStrict: true }
+                          ? { folderDefaultStrict: true }
                           : {})}
                         checkoutThreadController={checkoutThreadController}
                         codeProviderChoices={codeProviderChoices}
-                        codeProviderGroups={codeProviderGroups}
+                        checkoutProviderGroups={checkoutProviderGroups}
                         checkoutThreadControllers={checkoutThreadControllers}
                         composerCompaction={composerCompaction}
                         contextController={contextController}
@@ -13429,7 +13463,7 @@ function LaunchedShell(
                         workCreateThreadAvailable={workCreateThreadAvailable}
                         folderThreadNavigation={folderThreadNavigation}
                         workPromotionController={workPromotionController}
-                        workProviderGroups={workProviderGroups}
+                        folderProviderGroups={folderProviderGroups}
                         workspace={controller.workspace}
                         workspaceDrag={workspaceDrag}
                         zen={zen}
@@ -13464,14 +13498,14 @@ function LaunchedShell(
                       launchableBottomPanelSurfaces={launchableBottomPanelSurfaces}
                       bottomPanelTabs={bottomPanelTabs}
                       canvasRevisionsByThread={canvasRevisionsByThread}
-                      chatProviderGroups={chatProviderGroups}
+                      folderlessProviderGroups={folderlessProviderGroups}
                       folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
                       clients={launchedClients}
                       checkoutThreadNavigationRevision={
                         machineChanges.navigation[THREAD_ROUTE.checkout]
                       }
-                      codeProviderGroups={codeProviderGroups}
-                      workProviderGroups={workProviderGroups}
+                      checkoutProviderGroups={checkoutProviderGroups}
+                      folderProviderGroups={folderProviderGroups}
                       {...(toolsReadCheckoutThreadController && activeCheckoutThreadId !== undefined
                         ? { checkoutThreadControllers, checkoutThreadId: activeCheckoutThreadId }
                         : {})}
@@ -13726,8 +13760,8 @@ function LaunchedShell(
                 ...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge }),
                 onOpenSettings: (target) => void openSettings(target),
               },
-              workModelGroups: workProviderGroups,
-              codeModelGroups: codeProviderGroups,
+              workModelGroups: folderProviderGroups,
+              codeModelGroups: checkoutProviderGroups,
               controller: firstRunController,
               onSelectModel: selectFirstRunModel,
               autoSupportedFor: (providerInstanceId) =>
@@ -14143,13 +14177,13 @@ function LaunchedShell(
                 forProject={providerGroupsForProject}
                 githubOn={githubPluginEffective}
                 groups={{
-                  [THREAD_ROUTE.text]: chatProviderGroups,
-                  [THREAD_ROUTE.folder]: workProviderGroups,
-                  [THREAD_ROUTE.checkout]: codeProviderGroups,
+                  [THREAD_ROUTE.text]: folderlessProviderGroups,
+                  [THREAD_ROUTE.folder]: folderProviderGroups,
+                  [THREAD_ROUTE.checkout]: checkoutProviderGroups,
                 }}
-                link={pendingCodeDeepLink}
+                link={pendingDesktopDeepLink}
                 onLinkedModels={setLinkedModels}
-                onTaken={() => setPendingCodeDeepLink(undefined)}
+                onTaken={() => setPendingDesktopDeepLink(undefined)}
                 projects={projectController.allProjects}
                 ready={
                   controller.status === "ready" &&
@@ -14398,7 +14432,7 @@ function LaunchedShell(
                                             {canvasGeneratorKind === undefined ? null : (
                                               <Suspense fallback={null}>
                                                 <CanvasGeneratorDialog
-                                                  groups={chatProviderGroups}
+                                                  groups={folderlessProviderGroups}
                                                   initialKind={canvasGeneratorKind}
                                                   {...(canvasGeneratorPictures === undefined
                                                     ? {}
@@ -14413,9 +14447,9 @@ function LaunchedShell(
                                                     })
                                                   }
                                                   onStart={startCanvasGenerator}
-                                                  {...(preferredChatSelection === undefined
+                                                  {...(preferredFolderlessSelection === undefined
                                                     ? {}
-                                                    : { preferred: preferredChatSelection })}
+                                                    : { preferred: preferredFolderlessSelection })}
                                                 />
                                               </Suspense>
                                             )}
@@ -14446,7 +14480,7 @@ function LaunchedShell(
                                                     )
                                                   }
                                                   {...(zen.enabled &&
-                                                  !serverCodeProjects.workProjects.some(
+                                                  !serverCheckoutProjects.folderProjects.some(
                                                     (project) =>
                                                       project.projectId ===
                                                       projectActionRun.target.projectId,
@@ -14670,7 +14704,7 @@ function LaunchedShell(
                                                                                   >
                                                                                     <ServerCodeProjectsContext.Provider
                                                                                       value={
-                                                                                        serverCodeProjects
+                                                                                        serverCheckoutProjects
                                                                                       }
                                                                                     >
                                                                                       <CodeDebugWindowProvider

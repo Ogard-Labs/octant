@@ -3,7 +3,7 @@ import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows
 import { afterEach, describe, expect, it } from "vitest";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
-  createCodeProject,
+  createCheckoutProject,
   createCheckoutThread,
   startCheckoutTurnAs,
   type CodeFixtureProject,
@@ -77,7 +77,7 @@ async function booted(setUp?: (host: RealWorkflowHost) => void): Promise<Fixture
   host.policy.on = true;
   pairDevice(host, DEVICE);
   setDeviceLevel(host, DEVICE, "full");
-  const project = await createCodeProject(host);
+  const project = await createCheckoutProject(host);
   const scripts = new Map<string, ReadonlyArray<ToolCall>>();
   const answers = new Map<string, Answer[]>();
   // The turn's own prompt carries its marker; each request answers the next call of its script.
@@ -240,16 +240,16 @@ describe("octant_workflows through assembled Work and Code turns", () => {
     });
     const { host } = fixture;
     // The step's Project holds a workflow a forced start could reach.
-    host.otherProjectRoots.set(host.codeProjectId, host.codeRoot);
-    host.toolService.held.add(host.codeProjectId);
+    host.otherProjectRoots.set(host.checkoutProjectId, host.codeRoot);
+    host.toolService.held.add(host.checkoutProjectId);
     const service = host.toolService;
     Object.assign(service.choices, { level: "ask-first" });
-    await service.write("starter", SOURCE, host.codeProjectId);
+    await service.write("starter", SOURCE, host.checkoutProjectId);
     const enabled = await service.enableAs(
       service.window,
       "starter",
       randomUUID(),
-      host.codeProjectId,
+      host.checkoutProjectId,
     );
     expect(enabled.status).toBe("enabled");
 

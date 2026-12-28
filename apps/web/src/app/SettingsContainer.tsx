@@ -228,7 +228,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     );
   const sandboxScopeLabelOf = (thread: { readonly id: string; readonly title: string }) =>
     `${isProjectConversation(String(thread.id)) ? "Project conversation" : "Session"} · ${thread.title}`;
-  const codeProjects = useMemo(
+  const checkoutProjects = useMemo(
     () =>
       allProjects
         .filter((project) => project.type === THREAD_ROUTE.checkout)
@@ -316,7 +316,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       activeMode === THREAD_ROUTE.checkout
         ? navigation.codeSidebarThreads
         : activeMode === THREAD_ROUTE.folder
-          ? navigation.workProjectThreads
+          ? navigation.folderProjectThreads
           : navigation.markedFolderlessThreadNavigation;
     return { threads: listed.map(navigation.withProviderMark), projectNames: projectNamesById };
   }, [activeMode, navigation, projectNamesById]);
@@ -416,8 +416,8 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       {...(serverProjectsClient === undefined ? {} : { serverProjectsClient })}
       agentGrantClient={agentGrantClient}
       {...(props.clients.serverUrl === undefined ? {} : { serverUrl: props.clients.serverUrl })}
-      codeProjectId={controller.workspace?.contextByMode.code.projectId ?? undefined}
-      workProjectId={controller.workspace?.contextByMode.work.projectId ?? undefined}
+      checkoutProjectId={controller.workspace?.contextByMode.code.projectId ?? undefined}
+      folderProjectId={controller.workspace?.contextByMode.work.projectId ?? undefined}
       {...(props.onOpenServerProject === undefined
         ? {}
         : { onOpenServerProject: props.onOpenServerProject })}
@@ -447,7 +447,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       linearProjects={allProjects}
       onProjectLinearTargetChange={actions.setProjectLinearTarget}
       usageClient={usageClient}
-      codeProjects={codeProjects}
+      checkoutProjects={checkoutProjects}
       onOpenUsageSubject={openUsageSubject}
       onOpenWorkflowHistory={props.onOpenWorkflowHistory}
       {...(providerUsageLimitsClient === undefined ? {} : { providerUsageLimitsClient })}

@@ -28,11 +28,11 @@ import { WindowAuthorityStore, WINDOW_AUTHORITY_TTL_MS } from "./windowAuthority
 import {
   MAX_CODE_FILE_BODY_SIZE,
   MAX_CODE_NDJSON_LINE_BYTES,
-  createCodeRouteHandler,
+  createCheckoutThreadRouteHandler,
 } from "./checkoutThreadRoutes";
 import { CodeOperationSnapshotRequiredError } from "./code/codeOperationService";
 import { ProjectTerminalService } from "./code/projectTerminalService";
-import type { CodeRouteService } from "./checkoutThreadRoutes";
+import type { CheckoutThreadRouteService } from "./checkoutThreadRoutes";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
@@ -541,7 +541,7 @@ describe("Code routes", () => {
   it("streams managed checkout stages from the authenticated command while creation is pending", async () => {
     const gate = Promise.withResolvers<void>();
     const failure = { category: "waiting", message: "Worktree is pending recovery." };
-    const execute = vi.fn<CodeRouteService["execute"]>(
+    const execute = vi.fn<CheckoutThreadRouteService["execute"]>(
       async (_window, _command, _signal, context) => {
         context?.onWorktreeProgress?.({ phase: "source" });
         context?.onWorktreeProgress?.({ phase: "checkout", sourceMs: 420 });
@@ -678,7 +678,7 @@ describe("Code routes", () => {
   });
 
   it("limits repository selection and check snoozes to the owner and keeps the paired device's request lifetime", async () => {
-    const execute = vi.fn(async (..._args: Parameters<CodeRouteService["execute"]>) => ({
+    const execute = vi.fn(async (..._args: Parameters<CheckoutThreadRouteService["execute"]>) => ({
       kind: "thread-repositories",
     }));
     const route = routeFixture({ execute });
@@ -4452,7 +4452,9 @@ describe("Code routes", () => {
   it("returns operation evidence only through its thread and operation authority scope", async () => {
     const bytes = new TextEncoder().encode("diff evidence");
     const readOperationContent = vi.fn<
-      NonNullable<Parameters<typeof createCodeRouteHandler>[0]["service"]["readOperationContent"]>
+      NonNullable<
+        Parameters<typeof createCheckoutThreadRouteHandler>[0]["service"]["readOperationContent"]
+      >
     >(() => ({
       bytes,
       digest: "ccca685709aa9e68d44defdeaa97fcd6da17e124ec1b1e7e0e83e85b8b45cc9a",
@@ -4478,7 +4480,9 @@ describe("Code routes", () => {
 
   it("hydrates one conversation page through a single authorized evidence batch", async () => {
     const readOperationContents = vi.fn<
-      NonNullable<Parameters<typeof createCodeRouteHandler>[0]["service"]["readOperationContents"]>
+      NonNullable<
+        Parameters<typeof createCheckoutThreadRouteHandler>[0]["service"]["readOperationContents"]
+      >
     >(async () => ({
       threadId,
       items: [{ operationId, contentId, text: "display text" }],
@@ -5007,7 +5011,7 @@ describe("Code board route", () => {
   it("reports the board unavailable when no board service is mounted", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       service: {
         bootstrap: vi.fn(),
         read: vi.fn(),
@@ -5368,7 +5372,7 @@ describe("Code planner routes", () => {
   it("reports the planner unavailable on a host without the planner capability", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       service: {
         bootstrap: vi.fn(),
         read: vi.fn(),
@@ -6740,7 +6744,7 @@ function routeFixture(
     openFile: vi.fn(),
     ...serviceOverrides,
   };
-  return createCodeRouteHandler({
+  return createCheckoutThreadRouteHandler({
     service: service as never,
     windowAuthorityStore: store,
     now: authority?.now ?? (() => 1),

@@ -28,7 +28,7 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
   decodeStartFolderThreadTurnCommand,
   decodeFolderTurnAccepted,
   decodeFolderTurnUpdated,
@@ -222,7 +222,7 @@ describe("webhook triggers through the hub", () => {
             providerSessionId: command.requestId,
             prompt: command.prompt,
             ...(externalInput === undefined ? {} : { externalInput }),
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt,
           });
           const completed = decodeFolderTurnUpdated({

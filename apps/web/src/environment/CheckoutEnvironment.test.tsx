@@ -5,7 +5,7 @@ import {
   decodeBindingRevisionId,
   decodeCheckoutAttachmentReference,
   decodeCodeCheckoutId,
-  decodeCodeEnvironmentObservation,
+  decodeCheckoutEnvironmentObservation,
   decodeCodeProjectPullRequestView,
   decodeCodeOperationId,
   decodeThreadId,
@@ -16,7 +16,7 @@ import {
   decodeThreadBoardPullRequestSummaries,
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
-  type CodeEnvironmentObservation,
+  type CheckoutEnvironmentObservation,
   type LocalServerCommand,
   type LocalServerCommandResult,
   type ProjectId,
@@ -39,7 +39,7 @@ import {
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AutomationClient } from "@octant/client-runtime";
 
-const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
+const checkoutProjectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const tabId = decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a");
 const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
@@ -53,7 +53,7 @@ function codeTab(): Extract<WorkspaceTab, { readonly kind: "thread"; readonly mo
   }) as Extract<WorkspaceTab, { readonly kind: "thread"; readonly mode: "code" }>;
 }
 
-function codeProject(id: ProjectId = codeProjectId): ProjectSummary {
+function codeProject(id: ProjectId = checkoutProjectId): ProjectSummary {
   return {
     id,
     type: "code",
@@ -69,10 +69,10 @@ function codeProject(id: ProjectId = codeProjectId): ProjectSummary {
   } as ProjectSummary;
 }
 
-function readyObservation(): Extract<CodeEnvironmentObservation, { readonly status: "ready" }> {
+function readyObservation(): Extract<CheckoutEnvironmentObservation, { readonly status: "ready" }> {
   return {
     status: "ready",
-    projectId: codeProjectId,
+    projectId: checkoutProjectId,
     projectName: "Octant",
     repositoryRoot: "/Users/example/Dev/Repos/octant",
     worktreeRoot: "/Users/example/Dev/Repos/octant/.worktrees/issue-204",
@@ -80,11 +80,11 @@ function readyObservation(): Extract<CodeEnvironmentObservation, { readonly stat
     changes: "dirty",
     workingDirectory: "." as never,
     threadVersion: 1 as never,
-    observedAt: "2026-07-23T20:00:00.000Z" as CodeEnvironmentObservation["observedAt"],
+    observedAt: "2026-07-23T20:00:00.000Z" as CheckoutEnvironmentObservation["observedAt"],
   };
 }
 
-function projectClient(observation: CodeEnvironmentObservation): ProjectClient {
+function projectClient(observation: CheckoutEnvironmentObservation): ProjectClient {
   return {
     bootstrap: vi.fn(),
     search: vi.fn(),
@@ -196,13 +196,13 @@ describe("CheckoutEnvironment", () => {
     );
     expect(await screen.findByRole("button", { name: "Commit or push" })).toBeVisible();
     await act(async () => {
-      await setProjectDeveloperControls(codeProjectId, false);
+      await setProjectDeveloperControls(checkoutProjectId, false);
     });
     expect(screen.queryByRole("button", { name: "Commit or push" })).toBeNull();
     expect(screen.queryByText("feature/issue-204")).toBeNull();
     expect(screen.getByText("Transcript")).toBeVisible();
     await act(async () => {
-      await setProjectDeveloperControls(codeProjectId, true);
+      await setProjectDeveloperControls(checkoutProjectId, true);
     });
     expect(await screen.findByRole("button", { name: "Commit or push" })).toBeVisible();
     expect(execute).not.toHaveBeenCalled();
@@ -298,7 +298,7 @@ describe("CheckoutEnvironment", () => {
 
   it("re-reads the checkout when a turn settles, so the Changes row counts what the turn changed", async () => {
     const client = projectClient({ ...readyObservation(), insertions: 3, deletions: 1 });
-    let settleReRead: (observation: CodeEnvironmentObservation) => void = () => undefined;
+    let settleReRead: (observation: CheckoutEnvironmentObservation) => void = () => undefined;
     const view = (latestSettledTurn: string) => (
       <CheckoutEnvironment
         environmentOpen
@@ -323,7 +323,7 @@ describe("CheckoutEnvironment", () => {
     // skip it could hand back the counts from before the turn's edits.
     await waitFor(() =>
       expect(client.environmentForThread).toHaveBeenLastCalledWith(
-        codeProjectId,
+        checkoutProjectId,
         checkoutThreadId,
         expect.any(AbortSignal),
         true,
@@ -467,7 +467,7 @@ describe("CheckoutEnvironment", () => {
         projects: [
           {
             kind: "connected",
-            projectId: String(codeProjectId),
+            projectId: String(checkoutProjectId),
             projectName: "Octant",
             repositoryOwner: "acme",
             repositoryName: "repo",
@@ -475,7 +475,7 @@ describe("CheckoutEnvironment", () => {
         ],
         rows: [
           {
-            projectId: String(codeProjectId),
+            projectId: String(checkoutProjectId),
             projectName: "Octant",
             repositoryOwner: "acme",
             repositoryName: "repo",
@@ -535,7 +535,7 @@ describe("CheckoutEnvironment", () => {
       items: [
         {
           identity: {
-            projectId: String(codeProjectId),
+            projectId: String(checkoutProjectId),
             repositoryOwner: "acme",
             repositoryName: "repo",
             number: 12,
@@ -675,7 +675,7 @@ describe("CheckoutEnvironment", () => {
       insertions: 368,
       deletions: 234,
     };
-    const environment = (observation: CodeEnvironmentObservation) => (
+    const environment = (observation: CheckoutEnvironmentObservation) => (
       <CheckoutEnvironment
         environmentOpen
         project={codeProject()}
@@ -909,7 +909,7 @@ describe("CheckoutEnvironment", () => {
       status: "unavailable",
       verifiedPlainFolder: true,
       reason: "This thread uses a folder without a Git checkout.",
-      projectId: codeProjectId,
+      projectId: checkoutProjectId,
       projectName: "Octant",
       threadId: checkoutThreadId,
       checkoutId: "00000000-0000-4000-8000-000000000702",
@@ -918,14 +918,14 @@ describe("CheckoutEnvironment", () => {
       observedAt: "2026-07-23T20:00:00.000Z",
     };
     const client = projectClient(
-      decodeCodeEnvironmentObservation({
+      decodeCheckoutEnvironmentObservation({
         ...observation,
         workingDirectory: "docs",
         threadVersion: 8,
       }),
     );
     vi.mocked(client.environmentForThread).mockResolvedValueOnce(
-      decodeCodeEnvironmentObservation(observation),
+      decodeCheckoutEnvironmentObservation(observation),
     );
     const onExecute = vi.fn().mockResolvedValue({ kind: "thread-updated" });
     const queryProjectPullRequests = vi.fn();
@@ -973,10 +973,10 @@ describe("CheckoutEnvironment", () => {
 
   it("keeps an unverified plain folder read-only even with a thread version", async () => {
     const client = projectClient(
-      decodeCodeEnvironmentObservation({
+      decodeCheckoutEnvironmentObservation({
         status: "unavailable",
         reason: "Git is not initialized or the Code thread checkout is unavailable.",
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         projectName: "Octant",
         threadId: checkoutThreadId,
         checkoutId: "00000000-0000-4000-8000-000000000702",
@@ -1168,7 +1168,7 @@ describe("CheckoutEnvironment", () => {
           requestId: command.requestId,
           snapshot: {
             threadId: checkoutThreadId,
-            projectId: codeProjectId,
+            projectId: checkoutProjectId,
             currentCheckout: [],
             other: [],
             observedAt: "2026-08-14T08:00:00.000Z",
@@ -1210,7 +1210,7 @@ describe("CheckoutEnvironment", () => {
             requestId: command.requestId,
             snapshot: {
               threadId: checkoutThreadId,
-              projectId: codeProjectId,
+              projectId: checkoutProjectId,
               currentCheckout,
               other: [],
               observedAt: "2026-08-14T08:00:00.000Z",
@@ -1314,19 +1314,19 @@ describe("CheckoutEnvironment", () => {
   });
 
   describe("the Changes section", () => {
-    const detachedClean = (): CodeEnvironmentObservation => ({
+    const detachedClean = (): CheckoutEnvironmentObservation => ({
       ...readyObservation(),
       branch: { kind: "detached", oid: "0123456789abcdef0123456789abcdef01234567" },
       changes: "clean",
     });
-    const unavailable = (): CodeEnvironmentObservation => ({
+    const unavailable = (): CheckoutEnvironmentObservation => ({
       status: "unavailable",
-      projectId: codeProjectId,
+      projectId: checkoutProjectId,
       projectName: "Octant",
-      observedAt: "2026-07-23T20:00:00.000Z" as CodeEnvironmentObservation["observedAt"],
+      observedAt: "2026-07-23T20:00:00.000Z" as CheckoutEnvironmentObservation["observedAt"],
       reason: "The checkout is not reachable.",
     });
-    async function renderChanges(observation: CodeEnvironmentObservation, extra = {}) {
+    async function renderChanges(observation: CheckoutEnvironmentObservation, extra = {}) {
       render(
         <CheckoutEnvironment
           environmentOpen
@@ -1357,7 +1357,7 @@ describe("CheckoutEnvironment", () => {
         items: [
           {
             identity: {
-              projectId: String(codeProjectId),
+              projectId: String(checkoutProjectId),
               repositoryOwner: "acme",
               repositoryName: "repo",
               number: 99,
@@ -1381,7 +1381,7 @@ describe("CheckoutEnvironment", () => {
             projects: [
               {
                 kind: "connected",
-                projectId: String(codeProjectId),
+                projectId: String(checkoutProjectId),
                 projectName: "Octant",
                 repositoryOwner: "acme",
                 repositoryName: "repo",
@@ -1389,7 +1389,7 @@ describe("CheckoutEnvironment", () => {
             ],
             rows: [
               {
-                projectId: String(codeProjectId),
+                projectId: String(checkoutProjectId),
                 projectName: "Octant",
                 repositoryOwner: "acme",
                 repositoryName: "repo",
@@ -1444,7 +1444,7 @@ describe("CheckoutEnvironment", () => {
             projects: [
               {
                 kind: "connected",
-                projectId: String(codeProjectId),
+                projectId: String(checkoutProjectId),
                 projectName: "Octant",
                 repositoryOwner: "acme",
                 repositoryName: "repo",
@@ -1452,7 +1452,7 @@ describe("CheckoutEnvironment", () => {
             ],
             rows: [
               {
-                projectId: String(codeProjectId),
+                projectId: String(checkoutProjectId),
                 projectName: "Octant",
                 repositoryOwner: "acme",
                 repositoryName: "repo",
@@ -2130,7 +2130,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
           version: 1,
           projects: [
             {
-              projectId: codeProjectId,
+              projectId: checkoutProjectId,
               projectName: "Octant",
               kind: "connected",
               repositoryOwner: "Ogard-Labs",
@@ -2176,7 +2176,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
               items: [
                 {
                   identity: {
-                    projectId: codeProjectId,
+                    projectId: checkoutProjectId,
                     repositoryOwner: "Ogard-Labs",
                     repositoryName: "octant",
                     number: 3101,
@@ -2371,7 +2371,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
           version: 1,
           projects: [
             {
-              projectId: codeProjectId,
+              projectId: checkoutProjectId,
               projectName: "Octant",
               kind: "connected",
               repositoryOwner: "Ogard-Labs",
@@ -2388,7 +2388,7 @@ describe("CheckoutEnvironment branch and move actions", () => {
           version: 1,
           projects: [
             {
-              projectId: codeProjectId,
+              projectId: checkoutProjectId,
               projectName: "Octant",
               kind: "connected",
               repositoryOwner: "Ogard-Labs",

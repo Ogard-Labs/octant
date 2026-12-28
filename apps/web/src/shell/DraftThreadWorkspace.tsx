@@ -273,7 +273,7 @@ export interface DraftThreadWorkspaceProps {
    * has its own switch beside the Git requirement, because the default folder
    * is not a repository.
    */
-  readonly codeDefaultFolderThreads?: boolean;
+  readonly checkoutDefaultFolderThreads?: boolean;
   readonly onEnsureDefaultProject?: (
     mode: FolderBoundRoute,
   ) => Promise<{ readonly projectId: ProjectId; readonly name: string } | undefined>;
@@ -639,7 +639,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     props.mode === THREAD_ROUTE.checkout
       ? serverProjects.projects
       : props.mode === THREAD_ROUTE.folder
-        ? serverProjects.workProjects
+        ? serverProjects.folderProjects
         : [];
   const selectedServerProject =
     selectedProject === undefined
@@ -659,7 +659,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const codeScratchFolders =
     props.mode === THREAD_ROUTE.checkout &&
     props.codeScratchFolders === true &&
-    props.codeDefaultFolderThreads !== false &&
+    props.checkoutDefaultFolderThreads !== false &&
     props.onCreateCheckoutThread !== undefined;
   const scratchFolderEntry: ComposerProjectEntry | undefined =
     codeScratchFolders || (props.mode === THREAD_ROUTE.folder && props.workScratchFolders === true)
@@ -675,7 +675,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             props.defaultFolder,
             props.mode === THREAD_ROUTE.folder ? "Work" : "Code",
           ),
-          ...(props.mode === THREAD_ROUTE.checkout && props.codeDefaultFolderThreads !== true
+          ...(props.mode === THREAD_ROUTE.checkout && props.checkoutDefaultFolderThreads !== true
             ? {
                 disabled: true,
                 disabledReason: "A Git repository is required. Change this in Settings › Threads.",
@@ -689,7 +689,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     selectedProjectId !== undefined &&
     scratchFolderEntry === undefined &&
     (props.mode === THREAD_ROUTE.folder ||
-      (props.mode === THREAD_ROUTE.checkout && props.codeDefaultFolderThreads === true));
+      (props.mode === THREAD_ROUTE.checkout && props.checkoutDefaultFolderThreads === true));
   const projectEntries: ReadonlyArray<ComposerProjectEntry> = [
     ...serverProjectEntries(offeredServerProjects),
     ...compatibleProjects.map((project): ComposerProjectEntry => ({

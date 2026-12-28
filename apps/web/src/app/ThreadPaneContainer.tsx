@@ -123,13 +123,13 @@ export interface ThreadPaneContainerProps {
       | "arrangeSideBySide"
       | "closePane"
       | "closeWorkspaceReaders"
-      | "createChat"
+      | "createFolderlessThread"
       | "commitSplitResize"
       | "createProject"
       | "dismissCrossContextOffer"
       | "ensureDefaultProject"
       | "focusPane"
-      | "handleCreateChatProjectThread"
+      | "handleCreateMemoryProjectThread"
       | "handleCreateFolderThread"
       | "handleDraftCreateCheckoutThread"
       | "handleDraftCreateThread"
@@ -214,7 +214,7 @@ export interface ThreadPaneContainerProps {
       | "spendRevealTurn"
       | "splitPane"
       | "touchMemoryRevision"
-      | "viewAllChatProjectThreads"
+      | "viewAllMemoryProjectThreads"
     >;
   readonly activeCheckoutThreadUsageFallback: Parameters<
     typeof ComposerContextMeterProvider
@@ -236,16 +236,16 @@ export interface ThreadPaneContainerProps {
   readonly canOpenCrossContextInNewWindow: boolean;
   readonly canvasRevisionsById?: WorkspaceViewProps["canvasRevisionsById"];
   readonly folderlessThreadController: FolderlessThreadController;
-  readonly chatProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly folderlessProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly folderlessThreadReadCursorStore: ReturnType<
     typeof createFolderlessThreadReadCursorStore
   >;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
   /** Work's Strict default in Settings. */
-  readonly workDefaultStrict?: boolean;
+  readonly folderDefaultStrict?: boolean;
   readonly checkoutThreadController: CheckoutThreadController;
   readonly codeProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
-  readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly checkoutProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly checkoutThreadControllers: CheckoutThreadControllerRegistry;
   readonly composerCompaction: ComposerCompaction;
   readonly contentTabs: ShellController["contentTabs"];
@@ -318,7 +318,7 @@ export interface ThreadPaneContainerProps {
   readonly workCreateThreadAvailable: boolean;
   readonly folderThreadNavigation: ReturnType<typeof useFolderThreadNavigation>;
   readonly workPromotionController: ReturnType<typeof useWorkPromotionController>;
-  readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly folderProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly workspace: NonNullable<ShellController["workspace"]>;
   readonly workspaceVersion: ShellController["workspaceVersion"];
   readonly workspaceDrag: ReturnType<typeof useWorkspaceSurfaceDrag>;
@@ -353,12 +353,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     canOpenCrossContextInNewWindow,
     canvasRevisionsById,
     folderlessThreadController,
-    chatProviderGroups,
+    folderlessProviderGroups,
     folderlessThreadReadCursorStore,
-    workDefaultStrict,
+    folderDefaultStrict,
     checkoutThreadController,
     codeProviderChoices,
-    codeProviderGroups,
+    checkoutProviderGroups,
     checkoutThreadControllers,
     composerCompaction,
     contentTabs,
@@ -417,7 +417,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     workCreateThreadAvailable,
     folderThreadNavigation,
     workPromotionController,
-    workProviderGroups,
+    folderProviderGroups,
     workspace,
     workspaceDrag,
     workspaceVersion,
@@ -433,12 +433,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     closePane,
     closeWorkspaceReaders,
     commitSplitResize,
-    createChat,
+    createFolderlessThread,
     createProject,
     dismissCrossContextOffer,
     ensureDefaultProject,
     focusPane,
-    handleCreateChatProjectThread,
+    handleCreateMemoryProjectThread,
     handleCreateFolderThread,
     handleDraftCreateCheckoutThread,
     handleDraftCreateThread,
@@ -519,7 +519,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     spendRevealTurn,
     splitPane,
     touchMemoryRevision,
-    viewAllChatProjectThreads,
+    viewAllMemoryProjectThreads,
   } = actions;
   // A checkout thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
@@ -608,7 +608,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       );
     }
     if (mode === THREAD_ROUTE.text) return move;
-    const row = navigation.codeProjectThreads.find(
+    const row = navigation.checkoutProjectThreads.find(
       (thread) => String(thread.threadId) === String(surface.threadId),
     );
     return row === undefined || !threadCoordinatorMenuOffers(row, coordinatorActions) ? (
@@ -676,7 +676,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       );
     }
     if (surface.kind !== "thread" || surface.mode !== THREAD_ROUTE.checkout) return undefined;
-    const rows = navigation.codeProjectThreads;
+    const rows = navigation.checkoutProjectThreads;
     const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
     if (row === undefined) {
       // The Project conversation coordinates without a row in the thread
@@ -960,7 +960,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     <ThreadStatsDetailDialog />
                     <WorkspaceView
                       threadHeader={threadHeader}
-                      {...(workDefaultStrict === true ? { workDefaultStrict: true } : {})}
+                      {...(folderDefaultStrict === true ? { folderDefaultStrict: true } : {})}
                       octantInstructionsClient={props.clients.octantInstructionsClient}
                       threadMenuItems={threadMenuItems}
                       sandboxRestrictionsClient={props.clients.sandboxRestrictionsClient}
@@ -1139,8 +1139,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       }
                       onClosePane={closePane}
                       onCommitResize={commitSplitResize}
-                      onCreateChat={createChat}
-                      onCreateChatProjectThread={handleCreateChatProjectThread}
+                      onCreateFolderlessThread={createFolderlessThread}
+                      onCreateMemoryProjectThread={handleCreateMemoryProjectThread}
                       onOpenFolderlessThread={(threadId, title, projectId) => {
                         // A thread this window's sidebar controller has never seen
                         // (a branch minted from a tab's own controller) must reach
@@ -1155,7 +1155,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         }
                         void openThread(THREAD_ROUTE.text, { id: threadId, title, projectId });
                       }}
-                      onViewAllChatProjectThreads={viewAllChatProjectThreads}
+                      onViewAllMemoryProjectThreads={viewAllMemoryProjectThreads}
                       onOpenSideChat={(sidecar) => void openSideChat(sidecar)}
                       {...(activeMode === THREAD_ROUTE.text && draftCreating
                         ? { folderlessWelcomeCreating: true }
@@ -1373,9 +1373,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         })
                       }
                       draftProviderGroups={draftProviderGroups}
-                      chatProviderGroups={chatProviderGroups}
-                      codeProviderGroups={codeProviderGroups}
-                      workProviderGroups={workProviderGroups}
+                      folderlessProviderGroups={folderlessProviderGroups}
+                      checkoutProviderGroups={checkoutProviderGroups}
+                      folderProviderGroups={folderProviderGroups}
                       liveThreadTitles={liveThreadTitles}
                       providerByThreadId={providerByThreadId}
                       runningThreadIds={runningThreadIds}
@@ -1476,7 +1476,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         checkoutThreadController.bootstrap !== undefined &&
                         !checkoutThreadController.bootstrap.settings.requireGitRepository
                       }
-                      codeDefaultFolderThreads={
+                      checkoutDefaultFolderThreads={
                         checkoutThreadController.bootstrap?.settings.requireGitRepository !== true
                       }
                       onEnsureDefaultProject={(mode) => {

@@ -3,7 +3,7 @@ import { type ThreadStream } from "@octant/contracts/thread-route";
 import {
   decodeProviderSessionId,
   decodeUtcTimestamp,
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
   nativeHarnessSlotCandidateKey,
   type ImageDescribedBy,
   type NativeHarnessCandidateRejectionReason,
@@ -191,7 +191,7 @@ export class ImageDescriber {
     if (!isDescribableImageMediaType(image.mediaType)) {
       return { kind: "refused", reason: `${image.name} is not a PNG, JPEG, GIF, or WebP image.` };
     }
-    if (image.bytes.byteLength === 0 || image.bytes.byteLength > MAX_CODE_ATTACHMENT_BYTES) {
+    if (image.bytes.byteLength === 0 || image.bytes.byteLength > MAX_CHECKOUT_ATTACHMENT_BYTES) {
       return { kind: "refused", reason: `${image.name} is empty or larger than 10 MB.` };
     }
     const tried = new Set<string>();

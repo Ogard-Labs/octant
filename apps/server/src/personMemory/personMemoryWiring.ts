@@ -176,7 +176,7 @@ export function workPersonMessages(
  * When the person last wrote to a text thread: its newest turn or the newest
  * message they steered into a running turn, whichever is later.
  */
-export function chatLastMessageAt(
+export function folderlessLastMessageAt(
   newestTurnAt: string | undefined,
   steered: ReadonlyArray<{ readonly steeredAt: string }>,
 ): string | undefined {
@@ -266,7 +266,7 @@ export function codePersonMessages<Prompt>(input: {
  * deliver a subagent's result carries that result where the person's message
  * would be, so it is left out, as it is for a folder or checkout thread.
  */
-export function chatPersonMessages(
+export function folderlessPersonMessages(
   view: {
     readonly turns: ReadonlyArray<
       Pick<
@@ -438,7 +438,7 @@ export function createPersonMemorySweep(input: {
   const { persistence } = input;
   // Each pass lists a mode's threads once; reading one thread uses that list
   // instead of scanning it again for every thread.
-  const listedChat = new Map<string, ThreadWithoutFolder>();
+  const listedFolderlessThread = new Map<string, ThreadWithoutFolder>();
   const listedCode = new Map<string, ThreadWithCheckout>();
   const chat: PersonMemoryThreadSource = {
     mode: THREAD_ROUTE.text,
@@ -448,8 +448,8 @@ export function createPersonMemorySweep(input: {
       const threads = persistence
         .readThreadsWithoutFolder()
         .filter((thread) => thread.toolsOff !== true && thread.lifecycle !== "deleting");
-      listedChat.clear();
-      for (const thread of threads) listedChat.set(String(thread.id), thread);
+      listedFolderlessThread.clear();
+      for (const thread of threads) listedFolderlessThread.set(String(thread.id), thread);
       return threads;
     },
     current: (threadId) => {
@@ -463,7 +463,7 @@ export function createPersonMemorySweep(input: {
           };
     },
     peek: (threadId) => ({
-      lastMessageAt: chatLastMessageAt(
+      lastMessageAt: folderlessLastMessageAt(
         latestEventAt(persistence.connection, {
           aggregateType: "thread.text",
           aggregateId: threadId,
@@ -480,7 +480,7 @@ export function createPersonMemorySweep(input: {
     read: (threadId) => {
       const id = decodeThreadId(threadId);
       const thread =
-        listedChat.get(threadId) ?? readToolEnabledThreadWithoutFolder(persistence, id);
+        listedFolderlessThread.get(threadId) ?? readToolEnabledThreadWithoutFolder(persistence, id);
       if (thread === undefined) return undefined;
       const view = persistence.readFolderlessThreadView(id);
       if (view === undefined) return undefined;
@@ -489,7 +489,7 @@ export function createPersonMemorySweep(input: {
         projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
         providerInstanceId: thread.providerInstanceId,
         modelId: thread.modelId,
-        personMessages: chatPersonMessages(
+        personMessages: folderlessPersonMessages(
           view,
           PERSON_MESSAGE_LIMIT,
           (turn) => input.store.countsAsPersonWords({ mode: THREAD_ROUTE.text, threadId, ...turn }),

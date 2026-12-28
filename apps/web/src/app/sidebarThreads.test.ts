@@ -18,12 +18,12 @@ const input: Parameters<typeof sidebarThreads>[0] = {
   allProjects,
   readyModes: ["chat", "work", "code"],
   coordinators: false,
-  server: { projects: [serverProject], workProjects: [] },
+  server: { projects: [serverProject], folderProjects: [] },
   navigation: {
     markedFolderlessThreadNavigation: [
       { threadId: "conversation", title: "Discussion", toolsOff: true },
     ],
-    workProjectThreads: [
+    folderProjectThreads: [
       { threadId: "brief", title: "Write", projectId: work.id },
       { threadId: "lead", title: "Coordinate", projectId: work.id, coordinator: true },
     ],
@@ -77,10 +77,12 @@ describe("unified sidebar sources", () => {
     };
     const rows = sidebarThreads({
       ...input,
-      server: { ...input.server, workProjects: [remoteWork] },
+      server: { ...input.server, folderProjects: [remoteWork] },
       navigation: {
         ...input.navigation,
-        workProjectThreads: [{ threadId: "write", title: "Site", projectId: remoteWork.projectId }],
+        folderProjectThreads: [
+          { threadId: "write", title: "Site", projectId: remoteWork.projectId },
+        ],
       },
     });
     expect(rows.serverProjects.map((project) => project.location)).toEqual([
@@ -99,7 +101,7 @@ describe("unified sidebar sources", () => {
     (catalog) => {
       const { local } = sidebarThreads({
         ...input,
-        server: { catalog, projects: [], workProjects: [] },
+        server: { catalog, projects: [], folderProjects: [] },
       });
       expect(local.map((row) => row.threadId)).not.toContain("build");
       expect(local.map((row) => row.threadId)).toContain("scratch-code");

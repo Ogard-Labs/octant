@@ -18,10 +18,10 @@ import {
   waitForChildExit,
 } from "./package-desktop";
 import {
-  createCodeProject,
+  createCheckoutProject,
   createUnusedProviderThread,
   isRecord,
-  openCodeProject,
+  openCheckoutProject,
   registerWindowAuthority,
 } from "./packaged-smoke-code-project";
 import {
@@ -256,7 +256,7 @@ async function smokePackagedExistingCodeDataRestart(env: NodeJS.ProcessEnv): Pro
     );
     await withPackagedNodeServer(env, desktopBridgeSecret, async (serverUrl) => {
       const window = await registerWindowAuthority(serverUrl, desktopBridgeSecret);
-      await openCodeProject(window, seeded.projectId);
+      await openCheckoutProject(window, seeded.projectId);
       const thread = await fetch(`${serverUrl}/api/code/threads/${seeded.threadId}`, {
         headers: window.headers,
       });
@@ -346,7 +346,7 @@ async function seedCodeProjectsAndThread(
 ): Promise<{ readonly projectId: string; readonly threadId: string }> {
   const window = await registerWindowAuthority(serverUrl, desktopBridgeSecret);
   const name = "Packaged restart smoke";
-  await createCodeProject({
+  await createCheckoutProject({
     serverUrl,
     desktopBridgeSecret,
     window,
@@ -354,7 +354,7 @@ async function seedCodeProjectsAndThread(
     name,
   });
   // Created last, so it is the Project the window has open for the thread.
-  const project = await createCodeProject({
+  const project = await createCheckoutProject({
     serverUrl,
     desktopBridgeSecret,
     window,

@@ -23,7 +23,7 @@ import {
 import {
   openCheckoutThreadInWindow,
   sendPersonTurn,
-} from "./scriptedWorkflowCodeRestart.test-support";
+} from "./scriptedWorkflowCheckoutThreadRestart.test-support";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
   heldReply,
@@ -102,7 +102,7 @@ async function startCodeRun(
   level: ScriptedWorkflowLevel,
   options: Readonly<Record<string, unknown>>,
 ): Promise<string> {
-  const runId = await host.startRun(host.enable(name, level, PERSON, host.codeProjectId));
+  const runId = await host.startRun(host.enable(name, level, PERSON, host.checkoutProjectId));
   host.script(runId).agent(name, { ...options });
   return runId;
 }
@@ -210,7 +210,7 @@ function lastCodeEnd(host: RealWorkflowHost, operationId: string) {
 // The spend ceiling is the person's, set on the Code Project through the host's route as a window does.
 async function spendReading(host: RealWorkflowHost): Promise<SpendCeilingSnapshot> {
   return decodeSpendCeilingSnapshot(
-    await host.boot.json(`/api/spend-ceilings?projectId=${host.codeProjectId}`, "GET"),
+    await host.boot.json(`/api/spend-ceilings?projectId=${host.checkoutProjectId}`, "GET"),
   );
 }
 
@@ -222,7 +222,7 @@ async function setSpendCeiling(
   const result = decodeSpendCeilingCommandResult(
     await host.boot.json("/api/spend-ceilings/commands", "POST", {
       kind: "set-spend-ceiling",
-      scope: { kind: "project", projectId: host.codeProjectId },
+      scope: { kind: "project", projectId: host.checkoutProjectId },
       expectedVersion: current?.version ?? 0,
       policy,
       window: { kind: "calendar", period: "month", timeZone: "UTC" },
@@ -237,7 +237,7 @@ async function clearSpendCeiling(host: RealWorkflowHost): Promise<void> {
   const result = decodeSpendCeilingCommandResult(
     await host.boot.json("/api/spend-ceilings/commands", "POST", {
       kind: "clear-spend-ceiling",
-      scope: { kind: "project", projectId: host.codeProjectId },
+      scope: { kind: "project", projectId: host.checkoutProjectId },
       expectedVersion: current.version,
     }),
   );
@@ -317,7 +317,7 @@ describe("a Code agent step through the real Code runtime", () => {
       const thread = code(host).readThread(threadId);
       if (thread === undefined) throw new Error("the step's checkout thread is gone");
       const access = threadAccessOf(permissionModeOfFolderThreadAccess(level));
-      expect(String(thread.projectId)).toBe(host.codeProjectId);
+      expect(String(thread.projectId)).toBe(host.checkoutProjectId);
       expect(folderThreadAccessOfPermissionMode(permissionModeOf(thread)), level).toBe(level);
       expect(thread.executionPolicy, level).toBe(access.executionPolicy);
       expect(thread.autoApprove === true, level).toBe(access.autoApprove === true);
@@ -375,7 +375,7 @@ describe("a Code agent step through the real Code runtime", () => {
         thread: { octantWorkflowThread: `${runId}:1:1` },
       },
     });
-    expect(String(code(host).readThread(threadId)?.projectId)).toBe(host.codeProjectId);
+    expect(String(code(host).readThread(threadId)?.projectId)).toBe(host.checkoutProjectId);
 
     // Without a schema, the step returns its reply as its value.
     const plainOptions = { brief: "[fx:plain] Say what the report is.", corrections: 3 };

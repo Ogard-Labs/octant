@@ -1,5 +1,5 @@
 import type { PermissionMode } from "@octant/contracts/providers";
-import type { WorkDefaultAccess } from "@octant/contracts";
+import type { FolderDefaultAccess } from "@octant/contracts";
 import {
   threadAccessOf,
   folderThreadAccessOfPermissionMode,
@@ -9,7 +9,7 @@ export interface FirstRunModeWriters {
   /** Saves Code's default for new threads; false when Code settings are not loaded or the save failed. */
   readonly saveCode: (access: ReturnType<typeof threadAccessOf>) => Promise<boolean>;
   /** Saves Work's default; absent when Work is off or its settings are unreadable. */
-  readonly saveWork?: ((access: WorkDefaultAccess) => Promise<boolean>) | undefined;
+  readonly saveWork?: ((access: FolderDefaultAccess) => Promise<boolean>) | undefined;
 }
 
 /**

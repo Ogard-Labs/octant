@@ -23,7 +23,7 @@ import {
   GlobalSequence,
   decodeThreadWorkingDirectory,
   decodeFolderThreadCommand,
-  DEFAULT_WORK_ACCESS,
+  DEFAULT_FOLDER_THREAD_ACCESS,
   FolderSettings as FolderSettingsSchema,
   type ThreadLiveStep,
   type ThreadTurnProgress,
@@ -64,8 +64,8 @@ import {
   type UsageResumeRecord,
   type WindowId,
   type EventActor,
-  MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   type FolderTranscriptSearch,
   type ImportedSessionHistory,
   type FolderThreadNavigationRuntime,
@@ -91,7 +91,7 @@ import {
   threadAccessRaised,
   folderThreadAccessWithinProjectLimit,
   workLevelChangeTarget,
-  workProjectNewThreadAccess,
+  folderProjectNewThreadAccess,
   workPlanReturnOf,
   folderAccessOf,
 } from "@octant/domain/guardrail-policy";
@@ -220,7 +220,7 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const decodeFolderThreadFailure = Schema.decodeUnknownSync(FolderThreadFailureSchema);
 const decodeFolderSettings = Schema.decodeUnknownSync(FolderSettingsSchema);
 /** Work's defaults are one aggregate, like Code's. */
-const WORK_SETTINGS_AGGREGATE_ID = "00000000-0000-4000-8000-000000000030";
+const FOLDER_SETTINGS_AGGREGATE_ID = "00000000-0000-4000-8000-000000000030";
 
 const SERVER_THREAD_STAYS_IN_FOLDER =
   "A thread in a Project on a server works in that Project's folder there, so it cannot move to another folder or Project.";
@@ -348,7 +348,7 @@ export interface FolderThreadServiceDependencies {
    * needs nothing.
    */
   readonly recordExternalContentIngestion?: RecordExternalContentIngestion;
-  readonly serverProjects?: ServerWorkProjectThreads;
+  readonly serverProjects?: ServerFolderProjectThreads;
   /**
    * The connectors the person marked to be offered in every new thread. A new
    * thread or a fork copies them as they stand, and its turns read only that
@@ -391,7 +391,7 @@ export interface FolderThreadServiceDependencies {
  * created against the binding its Project derives, and nothing here resolves
  * its folder, which is a path on the server.
  */
-export interface ServerWorkProjectThreads {
+export interface ServerFolderProjectThreads {
   /** The binding a new thread in this server Work Project is created against. */
   readonly bindingRevisionId: (projectId: ProjectId) => BindingRevisionId | undefined;
   /** Whether the thread runs in a server Work Project, on the binding that Project derives. */
@@ -492,7 +492,7 @@ export class FolderThreadService {
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #recordExternalContentIngestion: RecordExternalContentIngestion | undefined;
-  readonly #serverProjects: ServerWorkProjectThreads | undefined;
+  readonly #serverProjects: ServerFolderProjectThreads | undefined;
   readonly #newThreadOfferIds: (() => ReadonlyArray<ToolExtensionId>) | undefined;
   readonly #readLatestFinishedReceipt:
     | ((threadId: string) => ThreadFinishedReceipt | undefined)
@@ -1274,7 +1274,7 @@ export class FolderThreadService {
     this.#assertReady();
     const trimmed = query.trim();
     if (trimmed.length === 0) return { query: "", hits: [], truncated: false };
-    if (trimmed.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
+    if (trimmed.length > MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
       throw this.#failure("invalid", "Transcript search query is too long.");
     }
     const needle = normalizeSearchText(trimmed);
@@ -1290,7 +1290,7 @@ export class FolderThreadService {
             turn.response ?? "",
           ].find((text) => text.toLowerCase().includes(needle));
           if (body === undefined) continue;
-          if (hits.length === MAX_CHAT_TRANSCRIPT_SEARCH_HITS) {
+          if (hits.length === MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS) {
             return { query: trimmed, hits, truncated: true };
           }
           const clipped = clipTranscriptSearchSnippet(body, needle);
@@ -1500,7 +1500,10 @@ export class FolderThreadService {
         });
         this.#inUnit(() => {
           this.#persistence.journal.append({
-            aggregate: { aggregateType: "work-settings", aggregateId: WORK_SETTINGS_AGGREGATE_ID },
+            aggregate: {
+              aggregateType: "work-settings",
+              aggregateId: FOLDER_SETTINGS_AGGREGATE_ID,
+            },
             expectedVersion: command.expectedVersion,
             events: [
               {
@@ -1557,7 +1560,7 @@ export class FolderThreadService {
           this.#requireWithinProjectLimit(project, command.access);
         const access =
           command.access === undefined
-            ? workProjectNewThreadAccess(project, settings.defaultAccess)
+            ? folderProjectNewThreadAccess(project, settings.defaultAccess)
             : folderThreadAccessWithinProjectLimit(command.access, project.accessLimit);
         this.#requireFullAccessRunFlag({
           authenticatedWindowId,
@@ -2410,7 +2413,7 @@ export class FolderThreadService {
               "invalid",
               decision.reason === "unfinished-work"
                 ? unfinishedWorkRefusal(decision.work)
-                : WORK_COMPLETE_REFUSALS[decision.reason],
+                : FOLDER_COMPLETE_REFUSALS[decision.reason],
             );
           }
           updated = edit({ kind: "settle", by: executionContext?.settledBy ?? "person" });
@@ -2437,7 +2440,7 @@ export class FolderThreadService {
             now: updatedAt,
           });
           if (decision.status === "refused") {
-            throw this.#failure("invalid", WORK_SNOOZE_REFUSALS[decision.reason]);
+            throw this.#failure("invalid", FOLDER_SNOOZE_REFUSALS[decision.reason]);
           }
           updated = edit(
             {
@@ -3365,7 +3368,7 @@ export class FolderThreadService {
   #currentSettings(): FolderSettings {
     return (
       this.#projection.settings() ?? {
-        defaultAccess: DEFAULT_WORK_ACCESS,
+        defaultAccess: DEFAULT_FOLDER_THREAD_ACCESS,
         version: 0 as AggregateVersion,
         updatedAt: decodeTimestamp(this.#clock()),
       }
@@ -3447,7 +3450,7 @@ export class FolderThreadService {
       },
       true,
     );
-    const access = workProjectNewThreadAccess(project, settings.defaultAccess);
+    const access = folderProjectNewThreadAccess(project, settings.defaultAccess);
     const timestamp = decodeTimestamp(this.#clock());
     const requested = decodeThreadWithFolderGrant(
       createThread({
@@ -3602,7 +3605,7 @@ export class FolderThreadService {
         ...(source.workingFolderId === undefined
           ? {}
           : { workingFolderId: source.workingFolderId }),
-        access: DEFAULT_WORK_ACCESS,
+        access: DEFAULT_FOLDER_THREAD_ACCESS,
         forkedFrom: {
           threadId: source.id,
           throughRequestId: command.throughRequestId,
@@ -3890,13 +3893,13 @@ export interface FolderThreadRuntimeActivity {
   readonly turnProgress?: ThreadTurnProgress;
 }
 
-const WORK_COMPLETE_REFUSALS = {
+const FOLDER_COMPLETE_REFUSALS = {
   archived: "An archived thread cannot be settled.",
   executing: "Wait for the running turn to finish before settling this thread.",
   "awaiting-input": "This thread is waiting on you; answer it before settling it.",
 } as const;
 
-const WORK_SNOOZE_REFUSALS = {
+const FOLDER_SNOOZE_REFUSALS = {
   archived: "An archived thread cannot be snoozed.",
   "awaiting-input": "This thread is waiting on you; answer it before snoozing it.",
   "wake-time-not-in-future": "Pick a wake time that is still ahead.",

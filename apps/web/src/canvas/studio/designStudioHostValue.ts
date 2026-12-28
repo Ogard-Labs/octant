@@ -8,7 +8,7 @@ import {
 import { CanvasDesignFrameId } from "@octant/contracts/canvas-identity";
 import { Schema } from "effect";
 import {
-  MAX_CHAT_TURN_CANVAS_SELECTIONS,
+  MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
@@ -148,7 +148,7 @@ export function designStudioTurnSelections(input: {
         },
       ];
     })
-    .slice(0, MAX_CHAT_TURN_CANVAS_SELECTIONS - 1);
+    .slice(0, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS - 1);
   return [first, ...rest];
 }
 

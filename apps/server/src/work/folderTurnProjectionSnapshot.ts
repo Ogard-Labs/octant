@@ -15,19 +15,19 @@ import type { FolderTurnProjection } from "./folderTurnProjection";
  */
 
 /** The version of the state's own encoding; a different one reads as no snapshot. */
-export const WORK_TURN_SNAPSHOT_SCHEMA_VERSION = 1;
+export const FOLDER_TURN_SNAPSHOT_SCHEMA_VERSION = 1;
 
 /** How many Work rows may pass between writes, bounding what a crash replays. */
-export const WORK_TURN_SNAPSHOT_EVENT_INTERVAL = 500;
+export const FOLDER_TURN_SNAPSHOT_EVENT_INTERVAL = 500;
 
 /**
  * Wait after start before the first write, so serializing every turn does not
  * share the event loop with the first windows' reads.
  */
-export const WORK_TURN_SNAPSHOT_START_DELAY_MS = 5_000;
+export const FOLDER_TURN_SNAPSHOT_START_DELAY_MS = 5_000;
 
 /** The aggregate types the projection is built from; the migration's triggers name the same. */
-export const WORK_TURN_SNAPSHOT_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
+export const FOLDER_TURN_SNAPSHOT_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   "work-turn",
   "thread-message-steering",
   "agent-result-steering",
@@ -60,7 +60,7 @@ export function readFolderTurnSnapshot(
         }
       | undefined;
     if (row === undefined || row.fingerprint !== fingerprint) return undefined;
-    if (row.schema_version !== WORK_TURN_SNAPSHOT_SCHEMA_VERSION) return undefined;
+    if (row.schema_version !== FOLDER_TURN_SNAPSHOT_SCHEMA_VERSION) return undefined;
     const through = row.through_sequence;
     if (typeof through !== "number" || !Number.isSafeInteger(through)) return undefined;
     if (through < 0 || through > headSequence) return undefined;
@@ -97,7 +97,7 @@ export function writeFolderTurnSnapshot(
     .run(
       input.fingerprint,
       input.throughSequence,
-      WORK_TURN_SNAPSHOT_SCHEMA_VERSION,
+      FOLDER_TURN_SNAPSHOT_SCHEMA_VERSION,
       stateJson,
       input.writtenAt,
     );
@@ -109,7 +109,7 @@ export function clearFolderTurnSnapshot(connection: SqliteConnection): void {
 
 /** How many journal rows the projection is built from, through the (type, sequence) index. */
 function countFolderTurnRows(connection: SqliteConnection): number {
-  const types = [...WORK_TURN_SNAPSHOT_AGGREGATE_TYPES];
+  const types = [...FOLDER_TURN_SNAPSHOT_AGGREGATE_TYPES];
   const row = connection
     .prepare(
       `SELECT count(*) AS value FROM event_journal WHERE stream IN (${types.map(() => "?").join(", ")})`,
@@ -159,7 +159,7 @@ export function keepFolderTurnSnapshots(input: {
       timer.unref?.();
       return () => clearTimeout(timer);
     });
-  const eventInterval = input.eventInterval ?? WORK_TURN_SNAPSHOT_EVENT_INTERVAL;
+  const eventInterval = input.eventInterval ?? FOLDER_TURN_SNAPSHOT_EVENT_INTERVAL;
   const onWriteFailed =
     input.onWriteFailed ??
     (() =>
@@ -206,7 +206,7 @@ export function keepFolderTurnSnapshots(input: {
   const unsubscribe = input.journal.subscribeCommitted((append) => {
     let rows = 0;
     for (const event of append.events) {
-      if (WORK_TURN_SNAPSHOT_AGGREGATE_TYPES.has(event.aggregateType)) rows += 1;
+      if (FOLDER_TURN_SNAPSHOT_AGGREGATE_TYPES.has(event.aggregateType)) rows += 1;
     }
     if (rows === 0) return;
     expectedRows += rows;
@@ -216,7 +216,7 @@ export function keepFolderTurnSnapshots(input: {
     // runs after it.
     if (rowsSinceWrite >= eventInterval) scheduleWrite(0);
   });
-  scheduleWrite(input.startDelayMs ?? WORK_TURN_SNAPSHOT_START_DELAY_MS);
+  scheduleWrite(input.startDelayMs ?? FOLDER_TURN_SNAPSHOT_START_DELAY_MS);
 
   return {
     close: () => {

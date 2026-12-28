@@ -89,7 +89,7 @@ function commandPort(host: RealWorkflowHost) {
   });
   return createScriptedWorkflowCommandPort({
     location: ({ projectId, threadId }) => {
-      if (projectId !== host.codeProjectId || threadId !== undefined) return;
+      if (projectId !== host.checkoutProjectId || threadId !== undefined) return;
       const project = host.boot.persistence.readProject(decodeProjectId(projectId));
       if (project?.type !== "code" || project.lifecycle !== "active") return;
       return {
@@ -317,10 +317,10 @@ withWorker("the weekday workflow recipe", () => {
         release: (key) => port?.release(key),
       };
       await host.start();
-      const projectId = decodeProjectId(host.codeProjectId);
-      host.otherProjectRoots.set(host.codeProjectId, host.codeRoot);
+      const projectId = decodeProjectId(host.checkoutProjectId);
+      host.otherProjectRoots.set(host.checkoutProjectId, host.codeRoot);
       const workflows = host.toolService;
-      workflows.held.add(host.codeProjectId);
+      workflows.held.add(host.checkoutProjectId);
       const { projection, scheduler, dispatches } = bindScheduler(host, now);
       const runsFile = join(host.codeRoot, "weekday-runs.log");
       writeFileSync(
@@ -401,19 +401,19 @@ withWorker("the weekday workflow recipe", () => {
           : submitOutput({ summary: SUMMARY });
       };
 
-      await workflows.write(NAME, SOURCE, host.codeProjectId);
+      await workflows.write(NAME, SOURCE, host.checkoutProjectId);
       // The credential-free shell fixture runs at Full access without an egress proxy.
       const choices = { ...workflows.choices, level: "full-access" as const };
       const principal = { kind: "local-user" } as const;
       expect(
         await workflows.definitions.validate({
-          projectId: host.codeProjectId,
+          projectId: host.checkoutProjectId,
           name: NAME,
           principal,
           choices,
         }),
       ).toMatchObject({ status: "valid" });
-      const review = await workflows.definitions.review(host.codeProjectId, NAME, {
+      const review = await workflows.definitions.review(host.checkoutProjectId, NAME, {
         principal,
         choices,
       });
@@ -436,7 +436,7 @@ withWorker("the weekday workflow recipe", () => {
         { kind: "weekly-local", weekdays: [1, 2, 3, 4, 5], localTime: "07:00" },
       ]);
       const enabled = await workflows.service.enable(workflows.window, {
-        projectId: host.codeProjectId,
+        projectId: host.checkoutProjectId,
         name: NAME,
         sourceDigest: review.file.digest,
         declarationDigest: review.declaration.digest,

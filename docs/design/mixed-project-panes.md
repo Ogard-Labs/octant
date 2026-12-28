@@ -195,8 +195,8 @@ typing for the wrong Project because the panes look alike).
   context names an inactive Project or no longer resolves to its recorded
   context into the mode welcome with no context (`paneOwnContext`), and judges
   preview/Canvas panes against their own Project.
-- **Window admission check** provides `windowCanAccessCodeProject` and
-  `windowCanAccessWorkProject` with unchanged signatures, answering membership
+- **Window admission check** provides `windowCanAccessCheckoutProject` and
+  `windowCanAccessFolderProject` with unchanged signatures, answering membership
   in the admission set (`windowAdmitsProject`) rather than equality with the
   lead Project. Server sites that judge a Project for its own sake (Code, Work,
   child pending requests, agent run creation, Browser authority, Work tooling
@@ -216,7 +216,7 @@ typing for the wrong Project because the panes look alike).
   window admits (D-2).
 - **Composer context attach** (drop and `#` mention) adds no cross-Project reach
   from mixing (FR-12). In Code (`codeMentionWithinReach`) and Chat
-  (`chatMentionWithinReach`), reach is judged against the composing thread's own
+  (`folderlessMentionWithinReach`), reach is judged against the composing thread's own
   Project (or the mode's lead Project for a composer without one; Side Chat uses
   its source thread's reach). Both composers pass `readerThreadId` on search,
   drop, and `resolve-mentions` preflight so the `#` picker lists only what the

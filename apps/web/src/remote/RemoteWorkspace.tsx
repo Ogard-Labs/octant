@@ -29,7 +29,7 @@ import { createCheckoutThreadReadCursorStore } from "../code/checkoutThreadContr
 import { useCheckoutThreadController } from "../code/useCheckoutThreadController";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { createThreadReadSync, type ThreadReadSync } from "../threads/threadReadSync";
-import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
+import { RemoteAccessDefaults, RemoteFolderlessGenerationDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
@@ -322,7 +322,7 @@ type RemoteThreadReference = NonNullable<RemoteWorkspaceProps["initialThread"]>;
 
 // Tools off is fixed at creation. Keep a positive read across thread switches
 // and older list or view responses that omit the flag.
-function useToolsOffChatIds(
+function useToolsOffThreadIds(
   chat: ReturnType<typeof useFolderlessThreadController>,
 ): ReadonlySet<string> {
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
@@ -393,7 +393,7 @@ function RemoteModeSurface(
     props.mode,
     props.readOnly,
   ]);
-  const serverCodeProjects = useServerCodeProjectsSource(serverProjectsClient, undefined);
+  const serverCheckoutProjects = useServerCodeProjectsSource(serverProjectsClient, undefined);
   const [canvas, setCanvas] = useState<{
     readonly card: CanvasThreadReferenceCard;
     readonly client: RemoteProductClients["canvas"];
@@ -424,7 +424,7 @@ function RemoteModeSurface(
     ...(props.worktreePort === undefined ? {} : { worktreePort: props.worktreePort }),
   };
   const readSync = useRemoteReadSync(common);
-  const chatId =
+  const folderlessThreadId =
     props.selected?.mode === THREAD_ROUTE.text
       ? decodeThreadId(props.selected.threadId)
       : undefined;
@@ -438,7 +438,7 @@ function RemoteModeSurface(
   );
   const chat = useFolderlessThreadController({
     client: props.clients.chat,
-    ...(chatId === undefined ? {} : { activeThreadId: chatId }),
+    ...(folderlessThreadId === undefined ? {} : { activeThreadId: folderlessThreadId }),
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
     ...(props.machineChanges
       ? { changeRevision: props.machineChanges.navigation[THREAD_ROUTE.text] }
@@ -468,14 +468,17 @@ function RemoteModeSurface(
   };
   const code = useRemoteCheckoutThreadController(codeProps, codeId);
   const fullAccess = common.actsAsHostPerson && !common.readOnly;
-  const toolsOffChatIds = useToolsOffChatIds(chat);
-  const toolsOff = chatId !== undefined && toolsOffChatIds.has(chatId);
-  const canShareChat = chatId !== undefined && chat.activeView?.thread.id === chatId && !toolsOff;
+  const toolsOffThreadIds = useToolsOffThreadIds(chat);
+  const toolsOff = folderlessThreadId !== undefined && toolsOffThreadIds.has(folderlessThreadId);
+  const canShareFolderlessThread =
+    folderlessThreadId !== undefined &&
+    chat.activeView?.thread.id === folderlessThreadId &&
+    !toolsOff;
   const threads = useMemo(
     () =>
       [
         ...chat.navigation
-          .filter((row) => fullAccess || !toolsOffChatIds.has(row.threadId))
+          .filter((row) => fullAccess || !toolsOffThreadIds.has(row.threadId))
           .map((row) => ({ ...row, mode: THREAD_ROUTE.text })),
         ...work.navigation.map((row) => ({ ...row, mode: THREAD_ROUTE.folder })),
         ...code.navigation
@@ -486,7 +489,7 @@ function RemoteModeSurface(
           Number(b.pinned === true) - Number(a.pinned === true) ||
           (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
       ),
-    [chat.navigation, work.navigation, code.navigation, fullAccess, toolsOffChatIds],
+    [chat.navigation, work.navigation, code.navigation, fullAccess, toolsOffThreadIds],
   );
   const current = threads.find(
     (row) => row.mode === props.mode && row.threadId === props.selected?.threadId,
@@ -540,12 +543,12 @@ function RemoteModeSurface(
   let surface = null;
   if (toolsOff && !fullAccess) {
     surface = <OctantEmpty state="neutral" title="This conversation is unavailable" />;
-  } else if (chatId !== undefined) {
+  } else if (folderlessThreadId !== undefined) {
     surface = (
-      <RemoteChatSurface
+      <RemoteFolderlessThreadSurface
         {...common}
         controller={chat}
-        activeThreadId={chatId}
+        activeThreadId={folderlessThreadId}
         toolsOff={toolsOff}
         providerGroups={groups.chat}
         {...(providerController.snapshot === undefined
@@ -563,10 +566,12 @@ function RemoteModeSurface(
       />
     );
   } else if (codeId !== undefined) {
-    surface = <RemoteCodeConversation {...codeProps} controller={code} activeThreadId={codeId} />;
+    surface = (
+      <RemoteCheckoutConversation {...codeProps} controller={code} activeThreadId={codeId} />
+    );
   }
   return (
-    <ServerCodeProjectsContext.Provider value={serverCodeProjects}>
+    <ServerCodeProjectsContext.Provider value={serverCheckoutProjects}>
       <ThreadNativeSetupProvider services={threadNativeSetupServices}>
         <HostProviderAccountsContext value={providerController.instances}>
           <RemoteThreadPane
@@ -577,7 +582,7 @@ function RemoteModeSurface(
             shareSnapshot={
               fullAccess &&
               current !== undefined &&
-              (current.mode !== THREAD_ROUTE.text || canShareChat)
+              (current.mode !== THREAD_ROUTE.text || canShareFolderlessThread)
                 ? props.clients.shareSnapshot
                 : undefined
             }
@@ -599,7 +604,7 @@ function RemoteModeSurface(
         </HostProviderAccountsContext>
       </ThreadNativeSetupProvider>
       {props.actsAsHostPerson === true && props.mode === THREAD_ROUTE.text ? (
-        <RemoteChatGenerationDefaults
+        <RemoteFolderlessGenerationDefaults
           connected={props.connected}
           projectClient={props.clients.project}
         />
@@ -696,7 +701,7 @@ function useRemoteReadSync(props: {
   );
 }
 
-function RemoteChatSurface(
+function RemoteFolderlessThreadSurface(
   props: RemoteSurfaceProps & {
     readonly providerSnapshot?: ProviderRegistrySnapshot;
     readonly controller: ReturnType<typeof useFolderlessThreadController>;
@@ -788,7 +793,7 @@ function RemoteWorkSurface(
   const activeServerProject =
     activeThread === undefined
       ? undefined
-      : serverCodeProjectFor(serverProjects.workProjects, activeThread.projectId);
+      : serverCodeProjectFor(serverProjects.folderProjects, activeThread.projectId);
   const serverResources =
     props.actsAsHostPerson && props.readOnly !== true && activeServerProject !== undefined
       ? props.clients.serverProjects?.resources
@@ -1086,7 +1091,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
       }
     >
       {activeThreadId === undefined ? null : (
-        <RemoteCodeConversation
+        <RemoteCheckoutConversation
           {...props}
           controller={controller}
           activeThreadId={activeThreadId}
@@ -1157,7 +1162,7 @@ function RemoteCodeStart(
   );
 }
 
-function RemoteCodeConversation(
+function RemoteCheckoutConversation(
   props: RemoteCodeSurfaceProps & {
     readonly controller: ReturnType<typeof useCheckoutThreadController>;
     readonly activeThreadId: ThreadId;

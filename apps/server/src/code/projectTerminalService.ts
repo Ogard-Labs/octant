@@ -182,7 +182,7 @@ export interface ProjectTerminalServiceOptions {
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /**
    * The window's own Project binding for that Project's mode; see
-   * `windowCanAccessCodeProject`.
+   * `windowCanAccessCheckoutProject`.
    */
   readonly canAccessProject: (windowId: WindowId, projectId: ProjectId) => boolean;
   /**

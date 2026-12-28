@@ -147,12 +147,12 @@ function createHeldReason(name: string): string | undefined {
 
 export function ProjectCreateDialog(props: ProjectCreateDialogProps) {
   if (props.mode === THREAD_ROUTE.text) {
-    return <ChatProjectCreateDialog {...props} />;
+    return <MemoryProjectCreateDialog {...props} />;
   }
   return <BoundProjectAddFolderDialog {...props} />;
 }
 
-function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
+function MemoryProjectCreateDialog(props: ProjectCreateDialogProps) {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
   const operationGeneration = useRef(0);
@@ -200,7 +200,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
     }
   }
 
-  const chatHeld = createHeldReason(name);
+  const folderlessHeld = createHeldReason(name);
   return (
     <OctantDialog
       className="project-dialog"
@@ -219,7 +219,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
       <form noValidate onSubmit={submit}>
         <ProjectNameField autoFocus inputRef={nameInputRef} name={name} onChange={setName} />
         <AddProjectFailure>{failure}</AddProjectFailure>
-        <OctantDialogFooter reason={chatHeld} reasonId="create-project-reason">
+        <OctantDialogFooter reason={folderlessHeld} reasonId="create-project-reason">
           <OctantButton
             disabled={submitting}
             onClick={requestClose}
@@ -229,8 +229,10 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
             Cancel
           </OctantButton>
           <OctantButton
-            {...(chatHeld === undefined ? {} : { "aria-describedby": "create-project-reason" })}
-            disabled={submitting || chatHeld !== undefined}
+            {...(folderlessHeld === undefined
+              ? {}
+              : { "aria-describedby": "create-project-reason" })}
+            disabled={submitting || folderlessHeld !== undefined}
             type="submit"
           >
             Add Project

@@ -57,7 +57,7 @@ export type CheckpointRestoreOutcome<Id> =
   | Readonly<{ status: "created"; threadId: Id }>
   | Readonly<{ status: "refused"; reason: ThreadCheckpointRefusalReason }>;
 
-export interface ThreadCheckpointChatPort {
+export interface ThreadCheckpointTextPort {
   readonly facts: (
     threadId: ThreadId,
     turnId: FolderlessTurnId,
@@ -71,7 +71,7 @@ export interface ThreadCheckpointChatPort {
   }) => Promise<CheckpointRestoreOutcome<ThreadId>>;
 }
 
-export interface ThreadCheckpointCodePort {
+export interface ThreadCheckpointCheckoutPort {
   readonly facts: (
     threadId: ThreadId,
     operationId: CodeOperationId,
@@ -99,9 +99,9 @@ export interface ThreadCheckpointServiceOptions {
     authenticatedWindowId: WindowId,
     projectId: string | undefined,
   ) => Promise<boolean>;
-  readonly chat: ThreadCheckpointChatPort;
+  readonly chat: ThreadCheckpointTextPort;
   /** Absent on a host assembled without Code, where a Code anchor names no thread. */
-  readonly code?: ThreadCheckpointCodePort;
+  readonly code?: ThreadCheckpointCheckoutPort;
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly actor: EventActorValue;

@@ -1,4 +1,4 @@
-import type { CodeProject } from "@octant/contracts/projects";
+import type { CheckoutProject } from "@octant/contracts/projects";
 import { describe, expect, it } from "vitest";
 import {
   changeCodeProjectNewThreadWorkspace,
@@ -6,30 +6,30 @@ import {
 } from "./codeProjectWorkspacePolicy";
 import { ProjectPolicyRejected } from "./projectPolicy";
 
-const createdAt = "2026-08-14T08:00:00.000Z" as CodeProject["createdAt"];
+const createdAt = "2026-08-14T08:00:00.000Z" as CheckoutProject["createdAt"];
 
-function codeProject(overrides: Partial<CodeProject> = {}): CodeProject {
+function codeProject(overrides: Partial<CheckoutProject> = {}): CheckoutProject {
   return {
-    id: "11111111-1111-4111-8111-111111111111" as CodeProject["id"],
+    id: "11111111-1111-4111-8111-111111111111" as CheckoutProject["id"],
     name: "Octant",
     type: "code",
     lifecycle: "active",
     pinned: false,
-    rank: "1/1" as CodeProject["rank"],
-    version: 3 as CodeProject["version"],
+    rank: "1/1" as CheckoutProject["rank"],
+    version: 3 as CheckoutProject["version"],
     createdAt,
     updatedAt: createdAt,
     binding: { canonicalRoot: "/Users/example/code/octant" },
     bindingHistory: [
       {
         revisionId:
-          "22222222-2222-4222-8222-222222222222" as CodeProject["bindingHistory"][0]["revisionId"],
+          "22222222-2222-4222-8222-222222222222" as CheckoutProject["bindingHistory"][0]["revisionId"],
         revision: 1,
         currentBinding: { canonicalRoot: "/Users/example/code/octant" },
         actor: {
           kind: "local-user",
           actorId:
-            "33333333-3333-4333-8333-333333333333" as CodeProject["bindingHistory"][0]["actor"]["actorId"],
+            "33333333-3333-4333-8333-333333333333" as CheckoutProject["bindingHistory"][0]["actor"]["actorId"],
         },
         changedAt: createdAt,
       },
@@ -56,7 +56,7 @@ describe("code project new-thread workspace habit", () => {
     const changed = changeCodeProjectNewThreadWorkspace(
       codeProject(),
       "managed-worktree",
-      "2026-08-14T09:00:00.000Z" as CodeProject["updatedAt"],
+      "2026-08-14T09:00:00.000Z" as CheckoutProject["updatedAt"],
     );
     expect(changed.newThreadWorkspace).toBe("managed-worktree");
     expect(changed.version).toBe(4);

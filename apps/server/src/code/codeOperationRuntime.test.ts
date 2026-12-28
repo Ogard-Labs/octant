@@ -37,7 +37,7 @@ import { waitingAsksForTurns } from "../wiring/authority";
 import { BrowserToolApprovalService } from "../browser/browserToolApprovalService";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import type { TurnEndSummary } from "../metrics/turnEnd";
-import { createCodeRouteHandler } from "../checkoutThreadRoutes";
+import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
@@ -171,14 +171,14 @@ import {
   readCheckoutThreadsWithUnconfirmedRemoteSteps,
   readCodeReviewFinding,
   readCodeReviewFindings,
-  reconcileCodeRestart,
+  reconcileCheckoutThreadRestart,
 } from "../persistence/checkoutThreadProjection";
 import {
-  codeRestartResumability,
+  checkoutThreadRestartResumability,
   continueCheckoutTurnsCutOffByRestart,
-  createCodeRestartContinuationAttempts,
-  type CodeRestartContinuationPorts,
-} from "./codeRestartContinuation";
+  createCheckoutThreadRestartContinuationAttempts,
+  type CheckoutThreadRestartContinuationPorts,
+} from "./checkoutThreadRestartContinuation";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { AgentMessageService } from "../agentMessage/agentMessageService";
@@ -1496,7 +1496,7 @@ describe("CodeOperationRuntime", () => {
       const capability = "A".repeat(43);
       const windowAuthorityStore = new WindowAuthorityStore();
       windowAuthorityStore.register({ windowId, capability, now: 0 });
-      const route = createCodeRouteHandler({
+      const route = createCheckoutThreadRouteHandler({
         service: { executeOperation: fixture.runtime.execute } as never,
         windowAuthorityStore,
         now: () => 1,
@@ -15239,7 +15239,7 @@ describe("CodeOperationRuntime", () => {
       const unused = (): never => {
         throw Error("Unrelated route invoked");
       };
-      const route = createCodeRouteHandler({
+      const route = createCheckoutThreadRouteHandler({
         windowAuthorityStore: windows,
         now: () => Date.parse(now),
         service: {
@@ -20954,7 +20954,7 @@ describe("an accepted Code turn that never reaches its provider", () => {
     }) as const;
 
   function cutOffAfterRestart(fixture: ReturnType<typeof runtimeFixture>) {
-    return reconcileCodeRestart({
+    return reconcileCheckoutThreadRestart({
       connection: fixture.connection,
       journal: fixture.journal,
       reconciledAt: now,
@@ -23057,7 +23057,7 @@ describe("the threads tool on Code turns", () => {
           code: contextKeyForProject("code", LOCAL_HOST_ID, thread().projectId, "/repo"),
         },
       }),
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: () => true,
     });
     const sibling = decodeThreadWithCheckout({ ...thread(), id: siblingId, title: "Sibling" });
@@ -24368,7 +24368,7 @@ describe("Project access inside a Code turn's tool calls", () => {
                 code: contextKeyForProject("code", LOCAL_HOST_ID, binding.current, "/repo"),
               },
             },
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: () => presence.live,
     });
   }
@@ -25212,7 +25212,7 @@ describe("changes since a Code message", () => {
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
       isWindowLive: () => false,
-      hasActiveCodeProject: (id) => active && id === thread().projectId,
+      hasActiveCheckoutProject: (id) => active && id === thread().projectId,
     });
     const f = runtimeFixture({
       codeProjectAccess: access,
@@ -25233,7 +25233,7 @@ describe("changes since a Code message", () => {
     const unused = () => {
       throw new Error("Unused route");
     };
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       windowAuthorityStore: new WindowAuthorityStore(),
       service: withCodeOperationRuntime(
         {
@@ -25873,7 +25873,7 @@ it.each([
     let windowLive = true;
     const access = new CodeProjectAccess({
       readWorkspace: () => ({ contextByMode: { code: { projectId: source.projectId } } }) as never,
-      hasActiveCodeProject: (id) => id === source.projectId,
+      hasActiveCheckoutProject: (id) => id === source.projectId,
       isWindowLive: () => windowLive,
     });
     const entered = Promise.withResolvers<void>();
@@ -27237,7 +27237,7 @@ it.each(
           code: contextKeyForProject("code", LOCAL_HOST_ID, thread().projectId, "/repo"),
         },
       }),
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: (id) => store.listWindowIds(authorityNow).includes(id),
     });
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
@@ -27300,7 +27300,7 @@ it.each(
     const unused = () => {
       throw new Error("unused route");
     };
-    const route = createCodeRouteHandler({
+    const route = createCheckoutThreadRouteHandler({
       windowAuthorityStore: store,
       now: () => authorityNow,
       service: withCodeOperationRuntime(
@@ -27986,7 +27986,7 @@ describe("continuing a Code turn a restart cut off", () => {
       },
     });
     host.evidenceValues.set(continuationPrompt.contentId, RESTART_CONTINUATION_PROMPT);
-    const cutOff = reconcileCodeRestart({
+    const cutOff = reconcileCheckoutThreadRestart({
       connection: host.connection,
       journal: host.journal,
       reconciledAt: now,
@@ -27997,20 +27997,20 @@ describe("continuing a Code turn a restart cut off", () => {
   /** The recovery as the host wires it, over this host's runtime and store. */
   function recoveryOn(
     host: Host,
-    cutOff: CodeRestartContinuationPorts["cutOff"],
-    overrides: Partial<CodeRestartContinuationPorts> = {},
+    cutOff: CheckoutThreadRestartContinuationPorts["cutOff"],
+    overrides: Partial<CheckoutThreadRestartContinuationPorts> = {},
   ) {
     const releaseQueue = vi.fn(async (_threadId: ThreadId) => {});
-    const ports: CodeRestartContinuationPorts = {
+    const ports: CheckoutThreadRestartContinuationPorts = {
       cutOff,
       quitByPerson: false,
       readThread: (id) => (String(id) === String(threadId) ? thread() : undefined),
       runtimeWorks: (id) => readCodeRuntimeWorks(host.connection, id),
       enabled: () => true,
       uncertainToolCall: () => undefined,
-      attempts: createCodeRestartContinuationAttempts(host.connection),
+      attempts: createCheckoutThreadRestartContinuationAttempts(host.connection),
       resumability: (current, continuation, cutOffOperationId) =>
-        codeRestartResumability(
+        checkoutThreadRestartResumability(
           host.operationEvents.providerSessionForThread(current.id, continuation),
           current,
           cutOffOperationId,
@@ -28567,7 +28567,9 @@ describe("continuing a Code turn a restart cut off", () => {
       expect(recovery.releaseQueue).not.toHaveBeenCalled();
       // The hold is not a continuation, so the crash-loop count stays untouched.
       expect(
-        createCodeRestartContinuationAttempts(next.host.connection).read(String(threadId)),
+        createCheckoutThreadRestartContinuationAttempts(next.host.connection).read(
+          String(threadId),
+        ),
       ).toBeUndefined();
       expect(statuses(next.host)).toEqual([[String(operationId(61)), "interrupted"]]);
     } finally {
@@ -28588,7 +28590,9 @@ describe("continuing a Code turn a restart cut off", () => {
         ).resolves.toMatchObject({ held: [], continued: [{ threadId: String(threadId) }] });
         await vi.waitFor(() => expect(next.connection.send).toHaveBeenCalledOnce());
         expect(
-          createCodeRestartContinuationAttempts(next.host.connection).read(String(threadId)),
+          createCheckoutThreadRestartContinuationAttempts(next.host.connection).read(
+            String(threadId),
+          ),
         ).toMatchObject({ attempts: attempt });
         previous = next.host;
       }
@@ -28724,13 +28728,13 @@ describe("continuing a Code turn a restart cut off", () => {
   it.each([
     {
       reason: "turned-off",
-      overrides: { enabled: () => false } satisfies Partial<CodeRestartContinuationPorts>,
+      overrides: { enabled: () => false } satisfies Partial<CheckoutThreadRestartContinuationPorts>,
     },
     {
       reason: "opted-out",
       overrides: {
         readThread: () => decodeThreadWithCheckout({ ...thread(), restartContinuationOff: true }),
-      } satisfies Partial<CodeRestartContinuationPorts>,
+      } satisfies Partial<CheckoutThreadRestartContinuationPorts>,
     },
   ])("holds the thread when Continue after restart is $reason", async ({ reason, overrides }) => {
     const first = await hostRunningTurn();

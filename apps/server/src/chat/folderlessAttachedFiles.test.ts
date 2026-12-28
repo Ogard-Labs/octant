@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { buildDocxFixture, buildPdfFixture } from "../preview/previewTestFixtures";
 import {
   folderlessAttachedFiles,
-  chatHistoryAttachedTexts,
-  MAX_CHAT_ATTACHED_TEXT_CHARACTERS,
+  folderlessHistoryAttachedTexts,
+  MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS,
 } from "./folderlessAttachedFiles";
 
 const file = (displayName: string, mediaType: string, bytes: Uint8Array) => ({
@@ -77,7 +77,7 @@ describe("what a Chat turn gives the model for each attached file", () => {
     const log = file(
       "server.log",
       "text/plain",
-      new TextEncoder().encode("x".repeat(MAX_CHAT_ATTACHED_TEXT_CHARACTERS + 1)),
+      new TextEncoder().encode("x".repeat(MAX_FOLDERLESS_ATTACHED_TEXT_CHARACTERS + 1)),
     );
     expect(folderlessAttachedFiles([log], nothingNative)).toMatchObject({ status: "refused" });
   });
@@ -100,7 +100,7 @@ describe("what a rebuilt Chat history carries for earlier attached files", () =>
     const docxBytes = new Uint8Array(buildDocxFixture(["First point", "Second point"]));
     const yamlBytes = new TextEncoder().encode("replicas: 3\n");
 
-    const texts = await chatHistoryAttachedTexts([
+    const texts = await folderlessHistoryAttachedTexts([
       {
         turnId: "turn-1",
         attachments: [
@@ -134,7 +134,7 @@ describe("what a rebuilt Chat history carries for earlier attached files", () =>
     const olderBytes = new TextEncoder().encode("a😀z");
     const newerBytes = new TextEncoder().encode("12345678");
 
-    const texts = await chatHistoryAttachedTexts(
+    const texts = await folderlessHistoryAttachedTexts(
       [
         {
           turnId: "turn-0",
@@ -166,7 +166,7 @@ describe("what a rebuilt Chat history carries for earlier attached files", () =>
     const brokenPdfBytes = new TextEncoder().encode("%PDF-1.4\nnot-a-valid-pdf");
     const okBytes = new TextEncoder().encode("still readable");
 
-    const texts = await chatHistoryAttachedTexts([
+    const texts = await folderlessHistoryAttachedTexts([
       {
         turnId: "turn-1",
         attachments: [

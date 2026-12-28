@@ -109,7 +109,7 @@ async function fixture() {
     project: localProject,
     checkoutSettings: () => undefined,
     folderSettings: () => ({ defaultAccess: "ask-first" }),
-    canAccessCodeProject: () => false,
+    canAccessCheckoutProject: () => false,
     session: new CodeSessionAuthorityStore(),
     activeCode: (current) => current,
     runningWork: () => undefined,

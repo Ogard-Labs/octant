@@ -13,7 +13,7 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import { cacheHitRate, deriveTurnMetrics, foldCheckoutTurnUsage } from "@octant/domain";
-import { WINDOWS_STRICT_CHAT_REFUSAL } from "@octant/domain/guardrail-policy";
+import { WINDOWS_STRICT_FOLDERLESS_REFUSAL } from "@octant/domain/guardrail-policy";
 import { ACP_CLIENT_TOOL_NAMES } from "@octant/provider-sdk";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2916,7 +2916,7 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
         ),
       );
       const expectedRoot =
-        productMode === "chat" && profile.chatSessionRoot === "managed-home"
+        productMode === "chat" && profile.folderlessSessionRoot === "managed-home"
           ? managedHome
           : projectRoot;
       expect(starts).toEqual([
@@ -6655,7 +6655,7 @@ describe("ACP Chat on Windows", () => {
     );
     expect(refused).toMatchObject({
       category: "incompatible",
-      message: WINDOWS_STRICT_CHAT_REFUSAL,
+      message: WINDOWS_STRICT_FOLDERLESS_REFUSAL,
     });
   });
 });

@@ -20,7 +20,7 @@ const THREAD_DIALOGUE_TOOL = THREAD_DIALOGUE_TOOL_NAME;
 const MAX_THREAD_DIALOGUE_REPLY_LENGTH = 8_000;
 
 export interface ThreadDialogueServiceOptions {
-  readonly resolveChatTargets: (
+  readonly resolveFolderlessTargets: (
     windowId: WindowId,
     threadIds: ReadonlyArray<MentionableThreadId>,
   ) => Promise<ReadonlyArray<{ readonly threadId: MentionableThreadId; readonly title: string }>>;
@@ -76,12 +76,12 @@ export class ThreadDialogueService {
   }): AppManagedToolSet | undefined {
     if ((input.coordinationDepth ?? 0) > 0) return undefined;
     if (this.#isSideChat(String(input.sourceThreadId))) return undefined;
-    const chatTargetIds = input.targetThreadIds.filter(
+    const folderlessThreadTargetIds = input.targetThreadIds.filter(
       (threadId) =>
         String(threadId) !== String(input.sourceThreadId) &&
         this.#options.isThreadWithoutFolder(String(threadId)),
     );
-    const firstTarget = chatTargetIds[0];
+    const firstTarget = folderlessThreadTargetIds[0];
     if (firstTarget === undefined) return undefined;
     let sends = 0;
     const ask = async (
@@ -135,9 +135,9 @@ export class ThreadDialogueService {
             isError: true,
           };
         }
-        const target = (await this.#options.resolveChatTargets(input.windowId, chatTargetIds)).find(
-          (candidate) => String(candidate.threadId) === String(request.targetThreadId),
-        );
+        const target = (
+          await this.#options.resolveFolderlessTargets(input.windowId, folderlessThreadTargetIds)
+        ).find((candidate) => String(candidate.threadId) === String(request.targetThreadId));
         if (target === undefined || String(target.threadId) === String(input.sourceThreadId)) {
           return {
             result: refusedResult(

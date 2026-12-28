@@ -1,14 +1,14 @@
-export const MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS = 750;
-export const MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS = 10_000;
+export const MOBILE_FOLDERLESS_IDLE_REFRESH_INITIAL_DELAY_MS = 750;
+export const MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS = 10_000;
 
-export function nextMobileChatIdleRefreshDelay(input: {
+export function nextMobileFolderlessIdleRefreshDelay(input: {
   readonly currentDelayMs: number;
   readonly receivedFrame: boolean;
 }): number {
-  if (input.receivedFrame) return MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
+  if (input.receivedFrame) return MOBILE_FOLDERLESS_IDLE_REFRESH_INITIAL_DELAY_MS;
   return Math.min(
-    Math.max(MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS, input.currentDelayMs) * 2,
-    MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS,
+    Math.max(MOBILE_FOLDERLESS_IDLE_REFRESH_INITIAL_DELAY_MS, input.currentDelayMs) * 2,
+    MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS,
   );
 }
 
@@ -30,14 +30,14 @@ export interface LiveRefreshPace {
 }
 
 export const INITIAL_LIVE_REFRESH_PACE: LiveRefreshPace = {
-  delayMs: MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
+  delayMs: MOBILE_FOLDERLESS_IDLE_REFRESH_INITIAL_DELAY_MS,
   failures: 0,
   reconnecting: false,
 };
 
 /** A loop that takes over from one that has already failed as often as the screen says so. */
 export const RECONNECTING_LIVE_REFRESH_PACE: LiveRefreshPace = {
-  delayMs: MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
+  delayMs: MOBILE_FOLDERLESS_IDLE_REFRESH_INITIAL_DELAY_MS,
   failures: RECONNECTING_AFTER_FAILURES,
   reconnecting: true,
 };
@@ -79,7 +79,7 @@ export function nextLiveRefreshPace(
 ): LiveRefreshPace {
   const failures = outcome === "failed" ? current.failures + 1 : 0;
   return {
-    delayMs: nextMobileChatIdleRefreshDelay({
+    delayMs: nextMobileFolderlessIdleRefreshDelay({
       currentDelayMs: current.delayMs,
       receivedFrame: outcome === "changed",
     }),

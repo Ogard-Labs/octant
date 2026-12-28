@@ -7,7 +7,7 @@ import { App } from "./App";
 import {
   chats,
   client,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   codes,
   checkoutThreadRows,
   checkoutThreadId,
@@ -277,7 +277,7 @@ describe("render fan-out of a streaming Code turn", () => {
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />
       </Profiler>,
     );
@@ -399,7 +399,7 @@ async function renderOverListedThreads() {
       projectClient={projects()}
       projectWindowCapability={projectWindowCapability}
       providerClient={providers()}
-      shellClient={client(codeShellBootstrap())}
+      shellClient={client(checkoutShellBootstrap())}
     />,
   );
   await vi.waitFor(() => expect(commits.transcript).toBeGreaterThan(initialTranscriptCommits), {

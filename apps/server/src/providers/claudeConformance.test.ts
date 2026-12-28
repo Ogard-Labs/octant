@@ -225,7 +225,7 @@ describe("Claude provider conformance", () => {
     // event and, as Claude takes app tools, for a call to the offered tool:
     // the chat runtime calls it and replies, as a real session does.
     const chat = conformanceDriver(
-      (input, sdkSessionId) => new ChatReplyQuery(input, sdkSessionId),
+      (input, sdkSessionId) => new FolderlessReplyQuery(input, sdkSessionId),
     );
     const chatEvidence = await runProviderChatConformance({
       driver: chat.driver,
@@ -558,7 +558,7 @@ class CompletingQuery extends ConformanceQuery {
  * replies and finishes the turn. The call runs after `send` returns, as the
  * SDK's does, so the host can answer it.
  */
-class ChatReplyQuery extends ConformanceQuery {
+class FolderlessReplyQuery extends ConformanceQuery {
   override readonly send: ClaudeQueryPort["send"] = (message) => {
     this.sent.push(message);
     void this.reply(message);

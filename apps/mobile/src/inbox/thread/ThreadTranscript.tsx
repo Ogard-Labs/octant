@@ -687,7 +687,7 @@ const CheckoutTurnRow = memo(function CheckoutTurnRow(
 }, sameRow);
 
 /** Handoffs, image notes and steered messages that stand between a Chat's messages. */
-function ChatAnnotations(props: {
+function FolderlessThreadAnnotations(props: {
   readonly shared: TranscriptShared;
   readonly annotations: ReadonlyArray<MobileFolderlessTranscriptAnnotation> | undefined;
   /** The message or attempt they stand beside. */
@@ -722,7 +722,7 @@ function ChatAnnotations(props: {
   );
 }
 
-function ChatSources(props: {
+function FolderlessSources(props: {
   readonly shared: TranscriptShared;
   readonly citations: ReadonlyArray<FolderlessCitation> | undefined;
 }) {
@@ -756,12 +756,12 @@ function FolderlessAttemptEnd(props: {
         stallNotice={attempt.stallNotice}
         testID={`mobile-chat-notice-${id}`}
       />
-      <ChatSources citations={props.citations} shared={props.shared} />
+      <FolderlessSources citations={props.citations} shared={props.shared} />
     </>
   );
 }
 
-const chatWorkedFor = (attempt: FolderlessAttempt) =>
+const folderlessWorkedFor = (attempt: FolderlessAttempt) =>
   tShared(turnWorkedFor(attempt.outcome, attempt.createdAt, attempt.updatedAt));
 
 /** Whether a Chat attempt has thinking, calls or a plan to show, or is at work with none yet. */
@@ -772,7 +772,7 @@ function drawsActivity(attempt: FolderlessAttempt): boolean {
     (attempt.toolSteps?.length ?? 0) > 0 ||
     (attempt.tasks?.length ?? 0) > 0 ||
     attempt.reasoningMs !== undefined ||
-    chatWorkedFor(attempt) !== undefined
+    folderlessWorkedFor(attempt) !== undefined
   );
 }
 
@@ -811,7 +811,7 @@ const FolderlessAttemptRow = memo(function FolderlessAttemptRow(props: {
   const activity = useMemo(() => folderlessAttemptActivity(attempt), [attempt]);
   return (
     <View style={shared.styles.message}>
-      <ChatAnnotations annotations={props.before} id={props.beforeId} shared={shared} />
+      <FolderlessThreadAnnotations annotations={props.before} id={props.beforeId} shared={shared} />
       <TurnActivityView
         activity={activity}
         connectorApps={appsFor(shared, THREAD_ROUTE.text, threadId, id)}
@@ -820,7 +820,7 @@ const FolderlessAttemptRow = memo(function FolderlessAttemptRow(props: {
         testID={`mobile-chat-activity-${id}`}
         toolRecords={toolRecordsFor(shared, THREAD_ROUTE.text, threadId, id)}
         waiting={attempt.outcome === "waiting"}
-        workedFor={chatWorkedFor(attempt)}
+        workedFor={folderlessWorkedFor(attempt)}
       />
       <SentMessages sent={activity.sent} testID={`mobile-chat-sent-${id}`} />
       <TurnPlanView
@@ -837,12 +837,12 @@ const FolderlessAttemptRow = memo(function FolderlessAttemptRow(props: {
           shared={shared}
         />
       ) : null}
-      <ChatAnnotations after annotations={props.after} id={id} shared={shared} />
+      <FolderlessThreadAnnotations after annotations={props.after} id={id} shared={shared} />
     </View>
   );
 }, sameRow);
 
-const ChatMessageRow = memo(function ChatMessageRow(props: {
+const FolderlessMessageRow = memo(function FolderlessMessageRow(props: {
   readonly shared: TranscriptShared;
   readonly content: FolderlessContentBody;
   /** The reply joined from its parts, where its own content holds only the first. */
@@ -891,7 +891,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
       {...focusMark(props.focused, "mobile-thread-focused-message")}
       style={[styles.message, props.question ? styles.nextTurn : null]}
     >
-      <ChatAnnotations annotations={props.before} id={id} shared={shared} />
+      <FolderlessThreadAnnotations annotations={props.before} id={id} shared={shared} />
       {props.showVisuals && !user && props.turnId ? (
         <ThreadCanvasSlot turnId={props.turnId} />
       ) : null}
@@ -958,7 +958,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
           shared={shared}
         />
       )}
-      <ChatAnnotations after annotations={props.after} id={id} shared={shared} />
+      <FolderlessThreadAnnotations after annotations={props.after} id={id} shared={shared} />
     </View>
   );
 }, sameRow);
@@ -1042,8 +1042,8 @@ function useTranscriptStyles() {
         // the answer above it, so where one turn ends is seen at a glance.
         nextTurn: { paddingTop: 12 + 2 * extra },
         message: { gap: gap / 2 },
-        chatHead: { gap },
-        emptyChat: {
+        folderlessThreadHead: { gap },
+        emptyFolderlessThread: {
           flexGrow: 1,
           justifyContent: "center",
           alignItems: "center",
@@ -1160,7 +1160,7 @@ export function useThreadTranscriptRows(
       ),
     [messages, view],
   );
-  const chatAnnotations = useMemo<MobileFolderlessTranscriptAnnotations>(() => {
+  const folderlessThreadAnnotations = useMemo<MobileFolderlessTranscriptAnnotations>(() => {
     if (view === undefined) {
       return { beforeContentId: new Map(), afterContentId: new Map(), trailing: [] };
     }
@@ -1468,7 +1468,7 @@ export function useThreadTranscriptRows(
     if (view !== undefined) {
       rowAboveTurns(
         "chat-head",
-        <View style={styles.chatHead}>
+        <View style={styles.folderlessThreadHead}>
           {view.thread.handoffWarning !== undefined ? (
             <Text style={styles.warningText} testID="mobile-thread-handoff-warning">
               {MOBILE_COPY.handoffWarning}
@@ -1488,7 +1488,7 @@ export function useThreadTranscriptRows(
       if (messages.length === 0)
         row(
           "chat-empty",
-          <View style={styles.emptyChat} testID="mobile-thread-empty">
+          <View style={styles.emptyFolderlessThread} testID="mobile-thread-empty">
             <Text style={styles.emptyTitle}>{MOBILE_COPY.threadStart}</Text>
             <Text style={styles.emptyBody}>{MOBILE_COPY.threadStartHelp}</Text>
           </View>,
@@ -1562,7 +1562,7 @@ export function useThreadTranscriptRows(
         const started = attempts.starts.get(id);
         const ended = attempts.ends.get(id);
         const unanswered = attempts.unanswered.get(id) ?? [];
-        const before = chatAnnotations.beforeContentId.get(id);
+        const before = folderlessThreadAnnotations.beforeContentId.get(id);
         const activityAbove = started !== undefined && drawsActivity(started);
         if (activityAbove)
           row(
@@ -1580,8 +1580,8 @@ export function useThreadTranscriptRows(
           );
         row(
           `chat:${id}`,
-          <ChatMessageRow
-            after={chatAnnotations.afterContentId.get(id)}
+          <FolderlessMessageRow
+            after={folderlessThreadAnnotations.afterContentId.get(id)}
             at={messageTimes.get(id)}
             before={activityAbove ? undefined : before}
             citations={ended === undefined ? undefined : sources.get(String(ended.id))}
@@ -1612,8 +1612,8 @@ export function useThreadTranscriptRows(
           const attemptId = String(attempt.id);
           const citations = sources.get(attemptId);
           const limitNote = limitNotes.get(attemptId);
-          const above = chatAnnotations.beforeContentId.get(attemptId);
-          const below = chatAnnotations.afterContentId.get(attemptId);
+          const above = folderlessThreadAnnotations.beforeContentId.get(attemptId);
+          const below = folderlessThreadAnnotations.afterContentId.get(attemptId);
           if (
             drawsActivity(attempt) ||
             drawsEnd(attempt, limitNote, citations) ||
@@ -1635,12 +1635,16 @@ export function useThreadTranscriptRows(
             );
         }
       });
-      if (chatAnnotations.trailing.length > 0 || looseSources.length > 0)
+      if (folderlessThreadAnnotations.trailing.length > 0 || looseSources.length > 0)
         row(
           "chat-trailing",
           <View style={styles.turn}>
-            <ChatSources citations={looseSources} shared={shared} />
-            <ChatAnnotations annotations={chatAnnotations.trailing} id="trailing" shared={shared} />
+            <FolderlessSources citations={looseSources} shared={shared} />
+            <FolderlessThreadAnnotations
+              annotations={folderlessThreadAnnotations.trailing}
+              id="trailing"
+              shared={shared}
+            />
           </View>,
         );
     }
@@ -1651,7 +1655,7 @@ export function useThreadTranscriptRows(
     attempts,
     awaitingLiveRead,
     canRetry,
-    chatAnnotations,
+    folderlessThreadAnnotations,
     codeConversation,
     codeHandoffs,
     checkoutTurns,

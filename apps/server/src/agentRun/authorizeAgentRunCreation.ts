@@ -4,7 +4,7 @@ import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthor
 import {
   decodeThreadId,
   type ThreadId,
-  DEFAULT_WORK_ACCESS,
+  DEFAULT_FOLDER_THREAD_ACCESS,
   personalSignInRefusals,
   type AgentRun,
   type AgentRunAuthority,
@@ -44,7 +44,7 @@ import type { AgentRunControlParentFacts } from "./agentRunControlService";
  * no filesystem or shell, so this is a constant — the shape a window-free
  * scheduled resume may claim as well.
  */
-const chatParentLiveGrant = (): AgentRunAuthority =>
+const folderlessThreadParentLiveGrant = (): AgentRunAuthority =>
   resolveAgentRunLiveParentGrant({
     mode: THREAD_ROUTE.text,
     filesystem: false,
@@ -296,7 +296,7 @@ function authorizeParentThread(
   };
   if (!hasThreadFolder(thread)) {
     const parentAuthority = defaultAgentRunAuthorityCeilingForMode(THREAD_ROUTE.text);
-    const liveAuthority = chatParentLiveGrant();
+    const liveAuthority = folderlessThreadParentLiveGrant();
     return {
       parentMode: THREAD_ROUTE.text,
       parentAuthority,
@@ -454,21 +454,21 @@ export function scheduledAgentRunLiveAuthority(
           input.persistence,
           decodeThreadId(String(input.run.parentThreadId)),
         );
-        return thread?.lifecycle === "active" ? chatParentLiveGrant() : undefined;
+        return thread?.lifecycle === "active" ? folderlessThreadParentLiveGrant() : undefined;
       } catch {
         return undefined;
       }
     }
     case THREAD_ROUTE.folder: {
       let thread: Pick<ThreadWithFolderGrant, "access" | "fullAccessSandbox"> = {
-        access: DEFAULT_WORK_ACCESS,
+        access: DEFAULT_FOLDER_THREAD_ACCESS,
       };
       try {
         thread =
           input.readThreadWithFolderGrant?.(decodeThreadId(String(input.run.parentThreadId))) ??
           thread;
       } catch {
-        thread = { access: DEFAULT_WORK_ACCESS };
+        thread = { access: DEFAULT_FOLDER_THREAD_ACCESS };
       }
       const grant = workParentGrantFor(input, String(input.run.parentThreadId), thread);
       return helperCeiling(

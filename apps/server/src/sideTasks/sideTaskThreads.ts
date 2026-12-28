@@ -31,7 +31,7 @@ export interface SideTaskTurnReaders {
   ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }> | undefined;
 }
 
-const CHAT_IN_FLIGHT = new Set(["queued", "streaming"]);
+const FOLDERLESS_IN_FLIGHT = new Set(["queued", "streaming"]);
 const WORK_ACTIVE = new Set(["accepted", "running", "waiting"]);
 /** A Code turn without a result reads as incomplete; one parked on an approval as waiting. */
 const CODE_ACTIVE = new Set(["incomplete", "waiting"]);
@@ -52,7 +52,7 @@ export function offeringTurnStanding(
       (turn) => String(turn.id) === input.turnId,
     );
     if (offering === undefined) return "not-found";
-    const inFlight = offering.attempts.some((attempt) => CHAT_IN_FLIGHT.has(attempt.outcome));
+    const inFlight = offering.attempts.some((attempt) => FOLDERLESS_IN_FLIGHT.has(attempt.outcome));
     const waiting = offering.attempts.at(-1)?.outcome === "waiting";
     return inFlight || waiting ? "running" : "settled";
   }
@@ -176,7 +176,7 @@ export function sideTaskChildState(
 /** What the host reads of a started child for itself, whatever window asks. */
 export interface SideTaskChildReaders {
   /** The child's sidebar row; absent once it is archived, deleted or gone. */
-  readonly chatRow: (
+  readonly textThreadRow: (
     threadId: string,
   ) => Pick<FolderlessNavigationRow, "executing" | "awaitingInput" | "followUpOpen"> | undefined;
   readonly folderThread: (threadId: string) => Pick<ThreadWithFolderGrant, "lifecycle"> | undefined;
@@ -204,7 +204,7 @@ export function createSideTaskChildStanding(
 }) => SideTaskChildState | "closed" {
   return ({ mode, threadId }) => {
     if (mode === THREAD_ROUTE.text) {
-      const row = readers.chatRow(threadId);
+      const row = readers.textThreadRow(threadId);
       if (row === undefined) return "closed";
       return (
         sideTaskChildState({

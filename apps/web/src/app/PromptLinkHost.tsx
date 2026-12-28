@@ -3,7 +3,7 @@ import {
   decodeThreadBoardPullRequestIdentity,
   type ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
-import type { CodeDeepLink, LinkedRepository } from "@octant/contracts/desktop-bridge";
+import type { DesktopDeepLink, LinkedRepository } from "@octant/contracts/desktop-bridge";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
@@ -30,15 +30,15 @@ export type LinkedModelPick = ModelPickerSelection & { readonly mode: ThreadRout
 /** Each mode's linked model, so a link or a pick in one mode leaves another's alone. */
 export type LinkedModels = Readonly<Partial<Record<ThreadRoute, LinkedModelPick | undefined>>>;
 
-type PromptLink = Extract<CodeDeepLink, { kind: "new-thread" | "thread" | "pull-request" }>;
+type PromptLink = Extract<DesktopDeepLink, { kind: "new-thread" | "thread" | "pull-request" }>;
 
-export function isPromptLink(link: CodeDeepLink | undefined): link is PromptLink {
+export function isPromptLink(link: DesktopDeepLink | undefined): link is PromptLink {
   return link?.kind === "new-thread" || link?.kind === "thread" || link?.kind === "pull-request";
 }
 
 export interface PromptLinkHostProps {
   /** The link waiting to be opened; the host takes only the prompt forms. */
-  readonly link: CodeDeepLink | undefined;
+  readonly link: DesktopDeepLink | undefined;
   /** The link was opened, or refused: it is no longer waiting. */
   readonly onTaken: () => void;
   readonly actions: ShellActions;

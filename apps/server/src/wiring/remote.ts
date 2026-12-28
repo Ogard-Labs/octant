@@ -2,7 +2,7 @@ import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
 import { readAgentThread } from "../threadReadAuthority";
-import { readToolEnabledChatView } from "../chat/folderlessToolAuthority";
+import { readToolEnabledTextView } from "../chat/folderlessToolAuthority";
 import { directSetup } from "../hub/directSetup";
 import { directSignIn } from "../hub/directSignIn";
 import type { NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
@@ -145,7 +145,7 @@ import { createLiveHostExportService } from "../hostExportService";
 import { plainComputerName } from "../siblingThreads/threadLifecycleService";
 import { LinkedWorkers } from "../coordinator/linkedWorkers";
 import { MemberLoad } from "../hub/memberLoad";
-import type { CodeRouteService } from "../checkoutThreadRoutes";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import { connectListener } from "../connect/connectListener";
 import { createConnectHostRouteHandler } from "../connect/connectHostRoutes";
 import { avatarIsItsDeclaredImage, ConnectHostService } from "../connect/connectHostService";
@@ -184,9 +184,9 @@ import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceipt
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
 import { MoveCheckpoints, MOVE_CHECKPOINT_INTERVAL } from "../environment/moveCheckpoints";
-import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
-import { personalWorkMoves } from "../environment/personalWorkMoves";
-import { personalCodeMoves } from "../environment/personalCodeMoves";
+import { windowCanAccessFolderProject } from "../windowCodeProjectAccess";
+import { personalFolderMoves } from "../environment/personalFolderMoves";
+import { personalCheckoutMoves } from "../environment/personalCheckoutMoves";
 import { MovePhoneApprovals } from "../environment/movePhoneApprovals";
 import { readFullDirectDevices } from "../persistence/remoteAccessProjection";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
@@ -499,7 +499,7 @@ export type RemoteDependencies = {
     readonly folderThreadActionsSlot?: FolderThreadActionsSlot;
     /** The Code route service a delegated checkout thread is created and started through. */
     readonly routeCheckoutThreadService: Pick<
-      CodeRouteService,
+      CheckoutThreadRouteService,
       "execute" | "read" | "stageEvidence" | "executeOperation" | "conversationWindow"
     >;
     readonly liveTurns: LiveTurnRegistry;
@@ -2394,7 +2394,7 @@ export function wireRemote(deps: RemoteDependencies) {
         );
       return (
         !!move.work &&
-        windowCanAccessWorkProject({
+        windowCanAccessFolderProject({
           workspace: readWindowReach(windowId),
           projectId: decodeProjectId(move.work.project.projectId),
         })
@@ -2402,7 +2402,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     activity: deps.personalMoveActivity,
     permissionVersion: directLinks.permissionVersion,
-    folderMoves: personalWorkMoves({
+    folderMoves: personalFolderMoves({
       persistence,
       service: folderThreadService,
       projection: folderThreadProjection,
@@ -2419,7 +2419,7 @@ export function wireRemote(deps: RemoteDependencies) {
     textThreads: deps.folderlessThreadService,
     ...(deps.checkoutThreadService instanceof CheckoutThreadService
       ? {
-          checkoutMoves: personalCodeMoves({
+          checkoutMoves: personalCheckoutMoves({
             ...(deps.codeOperationRuntime
               ? { readRepositoryTestStatus: deps.codeOperationRuntime.readRepositoryTestStatus }
               : {}),
@@ -2474,7 +2474,7 @@ export function wireRemote(deps: RemoteDependencies) {
     try {
       if (thread.mode === THREAD_ROUTE.text) {
         const threadId = decodeThreadId(thread.threadId);
-        const going = (readToolEnabledChatView(persistence, threadId)?.turns ?? []).flatMap(
+        const going = (readToolEnabledTextView(persistence, threadId)?.turns ?? []).flatMap(
           (turn) =>
             turn.attempts.filter(folderlessAttemptGoing).map((attempt) => ({ turn, attempt })),
         );
@@ -2726,7 +2726,7 @@ export function wireRemote(deps: RemoteDependencies) {
         workspace: readWindowReach(windowId),
         self: movesTransport.self(),
         sourceName: directLinks.moveSourceName,
-        listsChat: (id) => deps.folderlessThreadService.listsActiveThread(id),
+        listsFolderless: (id) => deps.folderlessThreadService.listsActiveThread(id),
       }),
     windowAuthorityStore,
     links: computerLinks,

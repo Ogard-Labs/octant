@@ -1,5 +1,5 @@
 import {
-  CHAT_ATTACHMENT_MEDIA_TYPES,
+  FOLDERLESS_ATTACHMENT_MEDIA_TYPES,
   NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES,
 } from "@octant/contracts/folderless-threads";
 import type { ProviderInputModality, ProviderObservedState } from "@octant/contracts/providers";
@@ -12,7 +12,7 @@ import type { FolderlessComposerAttachmentCapability } from "./FolderlessCompose
  */
 export const MAX_COMPOSER_ATTACHMENT_BYTES = 26_214_400;
 
-const IMAGE_MEDIA_TYPES = CHAT_ATTACHMENT_MEDIA_TYPES.filter((mediaType) =>
+const IMAGE_MEDIA_TYPES = FOLDERLESS_ATTACHMENT_MEDIA_TYPES.filter((mediaType) =>
   mediaType.startsWith("image/"),
 );
 
@@ -45,7 +45,7 @@ export function supportsAttachmentFile(
 ): boolean {
   if (observation?.capabilities.nativeAttachments !== "supported") return false;
   if (
-    !(CHAT_ATTACHMENT_MEDIA_TYPES as readonly string[]).includes(file.type) &&
+    !(FOLDERLESS_ATTACHMENT_MEDIA_TYPES as readonly string[]).includes(file.type) &&
     !file.type.startsWith("audio/") &&
     !NATIVE_VIDEO_ATTACHMENT_MEDIA_TYPES.includes(file.type)
   )
@@ -88,7 +88,7 @@ const EXTRACTED_DOCUMENT_MEDIA_TYPES: ReadonlyArray<string> = [
  * host reads out. Chat has no folder for the model to open any other file
  * from, so that file belongs in a folder or checkout thread.
  */
-export function chatFileRefusal(
+export function folderlessFileRefusal(
   observation: ProviderObservedState | undefined,
   modelId: string,
   file: { readonly type: string },

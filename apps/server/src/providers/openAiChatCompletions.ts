@@ -65,7 +65,7 @@ export interface ChatCompletionsTurnResult {
   readonly outputStopReason?: ProviderOutputStopReason;
 }
 
-interface TrackedChatToolCall {
+interface TrackedFolderlessToolCall {
   readonly index: number;
   id: string | null;
   name: string | null;
@@ -83,7 +83,7 @@ interface StreamState {
   servedModelId?: string;
   nextSequence: number;
   readonly events: ProtocolTurnEvent[];
-  readonly toolCalls: TrackedChatToolCall[];
+  readonly toolCalls: TrackedFolderlessToolCall[];
   completedToolCalls: ProtocolToolCall[];
   outputStopReason?: ProviderOutputStopReason;
 }

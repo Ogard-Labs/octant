@@ -67,7 +67,7 @@ function assertActive(thread: ThreadWithoutFolder): void {
   }
 }
 
-function assertOrdinaryChat(thread: ThreadWithoutFolder): void {
+function assertOrdinaryFolderless(thread: ThreadWithoutFolder): void {
   if (thread.toolsOff === true) {
     reject("tools-off", "This action is unavailable with Tools off.");
   }
@@ -218,7 +218,7 @@ export function changeFolderlessProvider(
   thread: ThreadWithoutFolder,
   input: ChangeFolderlessProviderInput,
 ): ThreadWithoutFolder {
-  assertOrdinaryChat(thread);
+  assertOrdinaryFolderless(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
@@ -249,7 +249,7 @@ export function changeFolderlessResearch(
   thread: ThreadWithoutFolder,
   input: ChangeFolderlessResearchInput,
 ): ThreadWithoutFolder {
-  assertOrdinaryChat(thread);
+  assertOrdinaryFolderless(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
@@ -304,7 +304,7 @@ export function beginFolderlessTurn(
   thread: ThreadWithoutFolder,
   input: BeginFolderlessTurnInput,
 ): FolderlessTurn {
-  assertOrdinaryChat(thread);
+  assertOrdinaryFolderless(thread);
   return buildFolderlessTurn(thread, input);
 }
 
@@ -582,7 +582,7 @@ export function retryFolderlessTurn(
   attempt: FolderlessAttempt,
   input: RetryFolderlessTurnInput,
 ): FolderlessAttempt {
-  assertOrdinaryChat(thread);
+  assertOrdinaryFolderless(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
@@ -650,7 +650,7 @@ export function resumeFolderlessTurn(
   attempt: FolderlessAttempt,
   input: ResumeFolderlessTurnInput,
 ): FolderlessAttempt {
-  assertOrdinaryChat(thread);
+  assertOrdinaryFolderless(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 

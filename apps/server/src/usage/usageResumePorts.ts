@@ -220,7 +220,7 @@ export type StoppedTurnResend =
  * session and persists another waiting attempt, while `retry-chat-turn` is
  * the admission path that runs a new attempt.
  */
-export async function resendChatStoppedAttempt(
+export async function resendFolderlessStoppedAttempt(
   deps: UsageResumePortDependencies,
   stop: {
     readonly threadId: string;
@@ -253,7 +253,7 @@ export async function resendChatStoppedAttempt(
   }
 }
 
-function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
+function folderlessThreadPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   return {
     inspect: async (record) => {
       const threadId = decodeThreadId(record.threadId);
@@ -290,7 +290,7 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       return { kind: "ready" };
     },
     dispatch: async (record) =>
-      resendChatStoppedAttempt(
+      resendFolderlessStoppedAttempt(
         deps,
         { threadId: record.threadId, turnId: record.turnId, attemptId: record.attemptId },
         { limitRecovery: true },
@@ -787,7 +787,7 @@ function agentRunPort(deps: UsageResumePortDependencies): UsageResumeModePort {
 
 export function createUsageResumePorts(deps: UsageResumePortDependencies): UsageResumePorts {
   return {
-    chat: chatPort(deps),
+    chat: folderlessThreadPort(deps),
     work: workPort(deps),
     code: codePort(deps),
     agentRun: agentRunPort(deps),

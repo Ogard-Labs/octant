@@ -88,7 +88,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
                   : [],
             }))
         : props.mode === THREAD_ROUTE.folder
-          ? serverProjects.workProjects.map((project) => ({
+          ? serverProjects.folderProjects.map((project) => ({
               id: project.projectId,
               label: `${project.name} (Server)`,
               isServer: true,
@@ -106,7 +106,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
     props.mode,
     serverProjects.allProjects,
     serverProjects.projects,
-    serverProjects.workProjects,
+    serverProjects.folderProjects,
   ]);
   const [chosen, setChosen] = useState<ProjectId>();
   const [vitalsOpen, setVitalsOpen] = useState(false);

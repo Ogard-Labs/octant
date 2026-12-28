@@ -122,7 +122,7 @@ import {
   readFolderlessThreadNavigation,
   readFolderlessThreadView,
   readFolderlessThreadWindow,
-  readPendingChatPurges,
+  readPendingFolderlessPurges,
   type FolderlessThreadWindowAnchor,
   type FolderlessThreadWindowRead,
   searchFolderlessThreads,
@@ -136,11 +136,14 @@ import {
   type ThreadSearchVisibleThread,
 } from "./threadSearchProjection";
 import {
-  searchCodeTranscript,
-  type CodeTranscriptSearchRows,
-} from "./codeTranscriptSearchProjection";
-import type { PendingChatPurge, ProjectedFolderlessContent } from "./chatPersistenceSchema";
-import type { ProjectedCheckoutSettings } from "./codePersistenceSchema";
+  searchCheckoutTranscript,
+  type CheckoutTranscriptSearchRows,
+} from "./checkoutTranscriptSearchProjection";
+import type {
+  PendingFolderlessPurge,
+  ProjectedFolderlessContent,
+} from "./folderlessThreadPersistenceSchema";
+import type { ProjectedCheckoutSettings } from "./checkoutThreadPersistenceSchema";
 import {
   type ArchivedThreadsPage,
   readArchivedThreadsWithCheckout,
@@ -166,7 +169,7 @@ import {
   readCheckoutThreadActivity,
   readThreadsWithCheckout,
   readCheckoutThreadView,
-  reconcileCodeRestart,
+  reconcileCheckoutThreadRestart,
   type CheckoutTurnCutOffByRestart,
   type ProjectedCodeRuntimeWork,
 } from "./checkoutThreadProjection";
@@ -315,7 +318,7 @@ export interface PersistenceService {
     query: string,
     excludeThreadIds?: ReadonlySet<string>,
   ) => FolderlessTranscriptSearchRows;
-  readonly readPendingChatPurges: () => ReadonlyArray<PendingChatPurge>;
+  readonly readPendingFolderlessPurges: () => ReadonlyArray<PendingFolderlessPurge>;
   readonly readThreadCheckpoint: (checkpointId: ThreadCheckpointId) => ThreadCheckpoint | undefined;
   readonly readThreadCheckpoints: (threadId: string) => ReadonlyArray<ThreadCheckpoint>;
   readonly readProductFeedbackNote: (
@@ -343,10 +346,10 @@ export interface PersistenceService {
   readonly readArchivedThreadsWithCheckout: (
     page: ArchivedThreadsPage,
   ) => ReadonlyArray<ThreadWithCheckout>;
-  readonly searchCodeTranscript: (
+  readonly searchCheckoutTranscript: (
     query: string,
     visibleThreadIds: ReadonlySet<string>,
-  ) => CodeTranscriptSearchRows;
+  ) => CheckoutTranscriptSearchRows;
   /** Search across modes, among the threads the caller may see. */
   readonly searchThreads: (
     query: string,
@@ -760,7 +763,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         `Octant removed ${sessionSweep.resumeIdentitiesRemoved} Claude resume identit(ies) and ${sessionSweep.transcriptsRemoved} Octant Harness transcript(s) that no thread or child run records.`,
       );
     }
-    const checkoutTurnsCutOffByRestart = reconcileCodeRestart({
+    const checkoutTurnsCutOffByRestart = reconcileCheckoutThreadRestart({
       connection,
       journal,
       reconciledAt: clock(),
@@ -1017,7 +1020,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       searchFolderlessThreads: (query) => searchFolderlessThreads(connection, query),
       searchFolderlessTranscript: (query, excludeThreadIds) =>
         searchFolderlessTranscript(connection, query, excludeThreadIds ?? new Set()),
-      readPendingChatPurges: () => readPendingChatPurges(connection),
+      readPendingFolderlessPurges: () => readPendingFolderlessPurges(connection),
       readThreadCheckpoint: (checkpointId) => readThreadCheckpoint(connection, checkpointId),
       readThreadCheckpoints: (threadId) => readThreadCheckpoints(connection, threadId),
       readProductFeedbackNote: (noteId) => readProductFeedbackNote(connection, noteId),
@@ -1039,8 +1042,8 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
           ? keptRowsOf(connection).threads.list("navigation", connection, listed)
           : listed(),
       readArchivedThreadsWithCheckout: (page) => readArchivedThreadsWithCheckout(connection, page),
-      searchCodeTranscript: (query, visibleThreadIds) =>
-        searchCodeTranscript(connection, query, visibleThreadIds),
+      searchCheckoutTranscript: (query, visibleThreadIds) =>
+        searchCheckoutTranscript(connection, query, visibleThreadIds),
       searchThreads: (query, visible, limit, order) =>
         searchThreads(connection, query, visible, limit, order),
       readCodePlannerThreadId: (projectId) => {

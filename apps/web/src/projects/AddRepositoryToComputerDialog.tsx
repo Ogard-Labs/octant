@@ -38,7 +38,10 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 const CLONE_POLL_INTERVAL_MS = 350;
 const LAND_BATCH_MAX_RAW_BYTES = 2 * 1024 * 1024;
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
+type CheckoutProjectSummary = Extract<
+  ProjectSummary,
+  { readonly type: typeof THREAD_ROUTE.checkout }
+>;
 
 export interface AddRepositoryToComputerCompleted {
   readonly destinationHostId: HostId;
@@ -50,9 +53,9 @@ export interface AddRepositoryToComputerDialogProps {
   readonly open: boolean;
   readonly sourceHostName: string;
   /** Fixed local Code Project, when opened from that Project's overview or row menu. */
-  readonly project?: CodeProjectSummary;
+  readonly project?: CheckoutProjectSummary;
   /** Selectable local Code Projects, when opened from a paired computer's Code surface. */
-  readonly localProjects?: ReadonlyArray<CodeProjectSummary>;
+  readonly localProjects?: ReadonlyArray<CheckoutProjectSummary>;
   readonly destinations: ReadonlyArray<BootstrapDestinationTarget>;
   readonly loadingDestinations?: boolean;
   readonly initialDestinationHostId?: HostId;

@@ -6,7 +6,7 @@ import {
   decodeFolderTurnRequestId,
   decodeThreadId,
   decodeProjectId,
-  WORK_TURN_CAPABILITIES,
+  FOLDER_TURN_CAPABILITIES,
 } from "@octant/contracts";
 import { FolderTurnClientFailure, createFolderTurnClient } from "./folderTurnClient";
 
@@ -70,7 +70,7 @@ describe("createFolderTurnClient", () => {
             status: "accepted",
             prompt: "Summarize the brief",
             transcript: [{ role: "user", text: "Summarize the brief" }],
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             version: 1,
             acceptedAt: "2026-08-11T12:00:00.000Z",
             updatedAt: "2026-08-11T12:00:00.000Z",
@@ -93,7 +93,7 @@ describe("createFolderTurnClient", () => {
               { role: "user", text: "Summarize the brief" },
               { role: "assistant", text: "Done", status: "completed" },
             ],
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             version: 2,
             acceptedAt: "2026-08-11T12:00:00.000Z",
             updatedAt: "2026-08-11T12:00:01.000Z",

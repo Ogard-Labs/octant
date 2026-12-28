@@ -11,7 +11,7 @@ import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "./ThreadHeaderActionsMenu";
 
 const threadId = "00000000-0000-4000-8000-000000000901";
-const chatView = {
+const folderlessView = {
   thread: { id: threadId, title: "Launch plan" },
 } as never;
 
@@ -27,7 +27,7 @@ function handlers() {
 }
 
 const exportClient = { exportThread: vi.fn(), readToolCallRecords: vi.fn() };
-const chatMenu = <FolderlessThreadActionsMenu exportClient={exportClient} view={chatView} />;
+const chatMenu = <FolderlessThreadActionsMenu exportClient={exportClient} view={folderlessView} />;
 const codeMenu = <ThreadHeaderActionsMenu mode="code" threadId={threadId} title="Launch plan" />;
 
 function headerMenu(

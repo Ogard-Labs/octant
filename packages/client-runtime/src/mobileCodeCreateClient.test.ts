@@ -4,7 +4,7 @@ import { decodeCodeDeliveryTarget, MAX_CODE_OPERATION_TEXT_BYTES } from "@octant
 import {
   MobileCodeCreationFailure,
   createMobileCodeFromPrompt,
-  fetchMobileCodeProjects,
+  fetchMobileCheckoutProjects,
   listMobileCodeProjects,
 } from "./mobileCodeCreateClient";
 import { decodeOperationEvidenceLine } from "./operationEvidenceLine";
@@ -581,7 +581,7 @@ describe("mobile Code creation", () => {
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    await expect(fetchMobileCodeProjects(transport)).resolves.toEqual([
+    await expect(fetchMobileCheckoutProjects(transport)).resolves.toEqual([
       { projectId, name: "Octant", root: "/repos/octant", version: 1 },
     ]);
     await expect(

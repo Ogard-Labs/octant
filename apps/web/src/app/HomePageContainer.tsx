@@ -36,7 +36,7 @@ export type HomeThreadStart =
       readonly projectId?: ProjectId;
     };
 
-type CodeProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
+type CheckoutProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 
 /** What Home's issue and checkout thread rows read from and open, beside the window's sources. */
 export interface HomePageRows {
@@ -47,7 +47,7 @@ export interface HomePageRows {
     | (() => Promise<{ readonly rows: ReadonlyArray<HomeLinearIssueRow> }>)
     | undefined;
   /** Code Projects a Linear issue may belong to, by the team or project each is bound to. */
-  readonly codeProjects?: ReadonlyArray<CodeProject> | undefined;
+  readonly checkoutProjects?: ReadonlyArray<CheckoutProject> | undefined;
   readonly onOpenThread?:
     | ((target: { readonly threadId: ThreadId; readonly projectId: ProjectId }) => void)
     | undefined;
@@ -208,7 +208,7 @@ export function useHomeIssues(
   // Read through a ref, so a page given a new callback keeps its reads.
   const start = useRef(onStartThread);
   start.current = onStartThread;
-  const { codeProjects, githubClient, loadOpenLinearIssues, onOpenIssues } = rows;
+  const { checkoutProjects, githubClient, loadOpenLinearIssues, onOpenIssues } = rows;
   return useMemo(() => {
     if (githubClient === undefined && loadOpenLinearIssues === undefined) return undefined;
     return {
@@ -217,7 +217,7 @@ export function useHomeIssues(
       onPickIssue: (issue) => start.current({ kind: "issue", issue }),
       onPickLinear: (row) => {
         const project = matchProjectForLinearIssue(
-          codeProjects ?? [],
+          checkoutProjects ?? [],
           row,
           row.isLegacyAccount === true && row.accountRef !== undefined
             ? { legacyAccountRef: row.accountRef }
@@ -239,5 +239,5 @@ export function useHomeIssues(
       },
       onOpenAll: onOpenIssues,
     };
-  }, [codeProjects, githubClient, loadOpenLinearIssues, onOpenIssues]);
+  }, [checkoutProjects, githubClient, loadOpenLinearIssues, onOpenIssues]);
 }

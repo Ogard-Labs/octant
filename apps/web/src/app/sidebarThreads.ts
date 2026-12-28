@@ -3,7 +3,7 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { coordinatorThreads } from "../code/coordinatorWorkerListing";
 import { isScratchProject } from "../projects/scratchProject";
-import type { ServerCodeProjects } from "../projects/serverProjectEntries";
+import type { ServerCheckoutProjects } from "../projects/serverProjectEntries";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadSearchThread } from "../shell/threadSearchViewModel";
 import type { ShellNavigationModel } from "./shellNavigationModel";
@@ -34,13 +34,13 @@ export function sidebarThreads(input: {
   readonly navigation: Pick<
     ShellNavigationModel,
     | "markedFolderlessThreadNavigation"
-    | "workProjectThreads"
+    | "folderProjectThreads"
     | "codeSidebarThreads"
     | "withProviderMark"
   >;
   readonly server: Pick<
-    ServerCodeProjects,
-    "projects" | "workProjects" | "allProjects" | "catalog"
+    ServerCheckoutProjects,
+    "projects" | "folderProjects" | "allProjects" | "catalog"
   >;
   readonly allProjects: ReadonlyArray<ProjectSummary>;
   readonly coordinators: boolean;
@@ -48,17 +48,17 @@ export function sidebarThreads(input: {
   const { navigation, server, readyModes } = input;
   const serverProjects = [
     ...(readyModes.includes(THREAD_ROUTE.checkout) ? server.projects : []),
-    ...(readyModes.includes(THREAD_ROUTE.folder) ? server.workProjects : []),
+    ...(readyModes.includes(THREAD_ROUTE.folder) ? server.folderProjects : []),
   ];
   const serverIds = new Set(
-    [...server.projects, ...server.workProjects, ...(server.allProjects ?? [])].map((project) =>
+    [...server.projects, ...server.folderProjects, ...(server.allProjects ?? [])].map((project) =>
       String(project.projectId),
     ),
   );
   const localIds = new Set<string>(input.allProjects.map((project) => project.id));
   const sources = {
     [THREAD_ROUTE.text]: navigation.markedFolderlessThreadNavigation,
-    [THREAD_ROUTE.folder]: navigation.workProjectThreads,
+    [THREAD_ROUTE.folder]: navigation.folderProjectThreads,
     [THREAD_ROUTE.checkout]: navigation.codeSidebarThreads,
   };
   const local: SidebarThread[] = [];

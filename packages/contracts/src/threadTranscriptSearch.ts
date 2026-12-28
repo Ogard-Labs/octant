@@ -6,9 +6,9 @@ import { ThreadId } from "./threadId";
 import {
   FolderlessTranscriptSearchMatchRange,
   FolderlessTurnId,
-  MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
-  MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
 } from "./folderlessThreads";
 import { CanvasId } from "./canvasIdentity";
 import { CodeOperationId } from "./codeOperations";
@@ -29,7 +29,7 @@ const TranscriptSearchHitFields = {
    */
   lifecycle: Schema.Literals(["active", "archived"]),
   projectId: ProjectId,
-  snippet: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH)),
+  snippet: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH)),
   matchRanges: Schema.optional(
     Schema.Array(FolderlessTranscriptSearchMatchRange).check(Schema.isMaxLength(8)),
   ),
@@ -44,9 +44,9 @@ export const FolderTranscriptSearchHit = Schema.Struct({
 export type FolderTranscriptSearchHit = typeof FolderTranscriptSearchHit.Type;
 
 export const FolderTranscriptSearch = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
   hits: Schema.Array(FolderTranscriptSearchHit).check(
-    Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS),
+    Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS),
   ),
   truncated: Schema.Boolean,
 });
@@ -56,28 +56,28 @@ export type FolderTranscriptSearch = typeof FolderTranscriptSearch.Type;
  * One Code message match: the provider turn, named by its operation, whose
  * prompt or reply holds the text.
  */
-export const CodeTranscriptSearchHit = Schema.Struct({
+export const CheckoutTranscriptSearchHit = Schema.Struct({
   threadId: ThreadId,
   operationId: CodeOperationId,
   ...TranscriptSearchHitFields,
 });
-export type CodeTranscriptSearchHit = typeof CodeTranscriptSearchHit.Type;
+export type CheckoutTranscriptSearchHit = typeof CheckoutTranscriptSearchHit.Type;
 
-export const CodeTranscriptSearch = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
-  hits: Schema.Array(CodeTranscriptSearchHit).check(
-    Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS),
+export const CheckoutTranscriptSearch = Schema.Struct({
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  hits: Schema.Array(CheckoutTranscriptSearchHit).check(
+    Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS),
   ),
   truncated: Schema.Boolean,
 });
-export type CodeTranscriptSearch = typeof CodeTranscriptSearch.Type;
+export type CheckoutTranscriptSearch = typeof CheckoutTranscriptSearch.Type;
 
 export const decodeFolderTranscriptSearch = Schema.decodeUnknownSync(
   FolderTranscriptSearch,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeTranscriptSearch = Schema.decodeUnknownSync(
-  CodeTranscriptSearch,
+export const decodeCheckoutTranscriptSearch = Schema.decodeUnknownSync(
+  CheckoutTranscriptSearch,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -151,9 +151,11 @@ export const ThreadSearchHit = Schema.Union([
 export type ThreadSearchHit = typeof ThreadSearchHit.Type;
 
 export const ThreadSearch = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
   scope: ThreadSearchScope,
-  hits: Schema.Array(ThreadSearchHit).check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS)),
+  hits: Schema.Array(ThreadSearchHit).check(
+    Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS),
+  ),
   truncated: Schema.Boolean,
   /** Modes the host could not search for this caller; their threads are not in `hits`. */
   unavailable: Schema.Array(ThreadRoute),
@@ -174,7 +176,7 @@ export const MAX_THREAD_FIND_MATCHES = 500;
  * host ranks them. Only a thread the caller lists is searched.
  */
 export const ThreadFind = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
   scope: ThreadSearchScope,
   hits: Schema.Array(ThreadSearchHit).check(Schema.isMaxLength(MAX_THREAD_FIND_MATCHES)),
   truncated: Schema.Boolean,

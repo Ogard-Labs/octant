@@ -2232,7 +2232,7 @@ describe("FolderlessTurnRunner", () => {
       answerTool: () => Effect.void,
     };
     // Composed before the run, as FolderlessThreadService composes a turn's tools.
-    const tools = providerSearchComposition(tainted).forChat({
+    const tools = providerSearchComposition(tainted).forFolderlessThread({
       thread: { ...thread(), researchEnabled: true, researchRouting: "automatic" },
       windowId: "window-1",
     });

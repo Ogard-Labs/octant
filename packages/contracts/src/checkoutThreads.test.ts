@@ -1053,7 +1053,7 @@ describe("Code persistence contracts", () => {
 
   it("decodes strict metadata-only Code journal payloads", () => {
     const decode = (codeContracts as Record<string, unknown>)[
-      "decodeCodePersistenceEventPayload"
+      "decodeCheckoutThreadPersistenceEventPayload"
     ] as ((eventName: string, payload: unknown) => unknown) | undefined;
     expect(decode).toBeTypeOf("function");
     if (decode === undefined) return;
@@ -1177,7 +1177,7 @@ describe("Code persistence contracts", () => {
     });
     expect(decodeCheckoutThreadCommand(change)).not.toHaveProperty("reviewFlowsByProject");
 
-    const decode = codeContracts.decodeCodePersistenceEventPayload;
+    const decode = codeContracts.decodeCheckoutThreadPersistenceEventPayload;
     for (const [eventName, kind] of [
       ["thread.created@1", "thread-created"],
       ["thread.updated@1", "thread-updated"],
@@ -1242,7 +1242,7 @@ describe("Code persistence contracts", () => {
       expect(() => decodeThreadWithCheckout({ ...thread, coordinatorChoices: refused })).toThrow();
     }
 
-    const decode = codeContracts.decodeCodePersistenceEventPayload;
+    const decode = codeContracts.decodeCheckoutThreadPersistenceEventPayload;
     for (const [eventName, kind] of [
       ["thread.created@1", "thread-created"],
       ["thread.updated@1", "thread-updated"],
@@ -1309,7 +1309,7 @@ describe("Code persistence contracts", () => {
     // remote for, without fabricating a PR-level outcome the user never
     // confirmed. New writes always stamp a confirmed `outcomeKind`.
     const decode = (codeContracts as Record<string, unknown>)[
-      "decodeCodePersistenceEventPayload"
+      "decodeCheckoutThreadPersistenceEventPayload"
     ] as ((eventName: string, payload: unknown) => unknown) | undefined;
     expect(decode).toBeTypeOf("function");
     if (decode === undefined) return;

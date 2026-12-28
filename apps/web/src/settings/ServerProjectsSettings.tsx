@@ -79,8 +79,8 @@ export interface ServerProjectsSettingsProps {
   readonly focusedSetting?: string | undefined;
   readonly terminalClient?: ProjectTerminalClient;
   readonly actionStoragePrefix?: string;
-  readonly codeProjectId?: ProjectId | undefined;
-  readonly workProjectId?: ProjectId | undefined;
+  readonly checkoutProjectId?: ProjectId | undefined;
+  readonly folderProjectId?: ProjectId | undefined;
   /**
    * Work's Strict default, which a server Work Project follows. Under Strict
    * its shell waits for Developer tools; outside it the shell is offered
@@ -373,7 +373,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                     ) : null}
                     {project.mode === THREAD_ROUTE.folder &&
                     (project.developerTools?.enabled === true || props.workStrict !== true) &&
-                    String(props.workProjectId) === String(project.id) &&
+                    String(props.folderProjectId) === String(project.id) &&
                     props.terminalClient !== undefined ? (
                       <ServerWorkProjectTerminal
                         key={String(project.id)}
@@ -389,8 +389,8 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                       <span className="shield-servers__row-actions min-w-0 max-w-full flex-wrap">
                         {String(
                           project.mode === THREAD_ROUTE.folder
-                            ? props.workProjectId
-                            : props.codeProjectId,
+                            ? props.folderProjectId
+                            : props.checkoutProjectId,
                         ) !== String(project.id) ? (
                           <>
                             <span>Open this Project to run actions and read suggestions.</span>
@@ -432,8 +432,8 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                           {...(props.terminalClient === undefined ||
                           String(
                             project.mode === THREAD_ROUTE.folder
-                              ? props.workProjectId
-                              : props.codeProjectId,
+                              ? props.folderProjectId
+                              : props.checkoutProjectId,
                           ) !== String(project.id)
                             ? {}
                             : { client: props.terminalClient })}
@@ -617,8 +617,8 @@ export function ServerAccess(props: {
   readonly cloudMachineProvisioningEnabled?: boolean | undefined;
   readonly terminalClient?: ProjectTerminalClient;
   readonly actionStoragePrefix?: string;
-  readonly codeProjectId?: ProjectId | undefined;
-  readonly workProjectId?: ProjectId | undefined;
+  readonly checkoutProjectId?: ProjectId | undefined;
+  readonly folderProjectId?: ProjectId | undefined;
   readonly workStrict?: boolean;
   readonly onOpenServerProject?: (project: ServerProject) => void;
   readonly onOpenRelayedPreview?: ServerProjectRelayedPreviewOpener;
@@ -650,8 +650,8 @@ export function ServerAccess(props: {
   const projects = (
     <ServerProjectsSettings
       cloudMachineProvisioningEnabled={props.cloudMachineProvisioningEnabled}
-      codeProjectId={props.codeProjectId}
-      workProjectId={props.workProjectId}
+      checkoutProjectId={props.checkoutProjectId}
+      folderProjectId={props.folderProjectId}
       {...(props.workStrict === undefined ? {} : { workStrict: props.workStrict })}
       {...(props.onOpenServerProject === undefined
         ? {}

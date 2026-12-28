@@ -54,7 +54,7 @@ describe("thread board pull-request join", () => {
       input: unknown,
     ) => ReturnType<typeof joinFolderBoardPullRequests>;
     const summaries = joinLegacyProjectEvidence({
-      workProjectId: projectId,
+      folderProjectId: projectId,
       promotions: new Map([
         [
           "proposal",

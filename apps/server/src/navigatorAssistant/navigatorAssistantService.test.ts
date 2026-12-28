@@ -72,7 +72,7 @@ interface ChatRecorder {
   thread: NavigatorAssistantThreadFacts | undefined;
 }
 
-function chatRecorder(options?: {
+function textRecorder(options?: {
   readonly startOn?: NavigatorAssistantModelRef;
   readonly refuseSelect?: boolean;
   readonly lifecycle?: string;
@@ -168,7 +168,7 @@ function service(input: {
 
 describe("NavigatorAssistantService", () => {
   it("carries the bound conversation so every Navigator surface reads one transcript", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
       chat: chat.port,
@@ -193,7 +193,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("restores a previously archived binding only on open and keeps the same transcript", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const transcript = [
       { role: "user", text: "Remember this", createdAt: TRANSCRIPT_TIME },
     ] as const;
@@ -221,7 +221,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("refuses a deleted binding without replacing or restoring it", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     chat.thread = {
       threadId: createdThreadId,
       version: 7 as NavigatorAssistantThreadFacts["version"],
@@ -240,7 +240,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("names one conversation for every front, so Zen's assistant binds it instead of minting another", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     // No default model: Zen's assistant may still be opened, and the surface
     // reports the configure state rather than being denied a conversation.
     const navigatorAssistant = service({ settings: {}, chat: chat.port });
@@ -255,7 +255,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("reports unavailable with the settings deep link when no default model is configured", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const navigatorAssistant = service({ settings: {}, chat: chat.port });
 
     const snapshot = navigatorAssistant.snapshot(windowId);
@@ -281,7 +281,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("creates the conversation when it is first opened, on the configured default model", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const bindings = bindingStore();
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
@@ -311,7 +311,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("reuses the one bound conversation instead of minting a second", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
       chat: chat.port,
@@ -325,7 +325,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("leaves no visible conversation behind when the binding write fails", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const bindings = flakyBindingStore(1);
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
@@ -355,7 +355,7 @@ describe("NavigatorAssistantService", () => {
     // The state a host restarts into when it died after claiming the binding
     // and before Chat committed the thread. The journal names the exact thread
     // id, so the next attempt completes that claim instead of stranding it.
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const bindings = bindingStore(createdThreadId);
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
@@ -370,7 +370,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("re-pins a conversation whose model drifted from the setting", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
       chat: chat.port,
@@ -395,7 +395,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("refuses to open when the configured model cannot be applied", async () => {
-    const chat = chatRecorder({ refuseSelect: true });
+    const chat = textRecorder({ refuseSelect: true });
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
       chat: chat.port,
@@ -415,7 +415,7 @@ describe("NavigatorAssistantService", () => {
     const probePending = new Promise<void>((resolve) => {
       releaseProbe = resolve;
     });
-    const chat = chatRecorder({
+    const chat = textRecorder({
       beforeSelectModel: async () => {
         await probePending;
       },
@@ -452,7 +452,7 @@ describe("NavigatorAssistantService", () => {
     const firstProbeGate = new Promise<void>((resolve) => {
       releaseFirstProbe = resolve;
     });
-    const chat = chatRecorder({
+    const chat = textRecorder({
       beforeSelectModel: async () => {
         selectCalls += 1;
         if (selectCalls === 1) {
@@ -489,7 +489,7 @@ describe("NavigatorAssistantService", () => {
 
   it("clears a failed open attempt so subsequent opens still pin the configured model", async () => {
     let failNext = true;
-    const chat = chatRecorder({
+    const chat = textRecorder({
       beforeSelectModel: async () => {
         if (failNext) {
           failNext = false;
@@ -516,7 +516,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("reports the configured model's image capability honestly", () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const unobserved = service({ settings: { defaultProvider: configured }, chat: chat.port });
     expect(unobserved.snapshot(windowId).imageInput).toBe("unknown");
 
@@ -531,7 +531,7 @@ describe("NavigatorAssistantService", () => {
   });
 
   it("refuses any command that is not the one open-conversation command", async () => {
-    const chat = chatRecorder();
+    const chat = textRecorder();
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
       chat: chat.port,

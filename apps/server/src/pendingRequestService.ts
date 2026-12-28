@@ -72,7 +72,7 @@ export interface PendingRequestSources {
   ) => Promise<ReadonlyArray<PendingRequest>>;
   /** Chat questions a running attempt is parked on; Chat has no per-window authority. */
   readonly chat: () => ReadonlyArray<PendingRequest>;
-  readonly chatSuggestions?: (threadId?: string) => ReadonlyArray<DecisionSuggestion>;
+  readonly folderlessSuggestions?: (threadId?: string) => ReadonlyArray<DecisionSuggestion>;
   /**
    * Subagents, and the agent itself, waiting on the person in a thread this
    * window can open. These rows carry no answer: they find the request, and
@@ -231,7 +231,7 @@ export class PendingRequestService {
         : [
             ...history.suggestions,
             ...(modes.includes(THREAD_ROUTE.text)
-              ? (this.#sources.chatSuggestions?.(threadId) ?? [])
+              ? (this.#sources.folderlessSuggestions?.(threadId) ?? [])
               : []),
           ]
             .filter(

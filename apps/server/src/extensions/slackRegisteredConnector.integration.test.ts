@@ -23,9 +23,9 @@ import { normalizeAgentPluginPackage } from "./agentPluginIngestion";
 import { McpServerSignIn } from "./mcpServerSignIn";
 import { AgentPluginMcpSessionManager } from "./agentPluginMcpSessionManager";
 import {
-  createExtensionChatResolver,
+  createFolderlessExtensionResolver,
   createStoredExtensionMaterialLoader,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 
 function memoryStore(): CredentialStore & { readonly values: Map<string, string> } {
   const values = new Map<string, string>();
@@ -402,7 +402,7 @@ describe.each([
         }),
       });
       const activeManager = manager;
-      const resolver = createExtensionChatResolver({
+      const resolver = createFolderlessExtensionResolver({
         snapshot: () => effective,
         resolveEffectiveState: () => effective,
         reconcileEffectiveState: (state) => activeManager.reconcile(state),

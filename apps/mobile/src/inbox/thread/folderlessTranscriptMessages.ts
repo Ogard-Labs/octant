@@ -1,4 +1,4 @@
-import { mobileChatMessages, type MobileChatMessage } from "@octant/client-runtime";
+import { mobileTextMessages, type MobileTextMessage } from "@octant/client-runtime";
 import type {
   FolderlessAttempt,
   FolderlessContentId,
@@ -8,7 +8,7 @@ import { withoutFollowUpBlocks } from "@octant/domain/folderless-message-parts";
 import { isLiveFolderlessAttempt } from "./turnActivity";
 import { t } from "../../language/translate";
 
-interface TranscriptMessage extends MobileChatMessage {
+interface TranscriptMessage extends MobileTextMessage {
   readonly reply?: {
     readonly refs: FolderlessAttempt["responseRefs"];
     readonly body: string;
@@ -20,7 +20,7 @@ interface TranscriptMessage extends MobileChatMessage {
 export function folderlessTranscriptMessages(
   view: FolderlessThreadView,
 ): ReadonlyArray<TranscriptMessage> {
-  const messages = mobileChatMessages(view);
+  const messages = mobileTextMessages(view);
   const byId = new Map(messages.map((message) => [message.content.contentId, message]));
   const rows = new Map<FolderlessContentId, TranscriptMessage>(byId);
   for (const turn of view.turns) {

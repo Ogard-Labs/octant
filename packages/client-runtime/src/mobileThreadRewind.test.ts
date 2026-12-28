@@ -14,7 +14,7 @@ import {
   composerAfterRewind,
   forkMobileFolderlessThread,
   forkMobileCheckoutThread,
-  mobileChatMessages,
+  mobileTextMessages,
   mobileCodeRewindFilesOffer,
   mobileCheckoutTurnTargets,
   mobileForkTitle,
@@ -50,7 +50,7 @@ function turn(n: number, user: number, reply: number | undefined, extra: object 
 }
 
 /** Three turns, the last one removed by an earlier rewind. */
-const chatView = {
+const folderlessView = {
   thread: {
     id: uuid(900),
     version: 7,
@@ -88,7 +88,7 @@ function transportReturning(body: unknown, status = 200) {
 
 describe("mobile fork and rewind", () => {
   it("leaves out the messages a rewind removed and names each message's targets", () => {
-    const messages = mobileChatMessages(chatView as never);
+    const messages = mobileTextMessages(folderlessView as never);
     expect(messages.map((message) => message.content.body)).toEqual([
       "one",
       "reply one",
@@ -121,7 +121,7 @@ describe("mobile fork and rewind", () => {
 
   it("orders Chat messages by active turn and attempt even when host content ids sort backwards", () => {
     const viewWithUuidSortedContents = {
-      thread: chatView.thread,
+      thread: folderlessView.thread,
       turns: [
         {
           id: uuid(1),
@@ -144,7 +144,7 @@ describe("mobile fork and rewind", () => {
       ],
     };
 
-    const messages = mobileChatMessages(viewWithUuidSortedContents as never);
+    const messages = mobileTextMessages(viewWithUuidSortedContents as never);
     expect(messages.map((message) => message.content.body)).toEqual([
       "first prompt",
       "later retry reply",
@@ -155,7 +155,7 @@ describe("mobile fork and rewind", () => {
 
   it("keeps Sees images descriptions and citation snippets out of visible Chat messages", () => {
     const viewWithAuxiliaryContents = {
-      thread: chatView.thread,
+      thread: folderlessView.thread,
       turns: [
         {
           id: uuid(1),
@@ -190,7 +190,7 @@ describe("mobile fork and rewind", () => {
       ],
     };
 
-    const messages = mobileChatMessages(viewWithAuxiliaryContents as never);
+    const messages = mobileTextMessages(viewWithAuxiliaryContents as never);
     expect(messages.map((message) => message.content.body)).toEqual([
       "What is on this screen?",
       "It is a sign-in form.",
@@ -238,7 +238,7 @@ describe("mobile fork and rewind", () => {
   it("sends the Chat rewind on the thread's version and the first turn it removes", async () => {
     const { transport, authenticatedFetch } = transportReturning({
       kind: "thread-rewound",
-      thread: { ...chatView.thread },
+      thread: { ...folderlessView.thread },
       rewindId: uuid(70),
       fromTurnId: uuid(2),
       removedTurnIds: [uuid(2)],
@@ -247,7 +247,7 @@ describe("mobile fork and rewind", () => {
     await expect(
       rewindMobileFolderlessThread({
         transport,
-        thread: chatView.thread as never,
+        thread: folderlessView.thread as never,
         fromTurnId: uuid(2),
       }),
     ).rejects.toThrow(); // the fixture thread is not a full thread, so the host answer is refused
@@ -266,7 +266,7 @@ describe("mobile fork and rewind", () => {
     await expect(
       forkMobileFolderlessThread({
         transport,
-        thread: chatView.thread as never,
+        thread: folderlessView.thread as never,
         throughTurnId: uuid(1),
       }),
     ).rejects.toMatchObject({
@@ -547,15 +547,15 @@ describe("mobile fork and rewind", () => {
       { operationId: uuid(2), status: "completed", prompt: "second", sender },
     ];
     const chat = {
-      ...chatView,
-      turns: chatView.turns.map((turn) => ({ ...turn, sender })),
+      ...folderlessView,
+      turns: folderlessView.turns.map((turn) => ({ ...turn, sender })),
     } as never;
     for (const targets of [
       mobileFolderTurnTargets(work, 1, "user"),
       mobileFolderTurnTargets(work, 0, "assistant"),
       mobileCheckoutTurnTargets(code, 1, "user"),
       mobileCheckoutTurnTargets(code, 0, "assistant"),
-      mobileChatMessages(chat)[0]?.targets,
+      mobileTextMessages(chat)[0]?.targets,
     ]) {
       expect(targets?.rewindFromId).toBeDefined();
       expect(targets).not.toHaveProperty("rewindPrompt");

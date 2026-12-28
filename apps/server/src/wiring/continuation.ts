@@ -2,7 +2,7 @@ import { THREAD_ROUTE, MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thre
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import {
   readToolEnabledThreadWithoutFolder,
-  readToolEnabledChatView,
+  readToolEnabledTextView,
 } from "../chat/folderlessToolAuthority";
 import {
   storedUsageLimitDefaultRecords,
@@ -38,16 +38,16 @@ import {
 } from "@octant/contracts";
 import { Effect } from "effect";
 import {
-  codeRestartResumability,
+  checkoutThreadRestartResumability,
   continueCheckoutTurnsCutOffByRestart,
-  createCodeRestartContinuationAttempts,
-} from "../code/codeRestartContinuation";
+  createCheckoutThreadRestartContinuationAttempts,
+} from "../code/checkoutThreadRestartContinuation";
 import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
 import {
   releaseQueueBehindRestartContinuation,
   restartContinuationId,
 } from "../harness/restartContinuation";
-import { QUIT_HOLD_DETAIL } from "../code/codeRestartContinuation";
+import { QUIT_HOLD_DETAIL } from "../code/checkoutThreadRestartContinuation";
 import {
   continueThreadTurnsCutOffByRestart,
   HOLD_DETAIL,
@@ -242,7 +242,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       uuid: randomUUID,
       [THREAD_ROUTE.text]: {
         readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
-        readThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
+        readThreadView: (threadId) => readToolEnabledTextView(persistence, threadId),
         execute: (input, executionContext) =>
           folderlessThreadService.execute(input, executionContext),
         compacting: (threadId) =>
@@ -473,7 +473,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
     const newestTurnKey = (mode: string, threadId: string): string | undefined => {
       const key =
         mode === THREAD_ROUTE.text
-          ? readToolEnabledChatView(persistence, decodeThreadId(threadId))?.turns.at(-1)?.id
+          ? readToolEnabledTextView(persistence, decodeThreadId(threadId))?.turns.at(-1)?.id
           : mode === THREAD_ROUTE.folder
             ? folderTurnProjection.latestForThread(decodeThreadId(threadId))?.requestId
             : mode === THREAD_ROUTE.checkout
@@ -748,7 +748,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         [THREAD_ROUTE.text]: noteRunningParent(
           createFolderlessSideTaskReportDeliveryPort({
             readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
-            readThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
+            readThreadView: (threadId) => readToolEnabledTextView(persistence, threadId),
             chat: folderlessThreadService,
           }),
           (threadId) =>
@@ -815,7 +815,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
     );
     const reportFailureWake = new SideTaskReportFailureWake({
       folderlessTurnMark: (threadId, turnId) =>
-        readToolEnabledChatView(persistence, threadId)?.turns.find(
+        readToolEnabledTextView(persistence, threadId)?.turns.find(
           (turn) => String(turn.id) === turnId,
         )?.delivery,
       folderTurnMark: (requestId) => folderTurnProjection.lookup(requestId)?.delivery,
@@ -833,7 +833,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         }
         return undefined;
       },
-      wakeChat: (threadId) => folderlessThreadService.noteReportTurnFailed(threadId),
+      wakeFolderlessThread: (threadId) => folderlessThreadService.noteReportTurnFailed(threadId),
       wakeWork: (threadId) => deps.folderThreadService.noteReportTurnFailed(threadId),
       wakeCode: (threadId) => {
         if (deps.checkoutThreadService instanceof CheckoutThreadService)
@@ -1015,7 +1015,7 @@ function startRestartContinuation(deps: ContinuationDependencies): {
             )
             .map((entry: HostRestartRecovery["held"][number]) => entry.threadId),
         ),
-        attempts: createCodeRestartContinuationAttempts(deps.persistence.connection),
+        attempts: createCheckoutThreadRestartContinuationAttempts(deps.persistence.connection),
         coordinator: deps.coordinatorService,
       }),
       "Coordinator wake",
@@ -1060,7 +1060,7 @@ export function cutOffToolCallHold(deps: {
   };
 }
 
-export interface ChatRestartContinuationDependencies {
+export interface FolderlessThreadRestartContinuationDependencies {
   readonly cutOff: ReadonlyArray<FolderlessAttemptCutOffByRestart>;
   /** The previous host stopped because a person quit it (personQuit.ts). */
   readonly quitByPerson: boolean;
@@ -1077,7 +1077,7 @@ export interface ChatRestartContinuationDependencies {
 }
 
 /** Continues the Chat answers this start interrupted (docs/design/journal-and-replay.md, Chat restart recovery). */
-export function continueFolderlessTurns(deps: ChatRestartContinuationDependencies) {
+export function continueFolderlessTurns(deps: FolderlessThreadRestartContinuationDependencies) {
   const { chat, cutOff } = deps;
   const byAttempt = new Map(cutOff.map((cut) => [String(cut.attemptId), cut] as const));
   return continueThreadTurnsCutOffByRestart({
@@ -1092,7 +1092,7 @@ export function continueFolderlessTurns(deps: ChatRestartContinuationDependencie
       return cut === undefined ? { kind: "settled" } : chat.restartContinuationReadiness(cut);
     },
     enabled: deps.enabled,
-    attempts: createCodeRestartContinuationAttempts(deps.connection),
+    attempts: createCheckoutThreadRestartContinuationAttempts(deps.connection),
     liftHarnessRecovery: deps.liftHarnessRecovery,
     uncertainToolCall: (turn) => deps.uncertainToolCall(turn),
     // A host continuation is an ordinary send under its one submission
@@ -1137,7 +1137,7 @@ export function continueFolderlessTurns(deps: ChatRestartContinuationDependencie
 }
 
 /** What continuing Work turns after a restart reads and does. */
-export interface WorkRestartContinuationDependencies {
+export interface FolderThreadRestartContinuationDependencies {
   readonly cutOff: ReadonlyArray<FolderTurnCutOffByRestart>;
   /** The previous host stopped because a person quit it (personQuit.ts). */
   readonly quitByPerson: boolean;
@@ -1183,7 +1183,7 @@ export interface WorkRestartContinuationDependencies {
  * rounds) continues unless the setting, the thread's switch, Work itself or a
  * person's quit holds it. A held loop is paused with `held-after-restart`.
  */
-export async function continueFolderTurns(deps: WorkRestartContinuationDependencies) {
+export async function continueFolderTurns(deps: FolderThreadRestartContinuationDependencies) {
   const { goalLoops } = deps;
   // The round a restart cut off is charged and recorded first, so the
   // crash-loop count below reads it.
@@ -1257,7 +1257,7 @@ export async function continueFolderTurns(deps: WorkRestartContinuationDependenc
 const LOOP_CRASH_LOOP_DETAIL =
   "Octant stopped during this thread's goal loop rounds three times in a row. Check it before resuming the loop.";
 
-function continueCutOffFolderTurns(deps: WorkRestartContinuationDependencies) {
+function continueCutOffFolderTurns(deps: FolderThreadRestartContinuationDependencies) {
   const { cutOff, work } = deps;
   const byRequest = new Map(cutOff.map((cut) => [String(cut.requestId), cut] as const));
   return continueThreadTurnsCutOffByRestart({
@@ -1274,7 +1274,7 @@ function continueCutOffFolderTurns(deps: WorkRestartContinuationDependencies) {
         : work.restartContinuationReadiness(deps.readThread(decodeThreadId(turn.threadId)), cut);
     },
     enabled: deps.enabled,
-    attempts: createCodeRestartContinuationAttempts(deps.connection),
+    attempts: createCheckoutThreadRestartContinuationAttempts(deps.connection),
     liftHarnessRecovery: deps.liftHarnessRecovery,
     uncertainToolCall: (turn) => deps.uncertainToolCall(turn),
     dispatch: async (turn, continuation, prompt) => {
@@ -1374,7 +1374,7 @@ function continueAgentRuns(deps: ContinuationDependencies, quitByPerson: boolean
     uncertainToolCall: (run) =>
       uncertainToolCallHold(deps.toolEffectLedger.certainty(String(run.id)), "child"),
     latestStartVersion: (run) => agentRunPersistence.latestStartVersion(run.id),
-    attempts: createCodeRestartContinuationAttempts(persistence.connection),
+    attempts: createCheckoutThreadRestartContinuationAttempts(persistence.connection),
     // The parent's live grant is read again inside the resume, after its
     // preflight yields, exactly as a person's Resume reads it.
     resume: async (run, message) => {
@@ -1396,7 +1396,7 @@ function continueAgentRuns(deps: ContinuationDependencies, quitByPerson: boolean
   });
 }
 
-export type CodeRestartContinuationDependencies = {
+export type CheckoutThreadRestartContinuationDependencies = {
   readonly persistence: Pick<
     ContinuationDependencies["persistence"],
     | "checkoutTurnsCutOffByRestart"
@@ -1430,7 +1430,7 @@ export type CodeRestartContinuationDependencies = {
 
 /** Continues the Code turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
 export function continueCheckoutTurns(
-  deps: CodeRestartContinuationDependencies,
+  deps: CheckoutThreadRestartContinuationDependencies,
   quitByPerson: boolean,
 ): Promise<HostRestartRecovery | undefined> {
   const {
@@ -1450,7 +1450,7 @@ export function continueCheckoutTurns(
     runtimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
     enabled: () => persistence.readCheckoutSettings()?.settings.restartContinuation !== false,
     uncertainToolCall: cutOffToolCallHold(deps),
-    attempts: createCodeRestartContinuationAttempts(persistence.connection),
+    attempts: createCheckoutThreadRestartContinuationAttempts(persistence.connection),
     resumability: (thread, continuation, cutOffOperationId) => {
       const receipt = moveHead(persistence.journal, INCOMING_MOVE, cutOffOperationId)?.record;
       if (receipt?.[MOVE_FIELD.checkoutStart] && receipt.destinationThreadId === thread.id)
@@ -1459,7 +1459,7 @@ export function continueCheckoutTurns(
           detail:
             "The first message after a move was interrupted. Check this thread before continuing.",
         };
-      return codeRestartResumability(
+      return checkoutThreadRestartResumability(
         codeBoardEventStore.providerSessionForThread(thread.id, continuation),
         thread,
         cutOffOperationId,

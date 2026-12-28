@@ -1443,7 +1443,7 @@ export function useShellController(options: ShellControllerOptions) {
     activatePane,
     announcement: announcementEvent.message,
     // The host reads a window's checkout threads only in this Project.
-    boundCodeProjectId: authoritative?.workspace.contextByMode.code.projectId ?? undefined,
+    boundCheckoutProjectId: authoritative?.workspace.contextByMode.code.projectId ?? undefined,
     announcementSequence: announcementEvent.sequence,
     availableSurfaces,
     clearFocus,

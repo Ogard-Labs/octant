@@ -28,8 +28,8 @@ import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   decodeThreadWorkingDirectory,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
-  type CodeTranscriptSearch,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  type CheckoutTranscriptSearch,
   type ThreadFinishedReceipt,
   type ThreadTouchedIssue,
   type ThreadTouchedIssues,
@@ -281,7 +281,7 @@ import {
 } from "../persistence/journalErrors";
 import { ProjectionApplicationFailed } from "../persistence/projection";
 import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
-import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
+import type { CheckoutTranscriptSearchRows } from "../persistence/checkoutTranscriptSearchProjection";
 import { boardMembers, boardRuntimeActivityFromWorks } from "./checkoutBoardService";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
@@ -384,7 +384,7 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-const CODE_SETTINGS_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-000000000020");
+const CHECKOUT_SETTINGS_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-000000000020");
 const CODE_CHECKOUT_RECOVERY_PROBE_PATH = decodeCodeRelativePath("package.json");
 
 /**
@@ -625,7 +625,7 @@ function profileContextSnapshot(profiled: ProfiledThreadAuthority): {
   return { profileContext: profiled.profileContext };
 }
 
-export interface CodePersistencePort {
+export interface CheckoutThreadPersistencePort {
   readonly journal: Pick<Journal, "append" | "replay" | "replayAggregate"> &
     Partial<Pick<Journal, "transaction">>;
   readonly readCheckoutSettings: () => { readonly settings: CheckoutSettings } | undefined;
@@ -641,10 +641,10 @@ export interface CodePersistencePort {
     readonly limit: number;
   }) => ReadonlyArray<ThreadWithCheckout>;
   /** Message search over listed threads; absent where the host keeps no search projection. */
-  readonly searchCodeTranscript?: (
+  readonly searchCheckoutTranscript?: (
     query: string,
     visibleThreadIds: ReadonlySet<string>,
-  ) => CodeTranscriptSearchRows;
+  ) => CheckoutTranscriptSearchRows;
   /** The thread a Code Project designated as its planner; absent where the host keeps none. */
   readonly readCodePlannerThreadId?: (projectId: ProjectId) => ThreadId | undefined;
   readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
@@ -1160,7 +1160,7 @@ export interface CheckoutThreadServiceOptions {
     ) => ReadonlyArray<AttributionCapture>;
     readonly read: LineAttribution["read"];
   };
-  readonly persistence: CodePersistencePort;
+  readonly persistence: CheckoutThreadPersistencePort;
   /** How many coordinators a Code Project may hold, read from Settings at each change; absent is 4. */
   readonly coordinatorsPerProject?: () => number;
   /**
@@ -1782,7 +1782,7 @@ export class CheckoutThreadService {
     }
   >();
   readonly #moveHeld: ((id: string) => boolean) | undefined;
-  readonly #persistence: CodePersistencePort;
+  readonly #persistence: CheckoutThreadPersistencePort;
   readonly #coordinatorsPerProject: (() => number) | undefined;
   readonly #modelRolesInSettings:
     | (() => Pick<NativeHarnessRoutingConfiguration, "slots">)
@@ -2087,13 +2087,13 @@ export class CheckoutThreadService {
   async searchTranscript(
     authenticatedWindowId: WindowId,
     query: string,
-  ): Promise<CodeTranscriptSearch> {
+  ): Promise<CheckoutTranscriptSearch> {
     const trimmed = query.trim();
     if (trimmed.length === 0) return { query: "", hits: [], truncated: false };
-    if (trimmed.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
+    if (trimmed.length > MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
       throw this.#failure("invalid", "Transcript search query is too long.");
     }
-    const search = this.#persistence.searchCodeTranscript;
+    const search = this.#persistence.searchCheckoutTranscript;
     if (search === undefined) throw this.#failure("unavailable", "Message search is unavailable.");
     const threads = new Map(
       (await this.#visibleThreads(authenticatedWindowId, "all")).map(
@@ -2101,7 +2101,7 @@ export class CheckoutThreadService {
       ),
     );
     const found = search(trimmed, new Set(threads.keys()));
-    const hits: CodeTranscriptSearch["hits"][number][] = [];
+    const hits: CheckoutTranscriptSearch["hits"][number][] = [];
     for (const match of found.matches) {
       const thread = threads.get(String(match.threadId));
       if (thread === undefined) continue;
@@ -5023,7 +5023,7 @@ export class CheckoutThreadService {
     this.#inUnit(() => {
       this.#append(
         "code-settings",
-        CODE_SETTINGS_AGGREGATE_ID,
+        CHECKOUT_SETTINGS_AGGREGATE_ID,
         command.expectedVersion,
         "code.settings-updated@1",
         { kind: "settings-updated", settings },

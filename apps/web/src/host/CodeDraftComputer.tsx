@@ -47,11 +47,11 @@ const PairComputer = lazy(() =>
     default: module.PairedComputersSettingsSection,
   })),
 );
-type CodeProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
+type CheckoutProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
 
 interface DestinationProps {
   readonly host: FederatedHostLifecycleSnapshot;
-  readonly project: CodeProject | null;
+  readonly project: CheckoutProject | null;
   readonly computers: CodeDraftComputers;
   readonly stack: HostFederationStack;
 }
@@ -159,7 +159,7 @@ function ReadyComputer({
   // A folder name is not a repository identity. An explicit link also works
   // for unconnected folders, but never overrides contradictory Git identities.
   const matches = reading.active.filter(
-    (other): other is CodeProject =>
+    (other): other is CheckoutProject =>
       other.type === THREAD_ROUTE.checkout &&
       other.lifecycle === "active" &&
       canLinkProjects(project, other) &&
@@ -255,7 +255,7 @@ export default function CodeDraftComputer(props: {
   readonly hosts: ReadonlyArray<HostIdentity>;
   readonly selectedHostId: HostId | undefined;
   readonly onSelectHost: ((hostId: HostId) => void) | undefined;
-  readonly project: CodeProject | null;
+  readonly project: CheckoutProject | null;
   readonly computers: CodeDraftComputers;
   readonly busy: boolean;
   readonly hasLocalContext: boolean;

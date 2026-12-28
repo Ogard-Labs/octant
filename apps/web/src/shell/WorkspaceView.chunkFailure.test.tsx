@@ -76,7 +76,7 @@ function props(): WorkspaceViewProps {
     onArchiveProject: vi.fn(),
     onClearFocus: vi.fn(),
     onClosePane: vi.fn(),
-    onCreateChat: vi.fn(),
+    onCreateFolderlessThread: vi.fn(),
     onCommitResize: vi.fn(),
     onFocus: vi.fn(),
     onOpenCheckoutThread: vi.fn(),

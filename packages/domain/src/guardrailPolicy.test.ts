@@ -25,7 +25,7 @@ import {
   windowsStrictRuntimeRefusal,
   WINDOWS_KEPT_SANDBOX_REFUSAL,
   WINDOWS_SANDBOX_OPERATION_REFUSAL,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   outsideContentRecordedOnly,
   permissionModeOf,
@@ -44,7 +44,7 @@ import {
   folderTurnCapabilityFacts,
   workLevelChangeTarget,
   folderAccessOfMode,
-  workProjectNewThreadAccess,
+  folderProjectNewThreadAccess,
 } from "./guardrailPolicy";
 
 const claudeOrCodex = { providerReview: true, providerSandbox: true } as const;
@@ -52,12 +52,12 @@ const wrappedRuntime = { providerReview: false, providerSandbox: false } as cons
 
 describe("guardrail levels", () => {
   it("starts a Work Project's new threads at its own mode, else the saved Work default, else Ask first", () => {
-    expect(workProjectNewThreadAccess({ defaultPermissionMode: "full-access" }, "auto")).toBe(
+    expect(folderProjectNewThreadAccess({ defaultPermissionMode: "full-access" }, "auto")).toBe(
       "full-access",
     );
-    expect(workProjectNewThreadAccess({}, "auto")).toBe("auto");
+    expect(folderProjectNewThreadAccess({}, "auto")).toBe("auto");
     // Settings › Threads never saved: new folder threads start at Ask first.
-    expect(workProjectNewThreadAccess({}, undefined)).toBe("ask-first");
+    expect(folderProjectNewThreadAccess({}, undefined)).toBe("ask-first");
   });
 
   it("maps every stored posture onto one level, so old journals replay onto the same level", () => {
@@ -469,7 +469,7 @@ describe("levels on a Windows host (Windows Strict, phase 1)", () => {
             strict,
             driverKind: "codex",
           }),
-        ).toEqual({ status: "refused", reason: WINDOWS_STRICT_CHAT_REFUSAL });
+        ).toEqual({ status: "refused", reason: WINDOWS_STRICT_FOLDERLESS_REFUSAL });
       }
       expect(
         windowsProviderLaunch({
@@ -674,7 +674,7 @@ describe("a Project's highest level", () => {
         settings: { defaultAccess: "auto" },
       }),
     ).toBe("ask-first");
-    expect(workProjectNewThreadAccess({ accessLimit: "no-full-access" }, "full-access")).toBe(
+    expect(folderProjectNewThreadAccess({ accessLimit: "no-full-access" }, "full-access")).toBe(
       "ask-first",
     );
   });

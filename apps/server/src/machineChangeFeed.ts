@@ -161,17 +161,17 @@ export class MachineChangeFeed {
   }): void {
     const topics = new Set<MachineChangeTopic>();
     let workSettingsChanged = false;
-    let wakeChatWaiters = false;
+    let wakeTextWaiters = false;
     for (const event of input.events) {
       if (event.aggregateType === "work-settings") workSettingsChanged = true;
       const mode = this.#onlyModeChanged(event);
       const changes = (topic: MachineChangeTopic) =>
         mode === undefined || !topic.endsWith("-navigation") || topic === `${mode}-navigation`;
       for (const topic of topicsForEvent(event)) if (changes(topic)) topics.add(topic);
-      if (isChatStreamDeltaEvent(event)) {
+      if (isFolderlessThreadStreamDeltaEvent(event)) {
         // Streaming text/tool/citation chunks wake held text thread streams
         // without broadcasting a sidebar navigation invalidation to every window.
-        wakeChatWaiters = true;
+        wakeTextWaiters = true;
       }
       if (this.#auxiliaryDurableListsChanged(event)) {
         topics.add("browser-captures");
@@ -186,7 +186,7 @@ export class MachineChangeFeed {
       }
     }
     this.publish([...topics], workSettingsChanged);
-    if (wakeChatWaiters && !topics.has(THREAD_NAVIGATION_TOPIC.text)) {
+    if (wakeTextWaiters && !topics.has(THREAD_NAVIGATION_TOPIC.text)) {
       this.#wakeWaiters([THREAD_NAVIGATION_TOPIC.text]);
     }
   }
@@ -575,7 +575,7 @@ function topicsForEvent(event: {
   if (aggregateType === "decision-review")
     return [THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType === "thread.text" || aggregateType.startsWith("chat-")) {
-    return isChatStreamDeltaEvent(event) ? [] : [THREAD_NAVIGATION_TOPIC.text];
+    return isFolderlessThreadStreamDeltaEvent(event) ? [] : [THREAD_NAVIGATION_TOPIC.text];
   }
   // A compaction of a Chat session ends on the thread's context ledger, and
   // its outcome rides the thread's held stream, which wakes on Chat changes.
@@ -588,7 +588,7 @@ function topicsForEvent(event: {
     return [THREAD_NAVIGATION_TOPIC.folder];
   if (aggregateType === "code-operation") {
     const kind = codeOperationEventKind(event.payload);
-    return kind === undefined || CODE_NAVIGATION_EVENT_KINDS.has(kind)
+    return kind === undefined || CHECKOUT_NAVIGATION_EVENT_KINDS.has(kind)
       ? [THREAD_NAVIGATION_TOPIC.checkout]
       : [];
   }
@@ -629,7 +629,7 @@ function steeredMessageMode(payload: unknown): unknown {
     : undefined;
 }
 
-const CODE_NAVIGATION_EVENT_KINDS = new Set([
+const CHECKOUT_NAVIGATION_EVENT_KINDS = new Set([
   "conversation-turn-started",
   "operation-state",
   "terminal-state-changed",
@@ -660,20 +660,20 @@ function compactionOutcomeSubjectType(event: {
   return typeof aggregateType === "string" ? aggregateType : undefined;
 }
 
-const CHAT_STREAM_DELTA_EVENT_NAMES = new Set([
+const FOLDERLESS_STREAM_DELTA_EVENT_NAMES = new Set([
   "chat.attempt-response-appended@1",
   "chat.attempt-tool-step@1",
   "chat.citation-recorded@1",
 ]);
 
-function isChatStreamDeltaEvent(event: {
+function isFolderlessThreadStreamDeltaEvent(event: {
   readonly aggregateType: string;
   readonly eventName?: string;
 }): boolean {
   return (
     (event.aggregateType === "thread.text" || event.aggregateType.startsWith("chat-")) &&
     event.eventName !== undefined &&
-    CHAT_STREAM_DELTA_EVENT_NAMES.has(event.eventName)
+    FOLDERLESS_STREAM_DELTA_EVENT_NAMES.has(event.eventName)
   );
 }
 

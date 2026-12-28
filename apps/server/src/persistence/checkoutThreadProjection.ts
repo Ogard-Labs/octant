@@ -61,8 +61,8 @@ import type { Projection } from "./projection";
 import type { Journal } from "./journal";
 import {
   assertCheckoutThreadProjectionSchema,
-  CODE_PROJECTION_SCHEMA_VERSION,
-  CODE_SETTINGS_KEY,
+  CHECKOUT_PROJECTION_SCHEMA_VERSION,
+  CHECKOUT_SETTINGS_KEY,
   type CodeCheckoutProjectionRow,
   type CodeFileProjectionRow,
   type CodeRuntimeProjectionRow,
@@ -70,12 +70,14 @@ import {
   type CheckoutSettingsProjectionRow,
   type CheckoutThreadActivityProjectionRow,
   type ProjectedCheckoutSettings,
-} from "./codePersistenceSchema";
+} from "./checkoutThreadPersistenceSchema";
 import type { SqliteConnection } from "./sqlitePort";
 import { keptRowsOf } from "./keptRows";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateIdSchema);
-export const CODE_SETTINGS_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-000000000020");
+export const CHECKOUT_SETTINGS_AGGREGATE_ID = decodeAggregateId(
+  "00000000-0000-4000-8000-000000000020",
+);
 
 const codeEventNames = new Set<string>([
   ...CODE_EVENT_NAMES,
@@ -118,7 +120,7 @@ export class CheckoutThreadProjection implements Projection {
       case "code.settings-updated@1": {
         assertEnvelope(
           event.aggregateType === "code-settings" &&
-            String(event.aggregateId) === String(CODE_SETTINGS_AGGREGATE_ID),
+            String(event.aggregateId) === String(CHECKOUT_SETTINGS_AGGREGATE_ID),
         );
         const settings = decodeProjection(
           () => decodeCheckoutSettingsUpdated(event.payload).settings,
@@ -137,8 +139,8 @@ export class CheckoutThreadProjection implements Projection {
             WHERE excluded.aggregate_version > code_settings_projection.aggregate_version
           `)
           .run(
-            CODE_SETTINGS_KEY,
-            CODE_PROJECTION_SCHEMA_VERSION,
+            CHECKOUT_SETTINGS_KEY,
+            CHECKOUT_PROJECTION_SCHEMA_VERSION,
             JSON.stringify(settings),
             event.aggregateVersion,
             event.globalSequence,
@@ -274,7 +276,7 @@ function upsertPlannerDesignation(
     .run(
       designation.projectId,
       designation.kind === "designated" ? designation.plannerThreadId : null,
-      CODE_PROJECTION_SCHEMA_VERSION,
+      CHECKOUT_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(designation),
       event.aggregateVersion,
       event.globalSequence,
@@ -305,7 +307,7 @@ function upsertPlannerProposal(
       proposal.id,
       proposal.projectId,
       proposal.status,
-      CODE_PROJECTION_SCHEMA_VERSION,
+      CHECKOUT_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(proposal),
       event.aggregateVersion,
       event.globalSequence,
@@ -431,7 +433,7 @@ function upsertThreadActivity(
         last_turn_at = coalesce(excluded.last_turn_at, checkout_activity_projection.last_turn_at)
       WHERE excluded.last_sequence > checkout_activity_projection.last_sequence
     `)
-    .run(threadId, CODE_PROJECTION_SCHEMA_VERSION, globalSequence, turnAt);
+    .run(threadId, CHECKOUT_PROJECTION_SCHEMA_VERSION, globalSequence, turnAt);
 }
 
 function upsertFollowUp(
@@ -454,7 +456,7 @@ function upsertFollowUp(
     `)
     .run(
       followUp.threadId,
-      CODE_PROJECTION_SCHEMA_VERSION,
+      CHECKOUT_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(followUp),
       followUp.state,
       event.aggregateVersion,
@@ -567,7 +569,7 @@ function upsertReviewFinding(
       finding.fileId,
       finding.severity,
       finding.state,
-      CODE_PROJECTION_SCHEMA_VERSION,
+      CHECKOUT_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(finding),
       event.aggregateVersion,
       finding.updatedAt,
@@ -600,7 +602,7 @@ function upsertCheckout(
       checkout.id,
       checkout.repositoryId,
       checkout.availability,
-      CODE_PROJECTION_SCHEMA_VERSION,
+      CHECKOUT_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(checkout),
       event.aggregateVersion,
       checkout.observedAt,
@@ -649,7 +651,7 @@ function upsertFile(
       file.digest,
       file.byteLength,
       file.state,
-      CODE_PROJECTION_SCHEMA_VERSION,
+      CHECKOUT_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(file),
       event.aggregateVersion,
       file.updatedAt,
@@ -698,7 +700,7 @@ function upsertRuntimeWork(
       evidence?.evidenceContentId ?? null,
       evidence?.digest ?? null,
       evidence?.byteLength ?? null,
-      CODE_PROJECTION_SCHEMA_VERSION,
+      CHECKOUT_PROJECTION_SCHEMA_VERSION,
       JSON.stringify(work),
       event.aggregateVersion,
       work.updatedAt,
@@ -712,7 +714,7 @@ export function readCheckoutSettings(
 ): ProjectedCheckoutSettings | undefined {
   const row = connection
     .prepare("SELECT * FROM code_settings_projection WHERE projection_key = ?")
-    .get(CODE_SETTINGS_KEY) as CheckoutSettingsProjectionRow | undefined;
+    .get(CHECKOUT_SETTINGS_KEY) as CheckoutSettingsProjectionRow | undefined;
   if (row === undefined) return undefined;
   assertCheckoutThreadProjectionSchema(row.schema_version);
   const settings = decodeCheckoutSettings(JSON.parse(row.settings_json));
@@ -1273,7 +1275,7 @@ export interface CheckoutTurnCutOffByRestart {
   readonly operationId: string;
 }
 
-export function reconcileCodeRestart(input: {
+export function reconcileCheckoutThreadRestart(input: {
   readonly connection: SqliteConnection;
   readonly journal: Journal;
   readonly reconciledAt: string;

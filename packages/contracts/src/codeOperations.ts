@@ -70,7 +70,7 @@ import {
   CreateManagedCheckoutThreadCommand,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
-  MAX_CODE_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
   PreviewableImageMediaType,
   WorktreeReceiptId,
 } from "./checkoutThreads";
@@ -876,10 +876,10 @@ const PushGit = Schema.Struct({
         command.confirmation.refspec === `${command.localRef}:${command.remoteRef}`,
     ),
   );
-export const MAX_CODE_TURN_CHANGED_PATHS = 32;
+export const MAX_CHECKOUT_TURN_CHANGED_PATHS = 32;
 const CodeCheckpointTrees = Schema.Struct({ worktree: GitObjectId, index: GitObjectId });
 const RewindPaths = Schema.Array(CodeRelativePath).check(
-  Schema.isMaxLength(MAX_CODE_TURN_CHANGED_PATHS),
+  Schema.isMaxLength(MAX_CHECKOUT_TURN_CHANGED_PATHS),
 );
 
 /**
@@ -951,7 +951,7 @@ export const CheckoutTurnChangedFiles = Schema.Struct({
    * Evidence for path matching, never an authorized restore point. */
   settled: Schema.optional(CodeCheckpointTrees),
   files: Schema.Array(CheckoutTurnChangedFile).check(
-    Schema.isMaxLength(MAX_CODE_TURN_CHANGED_PATHS),
+    Schema.isMaxLength(MAX_CHECKOUT_TURN_CHANGED_PATHS),
   ),
   /** How many paths changed in all, including those `files` leaves out. */
   total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -1418,7 +1418,7 @@ const StartProviderTurn = Schema.Struct({
    * rather than by content.
    */
   attachmentIds: Schema.optional(
-    Schema.Array(CheckoutAttachmentId).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    Schema.Array(CheckoutAttachmentId).check(Schema.isMaxLength(MAX_CHECKOUT_TURN_ATTACHMENTS)),
   ),
   sideChatReturns: Schema.optional(SideChatDraftReturnReferences),
   reviewFindingReferences: Schema.optional(CodeReviewFindingReferences),
@@ -2528,7 +2528,9 @@ export const CheckoutConversationTurn = Schema.Struct({
   reviewPreview: Schema.optional(CheckoutTurnReviewPreview),
   /** Images the user attached to this turn. Absent when it attached none. */
   attachments: Schema.optional(
-    Schema.Array(CheckoutAttachmentReference).check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    Schema.Array(CheckoutAttachmentReference).check(
+      Schema.isMaxLength(MAX_CHECKOUT_TURN_ATTACHMENTS),
+    ),
   ),
   /** The attached images a Sees images model described, and which model. */
   describedImages: Schema.optional(DescribedTurnImages),
@@ -2732,9 +2734,9 @@ export const CodeConversationWindow = Schema.Struct({
 export type CodeConversationWindow = typeof CodeConversationWindow.Type;
 
 /** Most steps one page of a turn's steps read carries. */
-export const MAX_CODE_TURN_STEPS_PAGE_SIZE = 256;
+export const MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE = 256;
 /** Most steps a turn's steps read returns in all, whatever the tool-step setting. */
-export const MAX_CODE_TURN_STEPS_READ = 4096;
+export const MAX_CHECKOUT_TURN_STEPS_READ = 4096;
 
 /**
  * One page of a turn's kept steps, in arrival order. The conversation page
@@ -2745,7 +2747,7 @@ export const MAX_CODE_TURN_STEPS_READ = 4096;
  */
 export const CheckoutConversationTurnSteps = Schema.Struct({
   steps: Schema.Array(CodeConversationStep).check(
-    Schema.isMaxLength(MAX_CODE_TURN_STEPS_PAGE_SIZE),
+    Schema.isMaxLength(MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE),
   ),
   nextCursor: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
   truncated: Schema.Boolean,
@@ -2755,7 +2757,9 @@ export type CheckoutConversationTurnSteps = typeof CheckoutConversationTurnSteps
 /** Where a turn's steps read starts: the count of steps already read, and a page size. */
 export const CheckoutConversationTurnStepsRequest = Schema.Struct({
   after: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_CODE_TURN_STEPS_PAGE_SIZE })),
+  limit: Schema.Int.check(
+    Schema.isBetween({ minimum: 1, maximum: MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE }),
+  ),
 });
 export type CheckoutConversationTurnStepsRequest = typeof CheckoutConversationTurnStepsRequest.Type;
 

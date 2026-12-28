@@ -928,7 +928,7 @@ describe("workflow agent steps through the real Code runtime", () => {
     host.codeProject = true;
     await host.start();
     host.provider.respond = submitThenReply({ label: "bug" }, "Labelled it a bug.");
-    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.checkoutProjectId));
     host
       .script(runId)
       .agent("code", { brief: "[fx:code] Label the report.", output: LABEL_SCHEMA });
@@ -949,7 +949,9 @@ describe("workflow agent steps through the real Code runtime", () => {
     expect(JSON.parse(marked[1]?.toolResults[0] ?? "null")).toMatchObject({ status: "accepted" });
     // The thread is a checkout thread of the Code Project, and the turn ran on it.
     const threadId = threadOf(host, runId);
-    expect(String(host.engine.host.code?.readThread(threadId)?.projectId)).toBe(host.codeProjectId);
+    expect(String(host.engine.host.code?.readThread(threadId)?.projectId)).toBe(
+      host.checkoutProjectId,
+    );
     const operationId = claim?.identity.mode === "code" ? claim.identity.operationId : "";
     expect(host.engine.host.code?.providerTurnsOnThread(threadId)).toEqual([operationId]);
   }, 60_000);

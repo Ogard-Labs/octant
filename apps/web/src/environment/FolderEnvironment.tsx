@@ -10,7 +10,7 @@ import type {
   ThreadWithFolderGrant,
   WorkspaceTab,
 } from "@octant/contracts";
-import { deriveWorkEnvironmentProjection } from "@octant/domain/shell-policy";
+import { deriveFolderEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { FolderOpen, FolderPlus, Target } from "../ui/icons";
@@ -40,7 +40,7 @@ type FolderWorkspaceTab = Extract<
   WorkspaceTab,
   { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.folder }
 >;
-type WorkProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.folder }>;
+type FolderProject = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.folder }>;
 
 export interface FolderEnvironmentProps {
   /** Where the thread runs and how it moves to another computer; absent, no computer row. */
@@ -80,7 +80,7 @@ export interface FolderEnvironmentProps {
  */
 export function FolderEnvironment(props: FolderEnvironmentProps) {
   const environmentOpen = props.environmentOpen === true;
-  const [project, setProject] = useState<WorkProject | undefined>(undefined);
+  const [project, setProject] = useState<FolderProject | undefined>(undefined);
   const [thread, setThread] = useState<ThreadWithFolderGrant | undefined>(undefined);
   const workingFolderRow = useRef<HTMLButtonElement>(null);
 
@@ -88,7 +88,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
     const initialThread = props.initialThread;
     if (initialThread !== undefined && String(initialThread.id) === String(props.tab.threadId)) {
       const initialProject = props.projects.find(
-        (entry): entry is WorkProject =>
+        (entry): entry is FolderProject =>
           entry.type === THREAD_ROUTE.folder &&
           String(entry.id) === String(initialThread.projectId),
       );
@@ -103,7 +103,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
       .then((nextThread) => {
         if (cancelled) return;
         const candidate = props.projects.find(
-          (entry): entry is WorkProject =>
+          (entry): entry is FolderProject =>
             entry.type === THREAD_ROUTE.folder &&
             String(entry.id) === String(nextThread?.projectId),
         );
@@ -166,7 +166,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
   ];
 
   const scratchProject = isScratchProject(project);
-  const projection = deriveWorkEnvironmentProjection({
+  const projection = deriveFolderEnvironmentProjection({
     projectName:
       project === undefined
         ? props.tab.title

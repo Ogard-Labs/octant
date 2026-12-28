@@ -9,7 +9,7 @@ import type { GuardrailDefaults } from "../code/GuardrailLevelIndicator";
  * Project have been read, so a composer never names a level the thread will not
  * have. A Project on a server has no level of its own.
  */
-export function draftWorkMode(input: {
+export function draftFolderMode(input: {
   readonly picked: PermissionMode | undefined;
   readonly defaults: GuardrailDefaults | undefined;
   readonly projectId: ProjectId | undefined;

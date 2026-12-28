@@ -371,7 +371,7 @@ export interface SettingsViewProps {
   readonly providerController?: ProviderController;
   readonly discoveryController?: DiscoveryController;
   readonly usageClient?: UsageClient;
-  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly checkoutProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly providerUsageLimitsClient?: ProviderUsageLimitsClient;
   readonly localUsageHistoryClient?: LocalUsageHistoryClient;
   /** Leaves Settings for a thread a Usage or Diagnostics row names. */
@@ -423,8 +423,8 @@ export interface SettingsViewProps {
   readonly serverUrl?: string;
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectActionStoragePrefix?: string;
-  readonly codeProjectId?: ProjectId | undefined;
-  readonly workProjectId?: ProjectId | undefined;
+  readonly checkoutProjectId?: ProjectId | undefined;
+  readonly folderProjectId?: ProjectId | undefined;
   readonly onOpenServerProject?: (project: ServerProject) => void;
   readonly onOpenWorkflowHistory?: () => void;
   readonly onOpenRelayedServerProjectPreview?: ServerProjectRelayedPreviewOpener;
@@ -543,7 +543,7 @@ export function SettingsView(props: SettingsViewProps) {
     nativeBoundsAvailable: props.nativeBoundsAvailable,
     sidebarVibrancySupported: props.sidebarVibrancySupported,
     envFileCloningOffered:
-      props.offerEnvFileCloning === true && (props.codeProjects?.length ?? 0) > 0,
+      props.offerEnvFileCloning === true && (props.checkoutProjects?.length ?? 0) > 0,
     worktreeListsAvailable: props.archivedWorktreesClient !== undefined,
     diskCleanupAvailable: props.diskCleanupClient !== undefined,
     cloudDocumentsAvailable:
@@ -3332,7 +3332,7 @@ function WorktreesSection({ focusedSetting, props, capabilities }: AppearanceSec
       {props.checkoutThreadController?.bootstrap === undefined ? null : (
         <CodeWorktreeSettingsSection
           offerEnvFileCloning={capabilities.envFileCloningOffered === true}
-          codeProjects={props.codeProjects}
+          checkoutProjects={props.checkoutProjects}
           focusedSetting={focusedSetting}
           onUpdate={props.checkoutThreadController.updateSettings}
           settings={props.checkoutThreadController.bootstrap.settings}

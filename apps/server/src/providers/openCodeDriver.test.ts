@@ -48,7 +48,7 @@ import {
   type OpenCodeProcessPort,
   type OpenCodeProcessStartInput,
 } from "./openCodeProcess";
-import { WINDOWS_STRICT_CHAT_REFUSAL } from "@octant/domain/guardrail-policy";
+import { WINDOWS_STRICT_FOLDERLESS_REFUSAL } from "@octant/domain/guardrail-policy";
 import { withVerifiedProjectModel } from "./threadProviderMentions";
 import { SECRET_QUESTION_REFUSAL } from "./secretQuestion";
 
@@ -2794,7 +2794,7 @@ describe("OpenCode driver", () => {
     );
     expect(refused).toMatchObject({
       category: "incompatible",
-      message: WINDOWS_STRICT_CHAT_REFUSAL,
+      message: WINDOWS_STRICT_FOLDERLESS_REFUSAL,
     });
   });
 

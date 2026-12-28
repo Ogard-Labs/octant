@@ -28,7 +28,10 @@ export interface BootstrapDestinationTarget {
   readonly boundRepositoryKeys: ReadonlySet<string>;
 }
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: typeof THREAD_ROUTE.checkout }>;
+type CheckoutProjectSummary = Extract<
+  ProjectSummary,
+  { readonly type: typeof THREAD_ROUTE.checkout }
+>;
 
 const sessionTokens = new WeakMap<RemoteSessionFacts, number>();
 let nextSessionToken = 1;
@@ -65,7 +68,7 @@ function readyRemoteSignature(
 
 /** Canonical matching keys for comparing whether a Code Project is already bound on a destination computer. */
 export function codeProjectRepositoryKeys(
-  project: Pick<CodeProjectSummary, "name" | "connectedRepository">,
+  project: Pick<CheckoutProjectSummary, "name" | "connectedRepository">,
 ): ReadonlyArray<string> {
   const keys: string[] = [];
   if (project.connectedRepository !== undefined) {
@@ -81,7 +84,7 @@ export function codeProjectRepositoryKeys(
 /** True when the destination computer does not already have this local Code Project bound. */
 export function destinationNeedsProject(
   destination: BootstrapDestinationTarget,
-  project: Pick<CodeProjectSummary, "name" | "connectedRepository">,
+  project: Pick<CheckoutProjectSummary, "name" | "connectedRepository">,
 ): boolean {
   const keys = codeProjectRepositoryKeys(project);
   if (keys.length === 0) return true;

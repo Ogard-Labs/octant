@@ -1269,7 +1269,7 @@ async function startOpenCodeStep(
       ? (replies.shift() ?? { kind: "text", text: "Done." })
       : { kind: "text", text: "Done." };
   const runId = await host.startRun(
-    host.enable("code-step", "auto", { kind: "local-user" }, host.codeProjectId),
+    host.enable("code-step", "auto", { kind: "local-user" }, host.checkoutProjectId),
   );
   host.script(runId).agent("code-step", {
     brief: `${marker} Label the report.`,
@@ -1364,7 +1364,7 @@ function codeEndsAsking(persistence: PersistenceService, step: CodeStep, request
   appendCodeOperationEvent(persistence, step, { kind: "operation-state", state: "waiting" });
 }
 
-function codeContinuationAttempts(host: RealWorkflowHost) {
+function checkoutContinuationAttempts(host: RealWorkflowHost) {
   return rows(
     host,
     "SELECT thread_id, operation_id, attempts FROM code_restart_continuation_store",
@@ -1393,7 +1393,7 @@ async function windowOpensCodeProject(host: RealWorkflowHost): Promise<void> {
       surface: {
         kind: "project",
         id: randomUUID(),
-        projectId: host.codeProjectId,
+        projectId: host.checkoutProjectId,
         mode: "code",
         title: "Workflow Code test",
       },
@@ -1502,7 +1502,7 @@ describe("a workflow's Code turns", () => {
     expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId]);
     expect(host.codeOperationRecords(restartContinuationId(step.operationId))).toEqual([]);
     expect(host.provider.requestsMarked("[fx:code-cut]")).toHaveLength(1);
-    expect(codeContinuationAttempts(host)).toEqual([]);
+    expect(checkoutContinuationAttempts(host)).toEqual([]);
     expect(claimsOf(host, step.runId)[0]?.ended?.payload.outcome).toBe("cut-off");
 
     // The person's resume at reset on a step's turn a usage limit stopped is refused and names the run.
@@ -1554,7 +1554,7 @@ describe("a workflow's Code turns", () => {
 
     // The restart paths ran before recovery and left the stopped turn, its harness session and its checkout alone.
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(codeContinuationAttempts(host)).toEqual([]);
+    expect(checkoutContinuationAttempts(host)).toEqual([]);
     expect(harnessResumes(host, step.threadId)).toBe(0);
     expect(checkoutAvailability(host, step.threadId)).toBe("waiting");
     expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId]);
@@ -1569,7 +1569,7 @@ describe("a workflow's Code turns", () => {
     expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId, own.operationId]);
     expect(harnessResumes(host, step.threadId)).toBe(1);
     expect(checkoutAvailability(host, step.threadId)).toBe("available");
-    expect(codeContinuationAttempts(host)).toEqual([]);
+    expect(checkoutContinuationAttempts(host)).toEqual([]);
   }, 90_000);
 
   it("the continuation's own accepted Code turn passes Code's later checks", async () => {

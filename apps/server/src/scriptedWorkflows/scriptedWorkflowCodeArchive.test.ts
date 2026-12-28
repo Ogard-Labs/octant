@@ -60,7 +60,7 @@ async function codeHost(): Promise<RealWorkflowHost> {
  */
 function setProjectLifecycle(host: RealWorkflowHost, lifecycle: "active" | "archived"): void {
   const persistence = host.boot.persistence;
-  const project = persistence.readProject(decodeProjectId(host.codeProjectId));
+  const project = persistence.readProject(decodeProjectId(host.checkoutProjectId));
   if (project === undefined) throw new Error("the Project is missing");
   const next = changeProjectLifecycle(project, lifecycle, new Date().toISOString() as UtcTimestamp);
   persistence.journal.append({
@@ -82,7 +82,7 @@ function setProjectLifecycle(host: RealWorkflowHost, lifecycle: "active" | "arch
 
 function eraseProject(host: RealWorkflowHost) {
   return host.boot.json("/api/host-control/thread-purge", "POST", {
-    scope: { kind: "project", projectId: host.codeProjectId },
+    scope: { kind: "project", projectId: host.checkoutProjectId },
     confirm: true,
   });
 }
@@ -131,7 +131,7 @@ async function arrive(host: RealWorkflowHost, row: Row, column: Column): Promise
     }
     releaseBarrier = host.engine.ownership.raiseBarrier({
       kind: "project",
-      projectId: host.codeProjectId,
+      projectId: host.checkoutProjectId,
     });
     // The route's purge raises its own barrier; ours stands until it answers.
     erasing = eraseProject(host).finally(() => releaseBarrier?.());
@@ -343,7 +343,7 @@ describe("the first new Code claim after its Project is unarchived", () => {
       WAIT,
     );
     const fx = host.workflowService();
-    fx.held.add(host.codeProjectId);
+    fx.held.add(host.checkoutProjectId);
 
     // An archived Project is a fact no approval can hold.
     const archivedSheet = fx.service.revision(fx.window, runId);
