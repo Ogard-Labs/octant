@@ -248,8 +248,8 @@ export function BrowserSessionGrantsSection(props: {
               {review === undefined ? null : (
                 <p>
                   {review.grant.continuesWithoutWindow === true
-                    ? "This permission can keep using the native Browser when all windows close. Turning off background Browser ownership or quitting Octant ends its execution lease; after a restart it requires an open local window until reviewed again."
-                    : "This permission requires an open local window. Turning on background Browser ownership later does not extend it."}
+                    ? "This permission keeps working after the last window closes. Turning off Keep Browser available without windows ends it."
+                    : "This permission needs an open window on this computer. Turning on Keep Browser available without windows later does not change that."}
                 </p>
               )}
               {review === undefined ? (

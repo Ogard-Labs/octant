@@ -159,13 +159,21 @@ function expectOpen(label: string) {
   }
 }
 
-it("starts background Browser ownership off and saves only an explicit local choice", async () => {
+it("keeps the Browser without windows off until it is chosen, and promises it to automations only", async () => {
+  const user = userEvent.setup();
   const { props } = renderSettings();
   navigateTo("Browser");
   const toggle = screen.getByRole("switch", { name: "Keep Browser available without windows" });
   expect(toggle).not.toBeChecked();
-  await userEvent.setup().click(toggle);
+  expect(
+    screen.getByText("Lets automations keep using the Browser after the last window closes."),
+  ).toBeVisible();
+  await user.click(toggle);
   expect(props.onSettingsChange).toHaveBeenCalledWith({ persistentBrowserOwner: true });
+  await user.click(screen.getByLabelText("More about Keep Browser available without windows"));
+  expect(
+    await screen.findByText(/A thread's own Browser page still closes with its window\./),
+  ).toBeVisible();
 });
 
 /** The names in a page's scope line, without its count of the rest. */

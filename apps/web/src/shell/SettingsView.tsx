@@ -2208,8 +2208,8 @@ function ActiveSectionContent({
                 scope="host"
                 settingId="persistent-browser-owner"
                 focused={focusedSetting === settingId("persistent-browser-owner")}
-                description="The agent's Browser keeps running after the last window closes."
-                more="Permissions you gave a thread keep working without a window. Turning this off or quitting Octant ends it."
+                description="Lets automations keep using the Browser after the last window closes."
+                more="It covers permissions you give under Automation permissions while this is on. A thread's own Browser page still closes with its window. Turning this off ends those permissions, and quitting Octant closes their pages."
               >
                 <OctantSwitch
                   checked={props.settings.persistentBrowserOwner}

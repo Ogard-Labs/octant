@@ -2,7 +2,13 @@ import { expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeBrowserSessionGrantsResult } from "@octant/contracts/browser-session-grants";
+import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { BrowserSessionGrantsSection } from "./BrowserSessionGrantsSection";
+
+// The review names the setting that decides this, by the name Settings gives it.
+const withoutWindows = octantSettingsRegistry.sections
+  .flatMap((section) => section.settings)
+  .find((setting) => String(setting.id) === "persistent-browser-owner")?.label;
 
 const seedGrant = {
   grantId: "10000000-0000-4000-8000-000000000001",
@@ -85,8 +91,8 @@ it.each(["child", "routine"] as const)(
     expect(
       screen.getByText(
         kind === "routine"
-          ? /This permission can keep using the native Browser when all windows close/
-          : /This permission requires an open local window/,
+          ? `This permission keeps working after the last window closes. Turning off ${withoutWindows} ends it.`
+          : `This permission needs an open window on this computer. Turning on ${withoutWindows} later does not change that.`,
       ),
     ).toBeVisible();
     expect(
