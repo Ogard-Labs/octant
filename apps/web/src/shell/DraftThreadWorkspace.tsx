@@ -1539,6 +1539,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                     },
                   ]),
             ]}
+            startAccount={props.selectedProviderInstanceId}
             startContext={
               <>
                 {folderControl}

@@ -229,6 +229,8 @@ export function activityView(overrides: Record<string, unknown> = {}): ActivityV
 interface PlanAccount {
   readonly name: string;
   readonly resetsAt?: string;
+  /** The provider calls the account's windows used up. */
+  readonly spent?: boolean;
   /** How much of each window is used, 0 to 1. */
   readonly windows: Readonly<Record<string, number>>;
 }
@@ -262,7 +264,7 @@ export function planUsage(accounts: ReadonlyArray<PlanAccount>) {
         rateLimitWindows: Object.entries(row.windows).map(([window, utilization]) => ({
           window,
           ...(row.resetsAt === undefined ? {} : { resetsAt: row.resetsAt }),
-          status: "allowed",
+          status: row.spent === true ? "exhausted" : "allowed",
           utilization,
           observedAt,
         })),

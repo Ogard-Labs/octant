@@ -1515,9 +1515,13 @@ The start screen has no image-generation control: a job needs a thread to
 land in, and the Image generator surface serves everything else. Attaching an
 image is a composer affordance and is available here.
 
-No start screen shows the plan's usage (maintainer decision, 2026-12-27; pills
-with every window's share and reset stood under the box). It says nothing a
-person needs to write a first message, and an account close to its limit says so
+No start screen shows how much of the plan is left (maintainer decision,
+2026-12-27; pills with every window's share and reset stood under the box). It
+says nothing a person needs to write a first message. Only once the account the
+thread will send to is at its limit does the page say so, in the
+[composer's pill](../../DESIGN.md#the-composers-pill): **Usage limit reached**,
+"Claude Max resets in 2h 26m." It holds nothing back, and picking an account with
+room takes it away. An account close to its limit says so
 where it is chosen: the model menu's rail lists accounts with room first and the
 ones at their limit last, in the person's own order within each, rings each
 account's logo with what it has left, and names a limited account "Usage limit

@@ -32,6 +32,7 @@ import {
 import { returnCompactionNotice } from "../context/ReturnCompactionNotice";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { PickerGroup } from "@octant/domain";
+import { useSpentPlanNotice } from "../usage/spentPlanNotice";
 import {
   PendingHandoffAnnouncement,
   TranscriptHandoff,
@@ -195,6 +196,12 @@ export interface ThreadComposerProps {
    * fixed.
    */
   readonly startContext?: ReactNode;
+  /**
+   * The provider account a new thread will send to. The pill says when it is at
+   * its plan's limit. A thread's own composer never takes it: its Environment
+   * shows the plan.
+   */
+  readonly startAccount?: string | undefined;
   readonly queue?: ReactNode;
   /**
    * The boundary the next message will cross (a new session on another
@@ -272,6 +279,7 @@ export function ThreadComposer(props: ThreadComposerProps) {
 function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }) {
   const paneNotice = useComposerNotice();
   const sandboxNotice = useSandboxRestrictionsNotice();
+  const spentPlan = useSpentPlanNotice(props.startAccount);
   // A control inside the box (the microphone) says its failure in the pill
   // too, instead of beside itself.
   const [published, setPublished] = useState<ReadonlyMap<string, ComposerNoticeItem>>(new Map());
@@ -315,7 +323,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const returnNotice = followUp ? returnCompactionNotice(returnCompaction) : undefined;
   const all = [
     ...(props.notices ?? []),
-    ...[returnNotice, sandboxNotice, paneNotice].filter((notice) => notice !== undefined),
+    ...[returnNotice, sandboxNotice, spentPlan, paneNotice].filter(
+      (notice) => notice !== undefined,
+    ),
     ...published.values(),
   ];
   // The pill is for something the person must read or act on, or a fact that

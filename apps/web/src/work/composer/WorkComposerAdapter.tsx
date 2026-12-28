@@ -715,6 +715,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                 : []),
             ]}
             {...(threadDropKey === undefined ? {} : { threadDropKey })}
+            startAccount={props.selectedProviderInstanceId}
             startContext={
               <>
                 {projectControl}

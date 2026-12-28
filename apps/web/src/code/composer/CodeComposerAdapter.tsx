@@ -1881,6 +1881,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                 : []),
             ]}
             {...(threadDropKey === undefined ? {} : { threadDropKey })}
+            startAccount={props.selectedProviderInstanceId}
             startContext={
               <>
                 {projectControl}

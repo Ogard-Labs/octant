@@ -424,6 +424,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                     },
                   ]),
             ]}
+            startAccount={props.selectedProviderInstanceId}
             startContext={
               <HostSelector
                 presentation="environment"

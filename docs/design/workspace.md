@@ -4279,7 +4279,7 @@ At the top of the Thread info panel of every thread, in Chat, Work, and Code and
 provider, a compact block of figures states what the thread used: its turns, input and output
 tokens, thinking tokens when reported, the cache hit, output speed, time to first token, and
 cost. They are not in the composer, and neither are the provider's account limit windows:
-Environment's Usage and a start screen's pills show those
+Environment's Usage and Home's Plan limits show those
 ([Thread view](thread-view.md#turn-figures-and-plan-usage)). A provider that reported no
 usage shows no figures. In a split workspace the block shows in the active pane only: the
 figures and limits come from one shell-wide scope, so an inactive pane shows no figures rather
