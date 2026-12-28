@@ -2662,6 +2662,11 @@ is costly to render mounts only while open.
   a sheet or menu handed back to its trigger. Closes on pointer leave, on a
   press of its trigger (without fading over what opened) and on Escape.
 - **Rail.** A rail button's tooltip is a compact one-word chip (13px, 4px by 8px padding) that opens to the right of the rail, centred on the button; it lies over the sidebar and covers as little of it as it must.
+- **A rail beside a list.** In a picker, a rail button's tooltip opens on the rail's
+  outer side (`outsideOf`), so the names beside it stay readable. With less than 294px
+  between the rail and the window's edge it stands above the picker, in line with the
+  rail, or below it where there is no room above, and never flips across the list
+  (2026-12-28).
 - **Icon buttons.** `OctantIconButton` keeps the native `title` for its label
   rather than this tooltip: the system draws a native title above a native
   Browser page, where this tooltip would open underneath it. Tooltips are not

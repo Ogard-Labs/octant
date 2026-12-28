@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { useRef } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { OctantTooltip } from "./OctantTooltip";
 import { OctantButton } from "./OctantButton";
 import { OctantDialog } from "./OctantDialog";
@@ -59,6 +60,43 @@ describe("OctantTooltip", () => {
     expect(await screen.findByRole("tooltip", { hidden: true })).not.toHaveAttribute(
       "data-over-float",
     );
+  });
+
+  it("stands beside a rail where the window has room and above it where it has none, never across the list", async () => {
+    const user = userEvent.setup();
+    function Rail() {
+      const rail = useRef<HTMLDivElement>(null);
+      return (
+        <div data-testid="rail" ref={rail}>
+          <OctantTooltip label="Claude Team: Near usage limit" outsideOf={rail} side="left">
+            <OctantButton aria-label="Claude Team" type="button" />
+          </OctantTooltip>
+        </div>
+      );
+    }
+    render(<Rail />);
+    const rail = screen.getByTestId("rail");
+    const trigger = screen.getByRole("button", { name: "Claude Team" });
+    // The rail's leading edge at 1440, 1024 and 700 wide, and at 1440 again.
+    for (const [left, side] of [
+      [434, "left"],
+      [226, "top"],
+      [14, "top"],
+      [434, "left"],
+    ] as const) {
+      vi.spyOn(rail, "getBoundingClientRect").mockReturnValue(new DOMRect(left, 344, 36, 352));
+      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(left + 4, 512, 28, 28),
+      );
+      await user.hover(trigger);
+      expect((await screen.findByRole("tooltip")).closest("[data-side]")).toHaveAttribute(
+        "data-side",
+        side,
+      );
+      await user.unhover(trigger);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    }
   });
 
   it("does not open for focus that a click or a returning sheet caused", async () => {

@@ -2159,8 +2159,9 @@ that stops work first, in the provider's hue, and a spent window is an empty
 ring in the warning ink, as on the [rail's face](workspace-presentation.md#icon-rail-and-window-controls).
 An account that reports no window (an API key) has no ring, because an empty
 ring would claim a limit nobody reported. The rail's tooltips open on its outer
-side, away from the list: over the list one hid the names of two models
-(2026-12-28). The tooltip adds a line per window
+side, away from the list, and above or below the picker where the window has no
+room there: over the list one hid the names of two models (2026-12-28).
+The tooltip adds a line per window
 as the start screen's pills say it ("5h · 62% left · resets in 2h 10m"), and
 the item is described by those lines too, so the share left is never the arc
 alone. Choosing between two accounts of one provider, or two providers, then

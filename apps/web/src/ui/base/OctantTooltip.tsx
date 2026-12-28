@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import {
   Tooltip,
   TooltipPopup,
@@ -13,6 +13,13 @@ export interface OctantTooltipProps {
   readonly label: ReactNode;
   readonly align?: "start" | "center" | "end";
   readonly side?: "top" | "right" | "bottom" | "left";
+  /**
+   * The element whose outer side a tip on the left or right belongs to, such
+   * as a picker's rail beside its list. A tip without room there goes above
+   * the whole element, or below it, where by itself it would flip back across
+   * the names beside it.
+   */
+  readonly outsideOf?: RefObject<HTMLElement | null>;
   /**
    * `"inverted"` is the compact label chip. `"card"` puts structured content
    * on the ordinary raised surface instead: content that paints its own
@@ -63,6 +70,22 @@ function markWrapped(popup: HTMLElement | null): (() => void) | undefined {
   observer.observe(popup);
   return () => observer.disconnect();
 }
+
+/** The widest short label (octant.css), its gap to the trigger and the window's margin. */
+const ROOM_BESIDE = 280 + 8 + 6;
+
+/** Asked of the element, not of each label, so all the tips of one rail stand in one place. */
+function hasRoomBeside(
+  element: HTMLElement | null | undefined,
+  side: OctantTooltipProps["side"],
+): boolean {
+  if (element === null || element === undefined) return true;
+  const box = element.getBoundingClientRect();
+  if (side === "left") return box.left >= ROOM_BESIDE;
+  if (side === "right") return window.innerWidth - box.right >= ROOM_BESIDE;
+  return true;
+}
+
 const NAVIGATION_KEYS = new Set([
   "Tab",
   "ArrowUp",
@@ -110,6 +133,7 @@ function useWatchInputModality(): void {
 export function OctantTooltip(props: OctantTooltipProps) {
   useWatchInputModality();
   const [open, setOpen] = useState(false);
+  const [beside, setBeside] = useState(true);
   const visible = open && props.disabled !== true;
   // Escape closes it from wherever focus is; a press and pointer leave are
   // the library's own closes (closeOnClick and the hover hook).
@@ -129,6 +153,7 @@ export function OctantTooltip(props: OctantTooltipProps) {
       onOpenChange={(next, details) => {
         if (next && props.disabled === true) return;
         if (next && details.reason === "trigger-focus" && lastInput !== "navigation") return;
+        if (next) setBeside(hasRoomBeside(props.outsideOf?.current, props.side));
         setOpen(next);
       }}
       open={visible}
@@ -144,6 +169,14 @@ export function OctantTooltip(props: OctantTooltipProps) {
           className="octant-tooltip__positioner"
           side={props.side ?? "bottom"}
           sideOffset={props.compact === true ? 6 : 8}
+          {...(beside || props.outsideOf === undefined
+            ? {}
+            : {
+                align: "start",
+                anchor: props.outsideOf,
+                collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "none" },
+                side: "top",
+              })}
         >
           <TooltipPopup
             className={[
