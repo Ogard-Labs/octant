@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +48,7 @@ const codeProject = {
   codeAccessPersistence: "current-session",
   defaultPermissionMode: "ask-first",
 };
-const codeSettings = {
+const checkoutSettings = {
   version: 9,
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
@@ -68,8 +69,8 @@ function host(hostId: string, project: object = codeProject) {
             input.path === "/api/projects/bootstrap"
               ? { active: [project], archived: [], availability: [], memory: [] }
               : input.path === "/api/code/settings"
-                ? codeSettings
-                : { settings: codeSettings, threads: [], checkouts: [] },
+                ? checkoutSettings
+                : { settings: checkoutSettings, threads: [], checkouts: [] },
           ),
         );
       }
@@ -183,7 +184,7 @@ describe("Project and default access on a phone the host's own person paired", (
       {
         path: "/api/code/commands",
         body: expect.objectContaining({
-          kind: "update-code-settings",
+          kind: WIRE_THREAD_COMMAND.checkout.updateSettings,
           defaultExecutionPolicy: "full-access",
           expectedVersion: 9,
         }),

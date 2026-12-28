@@ -1,6 +1,7 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeDebugClient } from "@octant/client-runtime/code-debug-client";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import {
   decodeCodeDebugConfiguration,
   decodeCodeDebugConfigurationsResult,
@@ -8,13 +9,13 @@ import {
   decodeCodeDebugSessionResult,
   type CodeDebugSessionCall,
 } from "@octant/contracts/code-debug";
-import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { decodeCodeOperationResult } from "@octant/contracts/code-operations";
 import { decodeCodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { ReactNode } from "react";
-import { CodeTestPane, type CodeTestPaneProps } from "../code/CodeTestPane";
-import { codeDebugThreadKey, CodeDebugWindowState } from "../debug/codeDebugWindowState";
+import { CodeTestPane, type CodeTestPaneProps } from "../checkout/CodeTestPane";
+import { checkoutDebugThreadKey, CodeDebugWindowState } from "../debug/codeDebugWindowState";
 import { RunDebugPanel } from "../debug/RunDebugPanel";
 import { VitalsView } from "../dockModules/VitalsModule";
 import { ThreadTaskBoard } from "../dockModules/ThreadTaskBoard";
@@ -24,7 +25,7 @@ import { VISUAL_NOW } from "./fixtures";
 
 const noop = (): void => undefined;
 const id = (n: number) => `00000000-0000-4000-8000-0000000007${String(n).padStart(2, "0")}`;
-const THREAD = decodeCodeThreadId(id(1));
+const THREAD = decodeThreadId(id(1));
 const CHECKOUT = decodeCodeCheckoutId(id(2));
 
 /** Three tools beside each other, each in the box the side panel gives it. */
@@ -121,7 +122,7 @@ function Tests(props: { readonly output: string; readonly verdict: "passed" | "f
   const client: CodeTestPaneProps["client"] = {
     executeOperation: async () => await new Promise<never>(noop),
     operationContent: async () => new TextEncoder().encode(props.output),
-  } satisfies Pick<CodeClient, "executeOperation" | "operationContent">;
+  } satisfies Pick<CheckoutThreadClient, "executeOperation" | "operationContent">;
   return (
     <CodeTestPane
       client={client}
@@ -253,7 +254,7 @@ const checkoutLine = (path: string, line: number) => ({
 });
 
 function Debug(props: { readonly paused: boolean }) {
-  const key = codeDebugThreadKey(String(THREAD), String(CHECKOUT));
+  const key = checkoutDebugThreadKey(String(THREAD), String(CHECKOUT));
   const store = new CodeDebugWindowState();
   if (props.paused) {
     store.toggleBreakpoint(key, TOTAL, 14);

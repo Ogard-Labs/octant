@@ -1,18 +1,19 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeCodeEvidenceBatchResponse,
   decodeCodeEvidenceContentId,
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProviderInstanceId,
   decodeWindowId,
-  decodeWorkThread,
-  decodeWorkTurnState,
+  decodeThreadWithFolderGrant,
+  decodeFolderTurnState,
   type AgentRun,
   type EventEnvelope,
   type MessageSender,
@@ -21,7 +22,7 @@ import {
 } from "@octant/contracts";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { CodeServiceError } from "../code/codeService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { createUsageResumePorts, type UsageResumePortDependencies } from "./usageResumePorts";
 
@@ -72,8 +73,8 @@ function record(): UsageResumeRecord {
   };
 }
 
-function chatThread(overrides: Record<string, unknown> = {}) {
-  return decodeChatThread({
+function folderlessThread(overrides: Record<string, unknown> = {}) {
+  return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
     lifecycle: "active",
@@ -89,8 +90,8 @@ function chatThread(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function workThread(overrides: Record<string, unknown> = {}) {
-  return decodeWorkThread({
+function folderThread(overrides: Record<string, unknown> = {}) {
+  return decodeThreadWithFolderGrant({
     id: ids.thread,
     projectId: ids.project,
     title: "Draft brief",
@@ -106,8 +107,8 @@ function workThread(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function waitingWorkTurn() {
-  return decodeWorkTurnState({
+function waitingFolderTurn() {
+  return decodeFolderTurnState({
     requestId: ids.request,
     threadId: ids.thread,
     turnId: ids.turn,
@@ -146,8 +147,8 @@ function waitingWorkTurn() {
   });
 }
 
-function codeThread(overrides: Record<string, unknown> = {}) {
-  return decodeCodeThread({
+function checkoutThread(overrides: Record<string, unknown> = {}) {
+  return decodeThreadWithCheckout({
     id: ids.thread,
     projectId: ids.project,
     bindingRevisionId: ids.binding,
@@ -181,7 +182,7 @@ function waitingProviderTurnFrame(): EventEnvelope {
     aggregateType: "code-operation",
     aggregateId: ids.turn,
     aggregateVersion: 1,
-    eventName: "code.operation-event-recorded@1",
+    eventName: "thread.checkout.operation-event-recorded@1",
     eventVersion: 1,
     correlationId: ids.correlation,
     actor: { kind: "system", actorId: "83000000-0000-4000-8000-00000000000f" },
@@ -213,7 +214,7 @@ function waitingProviderTurnFrame(): EventEnvelope {
   } as EventEnvelope;
 }
 
-function codeTurnStartedFrame(
+function checkoutTurnStartedFrame(
   start: {
     readonly executionPolicy?: string;
     readonly autoApprove?: boolean | string;
@@ -243,8 +244,8 @@ function codeTurnStartedFrame(
   } as EventEnvelope;
 }
 
-/** A journal holding the stopped Code turn: its start (when given), then its stop. */
-function codeTurnJournal(start?: EventEnvelope): UsageResumePortDependencies["journal"] {
+/** A journal holding the stopped checkout turn: its start (when given), then its stop. */
+function checkoutTurnJournal(start?: EventEnvelope): UsageResumePortDependencies["journal"] {
   const stop = { ...waitingProviderTurnFrame(), aggregateVersion: 2 } as EventEnvelope;
   const frames = start === undefined ? [stop] : [start, stop];
   return {
@@ -253,7 +254,7 @@ function codeTurnJournal(start?: EventEnvelope): UsageResumePortDependencies["jo
   };
 }
 
-function workTurnAcceptedJournal(accepted: {
+function folderTurnAcceptedJournal(accepted: {
   readonly access?: string;
   readonly shell: string;
 }): UsageResumePortDependencies["journal"] {
@@ -268,7 +269,7 @@ function workTurnAcceptedJournal(accepted: {
               aggregateType: "work-turn",
               aggregateId: ids.request,
               aggregateVersion: 1,
-              eventName: "work.turn-accepted@1",
+              eventName: "thread.folder.turn-accepted@1",
               eventVersion: 1,
               correlationId: ids.correlation,
               actor: { kind: "local-user", actorId: "83000000-0000-4000-8000-00000000000f" },
@@ -290,7 +291,7 @@ function dependencies(
     readonly journal?: UsageResumePortDependencies["journal"];
     readonly chat?: UsageResumePortDependencies["chat"];
     readonly work?: Omit<UsageResumePortDependencies["work"], "isEnabled">;
-    readonly workEnabled?: boolean;
+    readonly folderThreadsEnabled?: boolean;
     readonly code?: UsageResumePortDependencies["code"];
     readonly agentRun?: UsageResumePortDependencies["agentRun"];
   } = {},
@@ -306,13 +307,13 @@ function dependencies(
       execute: async () => ({}),
     },
     work: {
-      isEnabled: () => overrides.workEnabled ?? true,
+      isEnabled: () => overrides.folderThreadsEnabled ?? true,
       ...(overrides.work ?? {
         readThread: () => undefined,
         listTurns: () => [],
         startFirstTurn: async () => ({
           kind: "accepted",
-          turn: waitingWorkTurn(),
+          turn: waitingFolderTurn(),
         }),
       }),
     },
@@ -332,11 +333,11 @@ function resumableCode(
   executeOperation: NonNullable<UsageResumePortDependencies["code"]["executeOperation"]>,
 ): UsageResumePortDependencies["code"] {
   return {
-    readThread: () => codeThread(),
+    readThread: () => checkoutThread(),
     readRuntimeWorks: () => [],
     readOperationContents: async () =>
       decodeCodeEvidenceBatchResponse({
-        threadId: String(codeThread().id),
+        threadId: String(checkoutThread().id),
         items: [{ operationId: ids.turn, contentId: String(ids.content), text: "Keep going." }],
       }),
     stageEvidence: async () =>
@@ -353,7 +354,7 @@ describe("usage-resume ports", () => {
   it("resumes a usage-limited turn with no window open", async () => {
     const startFirstTurn = vi.fn(async () => ({
       kind: "accepted" as const,
-      turn: waitingWorkTurn(),
+      turn: waitingFolderTurn(),
     }));
     const executeOperation = vi.fn(async () => ({
       kind: "provider-turn-state" as const,
@@ -365,8 +366,8 @@ describe("usage-resume ports", () => {
       dependencies({
         journal: { replayAggregate: () => [waitingProviderTurnFrame()] },
         work: {
-          readThread: () => workThread(),
-          listTurns: () => [waitingWorkTurn()],
+          readThread: () => folderThread(),
+          listTurns: () => [waitingFolderTurn()],
           startFirstTurn,
         },
         code: resumableCode(executeOperation),
@@ -382,7 +383,7 @@ describe("usage-resume ports", () => {
   it("does not borrow an open window to resume", async () => {
     const startFirstTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
-      turn: waitingWorkTurn(),
+      turn: waitingFolderTurn(),
     }));
     const executeOperation = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
       kind: "provider-turn-state" as const,
@@ -395,8 +396,8 @@ describe("usage-resume ports", () => {
       dependencies({
         journal: { replayAggregate: () => [waitingProviderTurnFrame()] },
         work: {
-          readThread: () => workThread(),
-          listTurns: () => [waitingWorkTurn()],
+          readThread: () => folderThread(),
+          listTurns: () => [waitingFolderTurn()],
           startFirstTurn,
         },
         code: resumableCode(executeOperation),
@@ -410,17 +411,17 @@ describe("usage-resume ports", () => {
     expect(scopes).not.toContain(ids.window);
   });
 
-  it("refuses to resume a Work turn after Work was turned off", async () => {
+  it("refuses to resume a folder turn after Work was turned off", async () => {
     const startFirstTurn = vi.fn(async () => ({
       kind: "accepted" as const,
-      turn: waitingWorkTurn(),
+      turn: waitingFolderTurn(),
     }));
     const ports = createUsageResumePorts(
       dependencies({
-        workEnabled: false,
+        folderThreadsEnabled: false,
         work: {
-          readThread: () => workThread(),
-          listTurns: () => [waitingWorkTurn()],
+          readThread: () => folderThread(),
+          listTurns: () => [waitingFolderTurn()],
           startFirstTurn,
         },
       }),
@@ -428,7 +429,7 @@ describe("usage-resume ports", () => {
 
     await expect(ports.work.dispatch(record())).resolves.toEqual({
       kind: "refused",
-      detail: "Work is turned off on this host.",
+      detail: "Folder threads are turned off on this host.",
     });
     expect(startFirstTurn).not.toHaveBeenCalled();
   });
@@ -437,17 +438,17 @@ describe("usage-resume ports", () => {
     let markedDone = true;
     const startFirstTurn = vi.fn(async () => ({
       kind: "accepted" as const,
-      turn: waitingWorkTurn(),
+      turn: waitingFolderTurn(),
     }));
     const ports = createUsageResumePorts(
       dependencies({
         work: {
           readThread: () =>
-            workThread({
+            folderThread({
               usageResume: { record: record(), status: "scheduled" },
               ...(markedDone ? { completionConfirmed: true } : {}),
             }),
-          listTurns: () => [waitingWorkTurn()],
+          listTurns: () => [waitingFolderTurn()],
           startFirstTurn,
         },
       }),
@@ -455,7 +456,7 @@ describe("usage-resume ports", () => {
 
     await expect(ports.work.inspect(record())).resolves.toEqual({
       kind: "invalid",
-      detail: "The Work thread was marked Done.",
+      detail: "The thread was marked Done.",
     });
     markedDone = false;
     await expect(ports.work.inspect(record())).resolves.toEqual({ kind: "ready" });
@@ -466,8 +467,8 @@ describe("usage-resume ports", () => {
     const ports = createUsageResumePorts(
       dependencies({
         work: {
-          readThread: () => workThread(reads++ === 0 ? {} : { completionConfirmed: true }),
-          listTurns: () => [waitingWorkTurn()],
+          readThread: () => folderThread(reads++ === 0 ? {} : { completionConfirmed: true }),
+          listTurns: () => [waitingFolderTurn()],
           startFirstTurn: async () => {
             throw new Error("This task is marked Done.");
           },
@@ -477,7 +478,7 @@ describe("usage-resume ports", () => {
 
     await expect(ports.work.dispatch(record())).resolves.toEqual({
       kind: "deferred",
-      detail: "The Work thread was marked Done.",
+      detail: "The thread was marked Done.",
     });
   });
 
@@ -491,21 +492,24 @@ describe("usage-resume ports", () => {
 
     const result = await ports.chat.dispatch(record());
     expect(result).toEqual({ kind: "dispatched" });
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "retry-chat-turn" }), {
-      limitRecovery: true,
-    });
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: THREAD_COMMAND.text.retryTurn }),
+      {
+        limitRecovery: true,
+      },
+    );
   });
 
   it("marks a Work limit recovery turn as the host's own dispatch", async () => {
     const startFirstTurn = vi.fn(async () => ({
       kind: "accepted" as const,
-      turn: waitingWorkTurn(),
+      turn: waitingFolderTurn(),
     }));
     const ports = createUsageResumePorts(
       dependencies({
         work: {
-          readThread: () => workThread(),
-          listTurns: () => [waitingWorkTurn()],
+          readThread: () => folderThread(),
+          listTurns: () => [waitingFolderTurn()],
           startFirstTurn,
         },
       }),
@@ -515,7 +519,7 @@ describe("usage-resume ports", () => {
     expect(startFirstTurn).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
       expect.objectContaining({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         prompt: "Keep going.",
       }),
       // No level recorded: the turn followed its thread, and so does this.
@@ -536,8 +540,8 @@ describe("usage-resume ports", () => {
           compacting: () => compacting,
         },
         work: {
-          readThread: () => workThread(),
-          listTurns: () => [waitingWorkTurn()],
+          readThread: () => folderThread(),
+          listTurns: () => [waitingFolderTurn()],
           startFirstTurn: async () => {
             throw new Error("This session is being compacted. Send again when it finishes.");
           },
@@ -587,7 +591,7 @@ describe("usage-resume ports", () => {
     // The compaction started while the prompt was staged and ended before the
     // refusal reached the port: only the refusal says why.
     const executeOperation = vi.fn(async () => {
-      throw new CodeServiceError({
+      throw new CheckoutThreadServiceError({
         category: "waiting",
         message: "This session is being compacted. Send again when it finishes.",
       });
@@ -615,11 +619,11 @@ describe("usage-resume ports", () => {
       dependencies({
         journal: { replayAggregate: () => [waitingProviderTurnFrame()] },
         code: {
-          readThread: () => codeThread(),
+          readThread: () => checkoutThread(),
           readRuntimeWorks: () => [],
           readOperationContents: async () =>
             decodeCodeEvidenceBatchResponse({
-              threadId: String(codeThread().id),
+              threadId: String(checkoutThread().id),
               items: [
                 {
                   operationId: ids.turn,
@@ -648,7 +652,7 @@ describe("usage-resume ports", () => {
     );
   });
 
-  it("resends another sender's Work or Code turn as that sender's, never as the person's", async () => {
+  it("resends another sender's folder or checkout turn as that sender's, never as the person's", async () => {
     const sender = {
       kind: "thread",
       threadId: "83000000-0000-4000-8000-000000000020",
@@ -656,7 +660,7 @@ describe("usage-resume ports", () => {
     } as const;
     const startFirstTurn = vi.fn(async () => ({
       kind: "accepted" as const,
-      turn: waitingWorkTurn(),
+      turn: waitingFolderTurn(),
     }));
     const executeOperation = vi.fn(async () => ({
       kind: "provider-turn-state" as const,
@@ -665,10 +669,10 @@ describe("usage-resume ports", () => {
     }));
     const ports = createUsageResumePorts(
       dependencies({
-        journal: codeTurnJournal(codeTurnStartedFrame({ sender })),
+        journal: checkoutTurnJournal(checkoutTurnStartedFrame({ sender })),
         work: {
-          readThread: () => workThread(),
-          listTurns: () => [{ ...waitingWorkTurn(), sender }],
+          readThread: () => folderThread(),
+          listTurns: () => [{ ...waitingFolderTurn(), sender }],
           startFirstTurn,
         },
         code: resumableCode(executeOperation),
@@ -689,11 +693,11 @@ describe("usage-resume ports", () => {
     );
   });
 
-  it("continues a held Code turn under its level and Auto, and one that followed its thread as the thread now stands", async () => {
+  it("continues a held checkout turn under its level and Auto, and one that followed its thread as the thread now stands", async () => {
     const cases = [
       // A message the person sent at Ask first in a Full access thread.
       {
-        start: codeTurnStartedFrame(
+        start: checkoutTurnStartedFrame(
           { executionPolicy: "approval-gated", autoApprove: true },
           "local-user",
         ),
@@ -702,20 +706,20 @@ describe("usage-resume ports", () => {
       },
       // A routine given Ask first in an Auto thread: held without Auto.
       {
-        start: codeTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: false }),
+        start: checkoutTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: false }),
         command: { executionPolicy: "approval-gated" },
         options: { limitRecovery: true, continuesHeldTurn: { autoApprove: false } },
       },
       // A turn that followed its thread names no Auto fact: the continuation
       // takes the thread's level and Auto as the person set them after the stop.
       {
-        start: codeTurnStartedFrame({ executionPolicy: "approval-gated" }, "local-user"),
+        start: checkoutTurnStartedFrame({ executionPolicy: "approval-gated" }, "local-user"),
         command: {},
         options: { limitRecovery: true },
       },
       // A held turn stopped before the fact was journaled resumes as it used to.
       {
-        start: codeTurnStartedFrame({ executionPolicy: "approval-gated" }),
+        start: checkoutTurnStartedFrame({ executionPolicy: "approval-gated" }),
         command: {},
         options: { limitRecovery: true },
       },
@@ -727,7 +731,10 @@ describe("usage-resume ports", () => {
         state: "running" as const,
       }));
       const ports = createUsageResumePorts(
-        dependencies({ journal: codeTurnJournal(start), code: resumableCode(executeOperation) }),
+        dependencies({
+          journal: checkoutTurnJournal(start),
+          code: resumableCode(executeOperation),
+        }),
       );
 
       await expect(ports.code.dispatch(record())).resolves.toEqual({ kind: "dispatched" });
@@ -749,8 +756,8 @@ describe("usage-resume ports", () => {
     }));
     const ports = createUsageResumePorts(
       dependencies({
-        journal: codeTurnJournal(
-          codeTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: "yes" }),
+        journal: checkoutTurnJournal(
+          checkoutTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: "yes" }),
         ),
         code: resumableCode(executeOperation),
       }),
@@ -760,7 +767,7 @@ describe("usage-resume ports", () => {
     expect(executeOperation).not.toHaveBeenCalled();
   });
 
-  it("continues a held Work turn under its level, a delegation's or goal loop's cap included, and one that followed its thread as the thread now stands", async () => {
+  it("continues a held folder turn under its level, a delegation's or goal loop's cap included, and one that followed its thread as the thread now stands", async () => {
     const cases = [
       // A round capped at Ask first in a Full access thread.
       {
@@ -782,14 +789,14 @@ describe("usage-resume ports", () => {
     for (const { accepted, options } of cases) {
       const startFirstTurn = vi.fn(async () => ({
         kind: "accepted" as const,
-        turn: waitingWorkTurn(),
+        turn: waitingFolderTurn(),
       }));
       const ports = createUsageResumePorts(
         dependencies({
-          journal: workTurnAcceptedJournal(accepted),
+          journal: folderTurnAcceptedJournal(accepted),
           work: {
-            readThread: () => workThread({ access: "full-access" }),
-            listTurns: () => [waitingWorkTurn()],
+            readThread: () => folderThread({ access: "full-access" }),
+            listTurns: () => [waitingFolderTurn()],
             startFirstTurn,
           },
         }),
@@ -798,7 +805,7 @@ describe("usage-resume ports", () => {
       await expect(ports.work.dispatch(record())).resolves.toEqual({ kind: "dispatched" });
       expect(startFirstTurn).toHaveBeenCalledWith(
         ROUTINE_HOST_SCOPE_ID,
-        expect.objectContaining({ kind: "start-work-thread-turn" }),
+        expect.objectContaining({ kind: THREAD_COMMAND.folder.startTurn }),
         { limitRecovery: true, ...options },
       );
     }
@@ -809,7 +816,7 @@ describe("usage-resume ports", () => {
       dependencies({
         chat: {
           readThread: () =>
-            chatThread({ snooze: { until: RESET, at: NOW, origin: "usage-limit" } }),
+            folderlessThread({ snooze: { until: RESET, at: NOW, origin: "usage-limit" } }),
           readThreadView: () => undefined,
           execute: async () => ({}),
         },
@@ -827,7 +834,7 @@ describe("usage-resume ports", () => {
     const ports = createUsageResumePorts(
       dependencies({
         chat: {
-          readThread: () => chatThread({ snooze: { until: RESET, at: NOW } }),
+          readThread: () => folderlessThread({ snooze: { until: RESET, at: NOW } }),
           readThreadView: () => undefined,
           execute: async () => ({}),
         },
@@ -845,7 +852,7 @@ describe("usage-resume ports", () => {
       dependencies({
         chat: {
           readThread: () =>
-            chatThread({ snooze: { until: RESET, at: NOW, origin: "usage-limit" } }),
+            folderlessThread({ snooze: { until: RESET, at: NOW, origin: "usage-limit" } }),
           readThreadView: () => undefined,
           execute: async () => ({}),
         },

@@ -11,7 +11,7 @@
 
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { AutomationThreadMode } from "./automation";
+import { AutomationThreadRoute } from "./automation";
 import { SecretStoreBrowseStep, SecretStoreItemReference, SecretStoreKind } from "./secretStores";
 import { WindowId } from "./shell";
 
@@ -479,7 +479,7 @@ export const THREAD_SECRET_AGGREGATE_TYPE = "thread-secret";
 const journaled = {
   secretId: GuidString,
   threadId: ThreadId,
-  mode: AutomationThreadMode,
+  mode: AutomationThreadRoute,
   secretName: DeliveredName,
   kind: ThreadSecretKind,
 } as const;

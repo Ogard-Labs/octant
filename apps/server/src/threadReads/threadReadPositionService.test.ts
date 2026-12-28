@@ -49,7 +49,7 @@ function harness(options: { readonly head?: number } = {}) {
   const journaled = (): number =>
     (
       connection
-        .prepare("SELECT count(*) AS n FROM event_journal WHERE aggregate_type = ?")
+        .prepare("SELECT count(*) AS n FROM event_journal WHERE stream = ?")
         .get(THREAD_READ_POSITION_AGGREGATE_TYPE) as { n: number }
     ).n;
   const fireTimers = (): void => {

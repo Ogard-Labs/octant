@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/canvas-inline.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasActor, decodeCanvasVersionId } from "@octant/contracts/canvas";
@@ -120,16 +121,10 @@ function initialView(canvasId: string, inline: boolean): ThreadCanvasView {
 }
 
 export interface InlineCanvasThreadContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly queueClient: ThreadMessageQueueClient;
 }
-
-const INLINE_CHOICE_MODE_NAMES: Record<InlineCanvasThreadContext["mode"], string> = {
-  chat: "Chat",
-  work: "Work",
-  code: "Code",
-};
 
 export interface InlineThreadCanvasProps {
   readonly client: CanvasClient;
@@ -460,7 +455,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     }
     return {
       kind: "can-send",
-      threadLabel: `the ${INLINE_CHOICE_MODE_NAMES[thread.mode]} thread`,
+      threadLabel: "this thread",
       // A chosen look or template is kept through the person's own library;
       // the code that keeps it loads only when the person sends or keeps.
       ...(choiceKeeper === undefined

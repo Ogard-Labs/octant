@@ -1,27 +1,28 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  decodeChatThread,
-  decodeChatThreadView,
+  decodeThreadWithoutFolder,
+  decodeFolderlessThreadView,
   decodeCodeEvidenceBatchResponse,
   decodeCodeEvidenceContentId,
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
   decodeCodeRuntimeWork,
-  decodeCodeThread,
-  decodeWorkThread,
-  decodeWorkTurnState,
-  type ChatCommandResult,
+  decodeThreadWithCheckout,
+  decodeThreadWithFolderGrant,
+  decodeFolderTurnState,
+  type FolderlessThreadCommandResult,
   type CodeOperationCommand,
   type CodeOperationResult,
   type EventEnvelope,
   type ThreadUsageLimitContinuation,
   type UtcTimestamp,
 } from "@octant/contracts";
-import type { ChatServiceExecutionContext } from "../chat/chatService";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
+import type { FolderlessThreadServiceExecutionContext } from "../folderless/folderlessThreadService";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -66,8 +67,8 @@ function openConnection(): SqliteConnection {
 
 const onTarget = { providerInstanceId: ids.target };
 
-function chatThread(overrides: Record<string, unknown> = {}) {
-  return decodeChatThread({
+function folderlessThread(overrides: Record<string, unknown> = {}) {
+  return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
     lifecycle: "active",
@@ -83,9 +84,9 @@ function chatThread(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function chatView(attemptId: string) {
-  return decodeChatThreadView({
-    thread: chatThread(),
+function folderlessView(attemptId: string) {
+  return decodeFolderlessThreadView({
+    thread: folderlessThread(),
     turns: [
       {
         id: ids.turn,
@@ -123,8 +124,8 @@ function chatView(attemptId: string) {
   });
 }
 
-function workThread(overrides: Record<string, unknown> = {}) {
-  return decodeWorkThread({
+function folderThread(overrides: Record<string, unknown> = {}) {
+  return decodeThreadWithFolderGrant({
     id: ids.thread,
     projectId: ids.project,
     title: "Draft brief",
@@ -140,8 +141,8 @@ function workThread(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function stoppedWorkTurn(turnId = ids.turn) {
-  return decodeWorkTurnState({
+function stoppedFolderTurn(turnId = ids.turn) {
+  return decodeFolderTurnState({
     requestId: ids.request,
     threadId: ids.thread,
     turnId,
@@ -180,8 +181,8 @@ function stoppedWorkTurn(turnId = ids.turn) {
   });
 }
 
-function codeThread(overrides: Record<string, unknown> = {}) {
-  return decodeCodeThread({
+function checkoutThread(overrides: Record<string, unknown> = {}) {
+  return decodeThreadWithCheckout({
     id: ids.thread,
     projectId: ids.project,
     bindingRevisionId: ids.binding,
@@ -221,14 +222,14 @@ function codeWork(id: string) {
   };
 }
 
-function stoppedCodeTurnJournal(): UsageResumePortDependencies["journal"] {
+function stoppedCheckoutTurnJournal(): UsageResumePortDependencies["journal"] {
   const frame = {
     eventId: ids.frame,
     globalSequence: 1,
     aggregateType: "code-operation",
     aggregateId: ids.turn,
     aggregateVersion: 1,
-    eventName: "code.operation-event-recorded@1",
+    eventName: "thread.checkout.operation-event-recorded@1",
     eventVersion: 1,
     correlationId: ids.frame,
     actor: { kind: "system", actorId: ids.actor },
@@ -257,15 +258,15 @@ function stoppedCodeTurnJournal(): UsageResumePortDependencies["journal"] {
   return { replayAggregate: ({ afterVersion }) => (afterVersion < 1 ? [frame] : []) };
 }
 
-/** The journal frame that records the level a Work turn was accepted at. */
-function heldWorkTurnJournal(access: string): UsageResumePortDependencies["journal"] {
+/** The journal frame that records the level a folder turn was accepted at. */
+function heldFolderTurnJournal(access: string): UsageResumePortDependencies["journal"] {
   const frame = {
     eventId: ids.frame,
     globalSequence: 1,
     aggregateType: "work-turn",
     aggregateId: ids.request,
     aggregateVersion: 1,
-    eventName: "work.turn-accepted@1",
+    eventName: "thread.folder.turn-accepted@1",
     eventVersion: 1,
     correlationId: ids.frame,
     actor: { kind: "local-user", actorId: ids.actor },
@@ -280,7 +281,7 @@ function setup(
     chat: UsageResumePortDependencies["chat"];
     work: Partial<UsageResumePortDependencies["work"]>;
     code: Partial<UsageResumePortDependencies["code"]>;
-    workEnabled: boolean;
+    folderThreadsEnabled: boolean;
   }> = {},
   options: {
     readonly draining?: boolean;
@@ -291,23 +292,23 @@ function setup(
   const recorded: Array<{ stop: HandedOffStop; continuation: ThreadUsageLimitContinuation }> = [];
   const dependencies: UsageResumePortDependencies = {
     connection: openConnection(),
-    journal: options.journal ?? stoppedCodeTurnJournal(),
+    journal: options.journal ?? stoppedCheckoutTurnJournal(),
     clock: () => new Date(NOW),
     uuid: () => crypto.randomUUID(),
     chat: ports.chat ?? {
-      readThread: () => chatThread(),
-      readThreadView: () => chatView(ids.attempt),
+      readThread: () => folderlessThread(),
+      readThreadView: () => folderlessView(ids.attempt),
       execute: async () => ({}),
     },
     work: {
-      isEnabled: () => ports.workEnabled ?? true,
-      readThread: () => workThread(),
-      listTurns: () => [stoppedWorkTurn()],
-      startFirstTurn: async () => ({ kind: "accepted", turn: stoppedWorkTurn() }),
+      isEnabled: () => ports.folderThreadsEnabled ?? true,
+      readThread: () => folderThread(),
+      listTurns: () => [stoppedFolderTurn()],
+      startFirstTurn: async () => ({ kind: "accepted", turn: stoppedFolderTurn() }),
       ...ports.work,
     },
     code: {
-      readThread: () => codeThread(),
+      readThread: () => checkoutThread(),
       readRuntimeWorks: () => [codeWork(ids.turn)],
       readOperationContents: async () =>
         decodeCodeEvidenceBatchResponse({
@@ -363,7 +364,7 @@ const workStop: HandedOffStop = { ...chatStop, mode: "work", stopId: ids.turn };
 const codeStop: HandedOffStop = { ...chatStop, mode: "code", stopId: ids.turn };
 
 describe("continuing a thread on the account it was handed to", () => {
-  it("resends a Code thread's stopped prompt once on the account it was handed to and records that it continued", async () => {
+  it("resends a checkout thread's stopped prompt once on the account it was handed to and records that it continued", async () => {
     const executeOperation = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
       kind: "provider-turn-state" as const,
       operationId: decodeCodeOperationId(ids.turn),
@@ -381,17 +382,17 @@ describe("continuing a thread on the account it was handed to", () => {
     expect(recorded).toHaveLength(1);
   });
 
-  it("resends a Work thread's stopped prompt at the stopped turn's held level on the new account", async () => {
+  it("resends a folder thread's stopped prompt at the stopped turn's held level on the new account", async () => {
     const startFirstTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
-      turn: stoppedWorkTurn(),
+      turn: stoppedFolderTurn(),
     }));
-    const { run } = setup({ work: { startFirstTurn } }, { journal: heldWorkTurnJournal("plan") });
+    const { run } = setup({ work: { startFirstTurn } }, { journal: heldFolderTurnJournal("plan") });
     expect(await run(workStop)).toEqual({ kind: "continued", at: NOW });
     expect(startFirstTurn).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
       expect.objectContaining({
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         prompt: "Keep going.",
         authority: expect.objectContaining({ providerInstanceId: ids.target }),
       }),
@@ -399,17 +400,19 @@ describe("continuing a thread on the account it was handed to", () => {
     );
   });
 
-  it("retries a Chat thread's stopped attempt on the account it was handed to, not the limited one", async () => {
-    const execute = vi.fn(async (_input: unknown, context?: ChatServiceExecutionContext) => {
-      context?.onTurnAccepted?.({} as ChatCommandResult);
-      // The reply keeps running after the thread already says it continued.
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      return {};
-    });
+  it("retries a text thread's stopped attempt on the account it was handed to, not the limited one", async () => {
+    const execute = vi.fn(
+      async (_input: unknown, context?: FolderlessThreadServiceExecutionContext) => {
+        context?.onTurnAccepted?.({} as FolderlessThreadCommandResult);
+        // The reply keeps running after the thread already says it continued.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return {};
+      },
+    );
     const { run } = setup({
       chat: {
-        readThread: () => chatThread(),
-        readThreadView: () => chatView(ids.attempt),
+        readThread: () => folderlessThread(),
+        readThreadView: () => folderlessView(ids.attempt),
         execute,
       },
     });
@@ -417,7 +420,7 @@ describe("continuing a thread on the account it was handed to", () => {
     await expect(run(chatStop)).resolves.toEqual({ kind: "continued", at: NOW });
     expect(execute).toHaveBeenCalledOnce();
     expect(execute.mock.calls[0]?.[0]).toMatchObject({
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       attemptId: ids.attempt,
       turnId: ids.turn,
     });
@@ -451,7 +454,7 @@ describe("continuing a thread on the account it was handed to", () => {
 
     expect(
       await detail(codeStop, {
-        code: { readThread: () => codeThread({ providerInstanceId: ids.limited }) },
+        code: { readThread: () => checkoutThread({ providerInstanceId: ids.limited }) },
       }),
     ).toBe("The thread moved to another account before it could continue.");
     expect(
@@ -461,17 +464,21 @@ describe("continuing a thread on the account it was handed to", () => {
     ).toBe("A newer message took the thread's next turn.");
     expect(
       await detail(workStop, {
-        work: { listTurns: () => [stoppedWorkTurn(), stoppedWorkTurn(ids.session)] },
+        work: { listTurns: () => [stoppedFolderTurn(), stoppedFolderTurn(ids.session)] },
       }),
     ).toBe("A newer message took the thread's next turn.");
-    expect(await detail(workStop, { workEnabled: false })).toBe("Work is turned off on this host.");
+    expect(await detail(workStop, { folderThreadsEnabled: false })).toBe(
+      "Folder threads are turned off on this host.",
+    );
     expect(
       await detail(workStop, {
-        work: { readThread: () => workThread({ completionConfirmed: true }) },
+        work: { readThread: () => folderThread({ completionConfirmed: true }) },
       }),
     ).toBe("The thread was marked Done.");
     expect(
-      await detail(codeStop, { code: { readThread: () => codeThread({ lifecycle: "archived" }) } }),
+      await detail(codeStop, {
+        code: { readThread: () => checkoutThread({ lifecycle: "archived" }) },
+      }),
     ).toBe("The thread is no longer active.");
     expect(
       await detail(
@@ -484,8 +491,8 @@ describe("continuing a thread on the account it was handed to", () => {
     expect(
       await detail(chatStop, {
         chat: {
-          readThread: () => chatThread(),
-          readThreadView: () => chatView(ids.session),
+          readThread: () => folderlessThread(),
+          readThreadView: () => folderlessView(ids.session),
           execute,
         },
       }),
@@ -493,8 +500,8 @@ describe("continuing a thread on the account it was handed to", () => {
     expect(
       await detail(chatStop, {
         chat: {
-          readThread: () => chatThread({ lifecycle: "archived" }),
-          readThreadView: () => chatView(ids.attempt),
+          readThread: () => folderlessThread({ lifecycle: "archived" }),
+          readThreadView: () => folderlessView(ids.attempt),
           execute,
         },
       }),
@@ -517,7 +524,7 @@ describe("continuing a thread on the account it was handed to", () => {
             state: "failed",
             failure: {
               category: "unauthorized",
-              message: "Code turn admission is no longer current.",
+              message: "Turn admission is no longer current.",
             },
           }
         : {
@@ -529,7 +536,7 @@ describe("continuing a thread on the account it was handed to", () => {
     let provider = ids.target;
     const movedDuringStaging = setup({
       code: {
-        readThread: () => codeThread({ providerInstanceId: provider }),
+        readThread: () => checkoutThread({ providerInstanceId: provider }),
         stageEvidence: async () => {
           provider = ids.limited;
           return decodeCodeEvidenceReference({

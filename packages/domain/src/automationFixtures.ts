@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAutomationThreadDefinition,
   decodeAutomationRun,
@@ -20,9 +21,9 @@ export const AUTOMATION_UI_TEST_IDS = {
   otherRun: "aa000000-0000-4000-8000-000000000011",
   project: "aa000000-0000-4000-8000-000000000020",
   otherProject: "aa000000-0000-4000-8000-000000000021",
-  chatProject: "aa000000-0000-4000-8000-000000000022",
-  chatExecutionProfile: "aa000000-0000-4000-8000-000000000041",
-  chatAuthorityProfile: "aa000000-0000-4000-8000-000000000051",
+  memoryProject: "aa000000-0000-4000-8000-000000000022",
+  textExecutionProfile: "aa000000-0000-4000-8000-000000000041",
+  textAuthorityProfile: "aa000000-0000-4000-8000-000000000051",
   bindingRevision: "aa000000-0000-4000-8000-000000000030",
   executionProfile: "aa000000-0000-4000-8000-000000000040",
   authorityProfile: "aa000000-0000-4000-8000-000000000050",
@@ -59,18 +60,18 @@ const approvalGatedCodeAuthority = {
   git: true,
 } as const;
 
-export function automationWorkDraftFixture(
+export function automationFolderDraftFixture(
   overrides: Partial<AutomationThreadDefinitionDraft> = {},
 ): AutomationThreadDefinitionDraft {
   return {
     displayName: "Weekly summary",
     taskPrompt: "Summarize the Project's open work.",
     hostId: "local",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: AUTOMATION_UI_TEST_IDS.project,
     projectVersion: 1,
     binding: {
-      kind: "work",
+      kind: THREAD_ROUTE.folder,
       hostId: "local",
       projectId: AUTOMATION_UI_TEST_IDS.project,
       projectVersion: 1,
@@ -81,7 +82,7 @@ export function automationWorkDraftFixture(
       profileId: AUTOMATION_UI_TEST_IDS.executionProfile,
       profileVersion: 1,
       hostId: "local",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: AUTOMATION_UI_TEST_IDS.project,
       providerInstanceId: AUTOMATION_UI_TEST_IDS.providerInstance,
       modelId: "approved-model",
@@ -98,7 +99,7 @@ export function automationWorkDraftFixture(
     deliveryTarget: {
       revisionId: AUTOMATION_UI_TEST_IDS.deliveryTargetRevision,
       revision: 1,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       summary: "A confirmed weekly summary document exists in the Project.",
       confirmed: true,
       confirmedBy: AUTOMATION_UI_TEST_IDS.actor,
@@ -111,16 +112,16 @@ export function automationWorkDraftFixture(
   } as unknown as AutomationThreadDefinitionDraft;
 }
 
-export function automationCodeDraftFixture(
+export function automationCheckoutDraftFixture(
   overrides: Partial<AutomationThreadDefinitionDraft> = {},
 ): AutomationThreadDefinitionDraft {
-  const work = automationWorkDraftFixture();
-  return automationWorkDraftFixture({
+  const work = automationFolderDraftFixture();
+  return automationFolderDraftFixture({
     displayName: "Nightly build check",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectId: AUTOMATION_UI_TEST_IDS.otherProject,
     binding: {
-      kind: "code",
+      kind: THREAD_ROUTE.checkout,
       hostId: "local",
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       projectVersion: 1,
@@ -132,7 +133,7 @@ export function automationCodeDraftFixture(
     executionProfile: {
       ...work.executionProfile,
       profileId: AUTOMATION_UI_TEST_IDS.codeExecutionProfile,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
     },
     authorityProfile: {
@@ -143,14 +144,14 @@ export function automationCodeDraftFixture(
     },
     deliveryTarget: {
       ...work.deliveryTarget,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       summary: "A green build report exists on the checkout.",
     },
     ...overrides,
   } as Partial<AutomationThreadDefinitionDraft>);
 }
 
-const chatAuthority = {
+const folderlessThreadAuthority = {
   filesystem: false,
   shell: false,
   git: false,
@@ -161,35 +162,35 @@ const chatAuthority = {
   permissionPersistence: "current-session",
 } as const;
 
-export function automationChatDraftFixture(
+export function automationFolderlessDraftFixture(
   overrides: Partial<AutomationThreadDefinitionDraft> = {},
 ): AutomationThreadDefinitionDraft {
-  const work = automationWorkDraftFixture();
-  return automationWorkDraftFixture({
+  const work = automationFolderDraftFixture();
+  return automationFolderDraftFixture({
     displayName: "Morning briefing",
-    mode: "chat",
-    projectId: AUTOMATION_UI_TEST_IDS.chatProject,
+    mode: THREAD_ROUTE.text,
+    projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
     binding: {
-      kind: "chat",
+      kind: THREAD_ROUTE.text,
       hostId: "local",
-      projectId: AUTOMATION_UI_TEST_IDS.chatProject,
+      projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
       projectVersion: 1,
     },
     executionProfile: {
       ...work.executionProfile,
-      profileId: AUTOMATION_UI_TEST_IDS.chatExecutionProfile,
-      mode: "chat",
-      projectId: AUTOMATION_UI_TEST_IDS.chatProject,
+      profileId: AUTOMATION_UI_TEST_IDS.textExecutionProfile,
+      mode: THREAD_ROUTE.text,
+      projectId: AUTOMATION_UI_TEST_IDS.memoryProject,
     },
     authorityProfile: {
       ...work.authorityProfile,
-      profileId: AUTOMATION_UI_TEST_IDS.chatAuthorityProfile,
-      requested: chatAuthority,
-      effective: chatAuthority,
+      profileId: AUTOMATION_UI_TEST_IDS.textAuthorityProfile,
+      requested: folderlessThreadAuthority,
+      effective: folderlessThreadAuthority,
     },
     deliveryTarget: {
       ...work.deliveryTarget,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       summary: "A short briefing is in the thread.",
     },
     ...overrides,
@@ -201,7 +202,7 @@ export function automationDefinitionFixture(
 ): AutomationThreadDefinition {
   return decodeAutomationThreadDefinition({
     id: AUTOMATION_UI_TEST_IDS.automation,
-    ...automationWorkDraftFixture(),
+    ...automationFolderDraftFixture(),
     lifecycle: "enabled",
     definitionRevision: 1,
     nextDueAt: AUTOMATION_UI_TEST_DUE,
@@ -221,7 +222,7 @@ export function automationSummaryFixture(
     id: AUTOMATION_UI_TEST_IDS.automation,
     displayName: "Weekly summary",
     hostId: "local",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: AUTOMATION_UI_TEST_IDS.project,
     lifecycle: "enabled",
     definitionRevision: 1,

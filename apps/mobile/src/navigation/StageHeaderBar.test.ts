@@ -53,7 +53,7 @@ const waiting: MobileInboxRow = {
   hostId: "h1",
   mode: "work",
   threadId: "t-work",
-  title: "Work thread",
+  title: "Release notes",
   status: "active",
   freshness: "",
 };
@@ -110,11 +110,11 @@ it("names the next thread only once this one has been answered", async () => {
     container.querySelector('[data-testid="mobile-thread-next"]');
   const quiet = button(await next(false));
   expect(quiet?.textContent).toBe("Next request");
-  expect(quiet?.getAttribute("aria-label")).toBe("Open next request · Work thread");
+  expect(quiet?.getAttribute("aria-label")).toBe("Open next request · Release notes");
   act(() => root?.unmount());
   const answered = button(await next(true));
-  expect(answered?.textContent).toBe("Next: Work thread");
-  expect(answered?.getAttribute("aria-label")).toBe("Answered. Next: Work thread");
+  expect(answered?.textContent).toBe("Next: Release notes");
+  expect(answered?.getAttribute("aria-label")).toBe("Answered. Next: Release notes");
 });
 
 it("lets Next grow with the person's text size in a phone's column, where it moves the list", async () => {

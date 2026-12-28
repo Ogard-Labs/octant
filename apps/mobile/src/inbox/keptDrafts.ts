@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Option, Schema } from "effect";
-import { MAX_CHAT_TURN_ATTACHMENTS, SideChatDraftReturnReferences } from "@octant/contracts";
+import { MAX_FOLDERLESS_TURN_ATTACHMENTS, SideChatDraftReturnReferences } from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
 import type { KeptPairing } from "./keptThreads";
 import type { DraftMode, KeptDraft } from "./threadDrafts";
@@ -17,7 +18,11 @@ interface StoredDraft extends KeptDraft {
   readonly keyId: string;
 }
 
-const MODES: ReadonlySet<unknown> = new Set<DraftMode>(["chat", "work", "code"]);
+const MODES: ReadonlySet<unknown> = new Set<DraftMode>([
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+]);
 const isText = (value: unknown): value is string => typeof value === "string";
 
 /** Draft keys begin with the computer's key and id, which binds them to it. */
@@ -39,7 +44,7 @@ export function draftAttachmentName(name: unknown): string {
 
 const safeNames = (names: unknown) =>
   Array.isArray(names) && names.length > 0
-    ? names.slice(0, MAX_CHAT_TURN_ATTACHMENTS).map(draftAttachmentName)
+    ? names.slice(0, MAX_FOLDERLESS_TURN_ATTACHMENTS).map(draftAttachmentName)
     : undefined;
 
 /** Words that hold secret-shaped text: they stay in memory and never reach the file. */
@@ -127,7 +132,9 @@ function asDraft(value: unknown): StoredDraft | undefined {
     ...(names === undefined ? {} : { attachmentNames: names }),
     ...(returns === undefined || returns.length === 0 ? {} : { sideChatReturns: returns }),
     ...(MODES.has(mode) ? { mode: mode as DraftMode } : {}),
-    ...(isText(projectId) && (mode === "work" || mode === "code") ? { projectId } : {}),
+    ...(isText(projectId) && (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout)
+      ? { projectId }
+      : {}),
     ...(pending !== undefined && isText(pending.words) && isText(pending.id)
       ? { unanswered: { words: pending.words, id: pending.id } }
       : {}),

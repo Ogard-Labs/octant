@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 import { ThreadWorkingDirectory, ProjectWorkingFolderId } from "./workingDirectory";
 import { EventActor, UtcTimestamp } from "./events";
 import { PreviewSourceVersion, PreviewTarget } from "./previews";
@@ -78,7 +78,7 @@ const WorkArtifactDisplayName = Schema.Trimmed.check(
 
 /**
  * Normalized Work artifact identity. Carries the stable artifact id, the
- * owning Work Project, the format, the opaque renderer-facing ref, and a
+ * owning folder Project, the format, the opaque renderer-facing ref, and a
  * basename display name. No host path, no content, no authority token.
  */
 export const WorkArtifactIdentity = Schema.Struct({
@@ -198,11 +198,11 @@ export const WorkMutationRequest = Schema.Union([
     displayName: WorkArtifactDisplayName,
     content: NonEmptyTrimmedString,
     /**
-     * The Work thread the artifact is made for. The host places the file in
+     * The folder thread the artifact is made for. The host places the file in
      * the folder that thread works in; absent, it goes to the Project's main
      * folder. The request never names a path.
      */
-    threadId: Schema.optional(WorkThreadId),
+    threadId: Schema.optional(ThreadId),
   }),
   Schema.Struct({
     kind: Schema.Literal("revise-artifact"),

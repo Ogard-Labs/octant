@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { moveWithinTabList } from "../ui/base/radioGroupKeys";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserAutomationSnapshot } from "@octant/contracts/browser-automation-rpc";
@@ -150,7 +151,10 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
   const browserTab: Extract<WorkspaceTab, { kind: "browser" }> = {
     kind: "browser",
     id: ZEN_RESEARCH_BROWSER_TAB_ID,
-    mode: props.dock.sourceContext.threadKind === "work" ? "work" : "code",
+    mode:
+      props.dock.sourceContext.threadKind === THREAD_ROUTE.folder
+        ? THREAD_ROUTE.folder
+        : THREAD_ROUTE.checkout,
     title: "Research",
     threadId: browserThreadId,
   };
@@ -344,7 +348,10 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
       setAddress(target);
       const scope = await props.client.resolve({
         threadId: browserThreadId,
-        mode: props.dock.sourceContext.threadKind === "work" ? "work" : "code",
+        mode:
+          props.dock.sourceContext.threadKind === THREAD_ROUTE.folder
+            ? THREAD_ROUTE.folder
+            : THREAD_ROUTE.checkout,
       });
       const created = await props.client.create({
         threadId: browserThreadId,

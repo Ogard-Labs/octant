@@ -4,14 +4,14 @@ import {
   type ProviderModelId,
 } from "@octant/contracts";
 import { runProviderConformance } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { makePiDriver, type PiClientPort } from "./piDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import type { PiProcessPort, PiRpcConnection } from "./piProcess";
 import type { PiRpcEvent } from "./piRpcClient";
 import {
@@ -121,7 +121,7 @@ describe.each(["pi", "oh-my-pi"] as const)("%s provider conformance", (driverKin
 
   it("passes chat conformance with explicit unsupported native attachments", async () => {
     const fixture = createPiConformanceFixture(driverKind);
-    const evidence = await runProviderChatConformance({
+    const evidence = await runProviderThreadConformance({
       driver: fixture.driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot: "/tmp/octant-pi-conformance", mode: "code" },
@@ -141,7 +141,7 @@ describe.each(["pi", "oh-my-pi"] as const)("%s provider conformance", (driverKin
       },
       isReleased: fixture.isReleased,
     });
-    recordProviderChatConformanceEvidence(driverKind, evidence);
+    recordProviderThreadConformanceEvidence(driverKind, evidence);
     expect(evidence).toMatchObject({ nativeAttachmentHonest: true, released: true });
   });
 });

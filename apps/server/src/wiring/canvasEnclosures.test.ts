@@ -11,7 +11,7 @@ import {
   decodeProject,
   decodeShellBootstrap,
   decodeShellCommandResult,
-  decodeWorkThread,
+  decodeThread,
   type CanvasBlock,
 } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
@@ -51,8 +51,8 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-/** A Work Project with a thread, as the journal of a computer has them. */
-async function workThread(dataDirectory: string) {
+/** A Project with a folder and a thread, as the journal of a computer has them. */
+async function folderThread(dataDirectory: string) {
   const at = new Date().toISOString();
   const folder = join(home, "launch");
   mkdirSync(folder);
@@ -73,7 +73,7 @@ async function workThread(dataDirectory: string) {
       { revisionId, revision: 1, currentBinding: binding, actor: person, changedAt: at },
     ],
   });
-  const thread = decodeWorkThread({
+  const thread = decodeThread({
     id: randomUUID(),
     projectId: project.id,
     bindingRevisionId: revisionId,
@@ -88,7 +88,7 @@ async function workThread(dataDirectory: string) {
   });
   const facts = [
     ["project", project.id, "project.created@1", { project }],
-    ["work-thread", thread.id, "work.thread-created@1", { kind: "thread-created", thread }],
+    ["thread.folder", thread.id, "thread.created@1", { kind: "thread-created", thread }],
   ] as const;
   await Effect.runPromise(
     Effect.scoped(
@@ -168,7 +168,7 @@ it("shows what came from another computer, and sends along what it shows itself"
   await studio.accept(laptop.listed);
   const studioLibrary = libraryOf(studio, service);
 
-  const { folder, projectId, threadId } = await workThread(directory);
+  const { folder, projectId, threadId } = await folderThread(directory);
   await withLocalWindow(directory, async (window) => {
     const { json, request } = window;
     await openProject(window, projectId);

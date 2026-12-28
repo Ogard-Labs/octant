@@ -2,13 +2,14 @@ import { DiffStat } from "../ui/DiffStat";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { lazy, memo, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import type { GitHistoryClient } from "@octant/client-runtime/git-history-client";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { GitHistoryDetail } from "@octant/contracts/git-history";
-import { parseUnifiedDiff, type ParsedDiffFile } from "../code/unifiedDiff";
-import { inferDiffLanguage } from "../code/inferDiffLanguage";
-import { useDiffDisplay, useDiffSides } from "../code/diffDisplayMask";
-import { UnifiedDiffList } from "../code/UnifiedDiffList";
-import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreference";
+import { parseUnifiedDiff, type ParsedDiffFile } from "../checkout/unifiedDiff";
+import { inferDiffLanguage } from "../checkout/inferDiffLanguage";
+import { useDiffDisplay, useDiffSides } from "../checkout/diffDisplayMask";
+import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
+import { useCodeDiffIgnoreWhitespace } from "../checkout/codeDiffWhitespacePreference";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -17,11 +18,11 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 const MonacoDiffAdapter = lazy(() =>
-  import("../code/MonacoDiffAdapter").then((module) => ({ default: module.MonacoDiffAdapter })),
+  import("../checkout/MonacoDiffAdapter").then((module) => ({ default: module.MonacoDiffAdapter })),
 );
 export function CommitDetail(props: {
   readonly reader: GitHistoryClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly oid: string;
   readonly onBack: () => void;

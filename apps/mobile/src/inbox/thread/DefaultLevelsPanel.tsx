@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "../../ui/Text";
@@ -20,7 +21,7 @@ import { t } from "../../language/translate";
 export interface DefaultLevelsPanelProps {
   /** What the host said of this session; a restricted session is shown nothing. */
   readonly actsAsHostPerson: boolean;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   /** The Project the open thread belongs to. */
   readonly projectId: string;
   readonly transport: MobileRemoteTransport;

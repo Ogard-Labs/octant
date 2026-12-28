@@ -46,7 +46,7 @@ export function addedAcpAgentProfile(instance: AddedAcpAgentProviderInstance): A
     sessionMode: () => "",
     selectsNoMode: true,
     modelSelection: "follow-session",
-    chatSessionRoot: "managed-home",
+    folderlessSessionRoot: "managed-home",
     userQuestions: "unsupported",
     resumeMethod: "session/load",
     closesSessions: false,

@@ -65,7 +65,7 @@ export interface ChatCompletionsTurnResult {
   readonly outputStopReason?: ProviderOutputStopReason;
 }
 
-interface TrackedChatToolCall {
+interface TrackedFolderlessToolCall {
   readonly index: number;
   id: string | null;
   name: string | null;
@@ -83,7 +83,7 @@ interface StreamState {
   servedModelId?: string;
   nextSequence: number;
   readonly events: ProtocolTurnEvent[];
-  readonly toolCalls: TrackedChatToolCall[];
+  readonly toolCalls: TrackedFolderlessToolCall[];
   completedToolCalls: ProtocolToolCall[];
   outputStopReason?: ProviderOutputStopReason;
 }
@@ -97,10 +97,12 @@ interface StreamState {
 export function sendChatCompletionsTurn(
   input: ChatCompletionsTurnInput,
 ): Effect.Effect<ChatCompletionsTurnResult, ProviderFailure> {
-  return Effect.tryPromise({ try: () => runChatTurn(input), catch: sanitizeFailure });
+  return Effect.tryPromise({ try: () => runFolderlessTurn(input), catch: sanitizeFailure });
 }
 
-async function runChatTurn(input: ChatCompletionsTurnInput): Promise<ChatCompletionsTurnResult> {
+async function runFolderlessTurn(
+  input: ChatCompletionsTurnInput,
+): Promise<ChatCompletionsTurnResult> {
   if (input.fixedStreaming === false) return runNonStreamingChat(input);
   let streamUnsupported = false;
   try {

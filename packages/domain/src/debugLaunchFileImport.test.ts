@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import type { ExtensionComponentQualifiedId } from "@octant/contracts/extensions";
 import {
   MAX_DEBUG_LAUNCH_FILE_PROPOSALS,

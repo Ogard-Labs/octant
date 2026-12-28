@@ -1,4 +1,4 @@
-import { useSandboxRestrictionsNotice } from "../code/SandboxRestrictionsNotice";
+import { useSandboxRestrictionsNotice } from "../checkout/SandboxRestrictionsNotice";
 import { ComposerFollowUpSuggestions } from "../followUps/FollowUpSuggestionChips";
 import {
   ComposerNoticeSinkProvider,
@@ -59,7 +59,7 @@ import {
 import {
   focusComposerThreadDrop,
   useActiveComposerThreadDropKey,
-} from "../chat/composerThreadDrop";
+} from "../folderless/composerThreadDrop";
 
 const ComposerContextMeter = lazy(() =>
   import("../context/ComposerContextMeter").then((module) => ({
@@ -387,7 +387,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     const open =
       hasTypeahead &&
       surface.querySelector(
-        ":scope > :is(.chat-composer__command-typeahead, .thread-mention__typeahead)",
+        ":scope > :is(.folderless-composer__command-typeahead, .thread-mention__typeahead)",
       ) !== null;
     if (!open) {
       if ("typeaheadSide" in surface.dataset) delete surface.dataset["typeaheadSide"];

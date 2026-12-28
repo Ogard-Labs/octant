@@ -48,7 +48,7 @@ function seedEvent(connection: SqliteConnection, marker: string): void {
   connection
     .prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, causation_id,
         actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, 'fixture', ?, 1, 'fixture.recorded', 1, ?, NULL, 'system', ?, ?, ?)
@@ -63,7 +63,7 @@ function seedEvent(connection: SqliteConnection, marker: string): void {
     );
   connection
     .prepare(
-      "INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence) VALUES ('fixture', ?, 1, (SELECT max(global_sequence) FROM event_journal))",
+      "INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence) VALUES ('fixture', ?, 1, (SELECT max(global_sequence) FROM event_journal))",
     )
     .run(`22222222-2222-4222-8222-${marker.padStart(12, "0")}`);
 }
@@ -72,7 +72,7 @@ function seedHostScopedEvent(connection: SqliteConnection, marker: string, hostI
   connection
     .prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, host_id, correlation_id, causation_id,
         actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, 'remote-host', ?, 1, 'fixture.recorded', 1, ?, ?, NULL, 'system', ?, ?, ?)
@@ -88,7 +88,7 @@ function seedHostScopedEvent(connection: SqliteConnection, marker: string, hostI
     );
   connection
     .prepare(
-      "INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence) VALUES ('remote-host', ?, 1, (SELECT max(global_sequence) FROM event_journal))",
+      "INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence) VALUES ('remote-host', ?, 1, (SELECT max(global_sequence) FROM event_journal))",
     )
     .run(`66666666-6666-4666-8666-${marker.padStart(12, "0")}`);
 }
@@ -211,7 +211,7 @@ describe("deleteRemoteHostData", () => {
     expect(
       connection
         .prepare(
-          "SELECT count(*) AS c FROM aggregate_heads WHERE NOT EXISTS (SELECT 1 FROM event_journal j WHERE j.aggregate_type = aggregate_heads.aggregate_type AND j.aggregate_id = aggregate_heads.aggregate_id)",
+          "SELECT count(*) AS c FROM aggregate_heads WHERE NOT EXISTS (SELECT 1 FROM event_journal j WHERE j.stream = aggregate_heads.stream AND j.aggregate_id = aggregate_heads.aggregate_id)",
         )
         .get(),
     ).toEqual({ c: 0 });

@@ -14,13 +14,13 @@ import {
   type PreviewTarget,
 } from "@octant/contracts/previews";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { usePreviewController } from "./usePreviewController";
 
 const targetId = decodePreviewTargetId("11111111-1111-4111-8111-111111111111");
 const projectId = decodeProjectId("22222222-2222-4222-8222-222222222222");
 const hostId = decodePreviewHostId("33333333-3333-4333-8333-333333333333");
-const threadId = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
+const threadId = decodeThreadId("77777777-7777-4777-8777-777777777777");
 
 const stableTarget: PreviewTarget = {
   targetId,
@@ -140,7 +140,7 @@ describe("usePreviewController", () => {
           change === "target"
             ? { ...stableTarget, opaqueRef: decodePreviewOpaqueRef("other") }
             : change === "thread"
-              ? { ...stableTarget, boundCodeThreadId: threadId }
+              ? { ...stableTarget, checkoutThreadId: threadId }
               : stableTarget,
         scope: change === "scope" ? "second" : "first",
         enabled: change !== "disabled",
@@ -149,8 +149,8 @@ describe("usePreviewController", () => {
     },
   );
 
-  it("keeps the requested Code thread on chunk reads when the host omits it from the manifest", async () => {
-    const target = { ...stableTarget, boundCodeThreadId: threadId };
+  it("keeps the requested checkout thread on chunk reads when the host omits it from the manifest", async () => {
+    const target = { ...stableTarget, checkoutThreadId: threadId };
     const client = makeClient();
     const { result } = renderHook(() => usePreviewController({ client, target, enabled: true }));
     await waitFor(() => expect(result.current.model.status).toBe("ready"));
@@ -226,7 +226,7 @@ describe("usePreviewController", () => {
                 mismatch === "manifest"
                   ? { ...stableTarget, targetId: otherId }
                   : mismatch === "thread"
-                    ? { ...stableTarget, boundCodeThreadId: threadId }
+                    ? { ...stableTarget, checkoutThreadId: threadId }
                     : stableTarget,
             },
           }),

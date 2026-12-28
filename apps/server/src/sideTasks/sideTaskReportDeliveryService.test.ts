@@ -209,7 +209,7 @@ describe("SideTaskReportDeliveryService", () => {
     await f.flush();
     expect(f.service.heldFor(parent)).toBe(false);
 
-    result = { kind: "deferred", detail: "The parent Work thread is marked Done." };
+    result = { kind: "deferred", detail: "The parent thread is marked Done." };
     f.timers.at(-1)?.fire();
     await f.flush();
     expect(f.service.heldFor(parent)).toBe(true);
@@ -348,14 +348,14 @@ describe("SideTaskReportDeliveryService", () => {
     await f.flush();
     expect(f.work.dispatched).toHaveLength(1);
 
-    // A Work turn journals on its own aggregate, so its thread's never moves.
+    // A folder turn journals on its own aggregate, so its thread's never moves.
     const turnUpdated = (status: "running" | "completed", threadId: string) =>
       f.service.onCommittedAppend({
         events: [
           {
             aggregateType: "work-turn",
             aggregateId: "00000000-0000-4000-8000-0000000000f1",
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             payload: {
               kind: "turn-updated",
               requestId: "00000000-0000-4000-8000-0000000000f1",
@@ -419,9 +419,9 @@ describe("SideTaskReportDeliveryService", () => {
           payload: { kind: "thread-purged", mode: "chat", threadId: child, purgedAt: now },
         },
         {
-          aggregateType: "chat-thread",
+          aggregateType: "thread.text",
           aggregateId: sibling,
-          eventName: "chat.deleted@1",
+          eventName: "thread.text.deleted@1",
           payload: { kind: "deleted", threadId: sibling, deletedAt: now },
         },
       ],

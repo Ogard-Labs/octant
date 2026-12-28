@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -37,7 +38,7 @@ import {
   type NativeHarnessTodoItem,
   type NativeHarnessSlotId,
   type NativeHarnessTurnRecord,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
 } from "@octant/contracts";
 import { validateQuestionnaireAnswer, addTurnToSessionMetrics, addTurnUsage } from "@octant/domain";
@@ -61,7 +62,7 @@ export interface NativeHarnessSessionStoreOptions {
   readonly actor: typeof EventActor.Type;
   readonly clock: () => string;
   /**
-   * Whether a Code thread's checkout is a folder on another machine, from a
+   * Whether a checkout thread's checkout is a folder on another machine, from a
    * build that could run threads there. Restart reconciliation marks its turn
    * interrupted, so nothing is left to answer its parked approvals or
    * questions: they are settled at start-up rather than left for a resume.
@@ -242,7 +243,7 @@ export class NativeHarnessSessionStore {
   /** The session for a thread, started on first use. */
   ensure(input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly leadSlotId: NativeHarnessSlotId;
     readonly lead: NativeHarnessSlotCandidate;
@@ -728,7 +729,8 @@ export class NativeHarnessSessionStore {
       // restart and reads interrupted, so a card left pending could only be
       // answered against a turn that no longer exists.
       const endedWithRemoteFolder =
-        record.session.mode === "code" && this.#runsInRemoteFolder?.(threadId) === true;
+        record.session.mode === THREAD_ROUTE.checkout &&
+        this.#runsInRemoteFolder?.(threadId) === true;
       for (const approval of record.approvals.filter(
         (entry) =>
           (endedWithRemoteFolder || entry.source !== undefined) && entry.status === "pending",

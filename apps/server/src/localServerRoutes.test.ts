@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeProjectId, decodeWindowId } from "@octant/contracts";
-import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts";
+import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts";
 import type { ObservedLocalListener } from "./localServers/localListenerPort";
-import { createCodeThreadLocalServerScopeResolver } from "./localServers/localServerScopeResolver";
+import { createCheckoutLocalServerScopeResolver } from "./localServers/localServerScopeResolver";
 import { LocalServerService } from "./localServers/localServerService";
 import { createRunningServiceScopeResolver } from "./localServers/runningServiceScopeResolver";
 import {
@@ -165,7 +165,7 @@ describe("Local servers routes", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("refuses a Work Project on the Code-only surface", async () => {
+  it("refuses a folder Project on the Code-only surface", async () => {
     const { handler, execute } = createRoute({ projectType: "work" });
     expect((await handler(post(listCommand)))?.status).toBe(404);
     expect(execute).not.toHaveBeenCalled();
@@ -238,7 +238,7 @@ function createBoundRoute() {
     },
     stopPort: { stop },
     hostScopes: { resolve: async () => undefined },
-    scopes: createCodeThreadLocalServerScopeResolver({
+    scopes: createCheckoutLocalServerScopeResolver({
       projects: { bootstrap } as never,
       source: {
         readThread: () =>
@@ -247,7 +247,7 @@ function createBoundRoute() {
             projectId,
             checkoutId,
             executionPolicy: "full-access",
-          }) as unknown as CodeThread,
+          }) as unknown as ThreadWithCheckout,
         readCheckout: () => ({ id: checkoutId }) as unknown as CodeCheckoutIdentity,
         resolveCheckoutRoot: async () => checkoutRoot,
         ownedPids: () => new Set<number>(),
@@ -448,7 +448,7 @@ function createRunningRoute(options: { readonly projectsActive: boolean }) {
             lifecycle: "active",
             binding: { canonicalRoot: checkoutRoot },
           },
-          // A Work Project's folder is not somewhere Code servers are attributed.
+          // A folder Project's folder is not somewhere Code servers are attributed.
           {
             id: decodeProjectId("00000000-0000-4000-8000-000000000908"),
             name: "Notes",
@@ -489,12 +489,12 @@ function createRunningRoute(options: { readonly projectsActive: boolean }) {
 }
 
 describe("Running services authority", () => {
-  it("lists only Octant-started servers inside the window's Code Projects", async () => {
+  it("lists only Octant-started servers inside the window's checkout Projects", async () => {
     const { handler } = createRunningRoute({ projectsActive: true });
     const listed = await (await handler(post(listRunningCommand)))?.json();
 
     expect(listed.kind).toBe("running-services-listed");
-    // The same dev server outside every Project, and a Work Project's folder,
+    // The same dev server outside every Project, and a folder Project's folder,
     // are the host's business and never appear.
     expect(
       listed.snapshot.services.map((row: { port: number; ownership: string }) => [
@@ -507,7 +507,7 @@ describe("Running services authority", () => {
     ]);
   });
 
-  it("shows a window with no Code Project nothing and scans nothing", async () => {
+  it("shows a window with no checkout Project nothing and scans nothing", async () => {
     const { handler, observe } = createRunningRoute({ projectsActive: false });
     const listed = await (await handler(post(listRunningCommand)))?.json();
     expect(listed.snapshot.services).toEqual([]);

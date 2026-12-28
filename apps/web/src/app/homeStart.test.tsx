@@ -1,12 +1,12 @@
 import {
   decodeCodeBranchToPush,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type GithubRepositoryRow,
 } from "@octant/contracts";
 import { render, renderHook, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { codeShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
+import { checkoutShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
 import { HomeSectionsView } from "../home/sections/HomeSectionsView";
 import { todayAt, turnsReport } from "../home/sections/HomeSectionsView.test-fixtures";
 import { pullRequestCardCapability } from "../home/pullRequests";
@@ -15,7 +15,7 @@ import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequ
 import { useHomeReadSources, type HomeStartInput } from "./homeStart";
 
 const settings = settingsPastFirstRun();
-const workspace = codeShellBootstrap().workspace;
+const workspace = checkoutShellBootstrap().workspace;
 const emptyMap = new Map<string, never>();
 const noAskClients = {};
 const none: ReadonlyArray<never> = [];
@@ -55,10 +55,10 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     sidebarListsThreads: false,
     agentRunClient: undefined as never,
     browserAutomationClient: undefined,
-    chatClient: stubClient,
+    folderlessThreadClient: stubClient,
     codeCheckouts: none,
-    codeClient: stubClient,
-    codeThreads: none,
+    checkoutThreadClient: stubClient,
+    checkoutThreads: none,
     computerSnapshots,
     feedRevision: 0,
     githubPullRequestCapability: noPullRequests,
@@ -90,7 +90,7 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     workingNowThreads: none,
     finishedThreads: none,
     workRequestClient: undefined as never,
-    workTurnClient: stubClient,
+    folderTurnClient: stubClient,
     workspace,
   };
 }
@@ -296,7 +296,7 @@ describe("Home's sources", () => {
     expect(screen.getByRole("button", { name: "GitHub settings" })).toBeVisible();
   });
 
-  it("wires Clone and See all on Your repositories through openProjectCreate and excludes active Code Projects", () => {
+  it("wires Clone and See all on Your repositories through openProjectCreate and excludes active checkout Projects", () => {
     const openProjectCreate = vi.fn();
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000011");
     const archivedProjectId = decodeProjectId("10000000-0000-4000-8000-000000000012");
@@ -314,7 +314,7 @@ describe("Home's sources", () => {
         actions: { openProjectCreate } as never,
         githubClient: { readCatalogue: vi.fn() } as never,
         githubRepositoryCatalogueCapability: { readable: true },
-        codeProjects: [
+        checkoutProjects: [
           {
             id: projectId,
             type: "code",
@@ -360,7 +360,7 @@ describe("Home's sources", () => {
       useHomeReadSources({
         ...input(none),
         actions: { closeWorkspaceReaders, openCodeSurface, openProject } as never,
-        codeClient: { readBranchesToPush } as never,
+        checkoutThreadClient: { readBranchesToPush } as never,
       }),
     ).result.current;
 
@@ -406,7 +406,7 @@ describe("Home's sources", () => {
     const remoteBuilt = renderHook(() =>
       useHomeReadSources({
         ...input(none),
-        codeClient: { readBranchesToPush } as never,
+        checkoutThreadClient: { readBranchesToPush } as never,
         workingNowHost: "Studio Mac",
       }),
     ).result.current;
@@ -417,18 +417,18 @@ describe("Home's sources", () => {
     expect(remoteBuilt?.branchesToPush.read).toBeUndefined();
   });
 
-  it("lists pinned active Code threads from every Project, whichever mode the window is in", () => {
+  it("lists pinned active checkout threads from every Project, whichever mode the window is in", () => {
     const closeWorkspaceReaders = vi.fn();
-    const selectCodeThread = vi.fn();
+    const selectThread = vi.fn();
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000031");
-    const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000031");
+    const threadId = decodeThreadId("20000000-0000-4000-8000-000000000031");
     const built = renderHook(() =>
       useHomeReadSources({
         ...input(none),
         activeMode: "chat",
         allProjectNames: new Map([[String(projectId), "Octant"]]),
-        actions: { closeWorkspaceReaders, selectCodeThread } as never,
-        codeNavigation: [
+        actions: { closeWorkspaceReaders, selectThread } as never,
+        checkoutThreadNavigation: [
           {
             threadId,
             title: "Pinned code thread",
@@ -455,17 +455,16 @@ describe("Home's sources", () => {
 
     built?.pinnedThreads.onOpenThread(String(threadId), "code");
     expect(closeWorkspaceReaders).toHaveBeenCalledTimes(1);
-    expect(selectCodeThread).toHaveBeenCalledExactlyOnceWith(String(threadId));
+    expect(selectThread).toHaveBeenCalledExactlyOnceWith("code", String(threadId));
   });
 
   it("adds the pinned Chat and Work rows the window lists, and opens each in its own mode", () => {
-    const selectChatThread = vi.fn();
-    const selectWorkThread = vi.fn();
+    const selectThread = vi.fn();
     const built = renderHook(() =>
       useHomeReadSources({
         ...input(none),
         activeMode: "code",
-        actions: { closeWorkspaceReaders: vi.fn(), selectChatThread, selectWorkThread } as never,
+        actions: { closeWorkspaceReaders: vi.fn(), selectThread } as never,
         pinnableThreads: [
           {
             mode: "chat",
@@ -508,8 +507,10 @@ describe("Home's sources", () => {
 
     built?.pinnedThreads.onOpenThread("chat-1", "chat");
     built?.pinnedThreads.onOpenThread("work-1", "work");
-    expect(selectChatThread).toHaveBeenCalledExactlyOnceWith("chat-1");
-    expect(selectWorkThread).toHaveBeenCalledExactlyOnceWith("work-1");
+    expect(selectThread.mock.calls).toEqual([
+      ["chat", "chat-1"],
+      ["work", "work-1"],
+    ]);
   });
 });
 

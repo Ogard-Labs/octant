@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderExecutionPolicy, ProviderToolDefinition } from "@octant/contracts";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 
@@ -16,7 +17,7 @@ export interface OpenCodeRetainedPostureInput {
   readonly projectRoot: string;
   readonly extraFolders: ReadonlyArray<string>;
   readonly readOnlyFolders: ReadonlyArray<string>;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly fullAccessSandbox: boolean;
   readonly sandboxPolicy: SandboxPolicySelection | undefined;

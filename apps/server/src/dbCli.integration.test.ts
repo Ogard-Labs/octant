@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -250,6 +251,7 @@ describe("database CLI runtime composition", () => {
         { name: "shell", lastSequence: 1, lag: 0 },
         { name: "chat", lastSequence: 1, lag: 0 },
         { name: "code", lastSequence: 1, lag: 0 },
+        { name: "thread-folder-snapshots", lastSequence: 1, lag: 0 },
         { name: "code-transcript-search", lastSequence: 1, lag: 0 },
         { name: "thread-search", lastSequence: 1, lag: 0 },
         { name: "agent-runs", lastSequence: 1, lag: 0 },
@@ -377,6 +379,52 @@ describe("database CLI runtime composition", () => {
     expect(existsSync(join(directory, "octant.sqlite3"))).toBe(false);
   });
 
+  it("restores the old store if maintenance is the first process to open an unreadable upgrade", () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-db-cli-upgrade-"));
+    directories.push(directory);
+    const databasePath = join(directory, "octant.sqlite3");
+    const seeded = openSqlite(databasePath);
+    const payload = JSON.stringify({ kind: "thread-created", thread: { title: "private-title" } });
+    try {
+      applyMigrations(
+        seeded,
+        MIGRATIONS.filter(({ version }) => version <= 149),
+        () => now,
+      );
+      seeded
+        .prepare(`INSERT INTO event_journal (
+          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+          event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
+        ) VALUES (?, 'chat-thread', ?, 1, 'chat.thread-created@1', 1, ?, 'system', ?, ?, ?)`)
+        .run(randomUUID(), randomUUID(), randomUUID(), randomUUID(), now, payload);
+    } finally {
+      seeded.close();
+    }
+    const status = runCli(directory, "status");
+    expect(status.exitCode).toBe(1);
+    expect(status.stderr).toContain('"category": "migration-incompatible"');
+    expect(status.stderr).not.toContain("private-title");
+    const inspected = openSqlite(databasePath);
+    try {
+      expect(
+        inspected.prepare("SELECT max(version) AS version FROM schema_migrations").get(),
+      ).toEqual({ version: 149 });
+      expect(
+        inspected
+          .prepare("SELECT aggregate_type, event_name, payload_json FROM event_journal")
+          .all(),
+      ).toEqual([
+        {
+          aggregate_type: "chat-thread",
+          event_name: "chat.thread-created@1",
+          payload_json: payload,
+        },
+      ]);
+    } finally {
+      inspected.close();
+    }
+  });
+
   it("reports journal incompatibility without mutating journal or quarantine", () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-db-cli-incompatible-"));
     directories.push(directory);
@@ -385,7 +433,7 @@ describe("database CLI runtime composition", () => {
     seeded
       .prepare(`
         INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version,
+          event_id, stream, aggregate_id, aggregate_version,
           event_name, event_version, correlation_id, causation_id,
           actor_kind, actor_id, occurred_at, payload_json
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -406,7 +454,7 @@ describe("database CLI runtime composition", () => {
       );
     seeded
       .prepare(
-        "INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
+        "INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
       )
       .run("fixture", "00000000-0000-4000-8000-000000001101", 1, 1);
     seeded
@@ -447,8 +495,8 @@ describe("database CLI runtime composition", () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-db-cli-legacy-recovery-"));
     directories.push(directory);
     const legacySettings = {
-      chatEnabled: false,
-      workEnabled: true,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: true,
       sidebarWidth: 320,
       sidebarMaterial: "opaque",
     } as const;
@@ -598,7 +646,7 @@ function seedLegacyShellState(
   connection
     .prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, causation_id,
         actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -619,7 +667,7 @@ function seedLegacyShellState(
     );
   connection
     .prepare(
-      "INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
+      "INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence) VALUES (?, ?, ?, ?)",
     )
     .run("shell-settings", SHELL_SETTINGS_AGGREGATE_ID, 1, 1);
   connection

@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,7 +21,7 @@ import {
   PROVIDER_CONTEXT_RESTATED,
   renderProviderContextSections,
   renderProviderTurnPrompt,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import { runApprovalAnswerConformance } from "@octant/provider-sdk/conformance";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -375,7 +376,7 @@ function fixture(
 
 async function acquireConnection(
   driver: ReturnType<typeof makeCodexDriver>,
-  mode?: "chat" | "work" | "code",
+  mode?: ThreadRoute,
   extraFolders?: ReadonlyArray<string>,
 ) {
   const scope = await Effect.runPromise(Scope.make());
@@ -2391,7 +2392,7 @@ describe("Codex thread and turn lifecycle", () => {
     await acquired.close();
   });
 
-  it("lets a Work thread read the Project's AGENTS.md and keep Codex's shell, as Code does, on start and every resume", async () => {
+  it("lets a folder thread read the Project's AGENTS.md and keep Codex's shell, as Code does, on start and every resume", async () => {
     const workOff = {
       web_search: "disabled",
       skills: { config: [] },
@@ -2448,7 +2449,7 @@ describe("Codex thread and turn lifecycle", () => {
     await coding.close();
   });
 
-  it("gives a Chat thread no environment, shell, image reads, plugins, or MCP servers on start, resume, and every turn", async () => {
+  it("gives a text thread no environment, shell, image reads, plugins, or MCP servers on start, resume, and every turn", async () => {
     const chatOff = {
       "features.shell_tool": false,
       "features.unified_exec": false,
@@ -2507,7 +2508,7 @@ describe("Codex thread and turn lifecycle", () => {
     await coding.close();
   });
 
-  it("refuses to start a Chat thread when Codex cannot list its MCP servers", async () => {
+  it("refuses to start a text thread when Codex cannot list its MCP servers", async () => {
     const f = fixture({
       configRead: async () => {
         throw new Error("config unreadable");
@@ -5923,7 +5924,7 @@ describe("Codex execution authority and approvals", () => {
       { id: "host", header: "Host", question: "Which host?", options: null },
     ];
     const open = async (
-      mode: "code" | "work" | "chat",
+      mode: ThreadRoute,
       posture: { readonly strict?: boolean; readonly asksSecretQuestions?: true },
     ) => {
       const f = fixture();
@@ -5946,7 +5947,7 @@ describe("Codex execution authority and approvals", () => {
       return { f, acquired };
     };
 
-    // A Code, Work or Chat thread outside Strict, and a subagent whose
+    // A checkout, folder or text thread outside Strict, and a subagent whose
     // surface says its parent is outside Strict, all ask it.
     for (const [mode, posture] of [
       ["code", { strict: false }],
@@ -6502,7 +6503,7 @@ describe("Codex running as itself", () => {
     }
   });
 
-  it("keeps a Chat thread's own tool servers and Project skills as Codex has them once the person allows them", async () => {
+  it("keeps a text thread's own tool servers and Project skills as Codex has them once the person allows them", async () => {
     const f = fixture({
       configRead: async () => ({
         config: { mcp_servers: { node_repl: { command: "node_repl" } } },
@@ -6533,7 +6534,7 @@ describe("Codex running as itself", () => {
     expect(f.calls.some(({ method }) => method === "skills/list")).toBe(false);
     await chat.close();
 
-    // Without the person's setup the same Chat thread switches each server off.
+    // Without the person's setup the same text thread switches each server off.
     const off = fixture({
       configRead: async () => ({
         config: { mcp_servers: { node_repl: { command: "node_repl" } } },
@@ -7787,7 +7788,7 @@ describe("Codex sessions begun outside Octant, native copies, and skill and plug
       { type: "text", text: tagged + " with @provider." },
       { type: "mention", name: "provider", path: "plugin://provider@local" },
     ]);
-    // A Chat thread has its plugins switched off, so it names none.
+    // A text thread has its plugins switched off, so it names none.
     expect(await turnInput("chat", "Ask @docs.")).toEqual([{ type: "text", text: "Ask @docs." }]);
   });
 

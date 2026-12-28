@@ -1,6 +1,7 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type UtcTimestamp,
   type WindowId,
@@ -11,7 +12,7 @@ import {
   GIT_BRANCH_SHIP_TARGET_EXTENSION_ID,
 } from "@octant/plugin-host/first-party-plugins";
 import { Effect } from "effect";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import { makeThreadSecretCredentialBrokerClient } from "../providers/credentialBrokerClient";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -24,8 +25,8 @@ import { createShipGitPublisher } from "../ship/shipGitPublisher";
 import { createShipRouteHandler } from "../ship/shipRoutes";
 import { ShipService } from "../ship/shipService";
 import type { AuthorityWiring } from "./authority";
-import type { CodeWiring } from "./code";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { FoundationsWiring } from "./foundations";
 import type { ProvidersWiring } from "./providers";
 import type { ServerStart } from "./serverShape";
@@ -36,8 +37,8 @@ export type ShipDependenciesWiring = Pick<ServerStart, "options" | "persistence"
   Pick<FoundationsWiring, "readWindowReach" | "resolveThreadStrict"> &
   Pick<WorkspaceWiring, "gitObservationPort"> &
   Pick<ProvidersWiring, "extensionApiService"> &
-  Pick<CodeWiring, "roots"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "repositoryTestProcessPort">;
+  Pick<CheckoutThreadWiring, "roots"> &
+  Pick<CheckoutRuntimeWiring, "codeOperationRuntime" | "repositoryTestProcessPort">;
 
 /**
  * Wires end-to-end user-owned `git-branch` delivery: durable journaled targets
@@ -122,7 +123,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
     }
 
     const checkoutObserver = createShipCheckoutObserver({
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       resolveCheckoutRoot: async ({ windowId, thread, checkout }) => {
         if (windowId === undefined) return undefined;
@@ -220,7 +221,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
       const workspace = readWindowReach(windowId);
       if (workspace === undefined) return false;
       try {
-        return windowAdmitsProject(workspace, "code", decodeProjectId(projectId));
+        return windowAdmitsProject(workspace, THREAD_ROUTE.checkout, decodeProjectId(projectId));
       } catch {
         return false;
       }
@@ -235,7 +236,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
     }): boolean => {
       let thread;
       try {
-        thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       } catch {
         return false;
       }

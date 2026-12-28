@@ -15,7 +15,7 @@ import { git, type RealWorkflowHost } from "./scriptedWorkflowRealHost.test-supp
  * cleanup cut short, and a Git remote that logs every fetch made from it.
  */
 
-const CHECKOUT_OBSERVED = "code.checkout-observed@1";
+const CHECKOUT_OBSERVED = "checkout.observed@1";
 
 /** Writes the stopping host still makes as it closes its turns; none decides a launch. */
 const STAYS_OPEN: ReadonlySet<string> = new Set([

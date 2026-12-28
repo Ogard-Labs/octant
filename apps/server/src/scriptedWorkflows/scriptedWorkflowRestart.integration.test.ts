@@ -226,7 +226,7 @@ interface Ctx {
   readonly runId: string;
   readonly otherRunId?: string;
   readonly requestId?: string;
-  /** The Work thread a thread wait watches. */
+  /** The folder thread a thread wait watches. */
   readonly threadId?: string;
   /** The run's journal when the host crashed, for rows that must append nothing. */
   readonly names?: ReadonlyArray<string>;

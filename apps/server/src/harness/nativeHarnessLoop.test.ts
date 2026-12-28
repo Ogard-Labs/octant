@@ -1,11 +1,12 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
-  type CodeConversationTurn,
-  type CodeThread,
+  type CheckoutConversationTurn,
+  type ThreadWithCheckout,
   type ProviderFailure,
   type ProviderModelId,
   type ProviderResumeCursor,
@@ -101,7 +102,7 @@ function connect(
   transport: NativeHarnessTransport,
   transcripts: NativeHarnessTranscriptStore,
   leadFallback?: NativeHarnessLeadFallback,
-  mode: "chat" | "work" | "code" = "code",
+  mode: ThreadRoute = "code",
   extra: Partial<
     Pick<
       NativeHarnessConnectionOptions,
@@ -148,7 +149,7 @@ const isTerminal = (event: ProviderRuntimeEvent) =>
  * How the model is told that a compaction summary stands for the session's
  * first turns. A Chat lead has no folder, so it is not pointed at one.
  */
-const summaryLead = (turns: number, mode: "chat" | "work" | "code" = "code") =>
+const summaryLead = (turns: number, mode: ThreadRoute = "code") =>
   `${
     turns === 1
       ? "The first turn of this session was summarized and is"
@@ -1431,7 +1432,7 @@ describe("fitting a request to the endpoint", () => {
       const cut = requests[1]?.history ?? [];
       expect(cut.map((message) => message.text).slice(1)).toEqual(["second question"]);
       expect(cut[0]?.text).toContain("Messages 0 to 1 are kept in the journal");
-      // A Chat thread has no folder, so its note names only the task list and the lookup.
+      // A text thread has no folder, so its note names only the task list and the lookup.
       if (mode === "chat") {
         expect(cut[0]?.text).toContain("Your task list still reflects that work.");
         expect(cut[0]?.text).not.toContain("disk");
@@ -1763,7 +1764,7 @@ describe("fitting a request to the endpoint", () => {
             providerInstanceId: String(instanceId),
             modelId: String(modelId),
             requestShape: "code-turn",
-            subjectType: "code-thread",
+            subjectType: "thread.checkout",
             subjectId: "thread",
             quality: "exact",
             inputTokens: observation?.inputTokens ?? 0,
@@ -3230,7 +3231,7 @@ describe("compacting an Octant Harness session", () => {
       ) => Promise<NativeHarnessResponse>;
       readonly thirdTurn?: ReadonlyArray<NativeHarnessResponse>;
       readonly offered?: ReadonlyArray<ProviderToolDefinition>;
-      readonly mode?: "chat" | "work" | "code";
+      readonly mode?: ThreadRoute;
       readonly firstPrompt?: string;
     }) => {
       const transcripts = new MemoryNativeHarnessTranscriptStore();
@@ -3535,7 +3536,7 @@ describe("compacting an Octant Harness session", () => {
         operationId,
         sessionId: "asked",
         status: "completed",
-      })) as never as ReadonlyArray<CodeConversationTurn>;
+      })) as never as ReadonlyArray<CheckoutConversationTurn>;
       const fork = decodeProviderSessionId("80000000-0000-4000-8000-000000000903");
 
       await seedCodeForkHarnessSession(
@@ -3547,7 +3548,7 @@ describe("compacting an Octant Harness session", () => {
             new Map(turns.map((turn) => [String(turn.operationId), String(sessionId)])),
         },
         {
-          fork: { providerInstanceId: instanceId, modelId } as never as CodeThread,
+          fork: { providerInstanceId: instanceId, modelId } as never as ThreadWithCheckout,
           origin: { threadId: "source-thread", throughOperationId: "op-3" } as never,
           sessionId: fork,
           checkoutRoot: "/tmp/octant-harness-fork",

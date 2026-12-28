@@ -10,6 +10,7 @@
 // Chat's authority (no folder, shell, or Git) and no level, network and
 // subagents stay off, and a session-only permission stays session-only.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeAutomationThreadDefinitionDraft,
@@ -58,7 +59,7 @@ export interface ThreadRoutineDraftDependencies {
   readonly readProject: (projectId: string) => RoutineSourceProject | undefined;
   readonly checkoutAvailable: (checkoutId: string, repositoryId: string) => boolean;
   readonly profiles: () => ReadonlyArray<AgentProfile>;
-  /** Whether this Code thread coordinates now and its Project keeps this playbook. */
+  /** Whether this checkout thread coordinates now and its Project keeps this playbook. */
   readonly coordinatorKeepsPlaybook?: (
     threadId: string,
     projectId: string,
@@ -104,12 +105,12 @@ export function buildThreadRoutineDraft(
     (proposal.trigger.kind === "once" || proposal.trigger.kind === "thread-finished");
   // A Chat routine from the thread runs in it; a Chat routine that starts a
   // new thread per run is made in Automation Center.
-  if (mode === "chat" && !inThisThread) {
-    return refused("A Chat thread can only set up an automation that runs in it here.");
+  if (mode === THREAD_ROUTE.text && !inThisThread) {
+    return refused("An automation started here must run in this thread.");
   }
   if (
     proposal.playbookName !== undefined &&
-    (mode !== "code" ||
+    (mode !== THREAD_ROUTE.checkout ||
       !inThisThread ||
       deps.coordinatorKeepsPlaybook?.(
         String(proposal.threadId),
@@ -130,20 +131,20 @@ export function buildThreadRoutineDraft(
     return refused("The thread is no longer active in this Project.");
   }
   const project = deps.readProject(String(proposal.projectId));
-  // A Chat Project holds no folder, so it has no binding revision to name.
+  // A memory Project holds no folder, so it has no binding revision to name.
   const bindingRevisionId = project?.bindingRevisionId;
   if (
     project === undefined ||
     !project.active ||
     project.mode !== mode ||
-    (mode !== "chat" && bindingRevisionId === undefined)
+    (mode !== THREAD_ROUTE.text && bindingRevisionId === undefined)
   ) {
     return refused("The Project is no longer active.");
   }
   // A thread in Plan does not refuse here: a proposal from Plan is the
   // person's routine once they confirm it, and the level it carries is the
   // one the host read from the turn, never the profile's.
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.checkout) {
     if (
       thread.checkout === undefined ||
       !deps.checkoutAvailable(thread.checkout.checkoutId, thread.checkout.repositoryId)
@@ -160,7 +161,7 @@ export function buildThreadRoutineDraft(
   const sessionOnly =
     profile.defaultPermissionPersistence === "current-session" ||
     thread.permissionPersistence === "current-session";
-  const holdsFolder = mode !== "chat";
+  const holdsFolder = mode !== THREAD_ROUTE.text;
   const authority: AgentRunAuthority = {
     filesystem: holdsFolder,
     shell: holdsFolder,
@@ -174,11 +175,11 @@ export function buildThreadRoutineDraft(
   const now = deps.clock();
   const projectId = String(proposal.projectId);
   const binding =
-    mode === "chat" || bindingRevisionId === undefined
-      ? { kind: "chat", hostId: deps.hostId, projectId, projectVersion: project.version }
-      : mode === "work" || thread.checkout === undefined
+    mode === THREAD_ROUTE.text || bindingRevisionId === undefined
+      ? { kind: THREAD_ROUTE.text, hostId: deps.hostId, projectId, projectVersion: project.version }
+      : mode === THREAD_ROUTE.folder || thread.checkout === undefined
         ? {
-            kind: "work",
+            kind: THREAD_ROUTE.folder,
             hostId: deps.hostId,
             projectId,
             projectVersion: project.version,
@@ -186,7 +187,7 @@ export function buildThreadRoutineDraft(
             bindingReceiptId: workBindingReceiptId(projectId, bindingRevisionId),
           }
         : {
-            kind: "code",
+            kind: THREAD_ROUTE.checkout,
             hostId: deps.hostId,
             projectId,
             projectVersion: project.version,
@@ -237,10 +238,10 @@ export function buildThreadRoutineDraft(
           revision: 1,
           mode,
           summary: followUp
-            ? `One follow-up turn in the ${modeName(mode)} thread it was set up from, in ${project.name}.`
+            ? `One follow-up turn in the original thread in ${project.name}.`
             : inThisThread
-              ? `A new turn in the ${modeName(mode)} thread it was set up in, in ${project.name}, for each run.`
-              : `A new ${modeName(mode)} thread in ${project.name} for each run, from an automation proposed in one of its threads.`,
+              ? `Each run continues in the original thread in ${project.name}.`
+              : `Each run starts a new thread in ${project.name}.`,
           confirmed: true,
           confirmedBy: deps.actorId,
           confirmedAt: now,
@@ -248,7 +249,7 @@ export function buildThreadRoutineDraft(
         trigger: proposal.trigger,
         missedRunPolicy: proposal.missedRunPolicy,
         targetPolicy: inThisThread ? "same-thread" : "new-thread",
-        ...(mode === "chat" || proposal.runLevel === undefined
+        ...(mode === THREAD_ROUTE.text || proposal.runLevel === undefined
           ? {}
           : { runLevel: proposal.runLevel }),
         ...(proposal.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true as const } : {}),
@@ -278,10 +279,6 @@ function chooseProfile(
       profile.modelConstraints.map(String).includes(thread.modelId));
   const own = profiles.find((profile) => String(profile.id) === thread.profileId);
   return own !== undefined && fits(own) ? own : profiles.find(fits);
-}
-
-function modeName(mode: AutomationMode): string {
-  return mode === "chat" ? "Chat" : mode === "work" ? "Work" : "Code";
 }
 
 function refused(message: string): ThreadRoutineDraftResult {

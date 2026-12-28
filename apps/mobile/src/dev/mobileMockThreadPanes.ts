@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 /*
  * The mock host's answers for the reads behind the phone's thread panes
  * (Environment, Review, Context & usage, Agents), so a web preview draws each
@@ -27,7 +28,7 @@ export const MOCK_WORKING_TREE_DIFF = [
   "@@ -88,6 +88,7 @@ export function ThreadScreen(props: ThreadScreenProps) {",
   "   const [attachOpen, setAttachOpen] = useState(false);",
   "+  const [panesOpen, setPanesOpen] = useState(false);",
-  '   const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("chat");',
+  '   const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("conversation");',
   "diff --git a/docs/design/mobile-maturity.md b/docs/design/mobile-maturity.md",
   "index 0a1b2c3..4d5e6f7 100644",
   "--- a/docs/design/mobile-maturity.md",
@@ -39,7 +40,7 @@ export const MOCK_WORKING_TREE_DIFF = [
   "+| Hardening ports     | ... |",
 ].join("\n");
 
-export function mockCodeEnvironment(input: {
+export function mockCheckoutEnvironment(input: {
   readonly projectId: string;
   readonly threadId: string;
   readonly checkoutId: string;
@@ -149,7 +150,7 @@ export function mockUsageQuery(input: {
 }) {
   const turn = (startedAt: string, endedAt: string, input_: number, output: number) => ({
     threadId: input.threadId,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     providerInstanceId: input.providerInstanceId,
     modelId: input.modelId,
     stopReason: "end-of-turn",

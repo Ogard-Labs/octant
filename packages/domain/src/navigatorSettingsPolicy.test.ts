@@ -57,7 +57,7 @@ describe("the settings Navigator may manage", () => {
       "siblingThreadReadsPerTurn",
       "pairedDeviceLifetime",
       "computerUse",
-      "chatEnabled",
+      "textThreadsEnabled",
       "updateChannel",
       "userProfile",
       "navigatorAssistant",

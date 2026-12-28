@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   decodeToolEgressCommand,
   type ToolEgressCommand,
@@ -49,7 +50,7 @@ function failure(message: string, status: number, origin: string | null): Respon
 }
 
 /**
- * A Code thread's `network-access` surface: its rules, its Project's rules,
+ * A checkout thread's `network-access` surface: its rules, its Project's rules,
  * and its open learn-mode proposals, and a person's answers to them. The
  * principal comes from the authenticated request, never from the body; a
  * paired device keeps the clamps it has for the thread's approvals and may
@@ -135,7 +136,7 @@ export function createNativeHarnessEgressRouteHandler(
     const result: ToolEgressCommandResult =
       outcome.kind === "answered" && view !== undefined
         ? { kind: "tool-egress-updated", view }
-        : refused(outcome.kind === "refused" ? outcome.reason : "not-a-code-thread");
+        : refused(outcome.kind === "refused" ? outcome.reason : THREAD_PROTOCOL.checkoutRequired);
     return json(result, result.kind === "tool-egress-updated" ? 200 : 409, origin);
   };
 }
@@ -168,7 +169,7 @@ function run(
 }
 
 const MESSAGES: Readonly<Record<ToolEgressCommandRefusalReason, string>> = {
-  "not-a-code-thread": "Network rules belong to Code threads.",
+  [THREAD_PROTOCOL.checkoutRequired]: "Network rules apply to general threads.",
   "thread-tainted":
     "This thread has read outside content, so a host can be allowed only for one command you confirm.",
   "needs-local-window": "A Project rule needs you at this computer.",

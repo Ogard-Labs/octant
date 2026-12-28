@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { StableHostId } from "@octant/contracts/remote-access";
 import {
   TODO_MAX_TAGS,
@@ -9,7 +10,7 @@ import {
   type TodoProjectLink,
   type TodoThreadLink,
 } from "@octant/contracts/todos";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import { ProjectMark } from "../projects/ProjectMark";
 import { Check, Ellipsis, Play, SquareCheck } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -71,7 +72,7 @@ import "../styles/todos.css";
 export interface TodoUnlinkedStart {
   readonly hostId?: StableHostId;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
 }
 
 /** Start and the thread state on each row; absent where this window cannot start threads. */
@@ -912,7 +913,7 @@ function TodoStartControl(props: {
       ),
   );
   const targets: ReadonlyArray<TodoStartTarget> =
-    linked.length > 0 ? linked : [{ kind: "chat" }, ...all];
+    linked.length > 0 ? linked : [{ kind: THREAD_ROUTE.text }, ...all];
   const only = targets.length === 1 ? targets[0] : undefined;
   // A to-do an agent already has can be started once more, but that is not
   // the row's main answer.
@@ -940,13 +941,13 @@ function TodoStartControl(props: {
     );
   }
   const valueOf = (target: TodoStartTarget) =>
-    target.kind === "chat"
-      ? "chat"
+    target.kind === THREAD_ROUTE.text
+      ? "no-project"
       : `project:${target.hostId ?? String(props.hostId)}:${target.projectId}`;
   return (
     <OctantMenu
       items={targets.map((target) => ({
-        label: target.kind === "chat" ? "Chat" : target.name,
+        label: target.kind === THREAD_ROUTE.text ? "No Project" : target.name,
         value: valueOf(target),
       }))}
       onValueChange={(value) => {

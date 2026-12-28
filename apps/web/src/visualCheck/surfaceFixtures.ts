@@ -1,17 +1,19 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeFileListingClient } from "@octant/client-runtime/code-file-listing-client";
 import type { BrowserCapture, BrowserThreadId } from "@octant/contracts";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import type { CodeDiffProjection } from "../code/CodeDiffPane";
-import type { CodeFilesViewerProps } from "../code/CodeFilesViewer";
+import type { CodeDiffProjection } from "../checkout/CodeDiffPane";
+import type { CodeFilesViewerProps } from "../checkout/CodeFilesViewer";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { VISUAL_NOW } from "./fixtures";
 
 /**
- * Fixed data and stand-in clients for the surface scenes: a Code thread's
+ * Fixed data and stand-in clients for the surface scenes: a checkout thread's
  * terminal, files, review and browser panes. Shapes follow the fixtures the
  * component tests of each pane already use (`CodeDeliveryPane.test-fixtures`,
  * `CodeFilesViewer.test`, `CodeDiffPane.test`, `BrowserWorkspace.test`). A
@@ -22,7 +24,7 @@ import { VISUAL_NOW } from "./fixtures";
 const never = (): Promise<never> => new Promise<never>(() => undefined);
 
 export const SURFACE_IDS = {
-  thread: "b0000000-0000-4000-8000-000000000001" as CodeThreadId,
+  thread: "b0000000-0000-4000-8000-000000000001" as ThreadId,
   checkout: "20000000-0000-4000-8000-000000000001" as CodeCheckoutId,
   operation: "70000000-0000-4000-8000-000000000001" as CodeOperationId,
   terminal: "80000000-0000-4000-8000-000000000001",
@@ -110,7 +112,7 @@ async function* quietStream(_query: unknown, signal?: AbortSignal): AsyncGenerat
 export function terminalClient(
   output: string = TERMINAL_OUTPUT,
 ): Pick<
-  CodeClient,
+  CheckoutThreadClient,
   "executeOperation" | "operationContent" | "subscribeOperation" | "watchTerminal"
 > {
   return {
@@ -119,7 +121,7 @@ export function terminalClient(
     subscribeOperation: quietStream,
     watchTerminal: quietStream,
   } as unknown as Pick<
-    CodeClient,
+    CheckoutThreadClient,
     "executeOperation" | "operationContent" | "subscribeOperation" | "watchTerminal"
   >;
 }
@@ -286,14 +288,14 @@ export const REVIEW_PROJECTION: CodeDiffProjection = {
 } as CodeDiffProjection;
 
 export function reviewClient(): Pick<
-  CodeClient,
+  CheckoutThreadClient,
   "operationContent" | "executeOperation" | "readProviderFileReview"
 > {
   return {
     operationContent: async () => new TextEncoder().encode(REVIEW_DIFF),
     executeOperation: never,
   } as unknown as Pick<
-    CodeClient,
+    CheckoutThreadClient,
     "operationContent" | "executeOperation" | "readProviderFileReview"
   >;
 }
@@ -393,7 +395,7 @@ function livePage(threadId: string, contextId: string) {
       correlationId: "80000000-0000-4000-8000-000000000031",
       authority: {
         hostId: "20000000-0000-4000-8000-000000000031",
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectId: "30000000-0000-4000-8000-000000000031",
         rootId: "40000000-0000-4000-8000-000000000031",
         providerInstanceId: "50000000-0000-4000-8000-000000000031",
@@ -602,7 +604,7 @@ export function browserPanelHostBridge(agentOn: string): OctantHostBridge {
 export const BROWSER_TAB = {
   kind: "browser",
   id: SURFACE_IDS.browserTab,
-  mode: "work",
+  mode: THREAD_ROUTE.folder,
   title: "Browser",
   threadId: SURFACE_IDS.thread,
 } as unknown as Extract<WorkspaceTab, { readonly kind: "browser" }>;

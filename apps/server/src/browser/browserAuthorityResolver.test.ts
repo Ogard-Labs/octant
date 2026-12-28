@@ -57,8 +57,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => undefined,
-        readCodeThread: () => undefined,
-        readChatThread: () =>
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () =>
           ({
             id: threadId,
             title: "Chat",
@@ -74,7 +74,7 @@ describe("ServerBrowserAuthorityResolver", () => {
           }) as any,
         readProviderInstance: () => provider as any,
       },
-      workThreads: { read: () => undefined },
+      folderThreads: { read: () => undefined },
     });
     expect(resolver.resolve(threadId as any, "chat")).toEqual({
       hostId,
@@ -90,11 +90,11 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
-      workThreads: {
+      folderThreads: {
         read: () =>
           ({
             id: threadId,
@@ -131,7 +131,7 @@ describe("ServerBrowserAuthorityResolver", () => {
             type: "code",
             codeAccessPersistence: "current-session",
           }) as any,
-        readCodeThread: () =>
+        readThreadWithCheckout: () =>
           ({
             id: threadId,
             projectId,
@@ -140,10 +140,10 @@ describe("ServerBrowserAuthorityResolver", () => {
             providerInstanceId: providerId,
             lifecycle: "active",
           }) as any,
-        readChatThread: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
-      workThreads: { read: () => undefined },
+      folderThreads: { read: () => undefined },
     });
     expect(resolver.resolve(threadId as any, "code")).toMatchObject({
       hostId,
@@ -166,7 +166,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         chat: {
           kind: "pane",
           surface: {
-            kind: "chat-thread",
+            kind: "thread",
             id: "80000000-0000-4000-8000-000000000001",
             threadId,
             mode: "chat",
@@ -176,7 +176,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         work: {
           kind: "pane",
           surface: {
-            kind: "work-thread",
+            kind: "thread",
             id: "80000000-0000-4000-8000-000000000002",
             threadId: "90000000-0000-4000-8000-000000000099",
             mode: "work",
@@ -187,7 +187,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         code: {
           kind: "pane",
           surface: {
-            kind: "code-overview",
+            kind: "thread",
             id: "80000000-0000-4000-8000-000000000003",
             threadId,
             mode: "code",
@@ -202,8 +202,8 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
       readWindowReach: (candidate) =>
@@ -221,7 +221,7 @@ describe("ServerBrowserAuthorityResolver", () => {
                 },
               } as any)
             : undefined,
-      workThreads: {
+      folderThreads: {
         read: () =>
           ({
             id: threadId,
@@ -241,7 +241,7 @@ describe("ServerBrowserAuthorityResolver", () => {
     expect(resolver.canAccessWindow(windowId as any, threadId as any, "work")).toBe(true);
     expect(resolver.canAccessWindow(otherWindowId as any, threadId as any, "work")).toBe(false);
     // A routine's turn runs as the host and reaches its own live thread, but
-    // no thread whose authority does not resolve (here, no such Code thread).
+    // no thread whose authority does not resolve (here, no such checkout thread).
     expect(resolver.canAccessWindow(ROUTINE_HOST_SCOPE_ID, threadId as any, "work")).toBe(true);
     expect(resolver.canAccessWindow(ROUTINE_HOST_SCOPE_ID, threadId as any, "code")).toBe(false);
   });
@@ -257,7 +257,7 @@ describe("ServerBrowserAuthorityResolver", () => {
       nodeId,
       paneId,
       surface: {
-        kind: "work-thread",
+        kind: "thread",
         id,
         threadId: thread,
         mode: "work",
@@ -310,12 +310,12 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: (id: string) => ({ ...baseProject, id, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       } as any,
       readWindowReach: (candidate) => (candidate === windowId ? (workspace as any) : undefined),
-      workThreads: {
+      folderThreads: {
         read: (id: string) =>
           ({
             id,
@@ -348,11 +348,11 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
-      workThreads: {
+      folderThreads: {
         read: () =>
           ({
             id: threadId,
@@ -374,11 +374,11 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
-      workThreads: {
+      folderThreads: {
         read: () =>
           ({
             id: threadId,
@@ -403,11 +403,11 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "work" }) as any,
-        readCodeThread: () => undefined,
-        readChatThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => ({ ...provider, enabled: false }) as any,
       },
-      workThreads: {
+      folderThreads: {
         read: () => ({ projectId, providerInstanceId: providerId, lifecycle: "active" }) as any,
       },
     });
@@ -433,7 +433,7 @@ describe("ServerBrowserAuthorityResolver", () => {
       workspaceHostId: LOCAL_HOST_ID,
       persistence: {
         readProject: () => ({ ...baseProject, type: "code" }) as any,
-        readCodeThread: () =>
+        readThreadWithCheckout: () =>
           ({
             id: threadId,
             projectId,
@@ -442,7 +442,7 @@ describe("ServerBrowserAuthorityResolver", () => {
             lifecycle: "active",
             providerInstanceId: providerId,
           }) as any,
-        readChatThread: () =>
+        readThreadWithoutFolder: () =>
           ({
             id: threadId,
             projectId,
@@ -453,7 +453,7 @@ describe("ServerBrowserAuthorityResolver", () => {
       },
       // Remote devices never have a stored desktop shell workspace.
       readWindowReach: () => undefined,
-      workThreads: {
+      folderThreads: {
         read: () => undefined,
       },
       isPersonPairedDevice: (scopeId) => hostPersonScopes.deviceActor(scopeId) !== undefined,

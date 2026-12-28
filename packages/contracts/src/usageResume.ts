@@ -12,18 +12,18 @@ import { ProviderInstanceId, ProviderUsageLimit } from "./providers";
  * turn identity, provider instance, and the reset fact the adapter reported.
  *
  * Ids stay unbranded strings: the same record shape is journaled on the
- * `chat-thread`, `work-thread`, and `code-thread` aggregates, whose turn keys
+ * `thread.text`, `thread.folder`, and `thread.checkout` aggregates, whose turn keys
  * brand differently per mode (Chat `turnId` + `attemptId`, Work `turnId`,
  * Code `operationId`).
  */
 export const UsageResumeRecord = Schema.Struct({
   threadId: Schema.String,
   /**
-   * The stopped turn or operation the opt-in is bound to. For Code threads
+   * The stopped turn or operation the opt-in is bound to. For checkout threads
    * this is the provider-turn operation id.
    */
   turnId: Schema.String,
-  /** The stopped attempt within the turn; only Chat turns carry attempts. */
+  /** The stopped attempt within the turn; only folderless turns carry attempts. */
   attemptId: Schema.optional(Schema.String),
   /** The provider account the stop came from; a provider change invalidates. */
   providerInstanceId: ProviderInstanceId,

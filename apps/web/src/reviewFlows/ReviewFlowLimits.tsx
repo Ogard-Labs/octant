@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   DEFAULT_REVIEW_FLOWS_BOUNDS,
   DEFAULT_REVIEW_FLOWS_USE_IN,
@@ -15,7 +16,7 @@ import { changedBounds } from "./reviewFlowEdits";
 const USE_IN_LABEL = "Use flows in";
 const USE_IN_OPTIONS: ReadonlyArray<{ readonly id: ReviewFlowsUseIn; readonly label: string }> = [
   { id: "coordinator-threads", label: "Coordinator threads" },
-  { id: "every-code-thread", label: "Every Code thread" },
+  { id: THREAD_PROTOCOL.everyCheckoutThread, label: "Every general thread" },
 ];
 const USE_IN_DEFAULT_LABEL =
   USE_IN_OPTIONS.find((option) => option.id === DEFAULT_REVIEW_FLOWS_USE_IN)?.label ?? "";

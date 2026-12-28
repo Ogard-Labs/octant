@@ -16,10 +16,10 @@ function harnessFor(stored: {
   return createNativeHarnessAuthority({
     hostId: "00000000-0000-4000-8000-0000000000aa" as never,
     persistence: {
-      readChatThread: () => undefined,
+      readThreadWithoutFolder: () => undefined,
       readProject: () =>
         ({ type: "code", lifecycle: "active", bindingHistory: [{ revisionId }] }) as never,
-      readCodeThread: () =>
+      readThreadWithCheckout: () =>
         ({
           id: threadId,
           lifecycle: "active",
@@ -31,7 +31,7 @@ function harnessFor(stored: {
         }) as never,
       readProviderInstance: () => ({ enabled: true }) as never,
     },
-    workThreads: { read: () => undefined },
+    folderThreads: { read: () => undefined },
     readThreadTaint: () => ({ externalContentIngested: false }) as never,
   });
 }
@@ -88,8 +88,8 @@ describe("native harness authority", () => {
   });
 });
 
-describe("native harness authority for a Work thread on a server", () => {
-  const workThread = {
+describe("native harness authority for a folder thread on a server", () => {
+  const folderThread = {
     id: threadId,
     lifecycle: "active",
     projectId,
@@ -100,20 +100,20 @@ describe("native harness authority for a Work thread on a server", () => {
     createNativeHarnessAuthority({
       hostId: "00000000-0000-4000-8000-0000000000aa" as never,
       persistence: {
-        readChatThread: () => undefined,
+        readThreadWithoutFolder: () => undefined,
         // The server Project is in its own catalog: the local one names nothing.
         readProject: () => undefined,
-        readCodeThread: () => undefined,
+        readThreadWithCheckout: () => undefined,
         readProviderInstance: () => ({ enabled: true }) as never,
       },
-      workThreads: { read: () => workThread },
+      folderThreads: { read: () => folderThread },
       readThreadTaint: () => ({ externalContentIngested: false }) as never,
-      holdsServerWorkThread: () => holds,
-      runningWorkTurnAccess: () => running,
+      holdsServerFolderThread: () => holds,
+      runningFolderTurnAccess: () => running,
     });
   let running: "plan" | "full-access" | undefined;
 
-  it("holds its Project's derived binding, and nothing when the Project is not a server Work Project", () => {
+  it("holds its Project's derived binding, and nothing when the Project is not a server folder Project", () => {
     expect(harness(true).resolve(threadId, "work")).toMatchObject({
       mode: "work",
       projectId,
@@ -123,7 +123,7 @@ describe("native harness authority for a Work thread on a server", () => {
     expect(harness(true).resolve(threadId, "code")).toBeUndefined();
   });
 
-  it("refuses a Work turn's file writes and shell in Plan, even on a Full access thread", () => {
+  it("refuses a folder turn's file writes and shell in Plan, even on a Full access thread", () => {
     running = "plan";
     const decide = (tool: "write" | "bash", args: Readonly<Record<string, unknown>>) => {
       const authority = harness(true).resolve(threadId, "work");

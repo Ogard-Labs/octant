@@ -3,10 +3,12 @@ import { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import { NavigatorProposalService } from "./navigatorProposalService";
 import {
-  decodeChatThreadId,
+  NavigatorOpenRequestList,
+  decodeHostAnswer,
+  decodeThreadId,
+  type ThreadId,
   decodeNavigatorAssistantModelRef,
   LOCAL_HOST_ID,
-  type ChatThreadId,
   type NavigatorAssistantSettings,
   type WindowId,
 } from "@octant/contracts";
@@ -16,11 +18,11 @@ import type { NavigatorAssistantBindingStore } from "./navigatorAssistantBinding
 import { createNavigatorAssistantRouteHandler } from "./navigatorAssistantRoutes";
 import {
   NavigatorAssistantService,
-  type NavigatorAssistantChatPort,
+  type NavigatorAssistantThreadPort,
 } from "./navigatorAssistantService";
 
 const capability = { "x-octant-window-capability": "C".repeat(43) };
-const threadId = decodeChatThreadId("9e000000-0000-4000-8000-0000000000cc");
+const threadId = decodeThreadId("9e000000-0000-4000-8000-0000000000cc");
 const configured = decodeNavigatorAssistantModelRef({
   providerInstanceId: "9e000000-0000-4000-8000-0000000000b1",
   modelId: "model-a",
@@ -39,7 +41,7 @@ function authStore(): WindowAuthorityStore {
 }
 
 function bindingStore(): NavigatorAssistantBindingStore {
-  let bound: ReturnType<typeof decodeChatThreadId> | undefined;
+  let bound: ReturnType<typeof decodeThreadId> | undefined;
   return {
     read: () => bound,
     bind: ({ threadId: next }) => (bound ??= next),
@@ -47,8 +49,8 @@ function bindingStore(): NavigatorAssistantBindingStore {
   };
 }
 
-function chatPort(): NavigatorAssistantChatPort {
-  let created: ChatThreadId | undefined;
+function folderlessThreadPort(): NavigatorAssistantThreadPort {
+  let created: ThreadId | undefined;
   let version = 1;
   let providerInstanceId = configured.providerInstanceId;
   let modelId = configured.modelId;
@@ -87,21 +89,23 @@ function handler(input: {
     localHostId: LOCAL_HOST_ID,
     readSettings: () => input.settings,
     bindings: bindingStore(),
-    chat: chatPort(),
+    chat: folderlessThreadPort(),
     modelFacts: () => undefined,
     clock: () => "2026-08-15T09:00:00.000Z",
     uuid: () => String(threadId),
   });
   const proposals = new NavigatorProposalService({ uuid: randomUUID, now: () => 0 });
   const followed = new NavigatorFollowedThreads({ now: () => 0 });
+  const opens = new NavigatorOpenRequests({ uuid: randomUUID, now: () => 0 });
   return {
+    opens,
     authorizeWindow,
     proposals,
     followed,
     handle: createNavigatorAssistantRouteHandler({
       service,
       proposals,
-      opens: new NavigatorOpenRequests({ uuid: randomUUID, now: () => 0 }),
+      opens,
       followed,
       windowAuthorityStore: authStore(),
       authorizeWindow,
@@ -209,6 +213,31 @@ describe("navigator assistant routes", () => {
       (await open.handle(new Request("http://127.0.0.1/api/navigator-assistant/proposals")))
         ?.status,
     ).toBe(401);
+  });
+
+  it("opens a current thread setting through an installed window's link format", async () => {
+    const window = "11111111-1111-4111-8111-111111111111" as WindowId;
+    const { handle, opens } = handler({
+      settings: { defaultProvider: configured },
+      authorized: true,
+    });
+    const target = { section: "threads", setting: "folder-default-access" } as const;
+    expect(opens.request(window, { kind: "open-settings", target })).toBe(true);
+    const response = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/opens/take", {
+        method: "POST",
+        headers: capability,
+      }),
+    );
+    const result: unknown = await response?.json();
+    expect(result).toMatchObject({
+      opens: [
+        { kind: "open-settings", target: { section: "code", setting: "work-default-access" } },
+      ],
+    });
+    expect(decodeHostAnswer(NavigatorOpenRequestList)(result).opens).toMatchObject([
+      { kind: "open-settings", target },
+    ]);
   });
 
   it("lists the threads this window's cards started or messaged, clears them, and serves no other window", async () => {

@@ -1,4 +1,4 @@
-import { DEFAULT_PRODUCT_SURFACE_SETTINGS } from "@octant/contracts/modes";
+import { DEFAULT_PRODUCT_SURFACE_SETTINGS } from "@octant/contracts/thread-route";
 import { Component, lazy, Suspense, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { IconDefaults } from "./ui/IconDefaults";

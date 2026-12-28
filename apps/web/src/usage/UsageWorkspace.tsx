@@ -1,3 +1,4 @@
+import { isThreadStream } from "@octant/contracts/thread-route";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UsageName, useUsageModelFilter } from "./UsageName";
@@ -31,10 +32,10 @@ import { RefreshCw } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import {
-  THREAD_LABEL,
-  THREAD_TYPE_FILTER_OPTIONS,
-  THREAD_TYPE_OPTIONS,
-} from "../shell/threadTypeLabels";
+  THREAD_SCOPE_LABEL,
+  THREAD_SCOPE_FILTER_OPTIONS,
+  THREAD_SCOPE_OPTIONS,
+} from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { UsageActivityHeatmap } from "./UsageActivityHeatmap";
@@ -93,7 +94,7 @@ const DIMENSION_WORDS: Readonly<Record<UsageAttributionDimension, string>> = {
   provider: "Provider instance",
   model: "Model",
   host: "Host",
-  mode: "Thread type",
+  mode: "Thread scope",
   project: "Project",
   thread: "Thread",
   "request-shape": "Request shape",
@@ -414,11 +415,11 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
         />
       </label>
       <label className="usage-workspace__field">
-        <span>Thread type</span>
+        <span>Thread scope</span>
         <OctantSelectField
-          aria-label="Filter usage by thread type"
+          aria-label="Filter usage by thread scope"
           onValueChange={(value) => update("mode", value)}
-          options={THREAD_TYPE_FILTER_OPTIONS}
+          options={THREAD_SCOPE_FILTER_OPTIONS}
           value={props.filter.mode ?? ""}
         />
       </label>
@@ -727,7 +728,7 @@ function BreakdownSection(props: {
                       ["provider", "project", "thread"].includes(group.dimension) ? (
                         <UsageName kind={group.dimension} id={row.key} />
                       ) : group.dimension === "mode" ? (
-                        (THREAD_TYPE_OPTIONS.find((option) => option.id === row.key)?.label ??
+                        (THREAD_SCOPE_OPTIONS.find((option) => option.id === row.key)?.label ??
                         display.label(row.label))
                       ) : (
                         display.label(row.label)
@@ -777,7 +778,7 @@ function DetailSection(props: {
               <th scope="col">Computer</th>
               <th scope="col">Provider</th>
               <th scope="col">Model</th>
-              <th scope="col">Thread type</th>
+              <th scope="col">Thread scope</th>
               <th scope="col">Project</th>
               <th scope="col">Thread</th>
               <th scope="col">Request shape</th>
@@ -800,7 +801,7 @@ function DetailSection(props: {
                 <td title={display.label(row.modelId)}>
                   {displayModelName(row.modelId, display.label)}
                 </td>
-                <td>{row.mode === undefined ? "Unavailable" : THREAD_LABEL[row.mode]}</td>
+                <td>{row.mode === undefined ? "Unavailable" : THREAD_SCOPE_LABEL[row.mode]}</td>
                 <td>
                   {row.projectId === undefined ? (
                     "Unavailable"
@@ -815,7 +816,7 @@ function DetailSection(props: {
                     if (
                       props.onOpenSubject === undefined ||
                       subjectId === null ||
-                      !row.subjectType.endsWith("-thread")
+                      !isThreadStream(row.subjectType)
                     ) {
                       return <UsageName kind={row.subjectType} id={subjectId} />;
                     }

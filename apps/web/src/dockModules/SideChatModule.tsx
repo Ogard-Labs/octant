@@ -1,13 +1,13 @@
 import "./side-chat-dock.css";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
-import { SideChatWorkspaceTab } from "../chat/SideChatWorkspaceTab";
+import { SideChatWorkspaceTab } from "../folderless/SideChatWorkspaceTab";
 import { decodeMentionableThreadId, type WorkspaceTab } from "@octant/contracts";
 import { dockTabIds } from "./workspaceDockTab";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  | "chatClient"
-  | "chatReadCursorStore"
+  | "folderlessThreadClient"
+  | "folderlessThreadReadCursorStore"
   | "onSidecarOpened"
   | "providerController"
   | "serverUrl"
@@ -27,8 +27,8 @@ export default function SideChatModule(props: Props) {
   };
   return (
     <SideChatWorkspaceTab
-      chatClient={props.chatClient}
-      chatReadCursorStore={props.chatReadCursorStore}
+      folderlessThreadClient={props.folderlessThreadClient}
+      folderlessThreadReadCursorStore={props.folderlessThreadReadCursorStore}
       onSidecarOpened={props.onSidecarOpened}
       {...(props.providerController === undefined
         ? {}

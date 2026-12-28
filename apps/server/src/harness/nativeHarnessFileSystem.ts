@@ -1,4 +1,4 @@
-import { readConfinedWorkFile } from "../work/workConfinedRead";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { recordSandboxDenial } from "../process/sandboxRuntimePolicy";
 import { realpath, lstat, stat } from "node:fs/promises";
@@ -20,8 +20,8 @@ import {
   parseWorkbook,
   type WorkbookWorksheet,
 } from "../preview/previewWorkbookChunker";
-import { writeConfinedWorkFile } from "../work/workConfinedWrite";
-import { liveWorkFilesystem, type WorkFileIdentity } from "../work/workFilesystemPort";
+import { writeConfinedWorkFile } from "../folder/workConfinedWrite";
+import { liveWorkFilesystem, type WorkFileIdentity } from "../folder/workFilesystemPort";
 
 /** Directories a search never descends into unless the pattern names them. */
 export const SKIPPED_DIRECTORY_NAMES = new Set([".git", "node_modules"]);

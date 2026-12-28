@@ -106,7 +106,7 @@ describe("goal routes for a paired device", () => {
         { threadId, windowId: "w1" as never, principal: principal as never },
         {
           lookup: {
-            readWorkThread: (id) =>
+            readThreadWithFolderGrant: (id) =>
               id === work
                 ? { projectId: "open", lifecycle: "active" }
                 : id === archived
@@ -114,7 +114,7 @@ describe("goal routes for a paired device", () => {
                   : id === inactiveProject
                     ? { projectId: "closed", lifecycle: "active" }
                     : undefined,
-            readCodeThread: (id) =>
+            readThreadWithCheckout: (id) =>
               id === code ? { projectId: "open", lifecycle: "active" } : undefined,
             projectIsActive: (projectId) => projectId === "open",
           },

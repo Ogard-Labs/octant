@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   StrictPreferenceControl,
   strictPreferenceValue,
@@ -6,12 +8,12 @@ import { OctantButton } from "../ui/base/OctantButton";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useState } from "react";
-import { useFullAccessWarning } from "../code/FullAccessWarning";
-import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
+import { PERMISSION_MODE_OPTIONS } from "../checkout/PermissionModePicker";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { levelWithinProjectLimit } from "@octant/domain/guardrail-policy";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 const FOLLOW_SETTINGS = "settings";
 
@@ -46,7 +48,8 @@ export function ProjectPermissionModeSection(props: ProjectPermissionModeSection
   const warning = useFullAccessWarning({ projectId: String(props.project.id) });
   const value =
     props.project.defaultPermissionMode ??
-    (props.project.type === "code" && props.project.codeAccessPersistence === "project-default"
+    (props.project.type === THREAD_ROUTE.checkout &&
+    props.project.codeAccessPersistence === "project-default"
       ? "full-access"
       : FOLLOW_SETTINGS);
   return (

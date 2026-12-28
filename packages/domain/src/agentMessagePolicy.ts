@@ -1,4 +1,4 @@
-import type { AgentMessageRefuseReason, OctantMode } from "@octant/contracts";
+import type { AgentMessageRefuseReason, ThreadRoute } from "@octant/contracts";
 import { MAX_AGENT_MESSAGE_BODY_BYTES } from "@octant/contracts";
 
 /**
@@ -61,7 +61,7 @@ export function agentMessageRecipientReachable(
 export interface AgentMessageSenderFacts {
   readonly scope: AgentMessageEndpointScope;
   /** Modes the admitting principal's Open scope covers for both endpoints. */
-  readonly openModes: ReadonlySet<OctantMode>;
+  readonly openModes: ReadonlySet<ThreadRoute>;
   /** Whether the sender's live grant still admits messaging at delivery time. */
   readonly messagingAdmitted: boolean;
   /** Hops from the admitting principal's own reach to this sender. */
@@ -72,7 +72,7 @@ export interface AgentMessageSenderFacts {
 
 export interface AgentMessageRecipientFacts {
   readonly scope: AgentMessageEndpointScope;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The recipient has settled (completed, failed, cancelled, or closed). */
   readonly terminal: boolean;
 }
@@ -169,8 +169,8 @@ export function decideAgentMessageDeliveryAtRecheck(input: {
   readonly senderMessagingAdmitted: boolean;
   readonly senderScope: AgentMessageEndpointScope;
   readonly recipientScope: AgentMessageEndpointScope;
-  readonly recipientMode: OctantMode;
-  readonly senderOpenModes: ReadonlySet<OctantMode>;
+  readonly recipientMode: ThreadRoute;
+  readonly senderOpenModes: ReadonlySet<ThreadRoute>;
   readonly recipientTerminal: boolean;
 }): AgentMessageDeliveryDecision {
   if (!input.senderMessagingAdmitted) {

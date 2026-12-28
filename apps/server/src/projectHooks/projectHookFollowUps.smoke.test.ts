@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,9 +11,9 @@ import {
   decodeProjectCommandResult,
   decodeProjectHookResults,
   decodeShellBootstrap,
-  decodeWorkThreadCommandResult,
-  decodeWorkThreadTranscript,
-  decodeWorkTurnLookupResult,
+  decodeFolderThreadCommandResult,
+  decodeFolderThreadTranscript,
+  decodeFolderTurnLookupResult,
   LOCAL_HOST_ID,
   PROJECT_HOOK_RESULTS_PATH,
 } from "@octant/contracts";
@@ -21,7 +22,7 @@ import { expect, it, vi } from "vitest";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import { OCTANT_CAPABILITY_ECHO_TOOL_NAME } from "../providers/openAiToolEncoding";
 import { startOctantServer, type ServeOptions } from "../server";
-import { liveWorkFileWatchPort } from "../work/workFileWatchPort";
+import { liveWorkFileWatchPort } from "../folder/workFileWatchPort";
 
 const modelId = "hook-fixture:latest";
 const personPrompt = "Start the Project hook test.";
@@ -257,9 +258,9 @@ it("starts two host follow-up turns for observed Work file changes and reports t
                 configuration: { kind: "ollama-native-http", baseUrl: fixture.baseUrl },
               }),
             ).toMatchObject({ kind: "provider-created" });
-            const thread = decodeWorkThreadCommandResult(
+            const thread = decodeFolderThreadCommandResult(
               await json("/api/work/threads/commands", "POST", {
-                kind: "create-work-thread",
+                kind: THREAD_COMMAND.folder.create,
                 threadId,
                 projectId,
                 title: "Review file changes",
@@ -274,9 +275,9 @@ it("starts two host follow-up turns for observed Work file changes and reports t
             );
             expect(thread).toMatchObject({ kind: "thread-created", thread: { id: threadId } });
 
-            const turn = decodeWorkTurnLookupResult(
+            const turn = decodeFolderTurnLookupResult(
               await json("/api/work/turns", "POST", {
-                kind: "start-work-thread-turn",
+                kind: THREAD_COMMAND.folder.startTurn,
                 requestId,
                 threadId,
                 turnId: randomUUID(),
@@ -305,7 +306,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
               },
               { timeout: 10_000 },
             );
-            const { turns } = decodeWorkThreadTranscript(
+            const { turns } = decodeFolderThreadTranscript(
               await json(`/api/work/turns/transcript/${threadId}`, "GET"),
             );
             const runs = await readRuns();
@@ -340,7 +341,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
                 afterSequence: 0,
                 limit: 100,
               })
-              .filter((event) => event.eventName === "work.turn-accepted@1");
+              .filter((event) => event.eventName === "thread.folder.turn-accepted@1");
             expect(admissions.map((event) => event.actor.kind)).toEqual([
               "local-user",
               "system",

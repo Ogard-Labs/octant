@@ -1,7 +1,7 @@
 import {
   decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestSwitchesView,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeUtcTimestamp,
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestActionContext,
@@ -21,7 +21,7 @@ import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
 import {
   PullRequestCatalogContext,
   type PullRequestCatalog,
-} from "../code/PullRequestReferenceCatalog";
+} from "../checkout/PullRequestReferenceCatalog";
 import { DockProjectPullRequestReviewTool } from "./DockProjectPullRequestReviewTool";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -142,21 +142,21 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(screen.queryByRole("button", { name: /merge/i })).toBeNull();
   });
 
-  it("offers to continue the review in a Chat thread", async () => {
-    const onOpenChat = vi.fn();
+  it("offers to continue the review in a text thread", async () => {
+    const onOpenReviewThread = vi.fn();
     render(
       <DockProjectPullRequestReviewTool
-        onOpenChat={onOpenChat}
+        onOpenReviewThread={onOpenReviewThread}
         load={async () => detailView()}
         query={query}
         refresh={async () => detailView()}
       />,
     );
 
-    await waitFor(() => expect(onOpenChat).not.toHaveBeenCalled());
+    await waitFor(() => expect(onOpenReviewThread).not.toHaveBeenCalled());
     await screen.findByText("Adds manual refresh.", { selector: "p" });
-    screen.getByRole("button", { name: "Open chat" }).click();
-    expect(onOpenChat).toHaveBeenCalledOnce();
+    screen.getByRole("button", { name: "Open thread" }).click();
+    expect(onOpenReviewThread).toHaveBeenCalledOnce();
   });
 
   it("requires confirmation before merging a fresh mergeable pull request", async () => {
@@ -268,7 +268,7 @@ describe("DockProjectPullRequestReviewTool", () => {
 
   it("turns Merge when ready and Auto-fix on with a click and says why a repository refuses", async () => {
     const user = userEvent.setup();
-    const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+    const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
     const linked = decodeCodeProjectPullRequestDetailView({
       ...detailView("Body", "mergeable"),
       linkedThreads: [{ threadId, title: "Fix refresh" }],
@@ -357,7 +357,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(setMergeWhenReady).not.toHaveBeenCalled();
   });
 
-  it("keeps Auto-fix off and says why when no Code thread is linked", async () => {
+  it("keeps Auto-fix off and says why when no thread is linked", async () => {
     const off = decodeCodeProjectPullRequestSwitchesView({
       version: 1,
       target: query,
@@ -379,7 +379,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(autoFix).toHaveAttribute("aria-disabled", "true");
     expect(autoFix).toHaveAttribute(
       "aria-description",
-      "Link a Code thread to this pull request to use Auto-fix.",
+      "Link a thread to this pull request to use Auto-fix.",
     );
   });
 
@@ -784,7 +784,7 @@ describe("a GitLab merge request in the review", () => {
 
   it("opens the thread linked to a GitLab merge request", async () => {
     const thread = {
-      threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+      threadId: decodeThreadId("20000000-0000-4000-8000-000000000001"),
       title: "Add search",
     };
     const view = { ...gitlabDetail(), linkedThreads: [thread] };
@@ -806,7 +806,7 @@ describe("a GitLab merge request in the review", () => {
     "turns Auto-fix on and off for a linked merge request without merge options on the %s",
     async (layout) => {
       const user = userEvent.setup();
-      const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+      const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
       const view = { ...gitlabDetail(), linkedThreads: [{ threadId, title: "Repair pipeline" }] };
       const generatedAt = "2026-08-22T08:00:00.000Z";
       const off = decodeCodeProjectPullRequestSwitchesView({
@@ -872,7 +872,7 @@ describe("a GitLab merge request in the review", () => {
       }),
     );
     const onMerge = vi.fn();
-    const onOpenChat = vi.fn();
+    const onOpenReviewThread = vi.fn();
     const loadSwitches = vi.fn();
     render(
       <DockProjectPullRequestReviewTool
@@ -882,7 +882,7 @@ describe("a GitLab merge request in the review", () => {
         loadActionContext={loadActionContext}
         loadSwitches={loadSwitches}
         onMerge={onMerge}
-        onOpenChat={onOpenChat}
+        onOpenReviewThread={onOpenReviewThread}
         onSendLineNotes={vi.fn()}
         onUnlinkFromThread={vi.fn()}
         pullRequestReviewClient={pullRequestReviewClient}
@@ -906,9 +906,9 @@ describe("a GitLab merge request in the review", () => {
       "href",
       "https://code.acme.io/acme/platform/app/-/merge_requests/12",
     );
-    // No merge, chat or copy link is offered.
+    // No merge, open thread or copy link action is offered.
     expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Open chat/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Open thread/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
     expect(loadSwitches).not.toHaveBeenCalled();
 
@@ -984,7 +984,7 @@ describe("a GitLab merge request in the review", () => {
     expect(autoFix).toHaveAttribute("aria-disabled", "true");
     expect(autoFix).toHaveAttribute(
       "aria-description",
-      "Link a Code thread to this merge request to use Auto-fix.",
+      "Link a thread to this merge request to use Auto-fix.",
     );
     await user.click(await screen.findByRole("switch", { name: "Merge when ready" }));
     await user.click(screen.getByRole("button", { name: "Merge when ready" }));

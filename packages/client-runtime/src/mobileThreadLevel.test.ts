@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it } from "vitest";
 import {
   changeMobileDefaultLevel,
@@ -11,14 +12,14 @@ import {
   mobileThreadLevelChoices,
 } from "./mobileThreadLevel";
 
-const codeThread = {
+const checkoutThread = {
   id: "50000000-0000-4000-8000-000000000001",
   version: 6,
   executionPolicy: "approval-gated",
   permissionPersistence: "current-session",
   autoApprove: true,
 } as const;
-const workThread = {
+const folderThread = {
   id: "20000000-0000-4000-8000-000000000001",
   version: 3,
   access: "auto-accept-edits",
@@ -39,15 +40,15 @@ function host(status: number, answer: unknown) {
 }
 
 describe("a thread's level on the phone", () => {
-  it("reads a Code and a Work thread's level in the product's own five modes", () => {
-    expect(mobileThreadLevel({ mode: "code", thread: codeThread as never })).toBe("auto");
-    expect(mobileThreadLevel({ mode: "work", thread: workThread as never })).toBe("accept-edits");
+  it("reads a Code and a folder thread's level in the product's own five modes", () => {
+    expect(mobileThreadLevel({ mode: "code", thread: checkoutThread as never })).toBe("auto");
+    expect(mobileThreadLevel({ mode: "work", thread: folderThread as never })).toBe("accept-edits");
     expect(
-      mobileThreadLevel({ mode: "work", thread: { ...workThread, access: "plan" } as never }),
+      mobileThreadLevel({ mode: "work", thread: { ...folderThread, access: "plan" } as never }),
     ).toBe("plan");
   });
 
-  it("offers Plan for a Work thread and as a Work default, as for Code", () => {
+  it("offers Plan for a folder thread and as a Work default, as for Code", () => {
     expect(mobileThreadLevelChoices()).toEqual([
       "auto",
       "ask-first",
@@ -68,11 +69,11 @@ describe("a thread's level on the phone", () => {
     expect(mobileDefaultLevelChoices("ask-first")).toEqual(["ask-first", "plan"]);
   });
 
-  it("sends a Code thread's Full access as the command a window sends, with nothing unlocked first", async () => {
+  it("sends a checkout thread's Full access as the command a window sends, with nothing unlocked first", async () => {
     const { transport, sent } = host(200, { kind: "thread-updated" });
     const result = await changeMobileThreadLevel({
       transport,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       level: "full-access",
     });
 
@@ -81,8 +82,8 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/code/commands",
         body: {
-          kind: "change-code-thread-access",
-          threadId: codeThread.id,
+          kind: WIRE_THREAD_COMMAND.checkout.changeAccess,
+          threadId: checkoutThread.id,
           expectedVersion: 6,
           executionPolicy: "full-access",
           permissionPersistence: "current-session",
@@ -92,11 +93,11 @@ describe("a thread's level on the phone", () => {
     ]);
   });
 
-  it("sends a Work thread's Full access to the Work thread commands", async () => {
+  it("sends a folder thread's Full access to the folder thread commands", async () => {
     const { transport, sent } = host(200, { kind: "thread-updated" });
     await changeMobileThreadLevel({
       transport,
-      subject: { mode: "work", thread: workThread as never },
+      subject: { mode: "work", thread: folderThread as never },
       level: "full-access",
     });
 
@@ -104,8 +105,8 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: "change-work-thread-access",
-          threadId: workThread.id,
+          kind: WIRE_THREAD_COMMAND.folder.changeAccess,
+          threadId: folderThread.id,
           expectedVersion: 3,
           access: "full-access",
         },
@@ -118,7 +119,7 @@ describe("a thread's level on the phone", () => {
     expect(
       await changeMobileThreadLevel({
         transport: refusing.transport,
-        subject: { mode: "code", thread: codeThread as never },
+        subject: { mode: "code", thread: checkoutThread as never },
         level: "full-access",
       }),
     ).toEqual({ status: "refused", message: "The host did not change this thread's access." });
@@ -127,18 +128,18 @@ describe("a thread's level on the phone", () => {
     expect(
       await changeMobileThreadLevel({
         transport: host(403, { category: "unauthorized", message }).transport,
-        subject: { mode: "code", thread: codeThread as never },
+        subject: { mode: "code", thread: checkoutThread as never },
         level: "full-access",
       }),
     ).toEqual({ status: "refused", message });
   });
 
-  it("sends a Work thread's Plan as the level change a window sends", async () => {
+  it("sends a folder thread's Plan as the level change a window sends", async () => {
     const work = host(200, { kind: "thread-updated" });
     expect(
       await changeMobileThreadLevel({
         transport: work.transport,
-        subject: { mode: "work", thread: workThread as never },
+        subject: { mode: "work", thread: folderThread as never },
         level: "plan",
       }),
     ).toEqual({ status: "changed" });
@@ -146,8 +147,8 @@ describe("a thread's level on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: "change-work-thread-access",
-          threadId: workThread.id,
+          kind: WIRE_THREAD_COMMAND.folder.changeAccess,
+          threadId: folderThread.id,
           expectedVersion: 3,
           access: "plan",
         },
@@ -170,14 +171,14 @@ const workProject = {
   name: "Reports",
   version: 2,
 } as const;
-const codeSettings = {
+const checkoutSettings = {
   version: 9,
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
   defaultAutoApprove: true,
   updatedAt: "2026-07-19T12:00:00.000Z",
 } as const;
-const workSettings = {
+const folderSettings = {
   version: 5,
   defaultAccess: "ask-first",
   defaultProviderInstanceId: "30000000-0000-4000-8000-000000000001",
@@ -189,11 +190,13 @@ describe("the Project and default levels on the phone", () => {
   it("reads a Project's own level, and the default it follows when it has none", () => {
     expect(mobileProjectLevel(codeProject as never)).toBe("ask-first");
     expect(mobileProjectLevel(workProject as never)).toBeUndefined();
-    expect(mobileDefaultLevel({ mode: "code", settings: codeSettings as never })).toBe("auto");
-    expect(mobileDefaultLevel({ mode: "work", settings: workSettings as never })).toBe("ask-first");
+    expect(mobileDefaultLevel({ mode: "code", settings: checkoutSettings as never })).toBe("auto");
+    expect(mobileDefaultLevel({ mode: "work", settings: folderSettings as never })).toBe(
+      "ask-first",
+    );
   });
 
-  it("sets a Code Project to Full access with the command a window sends, keeping its sandbox choice", async () => {
+  it("sets a checkout Project to Full access with the command a window sends, keeping its sandbox choice", async () => {
     const { transport, sent } = host(200, { kind: "code-project-access-changed" });
     const result = await changeMobileProjectLevel({
       transport,
@@ -216,7 +219,7 @@ describe("the Project and default levels on the phone", () => {
     ]);
   });
 
-  it("returns a Work Project to the default by naming no level, and sends a Plan start mode as a window does", async () => {
+  it("returns a folder Project to the default by naming no level, and sends a Plan start mode as a window does", async () => {
     const { transport, sent } = host(200, { kind: "work-project-permission-mode-changed" });
     await changeMobileProjectLevel({ transport, project: workProject as never, level: undefined });
     expect(
@@ -247,7 +250,7 @@ describe("the Project and default levels on the phone", () => {
   it.each(["code", "work"] as const)(
     "reads the %s default level from the settings route, and from the bootstrap on a host without it",
     async (mode) => {
-      const settings = mode === "code" ? codeSettings : workSettings;
+      const settings = mode === "code" ? checkoutSettings : folderSettings;
       const listPath = mode === "code" ? "/api/code/bootstrap" : "/api/work/threads/bootstrap";
       for (const hasRoute of [true, false]) {
         const paths: string[] = [];
@@ -283,7 +286,7 @@ describe("the Project and default levels on the phone", () => {
     const { transport, sent } = host(200, { kind: "settings-updated" });
     const result = await changeMobileDefaultLevel({
       transport,
-      subject: { mode: "code", settings: codeSettings as never },
+      subject: { mode: "code", settings: checkoutSettings as never },
       level: "full-access",
     });
 
@@ -292,7 +295,7 @@ describe("the Project and default levels on the phone", () => {
       {
         path: "/api/code/commands",
         body: {
-          kind: "update-code-settings",
+          kind: WIRE_THREAD_COMMAND.checkout.updateSettings,
           expectedVersion: 9,
           defaultExecutionPolicy: "full-access",
           defaultPermissionPersistence: "current-session",
@@ -306,7 +309,7 @@ describe("the Project and default levels on the phone", () => {
     const { transport, sent } = host(200, { kind: "settings-updated" });
     await changeMobileDefaultLevel({
       transport,
-      subject: { mode: "work", settings: workSettings as never },
+      subject: { mode: "work", settings: folderSettings as never },
       level: "full-access",
     });
 
@@ -314,9 +317,9 @@ describe("the Project and default levels on the phone", () => {
       {
         path: "/api/work/threads/commands",
         body: {
-          kind: "update-work-settings",
+          kind: WIRE_THREAD_COMMAND.folder.updateSettings,
           expectedVersion: 5,
-          defaultProviderInstanceId: workSettings.defaultProviderInstanceId,
+          defaultProviderInstanceId: folderSettings.defaultProviderInstanceId,
           defaultModelId: "model-a",
           defaultAccess: "full-access",
         },
@@ -324,16 +327,19 @@ describe("the Project and default levels on the phone", () => {
     ]);
   });
 
-  it("sets Work's default to Plan, so new Work threads start read-only", async () => {
+  it("sets Work's default to Plan, so new folder threads start read-only", async () => {
     const { transport, sent } = host(200, { kind: "settings-updated" });
     expect(
       await changeMobileDefaultLevel({
         transport,
-        subject: { mode: "work", settings: workSettings as never },
+        subject: { mode: "work", settings: folderSettings as never },
         level: "plan",
       }),
     ).toEqual({ status: "changed" });
-    expect(sent[0]?.body).toMatchObject({ kind: "update-work-settings", defaultAccess: "plan" });
+    expect(sent[0]?.body).toMatchObject({
+      kind: WIRE_THREAD_COMMAND.folder.updateSettings,
+      defaultAccess: "plan",
+    });
   });
 
   it("reports the host's refusal of a Project or default level from a restricted session", async () => {
@@ -348,7 +354,7 @@ describe("the Project and default levels on the phone", () => {
     expect(
       await changeMobileDefaultLevel({
         transport: refusing.transport,
-        subject: { mode: "code", settings: codeSettings as never },
+        subject: { mode: "code", settings: checkoutSettings as never },
         level: "full-access",
       }),
     ).toMatchObject({ status: "refused" });

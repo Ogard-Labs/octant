@@ -7,7 +7,7 @@ import {
   workflowCommandConfirmationAnswer,
 } from "../automation/workflows/workflowRunLabel";
 import { elapsedLabel } from "../lib/relativeTime";
-import { modeIcons } from "../shell/ModeSwitcher";
+import { threadIcons } from "./threadIcons";
 import { ProjectMark } from "../projects/ProjectMark";
 import { preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -86,7 +86,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
   const offeredRowChoices = offeredChoices.filter((choice) => !choice.requireReason);
   const confirmChoice = inbox && access !== undefined && rowChoices.length > 0;
   const selection = offeredRowChoices.find((choice) => choice.value === selected);
-  const ModeIcon = confirmation ? Shield : modeIcons[question.mode];
+  const ThreadIcon = confirmation ? Shield : threadIcons[question.mode];
   const target = { runId: String(question.runId), projectId: String(question.projectId) };
 
   async function answer(choice: string, label: string) {
@@ -161,7 +161,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
         lineIsStatus={statusLine !== undefined}
         mark={
           props.slotMark ?? (
-            <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+            <ThreadIcon aria-hidden="true" className="pending-request__mark" size={16} />
           )
         }
         onOpenThread={() => access?.openRun(target)}
@@ -210,7 +210,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
       >
         <div className="pending-request__head">
           {props.projectName === undefined ? (
-            <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+            <ThreadIcon aria-hidden="true" className="pending-request__mark" size={16} />
           ) : (
             <>
               <ProjectMark name={props.projectName} projectId={String(question.projectId)} />
@@ -322,7 +322,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
       role="group"
     >
       <div className="pending-request__head">
-        <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+        <ThreadIcon aria-hidden="true" className="pending-request__mark" size={16} />
         <OctantButton
           className="oct-row-label pending-request__title window-no-drag"
           disabled={access === undefined}

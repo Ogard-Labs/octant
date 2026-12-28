@@ -62,7 +62,7 @@ describe("a child that cannot read images", () => {
       const seen = await tools?.execute(call("octant_look", { image: "footer.png" }));
       expect(JSON.stringify(seen)).toContain("A blue footer.");
       expect(described.mock.calls[0]?.[0]).toMatchObject({
-        scope: { threadId: CHILD_PARENT, threadType: "code-thread" },
+        scope: { threadId: CHILD_PARENT, threadType: "thread.checkout" },
       });
       expect(await tools?.execute(call("octant_look", { image: "../parent.png" }))).toMatchObject({
         isError: true,

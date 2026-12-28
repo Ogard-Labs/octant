@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { NativeHarnessSlotId } from "@octant/contracts";
 import {
   DEFAULT_REVIEW_FLOWS_BOUNDS,
@@ -44,7 +45,7 @@ export function reviewFlowsBounds(
   };
 }
 
-/** Which threads read flows: coordinator threads until the person chooses every Code thread. */
+/** Which threads read flows: coordinator threads until the person chooses every checkout thread. */
 export function reviewFlowsUseIn(document: ReviewFlowsDocument): ReviewFlowsUseIn {
   return document.useFlowsIn ?? DEFAULT_REVIEW_FLOWS_USE_IN;
 }
@@ -79,7 +80,7 @@ export function reviewFlowBuildRole(flow: ReviewFlow): "quick" | "default" | "de
   return undefined;
 }
 
-/** Whether a Code Project's own Review flows choice is Off. A Project not listed uses Settings. */
+/** Whether a checkout Project's own Review flows choice is Off. A Project not listed uses Settings. */
 export function reviewFlowsOffForProject(
   byProject: Readonly<Record<string, "off">> | undefined,
   projectId: string,
@@ -466,11 +467,11 @@ export interface ReviewFlowsReader {
  * Who reads flows, and as what. This is the one place that decides it: the
  * Project's Off takes the block from every thread of the Project, a
  * coordinator reads every flow, and a worker reads the one it was started
- * with. A Code thread a person started reads them as an ordinary thread only
- * where **Use flows in** is Every Code thread and its agents use model roles,
+ * with. A checkout thread a person started reads them as an ordinary thread only
+ * where **Use flows in** is Every checkout thread and its agents use model roles,
  * by its own choice or by Settings, since flows are part of the same logic.
  * Every other thread reads none: a worker started without a flow, a helper, a
- * provider's own subagent and a Chat or Work thread, none of which reaches
+ * provider's own subagent and a text or folder thread, none of which reaches
  * this with those facts.
  */
 export function reviewFlowsFramingFor(reader: ReviewFlowsReader): ReviewFlowsFraming | undefined {
@@ -480,7 +481,10 @@ export function reviewFlowsFramingFor(reader: ReviewFlowsReader): ReviewFlowsFra
   if (reader.coordinates) return { kind: "coordinator" };
   if (reader.workerFlow !== undefined) return { kind: "worker", flow: reader.workerFlow };
   if (reader.worker === true) return undefined;
-  if (reader.useFlowsIn !== "every-code-thread" || reader.helperModels === undefined)
+  if (
+    reader.useFlowsIn !== THREAD_PROTOCOL.everyCheckoutThread ||
+    reader.helperModels === undefined
+  )
     return undefined;
   const agents = unnamedHelperModel({ ...reader.helperModels, coordinatorSide: false });
   return agents.kind === "model-roles" ? { kind: "ordinary-thread" } : undefined;

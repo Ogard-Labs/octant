@@ -40,7 +40,7 @@ import {
   AUTOMATION_TEST_IDS,
   automationLocalWindowPrincipal,
   automationWorkflowDraftFixture,
-  unavailableAutomationWorkDispatchPort,
+  unavailableAutomationFolderDispatchPort,
 } from "./automationTestFixtures";
 
 const hosts: ScriptedTestHarness[] = [];
@@ -215,7 +215,7 @@ function setup(
           throw new Error("No routine turn may be started.");
         },
       },
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: {
         admit: () => {
           throw new Error("No routine capacity may be taken.");
@@ -424,10 +424,10 @@ it("retains a file origin and its outside-content mark after removing the routin
   await dispatch().dispatchNow(definition.id, run.id);
   await h.settle(workflowRunId);
   h.host.connection
-    .prepare("DELETE FROM aggregate_heads WHERE aggregate_type IN (?, ?)")
+    .prepare("DELETE FROM aggregate_heads WHERE stream IN (?, ?)")
     .run(AUTOMATION_DEFINITION_AGGREGATE_TYPE, AUTOMATION_RUN_AGGREGATE_TYPE);
   h.host.connection
-    .prepare("DELETE FROM event_journal WHERE aggregate_type IN (?, ?)")
+    .prepare("DELETE FROM event_journal WHERE stream IN (?, ?)")
     .run(AUTOMATION_DEFINITION_AGGREGATE_TYPE, AUTOMATION_RUN_AGGREGATE_TYPE);
   h.restart();
   expect(h.host.automation.getDefinition(definition.id)).toBeUndefined();

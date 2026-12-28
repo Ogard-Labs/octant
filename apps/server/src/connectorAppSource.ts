@@ -1,14 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type ChatThreadId,
-  type CodeConversationPage,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
+  type CheckoutConversationPage,
   type ThreadToolStep,
   type WindowId,
-  type WorkThreadId,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import type { ConnectorAppRunRequest } from "@octant/contracts/connector-apps";
 import type {
@@ -17,28 +14,28 @@ import type {
 } from "./persistence/threadConnectorAppStore";
 import type { ThreadReadAuthority } from "./threadReadAuthority";
 
-const CODE_CONVERSATION_PAGE = 50;
+const CHECKOUT_CONVERSATION_PAGE = 50;
 
 export interface ConnectorAppSourceDependencies {
   /** The same Open check a thread's own routes run, for a window or a paired device. */
   readonly readAuthority: ThreadReadAuthority;
-  /** A Chat thread's attempts' tool steps, read once the read check passed. */
-  readonly chatSteps: (
-    threadId: ChatThreadId,
+  /** A text thread's attempts' tool steps, read once the read check passed. */
+  readonly folderlessThreadSteps: (
+    threadId: ThreadId,
     attemptId: string,
   ) => ReadonlyArray<ThreadToolStep> | undefined;
-  /** Every turn of a Work thread, under the window's read check. */
-  readonly workTurns: (
+  /** Every turn of a folder thread, under the window's read check. */
+  readonly folderTurns: (
     windowId: WindowId,
-    threadId: WorkThreadId,
-  ) => Promise<ReadonlyArray<WorkTurnState>>;
-  /** One forward page of a Code thread's conversation, under the window's read check. */
-  readonly codeConversation?: (
+    threadId: ThreadId,
+  ) => Promise<ReadonlyArray<FolderTurnState>>;
+  /** One forward page of a checkout thread's conversation, under the window's read check. */
+  readonly checkoutConversation?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
-  ) => CodeConversationPage | Promise<CodeConversationPage>;
+  ) => CheckoutConversationPage | Promise<CheckoutConversationPage>;
   readonly read: (key: {
     readonly mode: ThreadConnectorAppMode;
     readonly threadId: string;
@@ -88,22 +85,25 @@ async function stepDigest(
   windowId: WindowId,
   request: Pick<ConnectorAppRunRequest, "mode" | "threadId" | "turnId" | "toolCallId">,
 ): Promise<string | undefined> {
-  if (request.mode === "chat") {
-    const steps = dependencies.chatSteps(decodeChatThreadId(request.threadId), request.turnId);
+  if (request.mode === THREAD_ROUTE.text) {
+    const steps = dependencies.folderlessThreadSteps(
+      decodeThreadId(request.threadId),
+      request.turnId,
+    );
     return steps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp?.pageDigest;
   }
-  if (request.mode === "work") {
-    const turns = await dependencies.workTurns(windowId, decodeWorkThreadId(request.threadId));
+  if (request.mode === THREAD_ROUTE.folder) {
+    const turns = await dependencies.folderTurns(windowId, decodeThreadId(request.threadId));
     const turn = turns.find((candidate) => String(candidate.requestId) === request.turnId);
     return turn?.toolSteps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp
       ?.pageDigest;
   }
-  const read = dependencies.codeConversation;
+  const read = dependencies.checkoutConversation;
   if (read === undefined) return undefined;
-  const threadId = decodeCodeThreadId(request.threadId);
+  const threadId = decodeThreadId(request.threadId);
   let cursor = 0;
   for (;;) {
-    const page = await read(windowId, threadId, cursor, CODE_CONVERSATION_PAGE);
+    const page = await read(windowId, threadId, cursor, CHECKOUT_CONVERSATION_PAGE);
     const turn = page.turns.find((candidate) => String(candidate.operationId) === request.turnId);
     if (turn !== undefined) {
       const step = turn.steps?.find(

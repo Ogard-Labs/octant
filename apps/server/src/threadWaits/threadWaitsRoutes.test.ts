@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeAgentRunId,
   decodeAgentRunParentThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeSideTaskOffer,
   decodeThreadWakeup,
   decodeThreadWakeupId,
@@ -14,7 +14,7 @@ import {
 } from "@octant/contracts";
 import {
   decodeCodeProjectPullRequestSwitchTarget,
-  decodeCodeThreadPullRequestWaits,
+  decodeThreadPullRequestWaits,
 } from "@octant/contracts/code-project-pull-request-switches";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
@@ -25,8 +25,8 @@ import { createThreadWaitsRouteHandler } from "./threadWaitsRoutes";
 import { ThreadWaitsService } from "./threadWaitsService";
 
 const windowId = decodeWindowId("95000000-0000-4000-8000-000000000002");
-const codeThreadId = decodeCodeThreadId("95000000-0000-4000-8000-000000000001");
-const workThreadId = "95000000-0000-4000-8000-000000000011";
+const checkoutThreadId = decodeThreadId("95000000-0000-4000-8000-000000000001");
+const folderThreadId = "95000000-0000-4000-8000-000000000011";
 const otherThreadId = "95000000-0000-4000-8000-000000000009";
 const wakeupId = decodeThreadWakeupId("95000000-0000-4000-8000-000000000021");
 const otherWakeupId = decodeThreadWakeupId("95000000-0000-4000-8000-000000000022");
@@ -43,15 +43,15 @@ const prTarget = decodeCodeProjectPullRequestSwitchTarget({
   repositoryName: "octant",
   number: 372,
 });
-const { waits: prWaits } = decodeCodeThreadPullRequestWaits({
-  threadId: codeThreadId,
+const { waits: prWaits } = decodeThreadPullRequestWaits({
+  threadId: checkoutThreadId,
   waits: [{ kind: "watch", target: prTarget, since: "2026-11-26T09:55:00.000Z", paused: false }],
 });
 
 const pendingWakeup: ThreadWakeup = decodeThreadWakeup({
   id: wakeupId,
   mode: "work",
-  threadId: workThreadId,
+  threadId: folderThreadId,
   providerToolName: "ScheduleWakeup",
   prompt: "Check the draft",
   schedule: { kind: "delay" },
@@ -69,7 +69,7 @@ const otherThreadWakeup: ThreadWakeup = decodeThreadWakeup({
 const managedRun: AgentRun = {
   id: runId,
   workspaceReceipt: { kind: "code-worktree", mode: "code" },
-  parentThreadId: decodeAgentRunParentThreadId(String(codeThreadId)),
+  parentThreadId: decodeAgentRunParentThreadId(String(checkoutThreadId)),
   executionKind: "octant-managed",
   lifecycleStatus: "running",
   task: "Verify the build",
@@ -92,7 +92,7 @@ const providerExecutionRun: AgentRun = {
 const sideTaskOffer = decodeSideTaskOffer({
   id: "95000000-0000-4000-8000-000000000042",
   mode: "code",
-  threadId: String(codeThreadId),
+  threadId: String(checkoutThreadId),
   suggestedBy: {
     providerInstanceId: "95000000-0000-4000-8000-000000000099",
     modelId: "sonnet",
@@ -113,7 +113,7 @@ const liveObservation: AgentObservedChild = {
   sessionId: "session-1",
   childAgentId: "child-1",
   mode: "code",
-  parentThreadId: decodeAgentRunParentThreadId(String(codeThreadId)),
+  parentThreadId: decodeAgentRunParentThreadId(String(checkoutThreadId)),
   lifecycleStatus: "running",
   historyStatus: "complete",
   control: "unavailable",
@@ -164,7 +164,7 @@ function setup(options?: {
     isTurnRunning: () => false,
     liveTasks: {
       read: (_mode, threadId) =>
-        threadId === String(codeThreadId)
+        threadId === String(checkoutThreadId)
           ? {
               turnRunning: false,
               tasks: [
@@ -185,16 +185,18 @@ function setup(options?: {
       stopAll,
       stopOne,
       threadsWaitingSince: (mode) =>
-        mode === "code" ? new Map([[String(codeThreadId), "2026-11-26T09:56:00.000Z"]]) : new Map(),
+        mode === "code"
+          ? new Map([[String(checkoutThreadId), "2026-11-26T09:56:00.000Z"]])
+          : new Map(),
     },
     pullRequests: {
-      threadWaits: (threadId) => (String(threadId) === String(codeThreadId) ? prWaits : []),
+      threadWaits: (threadId) => (String(threadId) === String(checkoutThreadId) ? prWaits : []),
       stopThreadWait,
-      threadsWaitingSince: () => new Map([[String(codeThreadId), "2026-11-26T09:55:00.000Z"]]),
+      threadsWaitingSince: () => new Map([[String(checkoutThreadId), "2026-11-26T09:55:00.000Z"]]),
     },
     wakeups: () => ({
       list: (mode, threadId) =>
-        mode === "work" && threadId === workThreadId ? [pendingWakeup] : [],
+        mode === "work" && threadId === folderThreadId ? [pendingWakeup] : [],
       read: (id) =>
         id === String(wakeupId)
           ? pendingWakeup
@@ -204,16 +206,16 @@ function setup(options?: {
       cancel: cancelWakeup,
       runMissed: runMissedWakeup,
       threadsWaitingSince: (mode) =>
-        mode === "work" ? new Map([[workThreadId, "2026-11-26T09:50:00.000Z"]]) : new Map(),
+        mode === "work" ? new Map([[folderThreadId, "2026-11-26T09:50:00.000Z"]]) : new Map(),
     }),
     subagents: {
       managedSummary: (threadId) =>
-        threadId === String(codeThreadId)
+        threadId === String(checkoutThreadId)
           ? [
               {
                 runId,
                 requestId: "req-1" as never,
-                parentThreadId: decodeAgentRunParentThreadId(String(codeThreadId)),
+                parentThreadId: decodeAgentRunParentThreadId(String(checkoutThreadId)),
                 role: "worker" as never,
                 task: "Verify the build",
                 lifecycleStatus: "running",
@@ -244,11 +246,13 @@ function setup(options?: {
       canStopRun: () => true,
       stopRun,
       workingManagedSinceByParent: (mode) =>
-        mode === "code" ? new Map([[String(codeThreadId), "2026-11-26T09:52:00.000Z"]]) : new Map(),
+        mode === "code"
+          ? new Map([[String(checkoutThreadId), "2026-11-26T09:52:00.000Z"]])
+          : new Map(),
       readObservations: (threadId) =>
-        threadId === String(codeThreadId) ? [liveObservation, preRestartObservation] : [],
+        threadId === String(checkoutThreadId) ? [liveObservation, preRestartObservation] : [],
       startedSideTasksOf: (parentThreadId) =>
-        parentThreadId === String(codeThreadId)
+        parentThreadId === String(checkoutThreadId)
           ? [
               {
                 childThreadId: sideTaskThreadId,
@@ -259,7 +263,7 @@ function setup(options?: {
           : [],
       allStartedSideTasks: () => [
         {
-          parentThreadId: String(codeThreadId),
+          parentThreadId: String(checkoutThreadId),
           childThreadId: sideTaskThreadId,
           offer: sideTaskOffer,
           startedAt: "2026-11-26T09:53:00.000Z",
@@ -274,8 +278,8 @@ function setup(options?: {
     windowAuthorityStore: store,
     service: () => service,
     canOpenThread: (_window, mode, threadId) =>
-      (mode === "code" && threadId === String(codeThreadId)) ||
-      (mode === "work" && threadId === workThreadId),
+      (mode === "code" && threadId === String(checkoutThreadId)) ||
+      (mode === "work" && threadId === folderThreadId),
     isPerson: () => options?.isPerson ?? true,
     now: () => 1,
   });
@@ -305,7 +309,7 @@ const commandReq = (body: Record<string, unknown>, headers: Record<string, strin
 describe("unified thread waits routes and service", () => {
   it("lists tasks, pull requests, wake-ups, and working children (excluding pre-restart provider children) for Work and Code", async () => {
     const { handle } = setup();
-    const codeRes = await handle(readReq("code", String(codeThreadId)));
+    const codeRes = await handle(readReq("code", String(checkoutThreadId)));
     expect(codeRes?.status).toBe(200);
     const codeBody = (await codeRes?.json()) as {
       readonly tasks: ReadonlyArray<{ readonly taskId: string; readonly stoppable?: boolean }>;
@@ -327,7 +331,7 @@ describe("unified thread waits routes and service", () => {
       ["provider", longObservationId, false],
     ]);
 
-    const workRes = await handle(readReq("work", workThreadId));
+    const workRes = await handle(readReq("work", folderThreadId));
     expect(workRes?.status).toBe(200);
     const workBody = (await workRes?.json()) as {
       readonly wakeups: ReadonlyArray<{ readonly id: string }>;
@@ -340,7 +344,7 @@ describe("unified thread waits routes and service", () => {
   it("names a managed agent started from a side task by the offer's title, and any other by its task", async () => {
     const managedRowTask = async (runName?: (entry: AgentRunParentSummaryEntry) => string) => {
       const { handle } = setup(runName === undefined ? {} : { runName });
-      const response = await handle(readReq("code", String(codeThreadId)));
+      const response = await handle(readReq("code", String(checkoutThreadId)));
       if (response === undefined) throw new Error("The route did not answer.");
       const body = (await response.json()) as {
         readonly subagents: ReadonlyArray<{ readonly kind: string; readonly task: string }>;
@@ -363,11 +367,11 @@ describe("unified thread waits routes and service", () => {
 
   it("computes earliest waitingSince across tasks, pull requests, wake-ups, and working children in Work and Code", () => {
     const { service } = setup();
-    expect(service.threadsWaitingSince("code", [String(codeThreadId)])).toEqual(
-      new Map([[String(codeThreadId), "2026-11-26T09:52:00.000Z"]]),
+    expect(service.threadsWaitingSince("code", [String(checkoutThreadId)])).toEqual(
+      new Map([[String(checkoutThreadId), "2026-11-26T09:52:00.000Z"]]),
     );
-    expect(service.threadsWaitingSince("work", [workThreadId])).toEqual(
-      new Map([[workThreadId, "2026-11-26T09:50:00.000Z"]]),
+    expect(service.threadsWaitingSince("work", [folderThreadId])).toEqual(
+      new Map([[folderThreadId, "2026-11-26T09:50:00.000Z"]]),
     );
   });
 
@@ -434,10 +438,10 @@ describe("unified thread waits routes and service", () => {
 
   it("returns empty waits for a settled or archived thread", async () => {
     const { handle } = setup({ active: false });
-    const res = await handle(readReq("code", String(codeThreadId)));
+    const res = await handle(readReq("code", String(checkoutThreadId)));
     expect(await res?.json()).toEqual({
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       turnRunning: false,
       tasks: [],
       pullRequests: [],
@@ -449,7 +453,7 @@ describe("unified thread waits routes and service", () => {
   it("refuses unauthorized windows, non-person callers, and cross-thread targets", async () => {
     const { handle, cancelWakeup, stopRun, stopOne } = setup();
     // Missing capability
-    expect((await handle(readReq("code", String(codeThreadId), {})))?.status).toBe(401);
+    expect((await handle(readReq("code", String(checkoutThreadId), {})))?.status).toBe(401);
     // Window cannot open thread
     expect((await handle(readReq("code", otherThreadId)))?.status).toBe(403);
     expect(
@@ -463,7 +467,7 @@ describe("unified thread waits routes and service", () => {
           commandReq({
             kind: "cancel-wakeup",
             mode: "work",
-            threadId: workThreadId,
+            threadId: folderThreadId,
             wakeupId: otherWakeupId,
           }),
         )
@@ -476,7 +480,7 @@ describe("unified thread waits routes and service", () => {
           commandReq({
             kind: "stop-subagent",
             mode: "code",
-            threadId: String(codeThreadId),
+            threadId: String(checkoutThreadId),
             runId: otherRunId,
           }),
         )
@@ -489,7 +493,7 @@ describe("unified thread waits routes and service", () => {
           commandReq({
             kind: "stop-subagent",
             mode: "code",
-            threadId: String(codeThreadId),
+            threadId: String(checkoutThreadId),
             runId: providerRunId,
           }),
         )
@@ -497,7 +501,7 @@ describe("unified thread waits routes and service", () => {
     ).toBe(403);
     // Hub-introduced remote device refused on commands
     const hubIntroduced = commandReq(
-      { kind: "cancel-wakeup", mode: "work", threadId: workThreadId, wakeupId },
+      { kind: "cancel-wakeup", mode: "work", threadId: folderThreadId, wakeupId },
       {},
     );
     bindPrincipalRouteContext(hubIntroduced, {
@@ -523,7 +527,7 @@ describe("unified thread waits routes and service", () => {
     expect(
       (
         await nonPerson.handle(
-          commandReq({ kind: "cancel-wakeup", mode: "work", threadId: workThreadId, wakeupId }),
+          commandReq({ kind: "cancel-wakeup", mode: "work", threadId: folderThreadId, wakeupId }),
         )
       )?.status,
     ).toBe(403);
@@ -536,18 +540,18 @@ describe("unified thread waits routes and service", () => {
       commandReq({
         kind: "stop-live-task",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
         taskId: "bash-1",
       }),
     );
     expect(await stoppedOne?.json()).toEqual({ kind: "thread-wait-updated", changed: true });
-    expect(stopOne).toHaveBeenCalledWith("code", String(codeThreadId), "bash-1");
+    expect(stopOne).toHaveBeenCalledWith("code", String(checkoutThreadId), "bash-1");
 
     const unsupported = await handle(
       commandReq({
         kind: "stop-live-task",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
         taskId: "bash-2",
       }),
     );
@@ -557,13 +561,18 @@ describe("unified thread waits routes and service", () => {
     });
 
     const cancelled = await handle(
-      commandReq({ kind: "cancel-wakeup", mode: "work", threadId: workThreadId, wakeupId }),
+      commandReq({ kind: "cancel-wakeup", mode: "work", threadId: folderThreadId, wakeupId }),
     );
     expect(await cancelled?.json()).toEqual({ kind: "thread-wait-updated", changed: true });
     expect(cancelWakeup).toHaveBeenCalledTimes(1);
 
     const stoppedAgent = await handle(
-      commandReq({ kind: "stop-subagent", mode: "code", threadId: String(codeThreadId), runId }),
+      commandReq({
+        kind: "stop-subagent",
+        mode: "code",
+        threadId: String(checkoutThreadId),
+        runId,
+      }),
     );
     expect(await stoppedAgent?.json()).toEqual({ kind: "thread-wait-updated", changed: true });
     expect(stopRun).toHaveBeenCalledWith(runId);

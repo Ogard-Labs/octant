@@ -1,8 +1,9 @@
-import type { AgentRunCenterSummary, CodeBoardCard, OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { AgentRunCenterSummary, CodeBoardCard, ThreadRoute } from "@octant/contracts";
 import { isAgentRunActiveStatus } from "@octant/domain";
 import { isLoopbackHostname } from "../shell/capabilityTransport";
 import { liveStepLine } from "./liveStepLine";
-import type { ChatThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
+import type { ThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
 import { isRunningThread } from "../shell/runningNow";
 import { homeRowProject, type HomeRowProject } from "./homeListModel";
 
@@ -15,7 +16,7 @@ export const WORKING_NOW_ROW_LIMIT = 5;
  */
 export interface WorkingNowRow {
   readonly key: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The thread a click opens: a Code child run opens its own worktree thread. */
   readonly threadId: string;
   readonly title: string;
@@ -49,7 +50,7 @@ export interface WorkingNowRow {
   readonly runId?: string;
 }
 
-/** What the Code board adds to a running Code thread. */
+/** What the Code board adds to a running checkout thread. */
 export interface WorkingNowBoardFacts {
   readonly step?: string;
   /** How far the thread's live plan has come, such as "Plan: 2 of 5 steps done". */
@@ -83,14 +84,14 @@ export function boardFactsByThread(
 }
 
 export interface WorkingNowThread {
-  readonly mode: OctantMode;
-  readonly thread: ChatThreadNavigationItem;
+  readonly mode: ThreadRoute;
+  readonly thread: ThreadNavigationItem;
 }
 
 export interface WorkingNowInput {
   readonly threads: ReadonlyArray<WorkingNowThread>;
   /** The modes this start screen speaks for; a run in another mode is not listed. */
-  readonly modes: ReadonlyArray<OctantMode>;
+  readonly modes: ReadonlyArray<ThreadRoute>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly providers: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly boardFacts: ReadonlyMap<string, WorkingNowBoardFacts>;
@@ -101,7 +102,7 @@ export interface WorkingNowInput {
 
 /** The provider a thread row runs on: the mark the shell attached, else its instance looked up. */
 export function threadProvider(
-  thread: Pick<ChatThreadNavigationItem, "provider" | "providerInstanceId">,
+  thread: Pick<ThreadNavigationItem, "provider" | "providerInstanceId">,
   providers: ReadonlyMap<string, ThreadProviderIdentity>,
 ): ThreadProviderIdentity | undefined {
   return (
@@ -145,7 +146,8 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
 
   const rows: WorkingNowRow[] = [];
   for (const { mode, thread } of running) {
-    const facts = mode === "code" ? input.boardFacts.get(thread.threadId) : undefined;
+    const facts =
+      mode === THREAD_ROUTE.checkout ? input.boardFacts.get(thread.threadId) : undefined;
     const own = runsByThread.get(`${mode}:${thread.threadId}`) ?? [];
     const latestRun = own.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
     // The most live line the host has: the turn's own step, then its activity

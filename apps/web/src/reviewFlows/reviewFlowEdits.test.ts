@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import { NATIVE_HARNESS_BUILT_IN_SLOTS } from "@octant/contracts";
 import {
@@ -286,8 +287,8 @@ describe("the limits and where flows are used", () => {
   });
 
   it("stores where flows are used only once it is not the default", () => {
-    const every = withUseFlowsIn(examples, "every-code-thread");
-    expect(every.useFlowsIn).toBe("every-code-thread");
+    const every = withUseFlowsIn(examples, THREAD_PROTOCOL.everyCheckoutThread);
+    expect(every.useFlowsIn).toBe(THREAD_PROTOCOL.everyCheckoutThread);
     expect(withUseFlowsIn(every, "coordinator-threads")).not.toHaveProperty("useFlowsIn");
   });
 });

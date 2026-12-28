@@ -1,4 +1,4 @@
-import { decodeProjectId, type CodeEnvironmentObservation } from "@octant/contracts";
+import { decodeProjectId, type CheckoutEnvironmentObservation } from "@octant/contracts";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -7,9 +7,9 @@ import { PaneDockToolsContext } from "../shell/PaneDockTools";
 import { buildDockToolButtons } from "../shell/dockToolButtonsModel";
 
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
-const observedAt = "2026-07-16T09:00:00.000Z" as CodeEnvironmentObservation["observedAt"];
+const observedAt = "2026-07-16T09:00:00.000Z" as CheckoutEnvironmentObservation["observedAt"];
 
-const readyObservation: Extract<CodeEnvironmentObservation, { status: "ready" }> = {
+const readyObservation: Extract<CheckoutEnvironmentObservation, { status: "ready" }> = {
   status: "ready",
   projectId,
   projectName: "Octant",

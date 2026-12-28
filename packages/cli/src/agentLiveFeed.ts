@@ -1,4 +1,5 @@
-import type { OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts";
 import type { OpenedLocalControlSession } from "./localControl";
 
 /**
@@ -45,30 +46,35 @@ export class AgentWake {
 /** How long to wait before reopening a stream the host ended or refused. */
 const REOPEN_MS = 250;
 const MAX_BACKOFF_MS = 2_000;
-/** A Code turn's events come as short replays; read again this soon after one that had news. */
+/** A checkout turn's events come as short replays; read again this soon after one that had news. */
 const CODE_ACTIVE_MS = 50;
 /** Conversation pages read per check; a longer backlog is finished on the next one. */
 const MAX_CODE_PAGES = 8;
 
 /**
  * Follows a thread's live stream for as long as `signal` is open and wakes
- * `wake` on every frame. Chat and Work are held-open streams; Code turns are
+ * `wake` on every frame. Chat and Work are held-open streams; checkout turns are
  * short replays of the running operation's events, read back to back. A
  * session that cannot stream leaves `wake` to its fallback timer.
  */
 export function followAgentThread(
   session: OpenedLocalControlSession,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
   wake: AgentWake,
   signal: AbortSignal,
 ): void {
   if (session.stream === undefined) return;
-  const follow = mode === "chat" ? followChat : mode === "work" ? followWork : followCode;
+  const follow =
+    mode === THREAD_ROUTE.text
+      ? followFolderlessThread
+      : mode === THREAD_ROUTE.folder
+        ? followWork
+        : followCode;
   void follow(session, threadId, wake, signal).catch(() => undefined);
 }
 
-async function followChat(
+async function followFolderlessThread(
   session: OpenedLocalControlSession,
   threadId: string,
   wake: AgentWake,

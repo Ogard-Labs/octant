@@ -6,7 +6,7 @@ import {
   type MobileBranchChoices,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "../ui/BottomSheet";
 import { EmptyPlace } from "../ui/EmptyPlace";
@@ -34,7 +34,7 @@ export interface SwitchBranchSheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly confirmOperation?:
     | ((command: CodeOperationCommand) => Promise<string | undefined>)
     | undefined;

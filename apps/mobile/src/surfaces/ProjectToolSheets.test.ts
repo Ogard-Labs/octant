@@ -551,7 +551,7 @@ describe("the phone's Private page across a close and reopen", () => {
   });
 });
 
-describe("importing HTML into a Canvas from a Chat thread on the phone", () => {
+describe("importing HTML into a Canvas from a text thread on the phone", () => {
   it("names the destination but does not open a picker or offer an import without access", async () => {
     const { transport, calls } = host(() => ({}));
     const picker = vi.fn();

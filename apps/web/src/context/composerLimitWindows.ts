@@ -25,7 +25,7 @@ interface ReportedWindow {
 
 /**
  * The provider's account windows as the composer's stats line draws them. The
- * context snapshot's windows win; the Code thread's own report answers when the
+ * context snapshot's windows win; the checkout thread's own report answers when the
  * snapshot has none. A window with no utilization draws no bar, because a bar
  * without a figure would invent one, and a window whose reset has passed draws
  * none either: its figure is from before the reset and no longer says how much

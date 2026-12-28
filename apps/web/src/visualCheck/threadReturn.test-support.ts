@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
@@ -15,7 +16,7 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
   const atEnd = () => scroll.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
   for (const width of [WIDE.width, 320]) {
     await page.setViewportSize({ width, height: WIDE.height });
-    const reply = probe.locator(".chat-rich-text");
+    const reply = probe.locator(".thread-rich-text");
     for (const state of ["original", "masked", "restored"]) {
       const masked = state === "masked";
       await page.evaluate((enabled) => window.maskTranscriptReply(enabled), masked);
@@ -195,7 +196,9 @@ async function verifyInterruptedFirstSend(page: Page, artifacts: string) {
   await load(page);
   const reopened = await read();
   expect(reopened).toMatchObject({
-    receipts: [{ ...attempt, mode: "code", hostId: "original-computer", phase: "sending" }],
+    receipts: [
+      { ...attempt, mode: THREAD_ROUTE.checkout, hostId: "original-computer", phase: "sending" },
+    ],
     hostCalls: 0,
     records: 1,
     saved: 0,

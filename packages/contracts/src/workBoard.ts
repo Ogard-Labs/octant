@@ -8,7 +8,7 @@ import { ThreadBoardReason, ThreadBoardStatus } from "./threadBoard";
 import { ThreadBoardPullRequestSummaries } from "./threadBoardPullRequests";
 import { UtcTimestamp } from "./events";
 import { ThreadWorkingDirectory } from "./workingDirectory";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 
 const encoder = new TextEncoder();
 const boundedText = (maximumBytes: number) =>
@@ -35,7 +35,7 @@ export const MAX_WORK_BOARD_CARD_BLOCKING_REASON_BYTES = 2_048;
 export const MAX_WORK_BOARD_CARD_SUMMARY_BYTES = 512;
 
 /**
- * The runtime-derived status of a Work thread on the board. It is the shared
+ * The runtime-derived status of a folder thread on the board. It is the shared
  * Work and Code `ThreadBoardStatus`: always projected from authoritative
  * runtime, recovery, and delivery-target evidence, never assigned by hand.
  * Ambiguous or stale evidence can never produce `done`.
@@ -51,8 +51,8 @@ export type WorkBoardFollowUpFilter = typeof WorkBoardFollowUpFilter.Type;
 export const WorkBoardPendingRequestFilter = Schema.Literals(["any", "only", "excluded"]);
 export type WorkBoardPendingRequestFilter = typeof WorkBoardPendingRequestFilter.Type;
 
-export const WorkThreadDeliverySatisfaction = Schema.Literals(["pending", "waiting", "done"]);
-export type WorkThreadDeliverySatisfaction = typeof WorkThreadDeliverySatisfaction.Type;
+export const FolderThreadDeliverySatisfaction = Schema.Literals(["pending", "waiting", "done"]);
+export type FolderThreadDeliverySatisfaction = typeof FolderThreadDeliverySatisfaction.Type;
 
 /**
  * The server-side Work board query. Every filter is optional; an omitted
@@ -147,13 +147,13 @@ export type WorkBoardRecovery = typeof WorkBoardRecovery.Type;
  * influences `status`. Client-specific unread is omitted.
  */
 export const WorkBoardCard = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   title: boundedNonEmptyText(512),
   status: WorkBoardStatus,
   statusReason: WorkBoardStatusReason,
   deliveryTarget: boundedNonEmptyText(512),
-  deliverySatisfaction: WorkThreadDeliverySatisfaction,
+  deliverySatisfaction: FolderThreadDeliverySatisfaction,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   executing: Schema.Boolean,

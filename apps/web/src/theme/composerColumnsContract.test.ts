@@ -150,11 +150,11 @@ describe("the composer's columns", () => {
   });
 
   it("keeps the access level's word at every width", () => {
-    const word = rule(".composer-row .code-composer-choice__trigger");
+    const word = rule(".composer-row .checkout-composer-choice__trigger");
     expect(word).toContain("flex: none");
     expect(word).toContain("max-width: none");
-    expect(rule(".code-composer-choice__word")).toContain("white-space: nowrap");
-    expect(styles).not.toMatch(/code-composer-choice__word[^{}]*\{[^}]*display:\s*none/);
+    expect(rule(".checkout-composer-choice__word")).toContain("white-space: nowrap");
+    expect(styles).not.toMatch(/checkout-composer-choice__word[^{}]*\{[^}]*display:\s*none/);
   });
 
   it("makes the box's one line a whole number of pixels, so its cells centre on whole pixels", () => {

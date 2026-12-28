@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { managedToolAnswer } from "./managedToolAnswer";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -35,11 +36,11 @@ import type {
 import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
 import { launchOwnChannels } from "./providerOwnChannels";
 import {
-  rejectUnsupportedChatTurn,
+  rejectUnsupportedFolderlessTurn,
   renderProviderTurnPrompt,
   textOnlyInputModalities,
-  unsupportedChatCapabilities,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+} from "@octant/provider-sdk/thread-conformance";
 import { Effect, Exit, PubSub, Scope, Stream } from "effect";
 import {
   PI_BRIDGE_FILE_NAME,
@@ -231,11 +232,15 @@ const capabilities = {
   taskProgress: "unavailable",
   nativeChildAgents: "unsupported",
   harnessAutoReview: "unsupported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   // Pi's RPC `compact` compacts the session it holds in every mode, outside a
   // turn (Pi's RPC command reference).
-  sessionCompaction: { chat: "supported", work: "supported", code: "supported" },
-  // A rewound Code thread continues a new session file copied through the
+  sessionCompaction: {
+    [THREAD_ROUTE.text]: "supported",
+    [THREAD_ROUTE.folder]: "supported",
+    [THREAD_ROUTE.checkout]: "supported",
+  },
+  // A rewound checkout thread continues a new session file copied through the
   // last kept turn's entry, as Pi's own fork writes one (`forkPiSession`);
   // the source file is never written.
   sessionRollback: "supported",
@@ -510,7 +515,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
   const makeCorrelation = options.correlationId ?? (() => crypto.randomUUID());
   const makeRequestId = options.requestId ?? (() => crypto.randomUUID());
   const resumeIdentities = new Map<string, ResumeIdentity>();
-  // Kept across connections: a Code or Work turn holds its connection only
+  // Kept across connections: a checkout or folder turn holds its connection only
   // for the turn, and the summary is prepared after the turn settles.
   const preparedCompactions = new Map<string, SummaryPreparation>();
   let appManagedToolsVerified = false;
@@ -549,7 +554,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           piHome: options.piHome,
           sessionDirectory: join(options.piHome, "sessions"),
           sessionId: sourceSessionId,
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           executionPolicy: "approval-gated",
           tools: [probeTool],
           ...(options.ohMyPi
@@ -626,11 +631,11 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           failure("invalid-configuration", "Pi requires an explicit product mode."),
         );
       }
-      // Pi's prompt carries images alone, so a Work or Code turn names any
+      // Pi's prompt carries images alone, so a folder or checkout turn names any
       // other attached file by its path in this folder, which Pi reads and
       // never writes. Chat has no folder, so it is granted none.
       const readOnlyFolders =
-        attachmentsFolder === undefined || mode === "chat" ? [] : [attachmentsFolder];
+        attachmentsFolder === undefined || mode === THREAD_ROUTE.text ? [] : [attachmentsFolder];
       if (
         [projectRoot, ...extraFolders, ...readOnlyFolders].some(
           (root) => !isAbsolute(root) || resolve(root) !== root,
@@ -646,7 +651,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
       return makeConnection(
         { ...options, ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }) },
         projectRoot,
-        mode === "chat" ? [] : extraFolders,
+        mode === THREAD_ROUTE.text ? [] : extraFolders,
         readOnlyFolders,
         mode,
         resumeIdentities,
@@ -852,7 +857,7 @@ function makeConnection(
                 ? {}
                 : { sandboxPolicy: options.sandboxPolicy }),
               binaryPath: options.binaryPath,
-              root: mode === "chat" ? options.piHome : projectRoot,
+              root: mode === THREAD_ROUTE.text ? options.piHome : projectRoot,
               ...(extraFolders.length === 0 ? {} : { extraFolders }),
               ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders }),
               piHome: options.piHome,
@@ -1448,7 +1453,7 @@ function makeConnection(
                       ? {}
                       : { sandboxPolicy: options.sandboxPolicy }),
                     binaryPath: options.binaryPath,
-                    root: mode === "chat" ? options.piHome : projectRoot,
+                    root: mode === THREAD_ROUTE.text ? options.piHome : projectRoot,
                     ...(extraFolders.length === 0 ? {} : { extraFolders }),
                     ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders }),
                     piHome: options.piHome,
@@ -1765,7 +1770,7 @@ function makeConnection(
               .observedState(options.instanceId)
               ?.models.find((candidate) => String(candidate.id) === state.modelId);
             const imageInput = model?.inputModalities.includes("image") === true;
-            return rejectUnsupportedChatTurn(
+            return rejectUnsupportedFolderlessTurn(
               input,
               capabilitiesFor(
                 factories.appManagedTools.get() ? "supported" : "unsupported",

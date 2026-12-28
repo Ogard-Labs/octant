@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ExtensionEffectiveSnapshot,
   ExtensionEffectiveStateQuery,
@@ -6,16 +7,16 @@ import type {
   McpServerConnectionRequest,
 } from "@octant/contracts/extension-rpc";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type ChatThread,
-  type CodeThread,
-  type WorkThread,
+  decodeThreadId,
+  type ThreadId,
+  type Thread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
+import { hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
 import { Schema } from "effect";
@@ -23,7 +24,7 @@ import {
   buildCatalogs,
   pinnedSelections,
   type ExtensionSelectionSubject,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 import { draftAddressing, rebindDraftSelections } from "./selectedExtensions";
 
 const decodeProviderFamily = Schema.decodeUnknownSync(ExtensionProviderFamily);
@@ -52,55 +53,39 @@ export interface ThreadMcpSignInThread {
 
 /** Reads what a thread's next turn would run as, from the host's records. */
 export function createThreadMcpSignInThreads(records: {
-  readonly readChatThread: (threadId: ChatThread["id"]) => ChatThread | undefined;
-  readonly readWorkThread: (threadId: WorkThread["id"]) => WorkThread | undefined;
-  readonly readCodeThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => Thread | undefined;
   readonly driverKind: (
     providerInstanceId: ExtensionSelectionSubject["providerInstanceId"],
   ) => string | undefined;
   readonly onServer: (projectId: string) => boolean;
   readonly strict: (threadId: string) => boolean;
   /** Undefined until the provider has been observed. */
-  readonly carriesAppManagedTools: (thread: WorkThread | CodeThread) => boolean | undefined;
+  readonly carriesAppManagedTools: (
+    thread: ThreadWithFolderGrant | ThreadWithCheckout,
+  ) => boolean | undefined;
   readonly pinnedExtensionIds: (projectId: string) => ReadonlyArray<string>;
   readonly platform: string;
-}): (mode: OctantMode, threadId: string) => ThreadMcpSignInThread | undefined {
+}): (mode: ThreadRoute, threadId: string) => ThreadMcpSignInThread | undefined {
   return (mode, threadId) => {
     // Windows Strict runs no Octant-operated tool, in any mode.
     if (records.platform === "win32" && records.strict(threadId)) return undefined;
-    const runsAs = (
-      thread: ChatThread | WorkThread | CodeThread,
-      pinnedExtensionIds: ReadonlyArray<string>,
-    ): ThreadMcpSignInThread | undefined => {
-      const driverKind = records.driverKind(thread.providerInstanceId);
-      if (driverKind === undefined) return undefined;
-      return {
-        projectId: thread.projectId ?? null,
-        version: Number(thread.version),
-        providerInstanceId: thread.providerInstanceId,
-        modelId: thread.modelId,
-        providerFamily: decodeProviderFamily(driverKind),
-        pinnedExtensionIds,
-        offeredExtensionIds: (thread.offeredExtensionIds ?? []).map(String),
-      };
+    const thread = records.readThread(decodeThreadId(threadId));
+    if (!thread || thread.toolsOff || threadRoute(thread) !== mode) return undefined;
+    // A provider that hasn't been observed yet may still carry these tools.
+    const bound = hasThreadFolder(thread);
+    if (bound && records.carriesAppManagedTools(thread) === false) return undefined;
+    const driverKind = records.driverKind(thread.providerInstanceId);
+    if (driverKind === undefined) return undefined;
+    return {
+      projectId: thread.projectId ?? null,
+      version: thread.version,
+      providerInstanceId: thread.providerInstanceId,
+      modelId: thread.modelId,
+      providerFamily: decodeProviderFamily(driverKind),
+      pinnedExtensionIds: bound ? records.pinnedExtensionIds(thread.projectId) : [],
+      offeredExtensionIds: (thread.offeredExtensionIds ?? []).map(String),
+      ...(bound && records.onServer(thread.projectId) ? { onServer: true } : {}),
     };
-    if (mode === "chat") {
-      const thread = records.readChatThread(decodeChatThreadId(threadId));
-      // Chat has no Project pins; each turn names its own servers beside the
-      // ones the thread was created with.
-      return thread === undefined || thread.toolsOff === true ? undefined : runsAs(thread, []);
-    }
-    const thread =
-      mode === "work"
-        ? records.readWorkThread(decodeWorkThreadId(threadId))
-        : records.readCodeThread(decodeCodeThreadId(threadId));
-    // Where a Work or Code turn leaves extension tools out. A provider not
-    // observed yet is not known to lack them, so it does not hide a sign-in.
-    if (thread === undefined || records.carriesAppManagedTools(thread) === false) return undefined;
-    const runs = runsAs(thread, records.pinnedExtensionIds(String(thread.projectId)));
-    return runs === undefined || !records.onServer(String(thread.projectId))
-      ? runs
-      : { ...runs, onServer: true };
   };
 }
 
@@ -120,7 +105,7 @@ export function createThreadMcpSignInReader(options: {
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
   /** Undefined when there is no such thread, or its turns carry no extension tools. */
-  readonly thread: (mode: OctantMode, threadId: string) => ThreadMcpSignInThread | undefined;
+  readonly thread: (mode: ThreadRoute, threadId: string) => ThreadMcpSignInThread | undefined;
   /** The listing of these servers, each named `extensionId/componentId`. */
   readonly connections: (servers: ReadonlySet<string>) => Promise<McpServerConnectionListing>;
 }): (request: ThreadMcpSignInRequest) => Promise<McpServerConnectionListing> {
@@ -149,7 +134,7 @@ export function createThreadMcpSignInReader(options: {
     // Work and Code rebind a selection the new-task draft made, as their turn
     // does; Chat takes none over to a thread.
     const rebound =
-      mode === "chat"
+      mode === THREAD_ROUTE.text
         ? selections
         : rebindDraftSelections(selections, addressing.epoch, () =>
             draftAddressing(options.resolveEffectiveState, snapshot, effective, thread, mode),

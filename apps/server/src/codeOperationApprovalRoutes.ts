@@ -18,7 +18,7 @@ import {
   type ClientPrincipal,
 } from "./clientPrincipal";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
-import { CodeOperationApprovalUnavailableError } from "./code/codeOperationApprovalStore";
+import { CodeOperationApprovalUnavailableError } from "./checkout/codeOperationApprovalStore";
 import { androidActionActingAs } from "./androidToolchainRoutes";
 import { appleActionActingAs } from "./appleToolchainRoutes";
 
@@ -240,9 +240,9 @@ function failure(category: "invalid" | "unauthorized" | "unavailable", status: n
       category,
       message:
         category === "unauthorized"
-          ? "Code operation approval is unauthorized."
+          ? "Operation approval is unauthorized."
           : category === "unavailable"
-            ? "Code operation approval is unavailable while host time recovery is required."
+            ? "Operation approval is unavailable while host time recovery is required."
             : "Code operation approval request is invalid.",
     },
     { status },

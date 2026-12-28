@@ -132,7 +132,10 @@ describe("a reply's Markdown", () => {
   });
 
   it.each([
-    ["Fixed in [codeRoutes.ts](/Users/me/app/codeRoutes.ts:42).", "Fixed in codeRoutes.ts."],
+    [
+      "Fixed in [checkoutThreadRoutes.ts](/Users/me/app/checkoutThreadRoutes.ts:42).",
+      "Fixed in checkoutThreadRoutes.ts.",
+    ],
     ["See [the app](src/app.ts) and [LICENSE](LICENSE)", "See the app and LICENSE"],
     ["[`plan.md`](</Users/me/My Project/plan.md>)", "`plan.md`"],
     ['1. Read [this](file:///tmp/a.md "Notes")', "1. Read this"],
@@ -221,10 +224,10 @@ describe("the files a Code reply cites", () => {
 
   it("turns a linked path and a path in inline code into links that open the file", () => {
     const markdown = prose(
-      "See [the route](apps/server/src/codeRoutes.ts:42), `src/app.ts:7` and [notes](</Users/me/My Project/plan.md>).",
+      "See [the route](apps/server/src/checkoutThreadRoutes.ts:42), `src/app.ts:7` and [notes](</Users/me/My Project/plan.md>).",
     );
     expect(linkTargets(markdown)).toEqual([
-      "apps/server/src/codeRoutes.ts",
+      "apps/server/src/checkoutThreadRoutes.ts",
       "src/app.ts",
       "/Users/me/My Project/plan.md",
     ]);

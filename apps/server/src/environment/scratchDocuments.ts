@@ -10,9 +10,9 @@ import {
   validateBootstrapRelativePath,
 } from "@octant/domain/repository-bootstrap-policy";
 import { secretGuardRefusal } from "../process/secretGuard";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import { writeConfinedWorkFile } from "../work/workConfinedWrite";
-import { liveWorkFilesystem as filesystem } from "../work/workFilesystemPort";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import { writeConfinedWorkFile } from "../folder/workConfinedWrite";
+import { liveWorkFilesystem as filesystem } from "../folder/workFilesystemPort";
 import { portableText } from "./movePreflight";
 
 function allowed(root: string, path: string) {

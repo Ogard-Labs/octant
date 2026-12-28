@@ -39,7 +39,7 @@ import { HomeSectionsView } from "./HomeSectionsView";
 import {
   PullRequestActionsContext,
   type PullRequestActions,
-} from "../../code/PullRequestActionsMenu";
+} from "../../checkout/PullRequestActionsMenu";
 import { HOME_SECTION_ROWS, HomeSection } from "./HomeSection";
 import type { HomeRow } from "./reading";
 import {

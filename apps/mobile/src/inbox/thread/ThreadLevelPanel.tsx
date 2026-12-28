@@ -123,7 +123,7 @@ export function LevelChoices(props: LevelChoicesProps) {
 }
 
 /**
- * The mode a Work or Code thread runs in, set from a phone the host's own
+ * The mode a folder or checkout thread runs in, set from a phone the host's own
  * person paired. The owner recovery panel remains for a hub's named owners,
  * whose device is not a person-paired one.
  */

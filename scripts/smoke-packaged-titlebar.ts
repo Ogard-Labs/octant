@@ -116,7 +116,7 @@ export function assertNativeTitlebarTargetsInRail(
  * Run after packaging and while the Mac is unlocked:
  *
  * 1. Launch `out/Octant.app` with CuaDriver in the background.
- * 2. Open a Code thread with Environment, bottom panel, and dock actions
+ * 2. Open a checkout thread with Environment, bottom panel, and dock actions
  *    visible, then capture `get_window_state` as JSON.
  * 3. Pass that JSON here. The script fails before any click if a target sits
  *    outside the compact native title rail; then perform the four CuaDriver

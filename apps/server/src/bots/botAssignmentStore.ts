@@ -11,7 +11,7 @@ import {
   EventId,
   HostId,
   UtcTimestamp,
-  WorkThreadId,
+  ThreadId,
   deriveAutomationOccurrenceKey,
   type EventEnvelope,
 } from "@octant/contracts";
@@ -60,7 +60,7 @@ const progress = Schema.Struct({
     "cancelled",
     "skipped",
   ]),
-  workerThreadId: Schema.optionalKey(WorkThreadId),
+  workerThreadId: Schema.optionalKey(ThreadId),
   reasonRef: Schema.optionalKey(reference),
   nextCheckAt: Schema.optionalKey(UtcTimestamp),
   sourceVersionRef: Schema.optionalKey(reference),

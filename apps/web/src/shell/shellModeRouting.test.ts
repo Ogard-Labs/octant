@@ -1,25 +1,25 @@
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { describe, expect, it } from "vitest";
-import { codeThreadActivity, threadRest } from "./shellModeRouting";
+import { checkoutThreadActivity, threadRest } from "./shellModeRouting";
 
-describe("codeThreadActivity", () => {
+describe("checkoutThreadActivity", () => {
   it("lights working while a turn executes, then returns to attention and unread when settled", () => {
-    expect(codeThreadActivity({ lifecycle: "active", executing: true, followUp: true })).toBe(
+    expect(checkoutThreadActivity({ lifecycle: "active", executing: true, followUp: true })).toBe(
       "working",
     );
-    expect(codeThreadActivity({ lifecycle: "active", followUp: true })).toBe("attention");
-    expect(codeThreadActivity({ lifecycle: "waiting" })).toBe("attention");
-    expect(codeThreadActivity({ lifecycle: "interrupted" })).toBe("attention");
-    expect(codeThreadActivity({ lifecycle: "active", unread: true })).toBe("unread");
-    expect(codeThreadActivity({ lifecycle: "active" })).toBe("idle");
-    expect(codeThreadActivity({ lifecycle: "archived" })).toBe("idle");
+    expect(checkoutThreadActivity({ lifecycle: "active", followUp: true })).toBe("attention");
+    expect(checkoutThreadActivity({ lifecycle: "waiting" })).toBe("attention");
+    expect(checkoutThreadActivity({ lifecycle: "interrupted" })).toBe("attention");
+    expect(checkoutThreadActivity({ lifecycle: "active", unread: true })).toBe("unread");
+    expect(checkoutThreadActivity({ lifecycle: "active" })).toBe("idle");
+    expect(checkoutThreadActivity({ lifecycle: "archived" })).toBe("idle");
   });
 
   it("says a thread whose agent waits on its own approval needs the person, not that it works", () => {
-    expect(codeThreadActivity({ lifecycle: "active", executing: true, awaitingInput: true })).toBe(
-      "attention",
-    );
-    expect(codeThreadActivity({ lifecycle: "active", awaitingInput: true })).toBe("attention");
+    expect(
+      checkoutThreadActivity({ lifecycle: "active", executing: true, awaitingInput: true }),
+    ).toBe("attention");
+    expect(checkoutThreadActivity({ lifecycle: "active", awaitingInput: true })).toBe("attention");
   });
 });
 

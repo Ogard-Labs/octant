@@ -14,7 +14,7 @@ type ThreadScope = Pick<ImageGenerationOffer, "threadKind" | "scopeId">;
  * The profile and model a person said to keep generating with ("Don't ask
  * again" on the image card). A thread in a Project keeps it on the Project,
  * journaled, so it outlives the host, covers the Project's other threads, and
- * a routine's turn there can generate with it. A Chat thread outside a Project
+ * a routine's turn there can generate with it. A text thread outside a Project
  * has no Project to hold it and keeps it for that thread in host memory, as
  * every thread did before the choice was journaled.
  */

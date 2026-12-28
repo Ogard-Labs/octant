@@ -76,7 +76,7 @@ export interface FinishedReceiptFileChangeSignal {
   readonly sequence: number;
   /**
    * Present for end-of-turn file summaries (e.g. `conversation-turn-changed-files`
-   * or `work.turn-updated@1` with `wroteFiles`), which cover edits made earlier in
+   * or `thread.folder.turn-updated@1` with `wroteFiles`), which cover edits made earlier in
    * the same turn before `octant_report_finished` ran. Absent for direct file-edit
    * or commit events, which always mark any earlier receipt stale.
    */

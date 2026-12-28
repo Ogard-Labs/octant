@@ -65,7 +65,7 @@ export function createHubMembershipJournal(
   options: HubMembershipJournalOptions,
 ): (change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload) => void {
   const selectHead = options.connection.prepare(
-    `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
+    `SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?`,
   );
   return (change) => {
     // What members' agents may do here is its own event, beside the

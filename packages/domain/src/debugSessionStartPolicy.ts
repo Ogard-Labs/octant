@@ -1,17 +1,18 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
-import type { CodeCheckoutId } from "@octant/contracts/code";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type {
   CodeDebugConfiguration,
   CodeDebugConfigurationDigest,
   CodeDebugStartRefusalReason,
 } from "@octant/contracts/code-debug";
 import type { ExtensionComponentId, ExtensionContentDigest } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type { ToolExtensionId } from "@octant/contracts/tool-actions";
 
 /**
- * Whether a debug session may start for a Code thread, and how its capsule is
+ * Whether a debug session may start for a checkout thread, and how its capsule is
  * confined if it may. Canonical: docs/design/language-services.md § Approval
  * and starting.
  *
@@ -52,7 +53,7 @@ export interface DebugConfigurationApproval {
 
 export interface DebugSessionStartRequest {
   readonly platform: DebugSessionHostPlatform;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly posture: ProviderExecutionPolicy;
   readonly startedBy: DebugSessionStarter;
   readonly checkoutId: CodeCheckoutId;
@@ -142,7 +143,8 @@ export function decideDebugSessionStart(
   }
   // The component kind is Code only, and Chat and Work have no checkout a
   // session could run in.
-  if (request.mode !== "code") return { status: "refused", reason: "mode-prohibited" };
+  if (request.mode !== THREAD_ROUTE.checkout)
+    return { status: "refused", reason: "mode-prohibited" };
   if (request.posture === "plan") return { status: "refused", reason: "plan-read-only" };
   // Starting runs the program on the host. Only the host's own person, at the
   // machine or on a device they paired, or the thread's agent at the thread's

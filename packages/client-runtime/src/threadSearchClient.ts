@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeHostAnswer,
   ThreadFind,
@@ -53,7 +54,7 @@ export interface ThreadSearchClient {
    * cap. Absent on a client built before the read.
    */
   findInThread?(
-    thread: { readonly mode: "chat" | "work" | "code"; readonly threadId: string },
+    thread: { readonly mode: ThreadRoute; readonly threadId: string },
     query: string,
     options?: { readonly signal?: AbortSignal },
   ): Promise<ThreadFindRead>;

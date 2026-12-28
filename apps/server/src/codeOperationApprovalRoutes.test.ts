@@ -14,7 +14,7 @@ import { createAppleToolchainRouteHandler } from "./appleToolchainRoutes";
 import {
   CodeOperationApprovalStore,
   CodeOperationApprovalUnavailableError,
-} from "./code/codeOperationApprovalStore";
+} from "./checkout/codeOperationApprovalStore";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
 const secret = "desktop-secret";
@@ -210,7 +210,7 @@ describe("Code operation approval route", () => {
     expect(response?.status).toBe(503);
     await expect(response?.json()).resolves.toEqual({
       category: "unavailable",
-      message: "Code operation approval is unavailable while host time recovery is required.",
+      message: "Operation approval is unavailable while host time recovery is required.",
     });
 
     const confirmationHandle = createCodeOperationApprovalRouteHandler({

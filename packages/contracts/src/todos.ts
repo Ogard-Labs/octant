@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { StableHostId } from "./remoteAccess";
 import { MentionableThreadId } from "./threadMentionIdentity";
@@ -71,7 +71,7 @@ export type TodoProjectLink = typeof TodoProjectLink.Type;
 export const TodoThreadLink = Schema.Struct({
   hostId: StableHostId,
   threadId: MentionableThreadId,
-  mode: OctantMode,
+  mode: ThreadRoute,
 });
 export type TodoThreadLink = typeof TodoThreadLink.Type;
 

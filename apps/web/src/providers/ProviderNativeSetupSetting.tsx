@@ -48,31 +48,32 @@ export function ProviderNativeSetupSetting(props: ProviderNativeSetupSettingProp
   const name = keyProviderLabel(props.instance.driverKind);
   const settingId = `provider-${props.instance.id}-native-setup`;
   const unsupported = unsupportedFeatures(props.observed?.capabilities);
-  const chatBoundaryClause =
+  const folderlessThreadBoundaryClause =
     hostPlatform !== "win32"
-      ? "Plan stays read-only, and Chat never gets a folder or a shell."
+      ? "Plan stays read-only. Text conversations never get folder or shell access."
       : props.instance.driverKind === "opencode"
-        ? "Plan stays read-only. In Chat on Windows outside Strict, OpenCode’s own permission rules—not Octant—keep its file and shell tools off, and its command templates and plugins run as they do in OpenCode itself."
+        ? "Plan stays read-only. Outside Strict on Windows, OpenCode’s own permission rules keep its file and shell tools off in text conversations. Octant adds no sandbox. Command templates and plugins run as they do in OpenCode itself."
         : isAcpAgentKind(props.instance.driverKind)
-          ? `Plan stays read-only. In Chat on Windows outside Strict, ${name}’s own permission handling—not Octant confinement—applies.`
-          : "Plan stays read-only, and Chat never gets a folder or a shell.";
+          ? `Plan stays read-only. Outside Strict on Windows, ${name} controls permissions in text conversations. Octant adds no sandbox around its built-in tools.`
+          : "Plan stays read-only. Text conversations never get folder or shell access.";
   return (
     <SettingRow
       description={`Lets this account’s threads use ${name}’s own setup, as in ${name} itself.`}
       more={
         <>
           Its own agents, web search and fetch, skills, and the MCP servers, plugins, settings, and
-          hooks in its home folder. On by default; each call still follows the thread’s level.
+          hooks in its home folder. On by default. Each call still follows the thread’s level.
           Octant still shows each agent and marks each web read. Turned off, web search and fetch
-          stay off in every mode, and Full access still turns the rest on. {chatBoundaryClause} A
-          Project’s own hooks, MCP servers, and plugins load only in a Project you trust for {name}.
+          stay off in every thread, and Full access still turns the rest on.{" "}
+          {folderlessThreadBoundaryClause} A Project’s own hooks, MCP servers, and plugins load only
+          in a Project you trust for {name}.
           {props.instance.driverKind === "mistral-vibe" ? (
             <>
               {" "}
-              Vibe’s own agents, and custom Vibe agents they run as, work in Work and Code outside
-              Plan, at every level there. Vibe doesn’t say which tool its agents ask to run, so
-              their approvals show no tool name, and an agent running as one of your own Vibe agents
-              may approve its own tools, as in Vibe.
+              Vibe’s own agents, and custom Vibe agents they run as, work in threads with folder
+              access outside Plan, at every level there. Vibe doesn’t say which tool its agents ask
+              to run, so their approvals show no tool name, and an agent running as one of your own
+              Vibe agents may approve its own tools, as in Vibe.
             </>
           ) : null}
           {unsupported.length === 0 ? null : (
@@ -127,14 +128,14 @@ export function ProviderOwnMemorySetting(props: ProviderOwnMemorySettingProps) {
   const settingId = `provider-${props.instance.id}-own-memory`;
   return (
     <SettingRow
-      description={`${name} keeps and uses its own memory in this account’s Work and Code threads.`}
+      description={`${name} keeps and uses its own memory in threads with folder access on this account.`}
       more={
         <>
           On by default. {name} decides what it remembers and carries it across Projects; Octant
           does not show, journal, or clear it.{" "}
           {props.instance.driverKind === "claude"
-            ? "With Plan access and in Chat it reads its memory and cannot change it."
-            : "Under Strict it stays off with Plan access and in Chat, because it writes its memory in the background."}{" "}
+            ? "In text conversations or with Plan access, it can read its memory but cannot change it."
+            : "Under Strict, memory stays off in text conversations and with Plan access because it writes in the background."}{" "}
           Octant’s Project memory and its memory of you work with this off. This switch does not
           change {name}’s telemetry or self-update; those follow Provider channels in Settings.
         </>

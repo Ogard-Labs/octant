@@ -1,32 +1,31 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { decodeThreadCreated, decodeThreadUpdated } from "@octant/contracts/thread";
+import { threadRoute } from "@octant/domain/thread-policy";
 import {
-  MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
-  decodeChatAttemptResponseAppended,
-  decodeChatAttemptToolStepChanged,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
+  decodeFolderlessAttemptResponseAppended,
+  decodeFolderlessAttemptToolStepChanged,
   decodeCanvasCreated,
   decodeCanvasVersionAppended,
-  decodeChatAttachmentUpdated,
-  decodeChatAttemptUpdated,
-  decodeChatDeleted,
-  decodeChatThreadCreated,
-  decodeChatThreadRewound,
-  decodeChatThreadUpdated,
-  decodeChatTurnCreated,
-  decodePersistedCodeThreadCreated,
-  decodePersistedCodeThreadUpdated,
+  decodeFolderlessAttachmentUpdated,
+  decodeFolderlessAttemptUpdated,
+  decodeFolderlessThreadDeleted,
+  decodeFolderlessThreadRewound,
+  decodeFolderlessTurnCreated,
   decodeNativeSessionHistoryImported,
   decodeThreadMessageSteered,
   NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
-  decodeWorkThreadRewound,
-  decodeWorkTurnAccepted,
-  decodeWorkTurnUpdated,
-  MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+  decodeFolderThreadRewound,
+  decodeFolderTurnAccepted,
+  decodeFolderTurnUpdated,
+  MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS,
   type CodeEvidenceReference,
   type EventEnvelope,
   type ThreadToolStep,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import { WorkThreadCreated, WorkThreadUpdated } from "@octant/contracts/work-threads";
 import { Schema } from "effect";
 import {
   THREAD_MESSAGE_STEERED,
@@ -38,13 +37,13 @@ import {
   insertRowsInOrder,
   readBurstTexts,
 } from "./batchedReplyBursts";
-import { readActiveChatTurnIds, readChatContent } from "./chatProjection";
+import { readActiveFolderlessTurnIds, readFolderlessContent } from "./folderlessThreadProjection";
 import { flushDerivedViews } from "./journal";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import { clipSearchSnippet, escapeLikePattern, parseSearchTerms } from "./transcriptSearchText";
 
-export type ThreadSearchMode = "chat" | "work" | "code";
+export type ThreadSearchMode = ThreadRoute;
 /** The turn key a thread's imported provider-session history is filed under. */
 const IMPORTED_SESSION_TURN_KEY = "imported-session-history";
 export type ThreadSearchDocumentField = "title" | "prompt" | "reply" | "tool" | "canvas";
@@ -76,9 +75,6 @@ const WRITES_FOR: ReadonlySet<string> = new Set([
   "tool-activity",
 ]);
 
-const decodeWorkThreadCreated = Schema.decodeUnknownSync(WorkThreadCreated);
-const decodeWorkThreadUpdated = Schema.decodeUnknownSync(WorkThreadUpdated);
-
 interface DocumentIdentity {
   readonly mode: ThreadSearchMode;
   readonly threadId: string;
@@ -108,8 +104,8 @@ interface Statements {
   readonly deleteTurn: SqliteStatement;
   readonly deleteTurnParts: SqliteStatement;
   readonly turnKeysOf: SqliteStatement;
-  readonly codeTurnStart: SqliteStatement;
-  readonly codeTurnsFrom: SqliteStatement;
+  readonly checkoutTurnStart: SqliteStatement;
+  readonly checkoutTurnsFrom: SqliteStatement;
   readonly documentsAmong: SqliteStatement;
   readonly streamCounts: SqliteStatement;
   readonly streamTails: SqliteStatement;
@@ -128,7 +124,7 @@ interface Statements {
  * reset.
  *
  * It finds what each thread shows: a turn an edit superseded or a rewind
- * removed leaves the index, and a deleted Chat thread's documents go with it.
+ * removed leaves the index, and a deleted text thread's documents go with it.
  * Who may see which thread is not decided here; the search read passes the
  * threads each mode lists for the caller.
  *
@@ -139,15 +135,15 @@ interface Statements {
  */
 export class ThreadSearchProjection implements Projection {
   readonly name = "thread-search";
-  readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", "chat"];
+  readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", THREAD_ROUTE.text];
   readonly derived = true as const;
   readonly batched = true as const;
   readonly aggregateTypes: ReadonlyArray<string> = [
-    "chat-thread",
-    "work-thread",
-    "work-turn",
-    "code-thread",
-    "code-operation",
+    "thread.text",
+    "thread.folder",
+    THREAD_PROTOCOL.folderTurn,
+    "thread.checkout",
+    THREAD_PROTOCOL.checkoutOperation,
     "canvas",
     THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
     NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
@@ -191,77 +187,99 @@ export class ThreadSearchProjection implements Projection {
     const statements = this.#statementsFor(connection);
     const index = new SearchIndexWriter(connection, statements, event.globalSequence);
     switch (event.eventName) {
-      case "chat.thread-created@1":
-      case "chat.thread-updated@1": {
-        const thread =
-          event.eventName === "chat.thread-created@1"
-            ? decodeChatThreadCreated(event.payload).thread
-            : decodeChatThreadUpdated(event.payload).thread;
-        if (thread.lifecycle === "deleted") {
-          index.removeThread("chat", String(thread.id));
-          return;
-        }
-        index.setTitle("chat", String(thread.id), thread.title);
+      case "thread.created@1":
+      case "thread.updated@1": {
+        const { thread } =
+          event.eventName === "thread.created@1"
+            ? decodeThreadCreated(event.payload)
+            : decodeThreadUpdated(event.payload);
+        const mode = threadRoute(thread);
+        if (thread.lifecycle === "deleted") index.removeThread(mode, thread.id);
+        else index.setTitle(mode, thread.id, thread.title);
         return;
       }
-      case "chat.deleted@1":
-        index.removeThread("chat", String(decodeChatDeleted(event.payload).threadId));
+      case "thread.text.deleted@1":
+        index.removeThread(
+          THREAD_ROUTE.text,
+          String(decodeFolderlessThreadDeleted(event.payload).threadId),
+        );
         return;
-      case "chat.turn-created@1": {
-        const turn = decodeChatTurnCreated(event.payload).turn;
+      case "thread.text.turn-created@1": {
+        const turn = decodeFolderlessTurnCreated(event.payload).turn;
         const threadId = String(turn.threadId);
         const turnId = String(turn.id);
-        const at = { mode: "chat", threadId, turnKey: turnId, anchorId: turnId } as const;
-        const prompt = readChatContent(connection, String(turn.userMessageRef.contentId));
+        const at = {
+          mode: THREAD_ROUTE.text,
+          threadId,
+          turnKey: turnId,
+          anchorId: turnId,
+        } as const;
+        const prompt = readFolderlessContent(connection, String(turn.userMessageRef.contentId));
         index.putPart({ ...at, field: "prompt" }, "prompt", 0, prompt?.body ?? "");
         for (const attempt of turn.attempts) {
-          for (const ref of chatReplyRefs(attempt)) {
-            index.addChatReply(at, String(ref.contentId));
+          for (const ref of folderlessReplyRefs(attempt)) {
+            index.addFolderlessReply(at, String(ref.contentId));
           }
-          index.putChatToolSteps(at, attempt.toolSteps ?? []);
+          index.putFolderlessToolSteps(at, attempt.toolSteps ?? []);
         }
-        if (turn.supersedes !== undefined) index.dropInactiveChatTurns(threadId);
+        if (turn.supersedes !== undefined) index.dropInactiveFolderlessTurns(threadId);
         return;
       }
-      case "chat.attempt-updated@1": {
-        const attempt = decodeChatAttemptUpdated(event.payload).attempt;
+      case "thread.text.attempt-updated@1": {
+        const attempt = decodeFolderlessAttemptUpdated(event.payload).attempt;
         const threadId = String(attempt.threadId);
         const turnId = String(attempt.turnId);
-        const at = { mode: "chat", threadId, turnKey: turnId, anchorId: turnId } as const;
-        for (const ref of chatReplyRefs(attempt)) index.addChatReply(at, String(ref.contentId));
-        index.putChatToolSteps(at, attempt.toolSteps ?? []);
+        const at = {
+          mode: THREAD_ROUTE.text,
+          threadId,
+          turnKey: turnId,
+          anchorId: turnId,
+        } as const;
+        for (const ref of folderlessReplyRefs(attempt))
+          index.addFolderlessReply(at, String(ref.contentId));
+        index.putFolderlessToolSteps(at, attempt.toolSteps ?? []);
         return;
       }
-      case "chat.attempt-response-appended@1": {
-        const appended = decodeChatAttemptResponseAppended(event.payload);
+      case "thread.text.attempt-response-appended@1": {
+        const appended = decodeFolderlessAttemptResponseAppended(event.payload);
         const turnId = String(appended.turnId);
-        index.addChatReply(
-          { mode: "chat", threadId: String(appended.threadId), turnKey: turnId, anchorId: turnId },
+        index.addFolderlessReply(
+          {
+            mode: THREAD_ROUTE.text,
+            threadId: String(appended.threadId),
+            turnKey: turnId,
+            anchorId: turnId,
+          },
           String(appended.responseRef.contentId),
         );
         return;
       }
-      case "chat.attempt-tool-step@1": {
-        const changed = decodeChatAttemptToolStepChanged(event.payload);
+      case "thread.text.attempt-tool-step@1": {
+        const changed = decodeFolderlessAttemptToolStepChanged(event.payload);
         if (changed.toolStep === undefined) return;
         const turnId = String(changed.turnId);
-        index.putChatToolSteps(
-          { mode: "chat", threadId: String(changed.threadId), turnKey: turnId, anchorId: turnId },
+        index.putFolderlessToolSteps(
+          {
+            mode: THREAD_ROUTE.text,
+            threadId: String(changed.threadId),
+            turnKey: turnId,
+            anchorId: turnId,
+          },
           [changed.toolStep],
         );
         return;
       }
-      case "chat.attachment-updated@1": {
+      case "thread.text.attachment-updated@1": {
         // An attachment is part of the person's message: its file name joins
         // the turn's prompt document, so "the budget spreadsheet" finds the
         // turn that sent budget.pdf. Its bytes live in files outside the
         // journal and are not read here. A purged attachment leaves the index.
-        const attachment = decodeChatAttachmentUpdated(event.payload).attachment;
+        const attachment = decodeFolderlessAttachmentUpdated(event.payload).attachment;
         if (attachment.turnId === undefined) return;
         const turnId = String(attachment.turnId);
         index.putPart(
           {
-            mode: "chat",
+            mode: THREAD_ROUTE.text,
             threadId: String(attachment.threadId),
             turnKey: turnId,
             anchorId: turnId,
@@ -273,29 +291,16 @@ export class ThreadSearchProjection implements Projection {
         );
         return;
       }
-      case "chat.thread-rewound@1": {
-        const rewound = decodeChatThreadRewound(event.payload);
-        index.dropInactiveChatTurns(String(rewound.thread.id));
+      case "thread.transcript-rewound@1": {
+        const rewound = decodeFolderlessThreadRewound(event.payload);
+        index.dropInactiveFolderlessTurns(String(rewound.thread.id));
         return;
       }
-      case "work.thread-created@1":
-      case "work.thread-updated@1": {
-        const thread =
-          event.eventName === "work.thread-created@1"
-            ? decodeWorkThreadCreated(event.payload).thread
-            : decodeWorkThreadUpdated(event.payload).thread;
-        if (thread.lifecycle === "deleted") {
-          index.removeThread("work", String(thread.id));
-          return;
-        }
-        index.setTitle("work", String(thread.id), thread.title);
-        return;
-      }
-      case "work.turn-accepted@1": {
-        const accepted = decodeWorkTurnAccepted(event.payload);
+      case "thread.folder.turn-accepted@1": {
+        const accepted = decodeFolderTurnAccepted(event.payload);
         index.putPart(
           {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             threadId: String(accepted.threadId),
             turnKey: String(accepted.requestId),
             anchorId: String(accepted.turnId),
@@ -307,14 +312,14 @@ export class ThreadSearchProjection implements Projection {
         );
         return;
       }
-      case "work.turn-updated@1": {
-        const updated = decodeWorkTurnUpdated(event.payload);
-        const threadId = index.threadOfTurn("work", String(updated.requestId));
+      case "thread.folder.turn-updated@1": {
+        const updated = decodeFolderTurnUpdated(event.payload);
+        const threadId = index.threadOfTurn(THREAD_ROUTE.folder, String(updated.requestId));
         // An update for a turn the index never saw accepted (a rewound or
         // purged one) has no thread to file under.
         if (threadId === undefined) return;
         const at = {
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId,
           turnKey: String(updated.requestId),
           anchorId: String(updated.turnId),
@@ -340,20 +345,11 @@ export class ThreadSearchProjection implements Projection {
         }
         return;
       }
-      case "work.thread-rewound@1": {
-        const rewound = decodeWorkThreadRewound(event.payload);
+      case "thread.folder-rewound@1": {
+        const rewound = decodeFolderThreadRewound(event.payload);
         for (const requestId of rewound.removedRequestIds) {
-          index.removeTurn("work", String(rewound.threadId), String(requestId));
+          index.removeTurn(THREAD_ROUTE.folder, String(rewound.threadId), String(requestId));
         }
-        return;
-      }
-      case "code.thread-created@1":
-      case "code.thread-updated@1": {
-        const thread =
-          event.eventName === "code.thread-created@1"
-            ? decodePersistedCodeThreadCreated(event.payload).thread
-            : decodePersistedCodeThreadUpdated(event.payload).thread;
-        index.setTitle("code", String(thread.id), thread.title);
         return;
       }
       case THREAD_MESSAGE_STEERED: {
@@ -414,7 +410,7 @@ export class ThreadSearchProjection implements Projection {
         }
         return;
       }
-      case "code.operation-event-recorded@1":
+      case "thread.checkout.operation-event-recorded@1":
         applyCodeFrame(connection, statements, index, event);
         return;
       case NATIVE_SESSION_HISTORY_IMPORTED_EVENT: {
@@ -536,11 +532,11 @@ export class ThreadSearchProjection implements Projection {
         SELECT DISTINCT turn_key FROM thread_search_document
         WHERE mode = ? AND thread_id = ? AND field NOT IN ('title', 'canvas')
       `),
-      codeTurnStart: connection.prepare(`
+      checkoutTurnStart: connection.prepare(`
         SELECT start_sequence FROM thread_search_document
         WHERE mode = 'code' AND thread_id = ? AND turn_key = ? AND field = 'prompt'
       `),
-      codeTurnsFrom: connection.prepare(`
+      checkoutTurnsFrom: connection.prepare(`
         SELECT DISTINCT turn_key FROM thread_search_document
         WHERE mode = 'code' AND thread_id = ? AND field != 'title' AND field != 'canvas'
           AND start_sequence >= ? AND start_sequence < ?
@@ -568,7 +564,7 @@ function applyCodeFrame(
   if (String(frame.operationId) !== String(event.aggregateId)) return;
   const operationId = String(frame.operationId);
   const at = {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(frame.threadId),
     turnKey: operationId,
     anchorId: operationId,
@@ -591,17 +587,17 @@ function applyCodeFrame(
     // As the conversation read does: a rewind removes the turns that started
     // from its first removed turn up to the rewind itself. Turns sent after
     // it are the thread's own again.
-    const from = statements.codeTurnStart.get(
+    const from = statements.checkoutTurnStart.get(
       at.threadId,
       String(frame.event.result.fromOperationId),
     ) as { readonly start_sequence: number } | undefined;
     if (from === undefined) return;
-    const removed = statements.codeTurnsFrom.all(
+    const removed = statements.checkoutTurnsFrom.all(
       at.threadId,
       from.start_sequence,
       event.globalSequence,
     ) as ReadonlyArray<{ readonly turn_key: string }>;
-    for (const row of removed) index.removeTurn("code", at.threadId, row.turn_key);
+    for (const row of removed) index.removeTurn(THREAD_ROUTE.checkout, at.threadId, row.turn_key);
     return;
   }
   // Text before a turn started (an operation that is not a conversation
@@ -614,7 +610,7 @@ function applyCodeFrame(
       "reply",
       `seq:${event.globalSequence}`,
       readCodeEvidence(connection, frame.event.content),
-      { whenFull: "stop", maxPieces: MAX_CODE_CONVERSATION_ASSISTANT_PARTS },
+      { whenFull: "stop", maxPieces: MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS },
     );
     return;
   }
@@ -657,7 +653,7 @@ function writeCodeReplyBursts(
   const textOf = readBurstTexts(connection, bursts);
   const planned = bursts.map((burst) => {
     const at = {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: burst.threadId,
       turnKey: burst.operationId,
       anchorId: burst.operationId,
@@ -705,7 +701,7 @@ function writeCodeReplyBursts(
     const text = textOf(burst);
     if (text.length === 0 || indexed.has(docKey)) continue;
     const pieces = counts.get(streamKey) ?? 0;
-    if (pieces >= MAX_CODE_CONVERSATION_ASSISTANT_PARTS) continue;
+    if (pieces >= MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS) continue;
     const previous = newest.get(streamKey);
     const body = (previous?.tail ?? "") + text;
     rows.push([
@@ -794,7 +790,7 @@ class SearchIndexWriter {
     }
   }
 
-  /** The thread a Work turn was filed under when the index saw it accepted. */
+  /** The thread a folder turn was filed under when the index saw it accepted. */
   threadOfTurn(mode: ThreadSearchMode, turnKey: string): string | undefined {
     const row = this.#connection
       .prepare(
@@ -876,8 +872,8 @@ class SearchIndexWriter {
     this.#statements.deleteStream.run(`${documentKey(at)}:${stream}`);
   }
 
-  addChatReply(at: Omit<DocumentIdentity, "field" | "sequence">, contentId: string): void {
-    const content = readChatContent(this.#connection, contentId);
+  addFolderlessReply(at: Omit<DocumentIdentity, "field" | "sequence">, contentId: string): void {
+    const content = readFolderlessContent(this.#connection, contentId);
     // Research notes and snippets are the reply's own text as the thread shows it.
     this.appendStream(
       { ...at, field: "reply" },
@@ -891,7 +887,7 @@ class SearchIndexWriter {
     );
   }
 
-  putChatToolSteps(
+  putFolderlessToolSteps(
     at: Omit<DocumentIdentity, "field" | "sequence">,
     steps: ReadonlyArray<ThreadToolStep>,
   ): void {
@@ -900,14 +896,14 @@ class SearchIndexWriter {
     }
   }
 
-  /** Remove the turns an edit superseded or a rewind took out of a Chat thread. */
-  dropInactiveChatTurns(threadId: string): void {
-    const active = new Set(readActiveChatTurnIds(this.#connection, threadId));
-    const indexed = this.#statements.turnKeysOf.all("chat", threadId) as ReadonlyArray<{
+  /** Remove the turns an edit superseded or a rewind took out of a text thread. */
+  dropInactiveFolderlessTurns(threadId: string): void {
+    const active = new Set(readActiveFolderlessTurnIds(this.#connection, threadId));
+    const indexed = this.#statements.turnKeysOf.all(THREAD_ROUTE.text, threadId) as ReadonlyArray<{
       readonly turn_key: string;
     }>;
     for (const row of indexed) {
-      if (!active.has(row.turn_key)) this.removeTurn("chat", threadId, row.turn_key);
+      if (!active.has(row.turn_key)) this.removeTurn(THREAD_ROUTE.text, threadId, row.turn_key);
     }
   }
 
@@ -1015,7 +1011,7 @@ function canvasBlockText(blocks: unknown): ReadonlyArray<string> {
  * research, the research notes, as the thread view and Chat's own message
  * search read them.
  */
-function chatReplyRefs(attempt: {
+function folderlessReplyRefs(attempt: {
   readonly responseRefs: ReadonlyArray<{ readonly contentId: unknown }>;
   readonly researchRef?: { readonly contentId: unknown } | undefined;
 }): ReadonlyArray<{ readonly contentId: unknown }> {
@@ -1035,7 +1031,7 @@ function toolStepText(step: ThreadToolStep): string {
 function readCodeEvidence(connection: SqliteConnection, reference: CodeEvidenceReference): string {
   const row = connection
     .prepare(
-      `SELECT body_text, digest, byte_length FROM code_evidence_content_store WHERE content_id = ?`,
+      `SELECT body_text, digest, byte_length FROM checkout_evidence_content_store WHERE content_id = ?`,
     )
     .get(reference.contentId) as
     | { readonly body_text: string; readonly digest: string; readonly byte_length: number }
@@ -1088,7 +1084,7 @@ function withWhatFollows(
   piece: StreamedPiece & { readonly stream_key: string },
   nextPiece: SqliteStatement,
 ): string {
-  const enough = piece.body.length + MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH;
+  const enough = piece.body.length + MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH;
   let body = piece.body;
   let last: StreamedPiece = piece;
   while (body.length < enough) {

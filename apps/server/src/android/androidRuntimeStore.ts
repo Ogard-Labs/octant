@@ -3,9 +3,9 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeCheckoutId,
-  type CodeThreadId,
   type CodeCheckoutId,
 } from "@octant/contracts";
 
@@ -13,7 +13,7 @@ const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
 const SAFE_REFERENCE = /^android-[a-z0-9-]{1,200}$/;
 
 export interface AndroidArtifactScope {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
 }
 
@@ -79,7 +79,7 @@ export class AndroidRuntimeStore {
   }
 
   async #scopeDirectory(scope: AndroidArtifactScope, create: boolean): Promise<string> {
-    const thread = String(decodeCodeThreadId(scope.threadId));
+    const thread = String(decodeThreadId(scope.threadId));
     const checkout = String(decodeCodeCheckoutId(scope.checkoutId));
     const directory = join(this.#artifactRoot, thread, checkout);
     for (const path of [this.#artifactRoot, join(this.#artifactRoot, thread), directory]) {

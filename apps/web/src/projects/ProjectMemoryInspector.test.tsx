@@ -172,17 +172,12 @@ describe("ProjectMemoryInspector", () => {
       },
     });
 
-    expect(
-      screen.getByText(/, written by an agent in a Code thread, approved by you on/),
-    ).toHaveAttribute(
-      "title",
-      "Written by an agent in a Code thread · 00000000-0000-4000-8000-000000000930. Approved by Local user · 00000000-0000-4000-8000-000000000919",
-    );
-    expect(
-      screen.getByText(/, written by an agent in a Work thread, approved by you on/),
-    ).toHaveAttribute(
-      "title",
-      "Written by an agent in a Work thread. Approved by Local user · 00000000-0000-4000-8000-000000000919",
+    const approvals = screen.getAllByText(/, written by an agent, approved by you on/);
+    expect(approvals.map((item) => item.title)).toEqual(
+      expect.arrayContaining([
+        "Written by an agent · 00000000-0000-4000-8000-000000000930. Approved by Local user · 00000000-0000-4000-8000-000000000919",
+        "Written by an agent. Approved by Local user · 00000000-0000-4000-8000-000000000919",
+      ]),
     );
     expect(screen.queryByText(/added by/)).not.toBeInTheDocument();
   });
@@ -216,15 +211,13 @@ describe("ProjectMemoryInspector", () => {
       },
     });
 
-    expect(
-      screen.getByText(/, written by an agent in a Code thread without asking on/),
-    ).toHaveAttribute(
+    expect(screen.getByText(/, written by an agent without asking on/)).toHaveAttribute(
       "title",
-      "Written by an agent in a Code thread · 00000000-0000-4000-8000-000000000930. Nobody was asked",
+      "Written by an agent · 00000000-0000-4000-8000-000000000930. Nobody was asked",
     );
     expect(
       screen.getByText(
-        "Retracted by an agent in a Code thread · 00000000-0000-4000-8000-000000000930. Nobody was asked",
+        "Retracted by an agent · 00000000-0000-4000-8000-000000000930. Nobody was asked",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/approved by/i)).not.toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +12,7 @@ import {
   USAGE_RESUME_SCHEDULED,
   type ProviderUsageLimit,
   type UtcTimestamp,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import {
   decodeScriptedWorkflowAgentRequest,
@@ -21,7 +22,7 @@ import { judgeScriptedWorkflowThreadWait } from "@octant/domain/scripted-workflo
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { JournalWriteFailed } from "../persistence/journalErrors";
 import {
   createScriptedWorkflowWorkLaunchPort,
@@ -73,7 +74,7 @@ async function setDefaults(host: RealWorkflowHost, on: boolean): Promise<void> {
   const work = await host.boot.json("/api/work/threads/bootstrap", "GET");
   const stored = isRecord(work) && isRecord(work.settings) ? work.settings : undefined;
   await host.boot.json("/api/work/threads/commands", "POST", {
-    kind: "update-work-settings",
+    kind: THREAD_COMMAND.folder.updateSettings,
     expectedVersion: typeof stored?.version === "number" ? stored.version : 0,
     defaultAccess: typeof stored?.defaultAccess === "string" ? stored.defaultAccess : "ask-first",
     restartContinuation: on,
@@ -166,7 +167,7 @@ function claimsOf(host: RealWorkflowHost, runId: string) {
   return runOf(host, runId).steps[0]?.attempts.at(-1)?.claims ?? [];
 }
 
-function turnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<WorkTurnState> {
+function turnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<FolderTurnState> {
   return host.engine.host.work.turnsOnThread(threadId);
 }
 
@@ -202,7 +203,7 @@ function rows(host: RealWorkflowHost, sql: string, ...args: ReadonlyArray<string
 function continuationAttempts(host: RealWorkflowHost, threadId: string) {
   return rows(
     host,
-    "SELECT thread_id, operation_id, attempts FROM code_restart_continuation_store WHERE thread_id = ?",
+    "SELECT thread_id, operation_id, attempts FROM checkout_restart_continuation_store WHERE thread_id = ?",
     threadId,
   );
 }
@@ -271,7 +272,7 @@ function usageLimited(
     events: [
       {
         eventId: randomUUID(),
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: SYSTEM_ACTOR,
@@ -303,7 +304,7 @@ function cutOffBeforeProvider(persistence: PersistenceService, step: Step): void
     events: [
       {
         eventId: randomUUID(),
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: SYSTEM_ACTOR,
@@ -364,8 +365,8 @@ function resumeScheduled(
   providerInstanceId: string,
 ): void {
   persistence.journal.append({
-    aggregate: { aggregateType: "work-thread", aggregateId: step.threadId },
-    expectedVersion: readAggregateVersion(persistence.connection, "work-thread", step.threadId),
+    aggregate: { aggregateType: "thread.folder", aggregateId: step.threadId },
+    expectedVersion: readAggregateVersion(persistence.connection, "thread.folder", step.threadId),
     events: [
       {
         eventId: randomUUID(),
@@ -417,7 +418,7 @@ async function ordinaryTurn(
   if (bindingRevisionId === undefined) throw new Error("The Project has no binding revision.");
   if (existingThread === undefined) {
     await host.boot.json("/api/work/threads/commands", "POST", {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId: host.projectId,
       title: "Ordinary thread",
@@ -432,7 +433,7 @@ async function ordinaryTurn(
   const requestId = randomUUID();
   const turnId = randomUUID();
   await host.boot.json("/api/work/turns", "POST", {
-    kind: "start-work-thread-turn",
+    kind: THREAD_COMMAND.folder.startTurn,
     requestId,
     threadId,
     turnId,
@@ -632,7 +633,7 @@ describe.each([
       // The person marked the thread Done.
       await supersededBy("[fx:done]", async (host, step) => {
         await host.boot.json("/api/work/threads/commands", "POST", {
-          kind: "confirm-work-thread-completion",
+          kind: THREAD_COMMAND.folder.confirmCompletion,
           threadId: step.threadId,
           expectedVersion: host.engine.host.work.readThread(step.threadId)?.version,
           deliveryTarget: host.engine.host.work.readThread(step.threadId)?.title,
@@ -651,7 +652,7 @@ describe.each([
         });
         await host.engine.host.work.prepareContinuation(step.threadId, step.requestId);
         await host.boot.json("/api/work/threads/commands", "POST", {
-          kind: "move-work-thread-account",
+          kind: THREAD_COMMAND.folder.moveAccount,
           threadId: step.threadId,
           expectedVersion: host.engine.host.work.readThread(step.threadId)?.version,
           providerInstanceId: other,
@@ -857,7 +858,7 @@ describe.each([
         )[0]?.sequence;
       const settledBefore = sequenceOf(
         step.requestId,
-        "work.turn-updated@1",
+        "thread.folder.turn-updated@1",
         '%"cause":"restart"%',
       );
       const endedAfter = sequenceOf(
@@ -950,7 +951,7 @@ describe.each([
       const thread = host.engine.host.work.readThread(step.threadId);
 
       const refused = host.boot.json("/api/work/threads/commands", "POST", {
-        kind: "schedule-work-usage-resume",
+        kind: THREAD_COMMAND.folder.scheduleUsageResume,
         threadId: step.threadId,
         turnId: step.turnId,
         expectedVersion: thread?.version,
@@ -982,7 +983,7 @@ describe.each([
         interval: 50,
       });
       expect(
-        host.engine.store.projection.ownerOf(`work-request:${resumed.requestId}`),
+        host.engine.store.projection.ownerOf(`folder-request:${resumed.requestId}`),
       ).toBeUndefined();
 
       expect(personContinues(host, step.runId).status).toBe("done");
@@ -1149,7 +1150,7 @@ describe.each([
             configuration: { kind: "ollama-native-http", baseUrl: host.provider.baseUrl },
           });
           await host.boot.json("/api/work/threads/commands", "POST", {
-            kind: "set-work-thread-usage-limit-handoff",
+            kind: THREAD_COMMAND.folder.setUsageLimitHandoff,
             threadId: step.threadId,
             expectedVersion: host.engine.host.work.readThread(step.threadId)?.version,
             providerInstanceId: other,
@@ -1160,7 +1161,7 @@ describe.each([
   });
 });
 
-describe("a thread wait reading a real Work thread", () => {
+describe("a thread wait reading a real folder thread", () => {
   it("settles on a person's Done mark that did not put the thread away, after the turn it armed on", async () => {
     const host = await realHost(false);
     const turn = await ordinaryTurn(host, "[fx:look] Look.");
@@ -1197,13 +1198,13 @@ describe("a thread wait reading a real Work thread", () => {
     // The thread stays out when marked, so the mark is the only Done there is.
     const work = host.engine.host.work;
     await host.boot.json("/api/work/threads/commands", "POST", {
-      kind: "set-work-thread-auto-settle",
+      kind: THREAD_COMMAND.folder.setAutoSettle,
       threadId: turn.threadId,
       expectedVersion: work.readThread(turn.threadId)?.version,
       autoSettle: "never",
     });
     await host.boot.json("/api/work/threads/commands", "POST", {
-      kind: "confirm-work-thread-completion",
+      kind: THREAD_COMMAND.folder.confirmCompletion,
       threadId: turn.threadId,
       expectedVersion: work.readThread(turn.threadId)?.version,
       deliveryTarget: work.readThread(turn.threadId)?.title,
@@ -1219,7 +1220,7 @@ describe("a thread wait reading a real Work thread", () => {
 // ---------------------------------------------------------------------------
 // Code agent steps
 //
-// The same paths for a step's Code turn. The loopback provider never reports a
+// The same paths for a step's checkout turn. The loopback provider never reports a
 // usage limit or asks the person a question (only the Claude, Codex and ACP
 // runtimes do), so such an end is journaled the way Code's runtime journals
 // it, on the step's own operation, and everything after it is real.
@@ -1250,7 +1251,7 @@ async function codeHost(): Promise<RealWorkflowHost> {
 }
 
 /**
- * Starts a run on the Code Project whose agent step's turn is open at the
+ * Starts a run on the checkout Project whose agent step's turn is open at the
  * provider and not answered. Every later request is answered plainly.
  */
 async function startOpenCodeStep(
@@ -1268,7 +1269,7 @@ async function startOpenCodeStep(
       ? (replies.shift() ?? { kind: "text", text: "Done." })
       : { kind: "text", text: "Done." };
   const runId = await host.startRun(
-    host.enable("code-step", "auto", { kind: "local-user" }, host.codeProjectId),
+    host.enable("code-step", "auto", { kind: "local-user" }, host.checkoutProjectId),
   );
   host.script(runId).agent("code-step", {
     brief: `${marker} Label the report.`,
@@ -1292,8 +1293,8 @@ function codeStepOf(host: RealWorkflowHost, runId: string, seq = 1, slot = "firs
   return { runId, operationId: claim.identity.operationId, threadId };
 }
 
-/** The provider turns on a Code thread, oldest first, by operation id. */
-function codeTurnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<string> {
+/** The provider turns on a checkout thread, oldest first, by operation id. */
+function checkoutTurnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<string> {
   return host.engine.host.code?.providerTurnsOnThread(threadId) ?? [];
 }
 
@@ -1318,7 +1319,7 @@ function appendCodeOperationEvent(
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: SYSTEM_ACTOR,
@@ -1363,10 +1364,10 @@ function codeEndsAsking(persistence: PersistenceService, step: CodeStep, request
   appendCodeOperationEvent(persistence, step, { kind: "operation-state", state: "waiting" });
 }
 
-function codeContinuationAttempts(host: RealWorkflowHost) {
+function checkoutContinuationAttempts(host: RealWorkflowHost) {
   return rows(
     host,
-    "SELECT thread_id, operation_id, attempts FROM code_restart_continuation_store",
+    "SELECT thread_id, operation_id, attempts FROM checkout_restart_continuation_store",
   );
 }
 
@@ -1378,7 +1379,7 @@ function codeUsageDefaultRecord(host: RealWorkflowHost, threadId: string, operat
   );
 }
 
-/** The person opens the Code Project in their window, which is what lets the window reach its threads. */
+/** The person opens the checkout Project in their window, which is what lets the window reach its threads. */
 async function windowOpensCodeProject(host: RealWorkflowHost): Promise<void> {
   const shell = await host.boot.json("/api/shell/bootstrap", "POST");
   if (!isRecord(shell)) throw new Error("The shell has no workspace.");
@@ -1392,7 +1393,7 @@ async function windowOpensCodeProject(host: RealWorkflowHost): Promise<void> {
       surface: {
         kind: "project",
         id: randomUUID(),
-        projectId: host.codeProjectId,
+        projectId: host.checkoutProjectId,
         mode: "code",
         title: "Workflow Code test",
       },
@@ -1408,14 +1409,14 @@ async function windowOpensCodeProject(host: RealWorkflowHost): Promise<void> {
 function harnessResumes(host: RealWorkflowHost, threadId: string): number {
   return rows(
     host,
-    "SELECT event_id FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?",
+    "SELECT event_id FROM event_journal WHERE stream = ? AND aggregate_id = ? AND event_name = ?",
     NATIVE_HARNESS_SESSION_AGGREGATE_TYPE,
     threadId,
     NATIVE_HARNESS_SESSION_EVENT_NAMES.resumed,
   ).length;
 }
 
-/** The person opens a Code thread in their window, as clicking it in the sidebar does. */
+/** The person opens a checkout thread in their window, as clicking it in the sidebar does. */
 async function personOpensThread(host: RealWorkflowHost, threadId: string): Promise<void> {
   const shell = await host.boot.json("/api/shell/bootstrap", "POST");
   if (!isRecord(shell)) throw new Error("The shell has no workspace.");
@@ -1426,7 +1427,7 @@ async function personOpensThread(host: RealWorkflowHost, threadId: string): Prom
     operation: {
       kind: "switch-project-surface",
       mode: "code",
-      surface: { kind: "code-overview", id: randomUUID(), threadId, mode: "code", title: "Step" },
+      surface: { kind: "thread", id: randomUUID(), threadId, mode: "code", title: "Step" },
     },
   });
 }
@@ -1449,7 +1450,7 @@ async function personResumesThread(host: RealWorkflowHost, threadId: string): Pr
   });
 }
 
-/** A message the person types into a Code thread from their window; answers its operation id. */
+/** A message the person types into a checkout thread from their window; answers its operation id. */
 async function personSends(
   host: RealWorkflowHost,
   threadId: string,
@@ -1489,7 +1490,7 @@ function checkoutAvailability(host: RealWorkflowHost, threadId: string): string 
   return host.boot.persistence.readCodeCheckout(thread.checkoutId)?.availability;
 }
 
-describe("a workflow's Code turns", () => {
+describe("a workflow's checkout turns", () => {
   it("Code's restart continuation and resume-at-reset command leave a workflow turn alone", async () => {
     // A restart cuts the step's turn off with Continue after restart on.
     const host = await codeHost();
@@ -1498,10 +1499,10 @@ describe("a workflow's Code turns", () => {
     await pausedAs(host, step.runId, "cut-off");
 
     // Nothing continued it: no continuation operation, no request, no attempt record.
-    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId]);
+    expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId]);
     expect(host.codeOperationRecords(restartContinuationId(step.operationId))).toEqual([]);
     expect(host.provider.requestsMarked("[fx:code-cut]")).toHaveLength(1);
-    expect(codeContinuationAttempts(host)).toEqual([]);
+    expect(checkoutContinuationAttempts(host)).toEqual([]);
     expect(claimsOf(host, step.runId)[0]?.ended?.payload.outcome).toBe("cut-off");
 
     // The person's resume at reset on a step's turn a usage limit stopped is refused and names the run.
@@ -1512,7 +1513,7 @@ describe("a workflow's Code turns", () => {
       resetsAt: later(HOUR_MS),
     });
     const refused = limited.boot.json("/api/code/commands", "POST", {
-      kind: "schedule-code-usage-resume",
+      kind: THREAD_COMMAND.checkout.scheduleUsageResume,
       threadId: stopped.threadId,
       expectedVersion: limited.engine.host.code?.readThread(stopped.threadId)?.version,
       operationId: stopped.operationId,
@@ -1521,10 +1522,10 @@ describe("a workflow's Code turns", () => {
       /"category":"unauthorized".*belongs to the workflow run .*code-step.*Continue it from the run/,
     );
     expect(usageResumeRows(limited, stopped.threadId)).toEqual([]);
-    expect(codeTurnsOn(limited, stopped.threadId)).toEqual([stopped.operationId]);
+    expect(checkoutTurnsOn(limited, stopped.threadId)).toEqual([stopped.operationId]);
   }, 120_000);
 
-  it("the person's resume-at-reset default never continues a workflow-owned Code turn that stopped at its limit while running", async () => {
+  it("the person's resume-at-reset default never continues a workflow-owned checkout turn that stopped at its limit while running", async () => {
     const host = await codeHost();
     const step = await startOpenCodeStep(host, "[fx:code-default]");
     const limit = { kind: "temporary", resetsAt: later(HOUR_MS) } as const;
@@ -1545,7 +1546,7 @@ describe("a workflow's Code turns", () => {
     expect(host.engine.host.code?.readThread(step.threadId)?.usageResume).toBeUndefined();
   }, 60_000);
 
-  it("no continuation attempt, harness lift or checkout recovery happens until the workflow continues, and the workflow records no Code attempt", async () => {
+  it("no continuation attempt, harness lift or checkout recovery happens until the workflow continues, and the workflow records no checkout attempt", async () => {
     const host = await codeHost();
     const step = await startOpenCodeStep(host, "[fx:code-wait]");
     await crash(host);
@@ -1553,10 +1554,10 @@ describe("a workflow's Code turns", () => {
 
     // The restart paths ran before recovery and left the stopped turn, its harness session and its checkout alone.
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(codeContinuationAttempts(host)).toEqual([]);
+    expect(checkoutContinuationAttempts(host)).toEqual([]);
     expect(harnessResumes(host, step.threadId)).toBe(0);
     expect(checkoutAvailability(host, step.threadId)).toBe("waiting");
-    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId]);
+    expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId]);
     expect(host.provider.requests).toHaveLength(1);
     expect(host.names(step.runId).filter((name) => name === "launch-claimed")).toHaveLength(1);
 
@@ -1565,13 +1566,13 @@ describe("a workflow's Code turns", () => {
 
     // Only the workflow's own claim lifted the session and recovered the checkout, and ran a turn of its own.
     const own = codeStepOf(host, step.runId, 1, "continuation-1");
-    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId, own.operationId]);
+    expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId, own.operationId]);
     expect(harnessResumes(host, step.threadId)).toBe(1);
     expect(checkoutAvailability(host, step.threadId)).toBe("available");
-    expect(codeContinuationAttempts(host)).toEqual([]);
+    expect(checkoutContinuationAttempts(host)).toEqual([]);
   }, 90_000);
 
-  it("the continuation's own accepted Code turn passes Code's later checks", async () => {
+  it("the continuation's own accepted checkout turn passes Code's later checks", async () => {
     const host = await codeHost();
     const step = await startOpenCodeStep(host, "[fx:code-after]");
     await crash(host);
@@ -1587,7 +1588,7 @@ describe("a workflow's Code turns", () => {
       if (claim.slot === "continuation-1")
         asked.push({
           ownTurnOpened:
-            own?.mode === "code" && codeTurnsOn(host, step.threadId).includes(own.operationId),
+            own?.mode === "code" && checkoutTurnsOn(host, step.threadId).includes(own.operationId),
           holds: answer,
         });
       return answer;
@@ -1662,7 +1663,7 @@ describe("a workflow's Code turns", () => {
     expect(observed(host, asking.operationId).openAsks).toEqual(before.asks);
   }, 120_000);
 
-  it("an owned Code turn that ends asking the person settles the step by the output rule, and the person's reply runs as an ordinary turn", async () => {
+  it("an owned checkout turn that ends asking the person settles the step by the output rule, and the person's reply runs as an ordinary turn", async () => {
     const host = await codeHost();
     const step = await startOpenCodeStep(host, "[fx:code-ask]", {
       first: submitOutput({ label: "bug" }),
@@ -1692,7 +1693,7 @@ describe("a workflow's Code turns", () => {
       interval: 50,
     });
     expect(host.provider.requestsMarked("[fx:code-reply]")).toHaveLength(1);
-    expect(codeTurnsOn(host, step.threadId)).toEqual([step.operationId, reply]);
+    expect(checkoutTurnsOn(host, step.threadId)).toEqual([step.operationId, reply]);
     expect(
       scriptedWorkflowTurnOwner(
         host.engine.store.projection,

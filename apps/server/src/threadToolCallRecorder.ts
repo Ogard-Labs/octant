@@ -37,7 +37,7 @@ export interface ThreadToolCallRecorder {
 export type ThreadToolCallRecorders = (turn: {
   readonly mode: ThreadToolCallRecordMode;
   readonly threadId: string;
-  /** A Chat attempt id or a Work turn's request id. */
+  /** A folderless attempt id or a folder turn's request id. */
   readonly turnId: string;
   /** The turn's tool-step limit: a call with no row keeps no record. `undefined` is no limit. */
   readonly callLimit: number | undefined;
@@ -147,7 +147,7 @@ function decodedStrings(text: string): ReadonlyArray<string> {
 }
 
 /**
- * Makes the recorder for each Chat attempt or Work turn. `enabled` is the
+ * Makes the recorder for each folderless attempt or folder turn. `enabled` is the
  * host setting, read at every write so turning it off stops a running turn's
  * records too.
  */

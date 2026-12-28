@@ -125,7 +125,7 @@ export type PullRequestTextReference =
     };
 
 export interface KnownPullRequestTextScope {
-  /** Lowercase `owner/name` repositories connected to active Code Projects. */
+  /** Lowercase `owner/name` repositories connected to active checkout Projects. */
   readonly connectedRepositories: ReadonlySet<string>;
   /** Pull request numbers Octant already holds locally for the thread's Project. */
   readonly knownNumbers: ReadonlySet<number>;

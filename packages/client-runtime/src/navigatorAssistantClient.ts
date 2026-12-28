@@ -10,7 +10,7 @@ import {
   type NavigatorProposalDecision,
   NavigatorProposalDecisionResult,
   NavigatorProposalList,
-  type SettingsDeepLink,
+  SettingsDeepLink,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -233,13 +233,11 @@ function readSettingsTarget(body: unknown): SettingsDeepLink | undefined {
   if (typeof body !== "object" || body === null) return undefined;
   const target = (body as { readonly settingsTarget?: unknown }).settingsTarget;
   if (typeof target !== "object" || target === null) return undefined;
-  const section = readString(target, "section");
-  if (section === undefined) return undefined;
-  const setting = readString(target, "setting");
-  return {
-    section,
-    ...(setting === undefined ? {} : { setting }),
-  } as SettingsDeepLink;
+  try {
+    return decodeHostAnswer(SettingsDeepLink)(target);
+  } catch {
+    return undefined;
+  }
 }
 
 function validateLoopbackBaseUrl(baseUrl: string): void {

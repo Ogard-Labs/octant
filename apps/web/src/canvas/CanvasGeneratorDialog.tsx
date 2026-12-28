@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "../styles/canvas-forms.css";
 import type { ArtifactLibraryImageEntry } from "@octant/contracts/artifact-library";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -11,7 +12,7 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { selectedModelReadsImages } from "../work/composer/useWorkComposerImages";
+import { selectedModelReadsImages } from "../folder/composer/useFolderComposerImages";
 import {
   CANVAS_GENERATOR_KINDS,
   CANVAS_GENERATOR_LABELS,
@@ -26,12 +27,12 @@ import {
 import type { CanvasGeneratorKind } from "./canvasGeneratorContext";
 import { CanvasPictureThumb } from "./CanvasPictureThumb";
 
-/** Where the generator's thread opens: an ordinary Chat thread, or the current Project. */
+/** Where the generator's thread opens: an ordinary text thread, or the current Project. */
 export type CanvasGeneratorPlace =
-  | { readonly kind: "chat" }
+  | { readonly kind: "folderless" }
   | {
       readonly kind: "project";
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
       readonly projectId: ProjectId;
     };
 
@@ -46,9 +47,9 @@ export interface CanvasGeneratorRequest {
   readonly pictures: ReadonlyArray<File>;
 }
 
-/** The Work or Code Project on screen, which the generator may start in. */
+/** The folder or checkout Project on screen, which the generator may start in. */
 export interface CanvasGeneratorProject {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId;
   readonly name: string;
   /** That mode's models, under the Project's own provider policy. */
@@ -68,7 +69,7 @@ export interface CanvasGeneratorDialogProps {
   readonly groups: ReadonlyArray<PickerGroup>;
   /** The person's Chat choice, offered first when it can call the tool. */
   readonly preferred?: ModelPickerSelection;
-  /** The current Work or Code Project; absent when Chat is on screen or there is none. */
+  /** The current folder or checkout Project; absent when Chat is on screen or there is none. */
   readonly project?: CanvasGeneratorProject;
   /** The person's generated pictures; absent where the window has no image library. */
   readonly pictures?: CanvasGeneratorPictures;
@@ -85,8 +86,6 @@ const PLACEHOLDERS: Readonly<Record<CanvasGeneratorKind, string>> = {
   dashboard: "Weekly product health: active users, retention, errors, and releases.",
   sheet: "A hiring budget: roles, start months, salaries, and the yearly total.",
 };
-
-const MODE_NAMES = { work: "Work", code: "Code" } as const;
 
 interface ChosenPicture {
   readonly key: string;
@@ -113,7 +112,7 @@ function pictureLabel(entry: ArtifactLibraryImageEntry): string {
  * Ask an agent to make a look or a template. The dialog starts an ordinary
  * thread with the chosen model and a first message that sends it to the
  * Canvas tool's guide: in Chat it starts at once, and in the current Work or
- * Code Project it opens that Project's new thread with the request ready to
+ * checkout Project it opens that Project's new thread with the request ready to
  * send, so the agent can read the Project's pictures. Pictures the person
  * generated go with the message. The agent makes the work in a Canvas and
  * checks it with preview, and the person saves it from that Canvas.
@@ -252,7 +251,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
         place:
           inProject && project !== undefined
             ? { kind: "project", mode: project.mode, projectId: project.projectId }
-            : { kind: "chat" },
+            : { kind: "folderless" },
         pictures: chosen.map((picture) => picture.file),
       });
     } catch {
@@ -263,8 +262,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
     else setRefusal(failed);
   }
 
-  const placeName =
-    project === undefined ? undefined : `${project.name} (${MODE_NAMES[project.mode]})`;
+  const placeName = project?.name;
   return (
     <OctantDialog
       className="canvas-generator-dialog"
@@ -288,7 +286,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           description={
             inProject && placeName !== undefined
               ? `It opens as a new thread in ${placeName}, ready for you to send. The agent makes it in an artifact you can watch, and you save it from that artifact when it is right.`
-              : "An agent makes it in a new Chat thread, in an artifact you can watch, and checks its work. You save it from that artifact when it is right."
+              : "An agent makes it in a new thread, in an artifact you can watch, and checks its work. You save it from that artifact when it is right."
           }
           descriptionId={`${fieldId}-about`}
           title={kind === "look" ? "New look" : "New template"}
@@ -334,9 +332,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                 onValueChange={(value) => choosePlace(value === "project")}
                 options={[
                   { id: "project", label: placeName },
-                  { id: "chat", label: "A new thread without a folder" },
+                  { id: "folderless", label: "A new thread without a folder" },
                 ]}
-                value={inProject ? "project" : "chat"}
+                value={inProject ? "project" : "folderless"}
               />
             </>
           )}

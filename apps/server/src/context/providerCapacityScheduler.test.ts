@@ -1030,7 +1030,7 @@ describe("ProviderCapacityScheduler", () => {
         expect(state.scheduler.getReservation(id(index))).toBeUndefined();
     });
 
-    it("lifts a lapsed hold though a Chat turn brings a reading stamped with the same time", () => {
+    it("lifts a lapsed hold though a folderless turn brings a reading stamped with the same time", () => {
       const state = fixture();
       const exhausted = providerLimits(providerA, {
         concurrency: oneAtATime,
@@ -1045,7 +1045,7 @@ describe("ProviderCapacityScheduler", () => {
         ],
       });
       state.scheduler.updateProviderFacts({ limits: exhausted, enforcement });
-      // A provider that reads nothing before a Chat turn answers with facts
+      // A provider that reads nothing before a folderless turn answers with facts
       // that observed nothing, stamped with its probe's time, which can match.
       const unobserved = providerLimits(providerA, {
         requests: { status: "unavailable" },
@@ -1247,7 +1247,7 @@ describe("ProviderCapacityScheduler", () => {
       expect(freed).toEqual([providerA]);
     });
 
-    it("keeps the enforcement a Chat turn names though a newer scheduled reading kept a compaction's", () => {
+    it("keeps the enforcement a folderless turn names though a newer scheduled reading kept a compaction's", () => {
       const state = fixture();
       const facts = providerLimits(providerA, { concurrency: { status: "unavailable" } });
       state.scheduler.updateProviderFacts({ limits: facts, enforcement });
@@ -1276,7 +1276,7 @@ describe("ProviderCapacityScheduler", () => {
       expect(state.scheduler.observeProviderFacts({ limits: facts, enforcement })).toBe(true);
       const newer = { ...facts, quota: "exhausted" as const, updatedAt: at(baseMs + 10) };
       expect(state.scheduler.observeProviderFacts({ limits: newer })).toBe(true);
-      // A Chat turn that read the provider before that reading still starts.
+      // A folderless turn that read the provider before that reading still starts.
       expect(
         state.scheduler.observeProviderFacts({
           limits: { ...facts, updatedAt: at(baseMs + 5) },

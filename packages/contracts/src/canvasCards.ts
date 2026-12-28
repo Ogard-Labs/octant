@@ -1,14 +1,14 @@
+import { THREAD_REFUSAL, THREAD_WORKSPACE, THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunAuthority } from "./agentRun";
 import { CanvasPresentation, CanvasSourceManifest } from "./canvasCardFields";
 import { CanvasId, CanvasLibraryTemplateId, CanvasVersionId } from "./canvasIdentity";
-import { ChatThreadId } from "./chat";
-import { CodeCheckoutId, CodeRepositoryId, CodeThreadId } from "./code";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { ActorId, UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ThreadCreationRootId } from "./threadCreation";
@@ -47,39 +47,27 @@ export type CanvasCreateReceiptId = typeof CanvasCreateReceiptId.Type;
 export const CanvasCardId = brandedUuid("CanvasCardId");
 export type CanvasCardId = typeof CanvasCardId.Type;
 
-// A Canvas originates in exactly one mode/thread/Project, so the origin
-// thread identity is a union of the mode-specific thread IDs.
-export const CanvasOriginThreadId = Schema.Union([ChatThreadId, WorkThreadId, CodeThreadId]);
+// The origin names one thread. Its Project and workspace determine the scope.
+export const CanvasOriginThreadId = ThreadId;
 export type CanvasOriginThreadId = typeof CanvasOriginThreadId.Type;
 
 export const CanvasIntentKind = Schema.Literals(["blank", "template", "prompt"]);
 export type CanvasIntentKind = typeof CanvasIntentKind.Type;
 
-function modeMatchesWorkspace(
-  mode: OctantMode,
-  workspaceKind: "chat-virtual" | "work-root" | "code-worktree",
-): boolean {
-  if (mode === "chat") return workspaceKind === "chat-virtual";
-  if (mode === "work") return workspaceKind === "work-root";
-  return workspaceKind === "code-worktree";
-}
-
-// The creation/card workspace is the mode-specific bounded scope the Canvas
-// may never leave implicitly. Chat canvases stay in virtual memory; Work
-// canvases stay inside the confined root; Code canvases stay in the chosen
-// worktree.
+// A Canvas stays within the memory, folder or checkout that originally
+// authorized it. Only an explicit transfer can change that scope.
 export const CanvasWorkspaceScope = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("chat-virtual"),
+    kind: Schema.Literal(THREAD_WORKSPACE.text),
     projectId: Schema.NullOr(ProjectId),
   }),
   Schema.Struct({
-    kind: Schema.Literal("work-root"),
+    kind: Schema.Literal(THREAD_WORKSPACE.folder),
     projectId: ProjectId,
     rootId: ThreadCreationRootId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("code-worktree"),
+    kind: Schema.Literal(THREAD_WORKSPACE.checkout),
     projectId: ProjectId,
     repositoryId: CodeRepositoryId,
     bindingRevisionId: BindingRevisionId,
@@ -91,14 +79,10 @@ export type CanvasWorkspaceScope = typeof CanvasWorkspaceScope.Type;
 
 export const CanvasScope = Schema.Struct({
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
 }).check(
-  Schema.makeFilter((scope) => {
-    if (scope.mode === "chat") return scope.workspace.kind === "chat-virtual";
-    if (scope.mode === "work") return scope.workspace.kind === "work-root";
-    return scope.workspace.kind === "code-worktree";
-  }),
+  Schema.makeFilter((scope) => scope.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[scope.mode]),
 );
 export type CanvasScope = typeof CanvasScope.Type;
 
@@ -106,10 +90,10 @@ export const CanvasCreateDenialCode = Schema.Literals([
   "mode-mismatch",
   "origin-thread-mismatch",
   "scope-mismatch",
-  "chat-implicit-authority",
-  "work-implicit-authority",
-  "code-worktree-required",
-  "code-worktree-unverified",
+  THREAD_REFUSAL.implicitTextAuthority,
+  THREAD_REFUSAL.implicitFolderAuthority,
+  THREAD_REFUSAL.worktreeRequired,
+  THREAD_REFUSAL.worktreeUnverified,
   "authority-widening",
   "invalid-prompt",
   "invalid-template",
@@ -141,7 +125,7 @@ export const CanvasCreateRequest = Schema.Struct({
   requestId: CanvasCreateRequestId,
   intent: CanvasIntentKind,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   title: boundedNonEmptyText(CANVAS_CARD_TITLE_MAX_CHARS),
@@ -155,7 +139,9 @@ export const CanvasCreateRequest = Schema.Struct({
   sourceManifest: CanvasSourceManifest,
   requestedAuthority: AgentRunAuthority,
 }).check(
-  Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
+  Schema.makeFilter(
+    (request) => request.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[request.mode],
+  ),
   Schema.makeFilter((request) => {
     if (request.intent === "prompt" && request.prompt === undefined) return false;
     if (request.intent !== "prompt" && request.prompt !== undefined) return false;
@@ -249,7 +235,7 @@ export const CanvasHtmlImportRequest = Schema.Struct({
   kind: Schema.Literal("canvas-html-import"),
   requestId: CanvasCreateRequestId,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   requestedAuthority: AgentRunAuthority,
@@ -259,7 +245,9 @@ export const CanvasHtmlImportRequest = Schema.Struct({
   /** Bounded by the host in bytes, so an oversized page is refused as too large, not malformed. */
   html: Schema.String,
 }).check(
-  Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
+  Schema.makeFilter(
+    (request) => request.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[request.mode],
+  ),
 );
 export type CanvasHtmlImportRequest = typeof CanvasHtmlImportRequest.Type;
 
@@ -347,7 +335,7 @@ export const CanvasHtmlImportResult = Schema.Union([
 export type CanvasHtmlImportResult = typeof CanvasHtmlImportResult.Type;
 
 export const CanvasThreadReferenceCardsOutcome = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: CanvasOriginThreadId,
   projectId: Schema.NullOr(ProjectId),
   cards: Schema.Array(CanvasThreadReferenceCard),

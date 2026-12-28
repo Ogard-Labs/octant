@@ -14,7 +14,7 @@ export interface SavedCredentialCommandEntry {
 /**
  * The `run-saved` side of the credential tool. A provider selects a saved
  * binding by id; only the person can approve its process, through the same
- * review the Code conversation offers them.
+ * review the checkout conversation offers them.
  */
 export function savedCredentialCommands(options: {
   readonly service: CommandCredentialBindings;

@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import { decodeCanvasId, LOCAL_HOST_ID, type OctantMode } from "@octant/contracts";
+import { decodeCanvasId, LOCAL_HOST_ID, type ThreadRoute } from "@octant/contracts";
 import { ConnectLibraryService } from "../connect/library/connectLibraryService";
 import { readHostIdentity } from "../persistence/remoteAccessProjection";
 import {
@@ -37,14 +38,14 @@ import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { FoundationsWiring } from "./foundations";
 import type { ProvidersWiring } from "./providers";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { CanvasWiring } from "./canvas";
 
 export type ReplicaDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "windowAuthorityStore"> &
-  Pick<FoundationsWiring, "workThreadProjection"> &
+  Pick<FoundationsWiring, "folderThreadProjection"> &
   Pick<ProvidersWiring, "providerDataDirectory"> &
-  Pick<CodeWiring, "folderBrowseService"> &
+  Pick<CheckoutThreadWiring, "folderBrowseService"> &
   Pick<AgentRunsWiring, "externalContentIngestionStore"> &
   Pick<
     CanvasWiring,
@@ -79,7 +80,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     replicaArtifactSync,
     resolveCanvasWorkspace,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
 
   // Replica membership reads its facts from the journal and keeps device
@@ -241,7 +242,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     syncOff: () => replicaStoreSettingsService.turnSyncOff(),
   });
   // Publish and pull for artifacts. With sync off, or no identity in a
-  // replica, nothing is queued and no store is called; a Code thread under
+  // replica, nothing is queued and no store is called; a checkout thread under
   // Plan mode publishes nothing, the same promise the mirror keeps.
   const syncStore = () => (connectLibrary.isOn ? connectLibrary.replica : replicaMembershipService);
   const artifactSyncService = new ReplicaArtifactSyncService({
@@ -262,13 +263,13 @@ export function wireReplica(deps: ReplicaDependencies) {
     canvasIds: () => persistence.canvasProjection.snapshot().keys(),
     projectName: (projectId) =>
       persistence.readProjects().find((project) => String(project.id) === projectId)?.name,
-    // A Work or Code thread in Plan syncs nothing out; Chat has no Plan.
+    // A folder or checkout thread in Plan syncs nothing out; Chat has no Plan.
     planMode: (version) => {
       const provenance = version.definition.provenance;
-      if (provenance.mode === "work")
-        return workThreadProjection.read(provenance.threadId as never)?.access === "plan";
-      if (provenance.mode !== "code") return false;
-      return persistence.readCodeThread(provenance.threadId)?.executionPolicy === "plan";
+      if (provenance.mode === THREAD_ROUTE.folder)
+        return folderThreadProjection.read(provenance.threadId as never)?.access === "plan";
+      if (provenance.mode !== THREAD_ROUTE.checkout) return false;
+      return persistence.readThreadWithCheckout(provenance.threadId)?.executionPolicy === "plan";
     },
     destination: () => {
       if (connectLibrary.isOn) return `Octant Connect at ${connectLibrary.address ?? ""}`;
@@ -313,7 +314,7 @@ export function wireReplica(deps: ReplicaDependencies) {
   };
   const syncedArtifactThreads = (): ReadonlyArray<SyncedArtifactThread> => {
     const facts = (
-      mode: OctantMode,
+      mode: ThreadRoute,
       thread: {
         readonly id: string;
         readonly title: string;
@@ -341,10 +342,10 @@ export function wireReplica(deps: ReplicaDependencies) {
     };
     return [
       ...persistence
-        .readChatThreads()
+        .readThreadsWithoutFolder()
         .filter((thread) => thread.toolsOff !== true)
         .map((thread) =>
-          facts("chat", {
+          facts(THREAD_ROUTE.text, {
             id: String(thread.id),
             title: thread.title,
             updatedAt: String(thread.updatedAt),
@@ -353,8 +354,8 @@ export function wireReplica(deps: ReplicaDependencies) {
             readOnly: false,
           }),
         ),
-      ...workThreadProjection.list().map((thread) =>
-        facts("work", {
+      ...folderThreadProjection.list().map((thread) =>
+        facts(THREAD_ROUTE.folder, {
           id: String(thread.id),
           title: thread.title,
           updatedAt: String(thread.updatedAt),
@@ -363,8 +364,8 @@ export function wireReplica(deps: ReplicaDependencies) {
           readOnly: thread.access === "plan",
         }),
       ),
-      ...persistence.readCodeThreads().map((thread) =>
-        facts("code", {
+      ...persistence.readThreadsWithCheckout().map((thread) =>
+        facts(THREAD_ROUTE.checkout, {
           id: String(thread.id),
           title: thread.title,
           updatedAt: String(thread.updatedAt),

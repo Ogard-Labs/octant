@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   decodeChangeReviewFlows,
   decodeReviewFlowsDocument,
@@ -102,11 +103,11 @@ describe("what a review flows document reads as", () => {
     ).toMatchObject({ flows: 40, stepsPerFlow: 8, fixesAfterFailedCheck: 0 });
   });
 
-  it("uses flows in coordinator threads until the person chooses every Code thread", () => {
+  it("uses flows in coordinator threads until the person chooses every checkout thread", () => {
     expect(reviewFlowsUseIn(empty)).toBe("coordinator-threads");
-    expect(reviewFlowsUseIn(sent({ ...empty, useFlowsIn: "every-code-thread" }))).toBe(
-      "every-code-thread",
-    );
+    expect(
+      reviewFlowsUseIn(sent({ ...empty, useFlowsIn: THREAD_PROTOCOL.everyCheckoutThread })),
+    ).toBe(THREAD_PROTOCOL.everyCheckoutThread);
   });
 
   it("takes the marked flow as the default, the first where none is marked, and none without flows", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
 import { ForgeAccount, ForgeAccounts } from "./index";
 import {
-  CodeProjectPullRequestLinkedThread,
+  CheckoutProjectPullRequestLinkedThread,
   decodeCodeProjectPullRequestActionCommand,
   decodeCodeProjectPullRequestActionContext,
   decodeCodeProjectPullRequestActionContextQuery,
@@ -19,8 +19,8 @@ import {
   decodeCodeProjectPullRequestQuery,
   decodeCodeProjectPullRequestRefreshCommand,
   decodeCodeProjectPullRequestView,
-  decodeCodeProjectPullRequestWorkThreadCommand,
-  decodeCodeProjectPullRequestWorkThreadOutcome,
+  decodeCheckoutProjectPullRequestImplementationThreadCommand,
+  decodeCheckoutProjectPullRequestImplementationThreadOutcome,
 } from "./codeProjectPullRequests";
 
 const projectId = "10000000-0000-4000-8000-000000000001";
@@ -83,9 +83,9 @@ const connectedView = {
   generatedAt,
 };
 
-describe("Code Project pull-request contracts", () => {
+describe("Checkout Project pull-request contracts", () => {
   it("decodes linked threads with and without the checkout the person opened from", () => {
-    const decode = Schema.decodeUnknownSync(CodeProjectPullRequestLinkedThread);
+    const decode = Schema.decodeUnknownSync(CheckoutProjectPullRequestLinkedThread);
     const thread = { threadId, title: "Refresh" };
     const openedByPerson = { checkoutId: "30000000-0000-4000-8000-000000000001" };
     expect(decode(thread)).toEqual(thread);
@@ -585,7 +585,7 @@ describe("GitLab repositories in the Pull requests views", () => {
   });
 });
 
-describe("Code Project pull-request detail contracts", () => {
+describe("Checkout Project pull-request detail contracts", () => {
   const detailQuery = {
     projectId,
     repositoryOwner: "octant",
@@ -826,7 +826,7 @@ describe("pull-request action contracts", () => {
 
   it("a work-thread command still names only a GitHub repository", () => {
     expect(() =>
-      decodeCodeProjectPullRequestWorkThreadCommand({
+      decodeCheckoutProjectPullRequestImplementationThreadCommand({
         ...target,
         forge: "gitlab",
         repositoryOwner: "acme/platform",
@@ -980,9 +980,9 @@ describe("pull-request action contracts", () => {
       candidateReviewers: ["reviewer", "teammate"],
     });
 
-    expect(decodeCodeProjectPullRequestWorkThreadCommand(target)).toEqual(target);
+    expect(decodeCheckoutProjectPullRequestImplementationThreadCommand(target)).toEqual(target);
     expect(
-      decodeCodeProjectPullRequestWorkThreadOutcome({
+      decodeCheckoutProjectPullRequestImplementationThreadOutcome({
         status: "created",
         threadId: "60000000-0000-4000-8000-000000000001",
         projectId,

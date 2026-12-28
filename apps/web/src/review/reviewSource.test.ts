@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
-import { MAX_CODE_CONVERSATION_PAGE_SIZE, type CodeBoardCard } from "@octant/contracts";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
+import { MAX_CHECKOUT_CONVERSATION_PAGE_SIZE, type CodeBoardCard } from "@octant/contracts";
 import { codeReviewFacts, createReviewSource, type ReviewSourceClients } from "./reviewSource";
 import type { ReviewEntry } from "./reviewModel";
 
@@ -99,7 +99,7 @@ describe("review source", () => {
     expect(wired.work.queryBoard).not.toHaveBeenCalled();
   });
 
-  it("dates a Code thread by when its last turn ended, not by the board's activity time", async () => {
+  it("dates a checkout thread by when its last turn ended, not by the board's activity time", async () => {
     const wired = clients({
       code: {
         // The board's time moves whenever anything touches the thread, including
@@ -148,7 +148,7 @@ describe("review source", () => {
   }
 
   it("reads the last turn of a thread longer than one forward page from the newest window alone", async () => {
-    const count = MAX_CODE_CONVERSATION_PAGE_SIZE * 2 + 50;
+    const count = MAX_CHECKOUT_CONVERSATION_PAGE_SIZE * 2 + 50;
     const windowed = longThread(count);
     const walked = longThread(count);
     const signal = new AbortController().signal;
@@ -176,9 +176,9 @@ describe("review source", () => {
   });
 
   it("asks an older host for the window once however many threads it reads, then walks the forward pages", async () => {
-    const thread = longThread(MAX_CODE_CONVERSATION_PAGE_SIZE + 1);
+    const thread = longThread(MAX_CHECKOUT_CONVERSATION_PAGE_SIZE + 1);
     thread.conversationWindow.mockRejectedValue(
-      new CodeClientFailure({ category: "unsupported", message: "No window." }, 404),
+      new CheckoutThreadClientFailure({ category: "unsupported", message: "No window." }, 404),
     );
     const source = createReviewSource(clients({ code: thread as never }));
     const signal = new AbortController().signal;
@@ -195,7 +195,7 @@ describe("review source", () => {
     );
 
     expect(first.get(`code:${codeEntry.threadId}`)?.finishedAt).toBe(
-      new Date(Date.UTC(2026, 9, 6, 0, 0, MAX_CODE_CONVERSATION_PAGE_SIZE)).toISOString(),
+      new Date(Date.UTC(2026, 9, 6, 0, 0, MAX_CHECKOUT_CONVERSATION_PAGE_SIZE)).toISOString(),
     );
     // The refusal is asked once per client, not once per thread.
     expect(thread.conversationWindow).toHaveBeenCalledOnce();
@@ -203,7 +203,7 @@ describe("review source", () => {
   });
 
   it("keeps the other mode's facts when one board cannot be read", async () => {
-    const workEntry: ReviewEntry = { ...codeEntry, mode: "work", threadId: "work-thread" };
+    const workEntry: ReviewEntry = { ...codeEntry, mode: "work", threadId: "draft" };
     const facts = await createReviewSource(
       clients({
         work: {
@@ -215,10 +215,10 @@ describe("review source", () => {
     ).loadFacts([codeEntry, workEntry], new AbortController().signal);
 
     expect(facts.has(`code:${codeEntry.threadId}`)).toBe(true);
-    expect(facts.has("work:work-thread")).toBe(false);
+    expect(facts.has("work:draft")).toBe(false);
   });
 
-  it("reads a Work thread's last reply and the files it wrote", async () => {
+  it("reads a folder thread's last reply and the files it wrote", async () => {
     const workEntry: ReviewEntry = {
       ...codeEntry,
       mode: "work",
@@ -226,7 +226,7 @@ describe("review source", () => {
     };
     const reply = await createReviewSource(
       clients({
-        workTurns: {
+        folderTurns: {
           transcript: vi.fn(async () => ({
             turns: [
               { status: "completed", response: "older" },

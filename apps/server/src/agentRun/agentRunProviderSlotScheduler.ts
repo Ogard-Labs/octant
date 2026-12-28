@@ -9,7 +9,7 @@ import type { AgentRunOrchestrationService } from "./agentRunOrchestrationServic
 export const AGENT_RUN_PROVIDER_SLOT_POLL_MS = 5_000;
 
 /**
- * How long after a slot frees a person's turn has it to itself. A Chat turn is
+ * How long after a slot frees a person's turn has it to itself. A folderless turn is
  * refused at once when the provider is full and never waits, so a helper that
  * took every freed slot within the same instant would make the person's next
  * message fail again and again. A helper therefore asks only after this pause,

@@ -5,7 +5,7 @@ import {
   decodeCodePullRequestLinkDisplayUpdated,
   decodeCodePullRequestLinkForgeIdsBackfilled,
   decodeCodePullRequestLinkMergedInto,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodePullRequestLinkId,
 } from "./index";
@@ -13,7 +13,7 @@ import {
 const linkA = decodePullRequestLinkId("50000000-0000-4000-8000-000000000001");
 const linkB = decodePullRequestLinkId("50000000-0000-4000-8000-000000000002");
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 
 describe("pull request identity contracts", () => {
   it("accepts a pull request link created with or without forge node IDs", () => {

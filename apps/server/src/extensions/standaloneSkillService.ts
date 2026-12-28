@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ExtensionCommand,
   ExtensionCommandResult,
@@ -379,7 +380,7 @@ function audienceOf(record: Pick<StandaloneSkillRecord, "scope" | "projectScope"
       threadRef: null,
     };
   }
-  return { mode: "chat", projectId: null, threadRef: null };
+  return { mode: THREAD_ROUTE.text, projectId: null, threadRef: null };
 }
 
 /**

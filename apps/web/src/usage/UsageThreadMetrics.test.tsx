@@ -100,7 +100,7 @@ describe("usage thread rows", () => {
     });
     const pane = (enabled: boolean) => (
       <SettingsDisplayMaskContext value={{ enabled }}>
-        <UsageNamesProvider names={new Map([[`code-thread/${THREAD}`, "Review $89.76"]])}>
+        <UsageNamesProvider names={new Map([[`thread.checkout/${THREAD}`, "Review $89.76"]])}>
           <UsageThreadMetrics summary={summary} />
         </UsageNamesProvider>
       </SettingsDisplayMaskContext>
@@ -224,7 +224,9 @@ describe("usage thread rows", () => {
     const turn = summary.turns[0];
     if (turn === undefined) throw new Error("fixture has a turn");
     render(
-      <UsageNamesProvider names={new Map([[`code-thread/${THREAD}`, "Check the release notes"]])}>
+      <UsageNamesProvider
+        names={new Map([[`thread.checkout/${THREAD}`, "Check the release notes"]])}
+      >
         <UsageThreadMetrics scopedToThread summary={summary} />
       </UsageNamesProvider>,
     );

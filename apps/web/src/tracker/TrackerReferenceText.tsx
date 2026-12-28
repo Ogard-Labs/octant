@@ -4,8 +4,8 @@ import {
   renderTextWithPullRequestReferences,
   usePullRequestCatalog,
   usePullRequestThreadScope,
-} from "../code/PullRequestReferenceCatalog";
-import { pullRequestStateMark } from "../code/pullRequestState";
+} from "../checkout/PullRequestReferenceCatalog";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
 import { Issue } from "../ui/icons";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
@@ -112,7 +112,7 @@ export function TrackerReferenceChip(props: {
   );
 }
 
-/** Split used by ChatRichText plain tokens. */
+/** Split used by FolderlessRichText plain tokens. */
 export function splitPlainTextWithTrackerReferences(
   text: string,
   byIdentity: ReadonlyMap<string, TrackerReferenceDisplay>,

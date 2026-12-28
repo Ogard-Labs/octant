@@ -1,4 +1,5 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ExtensionAppearancePresetContribution,
   ExtensionBoardViewContribution,
@@ -77,7 +78,7 @@ function isSidebarDestinationId(value: string): value is SidebarNavigationDescri
  * for it); it does not decide availability on its own.
  */
 export function resolveSidebarContributions(
-  mode: OctantMode,
+  mode: ThreadRoute,
   effective: ReadonlyMap<FirstPartyPluginComponentId, boolean>,
 ): ReadonlySet<SidebarNavigationDescriptorId> {
   return new Set(
@@ -90,7 +91,7 @@ export function resolveSidebarContributions(
 
 /** Returns the full contribution records for effective sidebar destinations. */
 export function resolveSidebarDestinationContributions(
-  mode: OctantMode,
+  mode: ThreadRoute,
   effective: ReadonlyMap<FirstPartyPluginComponentId, boolean> = FIRST_PARTY_PLUGINS_EFFECTIVE,
 ): ReadonlyArray<ExtensionSidebarDestinationContribution> {
   return contributionsOf<ExtensionSidebarDestinationContribution>(
@@ -102,7 +103,7 @@ export function resolveSidebarDestinationContributions(
 /** Looks up the full contribution record for an effective sidebar destination. */
 export function resolveSidebarDestinationContribution(
   destinationId: string,
-  mode: OctantMode,
+  mode: ThreadRoute,
   effective: ReadonlyMap<FirstPartyPluginComponentId, boolean> = FIRST_PARTY_PLUGINS_EFFECTIVE,
 ): ExtensionSidebarDestinationContribution | undefined {
   return resolveSidebarDestinationContributions(mode, effective).find(
@@ -153,7 +154,7 @@ export function resolveSettingsSectionContribution(
 }
 
 export function resolveWorkspaceTabContributions(
-  mode: OctantMode,
+  mode: ThreadRoute,
   effective: ReadonlyMap<FirstPartyPluginComponentId, boolean>,
 ): ReadonlySet<string> {
   return new Set(
@@ -164,7 +165,7 @@ export function resolveWorkspaceTabContributions(
 }
 
 export function resolveThreadPaneContributions(
-  mode: OctantMode,
+  mode: ThreadRoute,
   effective: ReadonlyMap<FirstPartyPluginComponentId, boolean>,
 ): ReadonlySet<string> {
   return new Set(
@@ -175,10 +176,10 @@ export function resolveThreadPaneContributions(
 }
 
 export function resolveBoardViewContributions(
-  mode: OctantMode,
+  mode: ThreadRoute,
   effective: ReadonlyMap<FirstPartyPluginComponentId, boolean>,
 ): ReadonlySet<string> {
-  if (mode !== "work" && mode !== "code") return new Set();
+  if (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout) return new Set();
   return new Set(
     contributionsOf<ExtensionBoardViewContribution>("board.view", effective)
       .filter((contribution) => contribution.modes.includes(mode))
@@ -193,7 +194,7 @@ export function resolveBoardViewContributions(
  * the board layer read this instead of keeping a second flag.
  */
 export function isThreadBoardAvailable(
-  mode: OctantMode,
+  mode: ThreadRoute,
   effective: ReadonlyMap<FirstPartyPluginComponentId, boolean> = FIRST_PARTY_PLUGINS_EFFECTIVE,
 ): boolean {
   return resolveBoardViewContributions(mode, effective).has("thread-status");

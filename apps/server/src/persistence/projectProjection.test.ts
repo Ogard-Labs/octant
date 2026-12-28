@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeMemoryEntryId,
   decodeProject,
   decodeProjectId,
@@ -13,8 +13,8 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { chosenAutoReviewer, defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import { promoteScratchProject } from "@octant/domain";
-import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
-import { readCodeThread } from "./codeProjection";
+import { plainFolderCheckoutIdentity } from "../checkout/codeCheckoutRootResolver";
+import { readThreadWithCheckout } from "./checkoutThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import {
@@ -184,7 +184,7 @@ describe("ProjectProjection", () => {
     connection.close();
   });
 
-  it("replays the canonical Code Project access policy event", () => {
+  it("replays the canonical checkout Project access policy event", () => {
     const connection = openConnection();
     const projection = new ProjectProjection();
     const code = decodeProject({
@@ -208,7 +208,7 @@ describe("ProjectProjection", () => {
     connection.close();
   });
 
-  it("replays a person trusting key providers in a Work Project", () => {
+  it("replays a person trusting key providers in a folder Project", () => {
     const connection = openConnection();
     const projection = new ProjectProjection();
     const trusted = decodeProject({ ...work, nativeProviders: ["claude", "codex"], version: 2 });
@@ -657,7 +657,7 @@ describe("ProjectProjection", () => {
     });
     if (scratch.type !== "code") throw new Error("Expected a Code Project");
     const bindingRevisionId = scratch.bindingHistory[0].revisionId;
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: crypto.randomUUID(),
       projectId: scratch.id,
       bindingRevisionId,
@@ -700,9 +700,9 @@ describe("ProjectProjection", () => {
       events: [event("project.created@1", { project: scratch })],
     });
     journal.append({
-      aggregate: { aggregateType: "code-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.checkout", aggregateId: thread.id },
       expectedVersion: 0,
-      events: [event("code.thread-created@1", { kind: "thread-created", thread })],
+      events: [event("thread.created@1", { kind: "thread-created", thread })],
     });
     expect(readProject(connection, scratch.id)).toEqual(scratch);
     const promoted = promoteScratchProject(scratch, "App", scratch.updatedAt);
@@ -720,7 +720,7 @@ describe("ProjectProjection", () => {
       }
       expect(readProject(connection, scratch.id)).toEqual(promoted);
       expect(promoted.bindingHistory).toEqual(scratch.bindingHistory);
-      expect(readCodeThread(connection, thread.id)).toEqual(thread);
+      expect(readThreadWithCheckout(connection, thread.id)).toEqual(thread);
       expect(journal.headSequence()).toBe(3);
     }
     connection.close();
@@ -737,7 +737,7 @@ describe("ProjectProjection", () => {
     });
     connection
       .prepare(`INSERT INTO event_journal (
-      event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+      event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
       correlation_id, causation_id, actor_kind, actor_id, occurred_at, payload_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(

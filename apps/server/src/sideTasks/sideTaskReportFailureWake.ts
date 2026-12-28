@@ -11,15 +11,13 @@
  * counts only for a turn this host saw start.
  */
 import {
-  decodeChatAttemptUpdated,
-  decodeWorkTurnUpdated,
-  type ChatThreadId,
+  decodeFolderlessAttemptUpdated,
+  decodeFolderTurnUpdated,
+  type ThreadId,
   type CodeOperationId,
-  type CodeThreadId,
   type EventEnvelope,
   type ThreadDeliveryMark,
-  type WorkThreadId,
-  type WorkTurnRequestId,
+  type FolderTurnRequestId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 
@@ -27,18 +25,18 @@ type ReadMark = ThreadDeliveryMark | undefined;
 
 export interface SideTaskReportFailureWakePorts {
   /** The delivery mark of the named turn, as its mode journaled it. */
-  readonly chatTurnMark: (threadId: ChatThreadId, turnId: string) => ReadMark;
-  readonly workTurnMark: (requestId: WorkTurnRequestId) => ReadMark;
-  readonly codeTurnMark: (threadId: CodeThreadId, operationId: CodeOperationId) => ReadMark;
-  readonly wakeChat: (threadId: ChatThreadId) => void;
-  readonly wakeWork: (threadId: WorkThreadId) => void;
-  readonly wakeCode: (threadId: CodeThreadId) => void;
+  readonly folderlessTurnMark: (threadId: ThreadId, turnId: string) => ReadMark;
+  readonly folderTurnMark: (requestId: FolderTurnRequestId) => ReadMark;
+  readonly checkoutTurnMark: (threadId: ThreadId, operationId: CodeOperationId) => ReadMark;
+  readonly wakeFolderlessThread: (threadId: ThreadId) => void;
+  readonly wakeWork: (threadId: ThreadId) => void;
+  readonly wakeCode: (threadId: ThreadId) => void;
   readonly onError?: (message: string, error: unknown) => void;
 }
 
 // The fields that tell a failed turn apart, read before a whole event is
 // decoded: most events a turn journals are its progress.
-interface ChatAttemptPeek {
+interface FolderlessAttemptPeek {
   readonly attempt?: {
     readonly id?: string;
     readonly turnId?: string;
@@ -47,7 +45,7 @@ interface ChatAttemptPeek {
   };
 }
 
-interface ChatTurnPeek {
+interface FolderlessTurnPeek {
   readonly turn?: {
     readonly id?: string;
     readonly delivery?: { readonly kind?: string };
@@ -55,7 +53,7 @@ interface ChatTurnPeek {
   };
 }
 
-interface WorkTurnPeek {
+interface FolderTurnPeek {
   readonly status?: string;
 }
 
@@ -92,11 +90,11 @@ function isCodeStopRequest(payload: unknown): boolean {
 
 export class SideTaskReportFailureWake {
   readonly #ports: SideTaskReportFailureWakePorts;
-  /** Code turns a person asked to stop, until their end is journaled. */
+  /** Checkout turns a person asked to stop, until their end is journaled. */
   readonly #codeStops = new Set<string>();
   /**
-   * Report turns that started in this host: Chat attempts and Code operations
-   * until they end, and a Chat turn until it completes or is stopped, since a
+   * Report turns that started in this host: folderless attempts and Code operations
+   * until they end, and a folderless turn until it completes or is stopped, since a
    * failed one may start a retry. Only report turns are kept.
    */
   readonly #startedHere = new Set<string>();
@@ -134,21 +132,22 @@ export class SideTaskReportFailureWake {
     const keepsRest = (kind: string | undefined): boolean =>
       kind === "side-task-report" || kind === "delegation-result" || kind === "helper-question";
     const isReport = (mark: ReadMark): boolean => keepsRest(mark?.kind);
-    if (event.eventName === "chat.turn-created@1") {
-      const turn = (event.payload as ChatTurnPeek | undefined)?.turn;
+    if (event.eventName === "thread.text.turn-created@1") {
+      const turn = (event.payload as FolderlessTurnPeek | undefined)?.turn;
       if (!keepsRest(turn?.delivery?.kind) || turn?.id === undefined) return undefined;
-      this.#startedHere.add(`chat-turn:${turn.id}`);
+      this.#startedHere.add(`thread.text.turn:${turn.id}`);
       for (const attempt of turn.attempts ?? [])
-        if (attempt.id !== undefined) this.#startedHere.add(`chat:${attempt.id}`);
+        if (attempt.id !== undefined) this.#startedHere.add(`thread.text:${attempt.id}`);
       return undefined;
     }
-    if (event.eventName === "chat.attempt-updated@1") {
+    if (event.eventName === "thread.text.attempt-updated@1") {
       // A stopped Chat answer is `cancelled`; `interrupted` is the host's or
       // the provider's doing, which is a failure to the person.
-      const peek = (event.payload as ChatAttemptPeek | undefined)?.attempt;
-      const key = `chat:${peek?.id ?? ""}`;
+      const peek = (event.payload as FolderlessAttemptPeek | undefined)?.attempt;
+      const key = `thread.text:${peek?.id ?? ""}`;
       if (peek?.outcome === "queued" || peek?.outcome === "streaming") {
-        if (this.#startedHere.has(`chat-turn:${peek.turnId ?? ""}`)) this.#startedHere.add(key);
+        if (this.#startedHere.has(`thread.text.turn:${peek.turnId ?? ""}`))
+          this.#startedHere.add(key);
         return undefined;
       }
       // Parked on a question the attempt is still live; only its end counts.
@@ -156,46 +155,46 @@ export class SideTaskReportFailureWake {
       const startedHere = this.#startedHere.delete(key);
       // A completed or stopped turn takes no retry; a failed one may.
       if (peek?.outcome === "completed" || peek?.outcome === "cancelled")
-        this.#startedHere.delete(`chat-turn:${peek.turnId ?? ""}`);
+        this.#startedHere.delete(`thread.text.turn:${peek.turnId ?? ""}`);
       if (peek?.outcome !== "failed" && peek?.outcome !== "interrupted") return undefined;
       // A Stop the provider never confirmed is still the person's Stop.
       if (peek.failure?.code === "stop-unconfirmed") return undefined;
       if (peek.outcome === "interrupted" && !startedHere) return undefined;
-      const { attempt } = decodeChatAttemptUpdated(event.payload);
-      return isReport(ports.chatTurnMark(attempt.threadId, String(attempt.turnId)))
-        ? () => ports.wakeChat(attempt.threadId)
+      const { attempt } = decodeFolderlessAttemptUpdated(event.payload);
+      return isReport(ports.folderlessTurnMark(attempt.threadId, String(attempt.turnId)))
+        ? () => ports.wakeFolderlessThread(attempt.threadId)
         : undefined;
     }
-    if (event.eventName === "work.turn-updated@1") {
-      if ((event.payload as WorkTurnPeek | undefined)?.status !== "failed") return undefined;
-      const turn = decodeWorkTurnUpdated(event.payload);
+    if (event.eventName === "thread.folder.turn-updated@1") {
+      if ((event.payload as FolderTurnPeek | undefined)?.status !== "failed") return undefined;
+      const turn = decodeFolderTurnUpdated(event.payload);
       // A fork carries its source's turns; nothing ran in it.
       if (turn.carried === true) return undefined;
-      return isReport(ports.workTurnMark(turn.requestId))
+      return isReport(ports.folderTurnMark(turn.requestId))
         ? () => ports.wakeWork(turn.threadId)
         : undefined;
     }
-    if (event.eventName === "code.operation-event-recorded@1") {
+    if (event.eventName === "thread.checkout.operation-event-recorded@1") {
       // Only the operation is read: the start is the turn's largest frame.
       const peek = event.payload as CodeFramePeek | undefined;
       const operation = typeof peek?.operationId === "string" ? peek.operationId : undefined;
       if (isCodeStopRequest(event.payload)) {
-        if (operation !== undefined && this.#startedHere.has(`code:${operation}`))
+        if (operation !== undefined && this.#startedHere.has(`thread.checkout:${operation}`))
           this.#codeStops.add(operation);
         return undefined;
       }
       if (peek?.event?.kind === "conversation-turn-started") {
         if (operation !== undefined && keepsRest(peek.event.delivery?.kind))
-          this.#startedHere.add(`code:${operation}`);
+          this.#startedHere.add(`thread.checkout:${operation}`);
         return undefined;
       }
       const end = codeFrameEnd(event.payload);
       if (end === undefined) return undefined;
       const frame = decodeCodeOperationEventFrame(event.payload);
       const stopped = this.#codeStops.delete(String(frame.operationId));
-      const startedHere = this.#startedHere.delete(`code:${String(frame.operationId)}`);
+      const startedHere = this.#startedHere.delete(`thread.checkout:${String(frame.operationId)}`);
       if (end === "other" || (end === "interrupted" && (stopped || !startedHere))) return undefined;
-      return isReport(ports.codeTurnMark(frame.threadId, frame.operationId))
+      return isReport(ports.checkoutTurnMark(frame.threadId, frame.operationId))
         ? () => ports.wakeCode(frame.threadId)
         : undefined;
     }

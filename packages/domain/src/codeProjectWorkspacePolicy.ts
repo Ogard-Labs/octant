@@ -1,15 +1,16 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import {
-  DEFAULT_CODE_NEW_THREAD_WORKSPACE,
-  type CodeNewThreadWorkspace,
-  type CodeProject,
+  DEFAULT_NEW_THREAD_WORKSPACE,
+  type NewThreadWorkspace,
+  type CheckoutProject,
   type Project,
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { ProjectPolicyRejected } from "./projectPolicy";
 
 /**
- * Per-Project default for how new Code threads start.
+ * Per-Project default for how new checkout threads start.
  *
  * This is a Project habit, not a second workspace product: the only values are
  * the checkout kinds Code already creates, the create dialog still overrides
@@ -18,10 +19,10 @@ import { ProjectPolicyRejected } from "./projectPolicy";
  */
 
 /** A Project record or summary that may carry the habit. */
-type CodeWorkspaceHabitCarrier = Pick<CodeProject, "type" | "newThreadWorkspace">;
+type CodeWorkspaceHabitCarrier = Pick<CheckoutProject, "type" | "newThreadWorkspace">;
 
 /**
- * Resolve the habit a Code Project's create path should preselect.
+ * Resolve the habit a checkout Project's create path should preselect.
  *
  * Absence is not an error: Projects created before this habit existed, and
  * Projects whose
@@ -30,36 +31,36 @@ type CodeWorkspaceHabitCarrier = Pick<CodeProject, "type" | "newThreadWorkspace"
  * A non-Code Project has no habit at all, which is also the conservative
  * default rather than a throw — the create dialog asks before it decides.
  */
-export function resolveCodeNewThreadWorkspace(
+export function resolveNewThreadWorkspace(
   project: Project | ProjectSummary | CodeWorkspaceHabitCarrier | undefined,
-): CodeNewThreadWorkspace {
-  if (project === undefined || project.type !== "code") {
-    return DEFAULT_CODE_NEW_THREAD_WORKSPACE;
+): NewThreadWorkspace {
+  if (project === undefined || project.type !== THREAD_ROUTE.checkout) {
+    return DEFAULT_NEW_THREAD_WORKSPACE;
   }
-  return project.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE;
+  return project.newThreadWorkspace ?? DEFAULT_NEW_THREAD_WORKSPACE;
 }
 
 /**
- * Record a new habit on a Code Project. Rejects a non-Code Project and a
+ * Record a new habit on a checkout Project. Rejects a non-Code Project and a
  * no-op change so the journal never carries an event that changed nothing —
  * the same discipline `changeCodeProjectAccess` applies to the neighbouring
  * Project setting.
  */
-export function changeCodeProjectNewThreadWorkspace(
+export function changeProjectNewThreadWorkspace(
   project: Project,
-  newThreadWorkspace: CodeNewThreadWorkspace,
+  newThreadWorkspace: NewThreadWorkspace,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
     throw new ProjectPolicyRejected(
       "binding-not-allowed",
-      "Only Code Projects have a new-thread workspace default",
+      "This Project does not support a default workspace for new threads",
     );
   }
-  if (resolveCodeNewThreadWorkspace(project) === newThreadWorkspace) {
+  if (resolveNewThreadWorkspace(project) === newThreadWorkspace) {
     throw new ProjectPolicyRejected(
       "invalid-lifecycle",
-      "Code Project new-thread workspace is already selected",
+      "Project new-thread workspace is already selected",
     );
   }
   return {

@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProviderNativeSessionId } from "./providerNativeSession";
@@ -70,13 +71,13 @@ export type ImportedSessionHistory = typeof ImportedSessionHistory.Type;
 
 /**
  * Journaled once per thread, in the same unit as the adoption it belongs to:
- * the earlier conversation of the session a Work or Code thread was started
+ * the earlier conversation of the session a folder or checkout thread was started
  * from. Its own aggregate (`native-session-history`, keyed by the thread id),
  * so no turn, handoff, or usage read ever folds it.
  */
 export const NativeSessionHistoryImported = Schema.Struct({
   threadId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   providerInstanceId: ProviderInstanceId,
   nativeSessionId: ProviderNativeSessionId,
   history: ImportedSessionHistory,

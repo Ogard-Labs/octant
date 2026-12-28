@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
@@ -28,15 +29,17 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
     });
     await page.waitForFunction(() => typeof window.showWorkbook === "function");
     const probe = page.locator("[data-workbook-probe]");
-    for (const mode of ["work", "code"] as const) {
-      const width = mode === "work" ? 390 : 1080;
+    for (const mode of [THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const) {
+      const width = mode === THREAD_ROUTE.folder ? 390 : 1080;
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate((mode) => window.showWorkbook(mode), mode);
-      const grid = probe.getByRole("grid", { name: mode === "work" ? "Costs" : "Forecast" });
+      const grid = probe.getByRole("grid", {
+        name: mode === THREAD_ROUTE.folder ? "Costs" : "Forecast",
+      });
       const corner = grid.locator('[data-cell-coord="0:0"][data-frozen-row][data-frozen-column]');
       await corner.click();
       expect(await corner.getAttribute("rowspan")).toBe("2");
-      expect(await corner.getAttribute("colspan")).toBe(mode === "work" ? "1" : "2");
+      expect(await corner.getAttribute("colspan")).toBe(mode === THREAD_ROUTE.folder ? "1" : "2");
       await page.keyboard.press("ArrowDown");
       await reachable(page, "2:0");
       await page.keyboard.press("Control+End");
@@ -66,7 +69,7 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       await corner.click({ modifiers: ["Shift"] });
       await reachable(page, "0:0");
       await probe.getByText("A1:Z600", { exact: true }).waitFor();
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         await probe.getByText(/Range too large to quote/).waitFor();
         expect(await probe.getByRole("button", { name: /^Quote / }).count()).toBe(0);
       }
@@ -147,7 +150,7 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       expect(await probe.getByRole("region", { name: "Cell C1 contents" }).textContent()).toBe(
         "1,234.57",
       );
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         await probe.getByRole("button", { name: "Edit C1" }).click();
         const editor = page.getByRole("dialog", { name: "Edit C1 on sheet 2" });
         expect(await editor.getByRole("textbox", { name: "Proposed change" }).inputValue()).toBe(
@@ -163,7 +166,7 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
         "35%",
       );
       const edit = probe.getByRole("button", { name: "Edit A1" });
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         await edit.click();
         const dialog = page.getByRole("dialog", { name: "Edit A1 on sheet 2" });
         const field = dialog.getByRole("textbox", { name: "Proposed change" });
@@ -183,10 +186,10 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       } else {
         expect(await edit.count()).toBe(0);
       }
-      if (mode === "code") {
+      if (mode === THREAD_ROUTE.checkout) {
         // The full preview has no composer. Open Document for the same checkout.
         expect(await probe.getByRole("button", { name: /^Quote / }).count()).toBe(0);
-        await page.evaluate(() => window.showWorkbook("code", true));
+        await page.evaluate((mode) => window.showWorkbook(mode, true), mode);
         await probe.getByRole("button", { name: "Quote A1:B2" }).waitFor();
         await probe.getByRole("tab", { name: "Rates" }).click();
       }

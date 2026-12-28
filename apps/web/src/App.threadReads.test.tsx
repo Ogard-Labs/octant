@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/zen";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -8,8 +8,8 @@ import { App } from "./App";
 import {
   chats,
   client,
-  codeShellBootstrap,
-  codeThreadRows,
+  checkoutShellBootstrap,
+  checkoutThreadRows,
   codes,
   projectWindowCapability,
   projects,
@@ -18,10 +18,10 @@ import {
 } from "./App.test-fixtures";
 import { writeInAppNotices } from "./notifications/desktopNotificationMode";
 
-/** Two Code threads, the first open in the pane, each with activity to have read. */
-async function twoThreads(): Promise<CodeClient> {
+/** Two checkout threads, the first open in the pane, each with activity to have read. */
+async function twoThreads(): Promise<CheckoutThreadClient> {
   const base = codes();
-  const threads = (await codeThreadRows(base, 2))();
+  const threads = (await checkoutThreadRows(base, 2))();
   const activity = threads.map((thread) => ({ threadId: thread.id, lastSequence: 4 }));
   const { bootstrap } = base;
   return {
@@ -31,7 +31,7 @@ async function twoThreads(): Promise<CodeClient> {
   };
 }
 
-/** Zen with one card, live on the given Code thread. */
+/** Zen with one card, live on the given checkout thread. */
 function zenShowing(threadId: string, title: string): ZenClient {
   const at = "2026-07-26T12:00:00.000Z";
   const sourceContext = {
@@ -88,9 +88,9 @@ function zenShowing(threadId: string, title: string): ZenClient {
   } as never;
 }
 
-/** The Code threads this window keeps as marked unread. */
+/** The checkout threads this window keeps as marked unread. */
 function markedUnread(): ReadonlyArray<string> {
-  const kept = JSON.parse(localStorage.getItem("octant.code.readCursors.v2") ?? "{}");
+  const kept = JSON.parse(localStorage.getItem("octant.thread.checkout.readCursors.v2") ?? "{}");
   return Object.values(kept.hosts ?? {}).flatMap(
     (host) => (host as { readonly markedUnread?: ReadonlyArray<string> }).markedUnread ?? [],
   );
@@ -106,16 +106,16 @@ describe("reads behind a page", () => {
     const user = userEvent.setup();
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     writeInAppNotices(true);
-    const codeClient = await twoThreads();
+    const checkoutThreadClient = await twoThreads();
     render(
       <App
-        chatClient={chats()}
-        codeClient={codeClient}
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={checkoutThreadClient}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     const sidebar = await screen.findByRole("navigation", { name: "Projects" });
@@ -128,12 +128,12 @@ describe("reads behind a page", () => {
     await waitFor(() => expect(row(/^Controller foundation,.*Finished/)).toBeVisible());
     const notice = await screen.findByRole("button", { name: "Open thread" });
 
-    const reads = vi.mocked(codeClient.navigation).mock.calls.length;
+    const reads = vi.mocked(checkoutThreadClient.navigation).mock.calls.length;
     await user.click(row(/^Synthetic thread 1,/));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
     // Opening a thread asks the host how far it has come, then reads it.
     await waitFor(() =>
-      expect(vi.mocked(codeClient.navigation).mock.calls.length).toBeGreaterThan(reads),
+      expect(vi.mocked(checkoutThreadClient.navigation).mock.calls.length).toBeGreaterThan(reads),
     );
     await waitFor(() => expect(row(/^Synthetic thread 1,/)).toHaveAttribute("aria-current"));
 
@@ -144,15 +144,15 @@ describe("reads behind a page", () => {
 
   it("reads the thread a Zen card shows, while Zen covers the panes", async () => {
     const user = userEvent.setup();
-    const codeClient = await twoThreads();
-    const { checkouts, threads } = await codeClient.bootstrap();
+    const checkoutThreadClient = await twoThreads();
+    const { checkouts, threads } = await checkoutThreadClient.bootstrap();
     const shown = threads[1];
     if (shown === undefined) throw new Error("There is no second thread.");
     render(
       <App
-        chatClient={chats()}
-        codeClient={{
-          ...codeClient,
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={{
+          ...checkoutThreadClient,
           thread: vi.fn(
             async (threadId) =>
               ({
@@ -166,7 +166,7 @@ describe("reads behind a page", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
         zenClient={zenShowing(String(shown.id), shown.title)}
       />,
     );

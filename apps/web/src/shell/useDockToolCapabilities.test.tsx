@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { decodeShipTarget, type ShipTarget } from "@octant/contracts";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createPlanClient } from "@octant/client-runtime/plan-client";
 import { usePlanController } from "../plan/usePlanController";
 import { describe, expect, it, vi } from "vitest";
@@ -98,7 +98,7 @@ describe("useDockToolCapabilities", () => {
     expect(agentRunClient.parentSummary).toHaveBeenCalledOnce();
   });
 
-  it("reads and follows Delivery only for existing Code threads and keeps newer destination changes", async () => {
+  it("reads and follows Delivery only for existing checkout threads and keeps newer destination changes", async () => {
     const initial = Promise.withResolvers<ReadonlyArray<ShipTarget>>();
     const targets = vi.fn((_signal?: AbortSignal) => initial.promise);
     const unsubscribe = vi.fn();
@@ -106,7 +106,7 @@ describe("useDockToolCapabilities", () => {
       () => unsubscribe,
     );
     const shipClient = { targets, execute: vi.fn(), subscribeTargetsChanged };
-    const initialProps: { mode: OctantMode; threadId?: string } = {
+    const initialProps: { mode: ThreadRoute; threadId?: string } = {
       mode: "chat",
       threadId: "chat",
     };
@@ -157,7 +157,7 @@ describe("useDockToolCapabilities", () => {
     expect(result.current.hasDelivery).toBe(false);
   });
 
-  it("asks for no plan on a Chat thread, which cannot have one, and reads it on Work and Code", async () => {
+  it("asks for no plan on a text thread, which cannot have one, and reads it on Work and Code", async () => {
     const planClient = { read: vi.fn(async () => ({ plan: null, history: [] })) };
     const { result, rerender } = renderHook(
       ({ mode, threadId }) =>
@@ -171,7 +171,7 @@ describe("useDockToolCapabilities", () => {
         }),
       {
         initialProps: {
-          mode: "chat" as OctantMode,
+          mode: "chat" as ThreadRoute,
           threadId: "10000000-0000-4000-8000-000000000001",
         },
       },

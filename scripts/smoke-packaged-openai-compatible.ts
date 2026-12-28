@@ -119,7 +119,7 @@ export function compatibleProviderCommands(
 }
 
 // The endpoint runs on the host's harness, which refuses a session that names
-// no product mode, so each smoke turn is a Chat turn.
+// no product mode, so each smoke turn is a folderless turn.
 export function compatibleSmokeTurnRequests(modelId: string, uuid: () => string = randomUUID) {
   return (["responses", "chat-completions"] as const).flatMap((protocol) => [
     {

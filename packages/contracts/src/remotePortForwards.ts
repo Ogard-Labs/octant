@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { LocalServerPort, LocalServerRequestId } from "./localServers";
 import { ProjectId } from "./projects";
 import { DeviceId } from "./remoteAccess";
@@ -59,7 +59,7 @@ export const RemotePortForwardListItem = Schema.Struct({
   port: LocalServerPort,
   expiresAt: Schema.Number,
   connections: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
-  threadId: Schema.optional(CodeThreadId),
+  threadId: Schema.optional(ThreadId),
 });
 export type RemotePortForwardListItem = typeof RemotePortForwardListItem.Type;
 
@@ -144,7 +144,7 @@ export const RemotePortForwardOpenedPayloadV2 = Schema.Struct({
   forwardId: RemotePortForwardId,
   deviceId: DeviceId,
   port: LocalServerPort,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
 });
 export type RemotePortForwardOpenedPayloadV2 = typeof RemotePortForwardOpenedPayloadV2.Type;

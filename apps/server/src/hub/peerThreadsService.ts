@@ -5,6 +5,8 @@
 // remote asking thread's model. Every authorization or existence refusal collapses
 // into one uniform `unauthorized` outcome so existence never leaks.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   AggregateId,
   MAX_PEER_THREAD_ACT_BODY_BYTES,
@@ -28,7 +30,7 @@ import {
   type PeerThreadActResponse,
   type PeerThreadsCapabilitiesResponse,
   type PeerThreadsGrantResponse,
-  type WorkAccess,
+  type FolderThreadAccess,
   type PeerThreadReadResponse,
   type PeerThreadState,
   type PeerThreadStateResponse,
@@ -45,7 +47,7 @@ import {
   parseSiblingThreadReference,
   readThreadsScopeAllowsProject,
   remoteSiblingThreadReference,
-  workAccessWithin,
+  folderThreadAccessWithin,
 } from "@octant/domain";
 import type { LaunchStartRecord } from "../siblingThreads/crossProjectLaunch";
 import { Schema } from "effect";
@@ -59,21 +61,21 @@ const MAX_ENTRY_CHARACTERS = 4_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const DEFAULT_MAX_REQUESTS_PER_WINDOW = 60;
 
-/** One Work or Code Project as the asked host holds it. */
+/** One folder or checkout Project as the asked host holds it. */
 export interface PeerThreadsProjectFacts {
   readonly id: ProjectId;
-  readonly type: "code" | "work" | "chat";
+  readonly type: ThreadRoute;
   readonly lifecycle: string;
   readonly providerPolicy?: Parameters<typeof effectiveProjectProviderPolicy>[0]["providerPolicy"];
 }
 
-/** One open Work or Code thread row ready for cross-computer listing. */
+/** One open folder or checkout thread row ready for cross-computer listing. */
 export interface PeerThreadsOpenRow extends Omit<SiblingThreadRow, "reference"> {
   readonly threadId: SiblingThreadId;
   readonly projectId: ProjectId;
 }
 
-/** One Work or Code thread's closed state summary for `/threads/state`. */
+/** One folder or checkout thread's closed state summary for `/threads/state`. */
 export interface PeerThreadsStateSummary {
   readonly state: PeerThreadState;
   readonly lastCompletedTurnId?: string;
@@ -91,7 +93,7 @@ export interface PeerThreadsHostPort {
   readonly capabilities?: (input: {
     readonly projectId?: ProjectId;
     readonly search?: string;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
     readonly forComposer?: true;
   }) => {
     readonly targets: PeerThreadsCapabilitiesResponse["targets"];
@@ -133,19 +135,24 @@ export interface PeerThreadsHostPort {
  * agent, asks the person nothing, and never above `ceiling`.
  */
 export interface PeerThreadActionsHostPort {
-  /** An open Work or Code thread's mode and level now; undefined for any other. */
+  /** An open folder or checkout thread's mode and level now; undefined for any other. */
   readonly thread: (
     projectId: ProjectId,
     threadId: SiblingThreadId,
-  ) => { readonly mode: "work" | "code"; readonly level: WorkAccess } | undefined;
+  ) =>
+    | {
+        readonly mode: FolderBoundRoute;
+        readonly level: FolderThreadAccess;
+      }
+    | undefined;
   readonly startedBy: (threadId: string) => PeerThreadStart | undefined;
   readonly run: (input: {
     readonly operation: PeerThreadActOperation;
     readonly projectId: ProjectId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId?: SiblingThreadId;
     readonly fields: Readonly<Record<string, unknown>>;
-    readonly ceiling: WorkAccess;
+    readonly ceiling: FolderThreadAccess;
     readonly from: {
       readonly memberId: string;
       readonly computer: string;
@@ -173,7 +180,7 @@ export interface PeerThreadsServiceOptions {
   readonly liveThreadActionLevel?: (
     memberId: string,
     projectId: ProjectId,
-  ) => WorkAccess | undefined;
+  ) => FolderThreadAccess | undefined;
   /** Holds every thread the member's agents started here to the grant as it now stands. */
   readonly holdMemberThreads?: (memberId: string) => Promise<void>;
 }
@@ -418,7 +425,7 @@ export class PeerThreadsService {
     const decision = sender.threadActions({ projectId, callerLevel: "full-access" });
     if (decision.status !== "allowed" || decision.ceiling === "plan") return undefined;
     const mode = this.#options.host.readProject(projectId)?.type;
-    return mode === "work" || mode === "code" ? mode : undefined;
+    return mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout ? mode : undefined;
   }
 
   grant(signed: MemberSignedRequest): PeerThreadsGrantOutcome {
@@ -475,7 +482,7 @@ export class PeerThreadsService {
       return { status: "refused", kind: "unauthorized" };
     }
     const requestedLevel = request.callerLevel ?? "full-access";
-    let ceiling: WorkAccess | undefined;
+    let ceiling: FolderThreadAccess | undefined;
     if (request.projectId !== undefined) {
       const actDecision = sender.threadActions({
         projectId: request.projectId,
@@ -495,7 +502,8 @@ export class PeerThreadsService {
     } else if (sender.mayDo.threadActions !== undefined) {
       const grantLevel = sender.mayDo.threadActions.level;
       ceiling =
-        request.callerLevel !== undefined && workAccessWithin(request.callerLevel, grantLevel)
+        request.callerLevel !== undefined &&
+        folderThreadAccessWithin(request.callerLevel, grantLevel)
           ? request.callerLevel
           : grantLevel;
     }
@@ -589,7 +597,7 @@ export class PeerThreadsService {
     if (
       actions === undefined ||
       project === undefined ||
-      (project.type !== "work" && project.type !== "code") ||
+      (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout) ||
       !this.#projectAdmitted(request.projectId)
     ) {
       return refuse();
@@ -659,7 +667,7 @@ export class PeerThreadsService {
       if (
         grantNow === undefined ||
         started === undefined ||
-        !workAccessWithin(started.level, grantNow)
+        !folderThreadAccessWithin(started.level, grantNow)
       ) {
         startsAboveGrant.add(threadId);
         return "above-grant";
@@ -718,7 +726,12 @@ export class PeerThreadsService {
     sender: Extract<AuthenticatedMemberSender, { readonly status: "member" }>,
     request: ReturnType<typeof decodePeerThreadActRequest>,
     actions: PeerThreadActionsHostPort,
-    target: { readonly mode: "work" | "code"; readonly level: WorkAccess } | undefined,
+    target:
+      | {
+          readonly mode: FolderBoundRoute;
+          readonly level: FolderThreadAccess;
+        }
+      | undefined,
     entry: Omit<HubThreadActionPayload, "occurredAt" | "outcome">,
     refuse: () => PeerThreadsActOutcome,
   ): Promise<PeerThreadsActOutcome> {
@@ -794,14 +807,15 @@ export class PeerThreadsService {
   }
 
   /**
-   * Only active Work and Code Projects with no provider rule (`mode === "all"`)
+   * Only active folder and checkout Projects with no provider rule (`mode === "all"`)
    * answer cross-computer reads, because this host cannot verify which model
    * the remote asking thread is running.
    */
   #projectAdmitted(projectId: ProjectId): boolean {
     const project = this.#options.host.readProject(projectId);
     if (project === undefined) return false;
-    if (project.type !== "code" && project.type !== "work") return false;
+    if (project.type !== THREAD_ROUTE.checkout && project.type !== THREAD_ROUTE.folder)
+      return false;
     if (project.lifecycle !== "active") return false;
     return effectiveProjectProviderPolicy(project).mode === "all";
   }

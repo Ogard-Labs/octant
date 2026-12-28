@@ -41,7 +41,7 @@ describe("Inbox work presentation", () => {
     ).toMatchObject({ working: 1, needsAttention: 2 });
   });
 
-  it("lists what needs the person first on the home, leaving Chat threads to the full list", () => {
+  it("lists what needs the person first on the home, leaving text threads to the full list", () => {
     const ids = inboxPriorityRows(
       [
         row("code", "archived", "code-recent"),

@@ -1,5 +1,5 @@
-import type { ThreadMessageQueueScope, WindowId, WorkAccess } from "@octant/contracts";
-import { workAccessWithin } from "@octant/domain";
+import type { ThreadMessageQueueScope, WindowId, FolderThreadAccess } from "@octant/contracts";
+import { folderThreadAccessWithin } from "@octant/domain";
 import { isRoutineHostScope } from "../routineHostScope";
 
 /**
@@ -7,8 +7,8 @@ import { isRoutineHostScope } from "../routineHostScope";
  * both in Work's words, which Code's levels map to.
  */
 export interface SteeredTurnLevels {
-  readonly running: WorkAccess;
-  readonly own: WorkAccess;
+  readonly running: FolderThreadAccess;
+  readonly own: FolderThreadAccess;
 }
 
 export interface PersonSteeringOptions {
@@ -57,7 +57,8 @@ export function createPersonSteering(
     if (options.isRestrictedDevice(scopeId)) return undefined;
     const levels = options.levels(scope, scopeId);
     if (levels === undefined) return undefined;
-    if (levels !== "none" && !workAccessWithin(levels.running, levels.own)) return undefined;
+    if (levels !== "none" && !folderThreadAccessWithin(levels.running, levels.own))
+      return undefined;
     const release = options.holdToDevice(String(scope.threadId));
     return release === undefined ? undefined : { declined: release };
   };

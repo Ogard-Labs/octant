@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  createMobileChatWithFirstTurn,
+  createMobileTextThreadWithFirstTurn,
   listAllHostsMobileInbox,
-  loadMobileChatThread,
+  loadMobileFolderlessThread,
 } from "@octant/client-runtime";
 import { createOfflineMobileDemo } from "./offlineMobileDemo";
-import { runChatEventLoop } from "../inbox/thread/chatEventLoop";
+import { runFolderlessEventLoop } from "../inbox/thread/folderlessEventLoop";
 
 vi.mock("react-native", () => ({ AppState: { currentState: "active" } }));
 
@@ -28,11 +28,14 @@ it("keeps sample interactions offline and resets them on a new demo visit", asyn
   const before = await listAllHostsMobileInbox(scenario.transports);
   expect(before.failures).toEqual([]);
   expect(before.rows.length).toBeGreaterThan(0);
-  const row = await createMobileChatWithFirstTurn({ transport, prompt: "Plan a sample task" });
+  const row = await createMobileTextThreadWithFirstTurn({
+    transport,
+    prompt: "Plan a sample task",
+  });
   expect((await listAllHostsMobileInbox(scenario.transports)).rows).toHaveLength(
     before.rows.length + 1,
   );
-  const thread = await loadMobileChatThread(transport, row.threadId);
+  const thread = await loadMobileFolderlessThread(transport, row.threadId);
   expect(thread.contents).toEqual(
     expect.arrayContaining([expect.objectContaining({ role: "user", body: "Plan a sample task" })]),
   );
@@ -68,9 +71,9 @@ it("keeps an offline sample thread connected when native responses cannot expose
   const controller = new AbortController();
   const reconnecting = vi.fn();
   const screen = {
-    view: await loadMobileChatThread(transport, "40000000-0000-4000-8000-000000000001"),
+    view: await loadMobileFolderlessThread(transport, "40000000-0000-4000-8000-000000000001"),
   };
-  const loop = runChatEventLoop({
+  const loop = runFolderlessEventLoop({
     transport,
     threadId: "40000000-0000-4000-8000-000000000001",
     view: () => screen.view,

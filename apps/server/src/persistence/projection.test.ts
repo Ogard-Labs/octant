@@ -201,7 +201,7 @@ describe("projection replay", () => {
     connection
       .prepare(
         `INSERT INTO event_journal (
-           event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+           event_id, stream, aggregate_id, aggregate_version, event_name,
            event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
          ) VALUES ('other-row', 'other-fixture', 'other', 1, 'unregistered.frame@1', 1,
            'correlation', 'system', 'actor', ?, '{}')`,

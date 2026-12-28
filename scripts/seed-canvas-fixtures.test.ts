@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeChatThreadId, decodeProjectId } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId } from "@octant/contracts";
 import { validateCanvasDefinition } from "@octant/domain";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import {
   makePersistenceLive,
   type PersistenceService,
 } from "../apps/server/src/persistence/persistenceService";
-import { CHAT_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/chatProjection";
+import { FOLDERLESS_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/folderlessThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../apps/server/src/shellService";
 import { CANVAS_FIXTURE_NAMES, SEED_MARKER_FILE, seedCanvasFixtures } from "./seed-canvas-fixtures";
 
@@ -50,7 +50,7 @@ describe("seeding Canvas fixtures", () => {
 
     const reopened = await inspect(dataDirectory, (persistence) =>
       outcome.threads.map((seeded) => {
-        const view = persistence.readChatThreadView(decodeChatThreadId(seeded.threadId));
+        const view = persistence.readFolderlessThreadView(decodeThreadId(seeded.threadId));
         const canvases = persistence.canvasProjection.byThread({
           mode: "chat",
           threadId: seeded.threadId,
@@ -114,9 +114,9 @@ describe("seeding Canvas fixtures", () => {
     if (outcome.status !== "seeded")
       throw new Error(`Expected a seeded directory: ${outcome.message}`);
     const threads = await inspect(dataDirectory, (persistence) =>
-      persistence.readChatThreads().map((thread) => ({
+      persistence.readThreadsWithoutFolder().map((thread) => ({
         id: String(thread.id),
-        turns: persistence.readChatThreadView(thread.id)?.turns.length,
+        turns: persistence.readFolderlessThreadView(thread.id)?.turns.length,
       })),
     );
     expect(threads).toEqual([{ id: outcome.threads[0]?.threadId, turns: 1 }]);
@@ -132,12 +132,15 @@ describe("seeding Canvas fixtures", () => {
     const now = new Date(Date.now() - 60_000).toISOString();
     await inspect(dataDirectory, (persistence) =>
       persistence.journal.append({
-        aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
+        aggregate: {
+          aggregateType: "text-settings",
+          aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID,
+        },
         expectedVersion: 0,
         events: [
           {
             eventId: crypto.randomUUID(),
-            eventName: "chat.settings-updated@1",
+            eventName: "text.settings-updated@1",
             eventVersion: 1,
             correlationId: crypto.randomUUID(),
             actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
@@ -160,7 +163,9 @@ describe("seeding Canvas fixtures", () => {
     await expect(
       seedCanvasFixtures({ dataDirectory, fixtures: ["document"] }),
     ).resolves.toMatchObject({ status: "seeded" });
-    const settings = await inspect(dataDirectory, (persistence) => persistence.readChatSettings());
+    const settings = await inspect(dataDirectory, (persistence) =>
+      persistence.readFolderlessSettings(),
+    );
     expect(settings).toMatchObject({
       aggregateVersion: 2,
       settings: { defaultResearchEnabled: false, defaultPersonalityInstructions: "Keep it short." },

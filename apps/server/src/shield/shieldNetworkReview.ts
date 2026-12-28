@@ -64,7 +64,7 @@ export async function shieldAllowsNetwork(
 /**
  * Octant Shield as the provider runtime network's reviewer. The launch names
  * its thread directly (a Work request's session) or by its provider session,
- * which a running Code turn holds; a launch whose thread neither names gets
+ * which a running checkout turn holds; a launch whose thread neither names gets
  * `ask`. Shield's allow lets the host through for that launch alone.
  */
 export function createShieldRuntimeNetworkReviewer(input: {

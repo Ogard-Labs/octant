@@ -40,8 +40,8 @@ export interface PlaybookRouteDependencies {
     "runsOf" | "playbooksOf" | "deletePlaybook" | "actAsPerson" | "limits" | "setLimits"
   >;
   readonly windowAuthorityStore: WindowAuthorityStore;
-  /** A Code thread as the host holds it, read once per request and never from the request. */
-  readonly readCodeThread: (
+  /** A checkout thread as the host holds it, read once per request and never from the request. */
+  readonly readThreadWithCheckout: (
     threadId: string,
   ) => { readonly projectId: string; readonly lifecycle: string } | undefined;
   /** Whether the window's Code workspace holds this Project, the same rule as a thread's plan. */
@@ -100,7 +100,7 @@ export function createPlaybookRouteHandler(dependencies: PlaybookRouteDependenci
       return json(notThePerson(), 403, origin);
     }
     const projectOf = (threadId: string): string | undefined =>
-      codeThreadProject(dependencies, threadId, windowId, principal);
+      checkoutThreadProject(dependencies, threadId, windowId, principal);
 
     if (request.method === "GET" && url.pathname === PLAYBOOKS_PATH) {
       const threadId = url.searchParams.get("threadId") ?? "";
@@ -153,17 +153,17 @@ export function createPlaybookRouteHandler(dependencies: PlaybookRouteDependenci
 }
 
 /**
- * The Project of an active Code thread the caller may act on. A window reaches
+ * The Project of an active checkout thread the caller may act on. A window reaches
  * a thread on the Project its Code workspace holds; a device the host's person
- * paired has no workspace on the host, so it reaches any active Code thread.
+ * paired has no workspace on the host, so it reaches any active checkout thread.
  */
-function codeThreadProject(
+function checkoutThreadProject(
   dependencies: PlaybookRouteDependencies,
   threadId: string,
   windowId: WindowId,
   principal: ClientPrincipal,
 ): string | undefined {
-  const thread = dependencies.readCodeThread(threadId);
+  const thread = dependencies.readThreadWithCheckout(threadId);
   if (thread === undefined || thread.lifecycle !== "active") return undefined;
   if (principal.kind === "remote-device") return thread.projectId;
   return dependencies.windowHoldsCodeProject(windowId, thread.projectId)

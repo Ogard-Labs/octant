@@ -304,7 +304,7 @@ describe("thread goal policy", () => {
       } as const;
       const stale = { ...both, goal: changed };
       expect(() => applyThreadGoalCommand(stale, complete, later, "code")).toThrow(
-        "Every Code goal criterion",
+        "Meet every goal criterion",
       );
       // A person's explicit Work completion is independent of Code checks.
       expect(applyThreadGoalCommand(stale, complete, later, "work").goal?.status).toBe("complete");

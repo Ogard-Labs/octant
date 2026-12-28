@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -19,7 +20,7 @@ import {
   decodeAndroidEmulatorId,
   decodeAndroidEmulatorRequest,
   LOCAL_TOOL_HOST_ID,
-  type CodeThread,
+  type ThreadWithCheckout,
   type DeviceAccessLevel,
 } from "@octant/contracts";
 import type {
@@ -53,7 +54,7 @@ export interface AndroidEmulatorSurfacePanelProps {
   readonly onTarget?: ReportRemoteTarget;
   readonly transport: MobileRemoteTransport;
   readonly thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "checkoutId" | "projectId" | "providerInstanceId" | "executionPolicy"
   >;
   readonly actsAsHostPerson: boolean;
@@ -129,7 +130,7 @@ export function androidActionPayloadFromGesture(gesture: SimulatorGesture):
 }
 
 /**
- * A Code thread's Android emulator on the phone: discovers booted emulators,
+ * A checkout thread's Android emulator on the phone: discovers booted emulators,
  * streams the live screen on `colors.instrumentWell`, and sends taps, swipes,
  * typing, Rotate, Home, and Back under the thread's access posture.
  */
@@ -141,7 +142,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
   const authority = useMemo(
     () => ({
       hostId: LOCAL_TOOL_HOST_ID,
-      mode: "code" as const,
+      mode: THREAD_ROUTE.checkout,
       projectId: thread.projectId,
       providerInstanceId: thread.providerInstanceId,
       extension: { kind: "core" as const },

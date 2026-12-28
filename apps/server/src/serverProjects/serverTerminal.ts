@@ -4,7 +4,7 @@ import {
   spawnHostPty,
   type PtyProcess,
   type TerminalProcessHandle,
-} from "../code/terminalProcessPort";
+} from "../checkout/terminalProcessPort";
 import {
   serverRemoteCommand,
   type ServerAddress,

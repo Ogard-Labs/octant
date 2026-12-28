@@ -29,7 +29,10 @@ import {
 } from "@octant/contracts";
 import { ComposerInput, type ComposerInputElement } from "./ComposerInput";
 import type { PickerGroup } from "@octant/domain";
-import { serverConnectorReach, type ServerConnectorReach } from "../chat/useServerConnectorReach";
+import {
+  serverConnectorReach,
+  type ServerConnectorReach,
+} from "../folderless/useServerConnectorReach";
 
 const COMMANDS: ReadonlyArray<OctantCommand> = [
   {

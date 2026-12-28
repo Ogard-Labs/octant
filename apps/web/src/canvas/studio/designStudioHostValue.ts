@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_MAX_BLOCKS,
   decodeCanvasBlockId,
@@ -7,10 +8,10 @@ import {
 import { CanvasDesignFrameId } from "@octant/contracts/canvas-identity";
 import { Schema } from "effect";
 import {
-  MAX_CHAT_TURN_CANVAS_SELECTIONS,
+  MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { PickerGroup } from "@octant/domain";
 import type { CanvasSelectionWithoutId } from "../canvasCommentAgentTurn";
 import type { DesignStudioAgentOutcome, DesignStudioHost } from "./designStudioHost";
@@ -147,7 +148,7 @@ export function designStudioTurnSelections(input: {
         },
       ];
     })
-    .slice(0, MAX_CHAT_TURN_CANVAS_SELECTIONS - 1);
+    .slice(0, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS - 1);
   return [first, ...rest];
 }
 
@@ -230,7 +231,7 @@ export interface DesignStudioHostInput {
   readonly canvasId: CanvasContextSelection["canvasId"];
   readonly versionId: CanvasContextSelection["versionId"];
   readonly sequence: number;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly activeBlockId: string;
   readonly onSelectPage: (blockId: string) => void;
   /** Adds a page; absent where the Canvas cannot be edited. */
@@ -291,8 +292,8 @@ export interface DesignStudioHostInput {
    * has moved since.
    */
   readonly heldAsks?: Map<string, HeldStudioAsk>;
-  /** Opens a Code thread draft in the Canvas's Project; absent without one. */
-  readonly startCodeThread?: (prompt: string) => void;
+  /** Opens a checkout thread draft in the Canvas's Project; absent without one. */
+  readonly startCheckoutThread?: (prompt: string) => void;
   readonly phoneLink?: string;
   readonly sendToPhone?: DesignStudioHost["sendToPhone"];
   readonly exportFrames?: DesignStudioHost["exportFrames"];
@@ -314,7 +315,7 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
     message: "This design is no longer on the artifact.",
   };
   const send = input.send;
-  const workLike = input.mode === "work" || input.mode === "code";
+  const workLike = input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout;
   const host: {
     -readonly [Key in keyof DesignStudioHost]: DesignStudioHost[Key];
   } = {
@@ -551,12 +552,12 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
       };
     }
   }
-  const startCodeThread = input.startCodeThread;
-  if (startCodeThread !== undefined) {
+  const startCheckoutThread = input.startCheckoutThread;
+  if (startCheckoutThread !== undefined) {
     host.buildInCode = (request) => {
       const block = blockOf(request.blockId);
       if (block === undefined) return;
-      startCodeThread(
+      startCheckoutThread(
         studioBuildInCodePrompt({
           canvas: promptCanvas(input.definition, String(input.canvasId), input.sequence, block),
           frameIds: request.frameIds,

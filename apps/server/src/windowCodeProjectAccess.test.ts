@@ -3,7 +3,10 @@ import { decodeWorkspaceTab } from "@octant/contracts/shell";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { describe, expect, it } from "vitest";
-import { windowCanAccessCodeProject, windowCanAccessWorkProject } from "./windowCodeProjectAccess";
+import {
+  windowCanAccessCheckoutProject,
+  windowCanAccessFolderProject,
+} from "./windowCodeProjectAccess";
 
 const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-00000000c001"),
@@ -11,13 +14,13 @@ const ids = {
   other: decodeProjectId("00000000-0000-4000-8000-00000000c011"),
 };
 
-function activeCodeProjects(...projectIds: ReadonlyArray<ProjectId>) {
+function activeCheckoutProjects(...projectIds: ReadonlyArray<ProjectId>) {
   const allowed = new Set(projectIds.map(String));
   return (projectId: ProjectId) => allowed.has(String(projectId));
 }
 
-describe("windowCanAccessCodeProject", () => {
-  it("refuses a window bound to one Code Project from accessing a different active Code Project", () => {
+describe("windowCanAccessCheckoutProject", () => {
+  it("refuses a window bound to one checkout Project from accessing a different active checkout Project", () => {
     const workspace = defaultWindowWorkspace(ids.window);
     const bound = {
       ...workspace,
@@ -28,15 +31,15 @@ describe("windowCanAccessCodeProject", () => {
     };
 
     expect(
-      windowCanAccessCodeProject({
+      windowCanAccessCheckoutProject({
         workspace: bound,
         projectId: ids.other,
-        hasActiveCodeProject: activeCodeProjects(ids.bound, ids.other),
+        hasActiveCheckoutProject: activeCheckoutProjects(ids.bound, ids.other),
       }),
     ).toBe(false);
   });
 
-  it("allows a bound window to access its own active Code Project", () => {
+  it("allows a bound window to access its own active checkout Project", () => {
     const workspace = defaultWindowWorkspace(ids.window);
     const bound = {
       ...workspace,
@@ -47,32 +50,32 @@ describe("windowCanAccessCodeProject", () => {
     };
 
     expect(
-      windowCanAccessCodeProject({
+      windowCanAccessCheckoutProject({
         workspace: bound,
         projectId: ids.bound,
-        hasActiveCodeProject: activeCodeProjects(ids.bound, ids.other),
+        hasActiveCheckoutProject: activeCheckoutProjects(ids.bound, ids.other),
       }),
     ).toBe(true);
   });
 
-  it("refuses an unbound window access to an active Code Project until that window binds one", () => {
+  it("refuses an unbound window access to an active checkout Project until that window binds one", () => {
     expect(
-      windowCanAccessCodeProject({
+      windowCanAccessCheckoutProject({
         workspace: defaultWindowWorkspace(ids.window),
         projectId: ids.other,
-        hasActiveCodeProject: activeCodeProjects(ids.bound, ids.other),
+        hasActiveCheckoutProject: activeCheckoutProjects(ids.bound, ids.other),
       }),
     ).toBe(false);
     expect(
-      windowCanAccessCodeProject({
+      windowCanAccessCheckoutProject({
         workspace: undefined,
         projectId: ids.other,
-        hasActiveCodeProject: activeCodeProjects(ids.other),
+        hasActiveCheckoutProject: activeCheckoutProjects(ids.other),
       }),
     ).toBe(false);
   });
 
-  it("never grants a bound window an inactive Code Project even when the ids match", () => {
+  it("never grants a bound window an inactive checkout Project even when the ids match", () => {
     const workspace = defaultWindowWorkspace(ids.window);
     const bound = {
       ...workspace,
@@ -83,10 +86,10 @@ describe("windowCanAccessCodeProject", () => {
     };
 
     expect(
-      windowCanAccessCodeProject({
+      windowCanAccessCheckoutProject({
         workspace: bound,
         projectId: ids.bound,
-        hasActiveCodeProject: activeCodeProjects(),
+        hasActiveCheckoutProject: activeCheckoutProjects(),
       }),
     ).toBe(false);
   });
@@ -126,7 +129,7 @@ describe("a window showing panes of several Projects", () => {
   };
 
   it("reaches a Project shown in one of its Code panes, and no Project it does not show", () => {
-    const active = activeCodeProjects(ids.bound, ids.other, third);
+    const active = activeCheckoutProjects(ids.bound, ids.other, third);
     const shown = withPane("code", ids.other);
     for (const [projectId, expected] of [
       [ids.bound, true],
@@ -134,20 +137,24 @@ describe("a window showing panes of several Projects", () => {
       [third, false],
     ] as const) {
       expect(
-        windowCanAccessCodeProject({ workspace: shown, projectId, hasActiveCodeProject: active }),
+        windowCanAccessCheckoutProject({
+          workspace: shown,
+          projectId,
+          hasActiveCheckoutProject: active,
+        }),
       ).toBe(expected);
     }
     // Once the pane shows the lead's Project again, the other is out of reach.
     expect(
-      windowCanAccessCodeProject({
+      windowCanAccessCheckoutProject({
         workspace: withPane("code", undefined),
         projectId: ids.other,
-        hasActiveCodeProject: active,
+        hasActiveCheckoutProject: active,
       }),
     ).toBe(false);
   });
 
-  it("reaches a server Work Project shown beside a local one only while its pane shows it", () => {
+  it("reaches a server folder Project shown beside a local one only while its pane shows it", () => {
     const shown = withPane("work", ids.other);
     const pane = shown.layouts.work;
     if (pane.kind !== "pane") throw new Error("expected pane");
@@ -165,19 +172,32 @@ describe("a window showing panes of several Projects", () => {
         },
       },
     };
-    expect(windowCanAccessWorkProject({ workspace: serverPane, projectId: ids.other })).toBe(true);
-    expect(windowCanAccessWorkProject({ workspace: serverPane, projectId: ids.bound })).toBe(true);
+    expect(windowCanAccessFolderProject({ workspace: serverPane, projectId: ids.other })).toBe(
+      true,
+    );
+    expect(windowCanAccessFolderProject({ workspace: serverPane, projectId: ids.bound })).toBe(
+      true,
+    );
     expect(
-      windowCanAccessWorkProject({ workspace: withPane("work", undefined), projectId: ids.other }),
+      windowCanAccessFolderProject({
+        workspace: withPane("work", undefined),
+        projectId: ids.other,
+      }),
     ).toBe(false);
   });
 
-  it("reaches a Work Project shown in one of its Work panes only while the pane shows it", () => {
+  it("reaches a folder Project shown in one of its Work panes only while the pane shows it", () => {
     expect(
-      windowCanAccessWorkProject({ workspace: withPane("work", ids.other), projectId: ids.other }),
+      windowCanAccessFolderProject({
+        workspace: withPane("work", ids.other),
+        projectId: ids.other,
+      }),
     ).toBe(true);
     expect(
-      windowCanAccessWorkProject({ workspace: withPane("work", undefined), projectId: ids.other }),
+      windowCanAccessFolderProject({
+        workspace: withPane("work", undefined),
+        projectId: ids.other,
+      }),
     ).toBe(false);
   });
 });

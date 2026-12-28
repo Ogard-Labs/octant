@@ -147,7 +147,7 @@ export const decodeExtensionLifecycleEvent = Schema.decodeUnknownSync(
 );
 
 /**
- * A plugin pinned to a Project: offered on every Work or Code turn there
+ * A plugin pinned to a Project: offered on every folder or checkout turn there
  * without a per-send selection. One aggregate per Project, like grants.
  */
 export const EXTENSION_PROJECT_PIN_AGGREGATE = "extension-project-pin";

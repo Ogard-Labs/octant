@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { SideChatSidecar } from "@octant/contracts";
 
@@ -11,7 +12,7 @@ export type SideChatSource = NonNullable<MobileInboxRow["sideChat"]>;
 export function sideChatRow(source: MobileInboxRow, sidecar: SideChatSidecar): MobileInboxRow {
   return {
     hostId: source.hostId,
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: String(sidecar.sidecarThreadId),
     title: sidecar.title,
     status: "active",

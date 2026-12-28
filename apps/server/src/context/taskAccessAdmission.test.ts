@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { createContextClient } from "@octant/client-runtime/context-client";
-import type { CodeThread, Project } from "@octant/contracts";
-import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import type { ThreadWithCheckout, Project } from "@octant/contracts";
+import { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import { createTaskAccessSubjectReader } from "./taskAccessSubject";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { describe, expect, it, vi } from "vitest";
@@ -26,7 +26,7 @@ const scope = decodeWindowId("82000000-0000-4000-8000-000000000001");
 const project = decodeProjectId("82000000-0000-4000-8000-000000000020");
 const otherProject = decodeProjectId("82000000-0000-4000-8000-000000000021");
 const subject = decodeContextSubjectRef({
-  aggregateType: "code-thread",
+  aggregateType: "thread.checkout",
   aggregateId: "82000000-0000-4000-8000-000000000002",
 });
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -60,7 +60,7 @@ function setup(remote = false) {
   const access = new CodeProjectAccess({
     readWorkspace: () => (remote ? undefined : workspace),
     isWindowLive: () => store.listWindowIds().some((id) => id === scope),
-    hasActiveCodeProject: (id) => projectActive && id === project,
+    hasActiveCheckoutProject: (id) => projectActive && id === project,
   });
   const privateRead = vi.fn(() => undefined);
   const subjectReader = createTaskAccessSubjectReader({
@@ -73,7 +73,7 @@ function setup(remote = false) {
         autoApprove: true,
         providerInstanceId: decodeProviderInstanceId("82000000-0000-4000-8000-000000000010"),
         modelId: decodeProviderModelId("main-model"),
-      }) as unknown as CodeThread,
+      }) as unknown as ThreadWithCheckout,
     work: () => undefined,
     project: () =>
       ({
@@ -81,9 +81,9 @@ function setup(remote = false) {
         type: "code",
         lifecycle: projectActive ? "active" : "archived",
       }) as unknown as Project,
-    codeSettings: () => undefined,
-    workSettings: () => undefined,
-    canAccessCodeProject: (scopeId, projectId) => access.canAccessProject(scopeId, projectId),
+    checkoutSettings: () => undefined,
+    folderSettings: () => undefined,
+    canAccessCheckoutProject: (scopeId, projectId) => access.canAccessProject(scopeId, projectId),
     session: new CodeSessionAuthorityStore(),
     activeCode: (thread) => ({ ...thread, executionPolicy: "plan" }),
     runningWork: () => undefined,

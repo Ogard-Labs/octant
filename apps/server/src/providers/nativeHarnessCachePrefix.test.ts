@@ -35,7 +35,7 @@ function chatChunk(delta: Record<string, unknown>, finishReason: string | null =
   };
 }
 
-function chatStream(text: string): Response {
+function folderlessStream(text: string): Response {
   const chunks = [
     chatChunk({ role: "assistant", content: text }),
     chatChunk({}, "stop"),
@@ -167,7 +167,7 @@ function harnessDriver(bodies: string[]): ProviderDriver {
   const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     if (String(url).endsWith("/models")) return new Response(null, { status: 404 });
     bodies.push(String(init?.body));
-    return chatStream(bodies.length === 1 ? "first answer" : "second answer");
+    return folderlessStream(bodies.length === 1 ? "first answer" : "second answer");
   });
   return runOnNativeHarness(
     makeOpenAiCompatibleDriver({

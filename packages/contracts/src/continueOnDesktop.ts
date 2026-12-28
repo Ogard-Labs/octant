@@ -1,6 +1,7 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
-import { CodeCheckoutId, CodeDigest, CodeRelativePath } from "./code";
-import { OctantMode } from "./modes";
+import { CodeCheckoutId, CodeDigest, CodeRelativePath } from "./checkoutThreads";
+import { ThreadRoute } from "./threadRoute";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 export const CONTINUE_ON_PHONE_PATH = "/api/threads/continue-on-phone";
@@ -37,7 +38,7 @@ export type ContinuationDesign = typeof ContinuationDesign.Type;
 
 /** A location only. The host supplies the title and Project, never the sending screen. */
 export const DesktopContinuationTarget = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: GuidString,
   turnId: Schema.optional(GuidString),
   message: Schema.optional(ContinuationMessage),
@@ -54,8 +55,9 @@ export const DesktopContinuationTarget = Schema.Struct({
     (target) =>
       (!target.message ||
         (target.turnId !== undefined &&
-          (target.mode === "chat") === (target.message.contentId !== undefined))) &&
-      (target.diff === undefined || (target.mode === "code" && target.turnId === undefined)) &&
+          (target.mode === THREAD_ROUTE.text) === (target.message.contentId !== undefined))) &&
+      (target.diff === undefined ||
+        (target.mode === THREAD_ROUTE.checkout && target.turnId === undefined)) &&
       (target.canvas === undefined || (target.turnId === undefined && target.diff === undefined)),
   ),
 );
@@ -93,10 +95,12 @@ const WorkspaceView = Schema.Literals(["conversation", "review"]);
 const WorkspaceCommand = Schema.Struct({
   kind: Schema.Literal("workspace"),
   action: Schema.Literals(["visit", "read", "enable", "disable"]),
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: GuidString,
   view: WorkspaceView,
-}).check(Schema.makeFilter((input) => input.view !== "review" || input.mode === "code"));
+}).check(
+  Schema.makeFilter((input) => input.view !== "review" || input.mode === THREAD_ROUTE.checkout),
+);
 export type WorkspaceCommand = typeof WorkspaceCommand.Type;
 const WorkspaceStatus = Schema.Struct({ kind: Schema.Literal("workspace-status") });
 const Resume = Schema.Struct({ kind: Schema.Literal("resume"), requestId: GuidString });
@@ -109,7 +113,7 @@ export const WorkspaceContinuity = Schema.Struct({
       title: Schema.String,
       device: Schema.String,
       view: WorkspaceView,
-      mode: OctantMode,
+      mode: ThreadRoute,
     }),
   ),
 });

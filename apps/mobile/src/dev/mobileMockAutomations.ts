@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
   decodeAutomationThreadDefinition,
@@ -49,8 +50,8 @@ interface MockAutomationIds {
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly codeCheckout: PreparedCodeCheckoutFact["checkout"];
   /** Threads the sample computers hold, so opening a run opens one. */
-  readonly workThreadId: string;
-  readonly codeThreadId: string;
+  readonly folderThreadId: string;
+  readonly checkoutThreadId: string;
 }
 
 interface SeededRun {
@@ -62,7 +63,7 @@ interface SeededRun {
 interface Seed {
   readonly name: string;
   readonly task: string;
-  readonly mode: "work" | "code";
+  readonly mode: typeof THREAD_ROUTE.folder | typeof THREAD_ROUTE.checkout;
   readonly trigger: AutomationTriggerFormValue;
   readonly lifecycle?: "paused" | "archived";
   readonly blockedReason?: "provider-capability-mismatch";
@@ -89,7 +90,7 @@ function seedsFor(hostId: string, ids: MockAutomationIds, clock: SampleClock, ti
     {
       name: "Morning summary",
       task: "Read what changed since yesterday and write a five-line summary in notes/today.md.",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       trigger: weekly([1, 2, 3, 4, 5], "08:00"),
       runs: [
         DONE,
@@ -103,7 +104,7 @@ function seedsFor(hostId: string, ids: MockAutomationIds, clock: SampleClock, ti
     {
       name: "Nightly dependency check",
       task: "Check for dependency updates, run the tests and open a pull request if they pass.",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       trigger: weekly([1, 2, 3, 4, 5, 6, 7], "02:00"),
       runs: [
         DONE,
@@ -114,14 +115,14 @@ function seedsFor(hostId: string, ids: MockAutomationIds, clock: SampleClock, ti
     {
       name: "Send the launch update",
       task: "Post the launch status to the team page.",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       trigger: once(90),
       runs: [{ lifecycle: "awaiting-confirmation" }],
     },
     {
       name: "Watch the export job",
       task: "Look at the newest export log and say whether it finished.",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       trigger: {
         kind: "interval",
         intervalMinutes: 60,
@@ -132,7 +133,7 @@ function seedsFor(hostId: string, ids: MockAutomationIds, clock: SampleClock, ti
     {
       name: "Release notes draft",
       task: "Draft release notes from the week's merged pull requests.",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       trigger: weekly([5], "15:00"),
       lifecycle: "paused",
       runs: [DONE],
@@ -140,14 +141,14 @@ function seedsFor(hostId: string, ids: MockAutomationIds, clock: SampleClock, ti
     {
       name: "Chase the venue deposit",
       task: "Check whether the venue deposit was approved.",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       trigger: once(60 * 26),
       runs: [DONE],
     },
     {
       name: "Old stand-up notes",
       task: "Collect the stand-up notes.",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       trigger: weekly([1], "10:00"),
       lifecycle: "archived",
     },
@@ -156,13 +157,13 @@ function seedsFor(hostId: string, ids: MockAutomationIds, clock: SampleClock, ti
     {
       name: "Monday cost report",
       task: "Summarise last week's costs in reports/costs.md.",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       trigger: weekly([1], "09:00"),
     },
     {
       name: "Tidy old branches",
       task: "List branches merged more than a month ago.",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       trigger: weekly([7], "18:00"),
       lifecycle: "paused",
       blockedReason: "provider-capability-mismatch",
@@ -193,7 +194,7 @@ export function createMockAutomations(hostId: string, ids: MockAutomationIds, cl
     modelConstraints: [],
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
-    compatibleModes: ["chat", "work", "code"],
+    compatibleModes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     version: 1,
     createdAt: clock.earlier,
     updatedAt: clock.earlier,
@@ -205,9 +206,13 @@ export function createMockAutomations(hostId: string, ids: MockAutomationIds, cl
     actorId: ACTOR_ID,
     projects: ids.projects,
     profiles: [profile],
-    providerChoicesByMode: { chat: choices, work: choices, code: choices },
+    providerChoicesByMode: {
+      [THREAD_ROUTE.text]: choices,
+      [THREAD_ROUTE.folder]: choices,
+      [THREAD_ROUTE.checkout]: choices,
+    },
     preparedCodeCheckouts: ids.projects.flatMap((project) =>
-      project.type === "code"
+      project.type === THREAD_ROUTE.checkout
         ? [
             {
               projectId: project.id,
@@ -256,7 +261,7 @@ export function createMockAutomations(hostId: string, ids: MockAutomationIds, cl
     authoritySnapshot: object,
     at: string,
   ) => {
-    const threadId = mode === "code" ? ids.codeThreadId : ids.workThreadId;
+    const threadId = mode === THREAD_ROUTE.checkout ? ids.checkoutThreadId : ids.folderThreadId;
     return {
       threadId,
       dispatchIntent: {

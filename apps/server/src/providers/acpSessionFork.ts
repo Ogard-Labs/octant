@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProviderInstanceId, ProviderResumeCursor } from "@octant/contracts";
 import type { ProviderSessionForkRequest } from "@octant/provider-sdk/driver";
 import { createHash } from "node:crypto";
@@ -43,7 +44,7 @@ export function canForkAcpSource(
     (input.worktree === undefined
       ? source.binding.projectRoot === projectRoot
       : profile.kind === "mistral-vibe" &&
-        input.mode === "code" &&
+        input.mode === THREAD_ROUTE.checkout &&
         input.worktree?.sourceRoot === source.binding.projectRoot &&
         isAbsolute(input.worktree.sourceRoot) &&
         resolve(input.worktree.sourceRoot) === input.worktree.sourceRoot &&

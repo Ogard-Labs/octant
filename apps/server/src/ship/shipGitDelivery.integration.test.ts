@@ -7,20 +7,20 @@ import {
   decodeAggregateVersion,
   decodeCodeCheckoutId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
   GIT_HOST_CREDENTIAL_REFERENCE,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
 import { GIT_BRANCH_SHIP_TARGET_EXTENSION_ID } from "@octant/plugin-host/first-party-plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
-import { GitObservationPort } from "../code/gitObservationPort";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
+import { GitObservationPort } from "../checkout/gitObservationPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -38,7 +38,7 @@ import { createShipRouteHandler } from "./shipRoutes";
 import { ShipService } from "./shipService";
 
 const PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000001001");
-const THREAD_ID = decodeCodeThreadId("00000000-0000-4000-8000-000000001002");
+const THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000001002");
 const CHECKOUT_ID = decodeCodeCheckoutId("00000000-0000-4000-8000-000000001003");
 const WINDOW_ONE = decodeWindowId("00000000-0000-4000-8000-000000001004");
 const WINDOW_TWO = decodeWindowId("00000000-0000-4000-8000-000000001005");
@@ -147,7 +147,7 @@ function setupRealGitFixture() {
     checkoutId: CHECKOUT_ID,
     lifecycle: "active",
     executionPolicy: "approval-gated",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 
   const checkoutRecord = {
     id: CHECKOUT_ID,
@@ -234,7 +234,7 @@ function setupRealGitFixture() {
       clock,
     });
     const checkoutObserver = createShipCheckoutObserver({
-      readCodeThread: (id) => (String(id) === String(THREAD_ID) ? threadRecord : undefined),
+      readThreadWithCheckout: (id) => (String(id) === String(THREAD_ID) ? threadRecord : undefined),
       readCodeCheckout: (id) => (String(id) === String(CHECKOUT_ID) ? checkoutRecord : undefined),
       resolveCheckoutRoot: async () => repoDir,
       gitObservationPort,

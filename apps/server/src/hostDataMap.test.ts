@@ -91,7 +91,7 @@ describe("composeHostDataMap", () => {
     // The host roots its chat stores at <dataDirectory>/chat, so a map that
     // names <dataDirectory>/scratch points at a directory nothing writes.
     expect(decoded.host.caches).toContainEqual({
-      name: "Chat scratch",
+      name: "Scratch space for text conversations",
       location: { kind: "known", path: `${dataDirectory}/chat/scratch` },
     });
     expect(decoded.host.caches).toContainEqual({
@@ -105,7 +105,7 @@ describe("composeHostDataMap", () => {
     // Every directory the confirmed purge sweep reaches outside the journal
     // must be visible in the map, so the map cannot under-state erasure.
     expect(decoded.host.caches).toContainEqual({
-      name: "Chat attachments",
+      name: "Attachments in text conversations",
       location: { kind: "known", path: `${dataDirectory}/chat/threads` },
     });
     for (const relative of [

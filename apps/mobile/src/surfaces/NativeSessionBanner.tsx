@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -21,7 +23,7 @@ import { spokenLocale, t, tShared } from "../language/translate";
 
 export interface NativeSessionBannerProps {
   readonly transport: MobileRemoteTransport | undefined;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly emptyThread: boolean;
   readonly actsAsHostPerson: boolean;
@@ -31,7 +33,7 @@ export interface NativeSessionBannerProps {
 
 /**
  * Says that a thread continues a session started outside Octant, with the
- * conversation it brought along, and on an empty Work or Code thread lets the
+ * conversation it brought along, and on an empty folder or checkout thread lets the
  * host's own person pick such a session to continue.
  */
 export function NativeSessionBanner(props: NativeSessionBannerProps) {
@@ -45,7 +47,7 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
     CodeNativeSessions | WorkNativeSessions | undefined
   > => {
     if (props.transport === undefined) return undefined;
-    return props.mode === "code"
+    return props.mode === THREAD_ROUTE.checkout
       ? loadMobileCodeNativeSessions({ transport: props.transport, threadId: props.threadId })
       : loadMobileWorkNativeSessions({ transport: props.transport, threadId: props.threadId });
   }, [props.mode, props.threadId, props.transport]);
@@ -109,7 +111,7 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
     setNote(undefined);
     try {
       const outcome =
-        props.mode === "code"
+        props.mode === THREAD_ROUTE.checkout
           ? await adoptMobileCodeNativeSession({
               transport: props.transport,
               threadId: props.threadId,

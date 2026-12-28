@@ -15,11 +15,11 @@ import {
   decodeCodeProjectPullRequestRow,
   decodeProjectId,
   decodeWindowId,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
-import { GitlabMergeRequestActions } from "../code/gitlabMergeRequestActions";
-import { gitlabRespond } from "../code/pullRequestExtendedGitlab";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
+import { GitlabMergeRequestActions } from "../checkout/gitlabMergeRequestActions";
+import { gitlabRespond } from "../checkout/pullRequestExtendedGitlab";
 import { createGithubForgeBridge, type GithubForgeBridgePorts } from "./githubForgeBridge";
 import type { ForgeRequestCredential } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";
@@ -610,7 +610,7 @@ describe("forge router", () => {
       baseBranch: "main",
       head: "acme:feature",
     });
-    const threadId = "thread-1" as CodeThreadId;
+    const threadId = "thread-1" as ThreadId;
 
     const onGithub = vi.fn(async () => target("github.com"));
     await router.threadScoped(onGithub).ensure({ threadId, title: "Title", body: "" }, signal);
@@ -1646,7 +1646,7 @@ describe("forge router, GitLab writes", () => {
     const posted: Array<{ readonly path: string; readonly body: unknown }> = [];
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
     const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
-    const threadId = "thread-1" as CodeThreadId;
+    const threadId = "thread-1" as ThreadId;
     const actions = new GitlabMergeRequestActions({
       writes: gitlabRouter(crowdedGitlab(posted)).forgeWrites,
       repository: async () => ({

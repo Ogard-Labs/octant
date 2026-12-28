@@ -5,15 +5,15 @@ import {
   decodeWorkFileListingResult,
   type WorkFileListingEntry,
   type WorkFileListingResult,
-  type WorkThreadId,
+  type ThreadId,
   type WindowId,
   type ProjectId,
 } from "@octant/contracts";
 import { canonicalizeWorkRelativePath } from "@octant/domain";
-import type { WorkThread } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import type { ServerProjectStore } from "./serverProjectStore";
 import type { ServerConnection } from "./serverConnection";
-import { serverWorkProjectOf } from "./serverWorkThreads";
+import { serverWorkProjectOf } from "./serverFolderThreads";
 import { listServerDirectory } from "./serverDirectoryListing";
 
 export interface ServerWorkFileListing {
@@ -21,7 +21,7 @@ export interface ServerWorkFileListing {
   readonly list: (input: {
     readonly windowId: WindowId;
     readonly projectId: ProjectId;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly directory?: string | undefined;
     readonly signal: AbortSignal;
     readonly current: () => boolean;
@@ -33,8 +33,10 @@ export function createServerWorkFileListing(options: {
   readonly store: Pick<ServerProjectStore, "project" | "workProject" | "addressOf">;
   readonly connection: Pick<ServerConnection, "run">;
   readonly thread: (
-    id: WorkThreadId,
-  ) => Pick<WorkThread, "id" | "projectId" | "bindingRevisionId" | "lifecycle"> | undefined;
+    id: ThreadId,
+  ) =>
+    | Pick<ThreadWithFolderGrant, "id" | "projectId" | "bindingRevisionId" | "lifecycle">
+    | undefined;
   readonly canOpen: (windowId: WindowId, threadId: string) => Promise<boolean>;
   readonly clock: () => string;
 }): ServerWorkFileListing {
@@ -52,7 +54,7 @@ export function createServerWorkFileListing(options: {
         project === undefined ||
         String(project.id) !== String(input.projectId)
       )
-        return failed("This Work thread is not bound to that server Project.");
+        return failed("This thread is not bound to that server Project.");
       let directory: string | undefined;
       try {
         directory =
@@ -84,7 +86,7 @@ export function createServerWorkFileListing(options: {
         !(await options.canOpen(input.windowId, String(input.threadId))) ||
         !current()
       )
-        return failed("This server Work folder is unavailable for this window.");
+        return failed("This server folder is unavailable in this window.");
       const listed = await listServerDirectory(
         {
           connection: options.connection,
@@ -104,9 +106,7 @@ export function createServerWorkFileListing(options: {
         !(await options.canOpen(input.windowId, String(input.threadId))) ||
         !current()
       )
-        return failed(
-          "This server Work folder changed while it was being read. Refresh to try again.",
-        );
+        return failed("The server folder changed while it was being read. Refresh to try again.");
       if (listed.status === "failed") return failed(listed.message);
       const entries: WorkFileListingEntry[] = [];
       let truncated = listed.truncated;

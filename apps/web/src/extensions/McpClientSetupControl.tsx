@@ -293,7 +293,7 @@ function McpClientSetupDialog(
               <p className="endpoint-flow__hint">
                 This connector can read all your Drive files with drive.readonly. Write access adds
                 drive.file for files authorized for this app. To select individual files instead,
-                use Choose files in Cloud documents for Work or Code.
+                use Choose files in Cloud documents in a thread with folder access.
               </p>
             ) : google.id === "google-docs" ||
               google.id === "google-sheets" ||

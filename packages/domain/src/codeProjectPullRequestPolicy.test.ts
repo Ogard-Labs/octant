@@ -11,7 +11,7 @@ import {
 
 const octantRepo = { owner: "octant", name: "octant" };
 
-describe("Code Project pull-request policy", () => {
+describe("Checkout Project pull-request policy", () => {
   it("matches a linked thread only on the exact authorized repository and delivery branch or recorded pull-request identity", () => {
     const byBranch = matchLinkedThreadsToPullRequest({
       pullRequest: {

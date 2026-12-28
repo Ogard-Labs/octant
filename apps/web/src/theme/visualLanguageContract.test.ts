@@ -101,7 +101,7 @@ describe("the public-block visual language", () => {
 
   it("keeps the find bar below the transcript's edge fade", () => {
     // The find bar sits below the transcript's edge fade so it is never dimmed.
-    const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
+    const chat = readFileSync(join(webRoot, "styles/conversation.css"), "utf8");
     expect(chat).toMatch(/\.transcript-find \{[^}]*top: var\(--oct-space-3\);/);
   });
 
@@ -139,7 +139,7 @@ describe("the public-block visual language", () => {
 
   it("fades the transcript at its edges and keeps the rail's foot on screen", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    const code = readFileSync(join(webRoot, "styles/code-thread.css"), "utf8");
+    const code = readFileSync(join(webRoot, "styles/checkout-workspace.css"), "utf8");
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rail = readFileSync(join(webRoot, "shell/SidebarRail.tsx"), "utf8");
     // Chat, Work, and Code share one frame, so one fade: text under the pane
@@ -152,7 +152,7 @@ describe("the public-block visual language", () => {
     expect(system).toContain("margin-bottom: calc(-1 * var(--oct-composer-overlap));");
     expect(system).toContain("padding-bottom: calc(32px + var(--oct-composer-overlap, 0px));");
     expect(system).toContain("scroll-padding-bottom: var(--oct-composer-overlap, 0px);");
-    expect(code).not.toMatch(/\.code-thread-workspace__conversation \{[^}]*mask-image/);
+    expect(code).not.toMatch(/\.checkout-workspace__conversation \{[^}]*mask-image/);
     // Only the destinations scroll; Settings and usage stay put, so a short
     // window never cuts the last item through its icon or hides the foot.
     expect(shell).toMatch(/\.sidebar-rail__scroll \{[^}]*overflow-y: auto;[^}]*mask-image:/);
@@ -563,7 +563,7 @@ describe("the public-block visual language", () => {
       [browser, ".browser-find"],
       [read("styles/debug.css"), ".run-debug__toolbar"],
       [read("styles/code.css"), ".code-delivery-pane__toolbar"],
-      [read("code/pull-request-page.css"), ".pr-detail__bar"],
+      [read("checkout/pull-request-page.css"), ".pr-detail__bar"],
     ] as const) {
       expect(rule(source, selector), selector).toMatch(
         /[^-](?:min-)?height:\s*var\(--oct-pane-header-h\);/,
@@ -833,7 +833,7 @@ describe("the public-block visual language", () => {
     );
   });
 
-  it("does not flatten the Code composer into two hairline boxes", () => {
+  it("does not flatten the checkout composer into two hairline boxes", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const styles = readFileSync(join(webRoot, "styles.css"), "utf8");
 
@@ -841,9 +841,9 @@ describe("the public-block visual language", () => {
     // (transparent, no radius, no lift) and boxing the input and row as
     // separate fields is what left Code welcome looking like the old chrome
     // after the shared recipe shipped.
-    expect(shell).not.toMatch(/\.code-composer-adapter__card\s*\{[^}]*box-shadow:\s*none/);
-    expect(shell).not.toMatch(/\.code-composer-adapter__card\s*>\s*\.composer-row\s*\{/);
-    expect(styles).not.toMatch(/\.code-thread-workspace__composer\s*\{[^}]*box-shadow:\s*none/);
+    expect(shell).not.toMatch(/\.checkout-composer-adapter__card\s*\{[^}]*box-shadow:\s*none/);
+    expect(shell).not.toMatch(/\.checkout-composer-adapter__card\s*>\s*\.composer-row\s*\{/);
+    expect(styles).not.toMatch(/\.checkout-workspace__composer\s*\{[^}]*box-shadow:\s*none/);
   });
 
   it("keeps a quiet inset edge and the same soft corners as the prompt grows", () => {
@@ -899,12 +899,12 @@ describe("the public-block visual language", () => {
       /\.composer-row\s*:is\(button:not\(\[data-variant="default"\], \[data-variant="ink"\]\), \[role="combobox"\]\):is\(\s*:hover:not\(:disabled\),\s*\[aria-expanded="true"\]\s*\) \{\s*background: color-mix\(in oklab, var\(--oct-wash-ink\) 8%, transparent\);\s*color: var\(--oct-fg\);/,
     );
     // Full access is the danger ink on the same rules: no fill at rest.
-    const full = block('.composer-row .code-composer-choice__trigger[data-mode="full-access"]');
+    const full = block('.composer-row .checkout-composer-choice__trigger[data-mode="full-access"]');
     expect(full).toContain("color: var(--oct-danger-fg);");
     expect(full).not.toContain("background");
     // No control in the strip carries a chevron.
     expect(system).toMatch(
-      /\.composer-row \.code-composer-choice__chevron,\s*\.composer-row \.composer-model-picker__chevron,[^{]*\{\s*display: none;/,
+      /\.composer-row \.checkout-composer-choice__chevron,\s*\.composer-row \.composer-model-picker__chevron,[^{]*\{\s*display: none;/,
     );
   });
 
@@ -1502,17 +1502,17 @@ describe("the public-block visual language", () => {
 
   it("keeps one transcript rhythm across Chat, Work, and Code", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
+    const chat = readFileSync(join(webRoot, "styles/conversation.css"), "utf8");
     const styles = readFileSync(join(webRoot, "styles.css"), "utf8");
     const transcripts = [
-      "chat/ChatTranscript.tsx",
-      "work/WorkThreadWorkspace.tsx",
-      "code/CodeThreadWorkspace.tsx",
+      "folderless/FolderlessTranscript.tsx",
+      "folder/FolderWorkspace.tsx",
+      "checkout/CheckoutWorkspace.tsx",
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
     const composers = [
-      "chat/ChatComposer.tsx",
-      "work/WorkThreadWorkspace.tsx",
-      "code/CodeThreadWorkspace.tsx",
+      "folderless/FolderlessComposer.tsx",
+      "folder/FolderWorkspace.tsx",
+      "checkout/CheckoutWorkspace.tsx",
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
 
     // The bubble, its time, the reply, the composer frame, its controls, and
@@ -1534,11 +1534,11 @@ describe("the public-block visual language", () => {
     expect(system).toMatch(
       /\.composer-row button,\n\.composer-row \[role="button"\],\n\.composer-row \[role="combobox"\] \{\n  min-height: var\(--oct-composer-cell\);\n  height: var\(--oct-composer-cell\);/,
     );
-    expect(chat).not.toMatch(/\.chat-transcript \.turn-user/);
-    expect(chat).not.toMatch(/\.chat-composer__status \{/);
-    expect(styles).not.toMatch(/\.code-thread-workspace__message--user/);
-    expect(styles).not.toMatch(/\.code-thread-workspace__composer \.composer-(?:input|row)\b/);
-    expect(styles).not.toMatch(/\.code-thread-workspace__status \{/);
+    expect(chat).not.toMatch(/\.conversation-transcript \.turn-user/);
+    expect(chat).not.toMatch(/\.folderless-composer__status \{/);
+    expect(styles).not.toMatch(/\.checkout-workspace__message--user/);
+    expect(styles).not.toMatch(/\.checkout-workspace__composer \.composer-(?:input|row)\b/);
+    expect(styles).not.toMatch(/\.checkout-workspace__status \{/);
     for (const source of transcripts) {
       expect(source).toContain("transcript-scroll");
       expect(source).toContain("turn-user");
@@ -1556,14 +1556,14 @@ describe("the public-block visual language", () => {
   });
 
   it("keeps running text at a measure that follows the width the person chose, and nothing else", () => {
-    const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
+    const chat = readFileSync(join(webRoot, "styles/conversation.css"), "utf8");
     const octant = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // A cap on the wrapper kept tables narrow, so only running text carries
     // one; tables, code and receipts take the whole column.
-    const parts = chat.match(/\.chat-transcript__parts\s*\{[^}]+\}/)?.[0] ?? "";
+    const parts = chat.match(/\.conversation-transcript__parts\s*\{[^}]+\}/)?.[0] ?? "";
     expect(parts).not.toContain("max-width");
     expect(chat).toMatch(
-      /\.chat-rich-text > :is\(p, ul, ol, blockquote, h1, h2, h3, h4\) \{\s*max-width: var\(--oct-thread-prose\);\s*\}/,
+      /\.thread-rich-text > :is\(p, ul, ol, blockquote, h1, h2, h3, h4\) \{\s*max-width: var\(--oct-thread-prose\);\s*\}/,
     );
     // Every Transcript width moves the prose as well as the column. A fixed cap
     // stopped each paragraph at one width whatever the person chose.
@@ -1651,7 +1651,7 @@ describe("the public-block visual language", () => {
     // Dimming a muted role with opacity fell under 4.5:1 on the page.
     for (const selector of [
       "\\.project-threads__more",
-      "\\.draft-thread__hint,\\s*\\.work-composer-adapter__hint",
+      "\\.draft-thread__hint,\\s*\\.folder-composer-adapter__hint",
     ]) {
       expect(rule(shell, selector)).not.toMatch(/opacity/);
     }
@@ -1730,9 +1730,9 @@ describe("the public-block visual language", () => {
 
   it("leads a start screen's strip with where the thread will run, and keeps no row of its own above or below the box", () => {
     for (const path of [
-      "chat/ChatWelcome.tsx",
-      "work/composer/WorkComposerAdapter.tsx",
-      "code/composer/CodeComposerAdapter.tsx",
+      "folderless/FolderlessWelcome.tsx",
+      "folder/composer/FolderComposerAdapter.tsx",
+      "checkout/composer/CheckoutComposerAdapter.tsx",
       "shell/DraftThreadWorkspace.tsx",
     ]) {
       const source = readFileSync(join(webRoot, path), "utf8");
@@ -1795,7 +1795,7 @@ describe("the public-block visual language", () => {
     const terminal = code.match(/\.code-terminal-pane__actions-trigger\s*\{[^}]+\}/)?.[0] ?? "";
     expect(terminal).toContain("width: var(--oct-rail-button-h);");
     expect(terminal).toContain("height: var(--oct-rail-button-h);");
-    for (const file of ["code/CodeFileExplorer.tsx", "work/WorkFilesPanel.tsx"]) {
+    for (const file of ["checkout/CodeFileExplorer.tsx", "folder/WorkFilesPanel.tsx"]) {
       const source = readFileSync(join(webRoot, file), "utf8");
       expect(source).toMatch(/<OctantIconButton[^>]*label="Refresh files"/s);
     }
@@ -2323,7 +2323,7 @@ describe("the public-block visual language", () => {
       }
 
       const palette = readFileSync(join(webRoot, "styles", "palette.css"), "utf8");
-      const chat = readFileSync(join(webRoot, "styles", "chat.css"), "utf8");
+      const chat = readFileSync(join(webRoot, "styles", "conversation.css"), "utf8");
       const rule = (source: string, selector: string) =>
         source.match(
           new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&")} \\{([^}]*)\\}`),
@@ -2336,7 +2336,7 @@ describe("the public-block visual language", () => {
         expect(body).toContain("var(--oct-menu-row-inset)");
       }
       for (const body of [
-        rule(palette, ".chat-composer__command-option > button"),
+        rule(palette, ".folderless-composer__command-option > button"),
         rule(chat, ".thread-mention__option > button"),
       ]) {
         expect(body).toContain("height: var(--oct-menu-row-h);");
@@ -2834,8 +2834,11 @@ describe("shared recipes against the global stylesheets", () => {
     // Each card wears the recipe in its markup ...
     for (const [file, mark] of [
       ["ui/base/OctantAlert.tsx", '"callout--row" : "octant-card"'],
-      ["code/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
-      ["code/ProjectPullRequestReviewPane.tsx", "code-pr-review__merge-confirmation octant-card"],
+      ["checkout/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
+      [
+        "checkout/ProjectPullRequestReviewPane.tsx",
+        "code-pr-review__merge-confirmation octant-card",
+      ],
       ["ui/shadcn/card.tsx", 'default: "octant-card"'],
     ] as const) {
       expect(readFileSync(join(webRoot, file), "utf8"), file).toContain(mark);
@@ -2843,7 +2846,7 @@ describe("shared recipes against the global stylesheets", () => {
     // ... and its own rule lays it out without repainting it.
     for (const [file, selector] of [
       ["styles/octant.css", ".callout"],
-      ["code/project-pull-request-review.css", ".code-pr-review__merge-confirmation"],
+      ["checkout/project-pull-request-review.css", ".code-pr-review__merge-confirmation"],
     ] as const) {
       const css = strip(readFileSync(join(webRoot, file), "utf8"));
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

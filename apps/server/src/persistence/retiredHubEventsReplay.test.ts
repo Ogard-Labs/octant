@@ -237,7 +237,7 @@ describe("retired hub, delegation, and thread-move journal replay", () => {
     applyMigrations(seeded, MIGRATIONS, () => NOW);
     const insert = seeded.prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, actor_kind, actor_id,
         occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'local-user', ?, ?, ?)
@@ -378,7 +378,7 @@ describe("retired hub, delegation, and thread-move journal replay", () => {
     applyMigrations(seeded, MIGRATIONS, () => NOW);
     const insert = seeded.prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, actor_kind, actor_id,
         occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?)
@@ -506,15 +506,15 @@ describe("retired hub, delegation, and thread-move journal replay", () => {
     applyMigrations(seeded, MIGRATIONS, () => NOW);
     const insertEvent = seeded.prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, actor_kind, actor_id,
         occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?)
     `);
     const upsertHead = seeded.prepare(`
-      INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence)
+      INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence)
       VALUES (?, ?, ?, ?)
-      ON CONFLICT(aggregate_type, aggregate_id) DO UPDATE SET
+      ON CONFLICT(stream, aggregate_id) DO UPDATE SET
         aggregate_version = excluded.aggregate_version,
         last_sequence = excluded.last_sequence
     `);

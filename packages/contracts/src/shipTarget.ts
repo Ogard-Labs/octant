@@ -144,7 +144,7 @@ export const ShipTarget = Schema.Struct({
   id: ShipTargetId,
   /** The extension that contributed this target; core contributes none. */
   extensionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
-  /** The Code Project this target was configured for, when scoped to one. */
+  /** The checkout Project this target was configured for, when scoped to one. */
   projectId: Schema.optional(GuidString),
   displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
   destination: ShipDestination,

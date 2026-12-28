@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +31,7 @@ afterEach(() => {
   alerts.shown.length = 0;
 });
 
-const codeThread = {
+const checkoutThread = {
   id: "50000000-0000-4000-8000-000000000001",
   version: 6,
   executionPolicy: "approval-gated",
@@ -92,7 +93,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     const onChanged = vi.fn();
     mount({
       actsAsHostPerson: true,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       transport,
       onChanged,
     });
@@ -106,7 +107,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
 
     expect(sent).toEqual([
       expect.objectContaining({
-        kind: "change-code-thread-access",
+        kind: WIRE_THREAD_COMMAND.checkout.changeAccess,
         executionPolicy: "full-access",
         expectedVersion: 6,
       }),
@@ -119,7 +120,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     const warnings = createFullAccessWarningStore(createInMemoryMobileHostRegistryStorage());
     mount({
       actsAsHostPerson: true,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       transport,
       warnings,
       onChanged: vi.fn(),
@@ -136,7 +137,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     const onChanged = vi.fn();
     mount({
       actsAsHostPerson: true,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       transport,
       onChanged,
     });
@@ -147,7 +148,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     expect(document.body.textContent).toContain("The host did not change this thread's access.");
   });
 
-  it("offers a Work thread Plan and sends it as the Work level change", async () => {
+  it("offers a folder thread Plan and sends it as the Work level change", async () => {
     const { transport, sent } = host("host-w");
     const onChanged = vi.fn();
     mount({
@@ -162,7 +163,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
 
     await press("Plan");
     expect(sent).toEqual([
-      expect.objectContaining({ kind: "change-work-thread-access", access: "plan" }),
+      expect.objectContaining({ kind: WIRE_THREAD_COMMAND.folder.changeAccess, access: "plan" }),
     ]);
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
@@ -172,7 +173,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     const first = host("host-d");
     mount({
       actsAsHostPerson: true,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       transport: first.transport,
       warnings: createFullAccessWarningStore(storage),
       onChanged: vi.fn(),
@@ -189,7 +190,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     const again = host("host-d");
     mount({
       actsAsHostPerson: true,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       transport: again.transport,
       warnings: restarted,
       onChanged: vi.fn(),
@@ -204,7 +205,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     const other = host("host-e");
     mount({
       actsAsHostPerson: true,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       transport: other.transport,
       warnings: restarted,
       onChanged: vi.fn(),
@@ -218,7 +219,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     const { transport } = host("host-c");
     mount({
       actsAsHostPerson: false,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       transport,
       onChanged: vi.fn(),
     });

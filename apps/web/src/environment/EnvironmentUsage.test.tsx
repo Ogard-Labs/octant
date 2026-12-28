@@ -16,7 +16,7 @@ function source(
   overrides: Partial<EnvironmentUsageSource> = {},
 ): EnvironmentUsageSource {
   return {
-    subjectType: "code-thread",
+    subjectType: "thread.checkout",
     subjectId: threadId,
     usageDashboardClient: {
       load: vi.fn(() => new Promise(() => undefined)),
@@ -34,7 +34,7 @@ function renderUsage(usage: EnvironmentUsageSource) {
     <ComposerContextMeterProvider
       fallback={{ limits: [], contextTokens: 68_000, contextWindow: 200_000 }}
       status="ready"
-      subjectKey={`code-thread:${threadId}`}
+      subjectKey={`thread.checkout:${threadId}`}
     >
       <ComposerContextMeterGate enabled>
         <EnvironmentUsage source={usage} />

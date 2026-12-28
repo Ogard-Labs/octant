@@ -1,8 +1,9 @@
 import { Schema } from "effect";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./checkoutThreads";
 import {
   CodeOperationId,
-  CodeTurnChangedFiles,
+  CheckoutTurnChangedFiles,
   GitObjectId,
   boundedNonEmptyText,
   boundedText,
@@ -12,7 +13,7 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /** The host looks up the starting tree in the thread's own turn history. */
 export const CodeChangesSinceMessageQuery = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   turnOperationId: CodeOperationId,
 });
@@ -30,7 +31,7 @@ export const CodeChangesSinceMessageResult = Schema.Union([
     baseline: GitObjectId,
     tree: GitObjectId,
     capturedAt: UtcTimestamp,
-    changedFiles: CodeTurnChangedFiles,
+    changedFiles: CheckoutTurnChangedFiles,
     diff: Schema.Struct({
       text: boundedText(MAX_CHANGES_SINCE_MESSAGE_BYTES),
       truncated: Schema.Boolean,

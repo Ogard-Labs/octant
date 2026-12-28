@@ -1,5 +1,5 @@
 import type { AppleBuildEvidence, AppleSimulatorId, AppleSimulatorRecord } from "@octant/contracts";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId } from "@octant/contracts";
 
 export const APPLE_HOST_RESTART_RECONCILIATION_NOTE =
   "Apple action was interrupted by a host restart and reconciled without claiming success.";
@@ -65,9 +65,9 @@ export interface AppleSimulatorLiveFrameInput {
   readonly toolchainAvailable: boolean;
   readonly frameAttach: AppleSimulatorLiveFrameAttach;
   readonly simulators: ReadonlyArray<AppleSimulatorRecord>;
-  readonly boundThreadId: CodeThreadId;
+  readonly boundThreadId: ThreadId;
   readonly boundCheckoutId: CodeCheckoutId;
-  readonly visibleThreadId: CodeThreadId;
+  readonly visibleThreadId: ThreadId;
   readonly visibleCheckoutId: CodeCheckoutId;
   readonly restartReconciled: boolean;
   readonly latestScreenshot?: {
@@ -139,7 +139,7 @@ export function presentAppleSimulatorLiveFrame(
     return {
       status: "setup",
       title: "Setting up Simulator",
-      message: "Discovering Xcode and Simulator destinations for this Code thread.",
+      message: "Finding Xcode and Simulator destinations for this thread.",
     };
   }
   if (
@@ -150,7 +150,7 @@ export function presentAppleSimulatorLiveFrame(
       status: "unavailable",
       reason: "thread-mismatch",
       title: "Simulator belongs to another thread",
-      message: "This live frame is bound to a different Code thread and checkout.",
+      message: "This live frame belongs to another thread and checkout.",
     };
   }
   const destination = selectLiveDestination(
@@ -185,7 +185,7 @@ export function presentAppleSimulatorLiveFrame(
       reason: "toolchain-missing",
       title: "Simulator is unavailable",
       message:
-        "Install or select Xcode and an iOS Simulator runtime on the Mac that owns this Code thread, then retry.",
+        "Install or select Xcode and an iOS Simulator runtime on the Mac that owns this thread, then retry.",
     };
   }
   if (destination?.state === "booting") {
@@ -231,7 +231,7 @@ export function presentAppleSimulatorLiveFrame(
     status: "unavailable",
     reason: "no-destination",
     title: "Simulator is unavailable",
-    message: "Boot a Simulator destination for this Code thread to open a live frame.",
+    message: "Boot a Simulator for this thread to open a live frame.",
   };
 }
 

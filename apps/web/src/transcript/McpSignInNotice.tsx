@@ -1,7 +1,7 @@
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ThreadMessageQueueItem } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { lazy, Suspense } from "react";
 import type { ComposerExtensionSelection } from "../composer/composerExtensionSelection";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
@@ -13,7 +13,7 @@ const McpSignInNotices = lazy(() =>
 export interface McpSignInNoticeProps {
   /** Absent for a thread shown read-only. */
   readonly client: ExtensionClient | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string | undefined;
   /** The composer's selections, which the next message carries. */
   readonly receipts: ReadonlyArray<ComposerExtensionSelection>;

@@ -1369,32 +1369,32 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   font-size: var(--oct-text-xs);
 }
 
-.project-overview:has(.chat-project-overview--home) .project-overview__toolbar,
-.project-overview:has(.chat-project-overview--home) .project-overview__actions {
+.project-overview:has(.memory-project-overview--home) .project-overview__toolbar,
+.project-overview:has(.memory-project-overview--home) .project-overview__actions {
   border-bottom-color: transparent;
 }
 
-.project-overview:has(.chat-project-overview--home) .project-overview__toolbar {
+.project-overview:has(.memory-project-overview--home) .project-overview__toolbar {
   padding-bottom: 4px;
 }
 
-.project-overview:has(.chat-project-overview--home) .project-overview__name {
+.project-overview:has(.memory-project-overview--home) .project-overview__name {
   width: min(48vw, 420px);
   font-size: var(--oct-text-xl);
   font-weight: var(--oct-weight-medium);
   letter-spacing: -0.03em;
 }
 
-.project-overview:has(.chat-project-overview--home) .project-overview__actions {
+.project-overview:has(.memory-project-overview--home) .project-overview__actions {
   min-height: 0;
   padding-top: 0;
 }
-.chat-project-overview__items .project-button span:last-child {
+.memory-project-overview__items .project-button span:last-child {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
 
-.chat-project-overview__archived > .project-button {
+.memory-project-overview__archived > .project-button {
   min-height: 0;
   padding: 0;
   font-size: var(--oct-text-xs);

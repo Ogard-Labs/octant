@@ -195,7 +195,7 @@ export class PairingDeviceLifecycleService {
     this.#selectAggregateHead = options.connection.prepare(
       `SELECT aggregate_version
        FROM aggregate_heads
-       WHERE aggregate_type = ? AND aggregate_id = ?`,
+       WHERE stream = ? AND aggregate_id = ?`,
     );
     this.#selectDeviceSession = options.connection.prepare(
       `SELECT 1 AS present

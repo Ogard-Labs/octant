@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { searchProjectFilesForWindow } from "../canvasRoutes";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { CanvasProjection } from "./canvasProjection";
-import { liveCodeDirectoryPort } from "../code/codeDirectoryPort";
+import { liveCodeDirectoryPort } from "../checkout/codeDirectoryPort";
 import { searchCanvasProjectFiles } from "./canvasProjectFiles";
 
 const folders: string[] = [];

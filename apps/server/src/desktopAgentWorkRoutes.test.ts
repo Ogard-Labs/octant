@@ -93,7 +93,7 @@ describe("GET /api/desktop/agent-work", () => {
     expect(await handle(new Request("http://127.0.0.1:4567/api/other"))).toBeUndefined();
   });
 
-  it("reports running Chat, Work, and Code turns, child runs, coordinator workers, and earliest routine due time, and drops counts when work ends", async () => {
+  it("reports running folderless, folder, and checkout turns, child runs, coordinator workers, and earliest routine due time, and drops counts when work ends", async () => {
     const liveTurns = new LiveTurnRegistry();
     const coordinatorWorkerIds = new Set<string>(["code-worker-1"]);
     let childRuns = 2;
@@ -105,13 +105,13 @@ describe("GET /api/desktop/agent-work", () => {
       { enabled: true, nextDueAt: null },
     ];
 
-    const chatTurn = liveTurns.tracker("chat-thread-1", "chat-navigation");
-    const workTurn = liveTurns.tracker("work-thread-1", "work-navigation");
-    const codeTurn = liveTurns.tracker("code-thread-1", "code-navigation");
+    const folderlessTurn = liveTurns.tracker("chat-thread-1", "chat-navigation");
+    const folderTurn = liveTurns.tracker("work-thread-1", "work-navigation");
+    const checkoutTurn = liveTurns.tracker("code-thread-1", "code-navigation");
     const workerTurn = liveTurns.tracker("code-worker-1", "code-navigation");
-    chatTurn.begin(NOW.toISOString());
-    workTurn.begin(NOW.toISOString());
-    codeTurn.begin(NOW.toISOString());
+    folderlessTurn.begin(NOW.toISOString());
+    folderTurn.begin(NOW.toISOString());
+    checkoutTurn.begin(NOW.toISOString());
     workerTurn.begin(NOW.toISOString());
 
     const handle = createDesktopAgentWorkRouteHandler({
@@ -138,9 +138,9 @@ describe("GET /api/desktop/agent-work", () => {
     });
 
     // Counts drop to zero as work finishes and reflect updated policy and routine schedule.
-    chatTurn.end();
-    workTurn.end();
-    codeTurn.end();
+    folderlessTurn.end();
+    folderTurn.end();
+    checkoutTurn.end();
     workerTurn.end();
     childRuns = 0;
     keepAwake = "always";

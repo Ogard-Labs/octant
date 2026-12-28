@@ -209,7 +209,7 @@ export function ExtensionToolApprovalPrompt(props: {
   // A thread outside a Project has no Project to remember in: the host keeps
   // its answer for the account, where only such threads use it.
   const where =
-    pending.projectId !== undefined ? "in this Project" : "in Chat threads outside a Project";
+    pending.projectId !== undefined ? "in this Project" : "in text conversations outside a Project";
 
   const server = `Server: ${pending.serverName}.`;
   return (

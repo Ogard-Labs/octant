@@ -5,8 +5,8 @@ import { resolveSnoozePresets } from "@octant/domain";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { parseUnifiedDiff } from "../code/unifiedDiff";
-import { DiffDisplayMaskContext } from "../code/diffDisplayMask";
+import { parseUnifiedDiff } from "../checkout/unifiedDiff";
+import { DiffDisplayMaskContext } from "../checkout/diffDisplayMask";
 import { ReviewPage, type ReviewPageProps } from "./ReviewPage";
 import type { ReviewEntry } from "./reviewModel";
 import type { ReviewFacts, ReviewSource } from "./reviewSource";
@@ -112,13 +112,13 @@ const firstDecision = {
 
 function decisionClients() {
   return {
-    chatClient: { execute: vi.fn(async () => ({})) },
-    codeClient: {
+    folderlessThreadClient: { execute: vi.fn(async () => ({})) },
+    checkoutThreadClient: {
       executeOperation: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
       putEvidence: vi.fn(async () => ({ evidenceId: "evidence-1" })),
     },
     workRequestClient: { execute: vi.fn(async () => ({})) },
-    workTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+    folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
   };
 }
 
@@ -164,9 +164,9 @@ describe("ReviewPage decisions", () => {
       .focus();
     await user.keyboard("2");
     await waitFor(() =>
-      expect(clients.codeClient.putEvidence).toHaveBeenCalledWith("t1", "Not yet"),
+      expect(clients.checkoutThreadClient.putEvidence).toHaveBeenCalledWith("t1", "Not yet"),
     );
-    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "start-provider-turn", threadId: "t1" }),
     );
   });
@@ -213,7 +213,7 @@ describe("ReviewPage", () => {
     expect(source.loadDiff).toHaveBeenCalledOnce();
   });
 
-  it("asks to open a Code thread's Project instead of reading what the window may not read", async () => {
+  it("asks to open a checkout thread's Project instead of reading what the window may not read", async () => {
     const elsewhere: ReviewEntry = { ...first, projectId: "p2", projectName: "Billing" };
     const source = makeSource();
     const onOpenProject = vi.fn();

@@ -13,8 +13,8 @@ import {
   decodeCodeProjectPullRequestRow,
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
-  decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadWithCheckout,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstance,
   decodeProviderInstanceId,
@@ -24,7 +24,7 @@ import {
   decodeWindowId,
   type CodeOperationEventFrame,
   type CodeReviewFinding,
-  type CodeThread,
+  type ThreadWithCheckout,
   type EventActor,
   type ProviderModel,
   type ProviderModelOptionValues,
@@ -36,9 +36,9 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect, Queue, Schema, Stream } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { CodeOperationService } from "../code/codeOperationService";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
-import { ReviewFindingService } from "../code/reviewFindingService";
+import { CodeOperationService } from "../checkout/codeOperationService";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
+import { ReviewFindingService } from "../checkout/reviewFindingService";
 import { TurnMetricsStore } from "../metrics/turnMetricsStore";
 import { Journal } from "../persistence/journal";
 import { MIGRATIONS, applyMigrations } from "../persistence/migrations";
@@ -57,7 +57,7 @@ import {
 
 const WINDOW_ID = decodeWindowId("11000000-0000-4000-8000-000000000001");
 const PROJECT_ID = decodeProjectId("22000000-0000-4000-8000-000000000001");
-const THREAD_ID = decodeCodeThreadId("33000000-0000-4000-8000-000000000001");
+const THREAD_ID = decodeThreadId("33000000-0000-4000-8000-000000000001");
 const CHECKOUT_ID = decodeCodeCheckoutId("44000000-0000-4000-8000-000000000001");
 const REPO_ID = decodeCodeRepositoryId(`repo_${"a".repeat(64)}`);
 const WORKER_PROVIDER_ID = decodeProviderInstanceId("55000000-0000-4000-8000-000000000001");
@@ -106,8 +106,8 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function makeThread(baseBranch = "main"): CodeThread {
-  return decodeCodeThread({
+function makeThread(baseBranch = "main"): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: THREAD_ID,
     projectId: PROJECT_ID,
     bindingRevisionId: "66000000-0000-4000-8000-000000000001",
@@ -470,7 +470,7 @@ function makeProductionHarness(options: {
           return journal.append(input);
         },
       },
-      readCodeThread: (id) => (String(id) === String(THREAD_ID) ? thread : undefined),
+      readThreadWithCheckout: (id) => (String(id) === String(THREAD_ID) ? thread : undefined),
       readReviewFinding: (id) => savedFindings.get(String(id)),
       readReviewFindings: (id) =>
         [...savedFindings.values()].filter((finding) => String(finding.threadId) === String(id)),

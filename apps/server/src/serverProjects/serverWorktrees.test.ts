@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { CodeThread } from "@octant/contracts";
+import type { ThreadWithCheckout } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
-import type { ManagedCodeThreadCreationInput } from "../code/codeService";
+import type { ManagedCheckoutThreadCreationInput } from "../checkout/checkoutThreadService";
 import { ServerConnection } from "./serverConnection";
 import {
   serverCodeCheckout,
@@ -49,7 +49,7 @@ describe("a server thread's own worktree", () => {
       bindingRevisionId: derived.bindingRevisionId,
       repositoryId: derived.checkout.repositoryId,
       checkoutId: worktree.checkout.id,
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     expect(worktree.checkout.kind).toBe("remote-root");
     expect(serverThreadOf(store, thread)?.folder).toBe(
       `/srv/.octant-worktrees/${String(derived.checkout.repositoryId)}/${threadId}`,
@@ -104,7 +104,7 @@ describe.skipIf(!canRunThrowawaySshd)("a worktree on a server", () => {
     },
     connection,
   });
-  const input = (branchIntent: string): ManagedCodeThreadCreationInput =>
+  const input = (branchIntent: string): ManagedCheckoutThreadCreationInput =>
     ({
       authenticatedWindowId: "00000000-0000-4000-8000-000000000471",
       projectId,
@@ -113,7 +113,7 @@ describe.skipIf(!canRunThrowawaySshd)("a worktree on a server", () => {
       branchIntent,
       sourceBranch: "main",
       startFromOrigin: false,
-    }) as unknown as ManagedCodeThreadCreationInput;
+    }) as unknown as ManagedCheckoutThreadCreationInput;
   const signal = new AbortController().signal;
 
   it("lists the server's branches, marking the one checked out", async () => {
@@ -218,7 +218,7 @@ describe.skipIf(!canRunThrowawaySshd)("a worktree on a server", () => {
       repositoryId: derived.checkout.repositoryId,
       checkoutId: derived.checkout.id,
       deliveryTarget: { remoteName: "origin", proposedBaseRepository: "local/Site" },
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     const none = new Set<string>();
     expect(await serverPullRequestTarget(options(), thread, none)).toEqual({
       source: "remote",

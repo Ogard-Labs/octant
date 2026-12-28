@@ -11,7 +11,7 @@ const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
 /**
  * Branded identity for a bounded Work research brief. One brief owns one
- * Work Project, a bounded source set, captured evidence, generated claims,
+ * folder Project, a bounded source set, captured evidence, generated claims,
  * and a target deliverable. Stable across revisions; the brief `version`
  * distinguishes content generations and backs optimistic concurrency.
  */
@@ -207,7 +207,7 @@ export type WorkResearchBriefStatus = typeof WorkResearchBriefStatus.Type;
 
 /**
  * Normalized bounded research brief. Carries the stable brief id, the owning
- * Work Project, the research questions, the source policy, notes, target
+ * folder Project, the research questions, the source policy, notes, target
  * deliverables, the current status, and the monotonic `version` backing
  * optimistic concurrency. No host path, no credential, no authority token.
  */
@@ -558,7 +558,7 @@ export type WorkResearchSuccessTransition = typeof WorkResearchSuccessTransition
 
 /**
  * Journalable Work research frame. The server appends one frame per
- * successful transition as a versioned `work.research-recorded@1` event; the
+ * successful transition as a versioned `folder.research-recorded@1` event; the
  * aggregate is the brief and the aggregate version is the brief `version`,
  * backing optimistic concurrency on `expectedVersion`. Replay rebuilds the
  * frame stream for a brief idempotently so projections can reconstruct brief
@@ -581,7 +581,7 @@ export const WorkResearchFrame = Schema.Struct({
 );
 export type WorkResearchFrame = typeof WorkResearchFrame.Type;
 
-export const WORK_RESEARCH_EVENT_NAMES = ["work.research-recorded@1"] as const;
+export const WORK_RESEARCH_EVENT_NAMES = ["folder.research-recorded@1"] as const;
 export type WorkResearchEventName = (typeof WORK_RESEARCH_EVENT_NAMES)[number];
 
 export const decodeWorkResearchBriefId = Schema.decodeUnknownSync(
@@ -640,7 +640,7 @@ export function decodeWorkResearchEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "work.research-recorded@1":
+    case "folder.research-recorded@1":
       return decodeWorkResearchFrame(payload);
     default:
       throw new Error("Unknown Work research persistence event");

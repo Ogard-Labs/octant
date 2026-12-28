@@ -149,8 +149,8 @@ describe("Journal", () => {
             eventName: "shell.settings-replaced",
             payload: {
               settings: {
-                chatEnabled: true,
-                workEnabled: true,
+                textThreadsEnabled: true,
+                folderThreadsEnabled: true,
                 sidebarWidth: 280,
                 sidebarMaterial: "system",
               },
@@ -176,8 +176,8 @@ describe("Journal", () => {
     });
     const payload = {
       settings: {
-        chatEnabled: true,
-        workEnabled: true,
+        textThreadsEnabled: true,
+        folderThreadsEnabled: true,
         sidebarWidth: 280,
         contextSidebarWidth: 640,
         firstRunOnboarding: "pending",
@@ -550,7 +550,7 @@ describe("Journal", () => {
   });
 
   it("refuses to start a thread under an id another mode's thread already holds", () => {
-    const threadTypes = ["chat-thread", "work-thread", "code-thread"] as const;
+    const threadTypes = ["thread.text", "thread.folder", "thread.checkout"] as const;
     for (const holder of threadTypes) {
       for (const newcomer of threadTypes.filter((type) => type !== holder)) {
         const connection = openMigratedConnection();
@@ -596,7 +596,7 @@ describe("Journal", () => {
       connection
         .prepare(`
           INSERT INTO event_journal (
-            event_id, aggregate_type, aggregate_id, aggregate_version,
+            event_id, stream, aggregate_id, aggregate_version,
             event_name, event_version, correlation_id, causation_id,
             actor_kind, actor_id, occurred_at, payload_json
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -626,7 +626,7 @@ describe("Journal", () => {
             .prepare(`
               UPDATE aggregate_heads
               SET aggregate_version = 2, last_sequence = ?
-              WHERE aggregate_type = ? AND aggregate_id = ?
+              WHERE stream = ? AND aggregate_id = ?
             `)
             .run(secondSequence, "fixture", ids.aggregate);
           throw error;
@@ -903,8 +903,7 @@ describe("Journal", () => {
       .map(([sql]) => sql)
       .filter(
         (sql) =>
-          sql.includes("WHERE aggregate_type = ? AND global_sequence > ?") &&
-          !sql.includes("'$.threadId'"),
+          sql.includes("WHERE stream = ? AND global_sequence > ?") && !sql.includes("'$.threadId'"),
       );
     prepare.mockRestore();
 
@@ -915,9 +914,7 @@ describe("Journal", () => {
       const plan = JSON.stringify(
         connection.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...parameters),
       );
-      expect(plan).toMatch(
-        /event_journal_type_sequence \(aggregate_type=\? AND global_sequence>\?\)/,
-      );
+      expect(plan).toMatch(/event_journal_type_sequence \(stream=\? AND global_sequence>\?\)/);
       expect(plan).not.toMatch(/TEMP B-TREE/);
     }
     connection.close();
@@ -946,7 +943,7 @@ describe("Journal", () => {
       // Any thread index serves the (type, thread) prefix; which one the
       // planner picks is its call.
       expect(plan).toMatch(
-        /event_journal_thread_(?:(?:result_)?kind_)?sequence \(aggregate_type=\? AND <expr>=\?/,
+        /event_journal_thread_(?:(?:result_)?kind_)?sequence \(stream=\? AND <expr>=\?/,
       );
       expect(plan).not.toMatch(/SCAN event_journal\b/);
     }
@@ -975,7 +972,7 @@ describe("Journal", () => {
       const plan = JSON.stringify(
         connection.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...parameters),
       );
-      expect(plan).toMatch(/event_journal_thread_sequence \(aggregate_type=\? AND <expr>=\?/);
+      expect(plan).toMatch(/event_journal_thread_sequence \(stream=\? AND <expr>=\?/);
       expect(plan).not.toMatch(/TEMP B-TREE/);
     }
     connection.close();
@@ -1038,7 +1035,7 @@ describe("Journal", () => {
     );
     // One probe of the covering thread index per thread, never a walk of the type.
     expect(plan).toMatch(
-      /COVERING INDEX event_journal_thread_sequence \(aggregate_type=\? AND <expr>=\?\)/,
+      /COVERING INDEX event_journal_thread_sequence \(stream=\? AND <expr>=\?\)/,
     );
     expect(plan).not.toMatch(/SCAN event_journal\b/);
     connection.close();
@@ -1134,10 +1131,10 @@ describe("Journal", () => {
     // aggregate half rides the (type, aggregate, sequence) covering index
     // (migration 89).
     expect(plan).toContain(
-      "COVERING INDEX event_journal_aggregate_sequence (aggregate_type=? AND aggregate_id=? AND global_sequence>?)",
+      "COVERING INDEX event_journal_aggregate_sequence (stream=? AND aggregate_id=? AND global_sequence>?)",
     );
     expect(plan).toContain(
-      "event_journal_thread_result_kind_sequence (aggregate_type=? AND <expr>=? AND <expr>=? AND global_sequence>?)",
+      "event_journal_thread_result_kind_sequence (stream=? AND <expr>=? AND <expr>=? AND global_sequence>?)",
     );
     expect(plan).not.toMatch(/SCAN event_journal\b/);
     connection.close();
@@ -1156,11 +1153,11 @@ describe("Journal", () => {
     const contentId = "81000000-0000-4000-8000-000000000002";
 
     journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: 0,
       events: [
         pendingEvent(ids.event1, {
-          eventName: "chat.thread-created@1",
+          eventName: "thread.created@1",
           payload: {
             kind: "thread-created",
             thread: {
@@ -1184,11 +1181,11 @@ describe("Journal", () => {
     expect(() =>
       journal.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+          aggregate: { aggregateType: "thread.text", aggregateId: threadId },
           expectedVersion: 1,
           events: [
             pendingEvent(ids.event2, {
-              eventName: "chat.thread-updated@1",
+              eventName: "thread.updated@1",
               payload: {
                 kind: "thread-updated",
                 thread: {
@@ -1212,7 +1209,7 @@ describe("Journal", () => {
           beforeEvents(innerConnection) {
             innerConnection
               .prepare(
-                "INSERT INTO chat_content_store (content_id, thread_id, content_role, body_text, digest, byte_length) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO text_content_store (content_id, thread_id, content_role, body_text, digest, byte_length) VALUES (?, ?, ?, ?, ?, ?)",
               )
               .run(
                 contentId,
@@ -1230,7 +1227,7 @@ describe("Journal", () => {
     expect(String(new JournalWriteFailed({ operation: "append" }))).not.toContain(
       "fixture failure",
     );
-    expect(rowCount(connection, "chat_content_store")).toBe(0);
+    expect(rowCount(connection, "text_content_store")).toBe(0);
     expect(rowCount(connection, "event_journal")).toBe(1);
     connection.close();
   });

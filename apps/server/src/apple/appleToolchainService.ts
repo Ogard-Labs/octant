@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -63,7 +64,7 @@ import {
   type DeviceInputGuard,
   type ScreenField,
 } from "../deviceScreen";
-import { defaultTemporaryDirectory } from "../code/repositoryTestProcessPort";
+import { defaultTemporaryDirectory } from "../checkout/repositoryTestProcessPort";
 import { MAX_APPLE_ARTIFACT_BYTES } from "./appleRuntimeStore";
 import {
   describedSimulatorApps,
@@ -2617,7 +2618,7 @@ function authorizedDiscovery(
 ): boolean {
   return (
     request.authority.extension.kind === "core" &&
-    request.authority.mode === "code" &&
+    request.authority.mode === THREAD_ROUTE.checkout &&
     sameToolActionAuthority(request.authority, context.authority) &&
     request.threadId === context.threadId &&
     request.checkoutId === context.checkoutId

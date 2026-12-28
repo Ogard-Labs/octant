@@ -24,7 +24,12 @@ function buildRegistry(): SettingsRegistry {
         scope: "app",
         keywords: "",
         settings: [
-          { id: settingId("enable-chat"), label: "Enable Chat", scope: "app", keywords: "" },
+          {
+            id: settingId("enable-text-threads"),
+            label: "Enable text threads",
+            scope: "app",
+            keywords: "",
+          },
         ],
       },
       {
@@ -81,8 +86,8 @@ describe("useSettingsRoute", () => {
   it("openSection switches the active section and clears focus", () => {
     const { result } = renderRoute(buildFixture());
 
-    act(() => result.current.focusSetting("enable-chat"));
-    expect(result.current.focusedSetting).toBe("enable-chat");
+    act(() => result.current.focusSetting("enable-text-threads"));
+    expect(result.current.focusedSetting).toBe("enable-text-threads");
 
     act(() => result.current.openSection("appearance"));
     expect(result.current.activeSection).toBe("appearance");
@@ -99,9 +104,9 @@ describe("useSettingsRoute", () => {
   it("focusSetting sets the focused setting without changing the section", () => {
     const { result } = renderRoute(buildFixture());
 
-    act(() => result.current.focusSetting("enable-chat"));
+    act(() => result.current.focusSetting("enable-text-threads"));
     expect(result.current.activeSection).toBe("general");
-    expect(result.current.focusedSetting).toBe("enable-chat");
+    expect(result.current.focusedSetting).toBe("enable-text-threads");
   });
 
   it("applyDeepLink opens the linked section and focuses the linked setting", () => {
@@ -179,7 +184,7 @@ describe("useSettingsRoute", () => {
   it("clearFocus clears the focused setting", () => {
     const { result } = renderRoute(buildFixture());
 
-    act(() => result.current.focusSetting("enable-chat"));
+    act(() => result.current.focusSetting("enable-text-threads"));
     act(() => result.current.clearFocus());
     expect(result.current.focusedSetting).toBeUndefined();
   });

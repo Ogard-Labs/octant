@@ -8,22 +8,20 @@
 // The state follows the run, not the messages: a reply that is still streaming
 // is working, and a turn stopped before it replied is idle.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeMessageSender,
-  decodeWorkThreadId,
-  type ChatAttemptOutcome,
-  type CodeRuntimeWorkState,
-  type CodeThread,
-  type CodeThreadId,
+  type FolderlessAttemptOutcome,
+  type CheckoutRuntimeWorkState,
+  type ThreadWithCheckout,
   type MessageSender,
   type ThreadMessageSteered,
-  type WorkThread,
-  type WorkThreadId,
-  type WorkTurnState,
+  type ThreadWithFolderGrant,
+  type FolderTurnState,
 } from "@octant/contracts";
-import { activeChatTurns, parkedStopReleased } from "@octant/domain";
+import { activeFolderlessTurns, parkedStopReleased } from "@octant/domain";
 import {
   copiedTurnSender,
   MESSAGE_SENDER_KIND_LABELS,
@@ -35,9 +33,12 @@ import {
   threadMessagesSteeredInto,
   threadMessageSteeredFrom,
 } from "../messageQueue/threadMessageSteeredRecord";
-import { readChatThread, readChatThreadView } from "../persistence/chatProjection";
-import { readCodeThread } from "../persistence/codeProjection";
-import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
+import {
+  readThreadWithoutFolder,
+  readFolderlessThreadView,
+} from "../persistence/folderlessThreadProjection";
+import { readThreadWithCheckout } from "../persistence/checkoutThreadProjection";
+import { checkoutTranscriptText } from "../persistence/checkoutTranscriptSearchProjection";
 import { flushDerivedViews } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { VisitorThreadRead, VisitorThreadSource } from "./spokeVisitorService";
@@ -67,39 +68,39 @@ function asked(text: string, sender: MessageSender | undefined): Message {
 type VisitorThreadState = Extract<VisitorThreadRead, { status: "found" }>["state"];
 
 /**
- * Whether a Code thread's turn runs or waits on the person, as its sidebar row
+ * Whether a checkout thread's turn runs or waits on the person, as its sidebar row
  * says. The projection this source reads does not hold it; the Code service does.
  */
-export type CodeTurnActivity = (threadId: CodeThreadId) => {
+export type CheckoutTurnActivity = (threadId: ThreadId) => {
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
 };
 
-/** A Code thread's state as a visitor reads it, from its lifecycle and its turn's activity. */
+/** A checkout thread's state as a visitor reads it, from its lifecycle and its turn's activity. */
 export function codeVisitorState(
-  lifecycle: CodeThread["lifecycle"],
-  activity: ReturnType<CodeTurnActivity>,
+  lifecycle: ThreadWithCheckout["lifecycle"],
+  activity: ReturnType<CheckoutTurnActivity>,
 ): VisitorThreadState {
   if (lifecycle === "waiting" || activity.awaitingInput === true) return "owner-deciding";
   return activity.executing === true ? "working" : "idle";
 }
 
-/** A Chat turn's latest attempt, as the visitor's state reads it. */
-export type ChatLatestAttempt = {
-  readonly outcome: ChatAttemptOutcome;
+/** A folderless turn's latest attempt, as the visitor's state reads it. */
+export type FolderlessLatestAttempt = {
+  readonly outcome: FolderlessAttemptOutcome;
   /** The attempt is parked on its account's usage limit, not on a question. */
   readonly usageLimitStop: boolean;
 };
 
 /**
- * A Chat thread's state as a visitor reads it, from each turn's latest attempt
+ * A text thread's state as a visitor reads it, from each turn's latest attempt
  * in order. Regenerating an older reply adds its attempt to that older turn, so
  * a run or a question on any turn counts, not only on the last. A usage-limit
  * stop is different: it waits on the owner only while it is the last turn's
  * and no move to another account released it; an older one is history.
  */
-export function chatVisitorState(
-  latest: ReadonlyArray<ChatLatestAttempt | undefined>,
+export function folderlessVisitorState(
+  latest: ReadonlyArray<FolderlessLatestAttempt | undefined>,
   lastStopReleased: boolean,
 ): VisitorThreadState {
   if (latest.some((attempt) => attempt?.outcome === "queued" || attempt?.outcome === "streaming")) {
@@ -113,8 +114,8 @@ export function chatVisitorState(
   return deciding ? "owner-deciding" : "idle";
 }
 
-/** What a Work thread's state is read from: the same activity its board row shows. */
-export type WorkTurnActivity = {
+/** What a folder thread's state is read from: the same activity its board row shows. */
+export type FolderTurnActivity = {
   readonly executing: boolean;
   readonly awaitingInput: boolean;
   /** `awaitingInput` is only because the latest turn is parked, as on a usage-limit stop. */
@@ -122,13 +123,13 @@ export type WorkTurnActivity = {
 };
 
 /**
- * A Work thread's state as a visitor reads it. A question, an approval, or a
+ * A folder thread's state as a visitor reads it. A question, an approval, or a
  * waiting child is the owner deciding, as on Code. A usage-limit stop parks
  * the latest turn as waiting: it waits on the owner until a move to another
  * account released it, as on Chat, and is idle after.
  */
 export function workVisitorState(
-  activity: WorkTurnActivity,
+  activity: FolderTurnActivity,
   latest: { readonly usageLimitStop: boolean } | undefined,
   latestStopReleased: boolean,
 ): VisitorThreadState {
@@ -139,19 +140,19 @@ export function workVisitorState(
 }
 
 /**
- * The Work threads and turns this host holds in memory, and each thread's
+ * The folder threads and turns this host holds in memory, and each thread's
  * activity. Only the fields named here are read; a turn's tool steps, files,
  * attachments and response record are never looked at.
  */
-export interface WorkVisitorThreads {
+export interface FolderVisitorThreads {
   readonly thread: (
-    threadId: WorkThreadId,
-  ) => Pick<WorkThread, "title" | "lifecycle" | "providerHandoff"> | undefined;
-  readonly turns: (threadId: WorkThreadId) => ReadonlyArray<{
-    readonly requestId: WorkTurnState["requestId"];
+    threadId: ThreadId,
+  ) => Pick<ThreadWithFolderGrant, "title" | "lifecycle" | "providerHandoff"> | undefined;
+  readonly turns: (threadId: ThreadId) => ReadonlyArray<{
+    readonly requestId: FolderTurnState["requestId"];
     readonly turnId: string;
     readonly sender?: MessageSender | undefined;
-    readonly status: WorkTurnState["status"];
+    readonly status: FolderTurnState["status"];
     readonly failure?: { readonly usageLimit?: unknown } | undefined;
     readonly transcript: ReadonlyArray<{
       readonly role: "user" | "assistant";
@@ -159,8 +160,8 @@ export interface WorkVisitorThreads {
     }>;
   }>;
   /** The reply an unsettled turn has streamed so far; the journaled transcript lacks it. */
-  readonly liveReplyText: (requestId: WorkTurnState["requestId"]) => string | undefined;
-  readonly activity: (threadId: WorkThreadId) => WorkTurnActivity;
+  readonly liveReplyText: (requestId: FolderTurnState["requestId"]) => string | undefined;
+  readonly activity: (threadId: ThreadId) => FolderTurnActivity;
 }
 
 /** A scheme word whose value is the part still being written. */
@@ -177,21 +178,24 @@ function finishedWords(live: string): string {
   return (/^[\s\S]*\s/.exec(live)?.[0] ?? "").replace(TRAILING_SCHEME, "");
 }
 
-function readWork(work: WorkVisitorThreads | undefined, threadId: string): VisitorThreadRead {
-  if (work === undefined) return MISSING;
+function readFolderThread(
+  folderThreads: FolderVisitorThreads | undefined,
+  threadId: string,
+): VisitorThreadRead {
+  if (folderThreads === undefined) return MISSING;
   let id;
   try {
-    id = decodeWorkThreadId(threadId);
+    id = decodeThreadId(threadId);
   } catch {
     return MISSING;
   }
-  const thread = work.thread(id);
+  const thread = folderThreads.thread(id);
   if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted") {
     return MISSING;
   }
-  const turns = work.turns(id);
+  const turns = folderThreads.turns(id);
   const messages: Message[] = turns.flatMap((turn) => {
-    const live = work.liveReplyText(turn.requestId);
+    const live = folderThreads.liveReplyText(turn.requestId);
     const transcript =
       live === undefined
         ? turn.transcript
@@ -213,7 +217,7 @@ function readWork(work: WorkVisitorThreads | undefined, threadId: string): Visit
     title: thread.title,
     archived: thread.lifecycle === "archived",
     state: workVisitorState(
-      work.activity(id),
+      folderThreads.activity(id),
       latest === undefined
         ? undefined
         : {
@@ -234,7 +238,7 @@ function codeMessagesSteered(
     .prepare(`
       SELECT event_name, event_version, payload_json
       FROM event_journal
-      WHERE aggregate_type = ?
+      WHERE stream = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
       ORDER BY global_sequence DESC
       LIMIT ?
@@ -256,18 +260,18 @@ function codeMessagesSteered(
     .reverse();
 }
 
-function readCode(
+function readCheckoutThread(
   connection: SqliteConnection,
-  activity: CodeTurnActivity,
+  activity: CheckoutTurnActivity,
   threadId: string,
 ): VisitorThreadRead {
   let id;
   try {
-    id = decodeCodeThreadId(threadId);
+    id = decodeThreadId(threadId);
   } catch {
     return MISSING;
   }
-  const thread = readCodeThread(connection, id);
+  const thread = readThreadWithCheckout(connection, id);
   if (thread === undefined) return MISSING;
   // Each row carries its turn's work state: the turn runs under the operation
   // whose id names that record. A prompt row's own text also holds what was
@@ -278,18 +282,18 @@ function readCode(
     .prepare(`
       SELECT search.operation_id, search.content_role,
         CASE search.content_role WHEN 'user' THEN coalesce(prompt.body_text, '')
-          ELSE ${codeTranscriptText("search", "body_text")} END AS body_text,
+          ELSE ${checkoutTranscriptText("search", "body_text")} END AS body_text,
         work.state AS turn_state, json_extract(started.payload_json, '$.event.sender') AS sender,
         json_type(started.payload_json, '$.event.delivery') AS delivery
-      FROM code_transcript_search_projection AS search
-      LEFT JOIN code_runtime_projection AS work
+      FROM checkout_transcript_search_projection AS search
+      LEFT JOIN checkout_runtime_projection AS work
         ON work.runtime_work_id = search.operation_id
         AND work.thread_id = search.thread_id
         AND work.work_kind = 'provider-turn'
       LEFT JOIN event_journal AS started
         ON started.global_sequence = search.start_sequence
         AND search.content_role = 'user'
-      LEFT JOIN code_evidence_content_store AS prompt
+      LEFT JOIN checkout_evidence_content_store AS prompt
         ON prompt.content_id = json_extract(started.payload_json, '$.event.prompt.contentId')
         AND prompt.digest = json_extract(started.payload_json, '$.event.prompt.digest')
       WHERE search.thread_id = ? AND search.rewound = 0
@@ -300,7 +304,7 @@ function readCode(
     readonly operation_id: string;
     readonly content_role: "user" | "assistant";
     readonly body_text: string;
-    readonly turn_state: CodeRuntimeWorkState | null;
+    readonly turn_state: CheckoutRuntimeWorkState | null;
     readonly sender: string | null;
     readonly delivery: string | null;
   }>;
@@ -346,15 +350,15 @@ function readCode(
   };
 }
 
-function readChat(connection: SqliteConnection, threadId: string): VisitorThreadRead {
+function readFolderlessThread(connection: SqliteConnection, threadId: string): VisitorThreadRead {
   let id;
   try {
-    id = decodeChatThreadId(threadId);
+    id = decodeThreadId(threadId);
   } catch {
     return MISSING;
   }
-  if (readChatThread(connection, id)?.toolsOff === true) return MISSING;
-  const view = readChatThreadView(connection, id);
+  if (readThreadWithoutFolder(connection, id)?.toolsOff === true) return MISSING;
+  const view = readFolderlessThreadView(connection, id);
   if (
     view === undefined ||
     view.thread.lifecycle === "deleting" ||
@@ -368,7 +372,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
     return content?.role === role ? content.body : undefined;
   };
   const messages: Message[] = [];
-  const turns = activeChatTurns(view.turns);
+  const turns = activeFolderlessTurns(view.turns);
   const lastAttempt = turns.at(-1)?.attempts.at(-1);
   const lastAttemptId = lastAttempt === undefined ? undefined : String(lastAttempt.id);
   const lastStopReleased = parkedStopReleased(view.thread, lastAttemptId);
@@ -393,7 +397,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
     status: "found",
     title: view.thread.title,
     archived: view.thread.lifecycle === "archived",
-    state: chatVisitorState(
+    state: folderlessVisitorState(
       turns.map((turn) => {
         const attempt = turn.attempts.at(-1);
         return attempt === undefined
@@ -407,21 +411,21 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
 }
 
 /**
- * Reads Code and Chat threads from this host's projections, Code's turn
- * activity from its service, and Work threads from Work's own projections;
- * without them a Work thread is missing.
+ * Reads checkout and text threads from this host's projections, Code's turn
+ * activity from its service, and folder threads from Work's own projections;
+ * without them a folder thread is missing.
  */
 export function visitorThreadSource(
   connection: () => SqliteConnection,
-  codeActivity: CodeTurnActivity,
-  work?: WorkVisitorThreads,
+  checkoutActivity: CheckoutTurnActivity,
+  folderThreads?: FolderVisitorThreads,
 ): VisitorThreadSource {
   return {
     read: (mode, threadId) =>
-      mode === "code"
-        ? readCode(connection(), codeActivity, threadId)
-        : mode === "work"
-          ? readWork(work, threadId)
-          : readChat(connection(), threadId),
+      mode === THREAD_ROUTE.checkout
+        ? readCheckoutThread(connection(), checkoutActivity, threadId)
+        : mode === THREAD_ROUTE.folder
+          ? readFolderThread(folderThreads, threadId)
+          : readFolderlessThread(connection(), threadId),
   };
 }

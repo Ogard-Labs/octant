@@ -1,5 +1,5 @@
 import type { ArtifactMirrorCommitOutcome } from "@octant/contracts/artifact-mirror";
-import type { GitService } from "../code/gitService";
+import type { GitService } from "../checkout/gitService";
 
 /**
  * Committing what the mirror just wrote.

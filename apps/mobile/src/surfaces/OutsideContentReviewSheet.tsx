@@ -6,7 +6,7 @@ import {
   type ThreadExternalContentClearOutcome,
   type ThreadExternalContentState,
 } from "@octant/client-runtime";
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import { radii, useTheme } from "../../design-system";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -18,7 +18,7 @@ export interface OutsideContentReviewSheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport | undefined;
-  readonly mode: OctantMode | undefined;
+  readonly mode: ThreadRoute | undefined;
   readonly threadId: string | undefined;
   readonly state: ThreadExternalContentState | undefined;
   readonly actsAsHostPerson: boolean;

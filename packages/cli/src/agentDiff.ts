@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   CodeEvidenceBatchResponse,
@@ -25,7 +26,7 @@ export type AgentDiff =
   | { readonly kind: "refused"; readonly message: string };
 
 /**
- * Paths in the checkout the host binds to a Code thread whose names contain
+ * Paths in the checkout the host binds to a checkout thread whose names contain
  * `query`. The host resolves the checkout, so a thread on a managed worktree
  * gets its worktree's files, not the Project root's; an empty or refused
  * search offers nothing rather than another checkout's files.
@@ -63,7 +64,7 @@ export async function readAgentDiff(
   try {
     const operationId = randomUUID();
     const response = await session.send({
-      path: "/api/code/commands",
+      path: THREAD_COMMAND_PATH.checkout,
       method: "POST",
       body: {
         kind: "observe-git",

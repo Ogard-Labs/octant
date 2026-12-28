@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   WorkspacePreset,
   WorkspacePresetPane,
   WorkspacePresetSkillReport,
 } from "@octant/contracts/workspace-presets";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { MentionableThreadId } from "@octant/contracts";
 import type {
   LayoutNodeId,
@@ -15,7 +16,7 @@ import type {
 } from "@octant/contracts/shell";
 
 export interface WorkspacePresetThread {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   /**
    * The same thread under the identity Side Chat addresses it by. Supplied
    * rather than derived: one thread has one identity, and a policy that
@@ -58,14 +59,14 @@ export function planWorkspacePreset(
   const leadSurface = presetSurface(lead, input.mintTabId(), input.thread);
   operations.push({
     kind: "open-surface",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     paneId: input.paneId,
     surface: leadSurface,
   });
   for (const [index, pane] of rest.entries()) {
     operations.push({
       kind: "split-pane",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       targetPaneId: input.paneId,
       surface: presetSurface(pane, input.mintTabId(), input.thread),
       splitNodeId: input.mintNodeId(),
@@ -83,7 +84,7 @@ export function planWorkspacePreset(
     // finds it already visible and activates its pane, leaving it in front.
     operations.push({
       kind: "open-surface",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       paneId: input.paneId,
       surface: leadSurface,
     });
@@ -97,12 +98,12 @@ function presetSurface(
   thread: WorkspacePresetThread,
 ): Extract<WorkspaceOperation, { kind: "open-surface" }>["surface"] {
   switch (pane) {
-    case "code-overview":
+    case "thread":
       return {
-        kind: "code-overview",
+        kind: "thread",
         id,
         threadId: thread.threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         title: thread.title,
       };
     case "code-terminal":
@@ -110,18 +111,18 @@ function presetSurface(
         kind: "code-terminal",
         id,
         threadId: thread.threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         title: "Terminal",
       };
     case "browser":
-      return { kind: "browser", id, mode: "code", title: "Preview" };
+      return { kind: "browser", id, mode: THREAD_ROUTE.checkout, title: "Preview" };
     case "files":
-      return { kind: "files", id, mode: "code", title: "Files" };
+      return { kind: "files", id, mode: THREAD_ROUTE.checkout, title: "Files" };
     case "side-chat":
       return {
         kind: "side-chat",
         id,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         title: "Side Chat",
         sourceThreadId: thread.mentionableThreadId,
       };
@@ -158,7 +159,7 @@ export function reportWorkspacePresetSkills(
 
 /**
  * The pane a preset's surfaces should open against: the one already showing
- * this Code thread.
+ * this checkout thread.
  *
  * Resolved from the window's own layout rather than from the request, so a
  * preset lands on a thread the window already has open. A caller naming a
@@ -166,7 +167,7 @@ export function reportWorkspacePresetSkills(
  */
 export function findWorkspacePresetTarget(
   layout: WorkspaceLayoutNode,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): { readonly paneId: PaneId; readonly title: string } | undefined {
   if (layout.kind === "pane") {
     const surface = layout.surface;

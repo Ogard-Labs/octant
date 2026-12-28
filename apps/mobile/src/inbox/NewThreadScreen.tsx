@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useState } from "react";
-import type { CodeNewThreadWorkspace } from "@octant/contracts";
+import type { NewThreadWorkspace } from "@octant/contracts";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -30,7 +31,7 @@ import {
 import { MissingDraftFiles } from "./MissingDraftFiles";
 import { t, tShared } from "../language/translate";
 
-const WORKSPACES: ReadonlyArray<{ readonly id: CodeNewThreadWorkspace; readonly label: string }> = [
+const WORKSPACES: ReadonlyArray<{ readonly id: NewThreadWorkspace; readonly label: string }> = [
   { id: "managed-worktree", label: MOBILE_COPY.newCodeWorktree },
   { id: "current-checkout", label: MOBILE_COPY.newCodeCheckout },
 ];
@@ -209,7 +210,7 @@ export function NewThreadScreen(props: {
   const showHeading = coordinator || !keyboard || !largeText;
   const [optionsOpen, showOptions] = useState(false);
   const projectLabel = page.projectLabel ?? t("Choose project");
-  const folderless = page.mode === "chat" && page.projectLabel === undefined;
+  const folderless = page.mode === THREAD_ROUTE.text && page.projectLabel === undefined;
   const destination = [
     folderless ? t("Without a folder") : projectLabel,
     page.projects.find((item) => item.id === page.selectedProjectId)?.detail,

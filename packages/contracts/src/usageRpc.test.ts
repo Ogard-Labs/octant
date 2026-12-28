@@ -123,7 +123,7 @@ describe("UsageQueryResponse", () => {
       ],
       topConsumers: [
         {
-          subjectType: "chat-thread",
+          subjectType: "thread.text",
           subjectId: "thread-1",
           inputTokens: 10,
           outputTokens: 5,
@@ -193,19 +193,19 @@ describe("UsageTimeBucket", () => {
 describe("UsageTopConsumer", () => {
   it("decodes a valid consumer", () => {
     const consumer = decodeUsageTopConsumer({
-      subjectType: "chat-thread",
+      subjectType: "thread.text",
       subjectId: "thread-1",
       inputTokens: 10,
       outputTokens: 5,
       requestCount: 1,
     });
-    expect(consumer.subjectType).toBe("chat-thread");
+    expect(consumer.subjectType).toBe("thread.text");
   });
 
   it("rejects excess properties", () => {
     expect(() =>
       decodeUsageTopConsumer({
-        subjectType: "chat-thread",
+        subjectType: "thread.text",
         subjectId: "thread-1",
         inputTokens: 10,
         outputTokens: 5,

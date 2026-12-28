@@ -92,8 +92,14 @@ import {
   createDesktopPaneClient,
   type DesktopPaneClient,
 } from "@octant/client-runtime/desktop-pane-client";
-import { createChatClient, type ChatClient } from "@octant/client-runtime/chat-client";
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  createFolderlessThreadClient,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
+import {
+  createCheckoutThreadClient,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type {
   ComputerUseClient,
   ComputerUseClientOptions,
@@ -208,10 +214,13 @@ import { createWorkOverviewClient } from "@octant/client-runtime/work-overview-c
 import { createWorkRequestClient } from "@octant/client-runtime/work-request-client";
 import { createWorkResearchClient } from "@octant/client-runtime/work-research-client";
 import {
-  createWorkThreadClient,
-  type WorkThreadClient,
-} from "@octant/client-runtime/work-thread-client";
-import { createWorkTurnClient, type WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+  createFolderThreadClient,
+  type FolderThreadClient,
+} from "@octant/client-runtime/folder-thread-client";
+import {
+  createFolderTurnClient,
+  type FolderTurnClient,
+} from "@octant/client-runtime/folder-turn-client";
 
 export interface CreateLaunchedShellClientsOptions {
   readonly serverUrl: string;
@@ -227,8 +236,8 @@ export interface CreateLaunchedShellClientsOptions {
   readonly automationClient: AutomationClient | undefined;
   readonly browserAutomationClient: BrowserAutomationClient | undefined;
   readonly canvasClient: CanvasClient | undefined;
-  readonly chatClient: ChatClient | undefined;
-  readonly codeClient: CodeClient | undefined;
+  readonly folderlessThreadClient: FolderlessThreadClient | undefined;
+  readonly checkoutThreadClient: CheckoutThreadClient | undefined;
   readonly computerUseClient: ComputerUseClient | undefined;
   readonly contextClient: ContextClient | undefined;
   readonly extensionClient: ExtensionClient | undefined;
@@ -238,9 +247,9 @@ export interface CreateLaunchedShellClientsOptions {
   readonly shipClient: ShipClient | undefined;
   readonly todoClient?: TodoClient | undefined;
   readonly todoListHostClient?: TodoListHostClient | undefined;
-  readonly workThreadClient: WorkThreadClient | undefined;
+  readonly folderThreadClient: FolderThreadClient | undefined;
   readonly threadSearchClient?: ThreadSearchClient | undefined;
-  readonly workTurnClient: WorkTurnClient | undefined;
+  readonly folderTurnClient: FolderTurnClient | undefined;
 }
 
 export interface LaunchedShellClients {
@@ -263,8 +272,8 @@ export interface LaunchedShellClients {
   readonly canvasClient: CanvasClient;
   /** Absent where the base URL is one the client refuses; the spend cap is local-window only. */
   readonly desktopPaneClient: DesktopPaneClient | undefined;
-  readonly chatClient: ChatClient;
-  readonly codeClient: CodeClient;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly computerUseClient: ComputerUseClient;
   readonly contextClient: ContextClient;
   readonly diagnosticsExportClient: DiagnosticsExportClient;
@@ -345,8 +354,8 @@ export interface LaunchedShellClients {
   readonly workOverviewClient: ReturnType<typeof createWorkOverviewClient>;
   readonly workRequestClient: ReturnType<typeof createWorkRequestClient>;
   readonly workResearchClient: ReturnType<typeof createWorkResearchClient>;
-  readonly workThreadClient: WorkThreadClient;
-  readonly workTurnClient: WorkTurnClient;
+  readonly folderThreadClient: FolderThreadClient;
+  readonly folderTurnClient: FolderTurnClient;
 }
 
 export function createLaunchedShellClients(
@@ -470,8 +479,8 @@ export function createLaunchedShellClients(
     browserAutomationClient: options.browserAutomationClient ?? createBrowserAutomationClient(port),
     canvasClient: options.canvasClient ?? createLazyCanvasClient(port),
     desktopPaneClient,
-    chatClient: options.chatClient ?? createChatClient(port),
-    codeClient: options.codeClient ?? createCodeClient(port),
+    folderlessThreadClient: options.folderlessThreadClient ?? createFolderlessThreadClient(port),
+    checkoutThreadClient: options.checkoutThreadClient ?? createCheckoutThreadClient(port),
     computerUseClient: options.computerUseClient ?? createLazyComputerUseClient(port),
     contextClient: options.contextClient ?? createContextClient(port),
     diagnosticsExportClient: createLazyDiagnosticsExportClient(port),
@@ -542,8 +551,8 @@ export function createLaunchedShellClients(
     workOverviewClient: createWorkOverviewClient(port),
     workRequestClient: createWorkRequestClient(port),
     workResearchClient: createWorkResearchClient(port),
-    workThreadClient: options.workThreadClient ?? createWorkThreadClient(port),
-    workTurnClient: options.workTurnClient ?? createWorkTurnClient(port),
+    folderThreadClient: options.folderThreadClient ?? createFolderThreadClient(port),
+    folderTurnClient: options.folderTurnClient ?? createFolderTurnClient(port),
   };
 }
 

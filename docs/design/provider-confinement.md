@@ -241,7 +241,7 @@
     Octant's profile has no native escalation, so a command that needs to
     leave fails; Claude Code keeps its own request to leave its sandbox,
     asked every time (below). The setting is built: a thread's choice
-    (`CodeThread.strict`, `WorkThread.strict`, changed with the mode), a
+    (`Thread.strict`, changed with the access level), a
     Project's default (`defaultStrict`, changed with the Project's default
     mode) and the Code and Work defaults in Settings (`defaultStrict`; a
     Chat thread, which has neither, is Strict when either Settings default

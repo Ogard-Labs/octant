@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   readCodeRequests,
   answerCodeRequest,
-  codeApprovalOpensThread,
+  checkoutApprovalOpensThread,
   codeRequestId,
   type AgentCodeRequest,
 } from "./agentCodeRequests";
@@ -22,7 +23,7 @@ import {
 import type {
   NativeHarnessApproval,
   NativeHarnessSessionView,
-  OctantMode,
+  ThreadRoute,
   Questionnaire,
 } from "@octant/contracts";
 import {
@@ -125,7 +126,7 @@ import {
 export interface RunAgentTuiInput {
   readonly session: OpenedLocalControlSession;
   readonly threadId: string;
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   readonly themeId?: TuiThemeId | undefined;
   readonly pollIntervalMs?: number;
   readonly signal?: AbortSignal;
@@ -254,12 +255,12 @@ class AgentScreen {
   #showReasoning = false;
   #showHelp = false;
   #threadId: string;
-  #mode: OctantMode;
+  #mode: ThreadRoute;
   /**
    * The thread a Side Chat is about, while the screen shows that Side Chat.
    * Steering and goal changes are refused here: Side Chat only reads.
    */
-  #home: { readonly threadId: string; readonly mode: OctantMode } | undefined;
+  #home: { readonly threadId: string; readonly mode: ThreadRoute } | undefined;
   #threads: ReadonlyArray<AgentNavigationThread> = [];
   #models: ReadonlyArray<AgentModelChoice> = [];
   readonly #wake = new AgentWake();
@@ -320,7 +321,7 @@ class AgentScreen {
     this.#input = input;
     this.#verbose = input.verbose === true;
     this.#threadId = input.threadId;
-    this.#mode = input.mode ?? "chat";
+    this.#mode = input.mode ?? THREAD_ROUTE.text;
     this.#port = agentThreadPort(input.session, this.#mode, input.threadId);
     const { BoxRenderable, TextRenderable, ScrollBoxRenderable, TextareaRenderable } = tui;
     const root = new BoxRenderable(renderer, {
@@ -545,7 +546,7 @@ class AgentScreen {
       });
       void listAgentModels(
         this.#input.session,
-        this.#port.mode === "code" ? "coding" : this.#port.mode,
+        this.#port.mode === THREAD_ROUTE.checkout ? "coding" : this.#port.mode,
       )
         .then((models) => {
           this.#models = models;
@@ -590,7 +591,7 @@ class AgentScreen {
     }
   }
 
-  #follow(mode: OctantMode): void {
+  #follow(mode: ThreadRoute): void {
     this.#feed.abort();
     this.#feed = new AbortController();
     followAgentThread(this.#input.session, mode, this.#threadId, this.#wake, this.#feed.signal);
@@ -651,7 +652,7 @@ class AgentScreen {
 
   /**
    * The question set answered here one question at a time: a Work request's,
-   * or the one a Chat turn is parked on, whose host takes only the whole
+   * or the one a folderless turn is parked on, whose host takes only the whole
    * structured response.
    */
   #openQuestionnaire():
@@ -666,13 +667,17 @@ class AgentScreen {
       return request.kind === "question" &&
         request.secret !== true &&
         request.questionnaire !== undefined
-        ? { id: workRequestId(request), questionnaire: request.questionnaire, host: "work" }
+        ? {
+            id: workRequestId(request),
+            questionnaire: request.questionnaire,
+            host: THREAD_ROUTE.folder,
+          }
         : undefined;
     const asked = this.#thread?.pendingQuestion;
     return asked?.questionnaire !== undefined &&
       this.#codeRequest === undefined &&
       !this.#session?.questions.some((question) => question.status === "pending")
-      ? { id: asked.id, questionnaire: asked.questionnaire, host: "chat" }
+      ? { id: asked.id, questionnaire: asked.questionnaire, host: THREAD_ROUTE.text }
       : undefined;
   }
 
@@ -703,10 +708,10 @@ class AgentScreen {
       this.#port.read(),
       readAgentSession(this.#input.session, this.#threadId),
       listAgentSiteApprovals(this.#input.session, this.#port.mode, this.#threadId).catch(() => []),
-      readingMode === "code"
+      readingMode === THREAD_ROUTE.checkout
         ? readCodeRequests(this.#input.session, readingThreadId)
         : Promise.resolve({ kind: "ready", requests: [] } as const),
-      readingMode === "work"
+      readingMode === THREAD_ROUTE.folder
         ? readWorkRequests(this.#input.session, readingThreadId)
         : Promise.resolve({ kind: "ready", requests: [] } as const),
     ]);
@@ -725,13 +730,13 @@ class AgentScreen {
     if (navigationFailed) this.#note = "Thread list unavailable; retrying.";
     else if (this.#note === "Thread list unavailable; retrying.") this.#note = "";
     this.#threads = navigation;
-    // A Code thread's checkout can change without its Project changing, and a
+    // A checkout thread's checkout can change without its Project changing, and a
     // managed worktree is not the Project root, so the cache follows both.
     const filesKey = `${thread?.projectId ?? ""}\u0000${thread?.checkoutId ?? ""}`;
     if (filesKey !== this.#filesKey) {
       this.#filesKey = filesKey;
       this.#files = undefined;
-      this.#filesRoot = thread?.mode === "chat" ? process.cwd() : undefined;
+      this.#filesRoot = thread?.mode === THREAD_ROUTE.text ? process.cwd() : undefined;
       if (thread?.projectId !== undefined && thread.checkoutKind !== "managed-worktree") {
         const projects = await this.#input.session.send({
           path: "/api/projects/bootstrap",
@@ -747,7 +752,7 @@ class AgentScreen {
           const project = decodeHostAnswer(ProjectBootstrap)(projects.body).active.find(
             (project) => String(project.id) === thread.projectId,
           );
-          if (project?.type === "code" || project?.type === "work")
+          if (project?.type === THREAD_ROUTE.checkout || project?.type === THREAD_ROUTE.folder)
             this.#filesRoot = project.binding?.canonicalRoot;
         }
       }
@@ -838,7 +843,7 @@ class AgentScreen {
     } else {
       const thread = this.#thread;
       const files =
-        thread?.mode === "code" && thread.checkoutId !== undefined
+        thread?.mode === THREAD_ROUTE.checkout && thread.checkoutId !== undefined
           ? await searchAgentCheckoutPaths(
               this.#input.session,
               thread.id,
@@ -872,7 +877,8 @@ class AgentScreen {
       if (attachmentMediaType(path) === undefined) continue;
       // Coding runtimes read source paths inside the bound Project. Images use
       // the mode's staged attachment route, as in the app composer.
-      if (this.#port.mode !== "chat" && !attachmentMediaType(path)?.startsWith("image/")) continue;
+      if (this.#port.mode !== THREAD_ROUTE.text && !attachmentMediaType(path)?.startsWith("image/"))
+        continue;
       const attached = mentionAttachmentPath({
         path,
         filesRoot: this.#filesRoot,
@@ -918,7 +924,7 @@ class AgentScreen {
     };
   }
 
-  async #switchThread(threadId: string, mode: OctantMode = "chat"): Promise<void> {
+  async #switchThread(threadId: string, mode: ThreadRoute = THREAD_ROUTE.text): Promise<void> {
     const opened = await openAgentThreadById(this.#input.session, threadId);
     if (opened.kind === "refused") {
       this.#note = opened.message;
@@ -1092,11 +1098,10 @@ class AgentScreen {
     const contextLabel =
       percentUsed === undefined ? "Context: unreported" : `Context: ${percentUsed}%`;
     const costLabel = cost === undefined ? "Cost: unreported" : `Cost: $${cost.toFixed(4)}`;
-    this.#composerBox.title = ` ${this.#mode} · ${this.#thread?.modelId ?? "model"} · ${this.#thread?.modelOptionValues?.effort ?? this.#thread?.modelOptionValues?.reasoning_effort ?? this.#thread?.modelOptionValues?.reasoning ?? "default effort"} · ${this.#thread?.access ?? "access unreported"} `;
+    this.#composerBox.title = ` ${this.#thread?.modelId ?? "model"} · ${this.#thread?.modelOptionValues?.effort ?? this.#thread?.modelOptionValues?.reasoning_effort ?? this.#thread?.modelOptionValues?.reasoning ?? "default effort"} · ${this.#thread?.access ?? "access unreported"} `;
     this.#info.content = [
       this.#thread?.title ?? "Thread",
       "",
-      `Mode: ${this.#mode}`,
       `Model: ${this.#thread?.modelId ?? "Unavailable"}`,
       "",
       "Context and usage",
@@ -1141,18 +1146,13 @@ class AgentScreen {
             : p.muted;
     this.#ticks += 1;
     const spinner = SPINNER[this.#ticks % SPINNER.length] ?? "";
-    const mode =
-      this.#home !== undefined
-        ? " · side chat · /back returns"
-        : this.#thread === undefined
-          ? ""
-          : ` · ${this.#thread.mode}`;
+    const sideChat = this.#home === undefined ? "" : " · Side Chat · /back returns";
     const percent = contextPercent(this.#thread, this.#models);
     const context =
       percent === undefined
         ? ""
         : `  ${"▰".repeat(Math.round(percent / 20))}${"▱".repeat(5 - Math.round(percent / 20))} ${percent}% context`;
-    this.#header.content = t`${fg(p.accent)(bold("◆ Octant"))} ${fg(p.muted)("·")} ${fg(p.text)(title)}${dim(fg(p.muted)(mode))}  ${fg(statusColor)(status === "running" ? `${spinner} running` : status)}${dim(fg(percent !== undefined && percent >= 80 ? p.warning : p.muted)(context))}`;
+    this.#header.content = t`${fg(p.accent)(bold("◆ Octant"))} ${fg(p.muted)("·")} ${fg(p.text)(title)}${dim(fg(p.muted)(sideChat))}  ${fg(statusColor)(status === "running" ? `${spinner} running` : status)}${dim(fg(percent !== undefined && percent >= 80 ? p.warning : p.muted)(context))}`;
 
     const entries = transcriptFrom(this.#thread, session);
     // Chat keeps its question on the turn, not in the harness session.
@@ -1300,7 +1300,7 @@ class AgentScreen {
     const site = this.#siteApproval;
     if (this.#workRequest !== undefined) {
       const request = this.#workRequest;
-      this.#panel.title = request.kind === "approval" ? " Work approval " : " Work question ";
+      this.#panel.title = request.kind === "approval" ? " Approval " : " Question ";
       this.#panelText.content =
         request.text +
         "\n" +
@@ -1336,7 +1336,7 @@ class AgentScreen {
           ? ""
           : `Request status unavailable: ${this.#requestReadRefusal}\n`) +
         (request.kind === "approval"
-          ? (codeApprovalOpensThread(request) ?? "y allow once · n deny — then Enter")
+          ? (checkoutApprovalOpensThread(request) ?? "y allow once · n deny — then Enter")
           : request.options.map((option, index) => `${index + 1}. ${option.label}`).join("\n") +
             "\nType an answer, then Enter.");
       this.#panel.visible = true;
@@ -1454,7 +1454,7 @@ class AgentScreen {
       this.#panel.title = " Site approval ";
       this.#panel.borderColor = p.warning;
       this.#panelText.content =
-        site.mode === "work"
+        site.mode === THREAD_ROUTE.folder
           ? t`${fg(p.text)(bold("Browser"))} ${fg(p.textSecondary)(`wants to open ${site.origin}`)}\n${fg(p.success)("y")}${fg(p.textSecondary)(" allow · ")}${fg(p.accent)("a")}${fg(p.textSecondary)(" always allow this site · ")}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`
           : t`${fg(p.text)(bold("Browser"))} ${fg(p.textSecondary)(`wants to open ${site.origin}`)}\n${fg(p.success)("y")}${fg(p.textSecondary)(" allow · ")}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`;
       this.#panel.visible = true;
@@ -1468,7 +1468,7 @@ class AgentScreen {
       });
       const open = this.#openQuestionnaire();
       this.#panelText.content =
-        open?.host === "chat" && open.id === String(pending.id)
+        open?.host === THREAD_ROUTE.text && open.id === String(pending.id)
           ? t`${fg(p.text)(pending.prompt)}\n${fg(p.textSecondary)(workQuestionnaireText(open.questionnaire, this.#answersTo(open.id)))}`
           : t`${fg(p.text)(pending.prompt)}${options.length === 0 ? "" : "\n"}${fg(p.textSecondary)(options.join("\n"))}\n${dim(fg(p.muted)("Type a number or an answer, then Enter."))}`;
       this.#panel.visible = true;
@@ -1586,7 +1586,7 @@ class AgentScreen {
       box.add(tree);
       tree.add(
         new TextRenderable(this.#renderer, {
-          content: t`${fg(p.textSecondary)(counts.join(" · "))}${a.failed > 0 ? fg(p.danger)(` · ${a.failed} failed`) : ""} ${dim(fg(p.muted)(`· ${this.#mode} · ${a.model}${routeNote} · ${a.duration}${a.speed === undefined ? "" : ` · ${a.speed}`}`))}`,
+          content: t`${fg(p.textSecondary)(counts.join(" · "))}${a.failed > 0 ? fg(p.danger)(` · ${a.failed} failed`) : ""} ${dim(fg(p.muted)(`· ${a.model}${routeNote} · ${a.duration}${a.speed === undefined ? "" : ` · ${a.speed}`}`))}`,
         }),
       );
       this.#toolTree(tree, a.tools, a.toolCalls, undefined);
@@ -1909,8 +1909,8 @@ class AgentScreen {
         this.#listing = "files";
         const threadId = this.#threadId;
         const checkoutId = this.#thread?.checkoutId;
-        if (this.#thread?.mode !== "code" || checkoutId === undefined)
-          this.#note = "Checkout files are available on Code threads.";
+        if (this.#thread?.mode !== THREAD_ROUTE.checkout || checkoutId === undefined)
+          this.#note = "This thread has no checkout to browse.";
         else if (
           this.#session?.approvals?.some((entry) => entry.status === "pending") ||
           this.#session?.questions.some((entry) => entry.status === "pending") ||
@@ -1939,8 +1939,11 @@ class AgentScreen {
     }
     if (text === "/diff" || text.startsWith("/diff ")) {
       if (this.#diff !== undefined) this.#diff = undefined;
-      else if (this.#thread?.mode !== "code" || this.#thread.checkoutId === undefined)
-        this.#note = "Checkout review is available on Code threads.";
+      else if (
+        this.#thread?.mode !== THREAD_ROUTE.checkout ||
+        this.#thread.checkoutId === undefined
+      )
+        this.#note = "This thread has no checkout to review.";
       else if (
         this.#session?.approvals?.some((entry) => entry.status === "pending") ||
         this.#session?.questions.some((entry) => entry.status === "pending") ||
@@ -2014,7 +2017,7 @@ class AgentScreen {
               (entry) => String(entry.id) === this.#thread?.projectId,
             )
           : undefined;
-      if (this.#mode !== "chat" && project === undefined) {
+      if (this.#mode !== THREAD_ROUTE.text && project === undefined) {
         this.#note = "The Project is unavailable.";
         this.#draw();
         return;
@@ -2101,7 +2104,7 @@ class AgentScreen {
       if (argument.length === 0) {
         this.#models = await listAgentModels(
           this.#input.session,
-          this.#port.mode === "code" ? "coding" : this.#port.mode,
+          this.#port.mode === THREAD_ROUTE.checkout ? "coding" : this.#port.mode,
         );
         this.#listing = this.#listing === "models" ? undefined : "models";
         this.#draw();
@@ -2276,7 +2279,7 @@ class AgentScreen {
     const site = this.#siteApproval;
     if (site !== undefined) {
       const lowered = text.toLowerCase();
-      const always = site.mode === "work" && (lowered === "a" || lowered === "always");
+      const always = site.mode === THREAD_ROUTE.folder && (lowered === "a" || lowered === "always");
       const decision =
         lowered === "y" || lowered === "yes" || always
           ? "approved"
@@ -2285,7 +2288,7 @@ class AgentScreen {
             : undefined;
       if (decision === undefined) {
         this.#note =
-          site.mode === "work"
+          site.mode === THREAD_ROUTE.folder
             ? "Answer the site approval first: y, a, or n."
             : "Answer the site approval first: y or n.";
         this.#draw();
@@ -2300,12 +2303,12 @@ class AgentScreen {
     const question = this.#session?.questions.find((entry) => entry.status === "pending");
     if (question === undefined && threadQuestion !== undefined && this.#port.answerQuestion) {
       const open = this.#openQuestionnaire();
-      if (open?.host === "chat" && open.id === threadQuestion.id) {
+      if (open?.host === THREAD_ROUTE.text && open.id === threadQuestion.id) {
         const step = stepWorkQuestionnaire(
           open.questionnaire,
           this.#answersTo(open.id),
           text,
-          "chat",
+          THREAD_ROUTE.text,
         );
         if (step.kind === "asking") {
           this.#questionnaireAnswers = { requestId: open.id, answers: step.answers };
@@ -2404,7 +2407,7 @@ class AgentScreen {
         return;
       }
       this.#home = { threadId: this.#threadId, mode: this.#mode };
-      await this.#switchThread(String(opened.sidecar.sidecarThreadId), "chat");
+      await this.#switchThread(String(opened.sidecar.sidecarThreadId), THREAD_ROUTE.text);
     }
     if (question.length === 0) {
       this.#note = "Side Chat reads this thread and cannot change it. /back returns.";
@@ -2439,11 +2442,11 @@ class AgentScreen {
         this.#draw();
         return;
       }
-      // A Code thread acts only through a window that has it open.
-      if (result.mode === "code") {
+      // A checkout thread acts only through a window that has it open.
+      if (result.mode === THREAD_ROUTE.checkout) {
         const attached = await attachAgentThread(this.#input.session, {
           threadId: result.threadId,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
         });
         if (attached.kind !== "attached") {
           this.#note = `Created ${what} ${result.threadId}, but it could not be opened here: ${
@@ -2657,8 +2660,8 @@ class AgentScreen {
       previewed.preview.wouldCreate.kind === "same-thread"
         ? "continues in this thread"
         : previewed.preview.wouldCreate.kind === "new-thread"
-          ? `starts a new ${previewed.preview.wouldCreate.mode} thread`
-          : "starts a new Code thread on its own worktree";
+          ? "starts a new thread"
+          : "starts a new thread on its own worktree";
     this.#pendingFollowUp = {
       suggestionId: String(suggestion.id),
       turnId: String(session.followUps.turnId),
@@ -2694,7 +2697,7 @@ class AgentScreen {
         }
       }
     } else if (created.threadId !== undefined) {
-      this.#note = `Created ${created.mode} thread ${created.threadId} — octant agent --thread ${created.threadId}`;
+      this.#note = `Created thread ${created.threadId} — octant agent --thread ${created.threadId}`;
     }
     await this.refresh();
   }

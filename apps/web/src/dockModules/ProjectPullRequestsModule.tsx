@@ -1,12 +1,13 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
-import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
-import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
+import { gitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
+import { CodeProjectPullRequests } from "../checkout/CodeProjectPullRequests";
 import { unavailable } from "./moduleState";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  | "codeClient"
+  | "checkoutThreadClient"
   | "onSelectProjectPullRequest"
   | "selectedProjectPullRequestKey"
   | "serverUrl"
@@ -15,20 +16,20 @@ type Props = Pick<
 >;
 
 /**
- * The active Code thread's Project as a list of its open pull requests. The
+ * The active checkout thread's Project as a list of its open pull requests. The
  * list is the same component the Pull requests page renders; the dock passes
  * the Project scope and lets a row open the existing Review tool in this dock.
  */
 export default function ProjectPullRequestsModule(props: Props) {
-  if (props.subject.mode !== "code") {
-    return unavailable("pull-requests", "They open from a Code thread.");
+  if (props.subject.mode !== THREAD_ROUTE.checkout) {
+    return unavailable("pull-requests", "Open a thread with a repository.");
   }
   if (props.subject.projectId === undefined) {
     return unavailable("pull-requests", "This thread has no Project to list pull requests for.");
   }
-  const codeClient = props.codeClient;
-  if (codeClient === undefined) {
-    return unavailable("pull-requests", "This window can't reach Code on this computer.");
+  const checkoutThreadClient = props.checkoutThreadClient;
+  if (checkoutThreadClient === undefined) {
+    return unavailable("pull-requests", "This window can't reach the repository on this computer.");
   }
   const gitlab =
     props.serverUrl &&
@@ -45,11 +46,11 @@ export default function ProjectPullRequestsModule(props: Props) {
       {...(gitlab === undefined
         ? {}
         : { forges: gitlab.forges, readGitlabConnection: gitlab.readConnection })}
-      babysitClient={codeClient}
-      load={(query) => codeClient.queryProjectPullRequests(query)}
+      babysitClient={checkoutThreadClient}
+      load={(query) => checkoutThreadClient.queryProjectPullRequests(query)}
       presentation="dock"
       projectId={props.subject.projectId}
-      refresh={(command) => codeClient.refreshProjectPullRequests(command)}
+      refresh={(command) => checkoutThreadClient.refreshProjectPullRequests(command)}
       {...(props.onSelectProjectPullRequest === undefined
         ? {}
         : { onSelectRow: props.onSelectProjectPullRequest })}

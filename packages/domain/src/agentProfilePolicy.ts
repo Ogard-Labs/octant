@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   AgentProfile,
   AgentProfileScope,
@@ -40,7 +40,7 @@ export type ProfileAuthoritySafety =
 /**
  * Check whether a profile is compatible with the given mode.
  */
-export function isProfileModeCompatible(profile: AgentProfile, mode: OctantMode): boolean {
+export function isProfileModeCompatible(profile: AgentProfile, mode: ThreadRoute): boolean {
   return profile.compatibleModes.includes(mode);
 }
 
@@ -150,7 +150,7 @@ const PERSISTENCE_RANK = { "current-session": 0, "project-default": 1 } as const
  */
 export function profileScopeApplies(input: {
   readonly scope: AgentProfileScope;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId: string;
   readonly threadId: string;
 }): boolean {
@@ -192,7 +192,7 @@ export type ProfileApplication =
  */
 export function applyProfileToThread(input: {
   readonly profile: AgentProfile;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly modelId: ProviderModelId;
   readonly requestedExecutionPolicy: ProviderExecutionPolicy;
   readonly requestedPermissionPersistence: PermissionPersistence;
@@ -368,7 +368,7 @@ export function buildExecutionContextPickerEntries(input: {
   readonly profiles: ReadonlyArray<AgentProfile>;
   readonly hostId: string;
   readonly hostLabel: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectExecutionPolicy: ProviderExecutionPolicy;
   readonly requestedExecutionPolicy: ProviderExecutionPolicy;
 }): ReadonlyArray<ExecutionContextPickerEntry> {
@@ -553,7 +553,7 @@ interface ResolutionCandidate {
  * the downgrade and fails closed.
  */
 export interface ResolveEffectiveProfileInput {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly hostId: HostId;
   readonly projectExecutionPolicy: ProviderExecutionPolicy;
   readonly requestedExecutionPolicy: ProviderExecutionPolicy;

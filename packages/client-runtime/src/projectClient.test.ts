@@ -3,7 +3,7 @@ import {
   LOCAL_HOST_ID,
   decodeMemoryCommand,
   decodeMemoryEntryId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectCommand,
   decodeProjectId,
 } from "@octant/contracts";
@@ -12,7 +12,7 @@ import { createProjectClient, ProjectClientFailure } from "./projectClient";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000801");
-const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000803");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000803");
 const entryId = decodeMemoryEntryId("00000000-0000-4000-8000-000000000802");
 const bootstrap = { active: [], archived: [], availability: [], memory: [] };
 const command = decodeProjectCommand({

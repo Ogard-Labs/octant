@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
@@ -19,7 +20,7 @@ import {
 export const ThreadNativeSetupChoice = Schema.Literals(["on", "off", "inherit"]);
 export type ThreadNativeSetupChoice = typeof ThreadNativeSetupChoice.Type;
 
-/** A Chat, Work, or Code thread's id; the aggregate id of its choice. */
+/** A text, folder or checkout thread's id; the aggregate id of its choice. */
 export const ThreadNativeSetupThreadId = GuidString;
 
 export const THREAD_NATIVE_SETUP_AGGREGATE = "thread-native-setup";
@@ -57,7 +58,7 @@ export const ThreadNativeSetupRequest = Schema.Union([
      */
     kind: Schema.Literal("project-code"),
     threadId: ThreadNativeSetupThreadId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: FolderBoundRoute,
   }),
   Schema.Struct({
     /**
@@ -69,17 +70,17 @@ export const ThreadNativeSetupRequest = Schema.Union([
     kind: Schema.Literal("mentions"),
     modelsFor: Schema.optional(ProviderInstanceId),
     threadId: ThreadNativeSetupThreadId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: FolderBoundRoute,
   }),
   Schema.Struct({
     /**
-     * Same as `mentions`, for a Work or Code draft before its thread exists,
+     * Same as `mentions`, for a folder or checkout draft before its thread exists,
      * using the Project's root folder and the selected provider.
      */
     kind: Schema.Literal("draft-mentions"),
     modelsFor: Schema.optional(ProviderInstanceId),
     projectId: ProjectId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: FolderBoundRoute,
     providerInstanceId: ProviderInstanceId,
     executionPolicy: Schema.optional(ProviderExecutionPolicy),
   }),

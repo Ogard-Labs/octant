@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
@@ -627,7 +628,11 @@ export class AutomationNotificationDeliveryService {
   }) {
     const rawMode = input.definition?.mode ?? input.run.definitionSnapshot.mode;
     const mode =
-      rawMode === "chat" || rawMode === "work" || rawMode === "code" ? rawMode : undefined;
+      rawMode === THREAD_ROUTE.text ||
+      rawMode === THREAD_ROUTE.folder ||
+      rawMode === THREAD_ROUTE.checkout
+        ? rawMode
+        : undefined;
     const displayName =
       input.definition?.displayName ?? input.run.definitionSnapshot.displayName ?? undefined;
     return buildPushAlert({

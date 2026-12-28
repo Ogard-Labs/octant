@@ -22,7 +22,7 @@ import {
   FINISHED_GROUP_ID,
   PINNED_GROUP_ID,
 } from "../../../shell/activityViewModel";
-import type { ChatThreadNavigationItem } from "../../../shell/navigationModel";
+import type { ThreadNavigationItem } from "../../../shell/navigationModel";
 import { sidebarFinishedThreads } from "../../../shell/runningNow";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
 import type { WorkingNowThread } from "../../workingNow";
@@ -47,7 +47,7 @@ const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOSt
 /** The window's row of a board card's thread, unopened since its turn ended. */
 function unopened(
   card: BoardEntry["card"],
-  overrides: Partial<ChatThreadNavigationItem> = {},
+  overrides: Partial<ThreadNavigationItem> = {},
 ): WorkingNowThread {
   return {
     mode: "binding" in card ? "work" : "code",
@@ -109,7 +109,7 @@ describe("what came out of a finished thread", () => {
     expect(words(codeBoardCard("01", "A"))).toEqual([]);
   });
 
-  it("names the file a Work thread made, or how many", () => {
+  it("names the file a folder thread made, or how many", () => {
     const made = (artifacts: Record<string, unknown>) =>
       finishedOutcome(workBoardCard("01", "A", { artifacts }));
     expect(made({ count: 1, latestDisplayName: "Plan.docx" })).toEqual(["Plan.docx"]);
@@ -150,7 +150,7 @@ describe("Finished since you looked", () => {
     expect(within(section).getByText("2")).toBeVisible();
   });
 
-  it("lists a Chat thread, and one the board has not answered for, with its Project or No Project, its age and Open", async () => {
+  it("lists a text thread, and one the board has not answered for, with its Project or No Project, its age and Open", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
     const chat = listedThread(3, { title: "Plan the week", unread: true }, "chat");
@@ -201,7 +201,7 @@ describe("Finished since you looked", () => {
 });
 
 describe("Finished on Home and in the sidebar", () => {
-  const FACTS: ReadonlyArray<Partial<ChatThreadNavigationItem>> = [
+  const FACTS: ReadonlyArray<Partial<ThreadNavigationItem>> = [
     { unread: true },
     { unread: true, waitingSince: minutesAgo(4) },
     { unread: true, activity: "working" },
@@ -215,7 +215,7 @@ describe("Finished on Home and in the sidebar", () => {
     { activity: "idle" },
   ];
   const window = (["chat", "work", "code"] as const).map((mode) =>
-    FACTS.map((facts, index): ChatThreadNavigationItem => ({
+    FACTS.map((facts, index): ThreadNavigationItem => ({
       threadId: `${mode}-${String(index)}`,
       title: `${mode} ${String(index)}`,
       updatedAt: minutesAgo(index),
@@ -226,16 +226,16 @@ describe("Finished on Home and in the sidebar", () => {
   const hiddenWorker = { threadId: "worker", title: "A worker", unread: true };
 
   /** What the sidebar draws of these rows, and what Home is handed of the same ones. */
-  function bothLists(codeSidebarThreads: ReadonlyArray<ChatThreadNavigationItem>) {
+  function bothLists(checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>) {
     const { local } = sidebarThreads({
       allProjects: [],
       readyModes: ["chat", "work", "code"],
       coordinators: false,
-      server: { projects: [], workProjects: [] },
+      server: { projects: [], folderProjects: [] },
       navigation: {
-        markedChatNavigation: chat,
-        workProjectThreads: work,
-        codeSidebarThreads,
+        markedFolderlessThreadNavigation: chat,
+        folderProjectThreads: work,
+        checkoutSidebarThreads,
         withProviderMark: (row) => row,
       },
     });
@@ -252,9 +252,9 @@ describe("Finished on Home and in the sidebar", () => {
         [
           ...listed("chat", chat),
           ...listed("work", work),
-          ...listed("code", [...codeSidebarThreads, hiddenWorker]),
+          ...listed("code", [...checkoutSidebarThreads, hiddenWorker]),
         ],
-        codeSidebarThreads,
+        checkoutSidebarThreads,
       ),
     };
   }

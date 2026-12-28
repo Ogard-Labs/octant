@@ -94,7 +94,7 @@ export function createAutomationCapacityAdmission(options: {
         const submission = scheduler.submit({
           reservationId,
           subject: decodeContextSubjectRef({
-            aggregateType: "code-thread",
+            aggregateType: "thread.checkout",
             aggregateId: input.subjectThreadId,
           }),
           providerInstanceId: decodeProviderInstanceId(input.providerInstanceId),

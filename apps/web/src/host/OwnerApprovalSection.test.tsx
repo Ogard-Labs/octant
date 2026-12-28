@@ -77,7 +77,7 @@ describe("owner approval recovery consent", () => {
       await user.click(screen.getByLabelText("Waiting approval"));
       await user.click(
         await screen.findByRole("option", {
-          name: shell ? "Work: Fix notes — Bash" : "Work: Fix notes — Write",
+          name: shell ? "Fix notes · My Project · Bash" : "Fix notes · My Project · Write",
         }),
       );
       expect(
@@ -147,7 +147,9 @@ describe("owner approval recovery consent", () => {
     render(<OwnerApprovalSection spokes={[f.spoke]} />);
 
     expect(
-      screen.getByText(/Recover one waiting Code or Work file or sandboxed shell action approval/i),
+      screen.getByText(
+        /Recover a pending approval for a file change or a sandboxed shell command/i,
+      ),
     ).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Unlock and read approvals" }));

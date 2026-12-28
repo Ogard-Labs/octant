@@ -3,7 +3,7 @@ import {
   type RightUtilityDockSurfaceId,
   type RightUtilityDockTabDescriptor,
 } from "./rightUtilityDockModel";
-import type { PullRequestIdentity } from "../code/PullRequestActionsMenu";
+import type { PullRequestIdentity } from "../checkout/PullRequestActionsMenu";
 import type { ThreadUtilityDockTab } from "./rightUtilityDockSelection";
 
 export function describeUtilityTabs(

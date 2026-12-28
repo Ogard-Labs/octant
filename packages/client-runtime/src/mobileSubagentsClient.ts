@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { AgentObservedChild, decodeHostAnswer } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -321,13 +323,13 @@ export type MobileLiveTasksRead =
   | { readonly status: "refused" }
   | { readonly status: "unavailable" };
 
-function liveTasksPath(mode: "code" | "work"): string {
-  return mode === "code" ? "/api/code-live-tasks" : "/api/work-live-tasks";
+function liveTasksPath(mode: FolderBoundRoute): string {
+  return mode === THREAD_ROUTE.checkout ? "/api/code-live-tasks" : "/api/work-live-tasks";
 }
 
 export async function readMobileLiveTasks(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly signal?: AbortSignal;
 }): Promise<MobileLiveTasksRead> {
@@ -369,7 +371,7 @@ export async function readMobileLiveTasks(input: {
 /** Stops a thread's live tasks, with the provider session that runs them. */
 export async function stopMobileLiveTasks(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
 }): Promise<MobileSubagentStop> {
   const refused = "The background tasks could not be stopped. Nothing changed.";
@@ -379,7 +381,8 @@ export async function stopMobileLiveTasks(input: {
       path: `${liveTasksPath(input.mode)}/stop`,
       contentType: "application/json",
       body: JSON.stringify({
-        kind: input.mode === "code" ? "stop-code-live-tasks" : "stop-work-live-tasks",
+        kind:
+          input.mode === THREAD_ROUTE.checkout ? "stop-code-live-tasks" : "stop-work-live-tasks",
         threadId: input.threadId,
       }),
     });

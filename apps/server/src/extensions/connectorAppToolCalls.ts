@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowId } from "@octant/contracts";
 import type {
   ConnectorAppToolCallOutcome,
@@ -7,7 +8,7 @@ import type {
 import type { FoundConnectorApp } from "../connectorAppSource";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 import type { AgentPluginMcpSessionManager } from "./agentPluginMcpSessionManager";
-import type { ExtensionToolThread } from "./extensionChatResolver";
+import type { ExtensionToolThread } from "./folderlessExtensionResolver";
 
 /** Who asked, as the route resolved the authenticated principal. */
 export interface ConnectorAppToolCallCaller {
@@ -146,30 +147,30 @@ export function connectorAppCallThread(
   mode: ConnectorAppToolCallRequest["mode"],
   threadId: string,
   reads: {
-    readonly readChatThread: (
+    readonly readThreadWithoutFolder: (
       id: string,
     ) =>
       | { readonly projectId?: string | undefined; readonly toolsOff?: true | undefined }
       | undefined;
-    readonly readWorkThread: (
+    readonly readThreadWithFolderGrant: (
       id: string,
     ) => { readonly projectId: string; readonly access: string } | undefined;
-    readonly readCodeThread: (
+    readonly readThreadWithCheckout: (
       id: string,
     ) => { readonly projectId: string; readonly executionPolicy: string } | undefined;
   },
 ): ExtensionToolThread | undefined {
   try {
-    if (mode === "chat") {
-      const thread = reads.readChatThread(threadId);
+    if (mode === THREAD_ROUTE.text) {
+      const thread = reads.readThreadWithoutFolder(threadId);
       if (thread === undefined || thread.toolsOff === true) return undefined;
       return {
         id: threadId,
         ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
       };
     }
-    if (mode === "work") {
-      const thread = reads.readWorkThread(threadId);
+    if (mode === THREAD_ROUTE.folder) {
+      const thread = reads.readThreadWithFolderGrant(threadId);
       return thread === undefined
         ? undefined
         : {
@@ -178,7 +179,7 @@ export function connectorAppCallThread(
             fullAccessTurn: thread.access === "full-access",
           };
     }
-    const thread = reads.readCodeThread(threadId);
+    const thread = reads.readThreadWithCheckout(threadId);
     return thread === undefined
       ? undefined
       : {

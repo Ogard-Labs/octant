@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const stylesRoot = resolve(import.meta.dirname, "../styles");
 const systemStyles = readFileSync(resolve(stylesRoot, "octant.css"), "utf8");
 const settingsStyles = readFileSync(resolve(stylesRoot, "settings.css"), "utf8");
-const chatStyles = readFileSync(resolve(stylesRoot, "chat.css"), "utf8");
+const chatStyles = readFileSync(resolve(stylesRoot, "conversation.css"), "utf8");
 
 function between(source: string, start: string, end: string): string {
   const from = source.indexOf(start);

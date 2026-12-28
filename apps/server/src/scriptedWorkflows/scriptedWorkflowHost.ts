@@ -1,50 +1,53 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeEvidenceReference,
   type CodeOperationId,
   type CodeOperationResult,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type HostRestartRecoveryHold,
   type Project,
   type ProviderExecutionPolicy,
   type ProviderUsageLimit,
-  type WorkThread,
-  type WorkTurnState,
+  type ThreadWithFolderGrant,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { defaultDeliveryBranchIntent } from "@octant/domain/code-worktree-source-policy";
 import type {
   CodeCutOffOperationSettlement,
   CodeOperationObservation,
-} from "../code/codeOperationObservation";
-import type { CodeOperationEventStore } from "../code/codeOperationEventStore";
-import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
-import { readCodeProviderTurnRecordedState } from "../code/codeProviderTurnRecordedState";
+} from "../checkout/codeOperationObservation";
+import type { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
+import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
+import { readCodeProviderTurnRecordedState } from "../checkout/codeProviderTurnRecordedState";
 import {
-  codeRestartHold,
-  codeRestartResumability,
-  prepareCodeContinuation,
-} from "../code/codeRestartContinuation";
-import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
-import type { CodeService, CodeServiceExecutionContext } from "../code/codeService";
-import type { CodeUnboundCreationRecovery } from "../code/managedCodeThreadCreation";
+  checkoutThreadRestartHold,
+  checkoutThreadRestartResumability,
+  prepareCheckoutContinuation,
+} from "../checkout/checkoutThreadRestartContinuation";
+import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
+import type {
+  CheckoutThreadService,
+  CheckoutThreadServiceExecutionContext,
+} from "../checkout/checkoutThreadService";
+import type { CodeUnboundCreationRecovery } from "../checkout/managedCheckoutThreadCreation";
 import { releaseQueueBehindRestartContinuation } from "../harness/restartContinuation";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
-import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { Journal } from "../persistence/journal";
 import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
-import type { WorkThreadService } from "../work/workThreadService";
-import type { WorkTurnService } from "../work/workTurnService";
+import type { FolderThreadService } from "../folder/folderThreadService";
+import type { FolderTurnService } from "../folder/folderTurnService";
 import type { ScriptedWorkflowWorkReceiver } from "./scriptedWorkflowAgentLaunchPort";
 import {
   scriptedWorkflowTurnOwner,
@@ -61,9 +64,9 @@ export interface ScriptedWorkflowHost {
   readonly journal: Journal;
   readonly projection: ScriptedWorkflowProjection;
   readonly structuredOutputs: StructuredOutputStore;
-  readonly work: ScriptedWorkflowWorkReceiver;
+  readonly [THREAD_ROUTE.folder]: ScriptedWorkflowWorkReceiver;
   /** Code as the host itself; absent on a host with no Code service, where Code steps refuse. */
-  readonly code?: ScriptedWorkflowCodeReceiver;
+  readonly [THREAD_ROUTE.checkout]?: ScriptedWorkflowCodeReceiver;
   readonly pullRequests?: ScriptedWorkflowPullRequestPort;
 }
 
@@ -90,9 +93,9 @@ export interface ScriptedWorkflowAttachment {
 export type ScriptedWorkflowAttach = (host: ScriptedWorkflowHost) => ScriptedWorkflowAttachment;
 
 export interface ScriptedWorkflowWorkReceiverDependencies {
-  readonly threads: Pick<WorkThreadService, "execute">;
+  readonly threads: Pick<FolderThreadService, "execute">;
   readonly turns: Pick<
-    WorkTurnService,
+    FolderTurnService,
     | "startHostTurn"
     | "observeTurn"
     | "cancelFirstTurn"
@@ -101,15 +104,17 @@ export interface ScriptedWorkflowWorkReceiverDependencies {
     | "restartContinuationReadiness"
   >;
   readonly turnsOnThread: (
-    threadId: ReturnType<typeof decodeWorkThreadId>,
-  ) => ReadonlyArray<WorkTurnState>;
+    threadId: ReturnType<typeof decodeThreadId>,
+  ) => ReadonlyArray<FolderTurnState>;
   readonly liftRestartRecovery: (
     threadId: string,
   ) => Promise<
     { readonly kind: "none" | "lifted" } | { readonly kind: "held"; readonly detail: string }
   >;
-  readonly readThread: (threadId: ReturnType<typeof decodeWorkThreadId>) => WorkThread | undefined;
-  /** The host's record that a purge erased this Work thread. */
+  readonly readThread: (
+    threadId: ReturnType<typeof decodeThreadId>,
+  ) => ThreadWithFolderGrant | undefined;
+  /** The host's record that a purge erased this folder thread. */
   readonly purgeRecorded: (threadId: string) => boolean;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
   readonly resetValid: (stop: {
@@ -136,7 +141,7 @@ export function createScriptedWorkflowWorkReceiver(
   deps: ScriptedWorkflowWorkReceiverDependencies,
 ): ScriptedWorkflowWorkReceiver {
   const readThread = (threadId: string) => {
-    const id = decoded(decodeWorkThreadId, threadId);
+    const id = decoded(decodeThreadId, threadId);
     return id === undefined ? undefined : deps.readThread(id);
   };
   return {
@@ -147,20 +152,20 @@ export function createScriptedWorkflowWorkReceiver(
     startTurn: (command, options) =>
       deps.turns.startHostTurn(ROUTINE_HOST_SCOPE_ID, command, options),
     observeTurn: (requestId) => {
-      const id = decoded(decodeWorkTurnRequestId, requestId);
+      const id = decoded(decodeFolderTurnRequestId, requestId);
       return id === undefined ? { status: "absent" } : deps.turns.observeTurn(id);
     },
     cancelTurn: async (turn) => {
       await deps.turns.cancelFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-        kind: "cancel-work-turn",
-        requestId: decodeWorkTurnRequestId(turn.requestId),
-        threadId: decodeWorkThreadId(turn.threadId),
-        turnId: decodeWorkTurnId(turn.turnId),
+        kind: THREAD_COMMAND.folder.cancelTurn,
+        requestId: decodeFolderTurnRequestId(turn.requestId),
+        threadId: decodeThreadId(turn.threadId),
+        turnId: decodeFolderTurnId(turn.turnId),
       });
     },
     threadPurged: (threadId) => deps.purgeRecorded(threadId) && readThread(threadId) === undefined,
     threadBusy: (threadId) => {
-      const id = decoded(decodeWorkThreadId, threadId);
+      const id = decoded(decodeThreadId, threadId);
       if (id === undefined) return false;
       // A compaction or an adoption refuses a turn only until it ends.
       if (deps.turns.isTurnStarting(id) || deps.turns.holdsThreadForNow(id)) return true;
@@ -178,18 +183,22 @@ export function createScriptedWorkflowWorkReceiver(
     bindingRevisionOf: (projectId) => {
       const id = decoded(decodeProjectId, projectId);
       const project = id === undefined ? undefined : deps.readProject(id);
-      if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.type !== THREAD_ROUTE.folder ||
+        project.lifecycle !== "active"
+      ) {
         return undefined;
       }
       const latest = project.bindingHistory.at(-1)?.revisionId;
       return latest === undefined ? undefined : String(latest);
     },
     turnsOnThread: (threadId) => {
-      const id = decoded(decodeWorkThreadId, threadId);
+      const id = decoded(decodeThreadId, threadId);
       return id === undefined ? [] : deps.turnsOnThread(id);
     },
     prepareContinuation: async (threadId, stoppedRequestId) => {
-      const requestId = decoded(decodeWorkTurnRequestId, stoppedRequestId);
+      const requestId = decoded(decodeFolderTurnRequestId, stoppedRequestId);
       if (requestId !== undefined) {
         // Read from the turn's own settlement, so every later start answers
         // as the start that cut it off did.
@@ -215,11 +224,10 @@ export function createScriptedWorkflowWorkReceiver(
 }
 
 /**
- * Wakes the run that owns a Work turn whenever Work commits a change to it,
- * as routines observe `work-turn:<requestId>`. The wake is only a wake-up:
- * the run reads its turn again by identity and settles on that alone.
+ * A committed change wakes the run that owns the folder turn.
+ * The run reads its turn again by identity before settling.
  */
-export function wakeScriptedWorkflowRunsOnWorkTurns(input: {
+export function wakeScriptedWorkflowRunsOnFolderTurns(input: {
   readonly journal: Pick<Journal, "subscribeCommitted">;
   readonly projection: ScriptedWorkflowProjection;
   readonly wake: (runId: string) => void;
@@ -227,9 +235,9 @@ export function wakeScriptedWorkflowRunsOnWorkTurns(input: {
   return input.journal.subscribeCommitted((append) => {
     const woken = new Set<string>();
     for (const event of append.events) {
-      if (event.aggregateType !== "work-turn") continue;
+      if (event.aggregateType !== THREAD_PROTOCOL.folderTurn) continue;
       const owner = scriptedWorkflowTurnOwner(input.projection, {
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         requestId: event.aggregateId,
       });
       if (owner.status !== "owned" || woken.has(owner.runId)) continue;
@@ -240,7 +248,7 @@ export function wakeScriptedWorkflowRunsOnWorkTurns(input: {
 }
 
 /**
- * Wakes the runs waiting on a Work thread whenever Work commits a change to
+ * Wakes the runs waiting on a folder thread whenever Work commits a change to
  * the thread or to one of its turns, which is when a finished turn or a Done
  * can have settled a thread wait. As for turns, the wake is only a wake-up:
  * the run reads the thread again and judges the wait on what it finds.
@@ -264,9 +272,9 @@ export function wakeScriptedWorkflowRunsOnThreads(input: {
     const woken = new Set<string>();
     for (const event of append.events) {
       let threadId: string | undefined;
-      if (event.aggregateType === "work-thread") {
+      if (event.aggregateType === "thread.folder") {
         threadId = event.aggregateId;
-      } else if (event.aggregateType === "work-turn") {
+      } else if (event.aggregateType === THREAD_PROTOCOL.folderTurn) {
         threadId = input.threadOfTurn(event.aggregateId);
       }
       if (threadId === undefined) continue;
@@ -279,8 +287,8 @@ export function wakeScriptedWorkflowRunsOnThreads(input: {
   });
 }
 
-/** A new Code thread for a step: the run decides its model and level, the host its checkout. */
-export interface ScriptedWorkflowCodeThreadCreation {
+/** A new checkout thread for a step: the run decides its model and level, the host its checkout. */
+export interface ScriptedWorkflowCheckoutThreadCreation {
   readonly threadId: string;
   readonly projectId: string;
   readonly title: string;
@@ -296,7 +304,7 @@ export interface ScriptedWorkflowCodeThreadCreation {
  */
 export interface ScriptedWorkflowCodeReceiver {
   /** A host-internal read of the thread; throws when the read fails. */
-  readonly readThread: (threadId: string) => CodeThread | undefined;
+  readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   /** Any record of the thread id exists, a purge's tombstone included. */
   readonly threadOnRecord: (threadId: string) => boolean;
   /** A purge of the thread is recorded and the thread is gone. */
@@ -306,12 +314,12 @@ export interface ScriptedWorkflowCodeReceiver {
   /** A provider turn runs or is being prepared on the thread in this process. */
   readonly threadBusy: (threadId: string) => boolean;
   /**
-   * Creates a managed Code thread from the Project's checkout in the host's
+   * Creates a managed checkout thread from the Project's checkout in the host's
    * scope. `onCreationBoundary` runs just before Code makes the worktree, and
    * a throw from it stops the creation. Throws Code's own refusal.
    */
   readonly createThread: (
-    creation: ScriptedWorkflowCodeThreadCreation,
+    creation: ScriptedWorkflowCheckoutThreadCreation,
     options: { readonly signal: AbortSignal; readonly onCreationBoundary: () => void },
   ) => Promise<void>;
   readonly recoverUnboundCreation: (threadId: string) => Promise<CodeUnboundCreationRecovery>;
@@ -360,7 +368,10 @@ export interface ScriptedWorkflowCodeReceiver {
 }
 
 export interface ScriptedWorkflowCodeReceiverDependencies {
-  readonly code: Pick<CodeService, "execute" | "recoverUnboundCreation" | "stageEvidence">;
+  readonly code: Pick<
+    CheckoutThreadService,
+    "execute" | "recoverUnboundCreation" | "stageEvidence"
+  >;
   readonly runtime: Pick<
     CodeOperationRuntime,
     | "execute"
@@ -374,14 +385,14 @@ export interface ScriptedWorkflowCodeReceiverDependencies {
   /** What a window's first read does after a restart: it revalidates the waiting checkouts. */
   readonly recoverCheckouts: () => Promise<void>;
   readonly journal: Journal;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
-  readonly readRuntimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
   readonly threadOnRecord: (threadId: string) => boolean;
-  /** The host's record that a purge erased this Code thread. */
+  /** The host's record that a purge erased this checkout thread. */
   readonly purgeRecorded: (threadId: string) => boolean;
   readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;
-  readonly replyOf: (threadId: CodeThreadId, operationId: CodeOperationId) => string | undefined;
+  readonly replyOf: (threadId: ThreadId, operationId: CodeOperationId) => string | undefined;
   readonly providerSessionForThread: CodeOperationEventStore["providerSessionForThread"];
   /** Restart continuation's own check for a tool call nobody saw finish. */
   readonly uncertainToolCall: (turn: {
@@ -404,13 +415,13 @@ export function createScriptedWorkflowCodeReceiver(
   deps: ScriptedWorkflowCodeReceiverDependencies,
 ): ScriptedWorkflowCodeReceiver {
   const clock = deps.clock ?? (() => new Date().toISOString());
-  const threadIdOf = (threadId: string) => decoded(decodeCodeThreadId, threadId);
+  const threadIdOf = (threadId: string) => decoded(decodeThreadId, threadId);
   const readThread = (threadId: string) => {
     const id = threadIdOf(threadId);
     return id === undefined ? undefined : deps.readThread(id);
   };
   const runtimeOnly = <T>(member: T | undefined): T => {
-    if (member === undefined) throw new Error("Code turns are unavailable on this host.");
+    if (member === undefined) throw new Error("Turns are unavailable on this host.");
     return member;
   };
   return {
@@ -442,13 +453,13 @@ export function createScriptedWorkflowCodeReceiver(
       }
       // A detached checkout starts from its exact commit, as a coordinator's worker does.
       const base = head.kind === "branch" ? head.name : head.oid;
-      const context: CodeServiceExecutionContext = {
+      const context: CheckoutThreadServiceExecutionContext = {
         onCreationBoundary: options.onCreationBoundary,
       };
       await deps.code.execute(
         ROUTINE_HOST_SCOPE_ID,
         {
-          kind: "create-managed-code-thread",
+          kind: THREAD_COMMAND.checkout.createManaged,
           threadId: creation.threadId,
           projectId,
           bindingRevisionId: prepared.bindingRevisionId,
@@ -480,14 +491,14 @@ export function createScriptedWorkflowCodeReceiver(
     },
     recoverUnboundCreation: (threadId) => deps.code.recoverUnboundCreation(threadId),
     stageEvidence: (threadId, prompt) =>
-      deps.code.stageEvidence(ROUTINE_HOST_SCOPE_ID, decodeCodeThreadId(threadId), prompt),
+      deps.code.stageEvidence(ROUTINE_HOST_SCOPE_ID, decodeThreadId(threadId), prompt),
     startTurn: async (command, options) => {
       // A restart leaves every checkout waiting until a window's first read
       // revalidates it. A step's turn opens no window, so its own start would
       // be refused as unavailable on every claim until a person looked; the
       // host revalidates first, as that read would.
       const threadId = command["threadId"];
-      let thread: CodeThread | undefined;
+      let thread: ThreadWithCheckout | undefined;
       try {
         thread = typeof threadId === "string" ? readThread(threadId) : undefined;
       } catch {
@@ -505,7 +516,7 @@ export function createScriptedWorkflowCodeReceiver(
       deps.runtime.observeOperation?.(operationId) ?? { status: "read-failed" },
     interruptOperation: (input) =>
       runtimeOnly(deps.runtime.interruptOperation)({
-        threadId: decodeCodeThreadId(input.threadId),
+        threadId: decodeThreadId(input.threadId),
         operationId: decodeCodeOperationId(input.operationId),
       }),
     settleCutOffOperation: async (threadId, operationId) =>
@@ -522,7 +533,7 @@ export function createScriptedWorkflowCodeReceiver(
       // the thread's own opt-out, a quit and the crash-loop count hold only
       // the host's own. The checks that guard against repeating work stay.
       const { restartContinuationOff: _optedOut, ...asContinued } = thread;
-      return codeRestartHold(
+      return checkoutThreadRestartHold(
         {
           enabled: () => true,
           quitByPerson: false,
@@ -531,13 +542,13 @@ export function createScriptedWorkflowCodeReceiver(
           runtimeWorks: deps.readRuntimeWorks,
           resumability: (held, continuation, cutOffOperationId) => {
             const receipt = moveHead(deps.journal, INCOMING_MOVE, cutOffOperationId)?.record;
-            if (receipt?.codeStart && receipt.destinationThreadId === held.id)
+            if (receipt?.checkoutStart && receipt.destinationThreadId === held.id)
               return {
                 kind: "held",
                 detail:
                   "The first message after a move was interrupted. Check this thread before continuing.",
               };
-            return codeRestartResumability(
+            return checkoutThreadRestartResumability(
               deps.providerSessionForThread(held.id, continuation),
               held,
               cutOffOperationId,
@@ -554,7 +565,7 @@ export function createScriptedWorkflowCodeReceiver(
       // A restart left every checkout waiting; one that cannot be revalidated
       // stays waiting, and the turn's own admission then says why.
       await deps.recoverCheckouts().catch(() => undefined);
-      return prepareCodeContinuation(
+      return prepareCheckoutContinuation(
         {
           liftHarnessRecovery: (id) => deps.liftRestartRecovery(String(id)),
           // The sweep leaves every turn a workflow owns to its run.
@@ -570,7 +581,7 @@ export function createScriptedWorkflowCodeReceiver(
       releaseQueueBehindRestartContinuation(deps.threadMessageQueue, {
         scopeId: ROUTINE_HOST_SCOPE_ID,
         threadId,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
       }),
     resetValid: deps.resetValid,
     stoppedPrompt: (operationId) => {
@@ -587,9 +598,8 @@ export function createScriptedWorkflowCodeReceiver(
 }
 
 /**
- * Wakes the run that owns a Code operation whenever Code commits a change to
- * it, as routines observe `code-operation:<operationId>`. As for Work, the
- * wake is only a wake-up: the run reads its operation again by identity.
+ * A committed change wakes the run that owns the checkout operation.
+ * The run reads the operation again by identity before settling.
  */
 export function wakeScriptedWorkflowRunsOnCodeOperations(input: {
   readonly journal: Pick<Journal, "subscribeCommitted">;
@@ -599,9 +609,9 @@ export function wakeScriptedWorkflowRunsOnCodeOperations(input: {
   return input.journal.subscribeCommitted((append) => {
     const woken = new Set<string>();
     for (const event of append.events) {
-      if (event.aggregateType !== "code-operation") continue;
+      if (event.aggregateType !== THREAD_PROTOCOL.checkoutOperation) continue;
       const owner = scriptedWorkflowTurnOwner(input.projection, {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         operationId: event.aggregateId,
       });
       if (owner.status !== "owned" || woken.has(owner.runId)) continue;

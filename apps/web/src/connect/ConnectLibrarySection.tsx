@@ -226,7 +226,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
             }
             focused={focusedSetting === "sync-connect"}
             label="Sync artifacts"
-            more="Chats, code, files, sign-ins and the activity log stay on this computer. Turning it off deletes nothing."
+            more="Conversations, code, files, sign-ins and the activity log stay on this computer. Turning it off deletes nothing."
             scope="host"
             settingId="sync-connect"
           >

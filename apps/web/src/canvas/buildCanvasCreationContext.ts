@@ -1,9 +1,10 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { CanvasCreationContext } from "./CreateCanvasDraft";
 import type { CanvasOriginThreadId, CanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
 import type { CanvasSourceManifest } from "@octant/contracts/canvas";
 import type { HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 
 const defaultAuthority: AgentRunAuthority = {
@@ -19,7 +20,7 @@ const defaultAuthority: AgentRunAuthority = {
 
 export function buildCanvasCreationContext(input: {
   readonly hostId: HostId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly originThreadId: CanvasOriginThreadId;
   readonly projectId: ProjectId | null;
   readonly workspace?: CanvasWorkspaceScope;
@@ -31,16 +32,16 @@ export function buildCanvasCreationContext(input: {
     mode: input.mode,
     workspace:
       input.workspace ??
-      (input.mode === "chat"
-        ? { kind: "chat-virtual", projectId: input.projectId }
-        : input.mode === "work"
+      (input.mode === THREAD_ROUTE.text
+        ? { kind: THREAD_WORKSPACE.text, projectId: input.projectId }
+        : input.mode === THREAD_ROUTE.folder
           ? {
-              kind: "work-root",
+              kind: THREAD_WORKSPACE.folder,
               projectId: input.projectId as ProjectId,
               rootId: input.originThreadId as never,
             }
           : {
-              kind: "code-worktree",
+              kind: THREAD_WORKSPACE.checkout,
               projectId: input.projectId as ProjectId,
               repositoryId: `repo_${"0".repeat(64)}` as never,
               bindingRevisionId: input.originThreadId as never,

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { describe, expect, it } from "vitest";
 import {
   MAX_CODE_PLANNER_PROPOSAL_INTENT_LENGTH,
@@ -139,7 +140,11 @@ describe("the Code planner contract", () => {
         kind: "confirm-planner-work-proposal",
         proposalId: ids.proposal,
         expectedVersion: 1,
-        creation: { kind: "rename-code-thread", threadId: ids.thread, expectedVersion: 1 },
+        creation: {
+          kind: THREAD_COMMAND.checkout.rename,
+          threadId: ids.thread,
+          expectedVersion: 1,
+        },
       }),
     ).toThrow();
   });

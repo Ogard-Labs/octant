@@ -5,12 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeCanvasWorkspaceScope,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeUtcTimestamp,
   type CanvasId,
-  type OctantMode,
+  type ThreadRoute,
   type CanvasDesignBlock,
 } from "@octant/contracts";
 import { ManagedRuntime } from "effect";
@@ -24,7 +23,7 @@ import {
 import { searchThreads } from "../persistence/threadSearchProjection";
 import { seedScaleStore } from "../scale/scaleFixture";
 
-function workspaceFor(store: PersistenceService, mode: OctantMode, threadId: string) {
+function workspaceFor(store: PersistenceService, mode: ThreadRoute, threadId: string) {
   if (mode === "chat") return decodeCanvasWorkspaceScope({ kind: "chat-virtual", projectId: null });
   if (mode === "work") {
     const project = store.readProjects().find((item) => item.type === "work");
@@ -35,8 +34,8 @@ function workspaceFor(store: PersistenceService, mode: OctantMode, threadId: str
       rootId: project.bindingHistory[0]?.revisionId,
     });
   }
-  const thread = store.readCodeThread(decodeCodeThreadId(threadId));
-  if (!thread) throw new Error("Missing Code thread");
+  const thread = store.readThreadWithCheckout(decodeThreadId(threadId));
+  if (!thread) throw new Error("Missing checkout thread");
   return decodeCanvasWorkspaceScope({
     kind: "code-worktree",
     projectId: thread.projectId,
@@ -50,7 +49,7 @@ function workspaceFor(store: PersistenceService, mode: OctantMode, threadId: str
 // The provider and browser evidence use the same disposable store. Reopen it
 // through a fresh runtime, without keeping the original projection or client.
 export async function reopenSavedVisual(
-  mode: OctantMode,
+  mode: ThreadRoute,
   query: string,
   run: (
     publish: (title: string, block: CanvasDesignBlock, renderedText?: string) => string,
@@ -96,7 +95,8 @@ export async function reopenSavedVisual(
       {
         authorize: (entry) => entry.currentVersion.definition.provenance.threadId === threadId,
         threadMayOwnCanvas: (id) =>
-          id === threadId && store.readChatThread(decodeChatThreadId(id))?.lifecycle === "active",
+          id === threadId &&
+          store.readThreadWithoutFolder(decodeThreadId(id))?.lifecycle === "active",
       },
     );
     let saved: CanvasId | undefined;

@@ -71,7 +71,7 @@ describe("the thread tools a child run inherits", () => {
 
   it("never include one that acts for the thread itself", () => {
     const inherited = new Set(inheritedNames());
-    for (const context of ["chat-child", "work-child", "code-child"] as const) {
+    for (const context of ["text-child", "folder-child", "checkout-child"] as const) {
       const measured = new Set(promptTools(context).map((tool) => tool.name));
       for (const name of NOT_INHERITED) {
         expect(inherited.has(name)).toBe(false);

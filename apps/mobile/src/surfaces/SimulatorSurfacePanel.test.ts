@@ -262,7 +262,7 @@ async function click(element: Element | null) {
   await settle();
 }
 
-describe("a Code thread's Simulator on the phone", () => {
+describe("a checkout thread's Simulator on the phone", () => {
   it("lists the booted Simulators, shows the live screen, and offers Reconnect when the stream ends", async () => {
     const host = createHost();
     const container = await mount(host.transport, "full-access");

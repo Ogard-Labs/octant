@@ -61,7 +61,7 @@ describe("turn activity", () => {
     ]);
   });
 
-  it("carries the Watcher's tag from a Chat or Work turn's recorded tool step to its row", () => {
+  it("carries the Watcher's tag from a folderless or folder turn's recorded tool step to its row", () => {
     const activity = toolStepsActivity(
       [
         {

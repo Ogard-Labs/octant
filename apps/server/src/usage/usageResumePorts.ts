@@ -5,60 +5,58 @@
  * provider, or reset fact that moved invalidates the resume rather than
  * resuming against stale evidence.
  */
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
   decodeAggregateVersion,
   decodeAgentRunId,
-  decodeChatAttemptId,
-  decodeChatThread,
-  decodeChatThreadId,
-  decodeChatTurnId,
+  decodeFolderlessAttemptId,
+  decodeThreadWithoutFolder,
+  decodeThreadId,
+  type ThreadId,
+  decodeFolderlessTurnId,
   decodeCodeOperationId,
-  decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadWithCheckout,
   decodeProviderSessionId,
-  decodeWorkThread,
-  decodeWorkThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeThreadWithFolderGrant,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   UtcTimestamp,
-  WorkAccess,
+  FolderThreadAccess,
   type AgentRun,
   type AgentRunAuthority,
   type AgentRunCommandResult,
   type AgentRunId,
-  type ChatThread,
-  type ChatThreadView,
+  type ThreadWithoutFolder,
+  type FolderlessThreadView,
   type CodeEvidenceBatchResponse,
   type CodeEvidenceContentId,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationEventFrame,
   type CodeOperationResult,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type MessageSender,
   type ProviderExecutionPolicy,
   type UsageResumeRecord,
   type UsageResumeSettled,
   type WindowId,
-  type WorkThread,
-  type WorkThreadId,
-  type WorkTurnLookupResult,
-  type WorkTurnState,
+  type ThreadWithFolderGrant,
+  type FolderTurnLookupResult,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { ChatServiceExecutionContext } from "../chat/chatService";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
-import { readCodeProviderTurnRecordedState } from "../code/codeProviderTurnRecordedState";
-import { CodeServiceError } from "../code/codeService";
+import type { FolderlessThreadServiceExecutionContext } from "../folderless/folderlessThreadService";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
+import { readCodeProviderTurnRecordedState } from "../checkout/codeProviderTurnRecordedState";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import type { Journal } from "../persistence/journal";
-import { readAggregateVersion } from "../persistence/chatProjection";
-import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
+import type { ProjectedCheckoutRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type {
@@ -97,32 +95,32 @@ export interface UsageResumePortDependencies {
   readonly journal: Pick<Journal, "replayAggregate">;
   readonly clock: () => Date;
   readonly uuid: () => string;
-  readonly chat: {
-    readonly readThread: (threadId: ChatThread["id"]) => ChatThread | undefined;
-    readonly readThreadView: (threadId: ChatThread["id"]) => ChatThreadView | undefined;
+  readonly [THREAD_ROUTE.text]: {
+    readonly readThread: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
+    readonly readThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
     readonly execute: (
       input: unknown,
-      executionContext?: ChatServiceExecutionContext,
+      executionContext?: FolderlessThreadServiceExecutionContext,
     ) => Promise<unknown>;
     /** Whether the thread's session is being compacted, which holds every new turn. */
-    readonly compacting?: (threadId: ChatThread["id"]) => boolean;
+    readonly compacting?: (threadId: ThreadId) => boolean;
   };
-  readonly work: {
+  readonly [THREAD_ROUTE.folder]: {
     /** Whether Work is enabled in the host's shell settings right now. */
     readonly isEnabled: () => boolean;
-    readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
-    readonly listTurns: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+    readonly listTurns: (threadId: ThreadId) => ReadonlyArray<FolderTurnState>;
     /** Whether the thread's session is being compacted, which holds every new turn. */
-    readonly compacting?: (threadId: WorkThreadId) => boolean;
+    readonly compacting?: (threadId: ThreadId) => boolean;
     readonly startFirstTurn: (
       windowId: WindowId,
       input: unknown,
       options?: {
         readonly limitRecovery?: boolean;
-        readonly accessCeiling?: WorkAccess;
+        readonly accessCeiling?: FolderThreadAccess;
         readonly sender?: MessageSender;
       },
-    ) => Promise<WorkTurnLookupResult>;
+    ) => Promise<FolderTurnLookupResult>;
     /**
      * The live Work projection is kept in memory rather than rebuilt from a
      * journaled row, so a settle committed by the scheduler has to be folded
@@ -130,7 +128,9 @@ export interface UsageResumePortDependencies {
      */
     readonly applySettled?: (
       usageResumePayload: unknown,
-      threadUpdate: { readonly kind: "thread-updated"; readonly thread: WorkThread } | undefined,
+      threadUpdate:
+        | { readonly kind: "thread-updated"; readonly thread: ThreadWithFolderGrant }
+        | undefined,
     ) => void;
   };
   readonly agentRun: {
@@ -152,15 +152,15 @@ export interface UsageResumePortDependencies {
      */
     readonly applySettled?: (settled: UsageResumeSettled) => void;
   };
-  readonly code: {
-    readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly [THREAD_ROUTE.checkout]: {
+    readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
     /** Whether the thread's session is being compacted, which holds every new turn. */
-    readonly compacting?: (threadId: CodeThreadId) => boolean;
-    readonly readRuntimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+    readonly compacting?: (threadId: ThreadId) => boolean;
+    readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCheckoutRuntimeWork>;
     readonly readOperationContents?: (
       windowId: WindowId,
       input: {
-        readonly threadId: CodeThreadId;
+        readonly threadId: ThreadId;
         readonly items: ReadonlyArray<{
           readonly operationId: CodeOperationEventFrame["operationId"];
           readonly contentId: CodeEvidenceContentId;
@@ -169,7 +169,7 @@ export interface UsageResumePortDependencies {
     ) => Promise<CodeEvidenceBatchResponse> | CodeEvidenceBatchResponse;
     readonly stageEvidence?: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       text: string,
     ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
     readonly executeOperation?: (
@@ -215,51 +215,51 @@ export type StoppedTurnResend =
   | { readonly kind: "deferred"; readonly detail: string };
 
 /**
- * Sends a Chat attempt that stopped on a usage limit again as a retry. A limit
- * retry must actually send: `resume-chat-turn` only reattaches the provider
- * session and persists another waiting attempt, while `retry-chat-turn` is
+ * Sends a folderless attempt that stopped on a usage limit again as a retry. A limit
+ * retry must actually send: `thread.text.resumeTurn` only reattaches the provider
+ * session and persists another waiting attempt, while `thread.text.retryTurn` is
  * the admission path that runs a new attempt.
  */
-export async function resendChatStoppedAttempt(
+export async function resendFolderlessStoppedAttempt(
   deps: UsageResumePortDependencies,
   stop: {
     readonly threadId: string;
     readonly turnId: string;
     readonly attemptId: string | undefined;
   },
-  context: ChatServiceExecutionContext,
+  context: FolderlessThreadServiceExecutionContext,
 ): Promise<StoppedTurnResend> {
-  const threadId = decodeChatThreadId(stop.threadId);
+  const threadId = decodeThreadId(stop.threadId);
   if (stop.attemptId === undefined) {
     return refused("The recorded stop names no attempt.");
   }
   try {
-    await deps.chat.execute(
+    await deps[THREAD_ROUTE.text].execute(
       {
-        kind: "retry-chat-turn",
+        kind: THREAD_COMMAND.text.retryTurn,
         threadId,
         expectedVersion: decodeAggregateVersion(
-          readAggregateVersion(deps.connection, "chat-thread", String(threadId)),
+          readAggregateVersion(deps.connection, "thread.text", String(threadId)),
         ),
-        turnId: decodeChatTurnId(stop.turnId),
-        attemptId: decodeChatAttemptId(stop.attemptId),
+        turnId: decodeFolderlessTurnId(stop.turnId),
+        attemptId: decodeFolderlessAttemptId(stop.attemptId),
       },
       context,
     );
     return { kind: "dispatched" };
   } catch (error) {
-    if (deps.chat.compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
+    if (deps[THREAD_ROUTE.text].compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
     return refused(refusalDetail(error));
   }
 }
 
-function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
+function folderlessThreadPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   return {
     inspect: async (record) => {
-      const threadId = decodeChatThreadId(record.threadId);
-      const thread = deps.chat.readThread(threadId);
+      const threadId = decodeThreadId(record.threadId);
+      const thread = deps[THREAD_ROUTE.text].readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
-        return invalid("The Chat thread is no longer active.");
+        return invalid("The thread is no longer active.");
       }
       if (String(thread.providerInstanceId) !== String(record.providerInstanceId)) {
         return invalid("The thread's provider changed.");
@@ -267,8 +267,8 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       if (!scheduledFor(thread.usageResume, record)) {
         return invalid("The scheduled resume is no longer current.");
       }
-      const view = deps.chat.readThreadView(threadId);
-      const turn = activeChatTurns(view?.turns ?? []).at(-1);
+      const view = deps[THREAD_ROUTE.text].readThreadView(threadId);
+      const turn = activeFolderlessTurns(view?.turns ?? []).at(-1);
       const attempt = turn?.attempts.at(-1);
       if (
         turn === undefined ||
@@ -290,20 +290,20 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       return { kind: "ready" };
     },
     dispatch: async (record) =>
-      resendChatStoppedAttempt(
+      resendFolderlessStoppedAttempt(
         deps,
         { threadId: record.threadId, turnId: record.turnId, attemptId: record.attemptId },
         { limitRecovery: true },
       ),
     settleUpdate: (record, outcome, detail, nextVersion) => {
-      const thread = deps.chat.readThread(decodeChatThreadId(record.threadId));
+      const thread = deps[THREAD_ROUTE.text].readThread(decodeThreadId(record.threadId));
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {
-        eventName: "chat.thread-updated@1",
+        eventName: "thread.updated@1",
         payload: {
           kind: "thread-updated",
-          thread: decodeChatThread({
+          thread: decodeThreadWithoutFolder({
             ...next,
             usageResume: {
               record,
@@ -319,7 +319,7 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   };
 }
 
-const decodeWorkAccess = Schema.decodeUnknownOption(WorkAccess);
+const decodeFolderThreadAccess = Schema.decodeUnknownOption(FolderThreadAccess);
 
 /**
  * The level a Work continuation is held to, when the stopped turn was held
@@ -331,31 +331,31 @@ const decodeWorkAccess = Schema.decodeUnknownOption(WorkAccess);
  * stopped before the level was journaled. A level that cannot be read holds
  * the continuation at Ask first.
  */
-function heldWorkTurnLevel(
+function heldFolderTurnLevel(
   deps: UsageResumePortDependencies,
   requestId: string,
-): WorkAccess | undefined {
+): FolderThreadAccess | undefined {
   const accepted = deps.journal
     .replayAggregate({
-      aggregateType: "work-turn",
+      aggregateType: THREAD_PROTOCOL.folderTurn,
       aggregateId: requestId,
       afterVersion: 0,
       limit: 1,
     })
-    .find((event) => event.eventName === "work.turn-accepted@1");
+    .find((event) => event.eventName === "thread.folder.turn-accepted@1");
   const payload = accepted?.payload;
   if (typeof payload !== "object" || payload === null || !("access" in payload)) return undefined;
-  const access = decodeWorkAccess(payload.access);
+  const access = decodeFolderThreadAccess(payload.access);
   return access._tag === "Some" ? access.value : "ask-first";
 }
 
 /**
- * Sends the Work thread's stopped turn again, as the host and never through a
+ * Sends the folder thread's stopped turn again, as the host and never through a
  * window: it needs none open and borrows no window's identity or Project
  * binding. The turn path still rechecks the thread's Project access and
  * posture. The prompt goes out on the thread's own account as it stands.
  */
-export async function resendWorkStoppedTurn(
+export async function resendFolderStoppedTurn(
   deps: UsageResumePortDependencies,
   stop: { readonly threadId: string; readonly turnId: string },
 ): Promise<StoppedTurnResend> {
@@ -363,26 +363,26 @@ export async function resendWorkStoppedTurn(
   // open and borrows no window's identity or Project binding. The turn
   // path still rechecks the thread's Project access and posture.
   const scopeId = ROUTINE_HOST_SCOPE_ID;
-  // The Work turn path does not read the mode switch, and a window used
+  // The folder turn path does not read the mode switch, and a window used
   // to stand in for it (no window opens on a disabled mode). The host
   // has no such stand-in, so it asks the switch itself.
-  if (!deps.work.isEnabled()) {
-    return refused("Work is turned off on this host.");
+  if (!deps[THREAD_ROUTE.folder].isEnabled()) {
+    return refused("Folder threads are turned off on this host.");
   }
-  const thread = deps.work.readThread(decodeWorkThreadId(stop.threadId));
-  const turn = deps.work.listTurns(decodeWorkThreadId(stop.threadId)).at(-1);
+  const thread = deps[THREAD_ROUTE.folder].readThread(decodeThreadId(stop.threadId));
+  const turn = deps[THREAD_ROUTE.folder].listTurns(decodeThreadId(stop.threadId)).at(-1);
   if (thread === undefined || turn === undefined || thread.bindingRevisionId === undefined) {
     return refused("The thread's recorded stop is unavailable.");
   }
-  const held = heldWorkTurnLevel(deps, String(turn.requestId));
+  const held = heldFolderTurnLevel(deps, String(turn.requestId));
   try {
-    const result = await deps.work.startFirstTurn(
+    const result = await deps[THREAD_ROUTE.folder].startFirstTurn(
       scopeId,
       {
-        kind: "start-work-thread-turn",
-        requestId: decodeWorkTurnRequestId(deps.uuid()),
+        kind: THREAD_COMMAND.folder.startTurn,
+        requestId: decodeFolderTurnRequestId(deps.uuid()),
         threadId: thread.id,
-        turnId: decodeWorkTurnId(deps.uuid()),
+        turnId: decodeFolderTurnId(deps.uuid()),
         prompt: turn.prompt,
         ...(turn.extensionSelections === undefined
           ? {}
@@ -412,31 +412,31 @@ export async function resendWorkStoppedTurn(
       ? { kind: "dispatched" }
       : refused("message" in result ? result.message : "The continuation was not admitted.");
   } catch (error) {
-    if (deps.work.compacting?.(thread.id) === true) return COMPACTION_DEFERRAL;
+    if (deps[THREAD_ROUTE.folder].compacting?.(thread.id) === true) return COMPACTION_DEFERRAL;
     // Marked Done after inspection passed: defer, so the next inspection
     // ends the opt-in as invalidated with its note rather than as failed.
-    if (deps.work.readThread(thread.id)?.completionConfirmed === true) {
-      return { kind: "deferred", detail: "The Work thread was marked Done." };
+    if (deps[THREAD_ROUTE.folder].readThread(thread.id)?.completionConfirmed === true) {
+      return { kind: "deferred", detail: "The thread was marked Done." };
     }
     return refused(refusalDetail(error));
   }
 }
 
-function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
+function folderThreadPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   const stoppedTurn = (record: UsageResumeRecord) =>
-    deps.work.listTurns(decodeWorkThreadId(record.threadId)).at(-1);
+    deps[THREAD_ROUTE.folder].listTurns(decodeThreadId(record.threadId)).at(-1);
   return {
     inspect: async (record) => {
-      const threadId = decodeWorkThreadId(record.threadId);
-      const thread = deps.work.readThread(threadId);
+      const threadId = decodeThreadId(record.threadId);
+      const thread = deps[THREAD_ROUTE.folder].readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
-        return invalid("The Work thread is no longer active.");
+        return invalid("The thread is no longer active.");
       }
       // The opt-in was to continue at the reset. Held until the person
       // reactivates the thread, it would run at a time they never chose, so
       // it ends here with a note they see on the thread.
       if (thread.completionConfirmed === true) {
-        return invalid("The Work thread was marked Done.");
+        return invalid("The thread was marked Done.");
       }
       if (String(thread.providerInstanceId) !== String(record.providerInstanceId)) {
         return invalid("The thread's provider changed.");
@@ -463,16 +463,16 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       return { kind: "ready" };
     },
     dispatch: async (record) =>
-      resendWorkStoppedTurn(deps, { threadId: record.threadId, turnId: record.turnId }),
+      resendFolderStoppedTurn(deps, { threadId: record.threadId, turnId: record.turnId }),
     settleUpdate: (record, outcome, detail, nextVersion) => {
-      const thread = deps.work.readThread(decodeWorkThreadId(record.threadId));
+      const thread = deps[THREAD_ROUTE.folder].readThread(decodeThreadId(record.threadId));
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {
-        eventName: "work.thread-updated@1",
+        eventName: "thread.updated@1",
         payload: {
           kind: "thread-updated",
-          thread: decodeWorkThread({
+          thread: decodeThreadWithFolderGrant({
             ...next,
             usageResume: {
               record,
@@ -486,13 +486,13 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       };
     },
     settleApplied: (usageResumePayload, emitted) => {
-      deps.work.applySettled?.(
+      deps[THREAD_ROUTE.folder].applySettled?.(
         usageResumePayload,
         emitted === undefined
           ? undefined
           : (emitted.payload as {
               readonly kind: "thread-updated";
-              readonly thread: WorkThread;
+              readonly thread: ThreadWithFolderGrant;
             }),
       );
     },
@@ -500,7 +500,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
 }
 
 /**
- * The provider-turn tail a Code thread recorded on the operation aggregate —
+ * The provider-turn tail a checkout thread recorded on the operation aggregate —
  * the journaled stop the opt-in binds to, re-read at fire time.
  */
 /**
@@ -515,7 +515,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
  * that cannot be decoded throws, so the resume settles failed and sends
  * nothing, as the stop's own reader already does for an unreadable stream.
  */
-function heldCodeTurn(
+function heldCheckoutTurn(
   deps: UsageResumePortDependencies,
   operationId: string,
 ):
@@ -525,13 +525,13 @@ function heldCodeTurn(
     }
   | undefined {
   const first = deps.journal.replayAggregate({
-    aggregateType: "code-operation",
+    aggregateType: THREAD_PROTOCOL.checkoutOperation,
     aggregateId: operationId,
     afterVersion: 0,
     limit: 256,
   });
   for (const committed of first) {
-    if (committed.eventName !== "code.operation-event-recorded@1") continue;
+    if (committed.eventName !== "thread.checkout.operation-event-recorded@1") continue;
     const frame = decodeCodeOperationEventFrame(committed.payload);
     if (frame.event.kind !== "conversation-turn-started") continue;
     if (frame.event.autoApprove === undefined) return undefined;
@@ -544,7 +544,7 @@ function heldCodeTurn(
 }
 
 /**
- * Sends the Code thread's stopped prompt again as a new provider turn, as the
+ * Sends the checkout thread's stopped prompt again as a new provider turn, as the
  * host, keeping the level and Auto the stopped turn was held to.
  */
 /**
@@ -552,20 +552,20 @@ function heldCodeTurn(
  * was checked on, or a provider turn other than the stop (or the resend's own,
  * once journaled) became its latest.
  */
-function codeResendStaleBecause(
+function checkoutResendStaleBecause(
   deps: UsageResumePortDependencies,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   providerInstanceId: string,
   currentTurnIds: ReadonlyArray<string>,
 ): string | undefined {
-  const thread = deps.code.readThread(threadId);
+  const thread = deps[THREAD_ROUTE.checkout].readThread(threadId);
   if (thread === undefined || thread.lifecycle !== "active") {
     return "The thread is no longer active.";
   }
   if (String(thread.providerInstanceId) !== providerInstanceId) {
     return "The thread moved to another account before it could continue.";
   }
-  const latest = deps.code
+  const latest = deps[THREAD_ROUTE.checkout]
     .readRuntimeWorks(threadId)
     .filter(({ work }) => work.kind === "provider-turn")
     .at(-1);
@@ -574,27 +574,28 @@ function codeResendStaleBecause(
     : "A newer message took the thread's next turn.";
 }
 
-export async function resendCodeStoppedTurn(
+export async function resendCheckoutStoppedTurn(
   deps: UsageResumePortDependencies,
   stop: { readonly threadId: string; readonly turnId: string },
 ): Promise<StoppedTurnResend> {
   const scopeId = ROUTINE_HOST_SCOPE_ID;
-  const threadId = decodeCodeThreadId(stop.threadId);
-  const thread = deps.code.readThread(threadId);
+  const threadId = decodeThreadId(stop.threadId);
+  const checkout = deps[THREAD_ROUTE.checkout];
+  const thread = checkout.readThread(threadId);
   const stopped = readCodeProviderTurnRecordedState(deps.journal, stop.turnId);
   const evidence = stopped?.evidence;
   if (
     thread === undefined ||
     evidence === undefined ||
-    deps.code.readOperationContents === undefined ||
-    deps.code.stageEvidence === undefined ||
-    deps.code.executeOperation === undefined
+    checkout.readOperationContents === undefined ||
+    checkout.stageEvidence === undefined ||
+    checkout.executeOperation === undefined
   ) {
     return refused("The recorded stop's preserved prompt is unavailable.");
   }
   // Checked before the prompt is staged: a turn the compaction would
   // refuse must not leave staged evidence behind it.
-  if (deps.code.compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
+  if (checkout.compacting?.(threadId) === true) return COMPACTION_DEFERRAL;
   const operationId = decodeCodeOperationId(deps.uuid());
   // The prompt is read and staged before the turn is admitted, and the start
   // command names no account: admission runs on whatever account the thread
@@ -602,12 +603,12 @@ export async function resendCodeStoppedTurn(
   // in between, so admission rechecks the account and the stop it was
   // checked against, and refuses rather than sending on another account.
   const staleBecause = () =>
-    codeResendStaleBecause(deps, threadId, String(thread.providerInstanceId), [
+    checkoutResendStaleBecause(deps, threadId, String(thread.providerInstanceId), [
       stop.turnId,
       String(operationId),
     ]);
   try {
-    const batch = await deps.code.readOperationContents(scopeId, {
+    const batch = await checkout.readOperationContents(scopeId, {
       threadId,
       items: [{ operationId: decodeCodeOperationId(stop.turnId), contentId: evidence.contentId }],
     });
@@ -615,12 +616,12 @@ export async function resendCodeStoppedTurn(
     if (text === undefined || text.trim().length === 0) {
       return refused("The recorded stop's preserved prompt is unavailable.");
     }
-    const prompt = await deps.code.stageEvidence(scopeId, threadId, text);
+    const prompt = await checkout.stageEvidence(scopeId, threadId, text);
     const staleBeforeAdmission = staleBecause();
     if (staleBeforeAdmission !== undefined) return refused(staleBeforeAdmission);
-    const held = heldCodeTurn(deps, stop.turnId);
+    const held = heldCheckoutTurn(deps, stop.turnId);
     const admissionCurrent = () => staleBecause() === undefined;
-    const result = await deps.code.executeOperation(
+    const result = await checkout.executeOperation(
       scopeId,
       {
         kind: "start-provider-turn",
@@ -652,20 +653,20 @@ export async function resendCodeStoppedTurn(
     // A compaction that began while the prompt was being staged refuses the
     // turn as `waiting`; the continuation waits it out. The refusal says so
     // itself: by now the compaction may already have ended.
-    if (error instanceof CodeServiceError && error.failure.category === "waiting") {
+    if (error instanceof CheckoutThreadServiceError && error.failure.category === "waiting") {
       return { kind: "deferred", detail: error.failure.message };
     }
     return refused(refusalDetail(error));
   }
 }
 
-function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
+function checkoutThreadPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   return {
     inspect: async (record) => {
-      const threadId = decodeCodeThreadId(record.threadId);
-      const thread = deps.code.readThread(threadId);
+      const threadId = decodeThreadId(record.threadId);
+      const thread = deps[THREAD_ROUTE.checkout].readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
-        return invalid("The Code thread is no longer active.");
+        return invalid("The thread is no longer active.");
       }
       if (String(thread.providerInstanceId) !== String(record.providerInstanceId)) {
         return invalid("The thread's provider changed.");
@@ -673,7 +674,7 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
       if (!scheduledFor(thread.usageResume, record)) {
         return invalid("The scheduled resume is no longer current.");
       }
-      const latest = deps.code
+      const latest = deps[THREAD_ROUTE.checkout]
         .readRuntimeWorks(threadId)
         .filter(({ work }) => work.kind === "provider-turn")
         .at(-1);
@@ -697,16 +698,16 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
       return { kind: "ready" };
     },
     dispatch: async (record) =>
-      resendCodeStoppedTurn(deps, { threadId: record.threadId, turnId: record.turnId }),
+      resendCheckoutStoppedTurn(deps, { threadId: record.threadId, turnId: record.turnId }),
     settleUpdate: (record, outcome, detail, nextVersion) => {
-      const thread = deps.code.readThread(decodeCodeThreadId(record.threadId));
+      const thread = deps[THREAD_ROUTE.checkout].readThread(decodeThreadId(record.threadId));
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {
-        eventName: "code.thread-updated@1",
+        eventName: "thread.updated@1",
         payload: {
           kind: "thread-updated",
-          thread: decodeCodeThread({
+          thread: decodeThreadWithCheckout({
             ...next,
             usageResume: {
               record,
@@ -787,9 +788,9 @@ function agentRunPort(deps: UsageResumePortDependencies): UsageResumeModePort {
 
 export function createUsageResumePorts(deps: UsageResumePortDependencies): UsageResumePorts {
   return {
-    chat: chatPort(deps),
-    work: workPort(deps),
-    code: codePort(deps),
+    [THREAD_ROUTE.text]: folderlessThreadPort(deps),
+    [THREAD_ROUTE.folder]: folderThreadPort(deps),
+    [THREAD_ROUTE.checkout]: checkoutThreadPort(deps),
     agentRun: agentRunPort(deps),
   };
 }

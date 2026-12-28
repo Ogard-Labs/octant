@@ -79,7 +79,7 @@ async function request<T>(
   try {
     response = await fetch(url, init);
   } catch {
-    throw unavailable("Octant Work promotion service is unavailable.");
+    throw unavailable("Octant promotion service is unavailable.");
   }
   let body: unknown;
   try {
@@ -130,7 +130,7 @@ function invalidCommand(): WorkPromotionClientFailure {
 function malformedResponse(): WorkPromotionClientFailure {
   return new WorkPromotionClientFailure({
     code: "unavailable",
-    message: "Work promotion service returned an invalid response.",
+    message: "Promotion service returned an invalid response.",
   });
 }
 

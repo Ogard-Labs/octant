@@ -1,4 +1,5 @@
-import { decodeHostAnswer, type OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { decodeHostAnswer, type ThreadRoute } from "@octant/contracts";
 import {
   decodeThreadFolderCommand,
   ThreadFolderState,
@@ -8,11 +9,11 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 import { changeMobileHostSettings } from "./mobileThreadViewsClient";
 
 const PATH = "/api/thread-folders";
-/** A computer files Chat threads in the Work list. */
-const LISTS: ReadonlyArray<OctantMode> = ["work", "code"];
+/** A computer files text threads in the Work list. */
+const LISTS: ReadonlyArray<ThreadRoute> = [THREAD_ROUTE.folder, THREAD_ROUTE.checkout];
 
 export type MobileThreadFolders =
-  /** Code threads have folders of their own; Chat and Work share theirs. */
+  /** Checkout threads have folders of their own; Chat and Work share theirs. */
   | { readonly status: "on"; readonly lists: ReadonlyArray<ThreadFolderState> }
   /** The person has not turned groups on there. */
   | { readonly status: "off" }

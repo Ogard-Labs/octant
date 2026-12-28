@@ -1,4 +1,6 @@
-import { decodeChatThreadId, type ThreadWorkItem } from "@octant/contracts/chat";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { type ThreadWorkItem } from "@octant/contracts/folderless-threads";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,7 +11,7 @@ import {
   type ThreadWorkList,
 } from "./threadWorkPolicy";
 
-const threadId = decodeChatThreadId("11111111-1111-4111-8111-111111111111");
+const threadId = decodeThreadId("11111111-1111-4111-8111-111111111111");
 const now = "2026-07-19T10:00:00.000Z" as UtcTimestamp;
 
 function makeItem(
@@ -39,32 +41,32 @@ function makeList(items: ThreadWorkItem[] = [], version = 0): ThreadWorkList {
 
 describe("thread work list policy", () => {
   it("rejects item mutations addressed to another thread", () => {
-    const otherThreadId = decodeChatThreadId("22222222-2222-4222-8222-222222222222");
+    const otherThreadId = decodeThreadId("22222222-2222-4222-8222-222222222222");
     const item = makeItem(0, "pending");
     const list = makeList([item], 1);
 
     for (const command of [
       {
-        kind: "edit-chat-work-item",
+        kind: THREAD_COMMAND.text.editWorkItem,
         threadId: otherThreadId,
         expectedVersion: 1 as AggregateVersion,
         itemId: item.id,
         title: "Cross-thread edit",
       },
       {
-        kind: "complete-chat-work-item",
+        kind: THREAD_COMMAND.text.completeWorkItem,
         threadId: otherThreadId,
         expectedVersion: 1 as AggregateVersion,
         itemId: item.id,
       },
       {
-        kind: "cancel-chat-work-item",
+        kind: THREAD_COMMAND.text.cancelWorkItem,
         threadId: otherThreadId,
         expectedVersion: 1 as AggregateVersion,
         itemId: item.id,
       },
       {
-        kind: "reopen-chat-work-item",
+        kind: THREAD_COMMAND.text.reopenWorkItem,
         threadId: otherThreadId,
         expectedVersion: 1 as AggregateVersion,
         itemId: item.id,
@@ -81,7 +83,7 @@ describe("thread work list policy", () => {
     const next = applyThreadWorkCommand(
       list,
       {
-        kind: "add-chat-work-item",
+        kind: THREAD_COMMAND.text.addWorkItem,
         threadId,
         expectedVersion: 0 as AggregateVersion,
         itemId: "00000000-0000-4000-8000-000000000001" as ThreadWorkItem["id"],
@@ -110,7 +112,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "add-chat-work-item",
+          kind: THREAD_COMMAND.text.addWorkItem,
           threadId,
           expectedVersion: 0 as AggregateVersion,
           itemId: "00000000-0000-4000-8000-000000000002" as ThreadWorkItem["id"],
@@ -131,7 +133,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "add-chat-work-item",
+          kind: THREAD_COMMAND.text.addWorkItem,
           threadId,
           expectedVersion: 1 as AggregateVersion,
           itemId: item.id,
@@ -150,7 +152,7 @@ describe("thread work list policy", () => {
     const next = applyThreadWorkCommand(
       list,
       {
-        kind: "edit-chat-work-item",
+        kind: THREAD_COMMAND.text.editWorkItem,
         threadId,
         expectedVersion: 1 as AggregateVersion,
         itemId: list.items[0]!.id,
@@ -175,7 +177,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "edit-chat-work-item",
+          kind: THREAD_COMMAND.text.editWorkItem,
           threadId,
           expectedVersion: 0 as AggregateVersion,
           itemId: "00000000-0000-4000-8000-000000000001" as ThreadWorkItem["id"],
@@ -195,7 +197,7 @@ describe("thread work list policy", () => {
     const completed = applyThreadWorkCommand(
       list,
       {
-        kind: "complete-chat-work-item",
+        kind: THREAD_COMMAND.text.completeWorkItem,
         threadId,
         expectedVersion: 1 as AggregateVersion,
         itemId: inProgress.id,
@@ -207,7 +209,7 @@ describe("thread work list policy", () => {
     const cancelled = applyThreadWorkCommand(
       completed,
       {
-        kind: "cancel-chat-work-item",
+        kind: THREAD_COMMAND.text.cancelWorkItem,
         threadId,
         expectedVersion: 2 as AggregateVersion,
         itemId: blocked.id,
@@ -219,7 +221,7 @@ describe("thread work list policy", () => {
     const reopened = applyThreadWorkCommand(
       cancelled,
       {
-        kind: "reopen-chat-work-item",
+        kind: THREAD_COMMAND.text.reopenWorkItem,
         threadId,
         expectedVersion: 3 as AggregateVersion,
         itemId: inProgress.id,
@@ -238,7 +240,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "complete-chat-work-item",
+          kind: THREAD_COMMAND.text.completeWorkItem,
           threadId,
           expectedVersion: 1 as AggregateVersion,
           itemId: completed.id,
@@ -251,7 +253,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "cancel-chat-work-item",
+          kind: THREAD_COMMAND.text.cancelWorkItem,
           threadId,
           expectedVersion: 1 as AggregateVersion,
           itemId: cancelled.id,
@@ -264,7 +266,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "reopen-chat-work-item",
+          kind: THREAD_COMMAND.text.reopenWorkItem,
           threadId,
           expectedVersion: 1 as AggregateVersion,
           itemId: completed.id,
@@ -277,7 +279,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "reopen-chat-work-item",
+          kind: THREAD_COMMAND.text.reopenWorkItem,
           threadId,
           expectedVersion: 1 as AggregateVersion,
           itemId: cancelled.id,
@@ -296,7 +298,7 @@ describe("thread work list policy", () => {
     const reordered = applyThreadWorkCommand(
       list,
       {
-        kind: "reorder-chat-work-items",
+        kind: THREAD_COMMAND.text.reorderWorkItems,
         threadId,
         expectedVersion: 3 as AggregateVersion,
         itemIds: [c.id, a.id, b.id],
@@ -317,7 +319,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "reorder-chat-work-items",
+          kind: THREAD_COMMAND.text.reorderWorkItems,
           threadId,
           expectedVersion: 2 as AggregateVersion,
           itemIds: [a.id, a.id],
@@ -330,7 +332,7 @@ describe("thread work list policy", () => {
       applyThreadWorkCommand(
         list,
         {
-          kind: "reorder-chat-work-items",
+          kind: THREAD_COMMAND.text.reorderWorkItems,
           threadId,
           expectedVersion: 2 as AggregateVersion,
           itemIds: [a.id, "00000000-0000-4000-8000-000000000009" as ThreadWorkItem["id"]],

@@ -82,8 +82,8 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     modes: "all",
     rows: context.rows.filter((row) => (row as MobileInboxRow).hostId === hostId),
   }),
-  fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: async () => context.projects,
+  fetchMobileFolderProjects: async () => [],
+  fetchMobileCheckoutProjects: async () => context.projects,
 }));
 vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../inbox/MobileThreadsContext")>()),
@@ -153,7 +153,7 @@ vi.mock("../inbox/usePlacement", () => ({
   usePlacement: () => ({
     placementTransport: context.placement,
     placementAccessReason: context.accessReason,
-    createChat: async () => context.created,
+    createFolderlessThread: async () => context.created,
     staleGate: { allowProductMutations: true },
     models: { options: [] },
     modelLabel: "Host models",
@@ -205,7 +205,7 @@ vi.mock("../inbox/ThreadRowActionsSheet", () => ({
       ? createElement("div", { "data-testid": "snooze-times" }, props.row.title)
       : null,
 }));
-vi.mock("../inbox/CodeCheckoutSheet", () => ({ CodeCheckoutSheet: () => null }));
+vi.mock("../inbox/CheckoutSheet", () => ({ CheckoutSheet: () => null }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
 vi.mock("../inbox/NewThreadScreen", async () => {
   const { useNewThreadPage } = await import("../inbox/NewThreadContext");
@@ -1599,7 +1599,7 @@ describe("the phone's navigation", () => {
   it("opens an unsent draft from a shortcut and creates the thread only on Send", async () => {
     context.placement = transport(studio);
     context.created = row("from shortcut", { mode: "chat" });
-    await render({ pendingQuickAction: "new-chat" });
+    await render({ pendingQuickAction: "new-thread" });
     expect(seen("new-thread-page")).toBeDefined();
     expect(seen("thread")).toBeUndefined();
     await press("new-thread-send");

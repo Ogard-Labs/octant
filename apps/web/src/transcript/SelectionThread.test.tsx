@@ -74,12 +74,12 @@ describe("SelectionThreadSurface", () => {
   });
 
   it("a Work reply selection adds a quote chip to this thread's composer", async () => {
-    function WorkThread() {
+    function ThreadWithFolderGrant() {
       const [draft, setDraft] = useState("");
       return (
         <SelectionThreadScope
           mode="work"
-          onAddToChat={(text) =>
+          onAddToThread={(text) =>
             setDraft((current) =>
               appendComposerQuote(current, { source: REPLY_QUOTE_SOURCE, text, comment: "" }),
             )
@@ -98,9 +98,9 @@ describe("SelectionThreadSurface", () => {
         </SelectionThreadScope>
       );
     }
-    render(<WorkThread />);
+    render(<ThreadWithFolderGrant />);
     selectAll();
-    fireEvent.click(await screen.findByRole("button", { name: "Add to chat" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add to thread" }));
 
     expect(
       await screen.findByRole("button", {

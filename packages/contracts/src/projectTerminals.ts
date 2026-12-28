@@ -1,8 +1,8 @@
 import { ChildWorktreeSnapshotId, ChildWorktreeSourceReview } from "./childWorktreeSources";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { WorkThreadId } from "./workThreads";
-import { CodeTerminalId, CodeThreadId, CodeCheckoutId, WorktreeReceiptId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeTerminalId, CodeCheckoutId, WorktreeReceiptId } from "./checkoutThreads";
 import {
   CodeOperationId,
   MAX_CODE_OPERATION_TERMINAL_INPUT_BYTES,
@@ -27,7 +27,7 @@ const encoder = new TextEncoder();
 
 /**
  * How much of a Project terminal's output one read hands back. It matches the
- * live window a Code thread's terminal is replayed with, so a reader that fell
+ * live window a checkout thread's terminal is replayed with, so a reader that fell
  * behind is caught up with the same bounded tail rather than the whole
  * transcript the host keeps.
  */
@@ -41,8 +41,8 @@ export const MAX_PROJECT_TERMINAL_OUTPUT_CHARACTERS = 64 * 1024;
 export const MAX_PROJECT_TERMINAL_REPLAY_CHARACTERS = 8 * 1024 * 1024;
 
 export const PROJECT_TERMINAL_EVENT_NAMES = {
-  started: "code.project-terminal-started@1",
-  ended: "code.project-terminal-ended@1",
+  started: "checkout.project-terminal-started@1",
+  ended: "checkout.project-terminal-ended@1",
 } as const;
 
 const TerminalGeometry = {
@@ -66,7 +66,7 @@ const Target = {
 } as const;
 
 /**
- * What a Project terminal runs under. It is the posture a new Code thread in
+ * What a Project terminal runs under. It is the posture a new checkout thread in
  * the same Project starts with, never Plan: nothing plans in a Project
  * terminal, and a shell a person opens is not read-only.
  */
@@ -74,7 +74,7 @@ export const ProjectTerminalPosture = Schema.Literals(["approval-gated", "full-a
 export type ProjectTerminalPosture = typeof ProjectTerminalPosture.Type;
 
 /**
- * A person's command to a terminal that belongs to a Code Project rather than
+ * A person's command to a terminal that belongs to a checkout Project rather than
  * to a thread.
  *
  * The command names the Project and the terminal and nothing else: the host
@@ -83,7 +83,7 @@ export type ProjectTerminalPosture = typeof ProjectTerminalPosture.Type;
  * shell.
  */
 const ActionThread = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   head: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/))),
 });
@@ -93,7 +93,7 @@ const ActionRun = Schema.Struct({
   folder: Schema.String.check(Schema.isMaxLength(4608)),
   branch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
   thread: Schema.optional(ActionThread),
-  workThreadId: Schema.optional(WorkThreadId),
+  folderThreadId: Schema.optional(ThreadId),
   server: Schema.optional(
     Schema.Struct({
       serverId: AggregateId,
@@ -130,11 +130,11 @@ export const decodeWorktreePreparation = Schema.decodeUnknownSync(
   WorktreePreparation,
   STRICT_DECODE_OPTIONS,
 );
-export const WORKTREE_PREPARATION_UPDATED = "code.worktree-preparation-updated@1";
+export const WORKTREE_PREPARATION_UPDATED = "checkout.worktree-preparation-updated@1";
 export const WorktreePreparationUpdated = Schema.Struct({
   kind: Schema.Literal("worktree-preparation-updated"),
   receiptId: WorktreeReceiptId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   preparation: WorktreePreparation,
   updatedAt: UtcTimestamp,
@@ -168,7 +168,7 @@ export const ProjectTerminalCommand = Schema.Union([
     actionId: ProjectActionId,
     ...Folder,
     thread: Schema.optional(ActionThread),
-    workThreadId: Schema.optional(WorkThreadId),
+    folderThreadId: Schema.optional(ThreadId),
   }),
   Schema.Struct({
     kind: Schema.Literal("start-action"),
@@ -177,7 +177,7 @@ export const ProjectTerminalCommand = Schema.Union([
     ...Folder,
     actionId: ProjectActionId,
     thread: Schema.optional(ActionThread),
-    workThreadId: Schema.optional(WorkThreadId),
+    folderThreadId: Schema.optional(ThreadId),
     projectVersion: Schema.optional(AggregateVersion),
     placementRevision: Schema.optional(
       Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
@@ -185,13 +185,13 @@ export const ProjectTerminalCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("start"),
-    workThreadId: Schema.optional(WorkThreadId),
+    folderThreadId: Schema.optional(ThreadId),
     ...Target,
     ...TerminalGeometry,
     ...Folder,
     /**
      * Start the Work task's provider's own command-line program, interactively,
-     * instead of a shell. It needs `workThreadId`; the host resolves the
+     * instead of a shell. It needs `folderThreadId`; the host resolves the
      * program, its account folder and its environment from that task's
      * provider, and the command names none of them.
      */

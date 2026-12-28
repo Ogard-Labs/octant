@@ -2,7 +2,7 @@ import { arch, cpus, platform, release, totalmem } from "node:os";
 import { PassThrough } from "node:stream";
 import { decodeExtensionEffectiveSnapshot } from "@octant/contracts/extension-rpc";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
-import { LanguageServerConnection } from "../apps/server/src/code/languageServerConnection";
+import { LanguageServerConnection } from "../apps/server/src/checkout/languageServerConnection";
 import { AgentPluginMcpSessionManager } from "../apps/server/src/extensions/agentPluginMcpSessionManager";
 
 const MiB = 1024 * 1024;

@@ -114,7 +114,7 @@ describe("thread navigation", () => {
 });
 
 describe("the Code search commands", () => {
-  it("opens Find in repository and Go to file for the Code thread in view", () => {
+  it("opens Find in repository and Go to file for the checkout thread in view", () => {
     const onOpenCodeSearch = vi.fn();
     const commands = buildOctantCommands(sources({ onOpenCodeSearch }));
     for (const [title, scope] of [
@@ -128,7 +128,7 @@ describe("the Code search commands", () => {
     }
   });
 
-  it("offers neither while no Code thread is in view", () => {
+  it("offers neither while no checkout thread is in view", () => {
     const titles = buildOctantCommands(sources()).map((command) => command.title);
     expect(titles).not.toContain("Find in repository");
     expect(titles).not.toContain("Go to file");

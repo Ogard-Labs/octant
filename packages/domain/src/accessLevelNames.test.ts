@@ -1,7 +1,7 @@
-import { PermissionMode, ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
+import { PermissionMode, ProviderExecutionPolicy, FolderThreadAccess } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { accessLevelName, accessLevelPhrase, accessLevelReceiptName } from "./accessLevelNames";
-import { permissionModeOf, permissionModeOfWorkAccess } from "./guardrailPolicy";
+import { permissionModeOf, permissionModeOfFolderThreadAccess } from "./guardrailPolicy";
 
 describe("access level names", () => {
   it("names the picker's five levels in the Access menu's words", () => {
@@ -17,8 +17,10 @@ describe("access level names", () => {
   it.each([true, false])(
     "gives a stored level the name of the picker choice it stands for (reviewed: %s)",
     (reviewed) => {
-      for (const access of WorkAccess.literals) {
-        expect(accessLevelName(access)).toBe(accessLevelName(permissionModeOfWorkAccess(access)));
+      for (const access of FolderThreadAccess.literals) {
+        expect(accessLevelName(access)).toBe(
+          accessLevelName(permissionModeOfFolderThreadAccess(access)),
+        );
       }
       for (const executionPolicy of ProviderExecutionPolicy.literals) {
         expect(accessLevelName(executionPolicy, reviewed)).toBe(
@@ -36,12 +38,8 @@ describe("access level names", () => {
   });
 
   it("puts a run's level into a sentence", () => {
-    expect(WorkAccess.literals.map((access) => accessLevelPhrase(access)).toSorted()).toEqual([
-      "accepting edits",
-      "asking first",
-      "at Auto",
-      "at Full access",
-      "at Plan",
-    ]);
+    expect(
+      FolderThreadAccess.literals.map((access) => accessLevelPhrase(access)).toSorted(),
+    ).toEqual(["accepting edits", "asking first", "at Auto", "at Full access", "at Plan"]);
   });
 });

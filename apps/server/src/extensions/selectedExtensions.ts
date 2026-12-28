@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
 import { MAX_PROVIDER_TOOLS } from "@octant/contracts";
 import type {
@@ -16,15 +17,15 @@ import {
   type ExtensionMaterialLoaderPort,
   type ExtensionToolExecutionPort,
   type ExtensionToolThread,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 import { composeSelectedExtensionCapabilities } from "./extensionAddressingService";
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   ProjectId,
   ProviderContextBlock,
   ProviderToolDefinition,
   WindowId,
-  WorkThread,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ExtensionAddressingCatalog } from "@octant/plugin-host";
@@ -43,13 +44,13 @@ export const SERVER_CONNECTORS_UNAVAILABLE =
 export type McpServerTransport = "stdio" | "streamable-http" | "unknown";
 
 export type SelectedExtensionResolver = (input: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   /**
    * The connectors in its `offeredExtensionIds`, captured when it was created
    * because the person had marked them for every new thread, are placed the
    * way pins are.
    */
-  readonly thread: WorkThread | CodeThread;
+  readonly thread: ThreadWithFolderGrant | ThreadWithCheckout;
   readonly selections: ReadonlyArray<ExtensionSelection>;
   /**
    * The plugins pinned to the thread's Project. Each is offered as if named
@@ -84,7 +85,7 @@ export type SelectedExtensionResolver = (input: {
 >;
 
 /**
- * Selected skills and MCP servers for a Work or Code turn, through the same
+ * Selected skills and MCP servers for a folder or checkout turn, through the same
  * catalog and activation checks as Chat. An MCP server's tools run in Octant's
  * supervised session for this thread's scope, and every call waits for a
  * person's approval in the turn's window unless a remembered approval of that
@@ -96,7 +97,9 @@ export function createSelectedExtensionResolver(options: {
     snapshot: ExtensionSnapshot,
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;
-  readonly providerFamily: (thread: WorkThread | CodeThread) => ExtensionProviderFamily | undefined;
+  readonly providerFamily: (
+    thread: ThreadWithFolderGrant | ThreadWithCheckout,
+  ) => ExtensionProviderFamily | undefined;
   /** Connects the MCP sessions of the servers the turn places, and reports which stayed effective. */
   readonly reconcileEffectiveState?: (
     snapshot: ExtensionEffectiveSnapshot,
@@ -110,7 +113,7 @@ export function createSelectedExtensionResolver(options: {
    * selected server's tools are refused rather than dropped from a turn that
    * could never call them.
    */
-  readonly carriesAppManagedTools?: (thread: WorkThread | CodeThread) => boolean;
+  readonly carriesAppManagedTools?: (thread: ThreadWithFolderGrant | ThreadWithCheckout) => boolean;
   readonly currentEffectiveState?: (
     query: ExtensionEffectiveStateQuery,
   ) => ExtensionEffectiveSnapshot;

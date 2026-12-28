@@ -1,9 +1,9 @@
 import "../styles/navigatorQuickChat.css";
-import { parseChatMessageBody } from "@octant/domain/chat-message-parts";
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { parseFolderlessMessageBody } from "@octant/domain/folderless-message-parts";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { attemptReplyText, resolvedContent } from "../chat/chatReply";
-import type { ChatController } from "../chat/useChatController";
+import { attemptReplyText, resolvedContent } from "../folderless/folderlessReply";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { TranscriptDisplayMaskContext, useTranscriptDisplayMask } from "../transcript/displayMask";
 import { maskedMarkdown } from "../transcript/maskedMarkdown";
@@ -90,7 +90,10 @@ export function NavigatorQuickChat(props: {
 
 export function NavigatorQuickConversation(props: {
   readonly chat: NavigatorQuickChatOptions;
-  readonly controller: Pick<ChatController, "activeView" | "status" | "errorMessage" | "sendTurn">;
+  readonly controller: Pick<
+    FolderlessThreadController,
+    "activeView" | "status" | "errorMessage" | "sendTurn"
+  >;
   readonly running: boolean;
   readonly failed: boolean;
 }) {
@@ -100,14 +103,16 @@ export function NavigatorQuickConversation(props: {
   const mask = useTranscriptDisplayMask();
   const display = useContext(TranscriptDisplayMaskContext);
   const { prompt, reply, attempt } = useMemo(() => {
-    const turn = view && activeChatTurns(view.turns).at(-1);
+    const turn = view && activeFolderlessTurns(view.turns).at(-1);
     if (!view || !turn) return {};
     const bodies = new Map(view.contents.map((body) => [String(body.contentId), body]));
     const prompt = resolvedContent(bodies, turn.userMessageRef, "user")?.body;
     const attempt = turn.attempts.at(-1);
     // Only the words of the answer belong in the preview. No tools, private
     // reasoning, follow-up blocks, actionable links or HTML from a provider.
-    const prose = parseChatMessageBody(attempt ? (attemptReplyText(attempt, bodies) ?? "") : "")
+    const prose = parseFolderlessMessageBody(
+      attempt ? (attemptReplyText(attempt, bodies) ?? "") : "",
+    )
       .flatMap((part) => (part.kind === "markdown" ? [part.text] : []))
       .join("\n");
     const reply = prose && maskedMarkdown(prose, display ?? { enabled: false }).text;

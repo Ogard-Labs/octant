@@ -1,6 +1,6 @@
 import type {
-  CodeConversationTurn,
-  CodeThread,
+  CheckoutConversationTurn,
+  ThreadWithCheckout,
   NativeHarnessTranscriptMessage,
   ProviderSessionId,
 } from "@octant/contracts";
@@ -128,8 +128,8 @@ describe("forking a harness conversation", () => {
     const turns = [
       { operationId: "op-1", sessionId: "asked-1", status: "completed" },
       { operationId: "op-2", sessionId: "asked-2", status: "completed" },
-    ] as never as ReadonlyArray<CodeConversationTurn>;
-    const fork = { providerInstanceId: instanceId, modelId: "m" } as never as CodeThread;
+    ] as never as ReadonlyArray<CheckoutConversationTurn>;
+    const fork = { providerInstanceId: instanceId, modelId: "m" } as never as ThreadWithCheckout;
 
     const cursor = await seedCodeForkHarnessSession(
       {
@@ -191,7 +191,7 @@ describe("forking a harness conversation", () => {
         operationId,
         sessionId: "asked",
         status: "completed",
-      })) as never as ReadonlyArray<CodeConversationTurn>;
+      })) as never as ReadonlyArray<CheckoutConversationTurn>;
 
       await seedCodeForkHarnessSession(
         {
@@ -202,7 +202,7 @@ describe("forking a harness conversation", () => {
             new Map(turns.map((turn) => [String(turn.operationId), String(session("source"))])),
         },
         {
-          fork: { providerInstanceId: instanceId, modelId: "m" } as never as CodeThread,
+          fork: { providerInstanceId: instanceId, modelId: "m" } as never as ThreadWithCheckout,
           origin: { threadId: "source-thread", throughOperationId } as never,
           sessionId: session("fork"),
           checkoutRoot: forkRoot,
@@ -229,7 +229,7 @@ describe("forking a harness conversation", () => {
     twoTurnSource(store);
     const turns = [
       { operationId: "op-1", sessionId: "asked-1", status: "completed" },
-    ] as never as ReadonlyArray<CodeConversationTurn>;
+    ] as never as ReadonlyArray<CheckoutConversationTurn>;
 
     const cursor = await seedCodeForkHarnessSession(
       {
@@ -239,7 +239,7 @@ describe("forking a harness conversation", () => {
         sourceConversations: () => new Map([["op-1", String(session("source"))]]),
       },
       {
-        fork: { providerInstanceId: instanceId, modelId: "other" } as never as CodeThread,
+        fork: { providerInstanceId: instanceId, modelId: "other" } as never as ThreadWithCheckout,
         origin: { threadId: "source-thread", throughOperationId: "op-1" } as never,
         sessionId: session("fork"),
         checkoutRoot: forkRoot,
@@ -264,7 +264,7 @@ describe("forking a harness conversation", () => {
         sourceConversations: () => new Map(),
       },
       {
-        fork: { providerInstanceId: instanceId } as never as CodeThread,
+        fork: { providerInstanceId: instanceId } as never as ThreadWithCheckout,
         origin: { threadId: "source-thread", throughOperationId: "op-1" } as never,
         sessionId: session("fork"),
         checkoutRoot: forkRoot,

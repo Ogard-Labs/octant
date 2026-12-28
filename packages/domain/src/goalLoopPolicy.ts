@@ -24,8 +24,8 @@ import type {
  */
 
 /**
- * What every Work turn holds, whatever its level: the Project folder, the
- * shell and Git a Code turn at that level has, and Octant's tools, with no
+ * What every folder turn holds, whatever its level: the Project folder, the
+ * shell and Git a checkout turn at that level has, and Octant's tools, with no
  * network authority of its own and no subagents. The host starts a loop only
  * under a ceiling that does not withhold any of these, because a round cannot
  * run without them; the level itself is the turn's own, narrowed per round.

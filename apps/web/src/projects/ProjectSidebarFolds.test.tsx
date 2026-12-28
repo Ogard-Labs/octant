@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { ProjectSidebarSection } from "./ProjectSidebarSection";
 
 const projectA = {
@@ -22,8 +22,8 @@ const projectB = {
 const inA = (
   threadId: string,
   title: string,
-  rest: Partial<ChatThreadNavigationItem> = {},
-): ChatThreadNavigationItem => ({
+  rest: Partial<ThreadNavigationItem> = {},
+): ThreadNavigationItem => ({
   projectId: String(projectA.id),
   threadId,
   title,
@@ -32,7 +32,7 @@ const inA = (
 });
 
 /** Two threads in every group the list can have, so each heading's count is its own. */
-const everyGroup: ReadonlyArray<ChatThreadNavigationItem> = [
+const everyGroup: ReadonlyArray<ThreadNavigationItem> = [
   inA("pinned-1", "Keep the plan", { pinned: true }),
   inA("pinned-2", "Keep the notes", { pinned: true }),
   inA("needs-1", "Approve the migration", { activity: "attention" }),
@@ -96,7 +96,7 @@ function chooseProjectTree(): void {
 /** Keeps a filter on what threads are doing, as the filter menu saves it. */
 function filterOn(statuses: ReadonlyArray<string>): void {
   window.localStorage.setItem(
-    "octant.code.project-view-preferences.v1",
+    "octant.thread.checkout.project-view-preferences.v1",
     JSON.stringify({
       filters: {
         lifecycle: "active",
@@ -288,7 +288,7 @@ describe("folding the groups of the thread list", () => {
     expect(row("Pick a region")).toBeVisible();
     filtered.unmount();
 
-    window.localStorage.removeItem("octant.code.project-view-preferences.v1");
+    window.localStorage.removeItem("octant.thread.checkout.project-view-preferences.v1");
     render(sidebar({ projectViewsEnabled: true }));
     expect(heading("Needs you", 2)).toHaveAttribute("aria-expanded", "false");
   });
@@ -324,7 +324,7 @@ describe("folding the groups of the thread list", () => {
 });
 
 describe("folding the groups of the Project tree", () => {
-  const threads: ReadonlyArray<ChatThreadNavigationItem> = [
+  const threads: ReadonlyArray<ThreadNavigationItem> = [
     inA("a-1", "Approve the migration", { activity: "attention" }),
     inA("a-2", "Round the prices", { activity: "working" }),
     inA("a-3", "Fix the footer", { unread: true }),
@@ -442,7 +442,7 @@ describe("folding the groups of the Project tree", () => {
     const expandProjectThreadsRequest = { projectId: projectA.id, sequence: 1 };
     const { rerender } = render(sidebar({ threads, expandProjectThreadsRequest }));
     await user.click(screen.getByRole("button", { name: "Collapse Storefront" }));
-    // The window asks this only while a Chat thread is in front.
+    // The window asks this only while a text thread is in front.
     rerender(sidebar({ threads }));
     rerender(sidebar({ threads, expandProjectThreadsRequest }));
     const folded = screen.getByRole("button", { name: "Expand Storefront" });

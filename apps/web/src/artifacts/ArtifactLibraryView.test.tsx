@@ -137,8 +137,8 @@ describe("the artifact gallery", () => {
 
     await user.click(screen.getByRole("button", { name: "Filter, 1 active" }));
     await user.click(
-      within(await screen.findByRole("group", { name: "Mode" })).getByRole("menuitemradio", {
-        name: "Code",
+      within(await screen.findByRole("group", { name: "Threads" })).getByRole("menuitemradio", {
+        name: "General threads",
       }),
     );
     expect(onFiltersChange).toHaveBeenCalledWith({
@@ -216,7 +216,7 @@ describe("the artifact gallery", () => {
     expect(within(none).getByRole("button", { name: /^Schema map/ })).toBeInTheDocument();
   });
 
-  it("names no Project for a Canvas a Chat thread owns, and files it under No Project", () => {
+  it("names no Project for a Canvas a text thread owns, and files it under No Project", () => {
     const threadOwned = {
       ...listing,
       entries: [

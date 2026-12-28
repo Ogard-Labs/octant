@@ -1,3 +1,4 @@
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
   ProjectCommandResult,
@@ -10,12 +11,12 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 /** The host's limit on a Project's name. */
 export const MOBILE_PROJECT_NAME_MAX = 120;
 
-/** What a Project is made from: a Chat Project from a name, the others from a folder's receipt. */
+/** What a Project is made from: a memory Project from a name, the others from a folder's receipt. */
 export type MobileProjectDraft =
-  | { readonly kind: "chat"; readonly name: string }
-  | { readonly kind: "work"; readonly name: string; readonly receiptId: string }
+  | { readonly kind: typeof THREAD_ROUTE.text; readonly name: string }
+  | { readonly kind: typeof THREAD_ROUTE.folder; readonly name: string; readonly receiptId: string }
   | {
-      readonly kind: "code";
+      readonly kind: typeof THREAD_ROUTE.checkout;
       readonly name: string;
       readonly receiptId: string;
       /** Makes the folder a Git repository first where it is not one. */
@@ -24,7 +25,7 @@ export type MobileProjectDraft =
 
 export type MobileProjectAdded =
   | { readonly status: "created"; readonly projectId: string; readonly name: string }
-  /** An active Code Project already holds the folder; nothing was made. */
+  /** An active checkout Project already holds the folder; nothing was made. */
   | { readonly status: "already-added"; readonly projectId: string; readonly name: string }
   /** The computer runs an Octant from before a folder could be recognised. */
   | { readonly status: "outdated" }
@@ -52,12 +53,12 @@ export async function addMobileProject(
     };
     body = JSON.stringify(
       decodeProjectCommand(
-        draft.kind === "chat"
-          ? { kind: "create-chat-project", ...common }
-          : draft.kind === "work"
-            ? { kind: "create-work-project", ...common, receiptId: draft.receiptId }
+        draft.kind === THREAD_ROUTE.text
+          ? { kind: PROJECT_CREATION.createMemory, ...common }
+          : draft.kind === THREAD_ROUTE.folder
+            ? { kind: PROJECT_CREATION.createFolder, ...common, receiptId: draft.receiptId }
             : {
-                kind: "create-code-project",
+                kind: PROJECT_CREATION.createCheckout,
                 ...common,
                 receiptId: draft.receiptId,
                 skipIfAlreadyAProject: true,
@@ -82,7 +83,10 @@ export async function addMobileProject(
   }
   if (outcome.status !== "ready") return outcome;
   const result = outcome.value;
-  if (result.kind === "code-project-already-added" && draft.kind === "code") {
+  if (
+    result.kind === PROJECT_CREATION.checkoutAlreadyAdded &&
+    draft.kind === THREAD_ROUTE.checkout
+  ) {
     return {
       status: "already-added",
       projectId: String(result.project.id),
@@ -90,9 +94,9 @@ export async function addMobileProject(
     };
   }
   if (
-    (result.kind === "chat-project-created" ||
-      result.kind === "work-project-created" ||
-      result.kind === "code-project-created") &&
+    (result.kind === PROJECT_CREATION.memoryCreated ||
+      result.kind === PROJECT_CREATION.folderCreated ||
+      result.kind === PROJECT_CREATION.checkoutCreated) &&
     result.project.type === draft.kind
   ) {
     return { status: "created", projectId: String(result.project.id), name: result.project.name };

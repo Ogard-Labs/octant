@@ -63,17 +63,17 @@ export function compactSupersededPersonMemory(
       let eventsRemoved = 0;
       const removeQuarantine = connection.prepare(
         `DELETE FROM event_quarantine WHERE global_sequence IN (
-           SELECT global_sequence FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?)`,
+           SELECT global_sequence FROM event_journal WHERE stream = ? AND aggregate_id = ?)`,
       );
       const removeEvents = connection.prepare(
-        `DELETE FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?`,
+        `DELETE FROM event_journal WHERE stream = ? AND aggregate_id = ?`,
       );
       const removeHead = connection.prepare(
-        `DELETE FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
+        `DELETE FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?`,
       );
       const otherEvent = connection.prepare(
         `SELECT 1 AS other FROM event_journal
-         WHERE aggregate_type = ? AND aggregate_id = ? AND event_name != ? LIMIT 1`,
+         WHERE stream = ? AND aggregate_id = ? AND event_name != ? LIMIT 1`,
       );
       for (const { aggregateType, eventName, modePath, keep } of SUPERSEDED) {
         const superseded = connection
@@ -85,7 +85,7 @@ export function compactSupersededPersonMemory(
                                 json_extract(payload_json, '$.threadId')
                    ORDER BY global_sequence DESC
                  ) AS position
-               FROM event_journal WHERE aggregate_type = ? AND event_name = ?
+               FROM event_journal WHERE stream = ? AND event_name = ?
              )
              SELECT aggregate_id FROM ranked GROUP BY aggregate_id HAVING min(position) > ?`,
           )

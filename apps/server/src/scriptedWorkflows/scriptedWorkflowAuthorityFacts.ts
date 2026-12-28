@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type { Project, ProviderInstance } from "@octant/contracts";
 import {
@@ -9,9 +10,9 @@ import {
 } from "@octant/contracts/scripted-workflows";
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
 import {
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   projectLimitRefusal,
-  workThreadAccessOf,
+  folderAccessOf,
 } from "@octant/domain/guardrail-policy";
 import {
   lowerScriptedWorkflowLevel,
@@ -57,10 +58,12 @@ export interface ScriptedWorkflowAuthorityFactSources {
   readonly offeredModelIds: (providerInstanceId: string) => ReadonlyArray<string> | undefined;
   /** Absent on a host with no device records: a remote-device approver then fails closed. */
   readonly device?: ScriptedWorkflowDeviceReader;
-  /** A Work thread, as the fence compares a step's thread with the run. */
+  /** A folder thread, as the fence compares a step's thread with the run. */
   readonly readThread: (threadId: string) => ScriptedWorkflowStepThreadFacts | undefined;
-  /** A Code thread, read when no Work thread has the id. Absent on a host with no Code. */
-  readonly readCodeThread?: (threadId: string) => ScriptedWorkflowStepThreadFacts | undefined;
+  /** A checkout thread, read when no folder thread has the id. Absent on a host with no Code. */
+  readonly readThreadWithCheckout?: (
+    threadId: string,
+  ) => ScriptedWorkflowStepThreadFacts | undefined;
 }
 
 /** What the fence compares of a step's thread: its access level and its model. */
@@ -121,7 +124,7 @@ export function readScriptedWorkflowAuthorityFacts(
   try {
     const project = sources.readProject(input.projectId);
     const bound = project !== undefined && "bindingHistory" in project ? project : undefined;
-    const work = project?.type === "work" ? project : undefined;
+    const work = project?.type === THREAD_ROUTE.folder ? project : undefined;
     const choices = new Map<string, { providerInstanceId: string; model: string }>();
     for (const choice of [input.snapshot.defaultModel, ...Object.values(input.snapshot.models)]) {
       choices.set(`${choice.providerInstanceId}\u0000${choice.model}`, {
@@ -164,7 +167,7 @@ export function readScriptedWorkflowAuthorityFacts(
         // The posture a step's thread runs under: its level's, and the Project's own
         // defaults that shape how that level asks or sandboxes.
         execution: {
-          policy: workThreadAccessOf(input.level).executionPolicy,
+          policy: folderAccessOf(input.level).executionPolicy,
           strict: work?.defaultStrict ?? null,
           fullAccessSandbox: work?.defaultFullAccessSandbox ?? null,
           autoReviewer: work?.autoReviewer ?? null,
@@ -206,9 +209,9 @@ export function scriptedWorkflowProjectLimitRefusal(
   level: ScriptedWorkflowLevel,
 ): string | undefined {
   const project = sources.readProject(projectId);
-  return project === undefined || project.type === "chat"
+  return project === undefined || project.type === THREAD_ROUTE.text
     ? undefined
-    : projectLimitRefusal(permissionModeOfWorkAccess(level), project.accessLimit);
+    : projectLimitRefusal(permissionModeOfFolderThreadAccess(level), project.accessLimit);
 }
 
 /** A child runs at the lower of its own level and each ancestor's, never its revision's reviewed level. */
@@ -235,7 +238,7 @@ function runLevelOf(
  * It does not reuse the routine reader, which counts any non-empty captured
  * digest as a match.
  *
- * A Work thread takes no agent profile, so the snapshot holds no profile fact.
+ * A folder thread takes no agent profile, so the snapshot holds no profile fact.
  */
 export function createScriptedWorkflowLiveFacts(
   sources: ScriptedWorkflowAuthorityFactSources & {
@@ -287,7 +290,7 @@ export function createScriptedWorkflowLiveFacts(
       const thread =
         threadId === undefined
           ? undefined
-          : (sources.readThread(threadId) ?? sources.readCodeThread?.(threadId));
+          : (sources.readThread(threadId) ?? sources.readThreadWithCheckout?.(threadId));
       // A step's own new thread does not exist before its creation, so the
       // claim's own check (no phase) and the creation fence skip it. From
       // admission on the step has a thread, and one that is gone has changed.

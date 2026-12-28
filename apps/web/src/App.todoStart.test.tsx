@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { useFirstSendDisk } from "./composer/firstSend.test-fixtures";
 import type { TodoClient, TodoListHostClient } from "@octant/client-runtime/todo-client";
 import { decodeProjectSummary } from "@octant/contracts/projects";
@@ -14,12 +15,12 @@ import { App } from "./App";
 import * as composerStashStorage from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
 import {
-  chatShellBootstrap,
+  folderlessShellBootstrap,
   openMoreDestination,
   chats,
   client,
-  createdChatThreadId,
-  workThreadId,
+  createdFolderlessThreadId,
+  folderThreadId,
   projectId,
   projectWindowCapability,
   projects,
@@ -27,7 +28,7 @@ import {
   windowId,
 } from "./App.test-fixtures";
 
-useFirstSendDisk(createdChatThreadId, workThreadId);
+useFirstSendDisk(createdFolderlessThreadId, folderThreadId);
 const HOST = "11111111-1111-4111-8111-111111111111";
 const TODO = "00000000-0000-4000-8000-0000000000c1";
 const AT = "2026-11-14T10:00:00.000Z";
@@ -72,8 +73,8 @@ function todoClient() {
   return { todos, change };
 }
 
-/** A Chat Project still opens a Chat draft from its own row. */
-function chatProjects() {
+/** A memory Project still opens a folderless draft from its own row. */
+function memoryProjects() {
   writeThreadArrangement("projects", undefined, globalThis, "all");
   return projects({
     active: [
@@ -95,7 +96,7 @@ function chatProjects() {
   });
 }
 
-async function openUnfiledChatDraft(user: ReturnType<typeof userEvent.setup>) {
+async function openUnfiledFolderlessDraft(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "New thread in Launch" }));
   await act(() => vi.dynamicImportSettled());
   await user.click(await screen.findByRole("button", { name: "Project: Launch" }));
@@ -149,12 +150,12 @@ describe("starting a thread from a to-do", () => {
     try {
       render(
         <App
-          chatClient={chats()}
+          folderlessThreadClient={chats()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatShellBootstrap())}
+          shellClient={client(folderlessShellBootstrap())}
           todoClient={todos}
           todoListHostClient={thisHostKeepsList}
         />,
@@ -166,7 +167,7 @@ describe("starting a thread from a to-do", () => {
       await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+      await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
       await act(() => vi.dynamicImportSettled());
       const draft = await screen.findByRole("region", { name: "New thread" });
       const input = within(draft).getByRole("textbox", { name: "First message" });
@@ -199,15 +200,15 @@ describe("starting a thread from a to-do", () => {
             finishLink = resolve;
           }),
       );
-      const chatApi = chats();
+      const folderlessApi = chats();
       render(
         <App
-          chatClient={chatApi}
+          folderlessThreadClient={folderlessApi}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatShellBootstrap())}
+          shellClient={client(folderlessShellBootstrap())}
           todoClient={todos}
           todoListHostClient={thisHostKeepsList}
         />,
@@ -216,7 +217,7 @@ describe("starting a thread from a to-do", () => {
       await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+      await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
 
       const draft = await screen.findByRole("region", { name: "New thread" });
       expect(within(draft).getByText("From to-do")).toBeVisible();
@@ -228,14 +229,14 @@ describe("starting a thread from a to-do", () => {
         expect(change).toHaveBeenCalledWith({
           kind: "link-todo-thread",
           todoId: TODO,
-          thread: { hostId: HOST, threadId: createdChatThreadId, mode: "chat" },
+          thread: { hostId: HOST, threadId: createdFolderlessThreadId, mode: "chat" },
         }),
       );
-      expect(chatApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-chat-thread" }),
+      expect(folderlessApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
       );
-      expect(chatApi.execute).not.toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "send-chat-turn" }),
+      expect(folderlessApi.execute).not.toHaveBeenCalledWith(
+        expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
       );
       finishLink?.(
         linkOutcome === "saved"
@@ -243,8 +244,8 @@ describe("starting a thread from a to-do", () => {
           : { kind: "todo-refused", reason: "not-found", message: "That to-do was removed." },
       );
       await waitFor(() =>
-        expect(chatApi.execute).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: "send-chat-turn" }),
+        expect(folderlessApi.execute).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: THREAD_COMMAND.text.sendTurn }),
         ),
       );
     },
@@ -253,15 +254,15 @@ describe("starting a thread from a to-do", () => {
   it("links nothing when the person removes the label or leaves for another draft before sending", async () => {
     const user = userEvent.setup();
     const { todos, change } = todoClient();
-    const chatApi = chats();
+    const folderlessApi = chats();
     render(
       <App
-        chatClient={chatApi}
+        folderlessThreadClient={folderlessApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={chatProjects()}
+        projectClient={memoryProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={thisHostKeepsList}
       />,
@@ -269,7 +270,7 @@ describe("starting a thread from a to-do", () => {
     const startIntoChat = async () => {
       await openMoreDestination(user, "To-dos");
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+      await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
       return screen.findByRole("region", { name: "New thread" });
     };
 
@@ -298,41 +299,41 @@ describe("starting a thread from a to-do", () => {
       ),
     );
     await waitFor(() => expect(screen.queryByText("From to-do")).toBeNull());
-    await openUnfiledChatDraft(user);
+    await openUnfiledFolderlessDraft(user);
     await act(() => vi.dynamicImportSettled());
     draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unrelated");
     await user.click(within(draft).getByRole("button", { name: "Create thread" }));
 
     await waitFor(() =>
-      expect(chatApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "create-chat-thread" }),
+      expect(folderlessApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: THREAD_COMMAND.text.create }),
       ),
     );
     expect(change).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "link-todo-thread" }));
   });
 
-  it("links the thread when Start reuses a Chat draft that was already open", async () => {
+  it("links the thread when Start reuses a folderless draft that was already open", async () => {
     const user = userEvent.setup();
     const { todos, change } = todoClient();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={chatProjects()}
+        projectClient={memoryProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={thisHostKeepsList}
       />,
     );
-    await openUnfiledChatDraft(user);
+    await openUnfiledFolderlessDraft(user);
     await screen.findByRole("region", { name: "New thread" });
 
     await openMoreDestination(user, "To-dos");
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+    await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
     const draft = await screen.findByRole("region", { name: "New thread" });
     expect(await within(draft).findByText("From to-do")).toBeVisible();
     await user.click(within(draft).getByRole("button", { name: "Create thread" }));
@@ -347,24 +348,24 @@ describe("starting a thread from a to-do", () => {
     const { todos } = todoClient();
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={chatProjects()}
+        projectClient={memoryProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={thisHostKeepsList}
       />,
     );
-    await openUnfiledChatDraft(user);
+    await openUnfiledFolderlessDraft(user);
     const draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unsent notes");
 
     await openMoreDestination(user, "To-dos");
     await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+    await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
 
     const keptDraft = await screen.findByRole("region", { name: "New thread" });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -407,17 +408,17 @@ describe("starting a thread from a to-do", () => {
     try {
       render(
         <App
-          chatClient={chats()}
+          folderlessThreadClient={chats()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          projectClient={chatProjects()}
+          projectClient={memoryProjects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(chatShellBootstrap())}
+          shellClient={client(folderlessShellBootstrap())}
           todoClient={todos}
           todoListHostClient={thisHostKeepsList}
         />,
       );
-      await openUnfiledChatDraft(user);
+      await openUnfiledFolderlessDraft(user);
       const draft = await screen.findByRole("region", { name: "New thread" });
       await user.type(
         within(draft).getByRole("textbox", { name: "First message" }),
@@ -427,7 +428,7 @@ describe("starting a thread from a to-do", () => {
       await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+      await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
 
       const keptDraft = await screen.findByRole("region", { name: "New thread" });
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -465,12 +466,12 @@ describe("a list kept on another computer", () => {
     };
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={listHost}
       />,
@@ -495,12 +496,12 @@ describe("a list kept on another computer", () => {
     };
     render(
       <App
-        chatClient={chats()}
+        folderlessThreadClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(folderlessShellBootstrap())}
         todoClient={todos}
         todoListHostClient={listHost}
       />,

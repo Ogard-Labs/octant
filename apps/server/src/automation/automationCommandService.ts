@@ -415,7 +415,10 @@ export class AutomationCommandService {
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     if (definition === undefined || definition.trigger.kind !== "file-arrival")
-      return failure("unsupported", "Only local Work file automations can be re-armed here.");
+      return failure(
+        "unsupported",
+        "Only file automations in a local folder can be re-armed here.",
+      );
     const previous = this.#projection.getFileSource(command.automationId);
     if (
       (command.principal.kind === "remote-device" &&
@@ -620,7 +623,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose an available local Work input folder before saving this file automation.",
+        "Choose an available local folder before saving this file automation.",
       );
     if (command.definition.targetPolicy === "same-thread" && originThreadIdOf === undefined)
       return failure("invalid", "Pick the thread this automation runs in.", {
@@ -777,7 +780,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose an available local Work input folder before saving this file automation.",
+        "Choose an available local folder before saving this file automation.",
       );
     if (String(command.definition.hostId) !== this.#hostId) {
       return failure("unauthorized", "Automation definitions cannot move between hosts.", {

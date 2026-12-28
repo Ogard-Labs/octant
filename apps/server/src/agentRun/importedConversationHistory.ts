@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { Journal } from "../persistence/journal";
 import { readJournaledSessionHistoryRecord } from "../providers/nativeSessionHistory";
 import { readJournaledTerminalSessionHistory } from "../terminalSessions/terminalSessionImports";
@@ -20,7 +21,7 @@ interface ForkableThreadSummary {
 export function readImportedConversationHistory(
   journal: ImportedHistoryJournal,
   threadId: string,
-  mode: "code" | "work",
+  mode: FolderBoundRoute,
   sourceThreadId?: string,
 ): ImportedConversationHistory | undefined {
   const terminal = readJournaledTerminalSessionHistory(journal, threadId);
@@ -67,7 +68,7 @@ export function readImportedConversationHistory(
 export function readImportedConversationHistoryWithForkAncestors(input: {
   readonly journal: ImportedHistoryJournal;
   readonly threadId: string;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly readThread: (threadId: string) => ForkableThreadSummary | undefined;
   readonly stopAtThreadId?: string;
 }): ImportedConversationHistory | undefined {

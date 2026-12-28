@@ -1,10 +1,10 @@
 import type { MobilePushTarget } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { t } from "../language/translate";
 
 export function gitTarget(
-  thread: CodeThread,
+  thread: ThreadWithCheckout,
   branch: string | undefined,
   oid: string | undefined,
   to?: string,
@@ -15,7 +15,7 @@ export function gitTarget(
     .filter(Boolean)
     .join(" · ");
 }
-export function pushTarget(thread: CodeThread, target: MobilePushTarget) {
+export function pushTarget(thread: ThreadWithCheckout, target: MobilePushTarget) {
   const repo = target.repository
     ? formatScreenshotSafeLabel(target.repository)
     : formatScreenshotSafeLabel(thread.deliveryTarget.proposedBaseRepository);

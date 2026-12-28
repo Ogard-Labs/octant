@@ -3,7 +3,7 @@ import type { TurnEndSummary } from "../metrics/turnEnd";
 
 /**
  * Who hears a turn's end. Every turn ends, but only one its runtime settled
- * carries a summary: a Work turn whose runtime threw, and the Code and Chat
+ * carries a summary: a folder turn whose runtime threw, and the Code and Chat
  * paths that end a turn before it settled, end it with none. What must end
  * with every turn (the agent's Browser recording) hears each end; what reads
  * the summary (compaction rules) hears only the ends that have one.

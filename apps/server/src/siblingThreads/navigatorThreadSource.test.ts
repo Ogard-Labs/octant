@@ -1,9 +1,9 @@
-import type { ChatThread, ChatThreadId, WindowId } from "@octant/contracts";
+import type { ThreadWithoutFolder, ThreadId, WindowId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { navigatorThreadTools } from "./navigatorThreadSource";
 import type { SiblingThreadSource } from "./siblingThreadTools";
 
-const navigatorId = "c0000000-0000-4000-8000-000000000001" as ChatThreadId;
+const navigatorId = "c0000000-0000-4000-8000-000000000001" as ThreadId;
 const windowId = "f0000000-0000-4000-8000-0000000000ff" as WindowId;
 const nothing: SiblingThreadSource = {
   thread: () => undefined,
@@ -11,8 +11,8 @@ const nothing: SiblingThreadSource = {
   readTranscript: async () => undefined,
 };
 
-function chatThread(id: string): ChatThread {
-  return { id, title: "Navigator", lifecycle: "active" } as ChatThread;
+function folderlessThread(id: string): ThreadWithoutFolder {
+  return { id, title: "Navigator", lifecycle: "active" } as ThreadWithoutFolder;
 }
 
 function toolsFor(input: { readonly bound?: boolean; readonly personTurn?: boolean } = {}) {
@@ -20,7 +20,7 @@ function toolsFor(input: { readonly bound?: boolean; readonly personTurn?: boole
     navigatorThreadId: () => (input.bound === false ? undefined : navigatorId),
     personTurn: () => input.personTurn ?? true,
     reach: () => nothing,
-    conversation: (threadId) => chatThread(String(threadId)),
+    conversation: (threadId) => folderlessThread(String(threadId)),
     service: {
       answer: async () => {
         throw new Error("No call is made here.");
@@ -44,7 +44,7 @@ function operations(tools: ReturnType<ReturnType<typeof toolsFor>>) {
 
 describe("the threads tool in Navigator's conversation", () => {
   it("offers Navigator's own turn the read operations and no other", () => {
-    expect(operations(toolsFor()(windowId, chatThread(String(navigatorId))))).toEqual([
+    expect(operations(toolsFor()(windowId, folderlessThread(String(navigatorId))))).toEqual([
       "help",
       "list",
       "read",
@@ -52,16 +52,18 @@ describe("the threads tool in Navigator's conversation", () => {
     ]);
   });
 
-  it("offers nothing to any other Chat thread, or before the host has a Navigator", () => {
-    const other = chatThread("c0000000-0000-4000-8000-000000000002");
+  it("offers nothing to any other text thread, or before the host has a Navigator", () => {
+    const other = folderlessThread("c0000000-0000-4000-8000-000000000002");
 
     expect(toolsFor()(windowId, other)).toBeUndefined();
-    expect(toolsFor({ bound: false })(windowId, chatThread(String(navigatorId)))).toBeUndefined();
+    expect(
+      toolsFor({ bound: false })(windowId, folderlessThread(String(navigatorId))),
+    ).toBeUndefined();
   });
 
   it("offers nothing on a turn no person sent from a window or a fully paired device", () => {
     expect(
-      toolsFor({ personTurn: false })(windowId, chatThread(String(navigatorId))),
+      toolsFor({ personTurn: false })(windowId, folderlessThread(String(navigatorId))),
     ).toBeUndefined();
   });
 });

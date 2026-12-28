@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -37,7 +38,7 @@ export interface BrowserSavedLoginSheetProps {
   readonly page: {
     readonly contextId: string;
     readonly threadId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
   };
 }
 

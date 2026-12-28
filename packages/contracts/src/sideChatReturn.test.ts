@@ -1,8 +1,10 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   decodeSideChatDraftPrepared,
   decodeSideChatDraftReturnReferences,
   decodeSideChatSourceReceipt,
+  SideChatSourceVersionFact,
 } from "./sideChatReturn";
 import { decodeThreadMentionCommand } from "./threadMention";
 const thread = "10000000-0000-4000-8000-000000000001";
@@ -50,6 +52,34 @@ describe("person-operated Side Chat draft reference contracts", () => {
       }),
     ).toThrow();
   });
+  it.each([
+    ["chat-thread", "thread.text"],
+    ["work-thread", "thread.folder"],
+    ["code-thread", "thread.checkout"],
+  ])("reads the original %s receipt unchanged and requires %s for new facts", (oldKey, stream) => {
+    const fact = { kind: "aggregate", aggregateType: oldKey, id: thread, version: 4 };
+    const receipt = {
+      sourceThreadId: thread,
+      sourceMode: "work",
+      capturedAt: "2026-11-02T18:00:00.000Z",
+      contextDigest: "b".repeat(64),
+      versions: [fact],
+      versionsTruncated: false,
+      transcriptTruncated: false,
+      omissions: [],
+    };
+    expect(decodeSideChatSourceReceipt(receipt)).toEqual(receipt);
+    const validFact = Schema.is(SideChatSourceVersionFact);
+    expect(validFact(fact)).toBe(false);
+    expect(validFact({ ...fact, aggregateType: stream })).toBe(true);
+    expect(() =>
+      decodeSideChatSourceReceipt({
+        ...receipt,
+        versions: [{ ...fact, aggregateType: "unknown-thread" }],
+      }),
+    ).toThrow();
+  });
+
   it("prepares only the selected linked source reply and keeps the returned draft editable and unsent", () => {
     expect(
       decodeThreadMentionCommand({

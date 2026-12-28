@@ -20,7 +20,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
-import { THREAD_TYPE_FILTER_OPTIONS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_FILTER_OPTIONS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingsEmptyRow, SettingsFold } from "../settings/primitives";
@@ -655,14 +655,14 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         />
       </label>
       <label className="usage-dashboard__field">
-        <span>Thread type</span>
+        <span>Thread scope</span>
         <OctantSelectField
-          aria-label="Filter by thread type"
+          aria-label="Filter by thread scope"
           className="usage-dashboard__select window-no-drag"
           onValueChange={(value) =>
             update("mode", value === "" ? undefined : (value as UsageQueryFilter["mode"]))
           }
-          options={THREAD_TYPE_FILTER_OPTIONS}
+          options={THREAD_SCOPE_FILTER_OPTIONS}
           value={filter.mode ?? ""}
         />
       </label>

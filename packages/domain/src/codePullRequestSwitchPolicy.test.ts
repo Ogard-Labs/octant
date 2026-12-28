@@ -1,6 +1,6 @@
 import {
   decodeCodeProjectPullRequestSwitchTarget,
-  decodeCodeThreadId,
+  decodeThreadId,
   type CodeProjectPullRequestAutoFixFailure,
   type CodeProjectPullRequestWatchSignal,
 } from "@octant/contracts";
@@ -31,7 +31,7 @@ const target = decodeCodeProjectPullRequestSwitchTarget({
   repositoryName: "octant",
   number: 7,
 });
-const threadId = decodeCodeThreadId("00000000-0000-4000-8000-0000000000aa");
+const threadId = decodeThreadId("00000000-0000-4000-8000-0000000000aa");
 const lint: CodeProjectPullRequestAutoFixFailure = { kind: "check", key: "lint" };
 const review: CodeProjectPullRequestAutoFixFailure = { kind: "review-thread", key: "RT_1" };
 
@@ -70,7 +70,7 @@ describe("Pull request updates lines", () => {
   });
 
   it("offers only on the active link to exactly this thread while Auto-fix is off", () => {
-    const otherId = decodeCodeThreadId("00000000-0000-4000-8000-0000000000bb");
+    const otherId = decodeThreadId("00000000-0000-4000-8000-0000000000bb");
     const link = { ...target, status: "active", threadIds: [threadId] } as const;
     const input = { threadId, link, autoFixOn: false };
     expect(autoFixOfferFor(input)).toEqual({ ref, line: fix });

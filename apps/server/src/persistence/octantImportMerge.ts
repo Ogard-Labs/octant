@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   OCTANT_IMPORT_AGGREGATE_ID,
   OCTANT_IMPORT_AGGREGATE_TYPE,
@@ -7,7 +8,7 @@ import {
   type OctantImportCopy,
   type OctantImportCounts,
   type OctantImportHeldBack,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
@@ -25,7 +26,7 @@ import {
 } from "./octantImportTables";
 import { ProjectionRegistry } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
-import { threadModeOfAggregateType } from "./threadIdentity";
+import { threadRouteForStream } from "./threadIdentity";
 
 /** A non-thread aggregate both apps changed since the last import: Nightly's stays. */
 export type OctantImportKept = OctantImportHeldBack;
@@ -48,7 +49,7 @@ export interface OctantImportMergeResult {
 
 interface CandidateRow {
   readonly global_sequence: number;
-  readonly aggregate_type: string;
+  readonly stream: string;
   readonly aggregate_id: string;
   readonly aggregate_version: number;
   readonly event_name: string;
@@ -113,7 +114,7 @@ export function mergeOctantSnapshot(input: {
   const previousCopies = previous?.copies ?? [];
   const copiedThreads = new Set(previousCopies.map((copy) => copy.octantThreadId));
 
-  const octantThreads = octantThreadModes(connection);
+  const octantThreads = threadRoutes(connection);
   const octantSpans = aggregateSpans(connection, "octant");
   const nightlySpans = aggregateSpans(connection, "main");
   const nightlyLastByThread = lastChangeByThread(nightlySpans);
@@ -136,12 +137,12 @@ export function mergeOctantSnapshot(input: {
   const candidates = (
     connection
       .prepare(
-        `SELECT source.global_sequence, source.aggregate_type, source.aggregate_id,
+        `SELECT source.global_sequence, source.stream, source.aggregate_id,
            source.aggregate_version, source.event_name
          FROM octant.event_journal AS source
          WHERE (source.global_sequence > ?
              OR EXISTS (SELECT 1 FROM json_each(?) AS held
-               WHERE json_extract(held.value, '$[0]') = source.aggregate_type
+               WHERE json_extract(held.value, '$[0]') = source.stream
                  AND json_extract(held.value, '$[1]') = source.aggregate_id))
            AND NOT EXISTS (SELECT 1 FROM main.event_journal AS own WHERE own.event_id = source.event_id)
          ORDER BY source.global_sequence`,
@@ -152,7 +153,7 @@ export function mergeOctantSnapshot(input: {
         octantMark,
         JSON.stringify([...earlierHeldBack].map((key) => JSON.parse(key))),
       ) as ReadonlyArray<CandidateRow>
-  ).filter((row) => !isExcludedOctantEvent(row.aggregate_type, row.event_name));
+  ).filter((row) => !isExcludedOctantEvent(row.stream, row.event_name));
 
   const threadOf = (row: CandidateRow): string | undefined => {
     if (octantThreads.has(row.aggregate_id)) return row.aggregate_id;
@@ -187,7 +188,7 @@ export function mergeOctantSnapshot(input: {
   const held = new Map<string, OctantImportHeldBack>();
   const hold = (row: CandidateRow) =>
     held.set(aggregateKey(row), {
-      aggregateType: row.aggregate_type,
+      aggregateType: row.stream,
       aggregateId: row.aggregate_id,
     });
   const replaced = new Set<string>();
@@ -213,10 +214,10 @@ export function mergeOctantSnapshot(input: {
       return !firstImport && first <= octantMark ? "skip" : "append";
     }
     if (firstImport) {
-      if (REPLACED_SETTINGS_AGGREGATE_TYPES.has(row.aggregate_type)) return "replace";
+      if (REPLACED_SETTINGS_AGGREGATE_TYPES.has(row.stream)) return "replace";
       // The retention stream also holds Nightly's purge records: Octant's
       // window lands after them and, applied last, takes effect.
-      if (row.aggregate_type === "thread-retention") return "append";
+      if (row.stream === "thread-retention") return "append";
       return "hold";
     }
     return nightly.lastChange > nightlyMark ? "hold" : "append";
@@ -251,7 +252,7 @@ export function mergeOctantSnapshot(input: {
           (decision === "append" || decision === "replace") &&
           !NEVER_COPIED_EVENT_NAMES.has(row.event_name);
       }
-      const renumberable = RENUMBERABLE_AGGREGATE_TYPES.has(row.aggregate_type);
+      const renumberable = RENUMBERABLE_AGGREGATE_TYPES.has(row.stream);
       if (!take) {
         if (!renumberable && nextVersion.has(key)) blockedAggregates.add(key);
         continue;
@@ -282,7 +283,7 @@ export function mergeOctantSnapshot(input: {
 
   const receiving = new Set(accepted.map((event) => aggregateKey(event.row)));
   const removeStream = connection.prepare(
-    "DELETE FROM main.event_journal WHERE aggregate_type = ? AND aggregate_id = ?",
+    "DELETE FROM main.event_journal WHERE stream = ? AND aggregate_id = ?",
   );
   for (const key of replaced) {
     if (!receiving.has(key)) continue;
@@ -299,11 +300,11 @@ export function mergeOctantSnapshot(input: {
 
   const insert = connection.prepare(`
     INSERT INTO main.event_journal (
-      event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+      event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
       host_id, correlation_id, causation_id, actor_kind, actor_id, actor_json, occurred_at,
       payload_json
     )
-    SELECT event_id, aggregate_type, aggregate_id, ?, event_name, event_version,
+    SELECT event_id, stream, aggregate_id, ?, event_name, event_version,
       host_id, correlation_id, causation_id, actor_kind, actor_id, actor_json, occurred_at,
       payload_json
     FROM octant.event_journal WHERE global_sequence = ?
@@ -319,7 +320,7 @@ export function mergeOctantSnapshot(input: {
 
   const imageArtifacts = new Set<string>();
   for (const { row } of accepted) {
-    if (row.aggregate_type === "image-job") collectAttachmentIds(connection, row, imageArtifacts);
+    if (row.stream === "image-job") collectAttachmentIds(connection, row, imageArtifacts);
   }
   const contentRows = copyContent(connection, importedThreads, importedIds);
 
@@ -380,9 +381,9 @@ export function mergeOctantSnapshot(input: {
   const heldBack = [...held.entries()]
     .filter(([key]) => !nightlySpans.has(key) || folderMirrorStreams.has(key))
     .map(([, entry]) => entry);
-  // Copies are never Code threads, so only threads appended under their own ids are listed.
-  const codeThreadIds = [...importedThreads]
-    .filter((thread) => octantThreads.get(thread)?.includes("code") === true)
+  // Copies have no checkout. Only list threads appended under their own IDs.
+  const checkoutThreadIds = [...importedThreads]
+    .filter((thread) => octantThreads.get(thread)?.includes(THREAD_ROUTE.checkout) === true)
     .sort();
   appendImportRecord(input, {
     octantMark: input.octantHead,
@@ -390,13 +391,13 @@ export function mergeOctantSnapshot(input: {
     conflicts: conflictList,
     heldBack,
     counts,
-    codeThreadIds,
+    checkoutThreadIds,
   });
   // The next start verifies the merged journal whole, not from a watermark
   // that described Nightly's journal before the merge.
   connection.exec("DELETE FROM main.journal_verification_watermark");
-  // The merged journal holds Work turns the saved Work projection never saw.
-  connection.exec("DELETE FROM main.work_turn_projection_snapshot");
+  // The merged journal holds folder turns the saved Work projection never saw.
+  connection.exec("DELETE FROM main.folder_turn_projection_snapshot");
   const kept = [...held.values()].filter(
     (entry) => !SELF_OBSERVED_AGGREGATE_TYPES.has(entry.aggregateType),
   );
@@ -437,13 +438,13 @@ function aggregateKey(
   row:
     | { readonly aggregateType: string; readonly aggregateId: string }
     | {
-        readonly aggregate_type: string;
+        readonly stream: string;
         readonly aggregate_id: string;
       },
 ): string {
   return "aggregateType" in row
     ? JSON.stringify([row.aggregateType, row.aggregateId])
-    : JSON.stringify([row.aggregate_type, row.aggregate_id]);
+    : JSON.stringify([row.stream, row.aggregate_id]);
 }
 
 interface ImportRecordRow {
@@ -460,7 +461,7 @@ function readImports(connection: SqliteConnection): ReadonlyArray<ImportRecordRo
   const rows = connection
     .prepare(
       `SELECT global_sequence, payload_json FROM main.event_journal
-       WHERE aggregate_type = ? AND event_name = ? ORDER BY global_sequence`,
+       WHERE stream = ? AND event_name = ? ORDER BY global_sequence`,
     )
     .all(OCTANT_IMPORT_AGGREGATE_TYPE, OCTANT_IMPORT_RECORDED) as ReadonlyArray<{
     readonly global_sequence: number;
@@ -492,12 +493,12 @@ function settlingEventTails(
   if (importIds.length === 0) return new Map();
   const rows = connection
     .prepare(
-      `SELECT aggregate_type, aggregate_id, aggregate_version, global_sequence
+      `SELECT stream, aggregate_id, aggregate_version, global_sequence
        FROM main.event_journal
-       WHERE correlation_id IN (SELECT value FROM json_each(?)) AND aggregate_type <> ?`,
+       WHERE correlation_id IN (SELECT value FROM json_each(?)) AND stream <> ?`,
     )
     .all(JSON.stringify(importIds), OCTANT_IMPORT_AGGREGATE_TYPE) as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly aggregate_id: string;
     readonly aggregate_version: number;
     readonly global_sequence: number;
@@ -520,18 +521,18 @@ function settlingEventTails(
   return tails;
 }
 
-function octantThreadModes(
+function threadRoutes(
   connection: SqliteConnection,
-): ReadonlyMap<string, ReadonlyArray<OctantMode>> {
+): ReadonlyMap<string, ReadonlyArray<ThreadRoute>> {
   const rows = connection
     .prepare(
-      `SELECT DISTINCT aggregate_type, aggregate_id FROM octant.event_journal
-       WHERE aggregate_type IN ('chat-thread', 'work-thread', 'code-thread')`,
+      `SELECT DISTINCT stream, aggregate_id FROM octant.event_journal
+       WHERE stream IN ('thread.text', 'thread.folder', 'thread.checkout')`,
     )
-    .all() as ReadonlyArray<{ readonly aggregate_type: string; readonly aggregate_id: string }>;
-  const modes = new Map<string, Array<OctantMode>>();
+    .all() as ReadonlyArray<{ readonly stream: string; readonly aggregate_id: string }>;
+  const modes = new Map<string, Array<ThreadRoute>>();
   for (const row of rows) {
-    const mode = threadModeOfAggregateType(row.aggregate_type);
+    const mode = threadRouteForStream(row.stream);
     if (mode === undefined) continue;
     modes.set(row.aggregate_id, [...(modes.get(row.aggregate_id) ?? []), mode]);
   }
@@ -559,19 +560,19 @@ function aggregateSpans(
 ): ReadonlyMap<string, AggregateSpan> {
   const rows = connection
     .prepare(
-      `SELECT aggregate_type, aggregate_id, max(aggregate_version) AS head,
+      `SELECT stream, aggregate_id, max(aggregate_version) AS head,
          coalesce(max(CASE WHEN event_name NOT IN (SELECT value FROM json_each(?))
            THEN global_sequence END), 0) AS last_change,
          count(DISTINCT thread_id) AS threads, min(thread_id) AS thread_id
        FROM (
-         SELECT aggregate_type, aggregate_id, aggregate_version, event_name, global_sequence,
+         SELECT stream, aggregate_id, aggregate_version, event_name, global_sequence,
            CASE WHEN json_valid(payload_json) AND json_type(payload_json, '$.threadId') = 'text'
              THEN json_extract(payload_json, '$.threadId') END AS thread_id
          FROM ${schema}.event_journal
-       ) GROUP BY aggregate_type, aggregate_id`,
+       ) GROUP BY stream, aggregate_id`,
     )
     .all(JSON.stringify([...NEVER_COPIED_EVENT_NAMES])) as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly aggregate_id: string;
     readonly head: number;
     readonly last_change: number;
@@ -598,29 +599,29 @@ function aggregateSpans(
 function currentFolderMirrorStreams(connection: SqliteConnection): ReadonlySet<string> {
   const rows = connection
     .prepare(
-      `SELECT source.aggregate_type, source.aggregate_id FROM octant.event_journal AS source
+      `SELECT source.stream, source.aggregate_id FROM octant.event_journal AS source
        WHERE source.event_name = 'artifact.mirror-setting-changed@1'
          AND source.global_sequence = (
            SELECT max(newer.global_sequence) FROM octant.event_journal AS newer
-           WHERE newer.aggregate_type = source.aggregate_type
+           WHERE newer.stream = source.stream
              AND newer.aggregate_id = source.aggregate_id
              AND newer.event_name = source.event_name)
          AND (coalesce(json_extract(source.payload_json, '$.settings.fallback.kind') = 'global-folder', 0)
            OR EXISTS (SELECT 1 FROM json_each(source.payload_json, '$.settings.overrides') AS override
              WHERE json_extract(override.value, '$.destination.kind') = 'global-folder'))`,
     )
-    .all() as ReadonlyArray<{ readonly aggregate_type: string; readonly aggregate_id: string }>;
+    .all() as ReadonlyArray<{ readonly stream: string; readonly aggregate_id: string }>;
   return new Set(rows.map(aggregateKey));
 }
 
 function octantFirstSequences(connection: SqliteConnection): ReadonlyMap<string, number> {
   const rows = connection
     .prepare(
-      `SELECT aggregate_type, aggregate_id, min(global_sequence) AS first
-       FROM octant.event_journal GROUP BY aggregate_type, aggregate_id`,
+      `SELECT stream, aggregate_id, min(global_sequence) AS first
+       FROM octant.event_journal GROUP BY stream, aggregate_id`,
     )
     .all() as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly aggregate_id: string;
     readonly first: number;
   }>;
@@ -662,7 +663,7 @@ function copyContent(
       )
       .run();
     const statements = [
-      `INSERT OR IGNORE INTO main.chat_content_store SELECT * FROM octant.chat_content_store
+      `INSERT OR IGNORE INTO main.text_content_store SELECT * FROM octant.text_content_store
        WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
       `INSERT OR IGNORE INTO main.thread_tool_call_record_store
        SELECT * FROM octant.thread_tool_call_record_store
@@ -682,10 +683,10 @@ function copyContent(
       `INSERT OR IGNORE INTO main.agent_run_content_store SELECT * FROM octant.agent_run_content_store
        WHERE subject_id IN (SELECT id FROM temp.octant_import_aggregate)
           OR run_id IN (SELECT id FROM temp.octant_import_aggregate)`,
-      `INSERT OR IGNORE INTO main.code_evidence_content_store
-       SELECT * FROM octant.code_evidence_content_store
+      `INSERT OR IGNORE INTO main.checkout_evidence_content_store
+       SELECT * FROM octant.checkout_evidence_content_store
        WHERE content_id IN (
-         SELECT content_id FROM octant.code_file_projection
+         SELECT content_id FROM octant.checkout_file_projection
          WHERE content_id IS NOT NULL
            AND thread_id IN (SELECT id FROM temp.octant_import_thread))`,
       `INSERT OR IGNORE INTO main.usage_reasoning_outside_output
@@ -721,8 +722,8 @@ function appendImportRecord(
     readonly conflicts: ReadonlyArray<OctantImportConflict>;
     readonly heldBack: ReadonlyArray<OctantImportHeldBack>;
     readonly counts: OctantImportCounts;
-    /** The Code threads this import appended events for; a reader unions every record's. */
-    readonly codeThreadIds: ReadonlyArray<string>;
+    /** The versioned import event lists threads with a checkout. Readers combine all records. */
+    readonly checkoutThreadIds: ReadonlyArray<string>;
   },
 ): void {
   // Appended through the journal so the registry validates it; only the
@@ -736,7 +737,7 @@ function appendImportRecord(
   const head = input.connection
     .prepare(
       `SELECT coalesce(max(aggregate_version), 0) AS head FROM main.event_journal
-       WHERE aggregate_type = ? AND aggregate_id = ?`,
+       WHERE stream = ? AND aggregate_id = ?`,
     )
     .get(OCTANT_IMPORT_AGGREGATE_TYPE, OCTANT_IMPORT_AGGREGATE_ID) as { readonly head: number };
   journal.append({

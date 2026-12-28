@@ -1,9 +1,12 @@
-import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { ToolPart } from "../surface/ToolParts";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { RotateCw, X } from "../ui/icons";
-import type { CodeBreakpointUnresolvedReason, CodeDebugThreadState } from "./codeDebugWindowState";
+import type {
+  CodeBreakpointUnresolvedReason,
+  CheckoutDebugThreadState,
+} from "./codeDebugWindowState";
 
 const REASON: Readonly<Record<CodeBreakpointUnresolvedReason, string>> = {
   "not-checked": "Unresolved: this file has not been checked on the current Project and checkout.",
@@ -21,7 +24,7 @@ const REASON: Readonly<Record<CodeBreakpointUnresolvedReason, string>> = {
 };
 /** Configuration only: no saved entry starts or attaches a session. */
 export function BreakpointConfigurationList(props: {
-  readonly state: CodeDebugThreadState;
+  readonly state: CheckoutDebugThreadState;
   readonly pending: ReadonlySet<CodeRelativePath>;
   readonly onOpen?: (path: CodeRelativePath, line: number) => void;
   readonly onRemove: (path: CodeRelativePath, line: number) => void;

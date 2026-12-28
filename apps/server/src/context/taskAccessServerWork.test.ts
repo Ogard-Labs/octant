@@ -7,21 +7,21 @@ import { createContextClient } from "@octant/client-runtime/context-client";
 import {
   decodeContextSubjectRef,
   decodeWindowId,
-  decodeWorkThread,
-  type WorkThread,
+  decodeThreadWithFolderGrant,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { ShieldServer } from "@octant/contracts/shield-servers";
 import { resolveGuardrail } from "@octant/domain/guardrail-policy";
 import { createTaskAccessSubjectReader } from "./taskAccessSubject";
 import { createTaskAccessFacts } from "./taskAccessFacts";
-import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import {
   serverWorkBindingRevisionId,
   serverWorkProjectOf,
-} from "../serverProjects/serverWorkThreads";
+} from "../serverProjects/serverFolderThreads";
 import { Journal } from "../persistence/journal";
 import { openSqlite } from "../persistence/sqlitePort";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -84,8 +84,8 @@ async function fixture() {
   if (bound.kind !== "changed" || bound.project === undefined)
     throw new Error("Server Work Project fixture did not bind");
   const project = bound.project;
-  const projection = new WorkThreadProjection();
-  const thread = decodeWorkThread({
+  const projection = new FolderThreadProjection();
+  const thread = decodeThreadWithFolderGrant({
     id: "82000000-0000-4000-8000-000000000002",
     projectId: project.id,
     bindingRevisionId: serverWorkBindingRevisionId(project),
@@ -107,15 +107,15 @@ async function fixture() {
     code: () => undefined,
     work: (id) => projection.read(id),
     project: localProject,
-    codeSettings: () => undefined,
-    workSettings: () => ({ defaultAccess: "ask-first" }),
-    canAccessCodeProject: () => false,
+    checkoutSettings: () => undefined,
+    folderSettings: () => ({ defaultAccess: "ask-first" }),
+    canAccessCheckoutProject: () => false,
     session: new CodeSessionAuthorityStore(),
     activeCode: (current) => current,
     runningWork: () => undefined,
     workStanding: () => standing.value,
     tainted: () => false,
-    holdsServerWorkThread: (candidate: WorkThread) =>
+    holdsServerFolderThread: (candidate: ThreadWithFolderGrant) =>
       serverWorkProjectOf(store, candidate) !== undefined,
   });
   const instance = vi.fn(() => undefined);
@@ -157,7 +157,7 @@ async function fixture() {
     windowCanOpenThread: async (_scope, kind, id) => {
       const current = projection.read(thread.id);
       const allowed =
-        kind === "work-thread" &&
+        kind === "thread.folder" &&
         id === String(thread.id) &&
         current?.lifecycle === "active" &&
         serverWorkProjectOf(store, current) !== undefined;
@@ -167,7 +167,10 @@ async function fixture() {
     },
     now: () => 1,
   });
-  const subject = decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: thread.id });
+  const subject = decodeContextSubjectRef({
+    aggregateType: "thread.folder",
+    aggregateId: thread.id,
+  });
   const client = createContextClient({
     baseUrl: "http://127.0.0.1",
     windowCapability: capability,
@@ -195,7 +198,7 @@ async function fixture() {
   };
 }
 describe("server Work standing through authenticated task access", () => {
-  it("reports a real catalog-held Work thread without manufacturing a local Project", async () => {
+  it("reports a real catalog-held folder thread without manufacturing a local Project", async () => {
     const f = await fixture();
     expect(serverWorkProjectOf(f.store, f.thread)).toEqual(f.project);
     const report = await f.client.taskAccess?.(f.subject);
@@ -233,7 +236,7 @@ describe("server Work standing through authenticated task access", () => {
         else
           f.projection.apply({
             kind: "thread-updated",
-            thread: decodeWorkThread({
+            thread: decodeThreadWithFolderGrant({
               ...f.thread,
               bindingRevisionId: serverWorkBindingRevisionId({
                 ...f.project,
@@ -263,7 +266,7 @@ describe("server Work standing through authenticated task access", () => {
       throw new Error("Code server fixture did not bind");
     f.projection.apply({
       kind: "thread-updated",
-      thread: decodeWorkThread({
+      thread: decodeThreadWithFolderGrant({
         ...f.thread,
         projectId: bound.project.id,
         bindingRevisionId: serverWorkBindingRevisionId(bound.project),
@@ -290,7 +293,7 @@ describe("server Work standing through authenticated task access", () => {
     f.standing.value = undefined;
     f.projection.apply({
       kind: "thread-updated",
-      thread: decodeWorkThread({ ...f.thread, completionConfirmed: true, version: 2 }),
+      thread: decodeThreadWithFolderGrant({ ...f.thread, completionConfirmed: true, version: 2 }),
     });
     const done = await f.client.taskAccess?.(f.subject);
     expect(done?.standing).toBe("completed");

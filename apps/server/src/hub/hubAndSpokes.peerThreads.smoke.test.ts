@@ -24,7 +24,7 @@ import {
   decodeSiblingThreadId,
   decodeWindowId,
   type ProjectId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   SIBLING_THREAD_UNREACHABLE,
@@ -210,7 +210,7 @@ function unframe(result: unknown): unknown {
  * first, and each thread a launch starts at the ceiling it was given.
  */
 function fakeActionsHost(onLaunch?: () => void) {
-  const levels = new Map<string, WorkAccess>([[String(remoteThreadId), "ask-first"]]);
+  const levels = new Map<string, FolderThreadAccess>([[String(remoteThreadId), "ask-first"]]);
   const runs: Array<Parameters<PeerThreadActionsHostPort["run"]>[0]> = [];
   const host: Pick<PeerThreadActionsHostPort, "thread" | "run"> = {
     thread: (projectId, threadId) => {
@@ -1049,7 +1049,7 @@ describe("standalone computers", () => {
     for (const host of [laptop, studio]) {
       expect(host.direct.inventory().links[0]).toMatchObject({ version: 1, lastUsedAt: last });
       const rows = host.connection
-        .prepare("SELECT payload_json FROM event_journal WHERE aggregate_type = ?")
+        .prepare("SELECT payload_json FROM event_journal WHERE stream = ?")
         .all("direct-computer-link-use") as ReadonlyArray<{ readonly payload_json: string }>;
       expect(rows.map((row) => JSON.parse(row.payload_json))).toEqual([
         { linkVersion: 1, lastUsedAt: first },
@@ -1739,7 +1739,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
     // contain no transcript text, and survive projection replay cleanly!
     const readerEvents = spokeA.connection
       .prepare(
-        `SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+        `SELECT event_name, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
       .all(SIBLING_THREAD_OBSERVATION_AGGREGATE) as Array<{
       readonly event_name: string;
@@ -1756,7 +1756,7 @@ describe("cross-computer thread status, read, and wait over a hub", () => {
 
     const askedEvents = spokeB.connection
       .prepare(
-        `SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+        `SELECT event_name, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
       .all(HUB_THREADS_READ_AGGREGATE) as Array<{
       readonly event_name: string;
@@ -2212,8 +2212,8 @@ describe("another computer's agents starting and steering threads here", () => {
     });
     const messages: string[] = [];
     const actions = createPeerThreadActionsHost({
-      readCodeThread: () => undefined,
-      readWorkThread: () => undefined,
+      readThreadWithCheckout: () => undefined,
+      readThreadWithFolderGrant: () => undefined,
       journal: { startedBy: () => undefined, recordReceived: () => undefined },
       code: () => undefined,
       work: () => ({
@@ -2366,7 +2366,7 @@ describe("another computer's agents starting and steering threads here", () => {
     const act = (
       operation: "launch" | "send" | "interrupt",
       target: { readonly threadId?: string; readonly memberId?: string },
-      callerLevel: WorkAccess = "auto",
+      callerLevel: FolderThreadAccess = "auto",
       message = "Also check lint.",
     ) =>
       asker.service.actRemote({
@@ -2485,7 +2485,7 @@ describe("another computer's agents starting and steering threads here", () => {
     const rows = (connection: typeof spokeA.connection, aggregateType: string) =>
       connection
         .prepare(
-          `SELECT payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+          `SELECT payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
         )
         .all(aggregateType) as Array<{ readonly payload_json: string }>;
     const sent = rows(spokeA.connection, THREAD_MEMBER_ACTIONS_AGGREGATE).map(
@@ -2510,7 +2510,7 @@ describe("another computer's agents starting and steering threads here", () => {
     // for the thread id it named, which need not exist.
     const refusedStreams = spokeB.connection
       .prepare(
-        `SELECT aggregate_id, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+        `SELECT aggregate_id, payload_json FROM event_journal WHERE stream = ? ORDER BY global_sequence ASC`,
       )
       .all(HUB_THREAD_ACTION_AGGREGATE) as Array<{
       readonly aggregate_id: string;
@@ -2591,7 +2591,10 @@ describe("another computer's agents starting and steering threads here", () => {
       expect(spokeB.spoke.status().membership).toBe("member");
     });
     const asker = makeAskerService(spokeA);
-    const read = (operation: "queue" | "pending-requests", callerLevel: WorkAccess = "plan") =>
+    const read = (
+      operation: "queue" | "pending-requests",
+      callerLevel: FolderThreadAccess = "plan",
+    ) =>
       asker.service.actRemote({
         callerThreadId,
         source: asker.source,
@@ -2982,14 +2985,14 @@ describe("another computer's agents starting and steering threads here", () => {
 });
 
 describe("the act route through the receiving computer's real thread-actions host", () => {
-  const chatProjectId = decodeProjectId("20000000-0000-4000-8000-000000000020");
+  const memoryProjectId = decodeProjectId("20000000-0000-4000-8000-000000000020");
   const archivedProjectId = decodeProjectId("20000000-0000-4000-8000-000000000021");
   const archivedThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000030");
   const strictThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000031");
 
   /**
-   * B's Projects: the granted Code Project with the person's own thread, a
-   * Chat Project, an archived Project and a provider-ruled one; B's Code
+   * B's Projects: the granted checkout Project with the person's own thread, a
+   * memory Project, an archived Project and a provider-ruled one; B's Code
    * thread actions record each call and, under Strict, ask whoever the host
    * gave them to ask.
    */
@@ -3005,11 +3008,11 @@ describe("the act route through the receiving computer's real thread-actions hos
     });
     const asked = fakeAskedHost({ current: { state: "idle" } });
     const extraProjects = new Map([
-      [String(chatProjectId), { id: chatProjectId, type: "chat", lifecycle: "active" }],
+      [String(memoryProjectId), { id: memoryProjectId, type: "chat", lifecycle: "active" }],
       [String(archivedProjectId), { id: archivedProjectId, type: "code", lifecycle: "archived" }],
     ]);
     const calls: Array<{ readonly method: string; readonly input: Record<string, unknown> }> = [];
-    const codeThreads = new Map(
+    const checkoutThreads = new Map(
       [remoteThreadId, archivedThreadId, strictThreadId].map((id) => [
         String(id),
         {
@@ -3046,8 +3049,8 @@ describe("the act route through the receiving computer's real thread-actions hos
         };
       };
     const actionsHost = createPeerThreadActionsHost({
-      readCodeThread: (id) => codeThreads.get(id) as never,
-      readWorkThread: () => undefined,
+      readThreadWithCheckout: (id) => checkoutThreads.get(id) as never,
+      readThreadWithFolderGrant: () => undefined,
       journal: {
         startedBy: (threadId) => spokeB.peerThreadActions.startedBy(threadId),
         recordReceived: (entry) => spokeB.peerThreadActions.recordReceived(entry),
@@ -3270,8 +3273,8 @@ describe("the act route through the receiving computer's real thread-actions hos
     const before = ran();
     const refusedAlike = { status: 403, body: { status: "refused", kind: "unauthorized" } };
 
-    // A provider-ruled Project, a Chat Project and an archived Project.
-    for (const projectId of [restrictedProjectId, chatProjectId, archivedProjectId]) {
+    // A provider-ruled Project, a memory Project and an archived Project.
+    for (const projectId of [restrictedProjectId, memoryProjectId, archivedProjectId]) {
       expect(
         await post(
           act("send", { message: "Hi." }, { projectId, threadId: String(remoteThreadId) }),

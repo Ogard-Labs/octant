@@ -1,5 +1,6 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
-import { CodeThreadLinkedPullRequest, CodeThreadReviewState } from "./codeOperations";
+import { ThreadLinkedPullRequest, ThreadReviewState } from "./codeOperations";
 import { UtcTimestamp, GlobalSequence } from "./events";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadBoardPullRequestSummaries } from "./threadBoardPullRequests";
@@ -40,7 +41,7 @@ export const ThreadListCursor = Schema.String.check(
 export type ThreadListCursor = typeof ThreadListCursor.Type;
 
 export const ThreadListRow = Schema.Struct({
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   threadId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   title: Schema.String,
   lifecycle: Schema.Literals(["active", "archived"]),
@@ -51,7 +52,7 @@ export const ThreadListRow = Schema.Struct({
   /** A Chat the phone can only read. Absent on ordinary threads and older hosts. */
   toolsOff: Schema.optional(Schema.Literal(true)),
   ...ThreadRestFields,
-  /** A manual mark on an older Work or Code thread that still needs Reopen. */
+  /** A manual mark on an older folder or checkout thread that still needs Reopen. */
   legacyDone: Schema.optional(Schema.Literal(true)),
   ...ThreadActivityFields,
   pinned: Schema.optional(Schema.Literal(true)),
@@ -63,7 +64,7 @@ export const ThreadListRow = Schema.Struct({
   ...ThreadTurnProgressFields,
   lastSequence: Schema.optional(GlobalSequence),
   /**
-   * A Code or Work thread's last turn, which its record's `updatedAt` does not
+   * A checkout or folder thread's last turn, which its record's `updatedAt` does not
    * follow; a reader ages and orders the row by the later of the two. Absent
    * for a thread that never ran a turn, for Chat, and from an older host.
    */
@@ -77,11 +78,11 @@ export const ThreadListRow = Schema.Struct({
    * no position for the thread.
    */
   ...ThreadReadStateFields,
-  /** Code threads of the current shelf only. */
-  reviewState: Schema.optional(CodeThreadReviewState.fields.state),
+  /** Checkout threads of the current shelf only. */
+  reviewState: Schema.optional(ThreadReviewState.fields.state),
   branch: Schema.optional(Schema.String),
   pullRequestSummaries: Schema.optional(ThreadBoardPullRequestSummaries),
-  linkedPullRequest: Schema.optional(CodeThreadLinkedPullRequest),
+  linkedPullRequest: Schema.optional(ThreadLinkedPullRequest),
 });
 export type ThreadListRow = typeof ThreadListRow.Type;
 

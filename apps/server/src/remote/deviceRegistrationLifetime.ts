@@ -26,7 +26,7 @@ export function retimeDeviceRegistrations(input: {
   readonly uuid: () => string;
 }): { readonly retimed: number; readonly expiredNow: ReadonlyArray<string> } {
   const head = input.connection.prepare(
-    "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+    "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
   );
   const changedAt = new Date(input.now).toISOString();
   const expiredNow: string[] = [];

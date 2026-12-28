@@ -1,8 +1,9 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import {
-  CodeThreadId,
+  decodeThreadId,
   decodeProjectId,
-  type OctantMode,
+  type ThreadRoute,
   type WindowId,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -28,7 +29,7 @@ const scopeKey = (scope: ReadonlyArray<string>): string =>
 
 const SNAPSHOT_TTL_MS = 5 * 60 * 1_000;
 const MAX_SNAPSHOTS = 64;
-const RUN_IDENTITY = /^(code|chat|work|agent-run):/;
+const RUN_IDENTITY = new RegExp(`^(${THREAD_ROUTES.join("|")}|agent-run):`);
 
 const decodeDeliveryFactMetadata = Schema.decodeUnknownSync(
   Schema.Union([
@@ -56,13 +57,17 @@ const decodeDeliveryFactMetadata = Schema.decodeUnknownSync(
 );
 const decodeRunFactMetadata = Schema.decodeUnknownSync(
   Schema.Struct({
-    source: Schema.Literals(["code", "chat", "work", "agent-run"]),
+    source: Schema.Literals([
+      THREAD_ROUTE.checkout,
+      THREAD_ROUTE.text,
+      THREAD_ROUTE.folder,
+      "agent-run",
+    ]),
     runId: Schema.Trimmed.check(Schema.isNonEmpty()),
     finish: Schema.Literals(["successful", "failed", "canceled"]),
-    mode: Schema.Literals(["chat", "work", "code"]),
+    mode: Schema.Literals([THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   }),
 );
-const decodeFactThreadId = Schema.decodeUnknownSync(CodeThreadId);
 
 /** Who may read a fact, resolved by composition; this service asks, never knows. */
 export interface CodeHomeActivityServicePorts {
@@ -71,12 +76,12 @@ export interface CodeHomeActivityServicePorts {
   /**
    * Whether this window may read this thread as this Project's witness: the
    * thread still exists, is not purged or departed, still names this Project,
-   * and a projectless Chat thread is admitted only by the person's own Chat
+   * and a projectless text thread is admitted only by the person's own Chat
    * scope.
    */
   readonly canReadThread: (input: {
     readonly windowId: WindowId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: string | null;
   }) => Promise<boolean>;
@@ -191,7 +196,7 @@ interface WitnessedRepository {
 }
 
 interface ThreadWitness {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Absent on forge-resolved rows, which witness a Project, not a thread. */
   readonly threadId: string | undefined;
   readonly projectId: string | null;
@@ -525,7 +530,7 @@ export class CodeHomeActivityService {
     const authorityOf = new Map<string, ThreadWitness>();
     for (const row of byId.values()) {
       authorityOf.set(row.record.id, {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: undefined,
         projectId: row.projectId,
       });
@@ -717,7 +722,7 @@ export class CodeHomeActivityService {
         oldestWitness = witness;
       }
       if (byId.has(fact.identity)) continue;
-      const record = this.#decodeRecord(fact, witness);
+      const record = this.#decodeRecord(fact);
       if (record === undefined) continue;
       byId.set(fact.identity, record);
     }
@@ -733,7 +738,7 @@ export class CodeHomeActivityService {
   /** The thread a fact witnessed, for authority. Malformed facts read nothing. */
   #witness(fact: ActivityFact): ThreadWitness | undefined {
     if (!RUN_IDENTITY.test(fact.identity)) {
-      return { mode: "code", threadId: fact.threadId, projectId: fact.projectId };
+      return { mode: THREAD_ROUTE.checkout, threadId: fact.threadId, projectId: fact.projectId };
     }
     try {
       const metadata = decodeRunFactMetadata(JSON.parse(fact.metadataJson));
@@ -751,7 +756,7 @@ export class CodeHomeActivityService {
   ): Promise<boolean> {
     // Work and Code facts have no life outside a Project: a null Project can
     // never admit them, and only Chat's own personal scope may.
-    if (witness.projectId === null && witness.mode !== "chat") return false;
+    if (witness.projectId === null && witness.mode !== THREAD_ROUTE.text) return false;
     if (witness.projectId !== null && !admitted.has(witness.projectId)) return false;
     if (witness.threadId === undefined) return false;
     const key = `${witness.mode}:${witness.threadId}:${witness.projectId ?? ""}`;
@@ -768,11 +773,11 @@ export class CodeHomeActivityService {
     return pending;
   }
 
-  #decodeRecord(fact: ActivityFact, witness: ThreadWitness): ActivityRecord | undefined {
+  #decodeRecord(fact: ActivityFact): ActivityRecord | undefined {
     try {
       if (!RUN_IDENTITY.test(fact.identity)) {
         const metadata = decodeDeliveryFactMetadata(JSON.parse(fact.metadataJson));
-        const threadId = decodeFactThreadId(fact.threadId);
+        const threadId = decodeThreadId(fact.threadId);
         const projectId = fact.projectId === null ? undefined : decodeProjectId(fact.projectId);
         const label =
           metadata.title ??
@@ -810,12 +815,11 @@ export class CodeHomeActivityService {
       }
       const metadata = decodeRunFactMetadata(JSON.parse(fact.metadataJson));
       const projectId = fact.projectId === null ? undefined : decodeProjectId(fact.projectId);
-      const modeName = witness.mode === "chat" ? "Chat" : witness.mode === "work" ? "Work" : "Code";
       return {
         kind: "runs",
         occurredAt: fact.occurredAt as UtcTimestamp,
         id: fact.identity,
-        label: metadata.source === "agent-run" ? `${modeName} agent run` : `${modeName} run`,
+        label: metadata.source === "agent-run" ? "Agent run" : "Thread run",
         source: metadata.source,
         finish: metadata.finish,
         mode: metadata.mode,

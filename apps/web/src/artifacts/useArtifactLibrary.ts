@@ -9,14 +9,14 @@ import type {
   ArtifactLibrarySource,
   ArtifactLibraryTab,
 } from "@octant/contracts/artifact-library";
-import type { OctantMode, ProjectId } from "@octant/contracts";
+import type { ThreadRoute, ProjectId } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface ArtifactLibraryFilters {
   readonly tab: ArtifactLibraryTab;
   readonly query: string;
   readonly projectId?: ProjectId;
-  readonly mode?: OctantMode;
+  readonly mode?: ThreadRoute;
   readonly kind?: ArtifactKind;
   readonly tag?: string;
   /** Canvas documents or Claude pages only. */

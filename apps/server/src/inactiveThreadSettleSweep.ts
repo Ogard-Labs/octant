@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import {
   inactiveSettleDue,
   type RestingThreadLifecycle,
@@ -48,7 +48,7 @@ export type InactiveSettleOutcome =
   | { readonly status: "skipped"; readonly reason: string };
 
 export interface InactiveThreadSettleSource {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threads: () => ReadonlyArray<InactiveSettleCandidate>;
   /**
    * The latest turn or message time of every thread of this mode, in one read.
@@ -80,9 +80,9 @@ export interface InactiveThreadSettleSweepOptions {
 }
 
 export interface InactiveThreadSettleSweepSummary {
-  readonly settled: ReadonlyArray<{ readonly mode: OctantMode; readonly threadId: string }>;
+  readonly settled: ReadonlyArray<{ readonly mode: ThreadRoute; readonly threadId: string }>;
   readonly skipped: ReadonlyArray<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly reason: string;
   }>;
@@ -90,7 +90,7 @@ export interface InactiveThreadSettleSweepSummary {
 
 /**
  * The host's own timer for quiet threads: every pass settles the Chat, Work
- * and Code threads that have had no turn or message for the number of days
+ * and checkout threads that have had no turn or message for the number of days
  * Settings names. It runs on the host, so it runs while no window is open
  * (when Octant stays running in the background) and, as the first pass starts
  * with the host, catches up after a restart. Passes never overlap, a pass that
@@ -136,8 +136,8 @@ export class InactiveThreadSettleSweep {
 
   /** One sweep over every mode's threads. Exposed so a test can drive it without the timer. */
   async pass(): Promise<InactiveThreadSettleSweepSummary> {
-    const settled: Array<{ mode: OctantMode; threadId: string }> = [];
-    const skipped: Array<{ mode: OctantMode; threadId: string; reason: string }> = [];
+    const settled: Array<{ mode: ThreadRoute; threadId: string }> = [];
+    const skipped: Array<{ mode: ThreadRoute; threadId: string; reason: string }> = [];
     const afterDays = this.#afterDays();
     if (afterDays === null) return { settled, skipped };
     const now = new Date(this.#clock()).toISOString();

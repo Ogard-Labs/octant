@@ -92,7 +92,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
     options.target !== undefined &&
     view.model.target !== undefined &&
     sameSource(options.target, view.model.target) &&
-    options.target.boundCodeThreadId === view.model.target.boundCodeThreadId;
+    options.target.checkoutThreadId === view.model.target.checkoutThreadId;
   const reloadPdf = bound && view.model.manifestKind === "pdf" && allowPdf !== view.allowPdf;
   const inScope = bound && !reloadPdf;
   const model = inScope ? view.model : INITIAL_MODEL;
@@ -351,8 +351,8 @@ function sameSource(a: PreviewTarget, b: PreviewTarget): boolean {
 function matchesManifest(target: PreviewTarget, manifest: PreviewManifest): boolean {
   return (
     sameSource(target, manifest.target) &&
-    (manifest.target.boundCodeThreadId === undefined ||
-      manifest.target.boundCodeThreadId === target.boundCodeThreadId)
+    (manifest.target.checkoutThreadId === undefined ||
+      manifest.target.checkoutThreadId === target.checkoutThreadId)
   );
 }
 
@@ -377,7 +377,7 @@ async function runPreview(
     const { manifest } = outcome;
     const { sourceVersion } = manifest;
     // The host builds the manifest from its file record, which can omit the
-    // Code thread. Check any returned binding and keep the original on every read.
+    // Checkout thread. Check any returned binding and keep the original on every read.
     if (!matchesManifest(target, manifest)) {
       return stale();
     }

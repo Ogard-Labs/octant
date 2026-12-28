@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  MAX_CHAT_NAVIGATION_THREADS,
+  MAX_FOLDERLESS_NAVIGATION_THREADS,
   type GlobalSequence,
   type ThreadBoardPullRequestSummaries,
   type ThreadQuietUpdate,
@@ -71,7 +72,7 @@ interface RuntimeFacts {
   readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries | undefined;
 }
 
-type ChatRuntime = RuntimeFacts & { readonly id: string };
+type FolderlessThreadRuntime = RuntimeFacts & { readonly id: string };
 type ThreadRuntime = RuntimeFacts & { readonly threadId: string };
 
 interface BoardCard {
@@ -86,7 +87,7 @@ interface BoardCard {
   readonly linkedPullRequest: NonNullable<ThreadListRow["linkedPullRequest"]>;
 }
 
-interface CodeNavigationRead {
+interface CheckoutThreadNavigationRead {
   readonly threads: ReadonlyArray<ListedThread>;
   readonly runtime: ReadonlyArray<ThreadRuntime>;
   readonly activity: ReadonlyArray<{
@@ -109,27 +110,29 @@ interface FolderThreadListSource {
 }
 
 /** The three modes' own listing reads, which this read composes on the host. */
-export interface ThreadListSources<Navigation extends CodeNavigationRead = CodeNavigationRead> {
+export interface ThreadListSources<
+  Navigation extends CheckoutThreadNavigationRead = CheckoutThreadNavigationRead,
+> {
   readonly now: () => number;
-  readonly chat: {
+  readonly [THREAD_ROUTE.text]: {
     /** Active and archived Chats in navigation order, without hidden sidecars. */
     readonly listSearchableThreads: () => ReadonlyArray<ListedThread>;
-    readonly navigation: () => { readonly threads: ReadonlyArray<ChatRuntime> };
+    readonly navigation: () => { readonly threads: ReadonlyArray<FolderlessThreadRuntime> };
     /**
      * Every active Chat's row without the bound `navigation` keeps, read once
      * per list so a host with thousands of unsettled Chats does not run the
      * navigation query once per Chat.
      */
-    readonly navigationRows: () => ReadonlyArray<ChatRuntime>;
+    readonly navigationRows: () => ReadonlyArray<FolderlessThreadRuntime>;
   };
-  readonly work: FolderThreadListSource & {
+  readonly [THREAD_ROUTE.folder]: FolderThreadListSource & {
     readonly navigation: (windowId: WindowId) => Promise<{
       readonly threads: ReadonlyArray<ListedThread>;
       readonly runtime: ReadonlyArray<ThreadRuntime>;
       readonly coordinatorThreadIds?: ReadonlyArray<string> | undefined;
     }>;
   };
-  readonly code: FolderThreadListSource & {
+  readonly [THREAD_ROUTE.checkout]: FolderThreadListSource & {
     readonly navigation: (windowId: WindowId) => Promise<Navigation> | Navigation;
     readonly queryThreadListBoard?:
       | ((windowId: WindowId, navigation: Navigation) => Promise<ReadonlyArray<BoardCard>>)
@@ -173,13 +176,18 @@ export function decodeThreadListCursor(
     .toString("utf8")
     .split("\u0000");
   if (rest.length > 0 || timestamp === undefined || threadId === undefined) return undefined;
-  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    return undefined;
   const time = decodeThreadPageTime(timestamp);
   if (threadId === "" || time === undefined) return undefined;
   return { ...time, mode, threadId };
 }
 
-const MODE_ORDER: Readonly<Record<ThreadListMode, number>> = { chat: 0, work: 1, code: 2 };
+const MODE_ORDER: Readonly<Record<ThreadListMode, number>> = {
+  [THREAD_ROUTE.text]: 0,
+  [THREAD_ROUTE.folder]: 1,
+  [THREAD_ROUTE.checkout]: 2,
+};
 
 function compareTiebreak(left: CursorPosition, right: CursorPosition): number {
   if (left.mode !== right.mode) return MODE_ORDER[left.mode] - MODE_ORDER[right.mode];
@@ -231,7 +239,9 @@ export function pageThreadList(
  * One computer's threads across Chat, Work and Code for a person-paired
  * device. Board facts follow the same authorized navigation read.
  */
-export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavigationRead> {
+export class ThreadListService<
+  Navigation extends CheckoutThreadNavigationRead = CheckoutThreadNavigationRead,
+> {
   readonly #sources: ThreadListSources<Navigation>;
 
   constructor(sources: ThreadListSources<Navigation>) {
@@ -312,7 +322,7 @@ export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavig
               count: ordered.length - take,
               before: encodeThreadListCursor(
                 last === undefined
-                  ? { timestamp: START_TIMESTAMP, mode: "chat", threadId: "start" }
+                  ? { timestamp: START_TIMESTAMP, mode: THREAD_ROUTE.text, threadId: "start" }
                   : threadPosition(last, "settled"),
               ),
             },
@@ -323,7 +333,7 @@ export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavig
   }
 
   async #board(windowId: WindowId, navigation: Navigation): Promise<BoardFacts | undefined> {
-    const { queryBoard, queryThreadListBoard } = this.#sources.code;
+    const { queryBoard, queryThreadListBoard } = this.#sources[THREAD_ROUTE.checkout];
     try {
       const cards =
         queryThreadListBoard === undefined
@@ -343,9 +353,9 @@ export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavig
     shelf: ThreadListQuery["shelf"],
   ): Promise<ReadonlyArray<Candidate>> {
     const now = new Date(this.#sources.now()).toISOString();
-    // Navigation reads omit archived Work and Code threads. Use the same
+    // Navigation reads omit archived folder and checkout threads. Use the same
     // authorized listing as Search only when the person requests Archive.
-    if (shelf === "archived" && mode !== "chat") {
+    if (shelf === "archived" && mode !== THREAD_ROUTE.text) {
       const source = this.#sources[mode];
       if (source.listSearchableThreads !== undefined) {
         const visible = await source.listSearchableThreads(windowId);
@@ -354,9 +364,9 @@ export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavig
         );
       }
     }
-    if (mode === "chat") {
-      const chat = this.#sources.chat;
-      const visible = chat.listSearchableThreads();
+    if (mode === THREAD_ROUTE.text) {
+      const textSource = this.#sources[THREAD_ROUTE.text];
+      const visible = textSource.listSearchableThreads();
       if (shelf === "archived") {
         return visible.flatMap((thread) =>
           thread.lifecycle === "archived" ? candidate(mode, thread, undefined, now, {}) : [],
@@ -369,25 +379,27 @@ export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavig
       const needsRuntime = (thread: ListedThread) =>
         thread.completedAt === undefined || thread.snooze !== undefined;
       const expanded = active.some(
-        (thread, index) => index >= MAX_CHAT_NAVIGATION_THREADS && needsRuntime(thread),
+        (thread, index) => index >= MAX_FOLDERLESS_NAVIGATION_THREADS && needsRuntime(thread),
       );
-      const rows = expanded ? chat.navigationRows() : chat.navigation().threads;
+      const rows = expanded ? textSource.navigationRows() : textSource.navigation().threads;
       const navigation = new Map(rows.map((row) => [String(row.id), row]));
       return active.flatMap((thread, index) => {
         const row =
-          index < MAX_CHAT_NAVIGATION_THREADS || needsRuntime(thread)
+          index < MAX_FOLDERLESS_NAVIGATION_THREADS || needsRuntime(thread)
             ? navigation.get(String(thread.id))
             : undefined;
         return candidate(mode, thread, row, now, {});
       });
     }
-    if (mode === "work") {
-      const work = await this.#sources.work.navigation(windowId);
-      const reports = new Map(work.runtime.map((row) => [String(row.threadId), row] as const));
-      const coordinators = new Set((work.coordinatorThreadIds ?? []).map(String));
-      return work.threads.flatMap((thread) =>
+    if (mode === THREAD_ROUTE.folder) {
+      const folderNavigation = await this.#sources[THREAD_ROUTE.folder].navigation(windowId);
+      const reports = new Map(
+        folderNavigation.runtime.map((row) => [String(row.threadId), row] as const),
+      );
+      const coordinators = new Set((folderNavigation.coordinatorThreadIds ?? []).map(String));
+      return folderNavigation.threads.flatMap((thread) =>
         candidate(
-          "work",
+          THREAD_ROUTE.folder,
           thread,
           reports.get(String(thread.id)),
           now,
@@ -395,17 +407,19 @@ export class ThreadListService<Navigation extends CodeNavigationRead = CodeNavig
         ),
       );
     }
-    const code = await this.#sources.code.navigation(windowId);
-    const board = shelf === "current" ? await this.#board(windowId, code) : undefined;
-    const reports = new Map(code.runtime.map((row) => [String(row.threadId), row] as const));
-    const activity = new Map(code.activity.map((row) => [String(row.threadId), row]));
-    const planners = new Set((code.plannerThreadIds ?? []).map(String));
-    return code.threads.flatMap((thread) => {
+    const checkoutNavigation = await this.#sources[THREAD_ROUTE.checkout].navigation(windowId);
+    const board = shelf === "current" ? await this.#board(windowId, checkoutNavigation) : undefined;
+    const reports = new Map(
+      checkoutNavigation.runtime.map((row) => [String(row.threadId), row] as const),
+    );
+    const activity = new Map(checkoutNavigation.activity.map((row) => [String(row.threadId), row]));
+    const planners = new Set((checkoutNavigation.plannerThreadIds ?? []).map(String));
+    return checkoutNavigation.threads.flatMap((thread) => {
       const report = reports.get(String(thread.id));
       const moved = activity.get(String(thread.id));
       const lastSequence = moved?.lastSequence;
       return candidate(
-        "code",
+        THREAD_ROUTE.checkout,
         thread,
         report === undefined ? undefined : { ...report, lastSequence },
         now,
@@ -460,14 +474,14 @@ function candidate(
       ? {}
       : { providerInstanceId: String(thread.providerInstanceId) }),
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-    ...(mode === "chat" && thread.toolsOff === true ? { toolsOff: true as const } : {}),
+    ...(mode === THREAD_ROUTE.text && thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
     ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
     ...(!archived &&
     thread.completedAt === undefined &&
-    ((mode === "code" && thread.markedDoneAt !== undefined) ||
-      (mode === "work" && thread.completionConfirmed === true))
+    ((mode === THREAD_ROUTE.checkout && thread.markedDoneAt !== undefined) ||
+      (mode === THREAD_ROUTE.folder && thread.completionConfirmed === true))
       ? { legacyDone: true as const }
       : {}),
     ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),

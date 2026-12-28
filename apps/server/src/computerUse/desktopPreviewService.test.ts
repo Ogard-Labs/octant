@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeDesktopLease,
   decodeDesktopLeaseId,
   decodeEventActor,
@@ -51,7 +51,7 @@ function fixture() {
     status: "listed" as const,
     ownership: "octant-owned" as const,
     health: "listening" as const,
-    threadId: decodeCodeThreadId(threadId),
+    threadId: decodeThreadId(threadId),
     endpoint: { url: "http://127.0.0.1:5173/", port: 5173, pid: 42, processName: "node" },
   }));
   const audit = vi.fn();

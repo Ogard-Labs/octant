@@ -23,12 +23,12 @@ export function admitNativeHarnessForgeCommand(input: {
   const fullAccess = input.fullAccess;
   let hardLine: ForgeShellHardLine | undefined;
   let branchUnavailable = false;
-  let codeThread: boolean | undefined;
+  let checkoutThread: boolean | undefined;
   if (fullAccess) {
     try {
       if (forge === undefined) branchUnavailable = true;
       const branches = forge?.branches(threadId) ?? { otherThreadBranches: [] };
-      codeThread = branches.codeThread;
+      checkoutThread = branches.checkoutThread;
       hardLine = forgeShellHardLine(changes, branches);
     } catch {
       branchUnavailable = true;
@@ -74,7 +74,7 @@ export function admitNativeHarnessForgeCommand(input: {
     changes,
     outcome: "ran",
     fullAccess,
-    codeThread,
+    checkoutThread,
   });
   const recordRan = (exitCode: number | undefined) => {
     try {

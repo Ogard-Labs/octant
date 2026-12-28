@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProviderFailure,
   decodeProviderObservedState,
@@ -15,9 +16,9 @@ import {
 import { amazonBedrockRuntimeHost, amazonBedrockSigningScope } from "@octant/domain";
 import { resolveModelInputModalities } from "@octant/domain/model-context-window";
 import {
-  unsupportedChatCapabilities,
-  validateChatTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+  validateFolderlessTurnInput,
+} from "@octant/provider-sdk/thread-conformance";
 import {
   cloudIamFailure,
   readCloudIamCredential,
@@ -68,14 +69,18 @@ const initialCapabilities: ProviderCapabilities = {
   harnessAutoReview: "unsupported",
   // Tools follow a person's per-model Verify tools result, as on every other
   // direct endpoint: one model's tool call proves only that model.
-  sessionCompaction: { chat: "unsupported", work: "unsupported", code: "supported" },
+  sessionCompaction: {
+    [THREAD_ROUTE.text]: "unsupported",
+    [THREAD_ROUTE.folder]: "unsupported",
+    [THREAD_ROUTE.checkout]: "supported",
+  },
   // Code runs on Octant Harness, which summarizes earlier turns once a step
   // passes the point.
   compactionPoint: "supported",
-  // A rewound Code thread continues a copy of its own transcript cut back at
+  // A rewound checkout thread continues a copy of its own transcript cut back at
   // the last kept turn, so the removed turns never reach the model.
   sessionRollback: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
 };
 
 // The error types Bedrock answers credentials it will not accept with: an
@@ -392,7 +397,7 @@ function admitTurn(
   const model = observed?.models.find((candidate) => String(candidate.id) === String(modelId));
   const isVerifiedModel =
     observed?.verifiedToolModelIds?.some((id) => String(id) === String(modelId)) ?? false;
-  return validateChatTurnInput(
+  return validateFolderlessTurnInput(
     turn,
     {
       ...(observed?.capabilities ?? initialCapabilities),

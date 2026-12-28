@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 /**
  * How long the thread's own movement must settle before its figures are read
- * again. A running Code turn moves the revision on every event; the figures
+ * again. A running checkout turn moves the revision on every event; the figures
  * only change when a turn ends, so one read after the burst is enough.
  */
 const SETTLE_MS = 800;

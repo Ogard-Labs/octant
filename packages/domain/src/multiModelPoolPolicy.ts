@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   MultiModelCandidateEligibility,
   MultiModelCandidateRejectionReason,
@@ -17,7 +17,7 @@ export interface MultiModelCandidateRuntimeFacts {
   readonly readiness: ProviderReadiness;
   /** Whether the candidate's pooled model is present in the probed catalog. */
   readonly modelAvailable: boolean;
-  readonly compatibleModes: ReadonlyArray<OctantMode>;
+  readonly compatibleModes: ReadonlyArray<ThreadRoute>;
   readonly projectAllowed: boolean;
   readonly profileAllowed: boolean;
   readonly supportedCapabilities: ReadonlyArray<ProviderModelCapability>;
@@ -29,7 +29,7 @@ export interface MultiModelCandidateRuntimeFacts {
 export interface ResolveMultiModelRouteInput {
   readonly request: MultiModelRouteSelectionRequest;
   readonly activeHostId: HostId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly parentRoutingVendorId: MultiModelRoutingVendorId;
   readonly parentCandidate: MultiModelPoolCandidate;
   readonly runtimeFacts: ReadonlyArray<MultiModelCandidateRuntimeFacts>;

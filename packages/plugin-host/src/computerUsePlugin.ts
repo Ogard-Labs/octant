@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeExtensionPackageManifest,
   decodeExtensionSelection,
@@ -20,7 +21,7 @@ export function computerUsePluginManifest(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["chat", "work", "code"],
+      modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: ["computer-use"],

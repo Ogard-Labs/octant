@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { useEffect, useMemo, useState } from "react";
 import {
   decodeProviderInstanceId,
@@ -9,7 +10,7 @@ import { type PickerGroup, type PickerModel } from "@octant/domain";
 import { useThreadNativeSetupServices } from "./ThreadNativeSetupContext";
 
 export interface ProjectPickerScope {
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly threadId?: string | undefined;
   readonly projectId?: ProjectId | undefined;
   readonly executionPolicy?: ProviderExecutionPolicy | undefined;
@@ -37,7 +38,7 @@ export function withProjectModels(
       }));
     if (rows.length === 0) return group;
     const first = group.sections[0];
-    if (first === undefined || first.id === "chat-and-analysis-only") return group;
+    if (first === undefined || first.id === "without-tools") return group;
     return {
       ...group,
       sections: [{ ...first, models: [...rows, ...first.models] }, ...group.sections.slice(1)],

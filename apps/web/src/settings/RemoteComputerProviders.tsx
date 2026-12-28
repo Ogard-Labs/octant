@@ -34,13 +34,16 @@ import {
 import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  createCheckoutThreadClient,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { SecretStoresClientContext } from "./SecretStoresClientContext";
 
 export interface RemoteProviderControllers {
   readonly port: RemoteProductPort;
-  readonly code: CodeClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly providerController: ProviderController;
   readonly discoveryController: DiscoveryController | undefined;
   /** Write-only remote key host, or `null` when unavailable so nothing falls back to the local desktop bridge. */
@@ -272,7 +275,7 @@ function RemoteComputerProviderSession(props: {
 }) {
   const { bridge, port, canDiscover, canManageCredentials } = props;
   const openBrowserExternal = props.externalUrlHost?.openBrowserExternal;
-  const code = useMemo(() => createCodeClient(port), [port]);
+  const checkoutThreadClient = useMemo(() => createCheckoutThreadClient(port), [port]);
   const providerClient = useMemo(() => createRemoteProviderClient(bridge), [bridge]);
   const discoveryClient = useMemo(
     () => (canDiscover ? createRemoteDiscoveryClient(bridge) : undefined),
@@ -310,7 +313,7 @@ function RemoteComputerProviderSession(props: {
     <PlanUsageProvider>
       {props.children({
         port,
-        code,
+        checkoutThreadClient,
         providerController,
         discoveryController: discoveryClient === undefined ? undefined : discoveryController,
         keyHost,

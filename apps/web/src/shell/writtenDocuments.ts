@@ -1,8 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CodeRelativePath, PreviewTarget, ProjectSummary } from "@octant/contracts";
 
 /** Invalidate a visible file immediately when the host reports a new binding. */
 export function localDocumentBinding(project: ProjectSummary | undefined) {
-  return project && project.type !== "chat"
+  return project && project.type !== THREAD_ROUTE.text
     ? [project.bindingRevisionId, project.workingFolders?.map((folder) => folder.id)]
     : undefined;
 }

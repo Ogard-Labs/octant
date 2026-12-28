@@ -5,20 +5,20 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeEventActor,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   decodeWindowId,
   SIBLING_THREAD_EVENT_NAMES,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CoordinatorEscalationKind,
   type EventEnvelope,
   type MessageSender,
   type Project,
 } from "@octant/contracts";
 import { MAX_OPEN_WORKER_ESCALATIONS } from "@octant/domain";
-import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
+import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
 import {
   queuedMessageReached,
   readQueuedMessages,
@@ -65,8 +65,8 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function checkoutThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -106,10 +106,10 @@ function openStore(): SqliteConnection {
 function world() {
   return {
     connection: openStore(),
-    threads: new Map<string, CodeThread>([
-      [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
-      [WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR })],
-      [OTHER_WORKER, codeThread(OTHER_WORKER, { coordinatorThreadId: COORDINATOR })],
+    threads: new Map<string, ThreadWithCheckout>([
+      [COORDINATOR, checkoutThread(COORDINATOR, { coordinator: true, messageWake: true })],
+      [WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR })],
+      [OTHER_WORKER, checkoutThread(OTHER_WORKER, { coordinatorThreadId: COORDINATOR })],
     ]),
     states: new Map<string, "working" | "waiting-for-person" | "idle">(),
     turns: new Map<string, CoordinatorTurn>(),
@@ -198,7 +198,7 @@ function startHost(
   const commit = (event: { readonly eventName: string; readonly payload: unknown }) => {
     if (!deaf) service.onCommittedEvents([event as EventEnvelope]);
   };
-  // The host's own queue: a Code turn it starts has an id of its own.
+  // The host's own queue: a checkout turn it starts has an id of its own.
   const queue = new ThreadMessageQueueService({
     connection,
     journal,
@@ -358,9 +358,10 @@ function observed(threadId: string, targetThreadId: string, action = "read") {
   };
 }
 
-function threadUpdated(thread: CodeThread) {
+function threadUpdated(thread: ThreadWithCheckout) {
   return {
-    eventName: "code.thread-updated@1",
+    aggregateType: "thread.checkout",
+    eventName: "thread.updated@1",
     payload: { kind: "thread-updated", thread },
   };
 }
@@ -433,7 +434,7 @@ describe("who a worker's request asks", () => {
     const { messageWake: _wake, ...coordinator } = place.threads.get(COORDINATOR)!;
     place.threads.set(
       COORDINATOR,
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...coordinator,
         ...("messageWake" in overrides ? {} : { messageWake: true, ...overrides }),
       }),
@@ -512,7 +513,7 @@ describe("who a worker's request asks", () => {
 
   it("refuses a thread that is no coordinator's worker and records nothing", async () => {
     const place = world();
-    place.threads.set(STRANGER, codeThread(STRANGER));
+    place.threads.set(STRANGER, checkoutThread(STRANGER));
     const host = startHost(place);
     expect((await host.escalate("blocked", {}, STRANGER)).isError).toBe(true);
     expect((await host.escalate("blocked", {}, COORDINATOR)).isError).toBe(true);
@@ -906,7 +907,7 @@ describe("what closes a worker's request", () => {
     const place = world();
     const host = startHost(place);
     await host.escalate();
-    const closed = decodeCodeThread({ ...place.threads.get(threadId), ...overrides });
+    const closed = decodeThreadWithCheckout({ ...place.threads.get(threadId), ...overrides });
     place.threads.set(threadId, closed);
     host.commit(threadUpdated(closed));
     expect(host.askedPerson()).toEqual([]);
@@ -918,7 +919,7 @@ describe("what closes a worker's request", () => {
     const host = startHost(place);
     await host.escalate("ambiguous");
     const { coordinator: _role, ...plain } = place.threads.get(COORDINATOR)!;
-    const stopped = decodeCodeThread(plain);
+    const stopped = decodeThreadWithCheckout(plain);
     place.threads.set(COORDINATOR, stopped);
     host.commit(threadUpdated(stopped));
     host.commit(threadUpdated(place.threads.get(WORKER)!));
@@ -932,7 +933,7 @@ describe("what closes a worker's request", () => {
     const place = world();
     place.threads.set(
       WORKER,
-      decodeCodeThread({
+      decodeThreadWithCheckout({
         ...place.threads.get(WORKER),
         markedDoneAt: "2026-12-26T11:00:00.000Z",
       }),
@@ -1007,7 +1008,7 @@ describe("a worker's request across a restart", () => {
     before.commit(turnStarted(WORKER));
     place.threads.set(
       OTHER_WORKER,
-      decodeCodeThread({ ...place.threads.get(OTHER_WORKER), lifecycle: "archived" }),
+      decodeThreadWithCheckout({ ...place.threads.get(OTHER_WORKER), lifecycle: "archived" }),
     );
     const after = startHost(place);
     expect(after.askedPerson()).toEqual([]);

@@ -1,6 +1,6 @@
 import type { GithubIssueActionCommand } from "@octant/contracts/issue-actions";
 import { describe, expect, it } from "vitest";
-import type { GhCommandPort, GhCommandResult } from "../code/ghPullRequestPort";
+import type { GhCommandPort, GhCommandResult } from "../checkout/ghPullRequestPort";
 import { GhPersonIssuePort } from "./ghPersonIssuePort";
 
 const requestId = "11111111-1111-4111-8111-111111111111";

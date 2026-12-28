@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 /** One-shot announcements are independent of the standing Inbox count. */
 export type ThreadAttentionReason =
   | "turn-finished"
@@ -11,7 +12,7 @@ export interface ThreadAttentionSignal {
   readonly title: string;
   readonly detail?: string;
   /** Which surface can open the thread; a thread id alone names no mode. */
-  readonly source: "chat" | "code" | "work";
+  readonly source: ThreadRoute;
   readonly projectId?: string;
 }
 
@@ -34,10 +35,10 @@ export interface ThreadStopSignal {
   readonly title: string;
   /** A limit's reset, in words; a failure has none. */
   readonly detail?: string;
-  readonly source: "chat" | "code" | "work";
+  readonly source: ThreadRoute;
   readonly projectId?: string;
   /**
-   * Which stop this is (the Chat attempt, or the Work or Code turn), when the
+   * Which stop this is (the folderless attempt, or the folder or checkout turn), when the
    * host names it. A newer stop on the same thread is a new event even when no
    * read saw the thread running in between, and this client announces each
    * one once, not on every window load.

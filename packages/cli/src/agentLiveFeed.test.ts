@@ -86,7 +86,7 @@ describe("following a thread live", () => {
     }
   });
 
-  it("follows the newest Code turn's events from where the last replay stopped", async () => {
+  it("follows the newest checkout turn's events from where the last replay stopped", async () => {
     const wake = new AgentWake();
     const feed = new AbortController();
     const opened: string[] = [];

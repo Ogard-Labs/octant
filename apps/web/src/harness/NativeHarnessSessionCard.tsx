@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
 import {
   LazyProviderQuestionCard as ProviderQuestionCard,
@@ -361,7 +362,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           draftIdentity={{ scope: draftScope, requestId: String(pendingQuestion.id) }}
           prompt={pendingQuestion.prompt}
           fileTarget={
-            view.session.mode === "chat" ||
+            view.session.mode === THREAD_ROUTE.text ||
             pendingQuestion.source !== undefined ||
             pendingQuestion.attachmentKinds === undefined
               ? undefined

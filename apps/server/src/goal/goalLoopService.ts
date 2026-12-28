@@ -75,7 +75,7 @@ export interface GoalLoopDependencies {
    * What a turn in this thread's mode is fixed at, in the dimensions the turn
    * itself cannot be told to narrow.
    *
-   * A Work turn's posture is a property of Work — project-root confined, no
+   * A folder turn's posture is a property of Work — project-root confined, no
    * shell, no Git — and there is no per-turn grant to hand it. A ceiling that
    * asks for less than the mode already fixes therefore cannot be enforced by
    * running the turn, only by not running it.
@@ -615,7 +615,7 @@ export class GoalLoopService {
   /**
    * Takes up a loop the restart cut off: its next round starts through the
    * ordinary round path, where every rule a round answers to applies again.
-   * The round in flight at the restart is not recorded; its Work turn settled
+   * The round in flight at the restart is not recorded; its folder turn settled
    * as cut off and its spend is not charged to the goal.
    */
   continueAfterRestart(threadId: string): boolean {

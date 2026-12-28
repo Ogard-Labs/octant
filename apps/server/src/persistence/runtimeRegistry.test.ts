@@ -1,6 +1,7 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
-import { ChatThread, decodeHostAnswer, WorkThread } from "@octant/contracts";
+import { ThreadWithoutFolder, decodeHostAnswer, ThreadWithFolderGrant } from "@octant/contracts";
 import { EventRegistry } from "./eventRegistry";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
 import { HOST_PUSH_SENDER_EVENT_NAMES } from "@octant/contracts/remote-push-notifications";
@@ -24,7 +25,7 @@ describe("createPhase1RuntimeRegistries", () => {
     const job = {
       id: "a1000000-0000-4000-8000-000000000001",
       status: "queued",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: "a1000000-0000-4000-8000-000000000003",
       profileInstanceId: "a1000000-0000-4000-8000-000000000004",
       modelId: "gpt-image-2",
@@ -469,6 +470,7 @@ describe("createPhase1RuntimeRegistries", () => {
       "shell",
       "chat",
       "code",
+      "thread-folder-snapshots",
       "code-transcript-search",
       "thread-search",
       "agent-runs",
@@ -521,6 +523,7 @@ describe("createPhase1RuntimeRegistries", () => {
       "shell",
       "chat",
       "code",
+      "thread-folder-snapshots",
       "code-transcript-search",
       "thread-search",
       "agent-runs",
@@ -693,25 +696,26 @@ describe("createPhase1RuntimeRegistries", () => {
       updatedAt: now,
     } as const;
 
-    expect(registry.decode("code.thread-created@1", 1, { kind: "thread-created", thread })).toEqual(
-      { kind: "thread-created", thread },
-    );
+    expect(registry.decode("thread.created@1", 1, { kind: "thread-created", thread })).toEqual({
+      kind: "thread-created",
+      thread,
+    });
     expect(() =>
-      registry.decode("code.thread-created@1", 1, {
+      registry.decode("thread.created@1", 1, {
         kind: "thread-created",
         thread,
         rawOutput: "private bytes",
       }),
     ).toThrow(EventPayloadInvalid);
     expect(() =>
-      registry.decodePersisted("code.thread-created@1", 2, {
+      registry.decodePersisted("thread.created@1", 2, {
         kind: "thread-created",
         thread,
       }),
     ).toThrow();
   });
 
-  it("replays pre-outcome Code thread events by defaulting the missing outcomeKind", () => {
+  it("replays pre-outcome checkout thread events by defaulting the missing outcomeKind", () => {
     const registry = createPhase1RuntimeRegistries().events;
     const now = "2026-07-20T22:00:00.000Z";
     const preOutcomeThread = {
@@ -742,13 +746,13 @@ describe("createPhase1RuntimeRegistries", () => {
 
     // The strict live schema still rejects a write that omits the outcome.
     expect(() =>
-      registry.decode("code.thread-created@1", 1, {
+      registry.decode("thread.created@1", 1, {
         kind: "thread-created",
         thread: preOutcomeThread,
       }),
     ).toThrow(EventPayloadInvalid);
     expect(() =>
-      registry.decode("code.thread-updated@1", 1, {
+      registry.decode("thread.updated@1", 1, {
         kind: "thread-updated",
         thread: preOutcomeThread,
       }),
@@ -757,8 +761,8 @@ describe("createPhase1RuntimeRegistries", () => {
     // Replay tolerates the legacy shape, defaulting the missing outcome so the
     // journal still rebuilds instead of quarantining the event.
     for (const [eventName, kind] of [
-      ["code.thread-created@1", "thread-created"],
-      ["code.thread-updated@1", "thread-updated"],
+      ["thread.created@1", "thread-created"],
+      ["thread.updated@1", "thread-updated"],
     ] as const) {
       const replayed = registry.decodePersisted(eventName, 1, {
         kind,
@@ -782,18 +786,20 @@ describe("createPhase1RuntimeRegistries", () => {
     const canonical = { kind: "follow-up-updated", followUp } as const;
     const legacy = { kind: "code-follow-up-updated", followUp } as const;
 
-    expect(registry.decode("code.follow-up-updated@1", 1, canonical)).toEqual(canonical);
-    expect(() => registry.decode("code.follow-up-updated@1", 1, legacy)).toThrow(
+    expect(registry.decode("thread.checkout.follow-up-updated@1", 1, canonical)).toEqual(canonical);
+    expect(() => registry.decode("thread.checkout.follow-up-updated@1", 1, legacy)).toThrow(
       EventPayloadInvalid,
     );
-    expect(registry.decodePersisted("code.follow-up-updated@1", 1, legacy)).toEqual(legacy);
+    expect(registry.decodePersisted("thread.checkout.follow-up-updated@1", 1, legacy)).toEqual(
+      legacy,
+    );
   });
 
   it.each(["work", "chat"] as const)(
     "replays old and pinned %s updates while a pre-pin host still rejects the added field",
     (mode) => {
       const registry = createPhase1RuntimeRegistries().events;
-      const name = `${mode}.thread-updated@1`;
+      const name = "thread.updated@1";
       const thread = {
         id: "83000000-0000-4000-8000-000000000001",
         providerInstanceId: "83000000-0000-4000-8000-000000000003",
@@ -819,7 +825,9 @@ describe("createPhase1RuntimeRegistries", () => {
       expect(() => registry.decodePersisted(name, 1, withPin("yes"))).toThrow(EventPayloadInvalid);
 
       // Model the previous field set on both sides of the compatibility boundary.
-      const { pinned: _pin, ...fields } = (mode === "work" ? WorkThread : ChatThread).fields;
+      const { pinned: _pin, ...fields } = (
+        mode === "work" ? ThreadWithFolderGrant : ThreadWithoutFolder
+      ).fields;
       const previous = Schema.Struct({
         kind: Schema.Literal("thread-updated"),
         thread: Schema.Struct(fields),
@@ -831,7 +839,7 @@ describe("createPhase1RuntimeRegistries", () => {
     },
   );
 
-  it("registers strict Work thread event schemas", () => {
+  it("registers strict folder thread event schemas", () => {
     const registry = createPhase1RuntimeRegistries().events;
     const now = "2026-07-26T22:00:00.000Z";
     const thread = {
@@ -847,17 +855,18 @@ describe("createPhase1RuntimeRegistries", () => {
     } as const;
 
     // A thread journaled before access existed decodes as ask-first.
-    expect(registry.decode("work.thread-created@1", 1, { kind: "thread-created", thread })).toEqual(
-      { kind: "thread-created", thread: { ...thread, access: "ask-first" } },
-    );
+    expect(registry.decode("thread.created@1", 1, { kind: "thread-created", thread })).toEqual({
+      kind: "thread-created",
+      thread: { ...thread, access: "ask-first" },
+    });
     expect(
-      registry.decode("work.settings-updated@1", 1, {
+      registry.decode("folder.settings-updated@1", 1, {
         kind: "settings-updated",
         settings: { defaultAccess: "auto-accept-edits", version: 1, updatedAt: now },
       }),
     ).toMatchObject({ settings: { defaultAccess: "auto-accept-edits" } });
     expect(
-      registry.decode("work.thread-updated@1", 1, {
+      registry.decode("thread.updated@1", 1, {
         kind: "thread-updated",
         thread: { ...thread, version: 2, title: "Work registry revised" },
       }),
@@ -866,7 +875,7 @@ describe("createPhase1RuntimeRegistries", () => {
       thread: { ...thread, access: "ask-first", version: 2, title: "Work registry revised" },
     });
     expect(() =>
-      registry.decode("work.thread-created@1", 1, {
+      registry.decode("thread.created@1", 1, {
         kind: "thread-created",
         thread,
         rootPath: "/private/secret",
@@ -890,10 +899,10 @@ describe("createPhase1RuntimeRegistries", () => {
       },
     } as const;
 
-    expect(registry.decode("work.workflow-recorded@1", 1, frame)).toEqual(frame);
-    expect(() => registry.decode("work.workflow-recorded@1", 1, { ...frame, extra: true })).toThrow(
-      EventPayloadInvalid,
-    );
+    expect(registry.decode("folder.workflow-recorded@1", 1, frame)).toEqual(frame);
+    expect(() =>
+      registry.decode("folder.workflow-recorded@1", 1, { ...frame, extra: true }),
+    ).toThrow(EventPayloadInvalid);
   });
 
   it("registers the Work turn-accepted and turn-updated event schemas", () => {
@@ -929,9 +938,9 @@ describe("createPhase1RuntimeRegistries", () => {
       acceptedAt: now,
     } as const;
 
-    expect(registry.decode("work.turn-accepted@1", 1, accepted)).toEqual(accepted);
+    expect(registry.decode("thread.folder.turn-accepted@1", 1, accepted)).toEqual(accepted);
     expect(
-      registry.decode("work.turn-updated@1", 1, {
+      registry.decode("thread.folder.turn-updated@1", 1, {
         kind: "turn-updated",
         requestId: accepted.requestId,
         threadId: accepted.threadId,
@@ -941,9 +950,9 @@ describe("createPhase1RuntimeRegistries", () => {
         updatedAt: now,
       }),
     ).toMatchObject({ status: "completed" });
-    expect(() => registry.decode("work.turn-accepted@1", 1, { ...accepted, shell: true })).toThrow(
-      EventPayloadInvalid,
-    );
+    expect(() =>
+      registry.decode("thread.folder.turn-accepted@1", 1, { ...accepted, shell: true }),
+    ).toThrow(EventPayloadInvalid);
   });
 
   it("registers the Work request-recorded event schema", () => {
@@ -966,12 +975,14 @@ describe("createPhase1RuntimeRegistries", () => {
       version: 1,
     } as const;
 
-    expect(registry.decode("work.request-recorded@1", 1, { kind: "requested", request })).toEqual({
+    expect(
+      registry.decode("thread.folder.request-recorded@1", 1, { kind: "requested", request }),
+    ).toEqual({
       kind: "requested",
       request,
     });
     expect(() =>
-      registry.decode("work.request-recorded@1", 1, {
+      registry.decode("thread.folder.request-recorded@1", 1, {
         kind: "requested",
         request,
         secret: "private bytes",
@@ -1407,7 +1418,7 @@ describe("createPhase1RuntimeRegistries", () => {
       ).toMatchObject({
         workspace: {
           layouts: {
-            code: { kind: "pane", surface: { kind: "welcome", title: "New task" } },
+            code: { kind: "pane", surface: { kind: "welcome", title: "New thread" } },
           },
         },
       });
@@ -1418,8 +1429,8 @@ describe("createPhase1RuntimeRegistries", () => {
 function validSettingsPayload() {
   return {
     settings: {
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       contextSidebarWidth: 360,
       firstRunOnboarding: "pending",
@@ -1551,8 +1562,8 @@ function validSettingsPayload() {
 function legacySettingsPayload() {
   return {
     settings: {
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       sidebarMaterial: "system",
     },
@@ -1877,7 +1888,7 @@ function legacyCodeGroup(tabs: ReadonlyArray<Record<string, unknown>>) {
 }
 
 function validWorkspacePayload() {
-  const pane = (prefix: string, mode: "chat" | "work" | "code") => ({
+  const pane = (prefix: string, mode: ThreadRoute) => ({
     kind: "pane" as const,
     nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
     paneId: `${prefix}0000000-0000-4000-8000-000000000002`,

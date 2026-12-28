@@ -1,6 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
-  CodeConversationWindow,
-  CodeEnvironmentObservation,
+  CheckoutConversationWindow,
+  CheckoutEnvironmentObservation,
   CodeEvidenceBatchResponse,
   ContextInspectorResult,
   ContextInspectorSnapshot,
@@ -17,7 +19,7 @@ import { GitHistoryResult, decodeGitHistoryQuery } from "@octant/contracts/git-h
 import type { GitHistoryPage } from "@octant/contracts/git-history";
 import { UsageQueryResponse } from "@octant/contracts/usage-rpc";
 import { newTestSkips, parseUnifiedDiff } from "@octant/domain";
-import { createCodeClient } from "./codeClient";
+import { createCheckoutThreadClient } from "./checkoutThreadClient";
 import { executeMobileCodeOperation, type MobileTestSkips } from "./mobileCodeOperationsClient";
 import {
   fetchMobileCodeBoard,
@@ -75,11 +77,11 @@ export interface MobileThreadScope {
   readonly checkoutId: string;
 }
 
-/** The checkout the Code thread works in: name, branch, folder and uncommitted totals. */
-export function loadMobileCodeEnvironment(
+/** The checkout the checkout thread works in: name, branch, folder and uncommitted totals. */
+export function loadMobileCheckoutEnvironment(
   transport: MobileRemoteTransport,
   scope: Pick<MobileThreadScope, "threadId" | "projectId">,
-): Promise<MobilePaneRead<CodeEnvironmentObservation>> {
+): Promise<MobilePaneRead<CheckoutEnvironmentObservation>> {
   const failure = "The environment could not be read.";
   return attempt(
     async () =>
@@ -89,7 +91,7 @@ export function loadMobileCodeEnvironment(
           path: `/api/projects/${encodeURIComponent(scope.projectId)}/environment`,
           query: `?threadId=${encodeURIComponent(scope.threadId)}`,
         }),
-        decodeHostAnswer(CodeEnvironmentObservation),
+        decodeHostAnswer(CheckoutEnvironmentObservation),
         failure,
       ),
     failure,
@@ -315,12 +317,16 @@ async function readWorkingTreePatch(
   // The batch accepts 64 KiB per item, including on hosts predating diffPaths.
   // Larger patches use the same operation's verified, unbatched evidence.
   if (diff.byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
-    const code = createCodeClient({
+    const checkoutClient = createCheckoutThreadClient({
       baseUrl: MOBILE_PRODUCT_BASE_URL,
       fetch: createMobileProductFetch(transport),
       windowCapability: "",
     });
-    const bytes = await code.operationContent(command.threadId, operationId, diff.contentId);
+    const bytes = await checkoutClient.operationContent(
+      command.threadId,
+      operationId,
+      diff.contentId,
+    );
     if (bytes.length !== diff.byteLength) return { status: "unavailable", message: failure };
     return { status: "ready", value: { observation, text: new TextDecoder().decode(bytes) } };
   }
@@ -564,25 +570,25 @@ export type MobileContextMeter =
   | { readonly kind: "unreported" };
 
 /**
- * How full the thread's context window is. A Code thread's runtime reports
+ * How full the thread's context window is. A checkout thread's runtime reports
  * its own window with each turn's usage, so the newest turn that reported one
- * is the figure; a Chat or Work thread's window is the host's own plan, read
+ * is the figure; a text or folder thread's window is the host's own plan, read
  * through the context inspector. Nothing is estimated on the phone.
  */
 export function loadMobileContextMeter(
   transport: MobileRemoteTransport,
-  input: { readonly mode: "chat" | "work" | "code"; readonly threadId: string },
+  input: { readonly mode: ThreadRoute; readonly threadId: string },
 ): Promise<MobilePaneRead<MobileContextMeter>> {
   const failure = "Context could not be read.";
   return attempt(async (): Promise<MobilePaneRead<MobileContextMeter>> => {
-    if (input.mode === "code") {
+    if (input.mode === THREAD_ROUTE.checkout) {
       const read = await readJson(
         await transport.authenticatedFetch({
           method: "GET",
           path: `/api/code/threads/${encodeURIComponent(input.threadId)}/conversation/window`,
           query: "?limit=20",
         }),
-        decodeHostAnswer(CodeConversationWindow),
+        decodeHostAnswer(CheckoutConversationWindow),
         failure,
       );
       if (read.status !== "ready") return read;
@@ -609,7 +615,7 @@ export function loadMobileContextMeter(
     }
     const request = decodeContextInspectorRequest({
       subject: {
-        aggregateType: input.mode === "chat" ? "chat-thread" : "work-thread",
+        aggregateType: THREAD_STREAM_BY_ROUTE[input.mode],
         aggregateId: input.threadId,
       },
     });

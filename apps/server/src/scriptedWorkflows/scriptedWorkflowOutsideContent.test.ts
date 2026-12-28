@@ -19,7 +19,7 @@ import { ExternalContentIngestionStore } from "../context/externalContentIngesti
 import { JournalWriteFailed } from "../persistence/journalErrors";
 import type { ScriptedWorkflowAgentCaller } from "./scriptedWorkflowService";
 import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
-import { sendPersonTurn } from "./scriptedWorkflowCodeRestart.test-support";
+import { sendPersonTurn } from "./scriptedWorkflowCheckoutThreadRestart.test-support";
 import { scriptedWorkflowNewThreadId } from "./scriptedWorkflowEventStore";
 import {
   RealWorkflowHost,
@@ -70,7 +70,7 @@ async function realHost(
 
 function enable(host: RealWorkflowHost, mode: Mode, name = "triage"): string {
   return mode === "code"
-    ? host.enable(name, "auto", PERSON, host.codeProjectId)
+    ? host.enable(name, "auto", PERSON, host.checkoutProjectId)
     : host.enable(name, "auto");
 }
 
@@ -430,7 +430,7 @@ describe("a marked run's ingestion receipt", () => {
     90_000,
   );
 
-  it("a person who clears a continued Code thread and starts a turn while the step's send is staged gets no receipt in the middle of their turn, and the step runs after it", async () => {
+  it("a person who clears a continued checkout thread and starts a turn while the step's send is staged gets no receipt in the middle of their turn, and the step runs after it", async () => {
     const host = await realHost({ mode: "code" });
     const runId = await host.startRun(enable(host, "code"));
     markRun(host, runId);
@@ -487,7 +487,7 @@ describe("a marked run's ingestion receipt", () => {
     expect(host.provider.requestsMarked("[fx:second]")).toHaveLength(1);
   }, 90_000);
 
-  it("a person's turn started on a Work thread while the step's continuation is prepared supersedes the continuation, and no receipt is recorded in the middle of that turn", async () => {
+  it("a person's turn started on a folder thread while the step's continuation is prepared supersedes the continuation, and no receipt is recorded in the middle of that turn", async () => {
     const host = await realHost();
     const runId = await host.startRun(enable(host, "work"));
     markRun(host, runId);
@@ -522,7 +522,7 @@ describe("a marked run's ingestion receipt", () => {
       const prepared = await prepareContinuation(thread, requestId);
       if (person === undefined) {
         clearThread(host, threadId);
-        person = await host.startWorkTurnAs("host", threadId, "[fx:person] Look at this.");
+        person = await host.startFolderTurnAs("host", threadId, "[fx:person] Look at this.");
         await vi.waitFor(() => expect(host.turn(person ?? "")?.status).toBe("running"), WAIT);
       }
       return prepared;

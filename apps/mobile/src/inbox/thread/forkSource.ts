@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileInboxRow } from "@octant/client-runtime";
 
 /** Only a listed source on the same computer may disclose a title or open a thread. */
@@ -13,7 +14,8 @@ export function forkSourceRow(
     | undefined,
 ): MobileInboxRow | undefined {
   if (thread?.id !== selected.threadId) return undefined;
-  const id = (selected.mode === "chat" ? thread.branchedFrom : thread.forkedFrom)?.threadId;
+  const id = (selected.mode === THREAD_ROUTE.text ? thread.branchedFrom : thread.forkedFrom)
+    ?.threadId;
   if (!id || id === selected.threadId) return undefined;
   return rows.find(
     (candidate) =>

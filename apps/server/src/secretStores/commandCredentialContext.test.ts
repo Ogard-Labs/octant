@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeCheckoutIdentity,
   decodeCodeFileId,
   Project,
@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from "vitest";
 import { commandCredentialContext } from "./commandCredentialContext";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const now = "2026-11-03T00:00:00.000Z";
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: id(1),
   projectId: id(2),
   bindingRevisionId: id(3),
@@ -82,7 +82,7 @@ function fixture() {
   );
   const context = commandCredentialContext({
     persistence: {
-      readCodeThread: () => thread,
+      readThreadWithCheckout: () => thread,
       readCodeCheckout: () => checkout,
       readProject: () => currentProject,
     },

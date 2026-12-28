@@ -3,7 +3,7 @@ import {
   type AgentObservedChild,
   type AgentRunId,
   type AgentRunParentThreadId,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderChildActivityEvent,
   type ProviderChildObservation,
   type ProviderChildObservationState,
@@ -12,7 +12,7 @@ import {
 /** Reads only reports already owned by an authorized turn or managed child. */
 export function observedChildren(input: {
   readonly parentThreadId: AgentRunParentThreadId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly parentRunId?: AgentRunId;
   readonly states?: ReadonlyArray<ProviderChildObservationState>;
   readonly events?: ReadonlyArray<ProviderChildActivityEvent>;

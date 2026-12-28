@@ -1,8 +1,15 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import {
   type CanvasContextSelection,
   type CodeOperationCommand,
   type SideChatDraftReturnReference,
-  decodeCancelWorkTurnCommand,
+  decodeCancelFolderTurnCommand,
   decodeHostAnswer,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueuePayload,
@@ -12,7 +19,7 @@ import {
   type ThreadMessageQueueRefusalReason,
   ThreadMessageQueueResult,
   type ThreadMessageQueueSnapshot,
-  WorkTurnCancelResult,
+  FolderTurnCancelResult,
 } from "@octant/contracts";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
@@ -48,8 +55,8 @@ async function refusalMessage(response: Response, fallback: string): Promise<str
   return fallback;
 }
 
-/** Stops the Work turn the person saw running; a turn that already ended is stopped. */
-export async function stopMobileWorkTurn(input: {
+/** Stops the folder turn the person saw running; a turn that already ended is stopped. */
+export async function stopMobileFolderTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly turnId: string;
@@ -57,10 +64,10 @@ export async function stopMobileWorkTurn(input: {
 }): Promise<MobileStopResult> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/work/turns/cancel",
-    body: JSON.stringify(
-      decodeCancelWorkTurnCommand({
-        kind: "cancel-work-turn",
+    path: THREAD_COMMAND_PATH.cancelFolderTurn,
+    body: serializeThreadCommand(
+      decodeCancelFolderTurnCommand({
+        kind: THREAD_COMMAND.folder.cancelTurn,
         requestId: input.requestId,
         threadId: input.threadId,
         turnId: input.turnId,
@@ -70,7 +77,7 @@ export async function stopMobileWorkTurn(input: {
   if (!response.ok)
     return { status: "refused", message: await refusalMessage(response, STOP_FAILED) };
   try {
-    const result = decodeHostAnswer(WorkTurnCancelResult)(await response.json());
+    const result = decodeHostAnswer(FolderTurnCancelResult)(await response.json());
     return String(result.turnId) === input.turnId
       ? { status: "stopped" }
       : { status: "refused", message: STOP_FAILED };
@@ -79,8 +86,8 @@ export async function stopMobileWorkTurn(input: {
   }
 }
 
-/** Stops the Code turn the person saw running, and no turn that replaced it. */
-export async function stopMobileCodeTurn(input: {
+/** Stops the checkout turn the person saw running, and no turn that replaced it. */
+export async function stopMobileCheckoutTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly checkoutId: string;
@@ -103,7 +110,7 @@ export async function stopMobileCodeTurn(input: {
 }
 
 export interface MobileQueueScope {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 
@@ -326,7 +333,7 @@ export async function queueMobileMessage(input: {
     ...(input.attachmentIds === undefined || input.attachmentIds.length === 0
       ? {}
       : { attachmentIds: input.attachmentIds }),
-    ...((input.scope.mode === "work" || input.scope.mode === "code") &&
+    ...((input.scope.mode === THREAD_ROUTE.folder || input.scope.mode === THREAD_ROUTE.checkout) &&
     input.fileMentionPaths !== undefined &&
     input.fileMentionPaths.length > 0
       ? { fileMentionPaths: [...input.fileMentionPaths] }

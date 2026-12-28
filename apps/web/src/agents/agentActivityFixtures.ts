@@ -1,3 +1,4 @@
+import { THREAD_ROUTE, THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type { AgentObservedChild, AgentRunResultPacket } from "@octant/contracts";
 import {
   decodeAgentRunId,
@@ -18,7 +19,7 @@ export function observedChildFixture(
     kind: "observed",
     observationId: "provider-child",
     parentThreadId: decodeAgentRunParentThreadId("11111111-1111-4111-8111-111111111111"),
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     control: "unavailable",
     providerInstanceId: decodeProviderInstanceId("55555555-5555-4555-8555-555555555555"),
     sessionId: decodeProviderSessionId("66666666-6666-4666-8666-666666666666"),
@@ -44,8 +45,8 @@ export function resultPacketFixture(
     providerInstanceId: decodeProviderInstanceId("55555555-5555-4555-8555-555555555555"),
     executionKind: "octant-managed",
     workspace: decodeAgentRunWorkspaceReceipt({
-      kind: "code-worktree",
-      mode: "code",
+      kind: THREAD_WORKSPACE.checkout,
+      mode: THREAD_ROUTE.checkout,
       projectId: "44444444-4444-4444-8444-444444444444",
       checkoutRoot: "/workspace",
       worktreeRoot: "/workspace/child",

@@ -1,3 +1,4 @@
+import { THREAD_REFUSAL, THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { AgentRunAuthority } from "./agentRun";
@@ -19,7 +20,7 @@ import {
 import { CanvasReviseSuggested } from "./canvasSuggestion";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } };
@@ -37,22 +38,13 @@ export type CanvasReviseRequestId = typeof CanvasReviseRequestId.Type;
 export const CanvasReviseReceiptId = brandedUuid("CanvasReviseReceiptId");
 export type CanvasReviseReceiptId = typeof CanvasReviseReceiptId.Type;
 
-function modeMatchesWorkspace(
-  mode: OctantMode,
-  workspaceKind: "chat-virtual" | "work-root" | "code-worktree",
-): boolean {
-  if (mode === "chat") return workspaceKind === "chat-virtual";
-  if (mode === "work") return workspaceKind === "work-root";
-  return workspaceKind === "code-worktree";
-}
-
 export const CanvasReviseDenialCode = Schema.Literals([
   "mode-mismatch",
   "origin-thread-mismatch",
   "scope-mismatch",
-  "chat-implicit-authority",
-  "work-implicit-authority",
-  "code-worktree-unverified",
+  THREAD_REFUSAL.implicitTextAuthority,
+  THREAD_REFUSAL.implicitFolderAuthority,
+  THREAD_REFUSAL.worktreeUnverified,
   "authority-widening",
   "invalid-prompt",
   "malformed-request",
@@ -76,7 +68,7 @@ export const CanvasReviseRequest = Schema.Struct({
   expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   prompt: boundedNonEmptyText(CANVAS_REVISION_PROMPT_MAX_CHARS),
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   actor: CanvasActor,
@@ -88,7 +80,9 @@ export const CanvasReviseRequest = Schema.Struct({
 })
 
   .check(
-    Schema.makeFilter((request) => modeMatchesWorkspace(request.mode, request.workspace.kind)),
+    Schema.makeFilter(
+      (request) => request.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[request.mode],
+    ),
   );
 export type CanvasReviseRequest = typeof CanvasReviseRequest.Type;
 

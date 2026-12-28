@@ -2,8 +2,8 @@ import { realpathSync } from "node:fs";
 import { constants, mkdir, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { openConfinedPath, removeConfinedEntry } from "../confinedPathOpen";
-import { writeConfinedWorkFile } from "../work/workConfinedWrite";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { writeConfinedWorkFile } from "../folder/workConfinedWrite";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import type { ArtifactMirrorFilePort } from "./artifactMirrorService";
 
 /**

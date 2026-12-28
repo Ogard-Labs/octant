@@ -241,7 +241,7 @@ export function paintWindow(state: WindowState): PaintedWindow {
         null,
         box(
           "primary-workspace-layer",
-          box("workspace", box("workspace-pane", box("chat-workspace"), box("surface"))),
+          box("workspace", box("workspace-pane", box("conversation-workspace"), box("surface"))),
         ),
         box("right-utility-dock", box("right-utility-dock__surface", box("dock-tile"))),
         box("bottom-utility-panel"),

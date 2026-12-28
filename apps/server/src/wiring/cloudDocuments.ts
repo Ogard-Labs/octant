@@ -5,19 +5,19 @@ import { createCloudDocumentScopeResolver } from "../documents/cloudDocumentScop
 import { createCloudDocumentService } from "../documents/cloudDocumentService";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { AuthorityWiring } from "./authority";
-import type { CodeWiring } from "./code";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { FoundationsWiring } from "./foundations";
 import type { ServerStart } from "./serverShape";
-import type { WorkWiring } from "./work";
+import type { FolderThreadWiring } from "./folderThreads";
 
 export function wireCloudDocuments(
   input: Pick<ServerStart, "options" | "persistence"> &
     Pick<AuthorityWiring, "windowAuthorityStore" | "codeSessionAuthority" | "isPairedDeviceScope"> &
-    Pick<CodeWiring, "roots" | "codeWorkingDirectoryProbePath"> &
-    Pick<FoundationsWiring, "workThreadProjection"> &
-    Pick<WorkWiring, "workTurnService" | "canOpenWorkOrCodeThread"> &
-    Pick<CodeRuntimeWiring, "codeOperationRuntime">,
+    Pick<CheckoutThreadWiring, "roots" | "codeWorkingDirectoryProbePath"> &
+    Pick<FoundationsWiring, "folderThreadProjection"> &
+    Pick<FolderThreadWiring, "folderTurnService" | "canOpenWorkspaceThread"> &
+    Pick<CheckoutRuntimeWiring, "codeOperationRuntime">,
 ) {
   const { options, persistence, windowAuthorityStore } = input;
   const broker =
@@ -40,13 +40,13 @@ export function wireCloudDocuments(
         windowAuthorityStore.currentAuthority(id) !== undefined &&
         !isRoutineHostScope(id) &&
         !input.isPairedDeviceScope(id),
-      canOpen: input.canOpenWorkOrCodeThread,
+      canOpen: input.canOpenWorkspaceThread,
       modeEnabled: (mode) =>
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           mode,
         ),
-      readWork: (id) => input.workThreadProjection.read(id),
-      runningWork: (id) => input.workTurnService.runningTurnAccess(id),
+      readWork: (id) => input.folderThreadProjection.read(id),
+      runningWork: (id) => input.folderTurnService.runningTurnAccess(id),
       verifyCheckout: async (id, thread, checkout, signal) =>
         input.roots.resolve(id, thread, checkout, input.codeWorkingDirectoryProbePath, signal),
       effectiveCode: (id, thread) => {

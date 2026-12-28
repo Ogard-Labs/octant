@@ -1,10 +1,8 @@
 import {
   LOCAL_HOST_ID,
   decodeCanvasId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
   decodeHostId,
   decodeProjectId,
   decodeProviderInstanceId,
@@ -18,8 +16,8 @@ import {
   type AggregateVersion,
   type WindowId,
   type ZenFocusZone,
-  type ChatThread,
-  type ChatThreadView,
+  type ThreadWithoutFolder,
+  type FolderlessThreadView,
   type ZenResult,
 } from "@octant/contracts";
 import { ZenNotesElementPayload, ZenThreadElementPayload } from "@octant/contracts/zen";
@@ -57,9 +55,9 @@ const ids = {
   otherSpace: decodeZenSpaceId("00000000-0000-4000-8000-000000000009"),
   otherElement: decodeZenElementId("00000000-0000-4000-8000-000000000010"),
   project: decodeProjectId("00000000-0000-4000-8000-000000000005"),
-  thread: decodeChatThreadId("00000000-0000-4000-8000-000000000006"),
+  thread: decodeThreadId("00000000-0000-4000-8000-000000000006"),
   /** An ordinary conversation on this host that is nobody's Zen assistant. */
-  supersededThread: decodeChatThreadId("00000000-0000-4000-8000-000000000040"),
+  supersededThread: decodeThreadId("00000000-0000-4000-8000-000000000040"),
   provider: decodeProviderInstanceId("00000000-0000-4000-8000-000000000007"),
 } as const;
 
@@ -480,7 +478,7 @@ describe("ZenService durable Notes and Checklist widgets", () => {
   });
 });
 
-function assistantThread(): ChatThread {
+function assistantThread(): ThreadWithoutFolder {
   return {
     id: ids.thread,
     title: "Navigator",
@@ -493,7 +491,7 @@ function assistantThread(): ChatThread {
     version: 1,
     createdAt: "2026-07-28T12:00:00.000Z",
     updatedAt: "2026-07-28T12:00:00.000Z",
-  } as unknown as ChatThread;
+  } as unknown as ThreadWithoutFolder;
 }
 
 function providerState(toolCapability: "supported" | "unsupported") {
@@ -962,7 +960,7 @@ describe("ZenService Navigator", () => {
         body("monday-user", "Ship the preview on Monday"),
         body("monday-reply", "Monday works"),
       ],
-    } as unknown as ChatThreadView;
+    } as unknown as FolderlessThreadView;
     const service = new ZenService({
       focusZone: memoryFocusZone(),
       loadSpace: () => current,
@@ -970,7 +968,7 @@ describe("ZenService Navigator", () => {
       eventStore: { append: vi.fn(), isConcurrencyConflict: () => false } as never,
       localHostId: LOCAL_HOST_ID,
       uuid: () => "00000000-0000-4000-8000-000000000099",
-      assistantChat: { create: vi.fn(), read: () => view },
+      assistantThread: { create: vi.fn(), read: () => view },
       assistantProviderState: () => ({
         providerInstanceId: ids.provider,
         providerLabel: "Local provider",
@@ -996,7 +994,11 @@ describe("ZenService Navigator", () => {
         ...space(),
         assistant: { threadId: ids.thread, providerId: ids.provider, modelId: "model-local" },
       } as ZenSpace;
-      const view = { thread: assistantThread(), turns, contents } as unknown as ChatThreadView;
+      const view = {
+        thread: assistantThread(),
+        turns,
+        contents,
+      } as unknown as FolderlessThreadView;
       const service = new ZenService({
         focusZone: memoryFocusZone(),
         loadSpace: () => current,
@@ -1004,7 +1006,7 @@ describe("ZenService Navigator", () => {
         eventStore: { append: vi.fn(), isConcurrencyConflict: () => false } as never,
         localHostId: LOCAL_HOST_ID,
         uuid: () => "00000000-0000-4000-8000-000000000099",
-        assistantChat: { create: vi.fn(), read: () => view },
+        assistantThread: { create: vi.fn(), read: () => view },
         assistantProviderState: () => ({
           providerInstanceId: ids.provider,
           providerLabel: "Local provider",
@@ -1085,7 +1087,9 @@ describe("ZenService Navigator", () => {
     let current = space();
     const thread = assistantThread();
     const create = vi.fn(async () => thread);
-    const read = vi.fn(() => ({ thread, turns: [], contents: [] }) as unknown as ChatThreadView);
+    const read = vi.fn(
+      () => ({ thread, turns: [], contents: [] }) as unknown as FolderlessThreadView,
+    );
     const append = vi.fn((next: ZenSpace, expectedVersion: number) => {
       current = { ...next, version: (expectedVersion + 1) as AggregateVersion };
       return current;
@@ -1096,7 +1100,7 @@ describe("ZenService Navigator", () => {
       loadSpaceByWindow: () => current,
       eventStore: { append, isConcurrencyConflict: () => false } as never,
       localHostId: LOCAL_HOST_ID,
-      assistantChat: { create, read },
+      assistantThread: { create, read },
       assistantProviderState: () => ({
         providerInstanceId: ids.provider,
         providerLabel: "Local provider",
@@ -1124,11 +1128,11 @@ describe("ZenService Navigator", () => {
     expect(current.assistant?.threadId).toBe(ids.thread);
   });
 
-  it("coalesces parallel first-open requests into one ordinary Chat thread", async () => {
+  it("coalesces parallel first-open requests into one ordinary text thread", async () => {
     let current = space();
     const thread = assistantThread();
-    let finishCreate!: (value: ChatThread) => void;
-    const pendingCreate = new Promise<ChatThread>((resolve) => {
+    let finishCreate!: (value: ThreadWithoutFolder) => void;
+    const pendingCreate = new Promise<ThreadWithoutFolder>((resolve) => {
       finishCreate = resolve;
     });
     const create = vi.fn(async () => await pendingCreate);
@@ -1142,9 +1146,9 @@ describe("ZenService Navigator", () => {
       loadSpaceByWindow: () => current,
       eventStore: { append, isConcurrencyConflict: () => false } as never,
       localHostId: LOCAL_HOST_ID,
-      assistantChat: {
+      assistantThread: {
         create,
-        read: () => ({ thread, turns: [], contents: [] }) as unknown as ChatThreadView,
+        read: () => ({ thread, turns: [], contents: [] }) as unknown as FolderlessThreadView,
       },
     });
 
@@ -1175,7 +1179,7 @@ describe("ZenService Navigator", () => {
         isConcurrencyConflict: () => false,
       } as never,
       localHostId: LOCAL_HOST_ID,
-      assistantChat: { create: vi.fn(), read: () => undefined },
+      assistantThread: { create: vi.fn(), read: () => undefined },
     });
 
     await expect(service.assistantSnapshot(ids.window)).resolves.toMatchObject({
@@ -1207,10 +1211,10 @@ describe("ZenService Navigator", () => {
         isConcurrencyConflict: () => false,
       } as never,
       localHostId: LOCAL_HOST_ID,
-      assistantChat: {
+      assistantThread: {
         create: async () => conversation,
         read: () =>
-          ({ thread: conversation, turns: [], contents: [] }) as unknown as ChatThreadView,
+          ({ thread: conversation, turns: [], contents: [] }) as unknown as FolderlessThreadView,
       },
       assistantProviderState: () => providerState("supported"),
     });
@@ -1359,10 +1363,10 @@ describe("ZenService focus zone", () => {
 });
 
 describe("ZenService terminal cards", () => {
-  const codeThread = decodeCodeThreadId("00000000-0000-4000-8000-000000000070");
+  const checkoutThread = decodeThreadId("00000000-0000-4000-8000-000000000070");
   const checkout = decodeCodeCheckoutId("00000000-0000-4000-8000-000000000071");
   const terminal = "00000000-0000-4000-8000-000000000072" as never;
-  const codeRef = decodeZenThreadCatalogRef(`code:${codeThread}`);
+  const codeRef = decodeZenThreadCatalogRef(`code:${checkoutThread}`);
   const codeEntry = decodeZenThreadCatalogEntry({
     catalogRef: codeRef,
     hostId: LOCAL_HOST_ID,
@@ -1370,7 +1374,7 @@ describe("ZenService terminal cards", () => {
     mode: "code",
     projectId: ids.project,
     projectLabel: "Release",
-    threadId: codeThread,
+    threadId: checkoutThread,
     title: "Release blocker",
     status: "active",
     recentActivityAt: "2026-07-28T12:00:00.000Z",
@@ -1381,7 +1385,7 @@ describe("ZenService terminal cards", () => {
       mode: "code",
       projectId: ids.project,
       threadKind: "code",
-      threadId: codeThread,
+      threadId: checkoutThread,
     },
   });
 
@@ -1409,7 +1413,7 @@ describe("ZenService terminal cards", () => {
   }
 
   const request = {
-    threadId: codeThread,
+    threadId: checkoutThread,
     checkoutId: checkout,
     terminalId: terminal,
     expectedVersion: 2 as AggregateVersion,
@@ -1421,7 +1425,7 @@ describe("ZenService terminal cards", () => {
     const result = await service.pinTerminal(ids.window, request);
 
     expect(read).toHaveBeenCalledWith(ids.window, {
-      threadId: codeThread,
+      threadId: checkoutThread,
       checkoutId: checkout,
       terminalId: terminal,
     });
@@ -1430,12 +1434,12 @@ describe("ZenService terminal cards", () => {
       kind: "terminal",
       checkoutId: checkout,
       terminalId: terminal,
-      sourceContext: { threadKind: "code", threadId: codeThread },
+      sourceContext: { threadKind: "code", threadId: checkoutThread },
       title: "Release blocker",
     });
   });
 
-  it("refuses to pin a terminal this window's Code thread does not own", async () => {
+  it("refuses to pin a terminal this window's checkout thread does not own", async () => {
     const { append, service } = terminalFixture({ owned: false });
 
     await expect(service.pinTerminal(ids.window, request)).rejects.toThrow(/unavailable-source/);
@@ -1539,15 +1543,15 @@ describe("ZenService terminal cards", () => {
 });
 
 describe("ZenService research dock", () => {
-  const workThread = decodeWorkThreadId("00000000-0000-4000-8000-000000000080");
+  const folderThread = decodeThreadId("00000000-0000-4000-8000-000000000080");
   const workEntry = decodeZenThreadCatalogEntry({
-    catalogRef: decodeZenThreadCatalogRef(`work:${workThread}`),
+    catalogRef: decodeZenThreadCatalogRef(`work:${folderThread}`),
     hostId: LOCAL_HOST_ID,
     hostLabel: "This Mac",
     mode: "work",
     projectId: ids.project,
     projectLabel: "Release",
-    threadId: workThread,
+    threadId: folderThread,
     title: "Competitive read",
     status: "active",
     recentActivityAt: "2026-07-28T12:00:00.000Z",
@@ -1558,7 +1562,7 @@ describe("ZenService research dock", () => {
       mode: "work",
       projectId: ids.project,
       threadKind: "work",
-      threadId: workThread,
+      threadId: folderThread,
     },
   });
 
@@ -1587,13 +1591,13 @@ describe("ZenService research dock", () => {
     const { append, service } = dockFixture();
 
     const result = await service.dockResearch(ids.window, {
-      thread: { threadId: workThread, mode: "work" },
+      thread: { threadId: folderThread, mode: "work" },
       expectedVersion: 2 as AggregateVersion,
     });
 
     expect(result.result).toBe("research-docked");
     expect(append.mock.calls[0]?.[0].research).toMatchObject({
-      sourceContext: { threadKind: "work", threadId: workThread },
+      sourceContext: { threadKind: "work", threadId: folderThread },
       collapsed: false,
     });
   });
@@ -1645,7 +1649,7 @@ describe("ZenService research dock", () => {
 
     await expect(
       service.dockResearch(ids.window, {
-        thread: { threadId: workThread, mode: "work" },
+        thread: { threadId: folderThread, mode: "work" },
         expectedVersion: 2 as AggregateVersion,
       }),
     ).rejects.toThrow(/unavailable-source/);

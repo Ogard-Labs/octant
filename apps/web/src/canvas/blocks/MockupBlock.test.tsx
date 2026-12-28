@@ -25,7 +25,7 @@ function makeMockup(): CanvasMockupBlock {
 }
 
 describe("MockupBlock", () => {
-  it("selects a node on click, opens the inspector, edits copy via editRuntime, and attaches to chat", () => {
+  it("selects a node on click, opens the inspector, edits copy via editRuntime, and attaches to the thread", () => {
     const edits: CanvasBlock[] = [];
     const attached: Array<{ readonly nodeId: string; readonly label: string }> = [];
     const { container, getByLabelText, getByRole, getByTestId } = render(
@@ -57,7 +57,7 @@ describe("MockupBlock", () => {
       expect(updated.nodes.find((n) => String(n.nodeId) === "cta")?.label).toBe("Continue");
     }
 
-    fireEvent.click(getByRole("button", { name: "Attach to chat" }));
+    fireEvent.click(getByRole("button", { name: "Attach to thread" }));
     expect(attached).toEqual([{ nodeId: "cta", label: "Sign in" }]);
   });
 

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -64,7 +65,7 @@ const base = {
   correlationId: randomUUID(),
   authority: {
     hostId: randomUUID(),
-    mode: "work" as const,
+    mode: THREAD_ROUTE.folder,
     projectId: randomUUID(),
     rootId: randomUUID(),
     providerInstanceId: randomUUID(),

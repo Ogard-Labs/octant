@@ -1,13 +1,14 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { lstat } from "node:fs/promises";
 import { Effect } from "effect";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeThreadWorkingDirectory,
-  decodeWorkThreadId,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type Project,
   type ProjectId,
   type ProviderInstance,
@@ -18,14 +19,13 @@ import {
   type ThreadNativeSetupRequest,
   type ThreadWorkingDirectory,
   type WindowId,
-  type WorkThread,
-  type WorkThreadId,
+  type ThreadWithFolderGrant,
   type WorktreeReceiptId,
 } from "@octant/contracts";
 import { isProviderAllowedByProjectPolicy } from "@octant/domain";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
-import { isProjectMainExistingWorktree } from "../code/codeCheckoutRootResolver";
+import { isProjectMainExistingWorktree } from "../checkout/codeCheckoutRootResolver";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { createHostPersonScopes, createPersonProjectReach } from "../hostPersonScope";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
@@ -90,7 +90,7 @@ export interface ThreadProviderMentionsAccessOptions {
  */
 export function createThreadProviderMentionsAccess(
   options: ThreadProviderMentionsAccessOptions,
-): (windowId: WindowId, projectId: ProjectId, mode: "work" | "code") => boolean {
+): (windowId: WindowId, projectId: ProjectId, mode: FolderBoundRoute) => boolean {
   const hostPersonScopes = createHostPersonScopes({
     localWindows: options.listLiveWindowIds,
     devices: options.readDevices,
@@ -99,11 +99,11 @@ export function createThreadProviderMentionsAccess(
     // `isRestrictedDeviceScope` below.
     hasFullAccess: () => true,
   });
-  const isActiveProject = (projectId: ProjectId, mode: "work" | "code"): boolean => {
+  const isActiveProject = (projectId: ProjectId, mode: FolderBoundRoute): boolean => {
     const project = options.readProject(projectId);
     return project !== undefined && project.type === mode && project.lifecycle === "active";
   };
-  return createPersonProjectReach<ProjectId, "work" | "code">({
+  return createPersonProjectReach<ProjectId, FolderBoundRoute>({
     windowHoldsProject: (scopeId, projectId, mode) => {
       const live = options
         .listLiveWindowIds()
@@ -123,11 +123,11 @@ export interface ThreadProviderMentionsSources {
   readonly canAccessProject: (
     windowId: WindowId,
     projectId: ProjectId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => Promise<boolean> | boolean;
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
-  readonly readWorkThread: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly readThreadWithFolderGrant: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
   readonly readThreadNativeSetup?: (threadId: string) => "on" | "off" | undefined;
@@ -144,9 +144,9 @@ export interface ThreadProviderMentionsSources {
    * `resolveManagedWorktreePath` fallback.
    */
   readonly resolveCheckoutRoot?: (
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
-    project: Extract<Project, { readonly type: "code" }>,
+    project: Extract<Project, { readonly type: typeof THREAD_ROUTE.checkout }>,
   ) => Promise<string | undefined>;
   readonly resolveWorkingDirectory?: (
     root: string,
@@ -160,7 +160,7 @@ export interface ThreadProviderMentionsSources {
 }
 
 /**
- * The provider's own skills and plugins available for a Work or Code thread
+ * The provider's own skills and plugins available for a folder or checkout thread
  * (or draft) in its bound folder, for the composer's `@` menu.
  *
  * Project skills are queried and returned ONLY when the thread's launch
@@ -222,7 +222,7 @@ export async function readThreadProviderMentions(
     }
     projectRoot = await verifiedDirectory(project.binding.canonicalRoot);
     const executionPolicy =
-      request.mode === "code"
+      request.mode === THREAD_ROUTE.checkout
         ? (request.executionPolicy ?? "approval-gated")
         : request.executionPolicy === "auto-accept-edits"
           ? "auto-accept-edits"
@@ -233,21 +233,22 @@ export async function readThreadProviderMentions(
       mode: request.mode,
       executionPolicy,
     });
-  } else if (request.mode === "code") {
-    const thread = sources.readCodeThread(decodeCodeThreadId(request.threadId));
+  } else if (request.mode === THREAD_ROUTE.checkout) {
+    const thread = sources.readThreadWithCheckout(decodeThreadId(request.threadId));
     if (thread === undefined || thread.lifecycle === "archived") {
       return { status: "ok", mentions: [] };
     }
-    if (!(await sources.canAccessProject(windowId, thread.projectId, "code"))) {
+    if (!(await sources.canAccessProject(windowId, thread.projectId, THREAD_ROUTE.checkout))) {
       return { status: "unauthorized" };
     }
     instanceId = request.modelsFor ?? thread.providerInstanceId;
     project = sources.readProject(thread.projectId);
     const checkout = sources.readCodeCheckout(thread.checkoutId);
-    const latest = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+    const latest =
+      project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
     if (
       project === undefined ||
-      project.type !== "code" ||
+      project.type !== THREAD_ROUTE.checkout ||
       project.lifecycle !== "active" ||
       sources.isServerProject(project.id) ||
       checkout === undefined ||
@@ -300,23 +301,24 @@ export async function readThreadProviderMentions(
       providerInstanceId: instanceId,
       projectId: thread.projectId,
       threadId: String(thread.id),
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       executionPolicy: thread.executionPolicy,
     });
   } else {
-    const thread = sources.readWorkThread(decodeWorkThreadId(request.threadId));
+    const thread = sources.readThreadWithFolderGrant(decodeThreadId(request.threadId));
     if (thread === undefined || thread.lifecycle !== "active") {
       return { status: "ok", mentions: [] };
     }
-    if (!(await sources.canAccessProject(windowId, thread.projectId, "work"))) {
+    if (!(await sources.canAccessProject(windowId, thread.projectId, THREAD_ROUTE.folder))) {
       return { status: "unauthorized" };
     }
     instanceId = request.modelsFor ?? thread.providerInstanceId;
     project = sources.readProject(thread.projectId);
-    const latest = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+    const latest =
+      project?.type === THREAD_ROUTE.folder ? project.bindingHistory.at(-1) : undefined;
     if (
       project === undefined ||
-      project.type !== "work" ||
+      project.type !== THREAD_ROUTE.folder ||
       project.lifecycle !== "active" ||
       sources.isServerProject(project.id) ||
       thread.bindingRevisionId === undefined ||
@@ -337,8 +339,8 @@ export async function readThreadProviderMentions(
       providerInstanceId: instanceId,
       projectId: thread.projectId,
       threadId: String(thread.id),
-      mode: "work",
-      // Matches WorkTurnService's launch policy so `@` never offers skills a turn switches off.
+      mode: THREAD_ROUTE.folder,
+      // Matches FolderTurnService's launch policy so `@` never offers skills a turn switches off.
       executionPolicy:
         thread.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
     });

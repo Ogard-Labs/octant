@@ -55,7 +55,7 @@ export type MessageSenderTextRange = typeof MessageSenderTextRange.Type;
  * carries it, so no client can claim or change one. Clients read answers with
  * decodeHostAnswer, which drops unknown fields, so older phones and browsers
  * keep decoding and show the message as they always did. An older phone reads
- * a running Code turn's stream strictly, so the stream carries no sender.
+ * a running checkout turn's stream strictly, so the stream carries no sender.
  */
 export const MessageSender = Schema.Struct({
   kind: MessageSenderKind,

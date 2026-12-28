@@ -1,6 +1,6 @@
 ---
 name: writing-workflows
-description: Write, check and hand over a scripted workflow file for a Work or Code Project.
+description: Write, check and hand over a scripted workflow file for a Project with a folder or checkout.
 modes: work, code
 ---
 
@@ -26,7 +26,7 @@ to the person.
 ## The file
 
 - The file is `.octant/workflows/<name>.ts` in the root folder of the Project. For
-  Code, that is the Project's main checkout.
+  a repository, that is the Project's main checkout.
 - `<name>` is the workflow's name and matches `^[a-z0-9][a-z0-9-]{0,62}$`.
   Subfolders, dot-files, `*.d.ts`, other extensions and symbolic links are ignored.
 - The language is TypeScript that only needs its types erased (Node strip mode).
@@ -79,7 +79,7 @@ to the person.
 | `w.ask(name, { title, choices, detail?, links?, timeout? })`                         | `null` on timeout or withdrawal, else `{ choice, reason?, answeredAt }`. `title` at most 512 bytes; `detail` at most 8 KiB of Markdown; 1 to 8 `choices` with unique values, as text or `{ value, label?, description?, requireReason? }`; `links` at most 5 `{ label, url }` with http(s) URLs. No deadline unless `timeout` is set. | No           |
 | `w.wait(name, { signal: true, timeout? })`                                           | `null` on timeout, else `{ value }` (at most 64 KiB). Woken by the person on the page or by `octant_workflows signal`.                                                                                                                                                                                                                | No           |
 | `w.wait(name, { thread, until, timeout? })`                                          | `null` on timeout, else `{ finishedAt }`. `thread` is a ref from an agent step of this run. `until` is `turn-finished` or `done`. Only a turn that finishes after the wait was armed, or Done recorded after it, settles the wait.                                                                                                    | No           |
-| `w.wait(name, { pullRequest, until, timeout? })`                                     | `null` on timeout, else `{ signal, at }`. Give a Code step's thread ref, a number or URL in the Project's repository, or `"trigger"` for the PR supplied by a trusted trigger.                                                                                                                                                        | No           |
+| `w.wait(name, { pullRequest, until, timeout? })`                                     | `null` on timeout, else `{ signal, at }`. Give the thread ref of a step with a checkout, a number or URL in the Project's repository, or `"trigger"` for the PR supplied by a trusted trigger.                                                                                                                                        | No           |
 | `w.sleep(name, duration)`                                                            | `null`, after the duration. Every sleep is durable.                                                                                                                                                                                                                                                                                   | No           |
 | `w.start(name, workflow, input)`                                                     | `{ outcome: "completed", value }`, or `{ outcome: "stopped" \| "skipped" \| "cancelled" \| "failed", reason }`. Runs another enabled workflow of the same Project as a child, at the lower of the two levels, at most 16 deep. A child that ends badly is a normal result.                                                            | The child's  |
 | `w.title(text)`, `w.subject(url)`, `w.tags(list)`                                    | Display only, not steps; the last value wins. Title at most 512 bytes; an http(s) link at most 2 KiB; up to 8 tags of at most 64 bytes.                                                                                                                                                                                               | No           |
@@ -109,8 +109,8 @@ to the person.
   `folder`, or `action` (the exact name of a saved Project action). The person reviews
   the action's command and folder. Enable freezes those details. Keep the expanded
   declaration within 32 KiB. The Project's code may still change before the command runs.
-- `where` defaults to `"project"`. For `"agent-checkout"` in a Code Project, pass the
-  `thread` returned by an earlier Code agent step of this run. The folder defaults to
+- `where` defaults to `"project"`. For `"agent-checkout"` in a Project with a checkout, pass the
+  `thread` returned by an earlier agent step with a checkout of this run. The folder defaults to
   `"."` and must stay under the chosen root, with no symbolic links or `..` segments.
 - Declare up to 32 distinct environment names in `env`, matching
   `^[A-Z_][A-Z0-9_]{0,127}$`. Some names such as `PATH` are reserved. Pass values
@@ -644,9 +644,9 @@ filenames are outside data, and a watched thread's origin is an observation.
 
 ### weekday-check
 
-In a Code Project, review the test command and confirm the weekday 07:00 schedule
+In a Project with a checkout, review the test command and confirm the weekday 07:00 schedule
 in the host's time zone. A passing run completes without an agent. A failing
-run asks after a Code agent fixes the tests. If the person chooses Open, the same
+run asks after the agent fixes the tests. If the person chooses Open, the same
 thread opens a draft pull request, and the host waits for its checks to settle.
 
 File: .octant/workflows/weekday-check.ts
@@ -685,7 +685,7 @@ workflow({
     const pullRequest = await w.agent("publish", {
       thread: fix.thread,
       brief:
-        "Push the fix and open a draft pull request. Link it to this Code thread and reply with its URL.",
+        "Push the fix and open a draft pull request. Link it to this thread and reply with its URL.",
     });
     const checks = await w.wait("wait-for-checks", {
       pullRequest: pullRequest.thread,
@@ -746,7 +746,7 @@ workflow({
 
 ### pull-request-to-merge
 
-Start with a pull request number in the Code Project's repository, or bind a
+Start with a pull request number in the Project's repository, or bind a
 trusted GitHub opened-pull-request event and leave the number empty. The recipe
 records the merge time, and reports a timeout or a missing pull request.
 

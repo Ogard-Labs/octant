@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderInstanceId,
   ProviderModelId,
@@ -19,14 +21,14 @@ export function providerResumeBinding(input: {
   readonly sessionId: ProviderSessionId;
   readonly projectRoot: string;
   /** A connection acquired without a mode runs Code's posture. */
-  readonly mode: "chat" | "work" | "code" | undefined;
+  readonly mode: ThreadRoute | undefined;
   readonly modelId: ProviderModelId;
 }): ProviderResumeBinding {
   return {
     instanceId: input.instanceId,
     sessionId: input.sessionId,
     projectRoot: input.projectRoot,
-    mode: input.mode ?? "code",
+    mode: input.mode ?? THREAD_ROUTE.checkout,
     modelId: input.modelId,
   };
 }
@@ -45,7 +47,7 @@ export function resumeBindingRefuses(
     readonly instanceId: ProviderInstanceId;
     readonly sessionId: ProviderSessionId;
     readonly projectRoot: string;
-    readonly mode: "chat" | "work" | "code" | undefined;
+    readonly mode: ThreadRoute | undefined;
     /** Set only by a driver whose sessions keep the model they were opened with. */
     readonly fixedModelId?: ProviderModelId | undefined;
   },
@@ -56,7 +58,7 @@ export function resumeBindingRefuses(
     String(binding.instanceId) !== String(expected.instanceId) ||
     String(binding.sessionId) !== String(expected.sessionId) ||
     binding.projectRoot !== expected.projectRoot ||
-    binding.mode !== (expected.mode ?? "code") ||
+    binding.mode !== (expected.mode ?? THREAD_ROUTE.checkout) ||
     (expected.fixedModelId !== undefined &&
       String(binding.modelId) !== String(expected.fixedModelId))
   );

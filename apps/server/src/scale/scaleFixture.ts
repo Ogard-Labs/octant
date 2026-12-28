@@ -1,19 +1,19 @@
+import { THREAD_ROUTE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
+  type ThreadRoute,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
   type CodeOperationId,
-  type CodeThreadId,
-  type WorkThreadId,
 } from "@octant/contracts";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
-import { writeChatContent } from "../persistence/chatProjection";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
+import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 
 /**
@@ -46,19 +46,19 @@ export const SCALE_FIXTURE: ScaleFixtureOptions = {
 export interface ScaleFixtureSummary {
   readonly journalHead: number;
   readonly projects: number;
-  readonly threads: { readonly chat: number; readonly work: number; readonly code: number };
+  readonly threads: Readonly<Record<ThreadRoute, number>>;
   readonly archived: number;
   readonly liveRuns: number;
-  readonly firstThreadIds: { readonly work: string; readonly code: string; readonly chat: string };
-  /** A live Code turn: its thread and open operation. */
+  readonly firstThreadIds: Readonly<Record<ThreadRoute, string>>;
+  /** A live checkout turn: its thread and open operation. */
   readonly liveCode: { readonly threadId: string; readonly operationId: string };
-  readonly liveCodeTurns: ReadonlyArray<{
-    readonly threadId: CodeThreadId;
+  readonly liveCheckoutTurns: ReadonlyArray<{
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
     readonly cursor: number;
   }>;
-  readonly liveWorkThreadIds: ReadonlyArray<WorkThreadId>;
-  /** A Code thread with a full transcript. */
+  readonly liveFolderThreadIds: ReadonlyArray<ThreadId>;
+  /** A checkout thread with a full transcript. */
   readonly sampledCode: { readonly threadId: string; readonly turns: number };
 }
 
@@ -131,15 +131,15 @@ export function seedScaleStore(
     uuid,
   });
 
-  const workProjects: Array<string> = [];
-  const codeProjects: Array<string> = [];
+  const folderProjects: Array<string> = [];
+  const checkoutProjects: Array<string> = [];
   // A plain-folder Project's threads share the folder's one checkout.
   const repositoryId = `repo_${"a".repeat(64)}`;
   const checkoutByProject = new Map<string, string>();
   persistence.journal.transaction(() => {
     for (const [type, ids] of [
-      ["work", workProjects],
-      ["code", codeProjects],
+      [THREAD_ROUTE.folder, folderProjects],
+      [THREAD_ROUTE.checkout, checkoutProjects],
     ] as const) {
       for (let index = 0; index < options.projectsPerType; index += 1) {
         const projectId = uuid();
@@ -160,7 +160,9 @@ export function seedScaleStore(
               version: 1,
               createdAt: at(0),
               updatedAt: at(0),
-              ...(type === "code" ? { codeAccessPersistence: "project-default" } : {}),
+              ...(type === THREAD_ROUTE.checkout
+                ? { codeAccessPersistence: "project-default" }
+                : {}),
               binding,
               bindingHistory: [
                 {
@@ -175,14 +177,14 @@ export function seedScaleStore(
           },
           at(0),
         );
-        if (type === "code") {
+        if (type === THREAD_ROUTE.checkout) {
           const checkoutId = uuid();
           checkoutByProject.set(projectId, checkoutId);
           append(
             "code-checkout",
             checkoutId,
             0,
-            "code.checkout-observed@1",
+            "checkout.observed@1",
             {
               kind: "checkout-observed",
               checkout: {
@@ -247,10 +249,10 @@ export function seedScaleStore(
     `${kind} ${index + 1}, step ${turn + 1}. ${"Compare the recorded result with the expected state and list the outstanding questions. ".repeat(3 + (turn % 5)).trim()}`;
 
   let archived = 0;
-  const liveWorkThreadIds: WorkThreadId[] = [];
-  const liveCodeTurns: Array<ScaleFixtureSummary["liveCodeTurns"][number]> = [];
+  const liveFolderThreadIds: ThreadId[] = [];
+  const liveCheckoutTurns: Array<ScaleFixtureSummary["liveCheckoutTurns"][number]> = [];
   let sampledCode: ScaleFixtureSummary["sampledCode"] | undefined;
-  const firstThreadIds: { work?: string; code?: string; chat?: string } = {};
+  const firstThreadIds: Partial<Record<ThreadRoute, string>> = {};
 
   // Chat, then Work, then Code, each in transactions of 500 aggregates.
   const inBatches = (count: number, seedOne: (index: number) => void) => {
@@ -269,13 +271,13 @@ export function seedScaleStore(
 
   inBatches(options.threadsPerMode, (index) => {
     const id = uuid();
-    firstThreadIds.chat ??= id;
+    firstThreadIds[THREAD_ROUTE.text] ??= id;
     if (isArchived(index)) archived += 1;
     append(
-      "chat-thread",
+      "thread.text",
       id,
       0,
-      "chat.thread-created@1",
+      "thread.created@1",
       {
         kind: "thread-created",
         thread: {
@@ -298,12 +300,12 @@ export function seedScaleStore(
       };
       persistence.journal.append(
         {
-          aggregate: { aggregateType: "chat-thread", aggregateId: id },
+          aggregate: { aggregateType: "thread.text", aggregateId: id },
           expectedVersion: turn + 1,
           events: [
             {
               eventId: uuid(),
-              eventName: "chat.turn-created@1",
+              eventName: "thread.text.turn-created@1",
               eventVersion: 1,
               correlationId: uuid(),
               actor,
@@ -325,7 +327,7 @@ export function seedScaleStore(
         },
         {
           beforeEvents(connection) {
-            writeChatContent(connection, { ...content, body, threadId: id, role: "user" });
+            writeFolderlessContent(connection, { ...content, body, threadId: id, role: "user" });
           },
         },
       );
@@ -333,28 +335,28 @@ export function seedScaleStore(
   });
 
   inBatches(options.threadsPerMode, (index) => {
-    const id = decodeWorkThreadId(uuid());
-    firstThreadIds.work ??= String(id);
-    const projectId = workProjects[index % workProjects.length] ?? "";
+    const id = decodeThreadId(uuid());
+    firstThreadIds[THREAD_ROUTE.folder] ??= String(id);
+    const projectId = folderProjects[index % folderProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
     append(
-      "work-thread",
+      "thread.folder",
       id,
       0,
-      "work.thread-created@1",
-      { kind: "thread-created", thread: { ...thread(index, projectId), id } },
+      "thread.created@1",
+      { kind: "thread-created", thread: { ...thread(index, projectId), id, access: "ask-first" } },
       at(index),
     );
     const live = isLive(index);
-    if (live) liveWorkThreadIds.push(id);
+    if (live) liveFolderThreadIds.push(id);
     for (let turn = 0; turn < turnsFor(index); turn += 1) {
       const requestId = uuid();
       const turnId = uuid();
       append(
-        "work-turn",
+        THREAD_PROTOCOL.folderTurn,
         requestId,
         0,
-        "work.turn-accepted@1",
+        "thread.folder.turn-accepted@1",
         {
           kind: "turn-accepted",
           requestId,
@@ -387,10 +389,10 @@ export function seedScaleStore(
       );
       if (live && turn === turnsFor(index) - 1) continue;
       append(
-        "work-turn",
+        THREAD_PROTOCOL.folderTurn,
         requestId,
         1,
-        "work.turn-updated@1",
+        "thread.folder.turn-updated@1",
         {
           kind: "turn-updated",
           requestId,
@@ -406,15 +408,15 @@ export function seedScaleStore(
   });
 
   inBatches(options.threadsPerMode, (index) => {
-    const id = decodeCodeThreadId(uuid());
-    firstThreadIds.code ??= String(id);
-    const projectId = codeProjects[index % codeProjects.length] ?? "";
+    const id = decodeThreadId(uuid());
+    firstThreadIds[THREAD_ROUTE.checkout] ??= String(id);
+    const projectId = checkoutProjects[index % checkoutProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
     append(
-      "code-thread",
+      "thread.checkout",
       id,
       0,
-      "code.thread-created@1",
+      "thread.created@1",
       {
         kind: "thread-created",
         thread: {
@@ -463,7 +465,7 @@ export function seedScaleStore(
         },
       });
       if (live && turn === turns - 1) {
-        liveCodeTurns.push({ ...operation, cursor: reply.cursor });
+        liveCheckoutTurns.push({ ...operation, cursor: reply.cursor });
         continue;
       }
       codeEvents.append({
@@ -475,11 +477,16 @@ export function seedScaleStore(
     if (turns > 1 && !isArchived(index)) sampledCode ??= { threadId: String(id), turns };
   });
 
-  const [liveCode] = liveCodeTurns;
+  const {
+    [THREAD_ROUTE.text]: firstText,
+    [THREAD_ROUTE.folder]: firstFolder,
+    [THREAD_ROUTE.checkout]: firstCheckout,
+  } = firstThreadIds;
+  const [liveCode] = liveCheckoutTurns;
   if (
-    firstThreadIds.chat === undefined ||
-    firstThreadIds.work === undefined ||
-    firstThreadIds.code === undefined ||
+    firstText === undefined ||
+    firstFolder === undefined ||
+    firstCheckout === undefined ||
     liveCode === undefined ||
     sampledCode === undefined
   ) {
@@ -487,20 +494,20 @@ export function seedScaleStore(
   }
   return {
     journalHead: persistence.journal.headSequence(),
-    projects: workProjects.length + codeProjects.length,
+    projects: folderProjects.length + checkoutProjects.length,
     threads: {
-      chat: options.threadsPerMode,
-      work: options.threadsPerMode,
-      code: options.threadsPerMode,
+      [THREAD_ROUTE.text]: options.threadsPerMode,
+      [THREAD_ROUTE.folder]: options.threadsPerMode,
+      [THREAD_ROUTE.checkout]: options.threadsPerMode,
     },
     archived,
-    liveRuns: liveCodeTurns.length + liveWorkThreadIds.length,
-    liveCodeTurns,
-    liveWorkThreadIds,
+    liveRuns: liveCheckoutTurns.length + liveFolderThreadIds.length,
+    liveCheckoutTurns,
+    liveFolderThreadIds,
     firstThreadIds: {
-      chat: firstThreadIds.chat,
-      work: firstThreadIds.work,
-      code: firstThreadIds.code,
+      [THREAD_ROUTE.text]: firstText,
+      [THREAD_ROUTE.folder]: firstFolder,
+      [THREAD_ROUTE.checkout]: firstCheckout,
     },
     liveCode,
     sampledCode,

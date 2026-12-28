@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  ChatAttempt,
+  FolderlessAttempt,
   EventActor,
   decodeUtcTimestamp,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderInstanceId,
   type WindowId,
 } from "@octant/contracts";
@@ -78,7 +78,7 @@ function fixture() {
     version += 1;
     connection
       .prepare(
-        `INSERT INTO event_journal (event_id, aggregate_type, aggregate_id, aggregate_version,
+        `INSERT INTO event_journal (event_id, stream, aggregate_id, aggregate_version,
            event_name, event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json)
          VALUES (?, ?, ?, ?, ?, 1, ?, 'system', 'system', ?, ?)`,
       )
@@ -87,13 +87,13 @@ function fixture() {
         aggregateType,
         aggregateId,
         // One aggregate per row keeps versions of each aggregate valid.
-        aggregateType === "chat-thread" ||
+        aggregateType === "thread.text" ||
           aggregateType === "context-ledger" ||
           aggregateType === "native-harness-transcript"
           ? (
               connection
                 .prepare(
-                  "SELECT COUNT(*) AS n FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?",
+                  "SELECT COUNT(*) AS n FROM event_journal WHERE stream = ? AND aggregate_id = ?",
                 )
                 .get(aggregateType, aggregateId) as { n: number }
             ).n + 1
@@ -104,8 +104,8 @@ function fixture() {
         JSON.stringify(payload),
       );
   };
-  const chatTurn = (at: string, session: string, resumed: boolean) =>
-    insert("chat-thread", THREAD, "chat.turn-created@1", at, {
+  const folderlessTurn = (at: string, session: string, resumed: boolean) =>
+    insert("thread.text", THREAD, "thread.text.turn-created@1", at, {
       kind: "turn-created",
       turn: {
         threadId: THREAD,
@@ -131,7 +131,7 @@ function fixture() {
     });
   };
   const scope = (overrides: Record<string, unknown> = {}) => ({
-    mode: "chat" as OctantMode,
+    mode: "chat" as ThreadRoute,
     threadId: THREAD,
     createdAt: T0,
     providerInstanceId: PROVIDER,
@@ -145,7 +145,7 @@ function fixture() {
     access,
     cutOff,
     insert,
-    chatTurn,
+    folderlessTurn,
     learn,
     scope,
     setNow: (at: string) => (now = at),
@@ -156,10 +156,10 @@ describe("when a long-lived thread sees newer entries", () => {
   it("keeps the block byte-identical on consecutive turns of one session, and shows a new entry only after a new session starts", () => {
     const f = fixture();
     f.learn("2026-11-01T09:00:00.000Z", "I prefer tabs.");
-    f.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    f.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     const first = f.access.blockFor(f.scope());
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
-    f.chatTurn("2026-11-01T11:05:00.000Z", "session-a", true);
+    f.folderlessTurn("2026-11-01T11:05:00.000Z", "session-a", true);
     const resumed = f.access.blockFor(f.scope());
 
     expect(resumed).toBe(first);
@@ -169,18 +169,18 @@ describe("when a long-lived thread sees newer entries", () => {
     // its block is built, then the turn is journaled.
     f.setNow("2026-11-01T12:00:00.000Z");
     const fresh = f.access.blockFor(f.scope({ startsFreshSession: true }));
-    f.chatTurn("2026-11-01T12:00:01.000Z", "session-b", false);
+    f.folderlessTurn("2026-11-01T12:00:01.000Z", "session-b", false);
     expect(fresh).toContain("I prefer short answers.");
     expect(fresh).toContain("I prefer tabs.");
     // And stays the same for the resumed turns that follow.
     expect(f.access.blockFor(f.scope())).toBe(fresh);
-    f.chatTurn("2026-11-01T12:05:00.000Z", "session-b", true);
+    f.folderlessTurn("2026-11-01T12:05:00.000Z", "session-b", true);
     expect(f.access.blockFor(f.scope())).toBe(fresh);
   });
 
   it("shows the new entry to the turn that itself starts the new session", () => {
     const f = fixture();
-    f.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    f.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     f.setNow("2026-11-01T11:30:00.000Z");
 
@@ -192,7 +192,7 @@ describe("when a long-lived thread sees newer entries", () => {
 
   it("refreshes at a finished compaction and at the harness compacting its own session, and not for a failed one", () => {
     const f = fixture();
-    f.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    f.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     expect(f.access.blockFor(f.scope())).toBeUndefined();
 
@@ -224,7 +224,7 @@ describe("when a long-lived thread sees newer entries", () => {
     expect(f.access.blockFor(f.scope())).toContain("short answers");
 
     const g = fixture();
-    g.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    g.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     g.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     g.insert(
       "context-ledger",
@@ -239,10 +239,10 @@ describe("when a long-lived thread sees newer entries", () => {
   it("refreshes a provider that keeps no session of its own at compaction only", () => {
     const f = fixture();
     const hostOwned = { providerInstanceId: HOST_PROVIDER };
-    f.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    f.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     // Every turn of such a provider is a new session; none is a refresh point.
-    f.chatTurn("2026-11-01T12:00:00.000Z", "session-b", false);
+    f.folderlessTurn("2026-11-01T12:00:00.000Z", "session-b", false);
     expect(f.access.blockFor(f.scope(hostOwned))).toBeUndefined();
     expect(f.access.blockFor(f.scope({ ...hostOwned, startsFreshSession: true }))).toBeUndefined();
 
@@ -256,20 +256,26 @@ describe("when a long-lived thread sees newer entries", () => {
     expect(f.access.blockFor(f.scope(hostOwned))).toContain("short answers");
   });
 
-  it("refreshes a Work and a Code thread at a new session, and at the harness compacting the newest session only", () => {
+  it("refreshes a Work and a checkout thread at a new session, and at the harness compacting the newest session only", () => {
     const f = fixture();
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
-    const workTurn = (at: string, session: string) =>
-      f.insert("work-turn", crypto.randomUUID(), "work.turn-accepted@1", at, {
+    const folderTurn = (at: string, session: string) =>
+      f.insert("work-turn", crypto.randomUUID(), "thread.folder.turn-accepted@1", at, {
         kind: "turn-accepted",
         threadId: THREAD,
         providerSessionId: session,
       });
     const codeReady = (at: string, session: string) =>
-      f.insert("code-operation", crypto.randomUUID(), "code.operation-event-recorded@1", at, {
-        threadId: THREAD,
-        event: { kind: "provider-session-ready", sessionId: session },
-      });
+      f.insert(
+        "code-operation",
+        crypto.randomUUID(),
+        "thread.checkout.operation-event-recorded@1",
+        at,
+        {
+          threadId: THREAD,
+          event: { kind: "provider-session-ready", sessionId: session },
+        },
+      );
     const harnessCompacted = (session: string, at: string) =>
       f.insert(
         "native-harness-transcript",
@@ -279,12 +285,12 @@ describe("when a long-lived thread sees newer entries", () => {
         {},
       );
 
-    workTurn("2026-11-01T10:00:01.000Z", "work-a");
-    workTurn("2026-11-01T10:30:00.000Z", "work-a");
+    folderTurn("2026-11-01T10:00:01.000Z", "work-a");
+    folderTurn("2026-11-01T10:30:00.000Z", "work-a");
     expect(f.access.blockFor(f.scope({ mode: "work" }))).toBeUndefined();
     f.setNow("2026-11-01T12:00:00.000Z");
     const fresh = f.access.blockFor(f.scope({ mode: "work", startsFreshSession: true }));
-    workTurn("2026-11-01T12:00:01.000Z", "work-b");
+    folderTurn("2026-11-01T12:00:01.000Z", "work-b");
     expect(fresh).toContain("short answers");
     expect(f.access.blockFor(f.scope({ mode: "work" }))).toBe(fresh);
 
@@ -301,14 +307,14 @@ describe("when a long-lived thread sees newer entries", () => {
 
   it("keeps a new session's block the same on the turn after it, though an entry was saved while the turn was being journaled", () => {
     const f = fixture();
-    f.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    f.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     // The block is built at 12:00:00, the turn is journaled a little later, and
     // in between another thread saves an entry.
     f.setNow("2026-11-01T12:00:00.000Z");
     const first = f.access.blockFor(f.scope({ startsFreshSession: true }));
     f.learn("2026-11-01T12:00:00.500Z", "I prefer dark themes.");
-    f.chatTurn("2026-11-01T12:00:01.000Z", "session-b", false);
+    f.folderlessTurn("2026-11-01T12:00:01.000Z", "session-b", false);
 
     expect(first).toContain("short answers");
     expect(first).not.toContain("dark themes");
@@ -337,12 +343,12 @@ describe("when a long-lived thread sees newer entries", () => {
 
   it("treats a Chat retry that starts a session of its own as a refresh point, so the next turn keeps its block", () => {
     const f = fixture();
-    f.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    f.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     // The retry adds an attempt on a new session to the turn the thread has.
     f.setNow("2026-11-01T12:00:00.000Z");
     const retried = f.access.blockFor(f.scope({ startsFreshSession: true }));
-    f.insert("chat-thread", THREAD, "chat.attempt-updated@1", "2026-11-01T12:00:01.000Z", {
+    f.insert("thread.text", THREAD, "thread.text.attempt-updated@1", "2026-11-01T12:00:01.000Z", {
       kind: "attempt-updated",
       attempt: { providerSessionId: "session-b" },
     });
@@ -352,7 +358,7 @@ describe("when a long-lived thread sees newer entries", () => {
     // retried turn reads through its lead.
     expect(f.access.blockFor(f.scope())).toBe(retried);
     expect(f.access.childBlockFor(f.scope())).toBe(retried);
-    f.chatTurn("2026-11-01T12:05:00.000Z", "session-b", true);
+    f.folderlessTurn("2026-11-01T12:05:00.000Z", "session-b", true);
     expect(f.access.blockFor(f.scope())).toBe(retried);
   });
 
@@ -361,7 +367,7 @@ describe("when a long-lived thread sees newer entries", () => {
       const f = fixture();
       for (let turn = 0; turn < turns; turn += 1) {
         const at = new Date(Date.parse(T0) + (turn + 1) * 60_000).toISOString();
-        f.chatTurn(at, "session-a", turn > 0);
+        f.folderlessTurn(at, "session-a", turn > 0);
       }
       const statements: string[] = [];
       const plans: string[] = [];
@@ -422,11 +428,11 @@ describe("when a long-lived thread sees newer entries", () => {
   it("gives a turn the host starts and a subagent through its lead the same block", () => {
     const f = fixture();
     f.learn("2026-11-01T09:00:00.000Z", "I prefer tabs.");
-    f.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    f.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     f.setNow("2026-11-01T12:00:00.000Z");
     f.access.blockFor(f.scope({ startsFreshSession: true }));
-    f.chatTurn("2026-11-01T12:00:01.000Z", "session-b", false);
+    f.folderlessTurn("2026-11-01T12:00:01.000Z", "session-b", false);
 
     const person = f.access.blockFor(f.scope());
     const hostStarted = f.access.blockFor(f.scope({ windowId: HOST_WINDOW }));
@@ -440,11 +446,11 @@ describe("when a long-lived thread sees newer entries", () => {
   it("gives the same block after a restart", () => {
     const f = fixture();
     f.learn("2026-11-01T09:00:00.000Z", "I prefer tabs.");
-    f.chatTurn("2026-11-01T10:00:01.000Z", "session-a", false);
+    f.folderlessTurn("2026-11-01T10:00:01.000Z", "session-a", false);
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     f.setNow("2026-11-01T12:00:00.000Z");
     f.access.blockFor(f.scope({ startsFreshSession: true }));
-    f.chatTurn("2026-11-01T12:00:01.000Z", "session-b", false);
+    f.folderlessTurn("2026-11-01T12:00:01.000Z", "session-b", false);
     const before = f.access.blockFor(f.scope());
 
     const restarted = new PersonMemoryStore({
@@ -490,7 +496,7 @@ describe("when a long-lived thread sees newer entries", () => {
       f.setNow(at);
       if (turn === 15) f.insert("context-ledger", THREAD, "context.compaction-completed@1", at, {});
       blocks.push(f.access.blockFor(f.scope({ startsFreshSession: fresh })));
-      f.chatTurn(at, session, !fresh);
+      f.folderlessTurn(at, session, !fresh);
       // What cutting at the turn itself would send: every new entry changes it.
       cutAtEveryTurn.push(f.access.blockFor(f.scope({ createdAt: at })));
     }
@@ -514,15 +520,15 @@ describe("when a long-lived thread sees newer entries", () => {
 describe("when a thread was last active", () => {
   it("reads the end of the newest turn, not only when the last message began, through one indexed row", () => {
     const f = fixture();
-    f.chatTurn("2026-11-01T10:30:00.000Z", "session-a", false);
-    f.insert("chat-thread", THREAD, "chat.attempt-updated@1", "2026-11-01T11:00:00.000Z", {
+    f.folderlessTurn("2026-11-01T10:30:00.000Z", "session-a", false);
+    f.insert("thread.text", THREAD, "thread.text.attempt-updated@1", "2026-11-01T11:00:00.000Z", {
       kind: "attempt-updated",
       attempt: { providerSessionId: "session-a" },
     });
     f.insert(
       "code-operation",
       crypto.randomUUID(),
-      "code.operation-event-recorded@1",
+      "thread.checkout.operation-event-recorded@1",
       "2026-11-01T10:40:00.000Z",
       {
         threadId: THREAD,
@@ -532,7 +538,7 @@ describe("when a thread was last active", () => {
     f.insert(
       "code-operation",
       crypto.randomUUID(),
-      "code.operation-event-recorded@1",
+      "thread.checkout.operation-event-recorded@1",
       "2026-11-01T10:50:00.000Z",
       {
         threadId: "bbbbbbbb-0000-4000-8000-000000000002",
@@ -542,29 +548,35 @@ describe("when a thread was last active", () => {
 
     expect(
       latestEventAt(f.connection, {
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: THREAD,
-        eventName: "chat.turn-created@1",
+        eventName: "thread.text.turn-created@1",
       }),
     ).toBe("2026-11-01T10:30:00.000Z");
-    expect(latestEventAt(f.connection, { aggregateType: "chat-thread", aggregateId: THREAD })).toBe(
+    expect(latestEventAt(f.connection, { aggregateType: "thread.text", aggregateId: THREAD })).toBe(
       "2026-11-01T11:00:00.000Z",
     );
     expect(latestEventAt(f.connection, { aggregateType: "code-operation", threadId: THREAD })).toBe(
       "2026-11-01T10:40:00.000Z",
     );
     expect(
-      latestEventAt(f.connection, { aggregateType: "chat-thread", aggregateId: "nobody" }),
+      latestEventAt(f.connection, { aggregateType: "thread.text", aggregateId: "nobody" }),
     ).toBeUndefined();
   });
 
-  it("does not count a terminal's output or state change as a Code thread's activity", () => {
+  it("does not count a terminal's output or state change as a checkout thread's activity", () => {
     const f = fixture();
     const record = (at: string, kind: string) =>
-      f.insert("code-operation", crypto.randomUUID(), "code.operation-event-recorded@1", at, {
-        threadId: THREAD,
-        event: { kind },
-      });
+      f.insert(
+        "code-operation",
+        crypto.randomUUID(),
+        "thread.checkout.operation-event-recorded@1",
+        at,
+        {
+          threadId: THREAD,
+          event: { kind },
+        },
+      );
     record("2026-11-01T10:40:00.000Z", "turn-finished");
     // A dev server left running in the thread's terminal writes after the turn ended.
     record("2026-11-01T11:30:00.000Z", "terminal-output");
@@ -582,7 +594,7 @@ describe("when a thread was last active", () => {
     );
   });
 
-  it("reads a Work thread's newest change from every turn, not the last one accepted", () => {
+  it("reads a folder thread's newest change from every turn, not the last one accepted", () => {
     expect(
       newestTurnUpdate([
         { updatedAt: "2026-11-01T12:00:00.000Z" },
@@ -592,9 +604,9 @@ describe("when a thread was last active", () => {
     expect(newestTurnUpdate([])).toBeUndefined();
   });
 
-  it("proves a Chat attempt always names its provider session, so the newest attempt event cannot hide it", () => {
+  it("proves a folderless attempt always names its provider session, so the newest attempt event cannot hide it", () => {
     expect(() =>
-      Schema.decodeUnknownSync(ChatAttempt.mapFields(Struct.pick(["providerSessionId"])))({}),
+      Schema.decodeUnknownSync(FolderlessAttempt.mapFields(Struct.pick(["providerSessionId"])))({}),
     ).toThrow();
   });
 });

@@ -7,7 +7,7 @@ import {
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import { runProviderConformance } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { runHarnessEndpointConformance } from "@octant/provider-sdk/harness-endpoint-conformance";
 import { Cause, Effect, Exit, Fiber, Option, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -15,9 +15,9 @@ import type { CompatibleFetch } from "./openAiCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeAzureFoundryDriver } from "./azureFoundryDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000621");
@@ -107,7 +107,7 @@ describe("Azure AI Foundry provider conformance", () => {
       },
       isReleased: () => released,
     });
-    const chatEvidence = await runProviderChatConformance({
+    const chatEvidence = await runProviderThreadConformance({
       driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot: "/tmp/octant-foundry-conformance", mode: "chat" },
@@ -128,7 +128,7 @@ describe("Azure AI Foundry provider conformance", () => {
       isReleased: () => released,
     });
     recordProviderConformanceEvidence("azure-foundry", evidence);
-    recordProviderChatConformanceEvidence("azure-foundry", chatEvidence);
+    recordProviderThreadConformanceEvidence("azure-foundry", chatEvidence);
 
     expect(evidence).toMatchObject({
       capabilityHonest: true,

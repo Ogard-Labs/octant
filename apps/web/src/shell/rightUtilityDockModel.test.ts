@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeWorkspaceLayoutNode,
   MAX_CONTEXT_SIDEBAR_WIDTH,
@@ -372,8 +372,8 @@ describe("resolving what the right utility dock shows", () => {
   });
 
   it("a Work window offers the Project terminal with Developer tools off", () => {
-    // Nothing about a Work Project's Developer tools switch reaches the dock:
-    // the Terminal is offered to every Work thread, and opens its Project's.
+    // Nothing about a folder Project's Developer tools switch reaches the dock:
+    // the Terminal is offered to every folder thread, and opens its Project's.
     expect(
       resolveRightUtilityDockSurface({
         activeMode: "work",
@@ -397,7 +397,7 @@ describe("resolving what the right utility dock shows", () => {
     ).toEqual({ kind: "closed", reason: "mode-invalid" });
   });
 
-  it("offers Agents, Navigator, Files, Tasks, Artifacts, and a named Pull request tab for a Chat thread", () => {
+  it("offers Agents, Navigator, Files, Tasks, Artifacts, and a named Pull request tab for a text thread", () => {
     for (const { id } of RIGHT_UTILITY_DOCK_SURFACES) {
       expect(
         resolveRightUtilityDockSurface({
@@ -435,8 +435,8 @@ describe("resolving what the right utility dock shows", () => {
     });
   });
 
-  it("closes a restored pull-request list on a Work thread instead of promising a list", () => {
-    // A Work Project has no authorized pull-request source, so the tool would
+  it("closes a restored pull-request list on a folder thread instead of promising a list", () => {
+    // A folder Project has no authorized pull-request source, so the tool would
     // only ever render the dock's "no pull-request source" state there.
     expect(
       resolveRightUtilityDockSurface({
@@ -520,7 +520,7 @@ describe("resolving what the right utility dock shows", () => {
 
   it.each(["chat", "work", "code"] as const)(
     "does not let a %s Project keep a retired category tab open",
-    (activeMode: OctantMode) => {
+    (activeMode: ThreadRoute) => {
       expect(
         resolveRightUtilityDockSurface({
           activeMode,
@@ -606,7 +606,7 @@ describe("what the panes of a split keep beside the dock", () => {
       nodeId: `00000000-0000-4000-8000-00000000070${String(id)}`,
       paneId: `00000000-0000-4000-8000-00000000071${String(id)}`,
       surface: {
-        kind: "chat-thread",
+        kind: "thread",
         id: `00000000-0000-4000-8000-00000000072${String(id)}`,
         threadId: `00000000-0000-4000-8000-00000000073${String(id)}`,
         mode: "chat",

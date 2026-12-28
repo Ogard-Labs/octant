@@ -1,6 +1,6 @@
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
-import { projectPullRequestKey } from "../code/projectPullRequestKey";
-import { pullRequestReference } from "../code/pullRequestListView";
+import { projectPullRequestKey } from "../checkout/projectPullRequestKey";
+import { pullRequestReference } from "../checkout/pullRequestListView";
 import {
   PULL_REQUEST_CARD_ROW_LIMIT,
   pullRequestCiState,

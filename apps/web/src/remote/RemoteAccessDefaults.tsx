@@ -1,14 +1,16 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
-import type { CodeSettings } from "@octant/contracts/code";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
+import type { CheckoutSettings } from "@octant/contracts/checkout-threads";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProjectId } from "@octant/contracts/projects";
 import {
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   threadAccessOf,
-  workAccessOfPermissionMode,
+  folderThreadAccessOfPermissionMode,
 } from "@octant/domain/guardrail-policy";
 import {
   codeProjectAgentsMayComment,
@@ -16,8 +18,8 @@ import {
   projectAgentsMayWriteMemory,
 } from "@octant/domain/project-policy";
 import { useEffect, useId, useState } from "react";
-import { useFullAccessWarning } from "../code/FullAccessWarning";
-import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
+import { PERMISSION_MODE_OPTIONS } from "../checkout/PermissionModePicker";
 import {
   AGENT_MEMORY_WRITES_COPY,
   AGENT_MERGE_COPY,
@@ -31,7 +33,7 @@ import { useProjectController } from "../projects/useProjectController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { useWorkSettings } from "../work/useWorkSettings";
+import { useFolderSettings } from "../folder/useFolderSettings";
 
 const CODE_MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,
@@ -39,10 +41,10 @@ const CODE_MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
 }));
 
 export interface RemoteAccessDefaultsProps {
-  readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
-  readonly workThreadClient: Pick<WorkThreadClient, "bootstrap" | "execute">;
+  readonly checkoutThreadClient: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
+  readonly folderThreadClient: Pick<FolderThreadClient, "bootstrap" | "execute">;
   readonly projectClient: ProjectClient;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   /** False while the session is stale: the host would not hear a change. */
   readonly connected: boolean;
 }
@@ -58,17 +60,17 @@ export interface RemoteAccessDefaultsProps {
 export function RemoteAccessDefaults(props: RemoteAccessDefaultsProps) {
   const projects = useProjectController({ activeMode: props.mode, client: props.projectClient });
   const boundProjects = listedProjects(projects.projects).filter(
-    (project) => project.type !== "chat",
+    (project) => project.type !== THREAD_ROUTE.text,
   );
 
   return (
     <section aria-label="Default access" className="remote-shell__device-panel">
       <h2 className="remote-shell__section-title">Default access</h2>
       <span className="text-xs text-muted-foreground">New threads on this computer</span>
-      {props.mode === "code" ? (
-        <CodeDefaultMode client={props.codeClient} connected={props.connected} />
+      {props.mode === THREAD_ROUTE.checkout ? (
+        <CheckoutDefaultMode client={props.checkoutThreadClient} connected={props.connected} />
       ) : (
-        <WorkDefaultMode client={props.workThreadClient} connected={props.connected} />
+        <FolderDefaultMode client={props.folderThreadClient} connected={props.connected} />
       )}
       {boundProjects.map((project) => (
         <div className="flex flex-col gap-1" key={String(project.id)}>
@@ -97,7 +99,7 @@ export function RemoteAccessDefaults(props: RemoteAccessDefaultsProps) {
 /**
  * A Project's standing permissions, set as a window sets them: whether agents
  * write its memory, merge, or comment on pull requests without asking, and
- * whether a Code Project runs its own toolchain. The host takes each only from
+ * whether a checkout Project runs its own toolchain. The host takes each only from
  * its own person, so the shell mounts this for no other session. Agents'
  * pushes to the default branch have no switch here or in a window, because no
  * agent tool pushes there yet.
@@ -127,7 +129,7 @@ function ProjectStandingPermissions(props: {
         label="Agents may write Project memory without asking"
         onChange={(enabled) => void run(controller.setAgentMemoryWrites(projectId, enabled))}
       />
-      {project.type !== "code" ? null : (
+      {project.type !== THREAD_ROUTE.checkout ? null : (
         <>
           <PermissionSwitch
             checked={codeProjectAgentsMayMerge(project)}
@@ -176,19 +178,22 @@ function ProjectStandingPermissions(props: {
 }
 
 /**
- * Retained image or video generation choices on active Chat Projects, shown in
+ * Retained image or video generation choices on active memory Projects, shown in
  * Chat mode for a Full person-paired browser only while a choice is kept so
  * the person can take it back with "Ask again".
  */
-export function RemoteChatGenerationDefaults(props: {
+export function RemoteFolderlessGenerationDefaults(props: {
   readonly projectClient: ProjectClient;
   readonly connected: boolean;
 }) {
-  const projects = useProjectController({ activeMode: "chat", client: props.projectClient });
+  const projects = useProjectController({
+    activeMode: THREAD_ROUTE.text,
+    client: props.projectClient,
+  });
   const [pendingProjectId, setPendingProjectId] = useState<string>();
   const keptProjects = projects.projects.filter(
     (project) =>
-      project.type === "chat" &&
+      project.type === THREAD_ROUTE.text &&
       project.lifecycle === "active" &&
       (project.imageGenerationChoice !== undefined || project.videoGenerationChoice !== undefined),
   );
@@ -282,34 +287,34 @@ function DefaultModeSelect(props: {
   );
 }
 
-function WorkDefaultMode(props: {
-  readonly client: Pick<WorkThreadClient, "bootstrap" | "execute">;
+function FolderDefaultMode(props: {
+  readonly client: Pick<FolderThreadClient, "bootstrap" | "execute">;
   readonly connected: boolean;
 }) {
-  const work = useWorkSettings(props.client);
+  const work = useFolderSettings(props.client);
   return (
     <DefaultModeSelect
       disabled={!props.connected || work.busy}
       message={work.message}
       onChange={(mode) => {
-        void work.update({ defaultAccess: workAccessOfPermissionMode(mode) });
+        void work.update({ defaultAccess: folderThreadAccessOfPermissionMode(mode) });
       }}
       options={CODE_MODE_OPTIONS}
       value={
         work.settings === undefined
           ? undefined
-          : permissionModeOfWorkAccess(work.settings.defaultAccess)
+          : permissionModeOfFolderThreadAccess(work.settings.defaultAccess)
       }
     />
   );
 }
 
-function CodeDefaultMode(props: {
-  readonly client: Pick<CodeClient, "bootstrap" | "execute">;
+function CheckoutDefaultMode(props: {
+  readonly client: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
   readonly connected: boolean;
 }) {
   const { client } = props;
-  const [settings, setSettings] = useState<CodeSettings>();
+  const [settings, setSettings] = useState<CheckoutSettings>();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string>();
 
@@ -335,7 +340,7 @@ function CodeDefaultMode(props: {
     setMessage(undefined);
     try {
       const result = await client.execute({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: settings.version,
         defaultExecutionPolicy: access.executionPolicy,
         defaultPermissionPersistence: settings.defaultPermissionPersistence,

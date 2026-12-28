@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LOCAL_HOST_ID,
   decodeHostId,
@@ -726,8 +727,12 @@ export function createHostFederationLifecycle(
         health: entry.health,
         capabilities:
           entry.kind === "local"
-            ? ["chat", "work", "code"]
-            : (registrations.get(entry.hostId)?.lastKnownCapabilities ?? ["chat", "work", "code"]),
+            ? [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]
+            : (registrations.get(entry.hostId)?.lastKnownCapabilities ?? [
+                THREAD_ROUTE.text,
+                THREAD_ROUTE.folder,
+                THREAD_ROUTE.checkout,
+              ]),
       }));
     },
 

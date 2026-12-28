@@ -416,7 +416,7 @@ function recordedInput(content: Extract<ClaudeAssistantContent, { readonly kind:
 }
 
 /**
- * A tool call's input or result for a Chat or Work thread's record, cut to
+ * A tool call's input or result for a text or folder thread's record, cut to
  * what one event carries. Never part of the tool's own events, which stay
  * free of both.
  */

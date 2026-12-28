@@ -4,7 +4,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeWindowId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderInstance,
   type ProviderObservedState,
 } from "@octant/contracts";
@@ -16,7 +16,7 @@ const account = decodeProviderInstanceId("82000000-0000-4000-8000-000000000010")
 const reviewerAccount = decodeProviderInstanceId("82000000-0000-4000-8000-000000000011");
 const model = decodeProviderModelId("main-model");
 const subject = decodeContextSubjectRef({
-  aggregateType: "code-thread",
+  aggregateType: "thread.checkout",
   aggregateId: "82000000-0000-4000-8000-000000000002",
 });
 const windowId = decodeWindowId("82000000-0000-4000-8000-000000000001");
@@ -51,9 +51,9 @@ function fixture() {
     modelId: model,
     executionPolicy: "approval-gated",
     autoApprove: true,
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
   const shield = createHostShield({
-    readCodeThread: () => thread,
+    readThreadWithCheckout: () => thread,
     providerCapabilities: () => ({
       harnessAutoReview: providerReview ? "supported" : "unsupported",
     }),

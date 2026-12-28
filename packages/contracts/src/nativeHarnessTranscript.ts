@@ -10,7 +10,7 @@
 
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId, ProviderSessionId } from "./providers";
 
 const TranscriptText = Schema.String.check(Schema.isMaxLength(1_000_000));
@@ -30,7 +30,7 @@ export const NativeHarnessTranscriptBinding = Schema.Struct({
   instanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   projectRoot: NonEmptyTrimmedString,
-  mode: OctantMode,
+  mode: ThreadRoute,
 });
 export type NativeHarnessTranscriptBinding = typeof NativeHarnessTranscriptBinding.Type;
 

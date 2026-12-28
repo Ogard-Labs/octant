@@ -9,9 +9,9 @@ import {
   automationStoredRunLevel,
 } from "./automationEditorForm";
 import {
-  automationChatDraftFixture,
+  automationFolderlessDraftFixture,
   automationDefinitionFixture,
-  automationWorkDraftFixture,
+  automationFolderDraftFixture,
 } from "./automationFixtures";
 
 const definition = automationDefinitionFixture();
@@ -48,8 +48,8 @@ describe("what the automation editor offers", () => {
 
   it("offers a Chat automation only a profile without a folder, shell or Git", () => {
     const options = [
-      { label: "Work", receipt: automationWorkDraftFixture().authorityProfile },
-      { label: "Chat", receipt: automationChatDraftFixture().authorityProfile },
+      { label: "Work", receipt: automationFolderDraftFixture().authorityProfile },
+      { label: "Chat", receipt: automationFolderlessDraftFixture().authorityProfile },
     ];
     const labels = (mode: "chat" | "work") =>
       automationAuthorityProfileChoices({ authorityProfiles: options }, undefined, mode).map(

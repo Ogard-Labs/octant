@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasVersion } from "@octant/contracts";
 import { decodeArtifactLibraryQuery, type ArtifactKind } from "@octant/contracts/artifact-library";
 import { kyotoRouteMapExample, opsDashboardExampleBlocks, supportFlowBlock } from "@octant/domain";
@@ -82,7 +83,7 @@ export function mockArtifactLibrary(now: string) {
         blocks,
         provenance: {
           hostId: "local",
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           projectId: null,
           threadId: "40000000-0000-4000-8000-000000000001",
           actor,
@@ -107,7 +108,7 @@ export function mockArtifactLibrary(now: string) {
           tags,
           canvasId: version.canvasId,
           title: version.definition.title,
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           kind,
           versionCount: version.sequence,
           preview: samplePreview(kind),

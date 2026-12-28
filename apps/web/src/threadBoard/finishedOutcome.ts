@@ -28,7 +28,7 @@ const PULL_REQUEST_WORDS: { readonly [State in ThreadBoardPullRequestState]: str
 
 /**
  * What came out of a finished thread, from the facts the host's board already
- * has: the files it changed and its pull request, or what a Work thread made.
+ * has: the files it changed and its pull request, or what a folder thread made.
  * A stale or an empty reading is left out rather than said as none.
  */
 export function finishedOutcome(card: BoardEntry["card"]): ReadonlyArray<FinishedFact> {
@@ -55,7 +55,7 @@ export function finishedOutcome(card: BoardEntry["card"]): ReadonlyArray<Finishe
   return facts;
 }
 
-/** How many files a Code thread left changed, or 0 where the host has no fresh count. */
+/** How many files a checkout thread left changed, or 0 where the host has no fresh count. */
 export function changedFileCount(card: BoardEntry["card"]): number {
   return !("binding" in card) &&
     card.changedFiles.kind === "observed" &&

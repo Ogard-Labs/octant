@@ -8,10 +8,10 @@ import {
   type WindowId,
   decodePreviewHostId,
   decodeWindowId,
-  decodeCodeThreadId,
+  decodeThreadId,
 } from "@octant/contracts";
 import { it, expect, vi } from "vitest";
-import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
+import { liveCodeTestSourcePort } from "../checkout/codeDirectoryPort";
 import { CodeFilePreviews } from "./codeFilePreviews";
 import { buildPdfFixture } from "./previewTestFixtures";
 import { PreviewService } from "./previewService";
@@ -52,7 +52,7 @@ it("binds each Code preview to the chosen local checkout and window and rechecks
     expect(target).toMatchObject({
       kind: "file",
       displayName: "report.pdf",
-      boundCodeThreadId: choice.threadId,
+      checkoutThreadId: choice.threadId,
     });
     expect(JSON.stringify(target)).not.toContain(root);
     expect(await files.mint(windowId, choice)).toEqual(target);
@@ -61,7 +61,7 @@ it("binds each Code preview to the chosen local checkout and window and rechecks
     expect(
       await files.resolveFile(
         windowId,
-        { ...target, boundCodeThreadId: decodeCodeThreadId(randomUUID()) },
+        { ...target, checkoutThreadId: decodeThreadId(randomUUID()) },
         1_024,
       ),
     ).toBeUndefined();

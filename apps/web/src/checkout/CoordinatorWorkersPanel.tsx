@@ -1,0 +1,305 @@
+import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
+import { ChevronDown, Network } from "../ui/icons";
+import { Suspense, useRef, useState } from "react";
+import { WorkerMark } from "../projects/coordinatorMarks";
+import { coordinatorMenuChoices, type ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
+import { OctantButton } from "../ui/base/OctantButton";
+import {
+  OctantMenuItem,
+  OctantMenuPopup,
+  OctantMenuPortal,
+  OctantMenuPositioner,
+  OctantMenuRoot,
+  OctantMenuSeparator,
+  OctantMenuSwitchItem,
+  OctantMenuTrigger,
+} from "../ui/base/OctantMenu";
+import { StatusMark } from "../ui/StatusMark";
+import { type CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
+import type { CoordinatorModelRoutingDialogProps } from "./CoordinatorModelRoutingDialog";
+import type { CoordinatorBranchPreviewContext } from "./CoordinatorWorkersSidePanel";
+import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
+import { RetryOnLoadFailure, retryableLazy, type RetryableLazy } from "./RetryOnLoadFailure";
+import "./coordinator-workers.css";
+
+/** The workers a coordinator's thread shows, and the action that opens one. */
+export interface CoordinatorWorkersSource {
+  readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
+  readonly onOpenWorker: (threadId: string) => void;
+  readonly onOpenBeside?: ((threadId: string) => void) | undefined;
+}
+
+/**
+ * The Workers button in a coordinator's pane header. It opens the panel beside
+ * the transcript, and the count says how many workers need you so a closed
+ * panel hides nothing.
+ */
+export function CoordinatorWorkersToggle(props: {
+  readonly coordinatorThreadId: string;
+  readonly workerCount: number;
+  readonly needsYouCount: number;
+}) {
+  const [open, setOpen] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
+  return (
+    <OctantButton
+      aria-expanded={open}
+      className="coordinator-workers-toggle window-no-drag"
+      onClick={() => setOpen(!open)}
+      // The pane header's grip starts a drag on pointerdown; a press that
+      // begins on this control must stay a click.
+      onPointerDown={(event) => event.stopPropagation()}
+      size="sm"
+      title="Workers"
+      type="button"
+      variant="ghost"
+    >
+      <Network aria-hidden="true" size={16} />
+      <span className="coordinator-workers-toggle__word">Workers</span>
+      {props.workerCount === 0 ? null : (
+        <span className="coordinator-workers-toggle__count">{props.workerCount}</span>
+      )}
+      {props.needsYouCount === 0 ? null : (
+        <span className="sr-only">{`, ${String(props.needsYouCount)} need you`}</span>
+      )}
+    </OctantButton>
+  );
+}
+
+/**
+ * What a worker's pane header says: whose worker it is and the way back. The
+ * worker is listed nowhere new by being open (docs/design/workspace.md#coordinators).
+ */
+export function WorkerOfStrip(props: {
+  readonly backLabel?: string;
+  readonly onOpenProject?: () => void;
+  readonly coordinatorTitle: string;
+  readonly onBack: () => void;
+}) {
+  return (
+    <span className="worker-of-strip window-no-drag">
+      <WorkerMark coordinatorName={props.coordinatorTitle} size={16} />
+      <span className="worker-of-strip__label" title={`Worker of ${props.coordinatorTitle}`}>
+        {`Worker of ${props.coordinatorTitle}`}
+      </span>
+      <OctantButton
+        onClick={props.onBack}
+        onPointerDown={(event) => event.stopPropagation()}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        {props.backLabel ?? "Back to coordinator"}
+      </OctantButton>
+      {props.onOpenProject && (
+        <OctantButton type="button" variant="ghost" size="sm" onClick={props.onOpenProject}>
+          Back to Project
+        </OctantButton>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A small card in the coordinator's transcript for a worker it started: its
+ * title, model and live state, from host facts and never agent text. Clicking
+ * opens the worker.
+ */
+export function CoordinatorWorkerCards(props: {
+  readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
+  readonly onOpenWorker: (threadId: string) => void;
+  readonly onOpenBeside?: ((threadId: string) => void) | undefined;
+}) {
+  if (props.rows.length === 0) return null;
+  return (
+    <div className="coordinator-worker-cards thread-column">
+      {props.rows.map((row) => (
+        <div key={row.threadId} className="coordinator-worker-card-actions">
+          <OctantButton
+            aria-label={`Worker ${row.title}, ${WORKER_STATE_PRESENTATION[row.state].label}`}
+            className="coordinator-worker-card"
+            data-state={row.state}
+            onClick={() => props.onOpenWorker(row.threadId)}
+            type="button"
+            variant="bare"
+          >
+            <WorkerMark size={16} />
+            <span className="coordinator-worker-card__title" title={row.title}>
+              {row.title}
+            </span>
+            <span className="coordinator-worker-card__model">{row.modelLabel}</span>
+            <span className="coordinator-worker-card__state">
+              <StatusMark state={WORKER_STATE_PRESENTATION[row.state]} />
+              {WORKER_STATE_PRESENTATION[row.state].label}
+            </span>
+          </OctantButton>
+          {props.onOpenBeside && (
+            <OctantButton
+              size="sm"
+              variant="ghost"
+              aria-label={`Open ${row.title} beside the Project`}
+              onClick={() => props.onOpenBeside?.(row.threadId)}
+            >
+              Open beside
+            </OctantButton>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// The Workers panel and the Playbooks and Model routing dialogs load on first
+// open, so a coordinator's pane adds only its header buttons to the window's
+// first load.
+const CoordinatorWorkersSidePanel = retryableLazy(() => import("./CoordinatorWorkersSidePanel"));
+const CoordinatorPlaybooksPanel = retryableLazy(() => import("./CoordinatorPlaybooksPanel"));
+const CoordinatorModelRoutingDialog = retryableLazy(
+  () => import("./CoordinatorModelRoutingDialog"),
+);
+
+/** Renders a part's latest load, read at render so a retry's fresh load replaces a failed one. */
+function LoadedPart<P extends object>(input: {
+  readonly part: RetryableLazy<P>;
+  readonly props: P;
+}) {
+  const Part = input.part.current();
+  return <Part {...input.props} />;
+}
+
+/** The panel beside the transcript while this coordinator's Workers button has it open. */
+export function CoordinatorWorkersPanelSlot(props: {
+  readonly coordinatorThreadId: string;
+  readonly coordinatorTitle: string;
+  readonly source: CoordinatorWorkersSource;
+  readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
+  readonly onPreviewBranches?: () => void;
+  readonly branchPreview?: CoordinatorBranchPreviewContext;
+}) {
+  const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
+  return open ? (
+    <RetryOnLoadFailure onRetry={CoordinatorWorkersSidePanel.retry} what="Workers">
+      <Suspense fallback={null}>
+        <LoadedPart part={CoordinatorWorkersSidePanel} props={props} />
+      </Suspense>
+    </RetryOnLoadFailure>
+  ) : null;
+}
+
+/**
+ * What the Model routing dialog shows and saves for the thread whose menu
+ * opens it. The menu adds the thread's title, the host and where focus returns.
+ */
+export type CoordinatorModelRoutingSource = Omit<
+  CoordinatorModelRoutingDialogProps,
+  "title" | "serverUrl" | "windowCapability" | "onClose" | "restoreFocus"
+>;
+
+/**
+ * Keep Playbooks and Model routing outside the popup so closing the menu
+ * leaves the lazy dialog mounted and the Coordinator trigger can take focus
+ * again.
+ */
+export function CoordinatorMenu(props: {
+  readonly thread: ThreadNavigationItem;
+  readonly actions: ThreadCoordinatorActions;
+  readonly doneWhenCount?: number;
+  /** Read when the dialog opens, so a closed menu costs the pane nothing. */
+  readonly modelRouting: () => CoordinatorModelRoutingSource;
+  /**
+   * The Project conversation: it coordinates without the role a person gives,
+   * so its menu omits named-coordinator role controls and shows Model routing,
+   * with Limits and Done when before it while `allowWatches` is passed.
+   */
+  readonly routingOnly?: boolean;
+  /** The host takes limits and Done when on this Project conversation. */
+  readonly allowWatches?: boolean;
+  readonly serverUrl: string;
+  readonly windowCapability: string;
+}) {
+  const [playbooksOpen, setPlaybooksOpen] = useState(false);
+  const [modelRoutingOpen, setModelRoutingOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const { bounds, messageWake } = coordinatorMenuChoices(props.thread, props.actions);
+  const threadId = props.thread.navigationId ?? props.thread.threadId;
+  const routingOnly = props.routingOnly === true;
+  return (
+    <>
+      <OctantMenuRoot>
+        <OctantMenuTrigger
+          className="coordinator-workers-toggle window-no-drag"
+          onPointerDown={(event) => event.stopPropagation()}
+          ref={button}
+          render={<OctantButton size="sm" type="button" variant="ghost" />}
+        >
+          Coordinator
+          <ChevronDown aria-hidden="true" size={12} />
+        </OctantMenuTrigger>
+        <OctantMenuPortal>
+          <OctantMenuPositioner align="end">
+            <OctantMenuPopup
+              aria-label="Coordinator"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {bounds === undefined || (routingOnly && props.allowWatches !== true) ? null : (
+                <OctantMenuItem onClick={() => bounds(threadId)}>
+                  Limits and Done when
+                  {props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
+                </OctantMenuItem>
+              )}
+              {routingOnly ? null : (
+                <OctantMenuItem onClick={() => setPlaybooksOpen(true)}>Playbooks</OctantMenuItem>
+              )}
+              <OctantMenuItem onClick={() => setModelRoutingOpen(true)}>
+                Model routing…
+              </OctantMenuItem>
+              {messageWake === undefined || routingOnly ? null : (
+                <>
+                  <OctantMenuSeparator />
+                  <OctantMenuSwitchItem
+                    checked={props.thread.messageWake === true}
+                    label="Wake when a message arrives"
+                    onCheckedChange={(checked) => messageWake(threadId, checked)}
+                  />
+                </>
+              )}
+            </OctantMenuPopup>
+          </OctantMenuPositioner>
+        </OctantMenuPortal>
+      </OctantMenuRoot>
+      {playbooksOpen ? (
+        <RetryOnLoadFailure onRetry={CoordinatorPlaybooksPanel.retry} what="Playbooks">
+          <Suspense fallback={null}>
+            <LoadedPart
+              part={CoordinatorPlaybooksPanel}
+              props={{
+                coordinatorThreadId: props.thread.threadId,
+                onClose: () => setPlaybooksOpen(false),
+                restoreFocus: button,
+                serverUrl: props.serverUrl,
+                windowCapability: props.windowCapability,
+              }}
+            />
+          </Suspense>
+        </RetryOnLoadFailure>
+      ) : null}
+      {modelRoutingOpen ? (
+        <RetryOnLoadFailure onRetry={CoordinatorModelRoutingDialog.retry} what="Model routing">
+          <Suspense fallback={null}>
+            <LoadedPart
+              part={CoordinatorModelRoutingDialog}
+              props={{
+                ...props.modelRouting(),
+                onClose: () => setModelRoutingOpen(false),
+                restoreFocus: button,
+                serverUrl: props.serverUrl,
+                title: props.thread.title,
+                windowCapability: props.windowCapability,
+              }}
+            />
+          </Suspense>
+        </RetryOnLoadFailure>
+      ) : null}
+    </>
+  );
+}

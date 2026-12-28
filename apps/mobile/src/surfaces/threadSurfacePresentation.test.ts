@@ -7,26 +7,26 @@ import {
 } from "./threadSurfacePresentation";
 
 describe("the surfaces a thread offers on the phone", () => {
-  it("offers the conversation and the host's browser, and names the mode it is in", () => {
+  it("labels every conversation Thread and keeps the host's surface restrictions", () => {
     const full = { session: { actsAsHostPerson: false, accessLevel: "full" as const } };
     expect(listMobileThreadSurfaces({ mode: "work", ...full })).toEqual([
-      { id: "chat", label: "Thread", reach: "interactive" },
+      { id: "conversation", label: "Thread", reach: "interactive" },
       { id: "browser", label: "Browser", reach: "interactive" },
       { id: "desktop", label: "Desktop", reach: "interactive" },
     ]);
     expect(
       listMobileThreadSurfaces({ mode: "chat", ...full }).map((surface) => surface.id),
-    ).toEqual(["chat", "browser"]);
-    expect(listMobileThreadSurfaces({ mode: "chat", ...full })[0]?.label).toBe("Chat");
+    ).toEqual(["conversation", "browser"]);
+    expect(listMobileThreadSurfaces({ mode: "chat", ...full })[0]?.label).toBe("Thread");
     // Standing unread or unreadable fails closed to read-only observable surfaces only.
     expect(listMobileThreadSurfaces({ mode: "code" })).toEqual([
-      { id: "chat", label: "Thread", reach: "read-only" },
+      { id: "conversation", label: "Thread", reach: "read-only" },
       { id: "browser", label: "Browser", reach: "read-only" },
       { id: "simulator", label: "Simulator", reach: "read-only" },
     ]);
   });
 
-  it("offers the Simulator for a Code thread the session can reach, and not for Chat or Work", () => {
+  it("offers the Simulator only for a checkout thread the session can reach", () => {
     const person = { session: { actsAsHostPerson: true, accessLevel: "full" as const } };
     expect(listMobileThreadSurfaces({ mode: "code", ...person })).toContainEqual({
       id: "simulator",
@@ -72,7 +72,7 @@ describe("the surfaces a thread offers on the phone", () => {
       mode: "chat",
       session: { actsAsHostPerson: false, accessLevel: "read-only" },
     });
-    expect(watching.find((surface) => surface.id === "chat")?.reach).toBe("read-only");
+    expect(watching.find((surface) => surface.id === "conversation")?.reach).toBe("read-only");
     const access = conversationComposerAccess(watching);
     expect(access.editable).toBe(false);
     expect(access.reason).toContain("Watching only");

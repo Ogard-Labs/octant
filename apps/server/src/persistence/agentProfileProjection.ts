@@ -90,7 +90,7 @@ export class AgentProfileProjection implements Projection {
       statement = connection.prepare(`
         SELECT payload_json
         FROM event_journal
-        WHERE aggregate_type = 'agent-profile'
+        WHERE stream = 'agent-profile'
           AND aggregate_id = ?
           AND event_name = 'agent.profile-created@1'
         ORDER BY global_sequence
@@ -111,7 +111,7 @@ export class AgentProfileProjection implements Projection {
       statement = connection.prepare(`
         SELECT aggregate_version
         FROM aggregate_heads
-        WHERE aggregate_type = ? AND aggregate_id = ?
+        WHERE stream = ? AND aggregate_id = ?
       `);
       this.#aggregateHeadByConnection.set(connection, statement);
     }

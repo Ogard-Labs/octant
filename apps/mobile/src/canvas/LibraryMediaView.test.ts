@@ -68,7 +68,7 @@ const listing = decodeArtifactLibraryListing({
       prompt: "Private prompt",
       jobId: "e4000000-0000-4000-8000-000000000001",
       attachmentId: "e4000000-0000-4000-8000-000000000002",
-      threadKind: "work-thread",
+      threadKind: "thread.folder",
       scopeId: "e4000000-0000-4000-8000-000000000003",
       size: 2,
       mime: "image/png",

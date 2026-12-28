@@ -258,7 +258,7 @@ export class AgentMilestoneEvents {
    * One row can stand for several events; they are returned together, so a
    * cursor never lands inside a row. `resume` is where to read from after
    * each event. `seen` holds the ids a subscription already delivered, since
-   * a Chat attempt repeats its answered questions on every later row.
+   * a folderless attempt repeats its answered questions on every later row.
    */
   batch(filter: MilestoneFilter, after: number, maxEvents: number, seen?: Set<string>) {
     const head = this.#journal.headSequence();
@@ -294,7 +294,7 @@ export class AgentMilestoneEvents {
   /** The rows of `row`'s aggregate just before it, oldest first. */
   readonly #earlier: EarlierRows = (row) => {
     const before = Number(row.aggregateVersion) - 1;
-    const count = Math.min(before, CHAT_QUESTION_LOOKBACK);
+    const count = Math.min(before, FOLDERLESS_QUESTION_LOOKBACK);
     return count < 1
       ? []
       : this.#journal.replayAggregate({
@@ -339,12 +339,12 @@ interface Fact {
 }
 
 /**
- * A Chat attempt that ends while it asks drops its question from the row that
+ * A folderless attempt that ends while it asks drops its question from the row that
  * ends it, so that row's own aggregate is read back this far for the question
  * the attempt was waiting on. While an attempt waits it writes nothing, so its
  * waiting row sits just before the row that ends it.
  */
-const CHAT_QUESTION_LOOKBACK = 64;
+const FOLDERLESS_QUESTION_LOOKBACK = 64;
 type EarlierRows = (row: EventEnvelope) => ReadonlyArray<EventEnvelope>;
 
 function milestonesOf(
@@ -410,7 +410,7 @@ function factsOf(row: EventEnvelope, earlier: EarlierRows): ReadonlyArray<Fact> 
 }
 
 const Id = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255));
-const ChatAttempt = Schema.Struct({
+const FolderlessAttempt = Schema.Struct({
   attempt: Schema.Struct({
     id: Id,
     turnId: Schema.optional(Id),
@@ -420,7 +420,7 @@ const ChatAttempt = Schema.Struct({
     answeredQuestions: Schema.optional(Schema.Array(Schema.Struct({ requestId: Id }))),
   }),
 });
-const WorkTurn = Schema.Struct({
+const FolderTurn = Schema.Struct({
   threadId: Id,
   turnId: Id,
   status: Schema.String,
@@ -434,7 +434,7 @@ const WorkRequest = Schema.Struct({
     detail: Schema.Struct({ kind: Schema.String }),
   }),
 });
-const CodeRuntimeWork = Schema.Struct({
+const CheckoutRuntimeWork = Schema.Struct({
   work: Schema.Struct({ id: Id, threadId: Id, kind: Schema.String, state: Schema.String }),
 });
 const CodeOperation = Schema.Struct({
@@ -507,14 +507,14 @@ function resolved(threadId: string, requestId: string, kind: "question" | "appro
 /** A stopped turn and the asks that stopped waiting, from the rows that record them. */
 function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): ReadonlyArray<Fact> {
   switch (row.eventName) {
-    case "chat.attempt-updated@1": {
-      const attempt = read(ChatAttempt, row.payload)?.attempt;
+    case "thread.text.attempt-updated@1": {
+      const attempt = read(FolderlessAttempt, row.payload)?.attempt;
       if (attempt === undefined) return [];
       const facts: Array<Fact> = (attempt.answeredQuestions ?? []).map((question) =>
         resolved(attempt.threadId, question.requestId, "question"),
       );
       // An attempt that ends while it still asks leaves the question unanswered.
-      if (CHAT_ENDED.includes(attempt.outcome)) {
+      if (FOLDERLESS_ENDED.includes(attempt.outcome)) {
         const left = questionLeftOpen(attempt.id, earlier(row));
         // An answer whose own row was never written still ends up listed here.
         const answered = (attempt.answeredQuestions ?? []).some(
@@ -531,14 +531,14 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
       }
       return facts;
     }
-    case "work.turn-updated@1": {
-      const turn = read(WorkTurn, row.payload);
+    case "thread.folder.turn-updated@1": {
+      const turn = read(FolderTurn, row.payload);
       // A fork's copy of a source turn stopped nowhere.
       return turn === undefined || turn.carried === true || turn.status !== "cancelled"
         ? []
         : [stopped(turn.threadId, turn.turnId, "cancelled")];
     }
-    case "work.request-recorded@1": {
+    case "thread.folder.request-recorded@1": {
       const frame = read(WorkRequest, row.payload);
       if (
         frame === undefined ||
@@ -556,13 +556,13 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
           ]
         : [];
     }
-    case "code.runtime-work-updated@1": {
-      const work = read(CodeRuntimeWork, row.payload)?.work;
+    case "thread.checkout.runtime-work-updated@1": {
+      const work = read(CheckoutRuntimeWork, row.payload)?.work;
       return work === undefined || work.kind !== "provider-turn" || work.state !== "interrupted"
         ? []
         : [stopped(work.threadId, work.id, "interrupted")];
     }
-    case "code.operation-event-recorded@1": {
+    case "thread.checkout.operation-event-recorded@1": {
       const frame = read(CodeOperation, row.payload);
       if (frame === undefined) return [];
       return frame.event.kind === "input-settled"
@@ -593,7 +593,7 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
   }
 }
 
-const CHAT_ENDED: ReadonlyArray<string> = ["completed", "failed", "cancelled", "interrupted"];
+const FOLDERLESS_ENDED: ReadonlyArray<string> = ["completed", "failed", "cancelled", "interrupted"];
 
 /** The question an attempt's newest earlier row still waited on, if any. */
 function questionLeftOpen(
@@ -602,8 +602,8 @@ function questionLeftOpen(
 ): string | undefined {
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index];
-    if (row?.eventName !== "chat.attempt-updated@1") continue;
-    const attempt = read(ChatAttempt, row.payload)?.attempt;
+    if (row?.eventName !== "thread.text.attempt-updated@1") continue;
+    const attempt = read(FolderlessAttempt, row.payload)?.attempt;
     if (attempt?.id === attemptId) return attempt.pendingQuestion?.requestId;
   }
   return undefined;
@@ -611,7 +611,7 @@ function questionLeftOpen(
 
 /** A pull request watch's wake, or a wake-up that waited for a merge. */
 function wakeOf(row: EventEnvelope): ReadonlyArray<Fact> {
-  if (row.eventName === "code.project-pull-request-watch-recorded@1") {
+  if (row.eventName === "checkout.project-pull-request-watch-recorded@1") {
     const watch = read(WatchWoke, row.payload);
     if (watch === undefined) return [];
     const repository = `${watch.target.repositoryOwner}/${watch.target.repositoryName}`;

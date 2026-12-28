@@ -11,9 +11,9 @@ import { describe, expect, it, vi } from "vitest";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ProjectDesktopRecipeSection } from "./ProjectDesktopRecipeSection";
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type CheckoutProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
 
-function project(desktopRecipe?: DesktopRecipe): CodeProjectSummary {
+function project(desktopRecipe?: DesktopRecipe): CheckoutProjectSummary {
   const summary = decodeProjectSummary({
     id: "80000000-0000-4000-8000-000000000001",
     type: "code",

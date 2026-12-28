@@ -1,9 +1,10 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
-  type CodeCommand,
-  type CodeSettings,
-  type CodeThread,
+  type CheckoutThreadCommand,
+  type CheckoutSettings,
+  type ThreadWithCheckout,
   type NativeHarnessSlot,
   type NativeHarnessSlotCandidate,
   type Project,
@@ -53,8 +54,8 @@ function slot(
   } as NativeHarnessSlot;
 }
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function checkoutThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -109,10 +110,11 @@ function harness(
     readonly reviewFlows?: CoordinatorServicePorts["readReviewFlows"];
   } = {},
 ) {
-  const threads = new Map<string, CodeThread>([
-    [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
+  const threads = new Map<string, ThreadWithCheckout>([
+    [COORDINATOR, checkoutThread(COORDINATOR, { coordinator: true, messageWake: true })],
   ]);
-  const executed: Array<{ readonly command: CodeCommand; readonly context: unknown }> = [];
+  const executed: Array<{ readonly command: CheckoutThreadCommand; readonly context: unknown }> =
+    [];
   const hostTurns: Array<{ readonly threadId: string; readonly prompt: string }> = [];
   const proposals: Array<{ readonly workerOptions: Record<string, unknown> }> = [];
   const downMarks: string[] = [];
@@ -127,7 +129,7 @@ function harness(
   let turnCount = 0;
   const self = {
     slots,
-    settings: undefined as CodeSettings | undefined,
+    settings: undefined as CheckoutSettings | undefined,
     latest: new Map<string, string>(),
     /** The admission's answer to the next host turns, when it refuses them. */
     refuseHostTurns: undefined as string | undefined,
@@ -157,10 +159,10 @@ function harness(
           bindingRevisionId: "70000000-0000-4000-8000-000000000001",
         } as never;
       }
-      if (command.kind === "create-managed-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.createManaged) {
         threads.set(
           String(command.threadId),
-          codeThread(String(command.threadId), {
+          checkoutThread(String(command.threadId), {
             coordinatorThreadId: COORDINATOR,
             providerInstanceId: command.providerInstanceId,
             modelId: command.modelId,
@@ -246,7 +248,7 @@ function start(fields: Record<string, unknown>) {
 }
 
 function created(h: ReturnType<typeof harness>) {
-  return h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+  return h.executed.find((entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged);
 }
 
 describe("choosing a worker's model from the roles", () => {
@@ -366,7 +368,7 @@ describe("choosing a worker's model from the roles", () => {
     const h = harness(standardRoles);
     h.threads.set(
       EARLIER,
-      codeThread(EARLIER, {
+      checkoutThread(EARLIER, {
         coordinatorThreadId: COORDINATOR,
         coordinatorChoice: { role: "default", rank: "main" },
       }),
@@ -383,7 +385,7 @@ describe("choosing a worker's model from the roles", () => {
     const h = harness(standardRoles);
     h.threads.set(
       EARLIER,
-      codeThread(EARLIER, { coordinatorThreadId: COORDINATOR, modelId: "sonnet" }),
+      checkoutThread(EARLIER, { coordinatorThreadId: COORDINATOR, modelId: "sonnet" }),
     );
     await h.service.start(start({ task: "review", size: "normal", reviews: EARLIER }));
     expect(created(h)?.command).toMatchObject({ providerInstanceId: OPENAI });
@@ -526,7 +528,7 @@ describe("choosing a worker's model from the roles", () => {
 
   it("keeps the request's filters on an ask-first proposal", async () => {
     const h = harness([slot("default", [sonnet]), slot("slow", [astra], true)]);
-    h.threads.set(EARLIER, codeThread(EARLIER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(EARLIER, checkoutThread(EARLIER, { coordinatorThreadId: COORDINATOR }));
     await h.service.start(
       start({ task: "review", size: "normal", reviews: EARLIER, needsImages: true }),
     );
@@ -739,7 +741,7 @@ describe("naming a review flow on a start", () => {
       const h = withFlows();
       h.threads.set(
         EARLIER,
-        codeThread(EARLIER, {
+        checkoutThread(EARLIER, {
           coordinatorThreadId: COORDINATOR,
           coordinatorChoice: { role: retriedRole, rank: "main" },
         }),
@@ -780,7 +782,9 @@ describe("naming a review flow on a start", () => {
     });
 
     const proposing = withFlows();
-    proposing.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    proposing.settings = {
+      coordinatorStarting: "propose-for-approval",
+    } as unknown as CheckoutSettings;
     await proposing.service.start(start({ task: "feature", size: "normal", flow: "normal" }));
     expect(created(proposing)).toBeUndefined();
     expect(proposing.proposals[0]?.workerOptions).toMatchObject({ flow: "Normal" });
@@ -817,7 +821,7 @@ describe("naming a review flow on a start", () => {
 
   it("answers flow-unavailable for a Project with flows off, for a review and for a linked worker, each saying which", async () => {
     const off = withFlows();
-    off.settings = { reviewFlowsByProject: { [PROJECT]: "off" } } as unknown as CodeSettings;
+    off.settings = { reviewFlowsByProject: { [PROJECT]: "off" } } as unknown as CheckoutSettings;
     const projectOff = await off.service.start(
       start({ task: "feature", size: "normal", flow: "Normal" }),
     );
@@ -833,7 +837,7 @@ describe("naming a review flow on a start", () => {
     expect(created(off)?.context).not.toHaveProperty("coordinatorFlow");
 
     const h = withFlows();
-    h.threads.set(EARLIER, codeThread(EARLIER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(EARLIER, checkoutThread(EARLIER, { coordinatorThreadId: COORDINATOR }));
     const review = await h.service.start(
       start({ task: "review", size: "normal", reviews: EARLIER, flow: "Normal" }),
     );
@@ -903,7 +907,7 @@ describe("continuing a running worker on its role's fallback", () => {
     const h = harness(slots);
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         modelId: "sonnet",
         coordinatorChoice: { role: "default", rank: "main" },

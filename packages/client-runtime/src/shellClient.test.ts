@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeShellBootstrap,
   decodeShellCommand,
@@ -10,8 +11,8 @@ import { createShellClient, ShellClientFailure } from "./shellClient";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000501");
 const capability = "A".repeat(43);
 const settings = {
-  chatEnabled: true,
-  workEnabled: true,
+  textThreadsEnabled: true,
+  folderThreadsEnabled: true,
   sidebarWidth: 280,
   contextSidebarWidth: 360,
   lastContextSurface: "code-environment" as const,
@@ -276,7 +277,7 @@ async function rejectedFailure(request: Promise<unknown>): Promise<ShellClientFa
   throw new Error("Expected shell request to reject.");
 }
 
-function pane(seed: string, mode: "chat" | "work" | "code") {
+function pane(seed: string, mode: ThreadRoute) {
   return {
     kind: "pane" as const,
     nodeId: seed,

@@ -1,26 +1,25 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
-  decodeWorkThreadId,
   type ThreadHelperModel,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { unnamedHelperModelOf } from "./agentRuns";
 
 const project = decodeProjectId("00000000-0000-4000-8000-00000000c040");
-const chat = decodeChatThreadId("00000000-0000-4000-8000-00000000c010");
+const chat = decodeThreadId("00000000-0000-4000-8000-00000000c010");
 const code = {
-  ordinary: decodeCodeThreadId("00000000-0000-4000-8000-00000000c030"),
-  coordinator: decodeCodeThreadId("00000000-0000-4000-8000-00000000c031"),
-  worker: decodeCodeThreadId("00000000-0000-4000-8000-00000000c032"),
+  ordinary: decodeThreadId("00000000-0000-4000-8000-00000000c030"),
+  coordinator: decodeThreadId("00000000-0000-4000-8000-00000000c031"),
+  worker: decodeThreadId("00000000-0000-4000-8000-00000000c032"),
 };
 const work = {
-  ordinary: decodeWorkThreadId("00000000-0000-4000-8000-00000000c050"),
-  coordinator: decodeWorkThreadId("00000000-0000-4000-8000-00000000c051"),
-  worker: decodeWorkThreadId("00000000-0000-4000-8000-00000000c052"),
+  ordinary: decodeThreadId("00000000-0000-4000-8000-00000000c050"),
+  coordinator: decodeThreadId("00000000-0000-4000-8000-00000000c051"),
+  worker: decodeThreadId("00000000-0000-4000-8000-00000000c052"),
 };
 const pickedModel: ThreadHelperModel = {
   kind: "model",
@@ -31,7 +30,7 @@ const pickedModel: ThreadHelperModel = {
 
 /** What the host reads for one helper start: every thread here stores the same choice. */
 function unnamed(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: unknown;
   readonly stored: ThreadHelperModel | undefined;
   readonly helpersOfStartedThreads?: "thread-model" | "model-roles" | undefined;
@@ -40,9 +39,9 @@ function unnamed(input: {
   const helperModel = input.stored === undefined ? {} : { helperModel: input.stored };
   return unnamedHelperModelOf({
     persistence: {
-      readChatThread: (id: unknown) =>
+      readThreadWithoutFolder: (id: unknown) =>
         String(id) === String(chat) ? { id, ...helperModel } : undefined,
-      readCodeThread: (id: unknown) =>
+      readThreadWithCheckout: (id: unknown) =>
         Object.values(code).some((known) => String(known) === String(id))
           ? {
               id,
@@ -54,7 +53,7 @@ function unnamed(input: {
             }
           : undefined,
     } as never,
-    workThreadProjection: {
+    folderThreadProjection: {
       read: (id: unknown) =>
         Object.values(work).some((known) => String(known) === String(id))
           ? {

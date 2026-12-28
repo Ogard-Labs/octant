@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_IMPORTED_PROVIDER_FOLDERS,
   type DiscoveredFolderProvider,
@@ -168,7 +169,8 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
   providerScanRef.current = providerScan;
   const onImportingChangeRef = useRef(props.onImportingChange);
   onImportingChangeRef.current = props.onImportingChange;
-  const scanAllowed = props.mode === "code" && providerScan !== undefined && !providerScan.strict;
+  const scanAllowed =
+    props.mode === THREAD_ROUTE.checkout && providerScan !== undefined && !providerScan.strict;
 
   const [scanState, setScanState] = useState<ScanState>({ status: "idle" });
   const [tickedIds, setTickedIds] = useState<ReadonlySet<string>>(() => new Set());

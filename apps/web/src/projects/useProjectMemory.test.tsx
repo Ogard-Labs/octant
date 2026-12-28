@@ -10,7 +10,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useProjectMemory } from "./useProjectMemory";
 
-const chatId = decodeProjectId("00000000-0000-4000-8000-000000000801");
+const folderlessThreadId = decodeProjectId("00000000-0000-4000-8000-000000000801");
 const codeId = decodeProjectId("00000000-0000-4000-8000-000000000802");
 const memoryId = decodeMemoryEntryId("00000000-0000-4000-8000-000000000821");
 
@@ -57,11 +57,13 @@ describe("useProjectMemory", () => {
 
     let first!: Promise<void>;
     act(() => {
-      first = result.current.load(chatId);
+      first = result.current.load(folderlessThreadId);
     });
     expect(result.current.status).toBe("loading");
     await act(async () => result.current.load(codeId));
-    await act(async () => older.resolve({ projectId: chatId, active: [], history: [] }));
+    await act(async () =>
+      older.resolve({ projectId: folderlessThreadId, active: [], history: [] }),
+    );
     await first;
 
     expect(result.current.memory?.projectId).toBe(codeId);
@@ -72,15 +74,15 @@ describe("useProjectMemory", () => {
   it("sends versioned mutations for the loaded Project without source content", async () => {
     const api = client();
     vi.mocked(api.memory).mockResolvedValue({
-      projectId: chatId,
+      projectId: folderlessThreadId,
       active: [
         {
           id: memoryId,
-          projectId: chatId,
+          projectId: folderlessThreadId,
           kind: "decision",
           content: "Keep memory explicit.",
           provenance: { kind: "user-authored" },
-          author: { kind: "local-user", actorId: chatId as never },
+          author: { kind: "local-user", actorId: folderlessThreadId as never },
           status: "active",
           version: 3 as never,
           createdAt: "2026-07-14T08:00:00.000Z" as never,
@@ -95,14 +97,14 @@ describe("useProjectMemory", () => {
     } as MemoryCommandResult);
     const { result } = renderHook(() => useProjectMemory(api));
 
-    await act(async () => result.current.load(chatId));
+    await act(async () => result.current.load(folderlessThreadId));
     await act(async () => result.current.transfer(memoryId, codeId));
 
     expect(api.memory).toHaveBeenCalledWith(codeId);
     expect(api.executeMemory).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "transfer-memory-entry",
-        sourceProjectId: chatId,
+        sourceProjectId: folderlessThreadId,
         sourceEntryId: memoryId,
         destinationProjectId: codeId,
       }),
@@ -113,10 +115,10 @@ describe("useProjectMemory", () => {
   it("does not keep a closed Overview's in-flight mutation on screen", async () => {
     const api = client();
     const mutation = deferred<MemoryCommandResult>();
-    vi.mocked(api.memory).mockResolvedValue(emptyView(chatId));
+    vi.mocked(api.memory).mockResolvedValue(emptyView(folderlessThreadId));
     vi.mocked(api.executeMemory).mockImplementationOnce(() => mutation.promise);
     const { result } = renderHook(() => useProjectMemory(api));
-    await act(async () => result.current.load(chatId));
+    await act(async () => result.current.load(folderlessThreadId));
 
     let command!: Promise<boolean>;
     act(() => {

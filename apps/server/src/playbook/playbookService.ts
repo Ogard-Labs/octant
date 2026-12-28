@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { EventActor, UtcTimestamp } from "@octant/contracts";
 import {
   decodeAgentRunId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   MAX_PROVIDER_TOOL_RESULT_BYTES,
 } from "@octant/contracts";
@@ -147,18 +148,22 @@ export class PlaybookService {
   }
 
   /**
-   * The playbook port a turn gets: only a Code thread in a Project that
+   * The playbook port a turn gets: only a checkout thread in a Project that
    * coordinates now. Helpers and workers never coordinate, so they never get
    * it; the role is read again on every call.
    */
   portForTurn(input: {
-    readonly mode: "code" | "chat";
+    readonly mode: typeof THREAD_ROUTE.checkout | typeof THREAD_ROUTE.text;
     readonly threadId: string;
     readonly projectId: string | null;
     readonly isCoordinator: (threadId: string) => boolean;
   }): PlatformPlaybooksHostPort | undefined {
     const { projectId, threadId } = input;
-    if (input.mode !== "code" || projectId === null || !input.isCoordinator(threadId)) {
+    if (
+      input.mode !== THREAD_ROUTE.checkout ||
+      projectId === null ||
+      !input.isCoordinator(threadId)
+    ) {
       return undefined;
     }
     return this.portFor({
@@ -681,7 +686,7 @@ export class PlaybookService {
       {
         kind: "start",
         playbookRunId,
-        threadId: decodeCodeThreadId(threadId),
+        threadId: decodeThreadId(threadId),
         playbook,
         at: this.#at(),
         ...(startedBy === undefined ? {} : { startedBy }),

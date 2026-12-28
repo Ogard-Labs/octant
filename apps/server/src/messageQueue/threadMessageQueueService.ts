@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { threadRouteForStream } from "../persistence/threadIdentity";
 import { randomUUID } from "node:crypto";
 import {
   UtcTimestamp,
@@ -8,7 +10,7 @@ import {
   MAX_THREAD_MESSAGE_QUEUE_ITEMS,
   MAX_THREAD_MESSAGE_QUEUE_BYTES,
   MAX_THREAD_MESSAGE_QUEUE_ITEM_BYTES,
-  decodeChatDeleted,
+  decodeFolderlessThreadDeleted,
   decodeThreadMessageQueueScope,
   decodeThreadRetentionThreadPurged,
   THREAD_RETENTION_EVENT_NAMES,
@@ -877,7 +879,8 @@ export class ThreadMessageQueueService {
       return;
     }
     this.#unsteerable.delete(head.messageId);
-    const codeOperationId = scope.mode === "code" ? decodeCodeOperationId(randomUUID()) : undefined;
+    const codeOperationId =
+      scope.mode === THREAD_ROUTE.checkout ? decodeCodeOperationId(randomUUID()) : undefined;
     if (
       this.#store.write({
         ...state,
@@ -1151,7 +1154,7 @@ export class ThreadMessageQueueService {
       if (event.eventVersion !== 1) continue;
       if (
         event.aggregateType === "thread-message-queue" ||
-        event.eventName === "chat.deleted@1" ||
+        event.eventName === "thread.text.deleted@1" ||
         event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged
       ) {
         this.#store.invalidateScopes();
@@ -1159,13 +1162,16 @@ export class ThreadMessageQueueService {
       const wakeScope = queueScopeForEvent(event);
       if (wakeScope !== undefined) changed.set(queueId(wakeScope), wakeScope);
       if (
-        event.eventName !== "chat.deleted@1" &&
+        event.eventName !== "thread.text.deleted@1" &&
         event.eventName !== THREAD_RETENTION_EVENT_NAMES.threadPurged
       )
         continue;
       const deleted =
-        event.eventName === "chat.deleted@1"
-          ? { mode: "chat", threadId: decodeChatDeleted(event.payload).threadId }
+        event.eventName === "thread.text.deleted@1"
+          ? {
+              mode: THREAD_ROUTE.text,
+              threadId: decodeFolderlessThreadDeleted(event.payload).threadId,
+            }
           : decodeThreadRetentionThreadPurged(event.payload);
       const scope = decodeThreadMessageQueueScope({
         mode: deleted.mode,
@@ -1336,57 +1342,55 @@ function queueScopeForEvent(
       const current = eventField(eventField(payload, "state"), "scope");
       return current === undefined ? undefined : decodeThreadMessageQueueScope(current);
     }
-    case "chat.thread-created@1":
-    case "chat.thread-updated@1":
-    case "chat.thread-rewound@1":
-      return scope("chat", eventField(eventField(payload, "thread"), "id"));
-    case "chat.turn-created@1":
-      return scope("chat", eventField(eventField(payload, "turn"), "threadId"));
-    case "chat.attempt-updated@1": {
+    case "thread.created@1":
+    case "thread.updated@1": {
+      const mode = threadRouteForStream(event.aggregateType);
+      return mode === undefined ? undefined : scope(mode, event.aggregateId);
+    }
+    case "thread.transcript-rewound@1":
+      return scope(THREAD_ROUTE.text, eventField(eventField(payload, "thread"), "id"));
+    case "thread.text.turn-created@1":
+      return scope(THREAD_ROUTE.text, eventField(eventField(payload, "turn"), "threadId"));
+    case "thread.text.attempt-updated@1": {
       const attempt = eventField(payload, "attempt");
       const outcome = eventField(attempt, "outcome");
       return outcome === "completed" ||
         outcome === "failed" ||
         outcome === "interrupted" ||
         outcome === "cancelled"
-        ? scope("chat", eventField(attempt, "threadId"))
+        ? scope(THREAD_ROUTE.text, eventField(attempt, "threadId"))
         : undefined;
     }
-    case "work.thread-created@1":
-    case "work.thread-updated@1":
-    case "work.thread-completion-confirmed@1":
-      return scope("work", eventField(eventField(payload, "thread"), "id"));
-    case "work.turn-accepted@1":
-      return scope("work", eventField(payload, "threadId"));
-    case "work.turn-updated@1": {
+    case "thread.completion-confirmed@1":
+      return scope(THREAD_ROUTE.folder, eventField(eventField(payload, "thread"), "id"));
+    case "thread.folder.turn-accepted@1":
+      return scope(THREAD_ROUTE.folder, eventField(payload, "threadId"));
+    case "thread.folder.turn-updated@1": {
       const status = eventField(payload, "status");
       // A fork's carried copy of a source turn is not a turn that settled here.
       if (eventField(payload, "carried") === true) return undefined;
       return status === "completed" || status === "cancelled" || status === "failed"
-        ? scope("work", eventField(payload, "threadId"))
+        ? scope(THREAD_ROUTE.folder, eventField(payload, "threadId"))
         : undefined;
     }
-    case "code.thread-created@1":
-    case "code.thread-updated@1":
-      return scope("code", eventField(eventField(payload, "thread"), "id"));
-    case "code.runtime-work-updated@1": {
+    case "thread.checkout.runtime-work-updated@1": {
       const work = eventField(payload, "work");
       const state = eventField(work, "state");
       return state === "completed" ||
         state === "failed" ||
         state === "interrupted" ||
         state === "ambiguous"
-        ? scope("code", eventField(work, "threadId"))
+        ? scope(THREAD_ROUTE.checkout, eventField(work, "threadId"))
         : undefined;
     }
-    case "code.operation-event-recorded@1": {
+    case "thread.checkout.operation-event-recorded@1": {
       const frame = eventField(payload, "event");
       const kind = eventField(frame, "kind");
       const state = eventField(frame, "state");
       return kind === "operation-result" ||
         (kind === "operation-state" &&
           (state === "completed" || state === "failed" || state === "interrupted"))
-        ? scope("code", eventField(payload, "threadId"))
+        ? scope(THREAD_ROUTE.checkout, eventField(payload, "threadId"))
         : undefined;
     }
     case "context.compaction-completed@1":
@@ -1399,12 +1403,12 @@ function queueScopeForEvent(
       );
       const kind = eventField(subject, "aggregateType");
       const id = eventField(subject, "aggregateId");
-      return kind === "chat-thread"
-        ? scope("chat", id)
-        : kind === "work-thread"
-          ? scope("work", id)
-          : kind === "code-thread"
-            ? scope("code", id)
+      return kind === "thread.text"
+        ? scope(THREAD_ROUTE.text, id)
+        : kind === "thread.folder"
+          ? scope(THREAD_ROUTE.folder, id)
+          : kind === "thread.checkout"
+            ? scope(THREAD_ROUTE.checkout, id)
             : undefined;
     }
     default:

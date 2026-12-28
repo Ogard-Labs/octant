@@ -26,10 +26,10 @@ function json(data: unknown, status: number, origin: string | null): Response {
 }
 
 export interface ThreadPlanAccessLookup {
-  readonly readWorkThread: (
+  readonly readThreadWithFolderGrant: (
     threadId: string,
   ) => { readonly projectId: string; readonly lifecycle: string } | undefined;
-  readonly readCodeThread: (
+  readonly readThreadWithCheckout: (
     threadId: string,
   ) => { readonly projectId: string; readonly lifecycle: string } | undefined;
   readonly projectIsActive: (projectId: string) => boolean;
@@ -41,7 +41,7 @@ export interface ThreadPlanAccessLookup {
  * Authorizes Thread Plan reads and commands for both local windows and paired
  * remote devices. Local windows must hold the owning Project in that mode's
  * workspace; paired devices have no persisted window workspace and instead
- * reach active Work or Code threads belonging to active Projects (matching
+ * reach active folder or checkout threads belonging to active Projects (matching
  * `playbookRoutes.ts`).
  */
 export function authorizeThreadPlanAccess(
@@ -52,12 +52,12 @@ export function authorizeThreadPlanAccess(
     readonly principal: ClientPrincipal;
   },
 ): boolean {
-  const work = lookup.readWorkThread(input.threadId);
+  const work = lookup.readThreadWithFolderGrant(input.threadId);
   if (work !== undefined && work.lifecycle === "active" && lookup.projectIsActive(work.projectId)) {
     if (input.principal.kind === "remote-device") return true;
     return lookup.windowHoldsWorkProject(input.windowId, work.projectId);
   }
-  const code = lookup.readCodeThread(input.threadId);
+  const code = lookup.readThreadWithCheckout(input.threadId);
   if (code !== undefined && code.lifecycle === "active" && lookup.projectIsActive(code.projectId)) {
     if (input.principal.kind === "remote-device") return true;
     return lookup.windowHoldsCodeProject(input.windowId, code.projectId);

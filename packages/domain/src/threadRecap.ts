@@ -1,14 +1,14 @@
 import {
   MAX_THREAD_RECAP_EXCERPT_LENGTH,
   type MentionableThreadId,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadMentionTranscriptEntry,
   type ThreadRecap,
 } from "@octant/contracts";
 
 export interface ThreadRecapSource {
   readonly threadId: MentionableThreadId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   /** Oldest first, as the owning mode's transcript reader returns it. */
   readonly transcript: ReadonlyArray<ThreadMentionTranscriptEntry>;

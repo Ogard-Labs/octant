@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema } from "effect";
 import {
   NonEmptyTrimmedString,
@@ -5,12 +6,12 @@ import {
   PositiveInt,
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
-import { CodeEvidenceReference, PreviewableImageMediaType } from "./code";
+import { CodeEvidenceReference, PreviewableImageMediaType } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 import { PreviewHostId, PreviewOpaqueRef, PreviewTargetId } from "./previews";
 import { ProjectId } from "./projects";
 import { WorkArtifactFormat, WorkArtifactId } from "./workArtifacts";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 
 /**
  * Bound on one listing response. A Work folder is a person's documents
@@ -86,13 +87,13 @@ export const WorkFileListingEntry = Schema.Union([
 export type WorkFileListingEntry = typeof WorkFileListingEntry.Type;
 
 /**
- * One bounded, ephemeral listing of the folder bound to a Work thread's
+ * One bounded, ephemeral listing of the folder bound to a folder thread's
  * Project. `truncated` is authoritative: the panel must tell the user the
  * listing is incomplete rather than presenting a partial walk as the folder.
  */
 export const WorkFileListing = Schema.Struct({
   kind: Schema.Literal("work-file-listing"),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   /** Absent when the listing starts at the bound folder itself. */
   directory: Schema.optional(NonEmptyTrimmedString),
@@ -202,7 +203,7 @@ export const WorkCitedFileResult = Schema.Union([
 export type WorkCitedFileResult = typeof WorkCitedFileResult.Type;
 
 export const WorkCitedFileResultEnvelope = Schema.Struct({
-  kind: Schema.Literal("work-cited-file-result"),
+  kind: Schema.Literal(THREAD_PROTOCOL.folderCitedFileResult),
   result: WorkCitedFileResult,
 });
 export type WorkCitedFileResultEnvelope = typeof WorkCitedFileResultEnvelope.Type;

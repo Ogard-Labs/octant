@@ -50,7 +50,7 @@ async function main(): Promise<void> {
             "apps/server",
             "test",
             "--",
-            "src/code/codeProjectPullRequestFakeGh.test.ts",
+            "src/checkout/codeProjectPullRequestFakeGh.test.ts",
           ],
           180_000,
         );

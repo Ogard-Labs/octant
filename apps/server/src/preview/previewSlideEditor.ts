@@ -1,7 +1,7 @@
-import { OfficePackage } from "../work/workOfficePackage";
-import { localSlides } from "../work/workOfficeTextRevision";
-import { isOfficeXmlText, requireOffice } from "../work/workOfficeXml";
-import { reviseSpeakerNotes } from "../work/workSpeakerNotes";
+import { OfficePackage } from "../folder/workOfficePackage";
+import { localSlides } from "../folder/workOfficeTextRevision";
+import { isOfficeXmlText, requireOffice } from "../folder/workOfficeXml";
+import { reviseSpeakerNotes } from "../folder/workSpeakerNotes";
 import { DEFAULT_SLIDES_BUDGET, parseSlides } from "./previewSlidesChunker";
 
 // Only the local editor includes these lines. Prefix every paragraph so even

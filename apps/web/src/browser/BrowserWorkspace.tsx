@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/browser-feedback.css";
 import "../styles/browser-workspace.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -49,7 +51,7 @@ import {
   MAX_BROWSER_TABS_PER_CONTEXT,
 } from "@octant/contracts/browser-automation";
 import type { ToolActionRequest } from "@octant/contracts/tool-actions";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { LocalServerOpenTarget, LocalServerSnapshot } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { WorkspaceTab } from "@octant/contracts/shell";
@@ -172,7 +174,7 @@ export interface BrowserWorkspaceProps {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   /**
-   * The Code thread's Project. With it, a Browser that has no page yet offers
+   * The checkout thread's Project. With it, a Browser that has no page yet offers
    * the servers running for that checkout instead of a placeholder address.
    */
   readonly projectId?: ProjectId;
@@ -184,7 +186,7 @@ export interface BrowserWorkspaceProps {
    */
   readonly onDockResearch?: (request: {
     readonly threadId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
   }) => void;
   /** Reports the isolated context created by a repeatable dock tab. */
   readonly onContextCreated?: (contextId: BrowserContextId) => void;
@@ -835,31 +837,31 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [elementPicking.pointing, pickingCancel]);
   const pointingAny = feedbackPointing.pointing || elementPicking.pointing;
-  const codeThreadId = useMemo(
+  const checkoutThreadId = useMemo(
     () =>
-      props.tab.mode === "code" && props.tab.threadId !== undefined
-        ? decodeCodeThreadId(String(props.tab.threadId))
+      props.tab.mode === THREAD_ROUTE.checkout && props.tab.threadId !== undefined
+        ? decodeThreadId(String(props.tab.threadId))
         : undefined,
     [props.tab.mode, props.tab.threadId],
   );
   // Watched only while no page is open: once one is, the address bar is the
   // person's, and the Environment tab is where servers are watched live.
   const localServers = useLocalServersController({
-    enabled: codeThreadId !== undefined && !activeContext,
+    enabled: checkoutThreadId !== undefined && !activeContext,
     poll: !activeContext,
-    ...(codeThreadId === undefined ? {} : { threadId: codeThreadId }),
+    ...(checkoutThreadId === undefined ? {} : { threadId: checkoutThreadId }),
     ...(props.projectId === undefined ? {} : { projectId: props.projectId }),
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
   });
   const serverSuggestions = useMemo(
     () =>
-      codeThreadId !== undefined &&
+      checkoutThreadId !== undefined &&
       localServers.snapshot !== undefined &&
-      String(localServers.snapshot.threadId) === String(codeThreadId)
+      String(localServers.snapshot.threadId) === String(checkoutThreadId)
         ? openableServers(localServers.snapshot)
         : [],
-    [codeThreadId, localServers.snapshot],
+    [checkoutThreadId, localServers.snapshot],
   );
   const [recentPages, setRecentPages] = useState(() => readRecentBrowserPages());
   // A running server is already offered under Local; its address is not
@@ -1153,7 +1155,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         className="browser-workspace browser-workspace--state"
       >
         <ToolUnavailable
-          reason="Open it from a Work or Code thread. A page is isolated to the thread that owns it."
+          reason="Open it from a thread with folder access. A page is isolated to the thread that owns it."
           title="Browser needs a thread"
           tool="browser"
         />
@@ -1534,7 +1536,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   async function addMarkupToMessage(file: File): Promise<void> {
     if (props.tab.threadId === undefined) return;
     setMarkupNotice(undefined);
-    // The hand-off can outlast this drawing: the Code composer uploads the
+    // The hand-off can outlast this drawing: the checkout composer uploads the
     // picture before it answers. A drawing the person closed meanwhile, or a
     // new one they opened, is not closed or told about the old picture.
     const drawing = markupRequest.current;
@@ -2313,7 +2315,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const sideBySide = browserPages?.onSideBySide;
   // One predicate for the more menu's Login permission item and the control that
   // answers it: a live native page or a person-paired device holding a native
-  // page in a Work or Code thread has a review to open. A headless page has no
+  // page in a folder or checkout thread has a review to open. A headless page has no
   // brokered fill, so the host refuses it there.
   const credentialContext =
     (nativeContext ||
@@ -2321,7 +2323,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     activeContext &&
     props.client.manageCredentialUse !== undefined &&
     snapshot?.context !== undefined &&
-    (snapshot.context.authority.mode === "work" || snapshot.context.authority.mode === "code")
+    (snapshot.context.authority.mode === THREAD_ROUTE.folder ||
+      snapshot.context.authority.mode === THREAD_ROUTE.checkout)
       ? {
           contextId: snapshot.context.contextId,
           threadId: snapshot.context.threadId,
@@ -3391,7 +3394,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               dataUrl={markupPicture}
               initialTool={markupTool}
               notice={markupNotice}
-              onAddToChat={addMarkupToMessage}
+              onAddToThread={addMarkupToMessage}
               onClose={closeMarkup}
             />
           )}
@@ -3413,7 +3416,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             dataUrl={markupPicture}
             initialTool={markupTool}
             notice={markupNotice}
-            onAddToChat={addMarkupToMessage}
+            onAddToThread={addMarkupToMessage}
             onClose={closeMarkup}
           />
         </div>

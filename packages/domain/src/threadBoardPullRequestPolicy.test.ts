@@ -1,5 +1,5 @@
 import { decodeProjectId, UtcTimestamp } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
@@ -7,12 +7,12 @@ import {
   composeThreadNavigationPullRequestSummaries,
   deriveConservativeReadyToMerge,
   deriveThreadBoardPullRequestState,
-  matchPullRequestRowsToCodeThread,
+  matchPullRequestRowsToCheckoutThread,
 } from "./threadBoardPullRequestPolicy";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
-const otherThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
+const otherThreadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 function row(overrides: {
@@ -44,7 +44,7 @@ function row(overrides: {
     checks: overrides.checks ?? "passing",
     review: overrides.review ?? "approved",
     linkedThreads: (overrides.linkedThreadIds ?? [String(threadId)]).map((id) => ({
-      threadId: decodeCodeThreadId(id),
+      threadId: decodeThreadId(id),
       title: "Linked thread",
     })),
   };
@@ -116,8 +116,8 @@ describe("thread board pull-request policy", () => {
     ).toBe(false);
   });
 
-  it("matches project pull-request rows to a Code thread by linked-thread evidence", () => {
-    const matches = matchPullRequestRowsToCodeThread({
+  it("matches project pull-request rows to a checkout thread by linked-thread evidence", () => {
+    const matches = matchPullRequestRowsToCheckoutThread({
       threadId: String(threadId),
       rows: [
         row({ number: 12, linkedThreadIds: [String(threadId)] }),

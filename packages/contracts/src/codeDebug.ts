@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeProjectFilePath, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeProjectFilePath } from "./checkoutThreads";
 import {
   ExtensionComponentId,
   ExtensionContentDigest,
@@ -12,7 +13,7 @@ import { ProjectId } from "./projects";
 import type { ProviderToolDefinition } from "./providers";
 
 /**
- * Debug configurations for a Code thread: Octant's own record of what a debug
+ * Debug configurations for a checkout thread: Octant's own record of what a debug
  * session runs. Canonical: docs/design/language-services.md § Debug
  * configurations.
  *
@@ -307,12 +308,12 @@ export const CODE_DEBUG_CONFIGURATION_AGGREGATE = "code-debug-configuration";
 export const CODE_DEBUG_SESSION_AGGREGATE = "code-debug-session";
 export const CODE_DEBUG_EGRESS_AGGREGATE = "code-debug-egress";
 export const CODE_DEBUG_EVENT_NAMES = {
-  configurationApproved: "code.debug-configuration-approved@1",
-  sessionStarted: "code.debug-session-started@1",
-  sessionEnded: "code.debug-session-ended@1",
-  egressLaunchStarted: "code.debug-egress-launch-started@1",
-  egressDecisionsRecorded: "code.debug-egress-decisions-recorded@1",
-  egressLaunchSummarized: "code.debug-egress-launch-summarized@1",
+  configurationApproved: "checkout.debug-configuration-approved@1",
+  sessionStarted: "checkout.debug-session-started@1",
+  sessionEnded: "checkout.debug-session-ended@1",
+  egressLaunchStarted: "checkout.debug-egress-launch-started@1",
+  egressDecisionsRecorded: "checkout.debug-egress-decisions-recorded@1",
+  egressLaunchSummarized: "checkout.debug-egress-launch-summarized@1",
 } as const;
 
 /** One adapter in one reviewed package state: what a confirmation covers. */
@@ -348,7 +349,7 @@ export type CodeDebugConfigurationApproved = typeof CodeDebugConfigurationApprov
 export const CodeDebugSessionStarted = Schema.Struct({
   sessionId: CodeDebugSessionId,
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   configurationDigest: CodeDebugConfigurationDigest,
   network: Schema.Literals(["proxied", "allow"]),
@@ -366,7 +367,7 @@ export type CodeDebugSessionStarted = typeof CodeDebugSessionStarted.Type;
 export const CodeDebugSessionEnded = Schema.Struct({
   sessionId: CodeDebugSessionId,
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   configurationDigest: CodeDebugConfigurationDigest,
   endReason: CodeDebugSessionEndReason,
   /** How many child processes the session attached over its life, as a count only. */
@@ -378,7 +379,7 @@ export const CodeDebugSessionEnded = Schema.Struct({
 });
 export type CodeDebugSessionEnded = typeof CodeDebugSessionEnded.Type;
 
-const threadScope = { threadId: CodeThreadId, checkoutId: CodeCheckoutId };
+const threadScope = { threadId: ThreadId, checkoutId: CodeCheckoutId };
 
 /**
  * What the Run and debug panel lists: the effective adapters, the

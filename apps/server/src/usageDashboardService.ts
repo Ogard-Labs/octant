@@ -1,3 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import { readThreadProject } from "./persistence/threadIdentity";
 import type {
   UsageAttributionEntry,
   UsageDashboardRequest,
@@ -258,21 +261,6 @@ function resolveProjectId(
   }
   cacheStats?.recordMiss("usage-project-resolution");
 
-  const ownership: Record<string, string | undefined> = {
-    "chat-thread": "SELECT project_id FROM chat_thread_projection WHERE thread_id = ?",
-    "code-thread": "SELECT project_id FROM code_thread_projection WHERE thread_id = ?",
-    // A Work thread has no SQL projection; its latest Project is recorded on
-    // the most recent create or update event the in-memory projection hydrates from.
-    "work-thread": `
-      SELECT json_extract(payload_json, '$.thread.projectId') AS project_id
-      FROM event_journal
-      WHERE aggregate_type = 'work-thread'
-        AND aggregate_id = ?
-        AND event_name IN ('work.thread-created@1', 'work.thread-updated@1')
-      ORDER BY aggregate_version DESC
-      LIMIT 1`,
-  };
-
   const imageThread =
     subjectType === "image-job" || subjectType === "video-job"
       ? readImageJobThread(connection, subjectId)
@@ -286,29 +274,15 @@ function resolveProjectId(
           : resolveProjectId(
               connection,
               cache,
-              `${imageThread.mode}-thread`,
+              THREAD_STREAM_BY_ROUTE[imageThread.mode],
               imageThread.threadId,
               cacheStats,
             )
         : subjectType === "code-project"
           ? subjectId
-          : readOwningProjectId(connection, ownership[subjectType], subjectId);
+          : (readThreadProject(connection, subjectType, subjectId)?.project_id ?? undefined);
   cache.set(key, projectId);
   return projectId;
-}
-
-function readOwningProjectId(
-  connection: SqliteConnection,
-  sql: string | undefined,
-  subjectId: string,
-): string | undefined {
-  const row =
-    sql === undefined
-      ? undefined
-      : (connection.prepare(sql).get(subjectId) as
-          | { readonly project_id: string | null }
-          | undefined);
-  return row?.project_id ?? undefined;
 }
 
 /** A child run is shown under its parent thread's Project, as it is scoped. */
@@ -320,7 +294,13 @@ function resolveChildRunProjectId(
 ): string | undefined {
   const parent = readChildRunParent(connection, runId);
   if (parent === undefined) return undefined;
-  return resolveProjectId(connection, cache, `${parent.mode}-thread`, parent.threadId, cacheStats);
+  return resolveProjectId(
+    connection,
+    cache,
+    THREAD_STREAM_BY_ROUTE[parent.mode],
+    parent.threadId,
+    cacheStats,
+  );
 }
 
 /**
@@ -330,13 +310,13 @@ function resolveChildRunProjectId(
 function readChildRunParent(
   connection: SqliteConnection,
   runId: string,
-): { readonly mode: "chat" | "work" | "code"; readonly threadId: string } | undefined {
+): { readonly mode: ThreadRoute; readonly threadId: string } | undefined {
   const row = connection
     .prepare(
       `SELECT json_extract(payload_json, '$.run.routingReceipt.mode') AS mode,
          json_extract(payload_json, '$.run.parentThreadId') AS parent_thread_id
        FROM event_journal
-       WHERE aggregate_type = 'agent-run'
+       WHERE stream = 'agent-run'
          AND aggregate_id = ?
          AND event_name = 'agent.run-requested@1'`,
     )
@@ -344,7 +324,12 @@ function readChildRunParent(
     | { readonly mode: string | null; readonly parent_thread_id: string | null }
     | undefined;
   if (row === undefined || row.parent_thread_id === null) return undefined;
-  if (row.mode !== "chat" && row.mode !== "work" && row.mode !== "code") return undefined;
+  if (
+    row.mode !== THREAD_ROUTE.text &&
+    row.mode !== THREAD_ROUTE.folder &&
+    row.mode !== THREAD_ROUTE.checkout
+  )
+    return undefined;
   return { mode: row.mode, threadId: row.parent_thread_id };
 }
 

@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import { sandboxAuthorityDirectory, trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import { startLinuxControlRelay, type LinuxControlRelay } from "../process/linuxControlRelay";
@@ -129,7 +131,7 @@ export interface OpenCodeProcessStartInput {
   /** Folders read at every level and written at none: the thread's attachments folder. */
   readonly readOnlyFolders?: ReadonlyArray<string>;
   /** Product mode used to derive the OS process policy before launch. */
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   /** Effective thread policy used to derive filesystem/process/network limits. */
   readonly executionPolicy?: ProviderExecutionPolicy;
   /**
@@ -362,7 +364,7 @@ export function openCodeRunsOnOwnConfiguration(
     (input.ownToolServers !== undefined || input.ownToolServersOff === true) &&
     input.purpose !== "probe" &&
     !launchIsStrict(input) &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== undefined &&
     input.executionPolicy !== "plan" &&
     openCodeStartsUnconfined(input)
@@ -421,7 +423,7 @@ function launchLoadsProjectConfig(input: OpenCodeProcessStartInput): boolean {
     input.projectConfig === true &&
     input.executionPolicy !== undefined &&
     input.executionPolicy !== "plan" &&
-    (input.mode === "work" || input.mode === "code")
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout)
   );
 }
 
@@ -478,8 +480,8 @@ const GIT_STANDIN_TARGET = "/usr/bin/false";
  * 2026-11-16); elsewhere the jail those modes need can start no process, and
  * 2.x has to start `git` to serve a work tree.
  */
-export const OPENCODE_CHAT_PLAN_REFUSAL =
-  "OpenCode 2 runs on this host only in Work and Code outside Plan: Chat and Plan allow no process here, and OpenCode 2 cannot serve a Git work tree without starting one. Use Work or Code at Ask first or above, or another provider for Chat and Plan.";
+export const OPENCODE_FOLDERLESS_PLAN_REFUSAL =
+  "OpenCode 2 needs to start a process to serve a Git working tree. Use a thread with folder access at Ask first or above, or choose another provider.";
 
 /**
  * Whether this launch is one the host's confinement cannot give OpenCode:
@@ -488,12 +490,12 @@ export const OPENCODE_CHAT_PLAN_REFUSAL =
  */
 export function openCodeRefusesTurnHere(input: {
   readonly platform: NodeJS.Platform;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
 }): boolean {
   return (
-    !openCodeChatPlanJailStartsProcesses(input.platform) &&
-    (input.mode === "chat" || input.executionPolicy === "plan")
+    !openCodeFolderlessPlanJailStartsProcesses(input.platform) &&
+    (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan")
   );
 }
 
@@ -502,7 +504,7 @@ export function openCodeRefusesTurnHere(input: {
  * macOS through the git stand-in's single exec grant, Linux because its read-only
  * Chat and Plan jail admits processes.
  */
-export function openCodeChatPlanJailStartsProcesses(platform: NodeJS.Platform): boolean {
+export function openCodeFolderlessPlanJailStartsProcesses(platform: NodeJS.Platform): boolean {
   return platform === "darwin" || platform === "linux";
 }
 
@@ -1046,7 +1048,7 @@ export function createPrivateOpenCodeProfile(
   ownSkills = false,
   ownToolServers?: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
   projectConfig = false,
-  chatDenyAll = false,
+  folderlessDenyAll = false,
   selfUpdate = false,
   backgroundPreparationOff = false,
 ): PrivateOpenCodeProfile {
@@ -1117,14 +1119,18 @@ export function createPrivateOpenCodeProfile(
     // permission ruleset of its own rather than an Octant sandbox.
     const ownedConfig: Record<string, unknown> = {
       ...projected,
-      permission: chatDenyAll
+      permission: folderlessDenyAll
         ? { "*": "deny" }
         : {
             ...(ownSkills ? {} : { skill: { "*": "deny" } }),
             ...(ownToolServers === undefined ? { "*_*": "deny" } : {}),
           },
     };
-    if (!chatDenyAll && ownToolServers !== undefined && Object.keys(ownToolServers).length > 0) {
+    if (
+      !folderlessDenyAll &&
+      ownToolServers !== undefined &&
+      Object.keys(ownToolServers).length > 0
+    ) {
       ownedConfig.mcp = ownToolServers;
     }
     // OpenCode appends configured `permissions` after every agent's built-in
@@ -1530,7 +1536,7 @@ function openCodeStartsUnconfined(input: OpenCodeProcessStartInput): boolean {
   return (
     input.executionPolicy === "full-access" ||
     providerHoldsLevelWithoutSandbox({
-      mode: input.mode ?? "code",
+      mode: input.mode ?? THREAD_ROUTE.checkout,
       executionPolicy: input.executionPolicy ?? "approval-gated",
       strict: input.strict,
       purpose: input.purpose,
@@ -1553,7 +1559,7 @@ function openCodeWindowsLaunch(
       : { status: "refused", reason: WINDOWS_SANDBOX_MISSING_REASON };
   }
   return windowsProviderLaunch({
-    mode: input.mode ?? "code",
+    mode: input.mode ?? THREAD_ROUTE.checkout,
     executionPolicy: input.executionPolicy ?? "approval-gated",
     fullAccessSandbox: input.fullAccessSandbox,
     strict: input.sandboxPolicy === undefined ? input.strict : true,
@@ -1603,12 +1609,12 @@ function prepareOpenCodeLaunch(
   globalAgentsInstructions: string | undefined,
   controlSocket?: string,
 ): Effect.Effect<OpenCodeLaunch, ProviderFailure> {
-  const mode = input.mode ?? "code";
+  const mode = input.mode ?? THREAD_ROUTE.checkout;
   const executionPolicy = openCodeWallPolicy(input);
   const args = openCodeServerArgs(port);
   if (platform === "win32") return prepareWindowsOpenCodeLaunch(input, profile, args);
   if (openCodeRefusesTurnHere({ platform, mode, executionPolicy })) {
-    return Effect.fail(failure("unsupported", OPENCODE_CHAT_PLAN_REFUSAL));
+    return Effect.fail(failure("unsupported", OPENCODE_FOLDERLESS_PLAN_REFUSAL));
   }
   return Effect.try({
     try: () => {
@@ -1684,7 +1690,7 @@ function prepareOpenCodeLaunch(
       // Chat and Plan have no shell; an in-process provider shell emits no
       // permission request, so the jail itself must refuse to spawn it. Work
       // launches exactly as Code does at the same level.
-      const chatOrPlan = executionPolicy === "plan" || mode === "chat";
+      const folderlessOrPlan = executionPolicy === "plan" || mode === THREAD_ROUTE.text;
       // OpenCode 2 runs `git rev-parse` at startup to resolve its project.
       // Under a jail that starts nothing that spawn fails with EPERM and the
       // server answers 500 for every route in a work tree, so a Chat or
@@ -1697,9 +1703,9 @@ function prepareOpenCodeLaunch(
       // runtime's own state folders, the launch's network rule, and
       // Bubblewrap's no-new-privileges (maintainer decision, 2026-11-16).
       // Its permission rules still deny the shell and delegation.
-      const linuxReadOnlyJailStartsProcesses = chatOrPlan && platform === "linux";
-      const jailDeniesProcess = chatOrPlan && !linuxReadOnlyJailStartsProcesses;
-      const gitStandin = chatOrPlan && openCodeChatPlanJailStartsProcesses(platform);
+      const linuxReadOnlyJailStartsProcesses = folderlessOrPlan && platform === "linux";
+      const jailDeniesProcess = folderlessOrPlan && !linuxReadOnlyJailStartsProcesses;
+      const gitStandin = folderlessOrPlan && openCodeFolderlessPlanJailStartsProcesses(platform);
       if (gitStandin) {
         const standinBin = prepareGitStandinDirectory(profile);
         const existingPath = profile.environment.PATH;
@@ -1736,7 +1742,7 @@ function prepareOpenCodeLaunch(
         boundRoot: root,
         sandboxProviderChannel: true,
         ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
-        ...(mode === "chat" || input.extraFolders === undefined
+        ...(mode === THREAD_ROUTE.text || input.extraFolders === undefined
           ? {}
           : { extraBoundRoots: input.extraFolders }),
         temporaryDirectory,
@@ -1750,7 +1756,7 @@ function prepareOpenCodeLaunch(
         ...(platform === "linux" && typeof networkEgress === "object" && loopbackPorts.length > 0
           ? { loopbackRelayPorts: loopbackPorts }
           : {}),
-        writeBoundRoot: !chatOrPlan,
+        writeBoundRoot: !folderlessOrPlan,
         // Outside Strict OpenCode's own tools may use the protected files
         // inside its folders, other providers' sign-ins excepted.
         ...(input.strict === false &&
@@ -1979,8 +1985,10 @@ function acquireOpenCodeServer(
       catch: () => failure("unavailable", "OpenCode loopback port could not be reserved."),
     });
     return yield* Effect.callback<ManagedOpenCodeServer, ProviderFailure>((resume) => {
-      const windowsChatDenyAll =
-        options.platform === "win32" && input.mode === "chat" && input.purpose !== "probe";
+      const windowsFolderlessDenyAll =
+        options.platform === "win32" &&
+        input.mode === THREAD_ROUTE.text &&
+        input.purpose !== "probe";
       // Outside Strict the launch takes the host environment less every
       // variable of Octant's own, not only the broker variables: the rest
       // name the host's ports and switches, which no provider should read.
@@ -2018,10 +2026,10 @@ function acquireOpenCodeServer(
             hostEnvironment,
             tmpdir,
             input.permissions ?? DENY_ALL,
-            windowsChatDenyAll ? false : input.ownSkills === true,
-            windowsChatDenyAll ? undefined : input.ownToolServers,
-            windowsChatDenyAll ? false : launchLoadsProjectConfig(input),
-            windowsChatDenyAll,
+            windowsFolderlessDenyAll ? false : input.ownSkills === true,
+            windowsFolderlessDenyAll ? undefined : input.ownToolServers,
+            windowsFolderlessDenyAll ? false : launchLoadsProjectConfig(input),
+            windowsFolderlessDenyAll,
             selfUpdate,
             backgroundPreparationOff,
           );
@@ -2228,7 +2236,7 @@ function acquireOpenCodeServer(
                   ...(ownConfiguration ? { ownConfiguration: true as const } : {}),
                   ...(input.purpose !== "probe" &&
                   !launchIsStrict(input) &&
-                  (input.mode === "work" || input.mode === "code") &&
+                  (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
                   input.executionPolicy !== undefined &&
                   input.executionPolicy !== "plan" &&
                   openCodeStartsUnconfined(input)

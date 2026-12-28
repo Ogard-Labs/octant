@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OutsideContentProvider } from "./OutsideContentNotice";
-import { PermissionModePicker } from "../code/PermissionModePicker";
+import { PermissionModePicker } from "../checkout/PermissionModePicker";
 import { PaneDockToolsContext, type PaneDockTools } from "../shell/PaneDockTools";
 import { FrozenBarScope } from "./frozenBarScope";
 import { ComposerAttachButton } from "./ComposerAttachButton";

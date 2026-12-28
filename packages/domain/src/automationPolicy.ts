@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeAgentRunAuthority, type AgentRunAuthority } from "@octant/contracts/agent-run";
 import {
   AUTOMATION_FOLLOW_UP_MISSED_WINDOW_MS,
@@ -26,10 +28,10 @@ import type { UtcTimestamp } from "@octant/contracts/events";
 import {
   AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { accessLevelName } from "./accessLevelNames";
-import { workAccessWithin } from "./guardrailPolicy";
+import { folderThreadAccessWithin } from "./guardrailPolicy";
 
 export const AUTOMATION_MAX_RECONCILIATION_CAP = 10_000;
 export const AUTOMATION_DEFAULT_RECONCILIATION_CAP = 128;
@@ -748,7 +750,7 @@ export interface IntersectAutomationAuthorityInput {
   readonly modeProjectCeiling: AgentRunAuthority;
   readonly savedProfile: AgentRunAuthority;
   readonly providerCapability: AgentRunAuthority;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
 }
 
 /**
@@ -764,8 +766,8 @@ export function intersectAutomationAuthority(
   const modeProject = decodeAuthority(input.modeProjectCeiling, "Mode/Project");
   const saved = decodeAuthority(input.savedProfile, "Saved profile");
   const provider = decodeAuthority(input.providerCapability, "Provider");
-  if (input.mode !== "work" && input.mode !== "code") {
-    return reject("unsupported-mode", "Automation authority requires Work or Code mode.");
+  if (input.mode !== THREAD_ROUTE.folder && input.mode !== THREAD_ROUTE.checkout) {
+    return reject("unsupported-mode", "This automation requires access to a folder.");
   }
   const ceilings = [host, modeProject, saved, provider];
   const capabilityKeys = ["filesystem", "shell", "git", "network", "tools", "subagents"] as const;
@@ -805,17 +807,17 @@ export function isAutomationMutationAllowed(origin: AutomationOrigin): boolean {
   return origin.kind === "interactive";
 }
 
-/** A Work or Code thread's turn that reads or asks about routines, as the host knows it. */
+/** A folder or checkout thread's turn that reads or asks about routines, as the host knows it. */
 export interface RoutineAgentTurn {
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
   /**
    * The host runs this turn with nobody present: a routine's run, a
    * usage-limit resume, a child result delivered back.
    */
   readonly hostStarted: boolean;
-  /** A Code turn in Plan, which is read-only. */
+  /** A checkout turn in Plan, which is read-only. */
   readonly plan: boolean;
 }
 
@@ -1098,7 +1100,7 @@ export type AutomationFollowUpDecision =
     };
 
 /**
- * Why a Code thread whose checkout was last seen unavailable takes no
+ * Why a checkout thread whose checkout was last seen unavailable takes no
  * routine: the pause of one that runs there and the refusal to move one
  * there both say it.
  */
@@ -1433,7 +1435,7 @@ export function automationFileSourceReviewedBy(
 }
 
 /** A level a routine's runs take, or `unknown` where it cannot be read now. */
-export type RoutineRunLevel = WorkAccess | "unknown";
+export type RoutineRunLevel = FolderThreadAccess | "unknown";
 
 /**
  * The level a routine's runs execute at, read now: its stored level when it
@@ -1455,9 +1457,9 @@ export function routineRunLevels(input: {
     readonly capturedExecutionPolicy: AgentRunAuthority["executionPolicy"];
   };
   /** The level of the thread an in-thread routine runs in. */
-  readonly threadLevel?: WorkAccess | undefined;
+  readonly threadLevel?: FolderThreadAccess | undefined;
   /** The level the routine's Project's new threads start at. */
-  readonly projectLevel?: WorkAccess | undefined;
+  readonly projectLevel?: FolderThreadAccess | undefined;
 }): ReadonlyArray<RoutineRunLevel> {
   const { routine } = input;
   if (routine.targetPolicy === "same-thread") {
@@ -1468,7 +1470,7 @@ export function routineRunLevels(input: {
   if (routine.projectLevel === "opted-in") return [input.projectLevel ?? "unknown"];
   if (routine.runLevel !== undefined) return [routine.runLevel];
   return [
-    routine.mode === "work" && routine.capturedExecutionPolicy === "auto-accept-edits"
+    routine.mode === THREAD_ROUTE.folder && routine.capturedExecutionPolicy === "auto-accept-edits"
       ? "auto-accept-edits"
       : "ask-first",
   ];
@@ -1483,10 +1485,10 @@ export function routineRunLevels(input: {
  */
 export function routineRunsAboveCaller(input: {
   readonly levels: ReadonlyArray<RoutineRunLevel>;
-  readonly caller: WorkAccess;
+  readonly caller: FolderThreadAccess;
 }): boolean {
   return input.levels.some(
-    (level) => level === "unknown" || !workAccessWithin(level, input.caller),
+    (level) => level === "unknown" || !folderThreadAccessWithin(level, input.caller),
   );
 }
 

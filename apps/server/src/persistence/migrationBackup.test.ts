@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BackupVerificationFailed,
   MigrationDowngradeRefused,
@@ -13,6 +13,11 @@ import { applyMigrations, MIGRATIONS, type Migration } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { backupPathFor, createStoreBackup } from "./storeBackup";
 
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, rmSync: vi.fn(actual.rmSync) };
+});
+
 const directories: Array<string> = [];
 const now = "2026-07-13T10:00:00.000Z";
 
@@ -23,10 +28,15 @@ function temporaryStore(): { readonly directory: string; readonly databasePath: 
 }
 
 function seedEvent(connection: SqliteConnection, marker: string): void {
+  const streamColumn = connection
+    .prepare("SELECT 1 FROM pragma_table_info('event_journal') WHERE name = 'stream'")
+    .get()
+    ? "stream"
+    : "aggregate_type";
   connection
     .prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, ${streamColumn}, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, causation_id,
         actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, 'fixture', ?, 1, 'fixture.recorded', 1, ?, NULL, 'system', ?, ?, ?)
@@ -46,6 +56,7 @@ function backupArtifacts(directory: string): ReadonlyArray<string> {
 }
 
 afterEach(() => {
+  vi.mocked(rmSync).mockReset();
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -72,7 +83,11 @@ describe("migrateStoreWithBackup", () => {
   it("reports that it is backing up and then each migration it applies", () => {
     const { directory, databasePath } = temporaryStore();
     const seeded = openSqlite(databasePath);
-    applyMigrations(seeded, MIGRATIONS.slice(0, MIGRATIONS.length - 2), () => now);
+    applyMigrations(
+      seeded,
+      MIGRATIONS.filter(({ version }) => version <= 148),
+      () => now,
+    );
     seedEvent(seeded, "1");
     seeded.close();
     const reports: Array<string> = [];
@@ -80,13 +95,54 @@ describe("migrateStoreWithBackup", () => {
     const result = migrateStoreWithBackup({
       databasePath,
       dataDirectory: directory,
-      migrations: MIGRATIONS,
+      migrations: MIGRATIONS.filter(({ version }) => version <= 150),
       clock: () => now,
       onProgress: (phase, done, total) => reports.push(`${phase}:${done}/${total}`),
     });
     result.connection.close();
 
-    expect(reports).toEqual(["backing-up:0/0", "migrating:1/2", "migrating:2/2"]);
+    expect(reports.slice(0, 2)).toEqual(["backing-up:0/0", "migrating:0/2"]);
+    expect(reports.at(-1)).toBe("migrating:2/2");
+    // The journal upgrade reports work between batches without marking the
+    // migration as applied until the whole transaction has committed.
+    expect(reports.slice(2, -1).length).toBeGreaterThan(1);
+    expect(reports.slice(2, -1).every((report) => report === "migrating:1/2")).toBe(true);
+  });
+
+  it("never opens for new writes while a failed cleanup would undo them on restart", async () => {
+    const { directory, databasePath } = temporaryStore();
+    const seed = openSqlite(databasePath);
+    applyMigrations(
+      seed,
+      MIGRATIONS.filter(({ version }) => version < 150),
+      () => now,
+    );
+    seedEvent(seed, "1");
+    seed.close();
+    const earlier = backupPathFor(databasePath, "pre-migration");
+    const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+    vi.mocked(rmSync).mockImplementation((path, options) => {
+      if (path === earlier) throw new Error("Busy");
+      actual.rmSync(path, options);
+    });
+    const options = {
+      databasePath,
+      dataDirectory: directory,
+      migrations: MIGRATIONS,
+      clock: () => now,
+    };
+    expect(() => migrateStoreWithBackup(options)).toThrow(MigrationInterruptedRestored);
+    expect(existsSync(earlier)).toBe(true);
+    vi.mocked(rmSync).mockReset();
+    const recovered = migrateStoreWithBackup(options);
+    try {
+      expect(existsSync(earlier)).toBe(false);
+      expect(recovered.connection.prepare("SELECT payload_json FROM event_journal").all()).toEqual([
+        { payload_json: JSON.stringify({ value: "1" }) },
+      ]);
+    } finally {
+      recovered.connection.close();
+    }
   });
 
   it("performs no backup and no write for an already-current store", () => {

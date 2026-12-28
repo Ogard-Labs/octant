@@ -1,3 +1,4 @@
+import { isThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import type { SidebarThreadDragRow } from "../shell/useWorkspaceTabDrag";
 import type { GroupThread, ThreadGroupsController } from "./threadGroupStore";
@@ -154,7 +155,8 @@ const FIXED_ZONES: ReadonlyArray<string> = ["pinned", "snoozed", "completed", "l
 
 function isDropZone(zone: string | undefined): zone is SidebarRowDropZone {
   if (zone === undefined) return false;
-  return FIXED_ZONES.includes(zone) || /^(?:group|thread:(?:chat|work|code)):./.test(zone);
+  if (FIXED_ZONES.includes(zone) || /^group:./.test(zone)) return true;
+  return isThreadRoute(/^thread:([^:]+):./.exec(zone)?.[1]);
 }
 
 /** The zones whose box holds the point; what clips a box is asked only for those. */
@@ -229,7 +231,7 @@ export function runSidebarRowDrop(
   if (action.startsWith(TO_GROUP)) {
     return void groups.fileThreads([thread], action.slice(TO_GROUP.length));
   }
-  const [, mode, target] = /^group-with:(chat|work|code):(.+)$/.exec(action) ?? [];
-  if (mode === undefined || target === undefined) return;
-  void groups.groupThreads([{ mode: mode as GroupThread["mode"], threadId: target }, thread]);
+  const [, mode, target] = /^group-with:([^:]+):(.+)$/.exec(action) ?? [];
+  if (!isThreadRoute(mode) || target === undefined) return;
+  void groups.groupThreads([{ mode, threadId: target }, thread]);
 }

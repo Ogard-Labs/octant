@@ -142,7 +142,7 @@ describe("Local commits panel", () => {
         expect.any(AbortSignal),
       ),
     );
-    expect(localStorage.getItem("octant.code.diff-ignore-whitespace.v1")).toBe("true");
+    expect(localStorage.getItem("octant.thread.checkout.diff-ignore-whitespace.v1")).toBe("true");
   });
 
   it("keeps a second mounted view in step when the whitespace choice changes", async () => {

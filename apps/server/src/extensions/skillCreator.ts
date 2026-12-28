@@ -53,7 +53,7 @@ export async function createSkillPackage(
     if (projectRoot === undefined) {
       throw new SkillCreatorError(
         "invalid",
-        "Choose an active local Work or Code Project on this computer.",
+        "Choose an active Project with a local folder on this computer.",
       );
     }
     boundRoot = await assertRealDirectory(projectRoot, "Project folder is unavailable.");

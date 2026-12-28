@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PendingRequest,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueReadResult,
@@ -22,13 +23,13 @@ import type { OpenCoordinatorEscalation } from "./coordinatorEscalationJournal";
 export interface CoordinatorEscalationRequestPorts {
   /** Every open request that asks the person now, oldest first. */
   readonly waiting: () => ReadonlyArray<{
-    readonly worker: CodeThread;
+    readonly worker: ThreadWithCheckout;
     readonly escalation: OpenCoordinatorEscalation;
   }>;
-  /** The Code threads this window lists: rows and their titles reach no other. */
-  readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<CodeThread>>;
+  /** The checkout threads this window lists: rows and their titles reach no other. */
+  readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<ThreadWithCheckout>>;
   /** Whether the window could start the worker's next turn, which an answer may do. */
-  readonly admitsTurn: (windowId: WindowId, thread: CodeThread) => Promise<boolean>;
+  readonly admitsTurn: (windowId: WindowId, thread: ThreadWithCheckout) => Promise<boolean>;
 }
 
 const requestIdOf = Schema.decodeUnknownSync(ProviderRequestId);
@@ -56,7 +57,7 @@ export async function listEscalationsForWindow(
     const worker = listed.get(escalation.workerThreadId);
     if (worker === undefined || !(await ports.admitsTurn(windowId, worker))) continue;
     rows.push({
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       kind: "question",
       projectId: worker.projectId,
       threadId: worker.id,
@@ -138,7 +139,10 @@ export async function answerEscalation(
   const answer = input.answer.trim();
   if (answer.length === 0) return refused("Write an answer first.");
   if (ports.answering.has(escalationId)) return refused(ON_THE_WAY);
-  const scope = decodeThreadMessageQueueScope({ mode: "code", threadId: workerThreadId });
+  const scope = decodeThreadMessageQueueScope({
+    mode: THREAD_ROUTE.checkout,
+    threadId: workerThreadId,
+  });
   const execute = (fields: Record<string, unknown>) =>
     ports.queue.execute(
       windowId,
@@ -176,7 +180,10 @@ export async function answerEscalation(
         kind: "enqueue",
         expectedVersion,
         messageId,
-        payload: { mode: "code", prompt: answerPrompt(escalation, answer, open.length > 1) },
+        payload: {
+          mode: THREAD_ROUTE.checkout,
+          prompt: answerPrompt(escalation, answer, open.length > 1),
+        },
       });
       if (sent.status === "conflict") continue;
       if (sent.status === "refused") return refused(sent.message ?? refusalText(sent.reason));

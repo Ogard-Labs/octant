@@ -405,9 +405,10 @@ describe("UI stylesheet check", () => {
 
   it("flags feature rules that repaint a shared control instead of placing it", () => {
     const primitives = collectPrimitiveClasses({
-      "apps/web/src/code/CodeHome.tsx":
+      "apps/web/src/checkout/CodeHome.tsx":
         '<OctantButton className="code-home__card window-no-drag" variant="ghost" />',
-      "apps/web/src/code/CodeRail.tsx": '<OctantButton className={cn("code-rail__item", extra)} />',
+      "apps/web/src/checkout/CodeRail.tsx":
+        '<OctantButton className={cn("code-rail__item", extra)} />',
     });
     expect(
       findStylesheetFindings(
@@ -453,12 +454,12 @@ describe("UI stylesheet check", () => {
 
   it("collects a class past an arrow function, from every literal, and when unstyled is off", () => {
     const primitives = collectPrimitiveClasses({
-      "apps/web/src/code/A.tsx":
+      "apps/web/src/checkout/A.tsx":
         '<OctantButton onClick={() => save()} className="feature-action" />',
-      "apps/web/src/code/B.tsx":
+      "apps/web/src/checkout/B.tsx":
         '<OctantButton className={cn("feature-first", open && "feature-second")} />',
-      "apps/web/src/code/C.tsx": '<OctantButton unstyled={false} className="feature-third" />',
-      "apps/web/src/code/D.tsx": '<OctantButton unstyled className="feature-owned" />',
+      "apps/web/src/checkout/C.tsx": '<OctantButton unstyled={false} className="feature-third" />',
+      "apps/web/src/checkout/D.tsx": '<OctantButton unstyled className="feature-owned" />',
     });
     expect([...primitives.keys()].sort()).toEqual([
       "feature-action",
@@ -470,7 +471,7 @@ describe("UI stylesheet check", () => {
 
   it("flags a repaint written in a nested block", () => {
     const primitives = collectPrimitiveClasses({
-      "apps/web/src/code/A.tsx": '<OctantButton className="feature-action" />',
+      "apps/web/src/checkout/A.tsx": '<OctantButton className="feature-action" />',
     });
     expect(
       findStylesheetFindings(
@@ -489,7 +490,7 @@ describe("UI stylesheet check", () => {
 
   it("flags a repaint written on a border side or in another case", () => {
     const primitives = collectPrimitiveClasses({
-      "apps/web/src/code/A.tsx": '<OctantButton className="feature-action" />',
+      "apps/web/src/checkout/A.tsx": '<OctantButton className="feature-action" />',
     });
     expect(
       findStylesheetFindings(
@@ -508,11 +509,11 @@ describe("UI stylesheet check", () => {
 
   it("does not read an arrow function's => as the end of a primitive's attributes", () => {
     const primitives = collectPrimitiveClasses({
-      "apps/web/src/chat/Support.tsx": [
+      "apps/web/src/folderless/Support.tsx": [
         '<OctantButton className="support__copy" onClick={() => copy(id)} type="button">',
         "  Copy support ID",
         "</OctantButton>",
-        '<ul aria-label="Sources" className="chat-transcript__citations">',
+        '<ul aria-label="Sources" className="conversation-transcript__citations">',
       ].join("\n"),
     });
     expect([...primitives.keys()]).toEqual(["support__copy"]);
@@ -520,7 +521,7 @@ describe("UI stylesheet check", () => {
 
   it("does not collect classes from a JSX fragment passed as a prop", () => {
     const primitives = collectPrimitiveClasses({
-      "apps/web/src/code/Fragment.tsx": [
+      "apps/web/src/checkout/Fragment.tsx": [
         '<OctantButton className="fragment__trigger" content={<><span className="fragment__inner" /></>}>',
         "  Open",
         "</OctantButton>",

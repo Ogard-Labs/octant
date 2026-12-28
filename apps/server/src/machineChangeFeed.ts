@@ -1,3 +1,9 @@
+import {
+  THREAD_PROTOCOL,
+  THREAD_ROUTE,
+  THREAD_NAVIGATION_TOPIC,
+} from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import { TODO_AGGREGATE_TYPE, TODO_LIST_HOST_AGGREGATE_TYPE } from "@octant/contracts/todos";
 import {
@@ -48,9 +54,9 @@ interface InternalWaiter {
 }
 
 const ALL_NAVIGATION = [
-  "chat-navigation",
-  "work-navigation",
-  "code-navigation",
+  THREAD_NAVIGATION_TOPIC.text,
+  THREAD_NAVIGATION_TOPIC.folder,
+  THREAD_NAVIGATION_TOPIC.checkout,
 ] as const satisfies ReadonlyArray<MachineChangeTopic>;
 const DEFAULT_MAX_FRAMES = 256;
 const MAX_SUBSCRIBERS = 32;
@@ -73,7 +79,7 @@ export class MachineChangeFeed {
   readonly #waiters = new Set<InternalWaiter>();
   readonly #maxFrames: number;
   readonly #epoch: string;
-  readonly #modes = new Map<string, "chat" | "work" | "code">();
+  readonly #modes = new Map<string, ThreadRoute>();
   #nextSequence = 1;
   #remoteFollowers = 0;
   #closed = false;
@@ -159,17 +165,17 @@ export class MachineChangeFeed {
   }): void {
     const topics = new Set<MachineChangeTopic>();
     let workSettingsChanged = false;
-    let wakeChatWaiters = false;
+    let wakeTextWaiters = false;
     for (const event of input.events) {
-      if (event.aggregateType === "work-settings") workSettingsChanged = true;
+      if (event.aggregateType === "folder-settings") workSettingsChanged = true;
       const mode = this.#onlyModeChanged(event);
       const changes = (topic: MachineChangeTopic) =>
         mode === undefined || !topic.endsWith("-navigation") || topic === `${mode}-navigation`;
       for (const topic of topicsForEvent(event)) if (changes(topic)) topics.add(topic);
-      if (isChatStreamDeltaEvent(event)) {
-        // Streaming text/tool/citation chunks wake held Chat thread streams
+      if (isFolderlessThreadStreamDeltaEvent(event)) {
+        // Streaming text/tool/citation chunks wake held text thread streams
         // without broadcasting a sidebar navigation invalidation to every window.
-        wakeChatWaiters = true;
+        wakeTextWaiters = true;
       }
       if (this.#auxiliaryDurableListsChanged(event)) {
         topics.add("browser-captures");
@@ -179,13 +185,13 @@ export class MachineChangeFeed {
       if (this.#approvalChanged(event)) {
         for (const topic of ALL_NAVIGATION) if (changes(topic)) topics.add(topic);
       } else if (this.#questionChanged(event)) {
-        topics.add("work-navigation");
-        topics.add("code-navigation");
+        topics.add(THREAD_NAVIGATION_TOPIC.folder);
+        topics.add(THREAD_NAVIGATION_TOPIC.checkout);
       }
     }
     this.publish([...topics], workSettingsChanged);
-    if (wakeChatWaiters && !topics.has("chat-navigation")) {
-      this.#wakeWaiters(["chat-navigation"]);
+    if (wakeTextWaiters && !topics.has(THREAD_NAVIGATION_TOPIC.text)) {
+      this.#wakeWaiters([THREAD_NAVIGATION_TOPIC.text]);
     }
   }
 
@@ -193,7 +199,7 @@ export class MachineChangeFeed {
    * The one mode whose lists this event can change, when the event, or an
    * earlier one this process saw, names it. Only Work and Code narrow: the
    * window's Needs you read follows their notices and not Chat's, so anything
-   * of a Chat thread's keeps every list. A run, routine run or session this
+   * of a text thread's keeps every list. A run, routine run or session this
    * process did not see start also keeps every list.
    */
   #onlyModeChanged(event: {
@@ -201,9 +207,9 @@ export class MachineChangeFeed {
     readonly aggregateId?: unknown;
     readonly eventName?: string;
     readonly payload?: unknown;
-  }): "work" | "code" | undefined {
+  }): FolderBoundRoute | undefined {
     const mode = this.#modeOf(event);
-    return mode === "chat" ? undefined : mode;
+    return mode === THREAD_ROUTE.text ? undefined : mode;
   }
 
   #modeOf(event: {
@@ -211,7 +217,7 @@ export class MachineChangeFeed {
     readonly aggregateId?: unknown;
     readonly eventName?: string;
     readonly payload?: unknown;
-  }): "chat" | "work" | "code" | undefined {
+  }): ThreadRoute | undefined {
     const { aggregateType, eventName, payload } = event;
     if (aggregateType === "agent-run") {
       if (eventName === "agent.run-requested@1") {
@@ -248,8 +254,13 @@ export class MachineChangeFeed {
       : undefined;
   }
 
-  #remember(subject: unknown, mode: unknown): "chat" | "work" | "code" | undefined {
-    if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  #remember(subject: unknown, mode: unknown): ThreadRoute | undefined {
+    if (
+      mode !== THREAD_ROUTE.text &&
+      mode !== THREAD_ROUTE.folder &&
+      mode !== THREAD_ROUTE.checkout
+    )
+      return undefined;
     if (typeof subject === "string") {
       this.#modes.set(subject, mode);
       const oldest = this.#modes.keys().next().value;
@@ -260,7 +271,7 @@ export class MachineChangeFeed {
     return mode;
   }
 
-  #recall(subject: unknown): "chat" | "work" | "code" | undefined {
+  #recall(subject: unknown): ThreadRoute | undefined {
     return typeof subject === "string" ? this.#modes.get(subject) : undefined;
   }
 
@@ -275,7 +286,7 @@ export class MachineChangeFeed {
     readonly eventName?: string;
   }): boolean {
     return (
-      event.eventName === "chat.deleted@1" ||
+      event.eventName === "thread.text.deleted@1" ||
       event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged
     );
   }
@@ -297,9 +308,9 @@ export class MachineChangeFeed {
 
   /**
    * Whether this event asks or settles a harness question, the lead's own or a
-   * subagent's. Either one parks a Work or Code thread on the person and
+   * subagent's. Either one parks a folder or checkout thread on the person and
    * moves its sidebar mark, board status, and Inbox entry; a Chat lead's
-   * question is journaled on the Chat attempt, which the Chat topic covers.
+   * question is journaled on the folderless attempt, which the Chat topic covers.
    * A settle can come from a surface or a resume that never saw the ask, so
    * none is filtered.
    */
@@ -318,7 +329,7 @@ export class MachineChangeFeed {
       kind: "changed",
       sequence: this.#nextSequence,
       topics: [...new Set(topics)],
-      ...(topics.includes("work-navigation") ? { workSettingsChanged } : {}),
+      ...(topics.includes(THREAD_NAVIGATION_TOPIC.folder) ? { workSettingsChanged } : {}),
       epoch: this.#epoch,
     });
     this.#nextSequence += 1;
@@ -465,10 +476,10 @@ function topicsForEvent(event: {
   )
     return ["browser-captures"];
   if (aggregateType === THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE) {
-    return ["thread-follow-ups", "work-navigation", "code-navigation"];
+    return ["thread-follow-ups", THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   }
   if (aggregateType === THREAD_SIDE_TASKS_AGGREGATE_TYPE)
-    return ["thread-follow-ups", "work-navigation", "code-navigation"];
+    return ["thread-follow-ups", THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType === THREAD_FOLLOW_UP_SUGGESTIONS_AGGREGATE_TYPE) return ["thread-follow-ups"];
   if (
     aggregateType === NATIVE_HARNESS_SESSION_AGGREGATE_TYPE &&
@@ -479,30 +490,31 @@ function topicsForEvent(event: {
   if (aggregateType === "thread-message-queue") return ["thread-message-queue"];
   // A new offer, a watch or Auto-fix changes what its thread waits on. The row above the
   // composer reads that on the follow-up notice: the navigation notice also
-  // arrives for every live step of any Code turn.
+  // arrives for every live step of any checkout turn.
   if (
-    aggregateType === "code-thread-follow-up" ||
+    aggregateType === "checkout-follow-up" ||
     aggregateType === CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE ||
     aggregateType === CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE
   )
-    return ["thread-follow-ups", "code-navigation"];
+    return ["thread-follow-ups", THREAD_NAVIGATION_TOPIC.checkout];
   // A worker's request to a person or its coordinator changes how the worker
   // reads and what waits in Needs you, while the worker's thread records nothing.
-  if (aggregateType === COORDINATOR_ESCALATION_AGGREGATE_TYPE) return ["code-navigation"];
+  if (aggregateType === COORDINATOR_ESCALATION_AGGREGATE_TYPE)
+    return [THREAD_NAVIGATION_TOPIC.checkout];
   // A thread's issue links ride on its Code navigation row but sit on an
   // aggregate of their own: without this the desktop's linking dialog kept
   // the list it opened with.
-  if (aggregateType === THREAD_LINKED_ISSUES_AGGREGATE) return ["code-navigation"];
+  if (aggregateType === THREAD_LINKED_ISSUES_AGGREGATE) return [THREAD_NAVIGATION_TOPIC.checkout];
   // A steered message is journaled on its own aggregate, never on the running
   // turn, so without this the turn showed it only at its next unrelated
   // refresh, well after the message had left the queue.
   if (aggregateType === THREAD_MESSAGE_STEERING_AGGREGATE_TYPE) {
     const mode = steeredMessageMode(event.payload);
-    return mode === "code"
-      ? ["code-navigation"]
-      : mode === "chat"
-        ? ["chat-navigation"]
-        : ["work-navigation"];
+    return mode === THREAD_ROUTE.checkout
+      ? [THREAD_NAVIGATION_TOPIC.checkout]
+      : mode === THREAD_ROUTE.text
+        ? [THREAD_NAVIGATION_TOPIC.text]
+        : [THREAD_NAVIGATION_TOPIC.folder];
   }
   if (aggregateType === TODO_AGGREGATE_TYPE || aggregateType === TODO_LIST_HOST_AGGREGATE_TYPE) {
     return ["todos"];
@@ -512,9 +524,14 @@ function topicsForEvent(event: {
   }
   // A thread's wake-ups drive both the waiting row and the sidebar Waiting status.
   if (aggregateType === "thread-wakeup")
-    return ["thread-follow-ups", "work-navigation", "code-navigation"];
+    return ["thread-follow-ups", THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType === "project") {
-    return ["projects", "chat-navigation", "work-navigation", "code-navigation"];
+    return [
+      "projects",
+      THREAD_NAVIGATION_TOPIC.text,
+      THREAD_NAVIGATION_TOPIC.folder,
+      THREAD_NAVIGATION_TOPIC.checkout,
+    ];
   }
   // A subagent or a routine run that starts, waits or ends moves the work
   // lists and the thread's waiting row even while its thread records nothing
@@ -528,13 +545,22 @@ function topicsForEvent(event: {
       event.eventName === USAGE_RESUME_CANCELLED ||
       event.eventName === USAGE_RESUME_SETTLED)
   )
-    return ["thread-follow-ups", "chat-navigation", "work-navigation", "code-navigation"];
+    return [
+      "thread-follow-ups",
+      THREAD_NAVIGATION_TOPIC.text,
+      THREAD_NAVIGATION_TOPIC.folder,
+      THREAD_NAVIGATION_TOPIC.checkout,
+    ];
   if (
     aggregateType === "automation-run" &&
     (event.eventName === "automation-run-created@1" ||
       event.eventName === "automation-run-status-changed@1")
   )
-    return ["chat-navigation", "work-navigation", "code-navigation"];
+    return [
+      THREAD_NAVIGATION_TOPIC.text,
+      THREAD_NAVIGATION_TOPIC.folder,
+      THREAD_NAVIGATION_TOPIC.checkout,
+    ];
   // Pausing or resuming a thread's session holds or releases its subagents,
   // which the work lists show, though the thread itself records nothing.
   if (
@@ -542,25 +568,44 @@ function topicsForEvent(event: {
     (event.eventName === NATIVE_HARNESS_SESSION_EVENT_NAMES.paused ||
       event.eventName === NATIVE_HARNESS_SESSION_EVENT_NAMES.resumed)
   )
-    return ["chat-navigation", "work-navigation", "code-navigation"];
+    return [
+      THREAD_NAVIGATION_TOPIC.text,
+      THREAD_NAVIGATION_TOPIC.folder,
+      THREAD_NAVIGATION_TOPIC.checkout,
+    ];
   // A deferral names its question by an opaque key, so any list may hold it.
   if (aggregateType === "pending-question-deferral") return ALL_NAVIGATION;
-  // Only Work and Code threads close a turn with a decision.
-  if (aggregateType === "decision-review") return ["work-navigation", "code-navigation"];
-  if (aggregateType.startsWith("chat-")) {
-    return isChatStreamDeltaEvent(event) ? [] : ["chat-navigation"];
+  // Only folder and checkout threads close a turn with a decision.
+  if (aggregateType === "decision-review")
+    return [THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
+  if (aggregateType === "thread.text" || aggregateType.startsWith("text-")) {
+    return isFolderlessThreadStreamDeltaEvent(event) ? [] : [THREAD_NAVIGATION_TOPIC.text];
   }
-  // A compaction of a Chat session ends on the thread's context ledger, and
-  // its outcome rides the thread's held stream, which wakes on Chat changes.
+  // Compaction of a text session ends on the thread's context ledger, and
+  // its outcome rides the thread's held stream, which wakes on changes to text threads.
   if (aggregateType === "context-ledger") {
-    return compactionOutcomeSubjectType(event) === "chat-thread" ? ["chat-navigation"] : [];
+    return compactionOutcomeSubjectType(event) === "thread.text"
+      ? [THREAD_NAVIGATION_TOPIC.text]
+      : [];
   }
-  if (aggregateType.startsWith("work-")) return ["work-navigation"];
-  if (aggregateType === "code-operation") {
+  if (
+    aggregateType === "thread.folder" ||
+    aggregateType === "folder-settings" ||
+    aggregateType.startsWith("work-")
+  )
+    return [THREAD_NAVIGATION_TOPIC.folder];
+  if (aggregateType === THREAD_PROTOCOL.checkoutOperation) {
     const kind = codeOperationEventKind(event.payload);
-    return kind === undefined || CODE_NAVIGATION_EVENT_KINDS.has(kind) ? ["code-navigation"] : [];
+    return kind === undefined || CHECKOUT_NAVIGATION_EVENT_KINDS.has(kind)
+      ? [THREAD_NAVIGATION_TOPIC.checkout]
+      : [];
   }
-  if (aggregateType.startsWith("code-")) return ["code-navigation"];
+  if (
+    aggregateType === "thread.checkout" ||
+    aggregateType.startsWith("checkout-") ||
+    aggregateType.startsWith("code-")
+  )
+    return [THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType.startsWith("extension-")) return ["extensions"];
   // The agent's image tool queues and finishes jobs outside any request the
   // renderer made, so the thread learns of them here rather than on a timer.
@@ -592,7 +637,7 @@ function steeredMessageMode(payload: unknown): unknown {
     : undefined;
 }
 
-const CODE_NAVIGATION_EVENT_KINDS = new Set([
+const CHECKOUT_NAVIGATION_EVENT_KINDS = new Set([
   "conversation-turn-started",
   "operation-state",
   "terminal-state-changed",
@@ -623,20 +668,20 @@ function compactionOutcomeSubjectType(event: {
   return typeof aggregateType === "string" ? aggregateType : undefined;
 }
 
-const CHAT_STREAM_DELTA_EVENT_NAMES = new Set([
-  "chat.attempt-response-appended@1",
-  "chat.attempt-tool-step@1",
-  "chat.citation-recorded@1",
+const FOLDERLESS_STREAM_DELTA_EVENT_NAMES = new Set([
+  "thread.text.attempt-response-appended@1",
+  "thread.text.attempt-tool-step@1",
+  "thread.text.citation-recorded@1",
 ]);
 
-function isChatStreamDeltaEvent(event: {
+function isFolderlessThreadStreamDeltaEvent(event: {
   readonly aggregateType: string;
   readonly eventName?: string;
 }): boolean {
   return (
-    event.aggregateType.startsWith("chat-") &&
+    (event.aggregateType === "thread.text" || event.aggregateType.startsWith("text-")) &&
     event.eventName !== undefined &&
-    CHAT_STREAM_DELTA_EVENT_NAMES.has(event.eventName)
+    FOLDERLESS_STREAM_DELTA_EVENT_NAMES.has(event.eventName)
   );
 }
 

@@ -295,7 +295,7 @@ export function TextBlocks({
                 key={`${String(index)}-${message.speaker}`}
               >
                 <p className="canvas-transcript-message__speaker">{message.speaker}</p>
-                <Markdown body={message.text} className="chat-rich-text" still={still} />
+                <Markdown body={message.text} className="thread-rich-text" still={still} />
               </div>
             ))}
           </div>
@@ -310,7 +310,7 @@ export function TextBlocks({
               conversation keeps its lists, tables and heading scale. */}
           <Markdown
             body={shownText}
-            className="chat-rich-text"
+            className="thread-rich-text"
             documentFragments={prose !== undefined}
             still={still}
             {...(editRuntime === undefined
@@ -377,7 +377,7 @@ export function TextBlocks({
           ) : null}
           <Markdown
             body={shownText}
-            className="chat-rich-text"
+            className="thread-rich-text"
             documentFragments={prose !== undefined}
             skipHtml
           />

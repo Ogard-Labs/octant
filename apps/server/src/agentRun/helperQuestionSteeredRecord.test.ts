@@ -5,8 +5,8 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ReplayCursor,
-  WORK_TURN_CAPABILITIES,
-  decodeWorkTurnRequestId,
+  FOLDER_TURN_CAPABILITIES,
+  decodeFolderTurnRequestId,
   type AgentRunId,
   type AgentRunParentThreadId,
 } from "@octant/contracts";
@@ -15,9 +15,9 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
-  hydrateWorkTurnProjectionFromJournal,
-  WorkTurnProjection,
-} from "../work/workTurnProjection";
+  hydrateFolderTurnProjectionFromJournal,
+  FolderTurnProjection,
+} from "../folder/folderTurnProjection";
 import {
   helperQuestionsSteeredInto,
   journalHelperQuestionSteered,
@@ -62,18 +62,18 @@ function hostJournal() {
 }
 
 describe("a helper's question steered into its parent's running turn", () => {
-  it("is journaled through the host's own event registry and read back on the Work and Code turn it entered", () => {
+  it("is journaled through the host's own event registry and read back on the folder and checkout turn it entered", () => {
     const { connection, journal } = hostJournal();
     let next = 0;
     const uuid = () => `55555555-5555-4555-8555-${String(next++).padStart(12, "0")}`;
-    // A Work turn for the record to attach to.
+    // A folder turn for the record to attach to.
     journal.append({
       aggregate: { aggregateType: "work-turn", aggregateId: ids.request },
       expectedVersion: 0 as never,
       events: [
         {
           eventId: uuid() as never,
-          eventName: "work.turn-accepted@1",
+          eventName: "thread.folder.turn-accepted@1",
           eventVersion: 1,
           correlationId: uuid() as never,
           actor: { kind: "system", actorId: ids.actor },
@@ -95,7 +95,7 @@ describe("a helper's question steered into its parent's running turn", () => {
             },
             providerSessionId: ids.session,
             prompt: "Delegate the review",
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt: now,
           },
         },
@@ -118,9 +118,9 @@ describe("a helper's question steered into its parent's running turn", () => {
       helperQuestionsSteeredInto(readHelperQuestionsSteered(journal, ids.thread), ids.request),
     ).toEqual(expected);
     // Work rebuilds its turn projection from the journal, as the host does at start.
-    const projection = new WorkTurnProjection();
+    const projection = new FolderTurnProjection();
     expect(
-      hydrateWorkTurnProjectionFromJournal({
+      hydrateFolderTurnProjectionFromJournal({
         replay: (cursor) =>
           journal.replayAggregateType({
             ...Schema.decodeUnknownSync(ReplayCursor)({
@@ -132,7 +132,7 @@ describe("a helper's question steered into its parent's running turn", () => {
         projection,
       }),
     ).toBe("ok");
-    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))?.steeredQuestions).toEqual(
+    expect(projection.lookup(decodeFolderTurnRequestId(ids.request))?.steeredQuestions).toEqual(
       expected,
     );
     connection.close();
@@ -176,7 +176,7 @@ describe("the turn a steered question is filed under", () => {
     expect(steeredRecordTurnKey("chat", "chat-turn-1", turns)).toBe("chat-turn-1");
   });
 
-  it("files nothing for a Work turn it no longer finds", () => {
+  it("files nothing for a folder turn it no longer finds", () => {
     expect(steeredRecordTurnKey("work", "turn-9", turns)).toBeUndefined();
   });
 });

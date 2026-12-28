@@ -956,7 +956,7 @@ below before treating blank input as no check. This preview establishes
 neither a pinned base nor permission to run.
 
 [Sending to several models](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
-still calls [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
+still calls [`startEachModel`](../../apps/web/src/checkout/composer/codeFanOut.ts)
 to create independent threads. The following execution design remains a
 proposal. Submit the comparison as one request with the same selection
 rules. Resolve the reviewed base once. Give each entrant the same prompt,
@@ -1088,7 +1088,7 @@ and pass its checks. After a restart, a pending resolution needs a verified
 parent before the simulation can report a next step. A missing merge in
 the prefix leaves that parent unknown.
 
-The [offline rehearsal](../../apps/server/src/code/boardBranchPreview.test.ts)
+The [offline rehearsal](../../apps/server/src/checkout/boardBranchPreview.test.ts)
 can review one conflict by favoring the accumulated changes or the incoming
 source for conflicting hunks. The host binds that choice, source, parent and
 attempt to the review revision. Git must reproduce the conflict at that

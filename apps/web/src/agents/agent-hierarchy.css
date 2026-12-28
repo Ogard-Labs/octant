@@ -285,7 +285,7 @@
   font-size: var(--oct-text-xs);
 }
 
-/* Replies use the shared reply prose recipe (`chat-rich-text`); this only
+/* Replies use the shared reply prose recipe (`thread-rich-text`); this only
    keeps a long path or URL from widening the dock. */
 .agent-run-detail__message {
   min-width: 0;

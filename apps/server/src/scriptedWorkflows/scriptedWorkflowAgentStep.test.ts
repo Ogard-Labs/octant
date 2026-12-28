@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -171,7 +172,7 @@ async function openThreadInWindow(host: RealWorkflowHost, threadId: string): Pro
         mode: "work",
         paneId: layout.paneId,
         surface: {
-          kind: "work-thread",
+          kind: "thread",
           id: randomUUID(),
           threadId,
           mode: "work",
@@ -263,7 +264,7 @@ async function startPersonTurn(
   const requestId = randomUUID();
   const admission = await work.startTurn(
     {
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId,
       threadId,
       turnId: randomUUID(),
@@ -369,7 +370,7 @@ describe("workflow agent steps through the real Work runtime", () => {
 
       expect(host.engine.host.work.readThread(threadId)?.access).toBe(level);
       const accepted = journalOfTurn(host, requestId)[0];
-      expect(accepted?.eventName).toBe("work.turn-accepted@1");
+      expect(accepted?.eventName).toBe("thread.folder.turn-accepted@1");
       expect(accepted?.actor.kind).toBe("system");
     }
     expect(host.provider.errors).toEqual([]);
@@ -620,7 +621,7 @@ describe("workflow agent steps through the real Work runtime", () => {
     const accepted = claims.map(
       (claim) =>
         journalOfTurn(host, requestIdOf(claim)).filter(
-          (event) => event.eventName === "work.turn-accepted@1",
+          (event) => event.eventName === "thread.folder.turn-accepted@1",
         ).length,
     );
     expect(accepted).toEqual([1, 1]);
@@ -871,7 +872,7 @@ describe("workflow agent steps through the real Work runtime", () => {
     expect((await spendReading(host)).projectRemaining).toBeUndefined();
   }, 60_000);
 
-  it("a real Work turn the host runs as itself calls octant_submit_output and gets its answer while a claim holds its expectation, and does not list it otherwise", async () => {
+  it("a real folder turn the host runs as itself calls octant_submit_output and gets its answer while a claim holds its expectation, and does not list it otherwise", async () => {
     const host = await realHost();
     reply(host, {
       "[fx:person]": [text("Side reply.")],
@@ -921,13 +922,13 @@ describe("workflow agent steps through the real Work runtime", () => {
 });
 
 describe("workflow agent steps through the real Code runtime", () => {
-  it("a real Code turn the host runs as itself submits output with no window open", async () => {
+  it("a real checkout turn the host runs as itself submits output with no window open", async () => {
     const host = await RealWorkflowHost.create();
     hosts.push(host);
     host.codeProject = true;
     await host.start();
     host.provider.respond = submitThenReply({ label: "bug" }, "Labelled it a bug.");
-    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.codeProjectId));
+    const runId = await host.startRun(host.enable("code", "auto", PERSON, host.checkoutProjectId));
     host
       .script(runId)
       .agent("code", { brief: "[fx:code] Label the report.", output: LABEL_SCHEMA });
@@ -946,9 +947,11 @@ describe("workflow agent steps through the real Code runtime", () => {
     expect(marked.map((request) => request.toolResults.length)).toEqual([0, 1]);
     expect(marked[0]?.tools).toContain("octant_submit_output");
     expect(JSON.parse(marked[1]?.toolResults[0] ?? "null")).toMatchObject({ status: "accepted" });
-    // The thread is a Code thread of the Code Project, and the turn ran on it.
+    // The thread is a checkout thread of the checkout Project, and the turn ran on it.
     const threadId = threadOf(host, runId);
-    expect(String(host.engine.host.code?.readThread(threadId)?.projectId)).toBe(host.codeProjectId);
+    expect(String(host.engine.host.code?.readThread(threadId)?.projectId)).toBe(
+      host.checkoutProjectId,
+    );
     const operationId = claim?.identity.mode === "code" ? claim.identity.operationId : "";
     expect(host.engine.host.code?.providerTurnsOnThread(threadId)).toEqual([operationId]);
   }, 60_000);

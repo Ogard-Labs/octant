@@ -125,7 +125,7 @@ describe("native titlebar hit-test boundary", () => {
     "src/shell/PanelTabs.tsx",
     "src/shell/StartQuickTools.tsx",
     "src/projects/ProjectActionButtons.tsx",
-    "src/code/CoordinatorWorkersPanel.tsx",
+    "src/checkout/CoordinatorWorkersPanel.tsx",
     "src/navigator/NavigatorPanel.tsx",
     "src/navigator/NavigatorSidePanel.tsx",
     "src/ui/base/OctantTabs.tsx",

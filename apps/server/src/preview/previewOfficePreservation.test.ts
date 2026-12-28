@@ -14,8 +14,8 @@ import {
   textBoxParts,
   substitute,
   type OfficeFormat,
-} from "../work/workOfficeRevisionFixtures";
-import { readWorkZip } from "../work/workZipPort";
+} from "../folder/workOfficeRevisionFixtures";
+import { readWorkZip } from "../folder/workZipPort";
 import { editPreviewOffice } from "./previewOfficeEditor";
 
 // The tests update the expected parts in memory. The editor always reads from disk.

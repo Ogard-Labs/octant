@@ -1,11 +1,12 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createConversationInputTransfer } from "./conversationInputs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { keepUncleanStopCrashRecord } from "@octant/host-runtime";
 import {
-  decodeCodeThreadId,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   LOCAL_HOST_ID,
   type ProviderInstance,
   type ProviderModel,
@@ -17,11 +18,11 @@ import {
   deriveToolHostId,
   ServerBrowserAuthorityResolver,
 } from "../browser/browserAuthorityResolver";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
-import { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
-import { readCodeSessionConversation } from "../code/codeSessionConversation";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
+import { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
+import { readCodeSessionConversation } from "../checkout/codeSessionConversation";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { requireJournalHydration } from "../persistence/journalHydration";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -36,27 +37,30 @@ import { HostDrain } from "../hostDrain";
 import { readSystemMemory, type SystemMemorySample } from "../hostMemorySignal";
 import { readHostMemoryLimits } from "../persistence/hostMemoryLimitsProjection";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
-import { WorkArtifactProjection } from "../work/workArtifactProjection";
-import { hydrateWorkArtifactProjectionFromJournal } from "../work/workPromotionProjectPort";
+import { WorkArtifactProjection } from "../folder/workArtifactProjection";
+import { hydrateWorkArtifactProjectionFromJournal } from "../folder/workPromotionProjectPort";
 import {
   admittedParentCodeContext,
   type AdmittedParentCodeContextInput,
 } from "../agentRun/agentRunParentContext";
 import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import {
-  hydrateWorkThreadProjectionFromJournal,
-  WorkThreadProjection,
-} from "../work/workThreadProjection";
+  hydrateFolderThreadProjectionFromJournal,
+  FolderThreadProjection,
+} from "../folder/folderThreadProjection";
 import {
   hydrateWorkCoordinatorProjectionFromJournal,
   WorkCoordinatorProjection,
-} from "../work/workCoordinatorProjection";
+} from "../folder/workCoordinatorProjection";
 import {
-  hydrateWorkTurnProjectionFromJournal,
-  settleWorkTurnsCutOffByRestart,
-  WorkTurnProjection,
-} from "../work/workTurnProjection";
-import { keepWorkTurnSnapshots, readWorkTurnSnapshot } from "../work/workTurnProjectionSnapshot";
+  hydrateFolderTurnProjectionFromJournal,
+  settleFolderTurnsCutOffByRestart,
+  FolderTurnProjection,
+} from "../folder/folderTurnProjection";
+import {
+  keepFolderTurnSnapshots,
+  readFolderTurnSnapshot,
+} from "../folder/folderTurnProjectionSnapshot";
 import type { ServerStart } from "./serverShape";
 import { createWindowReachReader, type ZenDeskSlot } from "../windowReach";
 import {
@@ -65,7 +69,7 @@ import {
   createStrictResolver,
   type StrictReads,
 } from "../strictResolution";
-import type { ProjectId, WorkThreadId } from "@octant/contracts";
+import type { ProjectId } from "@octant/contracts";
 import type { ThreadWakeupHolder } from "../wakeups/threadWakeupService";
 import type { UsageLimitHandoffContinuationHolder } from "../usage/usageLimitHandoffContinuation";
 
@@ -80,20 +84,20 @@ export type FoundationsDependencies = Pick<ServerStart, "latencyStats" | "option
 export function wireFoundations(deps: FoundationsDependencies) {
   const { latencyStats, options, persistence } = deps;
 
-  const workThreadProjection = new WorkThreadProjection();
+  const folderThreadProjection = new FolderThreadProjection(persistence.connection);
   requireJournalHydration(
-    hydrateWorkThreadProjectionFromJournal({
+    hydrateFolderThreadProjectionFromJournal({
       replay: (cursor) =>
         persistence.journal.replayAggregateType({
           ...Schema.decodeUnknownSync(ReplayCursor)({
             afterSequence: cursor.afterSequence,
             limit: cursor.limit,
           }),
-          aggregateType: cursor.aggregateType ?? "work-thread",
+          aggregateType: cursor.aggregateType ?? "thread.folder",
         }),
-      projection: workThreadProjection,
+      projection: folderThreadProjection,
     }),
-    "Work thread",
+    "Thread folder grant",
   );
   const workCoordinatorProjection = new WorkCoordinatorProjection();
   requireJournalHydration(
@@ -110,46 +114,46 @@ export function wireFoundations(deps: FoundationsDependencies) {
     }),
     "Work coordinator",
   );
-  const scannedTurns = persistence.takeScannedWorkTurns?.();
-  const workTurnProjection = scannedTurns?.projection ?? new WorkTurnProjection();
+  const scannedTurns = persistence.takeScannedFolderTurns?.();
+  const folderTurnProjection = scannedTurns?.projection ?? new FolderTurnProjection();
   // A snapshot an earlier start or stop saved spares replaying every Work row;
   // any doubt about it means the full rebuild below, as without one.
-  const workTurnSnapshot = readWorkTurnSnapshot(
+  const folderTurnSnapshot = readFolderTurnSnapshot(
     persistence.connection,
     persistence.journalFingerprint,
     persistence.journal.headSequence(),
   );
   requireJournalHydration(
-    hydrateWorkTurnProjectionFromJournal({
+    hydrateFolderTurnProjectionFromJournal({
       replay: (cursor) =>
         persistence.journal.replayAggregateType({
           ...Schema.decodeUnknownSync(ReplayCursor)({
             afterSequence: cursor.afterSequence,
             limit: cursor.limit,
           }),
-          aggregateType: cursor.aggregateType ?? "work-turn",
+          aggregateType: cursor.aggregateType ?? THREAD_PROTOCOL.folderTurn,
         }),
-      projection: workTurnProjection,
+      projection: folderTurnProjection,
       ...(scannedTurns === undefined ? {} : { scannedTurns }),
-      ...(workTurnSnapshot === undefined ? {} : { snapshot: workTurnSnapshot }),
+      ...(folderTurnSnapshot === undefined ? {} : { snapshot: folderTurnSnapshot }),
     }),
-    "Work turn",
+    "Folder turn",
   );
   const settledAt = new Date().toISOString();
   // Journal each restart settlement before advancing memory so a failed write
   // never leaves the projection ahead of the stream.
-  const workTurnsCutOffByRestart = settleWorkTurnsCutOffByRestart({
-    projection: workTurnProjection,
+  const folderTurnsCutOffByRestart = settleFolderTurnsCutOffByRestart({
+    projection: folderTurnProjection,
     journal: persistence.journal,
     settledAt,
     uuid: randomUUID,
     actorId: OCTANT_LOCAL_ACTOR_ID,
   });
   // Saved after the settlements, on a timer, so readiness never waits on it.
-  const workTurnSnapshots = keepWorkTurnSnapshots({
+  const folderTurnSnapshots = keepFolderTurnSnapshots({
     connection: persistence.connection,
     journal: persistence.journal,
-    projection: workTurnProjection,
+    projection: folderTurnProjection,
     fingerprint: persistence.journalFingerprint,
     clock: () => new Date().toISOString(),
   });
@@ -239,7 +243,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
   const zenDeskSlot: ZenDeskSlot = {};
   const readWindowReach = createWindowReachReader({
     persistence,
-    workThreads: workThreadProjection,
+    folderThreads: folderThreadProjection,
     zenDesk: zenDeskSlot,
   });
   const browserAuthority = new ServerBrowserAuthorityResolver({
@@ -247,7 +251,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     workspaceHostId: LOCAL_HOST_ID,
     persistence,
     readWindowReach,
-    workThreads: workThreadProjection,
+    folderThreads: folderThreadProjection,
     isPersonPairedDevice: (scopeId) => hostPersonDeviceScopes.deviceActor(scopeId) !== undefined,
   });
 
@@ -263,7 +267,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
   const isProjectPolicyTargetAllowed = (
     project: Exclude<
       ReturnType<typeof persistence.readProject>,
-      undefined | { readonly type: "chat" }
+      undefined | { readonly type: typeof THREAD_ROUTE.text }
     >,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
@@ -278,8 +282,8 @@ export function wireFoundations(deps: FoundationsDependencies) {
   // A child's parent context and a provider switch's handoff read a Code
   // thread through one selector, so both carry the same bounds, attribution,
   // taint and omissions.
-  const selectCodeConversation = (
-    threadId: CodeThreadId,
+  const selectCheckoutConversation = (
+    threadId: ThreadId,
     selection: Pick<
       AdmittedParentCodeContextInput,
       "purpose" | "excludeOperationId" | "throughOperationId" | "afterOperationId" | "inherited"
@@ -291,10 +295,10 @@ export function wireFoundations(deps: FoundationsDependencies) {
         persistence.connection,
         String(threadId),
       ).externalContentIngested,
-      readThread: (id) => persistence.readCodeThread(id),
+      readThread: (id) => persistence.readThreadWithCheckout(id),
       readActivity: (id) =>
         persistence
-          .readCodeThreadActivity()
+          .readCheckoutThreadActivity()
           .find((activity) => String(activity.threadId) === String(id)),
       conversation: (input) => codeBoardEventStore.conversation(input),
       readEvidence: (reference) => codeEvidence.read(reference),
@@ -302,9 +306,9 @@ export function wireFoundations(deps: FoundationsDependencies) {
         readImportedConversationHistoryWithForkAncestors({
           journal: persistence.journal,
           threadId: String(id),
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           readThread: (candidateId) => {
-            const candidate = persistence.readCodeThread(decodeCodeThreadId(candidateId));
+            const candidate = persistence.readThreadWithCheckout(decodeThreadId(candidateId));
             return candidate === undefined
               ? undefined
               : {
@@ -325,7 +329,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
       // reported it. Other purposes keep the fixed bound.
       ...(selection.purpose === "provider-switch" || selection.purpose === "rewind"
         ? (() => {
-            const thread = persistence.readCodeThread(threadId);
+            const thread = persistence.readThreadWithCheckout(threadId);
             if (thread === undefined) return {};
             const contextLimit = providerRuntimeRegistry
               .observedState(thread.providerInstanceId)
@@ -338,9 +342,9 @@ export function wireFoundations(deps: FoundationsDependencies) {
       ...selection,
     });
 
-  // A Code thread's whole public conversation, for what the host summarizes
+  // A checkout thread's whole public conversation, for what the host summarizes
   // on the thread's behalf (a compaction rule's handover).
-  const codeSessionConversation = (threadId: CodeThreadId) =>
+  const codeSessionConversation = (threadId: ThreadId) =>
     readCodeSessionConversation(threadId, {
       conversation: (input) => codeBoardEventStore.conversation(input),
       readEvidence: (reference) => codeEvidence.read(reference),
@@ -348,7 +352,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
 
   const conversationInputTransfer = createConversationInputTransfer(
     persistence,
-    workThreadProjection,
+    folderThreadProjection,
     providerRuntimeRegistry,
   );
   // Set by the continuation layer once both modes' turn paths exist.
@@ -360,14 +364,14 @@ export function wireFoundations(deps: FoundationsDependencies) {
   };
   // The one reading of Strict every gate uses, decided per launch and call.
   const strictReads = {
-    codeThread: (threadId) => persistence.readCodeThread(threadId as CodeThreadId),
-    workThread: (threadId) => workThreadProjection.read(threadId as WorkThreadId),
+    checkoutThread: (threadId) => persistence.readThreadWithCheckout(threadId as ThreadId),
+    folderThread: (threadId) => folderThreadProjection.read(threadId as ThreadId),
     project: (projectId) => {
       const project = persistence.readProject(projectId as ProjectId);
-      return project?.type === "chat" ? undefined : project;
+      return project?.type === THREAD_ROUTE.text ? undefined : project;
     },
-    codeSettings: () => persistence.readCodeSettings()?.settings,
-    workSettings: () => workThreadProjection.settings(),
+    checkoutSettings: () => persistence.readCheckoutSettings()?.settings,
+    folderSettings: () => folderThreadProjection.settings(),
   } satisfies StrictReads;
   const resolveThreadStrict = createStrictResolver(strictReads);
   const resolveProjectStrict = createProjectStrictResolver(strictReads);
@@ -403,13 +407,13 @@ export function wireFoundations(deps: FoundationsDependencies) {
     isProjectPolicyTargetAllowed,
     personDevices,
     providerRuntimeRegistry,
-    selectCodeConversation,
+    selectCheckoutConversation,
     workArtifactProjection,
     workCoordinatorProjection,
-    workThreadProjection,
-    workTurnProjection,
-    workTurnSnapshots,
-    workTurnsCutOffByRestart,
+    folderThreadProjection,
+    folderTurnProjection,
+    folderTurnSnapshots,
+    folderTurnsCutOffByRestart,
   };
 }
 

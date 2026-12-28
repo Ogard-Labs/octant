@@ -1,7 +1,7 @@
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import { onboardingWorkshopWhiteboardExample } from "@octant/domain";
 import { CanvasDocument } from "../canvas/CanvasDocument";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import type { DesignAssetRuntime } from "../canvas/blocks/designDocument";
 import {
   CANVAS_WHITEBOARD_PICTURES_SCENE,
@@ -23,7 +23,7 @@ import { drawn } from "./surfaceScenes";
 const definition = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Onboarding workshop",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [onboardingWorkshopWhiteboardExample()],
 });
@@ -40,7 +40,7 @@ const SKETCH =
 const pictured = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Sign-up flow",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {

@@ -7,7 +7,7 @@ import { makeConfiguredProviderDriver, type ProvidersWiring } from "./providers"
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
 import type { ServerStart } from "./serverShape";
 import type { CodeProjectAccess } from "../codeProjectAccess";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import type { SpendCeilingService } from "../spendCeilingService";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import {
@@ -130,7 +130,7 @@ export function wireProviderCloudSessions(
               }),
       }),
     context: (windowId, threadId, signal, principal) => {
-      const stored = persistence.readCodeThread(threadId);
+      const stored = persistence.readThreadWithCheckout(threadId);
       if (stored === undefined || stored.lifecycle !== "active") return undefined;
       if (principal?.kind === "remote-device") return undefined;
       const isDevice = principal?.kind === "person-paired-device";
@@ -145,7 +145,7 @@ export function wireProviderCloudSessions(
       }
       const projectId = stored.projectId;
       const threadUnchanged = () => {
-        const next = persistence.readCodeThread(threadId);
+        const next = persistence.readThreadWithCheckout(threadId);
         return (
           next !== undefined &&
           next.lifecycle === "active" &&
@@ -162,7 +162,7 @@ export function wireProviderCloudSessions(
               principal.credentialGeneration,
               principal.sessionId,
             ) &&
-            input.codeProjectAccess.hasActiveCodeProject(projectId) &&
+            input.codeProjectAccess.hasActiveCheckoutProject(projectId) &&
             threadUnchanged()
         : () =>
             input.codeProjectAccess.standingAuthority(projectId, () => {
@@ -181,7 +181,7 @@ export function wireProviderCloudSessions(
         projectId,
         current,
         canSubmit: () => {
-          const next = persistence.readCodeThread(threadId);
+          const next = persistence.readThreadWithCheckout(threadId);
           return (
             next !== undefined &&
             input.codeSessionAuthority.effectiveThread(windowId, next).executionPolicy !== "plan"
@@ -193,7 +193,7 @@ export function wireProviderCloudSessions(
           const budget = input.spendCeilingService.snapshot({
             principalKind,
             threadId,
-            threadType: "code-thread",
+            threadType: "thread.checkout",
             projectId,
           });
           return "kind" in budget || budget.thread !== undefined || budget.project !== undefined;

@@ -18,7 +18,7 @@ import { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
 import { t, tSense, tShared, tSpan, withinSentence } from "../language/translate";
 
 /**
- * A Code thread whose own lifecycle the host records as `waiting` or
+ * A checkout thread whose own lifecycle the host records as `waiting` or
  * `interrupted` needs the person, as the desktop's sidebar counts it
  * (`attention`). These are the host's lifecycle values, matched whole: the
  * text of a status is never searched for words like "fail" or "error".

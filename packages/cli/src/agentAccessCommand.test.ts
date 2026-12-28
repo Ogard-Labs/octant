@@ -38,6 +38,19 @@ function sink() {
 }
 
 describe("octant agent-access", () => {
+  it("keeps the requested route scope and rejects a grant containing an unknown route", () => {
+    const args = ["create", "Home bot"];
+    expect(resolveAgentAccessCliCommand(args, { mode: "chat,code" })).toMatchObject({
+      action: "create",
+      modes: ["chat", "code"],
+    });
+    expect(resolveAgentAccessCliCommand(args, { mode: "text,checkout" })).toMatchObject({
+      modes: ["chat", "code"],
+    });
+    expect(resolveAgentAccessCliCommand(args, { mode: "folder,unknown" })).toBeUndefined();
+    expect(resolveAgentAccessCliCommand(args, { mode: "work,unknown" })).toBeUndefined();
+  });
+
   it("parses a grant's scope, takes Full access when the person names it, and refuses an unknown level", () => {
     expect(
       resolveAgentAccessCliCommand(["create", "Home bot"], {

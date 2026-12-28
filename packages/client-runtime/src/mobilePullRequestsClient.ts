@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   CodeProjectPullRequestActionContext,
   CodeProjectPullRequestActionOutcome,
@@ -6,7 +7,7 @@ import {
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestView,
-  CodeProjectPullRequestWorkThreadOutcome,
+  CheckoutProjectPullRequestImplementationThreadOutcome,
   ForgeAccounts,
   type ForgeAccount,
   GithubAuthenticationSnapshot,
@@ -23,7 +24,7 @@ import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 /**
- * One computer's open pull requests, across every Code Project it connects to
+ * One computer's open pull requests, across every checkout Project it connects to
  * a repository. A paired phone reads the same Project overview the desktop
  * reads; the host decides which rows the session may see.
  */
@@ -538,8 +539,8 @@ export async function actOnMobilePullRequest(
   }
 }
 
-export type MobilePullRequestWorkThreadResult =
-  | CodeProjectPullRequestWorkThreadOutcome
+export type MobilePullRequestImplementationThreadResult =
+  | CheckoutProjectPullRequestImplementationThreadOutcome
   | { readonly status: "refused"; readonly reason: "not-authorized"; readonly hostMessage?: string }
   | {
       readonly status: "unavailable";
@@ -551,7 +552,7 @@ export type MobilePullRequestWorkThreadResult =
  * Prepares a dedicated PR-branch worktree on the computer, creates a new Code
  * thread bound to that worktree, and links the pull request to the thread.
  */
-export async function startMobilePullRequestWorkThread(
+export async function startMobilePullRequestImplementationThread(
   transport: MobileRemoteTransport,
   target: MobilePullRequestSwitchTarget,
   options: {
@@ -559,13 +560,13 @@ export async function startMobilePullRequestWorkThread(
     readonly modelId?: string;
     readonly signal?: AbortSignal;
   } = {},
-): Promise<MobilePullRequestWorkThreadResult> {
+): Promise<MobilePullRequestImplementationThreadResult> {
   if (target.forge === "gitlab") return { status: "unavailable", reason: "unavailable" };
   let response: Response;
   try {
     response = await transport.authenticatedFetch({
       method: "POST",
-      path: "/api/code/project-pull-requests/work-thread",
+      path: THREAD_PROTOCOL.pullRequestThread,
       contentType: "application/json",
       body: JSON.stringify({
         projectId: target.projectId,
@@ -598,7 +599,9 @@ export async function startMobilePullRequestWorkThread(
     };
   }
   try {
-    return decodeHostAnswer(CodeProjectPullRequestWorkThreadOutcome)(await response.json());
+    return decodeHostAnswer(CheckoutProjectPullRequestImplementationThreadOutcome)(
+      await response.json(),
+    );
   } catch {
     return { status: "unavailable", reason: "unavailable" };
   }

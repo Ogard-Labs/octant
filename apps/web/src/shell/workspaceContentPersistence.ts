@@ -1,3 +1,5 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
+import { upgradeSavedTab } from "./workspaceTabMigration";
 import { Schema } from "effect";
 import {
   PaneId,
@@ -8,15 +10,16 @@ import {
 } from "@octant/contracts";
 import { isThreadPullRequestTab, type WorkspaceContentTabs } from "./workspaceContentTabs";
 
-const modes = ["chat", "work", "code"] as const;
+const modes = THREAD_ROUTES;
+const decodeTab = Schema.decodeUnknownSync(WorkspaceTab, { onExcessProperty: "error" });
 const SavedContent = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literals([1, 2]),
   contexts: WindowWorkspace.fields.contextByMode,
   panes: Schema.Array(
     Schema.Struct({
       paneId: PaneId,
       mode: Schema.Literals(modes),
-      tabs: Schema.Array(WorkspaceTab).pipe(Schema.check(Schema.isMaxLength(128))),
+      tabs: Schema.Array(Schema.Unknown).pipe(Schema.check(Schema.isMaxLength(128))),
     }),
   ).pipe(Schema.check(Schema.isMaxLength(64))),
 });
@@ -27,9 +30,7 @@ function paneIds(layout: WorkspaceLayoutNode): ReadonlyArray<PaneId> {
 }
 function isContent(tab: WorkspaceTab): boolean {
   return (
-    ["chat-thread", "work-thread", "code-overview", "code-file", "preview", "canvas"].includes(
-      tab.kind,
-    ) || isThreadPullRequestTab(tab)
+    ["thread", "code-file", "preview", "canvas"].includes(tab.kind) || isThreadPullRequestTab(tab)
   );
 }
 export function workspaceContentStorageKey(
@@ -51,7 +52,7 @@ export function encodeWorkspaceContent(
   preview: ReadonlySet<string>,
 ): string {
   return JSON.stringify({
-    version: 1,
+    version: 2,
     contexts: workspace.contextByMode,
     panes: modes.flatMap((mode) =>
       paneIds(workspace.layouts[mode]).map((paneId) => ({
@@ -78,7 +79,9 @@ export function decodeWorkspaceContent(
 ): WorkspaceContentTabs {
   if (serialized === null || serialized.length > 512 * 1024) return new Map();
   try {
-    const saved = Schema.decodeUnknownSync(SavedContent)(JSON.parse(serialized));
+    const saved = Schema.decodeUnknownSync(SavedContent, { onExcessProperty: "error" })(
+      JSON.parse(serialized),
+    );
     const restored = new Map<PaneId, ReadonlyArray<WorkspaceTab>>();
     for (const pane of saved.panes) {
       if (
@@ -89,7 +92,9 @@ export function decodeWorkspaceContent(
         continue;
       restored.set(
         pane.paneId,
-        pane.tabs.filter((tab) => isContent(tab) && "mode" in tab && tab.mode === pane.mode),
+        pane.tabs
+          .map((tab) => decodeTab(saved.version === 1 ? upgradeSavedTab(tab) : tab))
+          .filter((tab) => isContent(tab) && "mode" in tab && tab.mode === pane.mode),
       );
     }
     return restored;

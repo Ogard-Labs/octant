@@ -1,8 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpath } from "node:fs/promises";
 import {
-  MAX_CODE_ATTACHMENT_BYTES,
+  MAX_CHECKOUT_ATTACHMENT_BYTES,
   type CodeRelativePath,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
 } from "@octant/contracts";
 import type {
@@ -15,8 +16,8 @@ import {
   LOOK_TOOL_NAME,
   parseLookToolInput,
 } from "@octant/plugin-host/media-tools";
-import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
-import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
+import { readConfinedCodeFile } from "../checkout/codeConfinedFileRead";
+import { liveCodeTestSourcePort } from "../checkout/codeDirectoryPort";
 import { sandboxToolPolicy, turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import { secretGuardRefusal } from "../process/secretGuard";
 import {
@@ -42,7 +43,7 @@ export interface LookToolOptions {
   readonly attachment?: (attachmentId: string) => Promise<ImageToDescribe | undefined>;
   /**
    * The folder a file path is read inside: the thread's checkout or working
-   * folder. Absent (a Chat thread) means only attachments can be looked at.
+   * folder. Absent (a text thread) means only attachments can be looked at.
    */
   readonly folder?: string | undefined;
   /**
@@ -58,7 +59,7 @@ export interface LookToolOptions {
 
 function buildLookHostPort(
   options: LookToolOptions & {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly isAvailable: () => boolean;
   },
 ): MediaToolHostPort & { readonly imageDescription: MediaImageDescriptionHostPort } {
@@ -157,7 +158,7 @@ export function createLookTool(options: LookToolOptions): AppManagedToolSet {
   const tools = LOOK_MEDIA_TOOL_PLUGIN.createTools(
     buildLookHostPort({
       ...options,
-      mode: options.folder === undefined ? "chat" : "work",
+      mode: options.folder === undefined ? THREAD_ROUTE.text : THREAD_ROUTE.folder,
       isAvailable: () => true,
     }),
   );
@@ -190,7 +191,7 @@ export async function readImageInsideFolder(
     port: liveCodeTestSourcePort,
     canonicalRoot,
     relativePath,
-    maximumBytes: MAX_CODE_ATTACHMENT_BYTES,
+    maximumBytes: MAX_CHECKOUT_ATTACHMENT_BYTES,
     allowResolved: (path) => secretGuardRefusal(path, { fullAccess }) === undefined,
   });
 }
@@ -220,12 +221,12 @@ export interface ThreadImageDescriptionHostPortInput {
 export function createThreadImageDescriptionHostPort(
   input: ThreadImageDescriptionHostPortInput,
 ): MediaImageDescriptionHostPort {
-  const mode: OctantMode =
-    input.threadType === "chat-thread"
-      ? "chat"
-      : input.threadType === "work-thread"
-        ? "work"
-        : "code";
+  const mode: ThreadRoute =
+    input.threadType === "thread.text"
+      ? THREAD_ROUTE.text
+      : input.threadType === "thread.folder"
+        ? THREAD_ROUTE.folder
+        : THREAD_ROUTE.checkout;
   const subjectId = input.readerId ?? input.threadId;
   const fullAccess =
     input.fullAccess === undefined
@@ -272,12 +273,12 @@ export function lookToolForThread(
     readonly uuid: () => string;
   },
 ): AppManagedToolSet | undefined {
-  const mode: OctantMode =
-    input.threadType === "chat-thread"
-      ? "chat"
-      : input.threadType === "work-thread"
-        ? "work"
-        : "code";
+  const mode: ThreadRoute =
+    input.threadType === "thread.text"
+      ? THREAD_ROUTE.text
+      : input.threadType === "thread.folder"
+        ? THREAD_ROUTE.folder
+        : THREAD_ROUTE.checkout;
   const imageDescription = createThreadImageDescriptionHostPort({
     ...input,
     requireTextOnlyModel: true,

@@ -1,13 +1,13 @@
 import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type { OctantMode, ThreadPurgeKeptFile } from "@octant/contracts";
+import type { ThreadRoute, ThreadPurgeKeptFile } from "@octant/contracts";
 import { createArtifactMirrorFilePort } from "../canvas/artifactMirrorFilePort";
-import { keepImportedWorktreeRecord } from "../code/importedWorktreeRecords";
-import { THREAD_INDEX_DIRECTORY } from "../code/managedWorktreeReceiptStore";
+import { keepImportedWorktreeRecord } from "../checkout/importedWorktreeRecords";
+import { THREAD_INDEX_DIRECTORY } from "../checkout/managedWorktreeReceiptStore";
 import {
   recognizedManagedWorktreeSetRoots,
   WORKTREE_SET_RECEIPTS_DIRECTORY,
-} from "../code/managedWorktreeSetReceiptStore";
+} from "../checkout/managedWorktreeSetReceiptStore";
 import { gitLinkedWorktreeMetadataPaths } from "../process/gitSeatbeltLaunch";
 import type { SqliteConnection } from "./sqlitePort";
 import { listThreadFileAnchors } from "./threadPurge";
@@ -22,7 +22,7 @@ import { removeRuntimeScratchFolder } from "../providers/providerRuntimeScratch"
 export interface ThreadArtifactPurgeInput {
   readonly connection: SqliteConnection;
   readonly dataDirectory: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /**
    * The directories the managed-worktree service keeps one repository's
@@ -54,12 +54,12 @@ export interface ThreadArtifactPurgeInput {
   readonly whileReceiptIdle?: (receiptId: string, run: () => Promise<void>) => Promise<void>;
   /** Runs once the receipts are held, before the first deletion. */
   readonly beforeRemoval?: () => Promise<void>;
-  readonly purgeChatAttachments: (threadId: string) => Promise<void>;
-  readonly purgeWorkAttachments: (threadId: string) => Promise<void>;
-  readonly purgeCodeAttachments: (threadId: string) => Promise<void>;
+  readonly purgeFolderlessAttachments: (threadId: string) => Promise<void>;
+  readonly purgeFolderAttachments: (threadId: string) => Promise<void>;
+  readonly purgeCheckoutAttachments: (threadId: string) => Promise<void>;
   /** Removes attached files copied to an SSH server for a server-Project thread, or journals a retry if unreachable. */
   readonly purgeServerAttachments?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => Promise<void>;
   readonly purgeGeneratedImages: (threadId: string) => Promise<void>;
@@ -118,9 +118,9 @@ async function purgeHeld(
   await input.beforeRemoval?.();
   const anchors = listThreadFileAnchors(input.connection, input.mode, input.threadId);
   await removeMirrorFiles(input.connection, anchors.canvasIds, keep);
-  await input.purgeChatAttachments(input.threadId);
-  await input.purgeWorkAttachments(input.threadId);
-  await input.purgeCodeAttachments(input.threadId);
+  await input.purgeFolderlessAttachments(input.threadId);
+  await input.purgeFolderAttachments(input.threadId);
+  await input.purgeCheckoutAttachments(input.threadId);
   await input.purgeServerAttachments?.({ mode: input.mode, threadId: input.threadId });
   await input.purgeGeneratedImages(input.threadId);
   await input.purgeGeneratedVideos?.(input.threadId);
@@ -186,7 +186,7 @@ export async function removeMirrorFiles(
     const rows = connection
       .prepare(
         `SELECT payload_json FROM event_journal
-         WHERE aggregate_type = 'artifact-mirror'
+         WHERE stream = 'artifact-mirror'
            AND (aggregate_id = ?
              OR json_extract(payload_json, '$.canvasId') = ?
              OR json_extract(payload_json, '$.receipt.canvasId') = ?)`,

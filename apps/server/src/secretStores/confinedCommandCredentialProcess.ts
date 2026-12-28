@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CommandCredentialBinding } from "@octant/contracts/command-credentials";
 import { onePasswordCommandCredentials } from "@octant/host-runtime";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { DEFERRED_PROXY_SOURCE } from "../process/deferredProxyEnvironment";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import type { ProxiedNetworkEgress } from "../process/threadEgressPolicy";

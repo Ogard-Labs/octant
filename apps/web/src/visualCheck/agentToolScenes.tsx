@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createAgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { decodeNativeHarnessSessionView } from "@octant/contracts";
@@ -89,7 +90,7 @@ const SESSION = decodeNativeHarnessSessionView({
   session: {
     id: id(50),
     threadId: THREAD,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     leadSlotId: "default",
     lead: { hostId: id(51), providerInstanceId: claude.id, modelId: "claude-opus-4" },
     status: "running",
@@ -135,14 +136,14 @@ function Agents() {
       <AgentsModule
         agentRunClient={agentRuns}
         nativeHarnessClient={harness}
-        subject={{ mode: "code", threadId: THREAD }}
+        subject={{ mode: THREAD_ROUTE.checkout, threadId: THREAD }}
       />
     </SubagentProvidersProvider>
   );
 }
 
 const QUESTION = decodeThreadPendingRequest({
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   kind: "decision",
   projectId: id(60),
   threadId: THREAD,
@@ -189,7 +190,7 @@ function Decisions() {
         feedRevision: 0,
         settings: undefined,
         workspace: undefined,
-        modes: ["code"],
+        modes: [THREAD_ROUTE.checkout],
         now: Date.parse(VISUAL_NOW),
         projectNames: new Map(),
         onOpenThread: noop,

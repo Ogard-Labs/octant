@@ -4,14 +4,14 @@ import {
   decodeCodeFileId,
   decodeCodeFileMetadata,
   decodeCodeProjectFilePath,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { CodeDebugWindowProvider, useCodeDebugWindowStore } from "./CodeDebugWindowProvider";
-import { codeDebugThreadKey, fileBreakpoints } from "./codeDebugWindowState";
+import { checkoutDebugThreadKey, fileBreakpoints } from "./codeDebugWindowState";
 const thread = "20000000-0000-4000-8000-000000000001";
 const otherThread = "20000000-0000-4000-8000-000000000002";
 const checkout = "30000000-0000-4000-8000-000000000001";
-const key = codeDebugThreadKey(thread, checkout);
+const key = checkoutDebugThreadKey(thread, checkout);
 const path = decodeCodeProjectFilePath("src/main.js");
 const observation = {
   projectId: decodeProjectId("50000000-0000-4000-8000-000000000001"),
@@ -59,7 +59,7 @@ describe("scoped window breakpoint storage events", () => {
     expect(fileBreakpoints(a.result.current.read(key))).toEqual([
       { path, breakpoints: [{ line: 3 }] },
     ]);
-    const otherKey = codeDebugThreadKey(otherThread, checkout);
+    const otherKey = checkoutDebugThreadKey(otherThread, checkout);
     act(() => a.result.current.toggleBreakpoint(otherKey, path, 4, observation));
     change(
       "octant.debug.breakpoints.v1:" + JSON.stringify([origin, "window-a", otherThread, checkout]),

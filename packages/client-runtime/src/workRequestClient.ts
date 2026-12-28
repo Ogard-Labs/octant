@@ -5,7 +5,7 @@ import {
   WorkRequestCommandResult,
   WorkRequestFailure,
   WorkRequestList,
-  type WorkThreadId,
+  type ThreadId,
   type ProjectId,
   decodeHostAnswer,
   APPROVAL_ANSWERS_READ,
@@ -18,11 +18,7 @@ export interface WorkRequestClientOptions {
 }
 
 export interface WorkRequestClient {
-  list(
-    projectId: ProjectId,
-    threadId?: WorkThreadId,
-    signal?: AbortSignal,
-  ): Promise<WorkRequestList>;
+  list(projectId: ProjectId, threadId?: ThreadId, signal?: AbortSignal): Promise<WorkRequestList>;
   execute(command: WorkRequestCommand): Promise<WorkRequestCommandResult>;
 }
 
@@ -113,7 +109,7 @@ async function request<T>(
     response = await fetch(url, init);
   } catch (error) {
     if (init.signal?.aborted === true || isAbortError(error)) throw error;
-    throw unavailable("Octant Work request service is unavailable.");
+    throw unavailable("Octant request service is unavailable.");
   }
   let body: unknown;
   try {
@@ -171,7 +167,7 @@ function invalidCommand(): WorkRequestClientFailure {
 function malformedResponse(): WorkRequestClientFailure {
   return new WorkRequestClientFailure({
     code: "unavailable",
-    message: "Work request service returned an invalid response.",
+    message: "Request service returned an invalid response.",
   });
 }
 

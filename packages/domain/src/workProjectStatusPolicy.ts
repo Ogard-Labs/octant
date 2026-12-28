@@ -8,7 +8,7 @@ import {
 } from "@octant/contracts/work-project-status";
 
 /**
- * The one file Octant keeps in a Work Project folder, and only for a Project
+ * The one file Octant keeps in a folder Project folder, and only for a Project
  * that opted in. `STATUS.md` is where the work stands: the agent keeps it
  * current, and Octant backfills the one section it can know about on its own —
  * what changed — when a turn forgets. Octant never writes an agent brief such

@@ -9,12 +9,12 @@
 
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ThreadExportId } from "./threadExport";
 
 export const ThreadHandOffRequest = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadExportId,
 });
 export type ThreadHandOffRequest = typeof ThreadHandOffRequest.Type;

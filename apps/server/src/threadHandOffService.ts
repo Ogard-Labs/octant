@@ -1,5 +1,5 @@
 import type { CanvasBlock } from "@octant/contracts/canvas";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
   ProviderInstanceId,
@@ -33,7 +33,7 @@ export interface ThreadHandOffProviderPort {
   readonly complete: (input: {
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly prompt: string;
     readonly signal: AbortSignal;
@@ -44,7 +44,7 @@ export interface ThreadHandOffDocumentPort {
   /** Keeps the document as a Canvas of the thread, through the same create path an author uses. */
   readonly save: (input: {
     readonly windowId: WindowId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: ProjectId;
     readonly title: string;

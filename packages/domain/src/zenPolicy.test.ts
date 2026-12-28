@@ -731,7 +731,7 @@ describe("dockResearch", () => {
     threadId: makeId("66666666") as ZenSourceContext["threadId"],
   };
 
-  it("docks a research browser onto a Work or Code thread", () => {
+  it("docks a research browser onto a folder or checkout thread", () => {
     const result = dockResearch(
       makeSpace(),
       { sourceContext: workSource, width: 480, collapsed: false },
@@ -755,7 +755,7 @@ describe("dockResearch", () => {
     expect(dockResearch(docked, null, docked.version, localHostId).research).toBeNull();
   });
 
-  it("refuses to dock onto a Chat thread, which has no browsing context", () => {
+  it("refuses to dock onto a text thread, which has no browsing context", () => {
     expect(() =>
       dockResearch(
         makeSpace(),

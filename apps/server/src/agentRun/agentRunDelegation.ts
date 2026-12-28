@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import {
   LOCAL_HOST_ID,
@@ -21,7 +22,7 @@ import {
   type NativeHarnessCandidateRejectionReason,
   type NativeHarnessRejectedCandidate,
   type NativeHarnessRouteDecision,
-  type OctantMode,
+  type ThreadRoute,
   type PeerCapabilityTarget,
   type Project,
   type ProviderExecutionPolicy,
@@ -196,7 +197,7 @@ export interface AgentRunDelegationOptions {
   readonly orchestration: Pick<AgentRunOrchestrationService, "start"> &
     Partial<Pick<AgentRunOrchestrationService, "resume" | "steer" | "waitsForProviderSlot">>;
   readonly persistence: Pick<AgentRunPersistenceService, "getById">;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly parentThreadId: string;
   readonly windowId: string;
   readonly uuid: () => string;
@@ -1211,9 +1212,9 @@ export type AgentRunFollowUpResult =
 /**
  * The delegate targets a parent in this Project may name.
  *
- * A Work or Code Project's provider policy binds delegate targets too: the
+ * A folder or checkout Project's provider policy binds delegate targets too: the
  * same list the tool advertises is the one explicit targets and resumes are
- * revalidated against, so filtering here guards all three. Chat Projects carry
+ * revalidated against, so filtering here guards all three. Memory Projects carry
  * no provider policy.
  */
 export function agentRunEligibleTargets(
@@ -1234,7 +1235,7 @@ export interface AgentRunTargetAvailabilityInput {
     instanceId: ProviderInstance["id"],
   ) => Parameters<typeof modelCanTakeDelegatedWork>[1] | undefined;
   readonly isTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;
@@ -1300,7 +1301,7 @@ export function agentRunTargetAvailability(input: AgentRunTargetAvailabilityInpu
       continue;
     }
     const models =
-      project === undefined || project.type === "chat"
+      project === undefined || project.type === THREAD_ROUTE.text
         ? serving
         : serving.filter((model) => input.isTargetAllowed(project, instance.id, model.id));
     if (models.length === 0) {
@@ -1344,7 +1345,7 @@ export function isAgentRunTargetEligible(
 
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */
 export const REVIEWER_UNAVAILABLE_MESSAGE =
-  "No reviewer can answer this helper's prompts at Auto on the runtime it would run on: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run on that runtime.";
+  "No reviewer can answer this helper's prompts at Auto. Octant Shield can only review a helper in its own worktree on a runtime that supports Shield.";
 
 /**
  * A helper that recorded Shield as its reviewer runs again only where Shield

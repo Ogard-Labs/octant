@@ -613,6 +613,21 @@ it("opens a provider's models, lets hardware Return tag the provider itself and 
   expect(field.value).not.toContain(providerInstanceId);
 });
 
+it("offers a computer that only accepts moves without looking up agents or Projects", async () => {
+  const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>();
+  const onChangeText = vi.fn();
+  await draw({
+    value: "Please continue on @cab",
+    inserts: { ...inserts, transport: { hostId: "a", authenticatedFetch } },
+    agentMentionScope: { mode: "work", threadId },
+    moveComputers: [{ name: "Cabin Mac", memberId: member }],
+    onChangeText,
+  });
+  await click("mobile-at-move-" + member);
+  expect(onChangeText).toHaveBeenCalledExactlyOnceWith('Please continue on @"Cabin Mac" ');
+  expect(authenticatedFetch).not.toHaveBeenCalled();
+});
+
 it("reads only a picked computer and Project and binds its provider, model and reasoning", async () => {
   const authenticatedFetch = vi
     .fn<MobileRemoteTransport["authenticatedFetch"]>()
@@ -633,6 +648,9 @@ it("reads only a picked computer and Project and binds its provider, model and r
   expect(authenticatedFetch).toHaveBeenCalledOnce();
   await click("mobile-at-computer-" + member);
   expect(host.textContent).not.toContain("Personal");
+  const choice = all("mobile-at-project-" + projectId)[0];
+  expect(choice?.getAttribute("aria-label")).toBe("Choose Project Research");
+  expect(choice?.textContent).not.toContain("Work");
   await click("mobile-at-project-" + projectId);
   expect(host.textContent).toContain("Remote");
   expect(all("mobile-at-destination")).toHaveLength(1);

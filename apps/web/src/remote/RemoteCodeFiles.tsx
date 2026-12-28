@@ -1,30 +1,30 @@
-import { CodeTurnAttributionRevealContext } from "../code/codeTurnAttributionReveal";
+import { CheckoutTurnAttributionRevealContext } from "../checkout/checkoutTurnAttributionReveal";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { lazy, Suspense, type ContextType } from "react";
 import type { CitedFile } from "../markdown/citedFile";
-import type { CodeController } from "../code/useCodeController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { RemoteThreadToolPanel } from "./RemoteThreadTools";
-import { FilesClosePrompt } from "../code/FilesClosePrompt";
-import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
+import { FilesClosePrompt } from "../checkout/FilesClosePrompt";
+import { confirmFilesClose, filesCloseScope } from "../checkout/filesCloseGuard";
 
 const CodeFilesViewer = lazy(() =>
-  import("../code/CodeFilesViewer").then((module) => ({ default: module.CodeFilesViewer })),
+  import("../checkout/CodeFilesViewer").then((module) => ({ default: module.CodeFilesViewer })),
 );
 
 /**
- * The Files tool for a Code thread in a paired browser: the thread's folder
+ * The Files tool for a checkout thread in a paired browser: the thread's folder
  * as a tree, its files open beside the thread, and the files its replies
  * cite, all over the device session. A device the host's own person paired
  * at Full edits and saves as a window does; any other session reads.
  */
 export function RemoteCodeFiles(props: {
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly listingClient: CodeFileListingClient;
   readonly requestedFile?: { readonly file: CitedFile };
   /** The host's own person, on a thread this session may change. */
   readonly editable: boolean;
-  readonly attributionReveal: ContextType<typeof CodeTurnAttributionRevealContext>;
+  readonly attributionReveal: ContextType<typeof CheckoutTurnAttributionRevealContext>;
   readonly onClose: () => void;
 }) {
   const view = props.controller.activeView;
@@ -45,7 +45,7 @@ export function RemoteCodeFiles(props: {
         <OctantEmpty state="loading" title="Loading files" />
       ) : (
         <Suspense fallback={<OctantEmpty state="loading" title="Loading files" />}>
-          <CodeTurnAttributionRevealContext.Provider value={props.attributionReveal}>
+          <CheckoutTurnAttributionRevealContext.Provider value={props.attributionReveal}>
             <CodeFilesViewer
               controller={props.controller}
               explorer={{
@@ -58,7 +58,7 @@ export function RemoteCodeFiles(props: {
               {...(props.requestedFile === undefined ? {} : { requestedFile: props.requestedFile })}
               view={view}
             />
-          </CodeTurnAttributionRevealContext.Provider>
+          </CheckoutTurnAttributionRevealContext.Provider>
         </Suspense>
       )}
       {/* The question about unsaved edits; the desktop draws it at its root. */}

@@ -911,12 +911,12 @@ describe("durable ordinary thread queue", () => {
     const c = enqueue();
     await f.service.execute(windowId, c);
     f.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: scope.threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: scope.threadId },
       expectedVersion: 0,
       events: [
         {
           eventId: randomUUID(),
-          eventName: "chat.thread-created@1",
+          eventName: "thread.created@1",
           eventVersion: 1,
           correlationId: randomUUID(),
           actor,
@@ -941,12 +941,12 @@ describe("durable ordinary thread queue", () => {
       ],
     });
     const append = f.journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: scope.threadId },
+      aggregate: { aggregateType: "thread.text", aggregateId: scope.threadId },
       expectedVersion: 1,
       events: [
         {
           eventId: randomUUID(),
-          eventName: "chat.deleted@1",
+          eventName: "thread.text.deleted@1",
           eventVersion: 1,
           correlationId: randomUUID(),
           actor,
@@ -1069,7 +1069,7 @@ describe("durable ordinary thread queue", () => {
       });
       expect(
         f.connection
-          .prepare("SELECT event_id FROM event_journal WHERE aggregate_type='thread-message-queue'")
+          .prepare("SELECT event_id FROM event_journal WHERE stream='thread-message-queue'")
           .all(),
       ).toEqual([]);
       rebuildProjection({
@@ -1415,7 +1415,7 @@ describe("durable ordinary thread queue", () => {
     );
     expect(steer).toHaveBeenCalledOnce();
   });
-  it("tells no reader anything when each pass's offer is ruled out at once, as on a running Chat turn", async () => {
+  it("tells no reader anything when each pass's offer is ruled out at once, as on a running folderless turn", async () => {
     // The port rules a Chat follow-up out before asking any runtime.
     const steer = vi.fn<NonNullable<ThreadMessageQueueModePort["steer"]>>(
       async () => "unavailable",
@@ -1639,7 +1639,7 @@ describe("scoped queue wakes", () => {
       mode: "chat" as const,
       events: (first: ThreadMessageQueueScope) => [
         {
-          eventName: "chat.attempt-updated@1",
+          eventName: "thread.text.attempt-updated@1",
           payload: { attempt: { outcome: "completed", threadId: first.threadId } },
         },
       ],
@@ -1649,7 +1649,7 @@ describe("scoped queue wakes", () => {
       mode: "chat" as const,
       events: (first: ThreadMessageQueueScope) => [
         {
-          eventName: "chat.attempt-updated@1",
+          eventName: "thread.text.attempt-updated@1",
           payload: { attempt: { outcome: "cancelled", threadId: first.threadId } },
         },
       ],
@@ -1659,7 +1659,7 @@ describe("scoped queue wakes", () => {
       mode: "work" as const,
       events: (first: ThreadMessageQueueScope) => [
         {
-          eventName: "work.turn-updated@1",
+          eventName: "thread.folder.turn-updated@1",
           payload: { status: "completed", threadId: first.threadId },
         },
       ],
@@ -1669,7 +1669,7 @@ describe("scoped queue wakes", () => {
       mode: "code" as const,
       events: (first: ThreadMessageQueueScope) => [
         {
-          eventName: "code.runtime-work-updated@1",
+          eventName: "thread.checkout.runtime-work-updated@1",
           payload: { work: { state: "completed", threadId: first.threadId } },
         },
       ],
@@ -1705,15 +1705,15 @@ describe("scoped queue wakes", () => {
     await f.service.onCommittedAppend(
       appendWith([
         {
-          eventName: "chat.attempt-response-appended@1",
+          eventName: "thread.text.attempt-response-appended@1",
           payload: { attempt: { threadId: scope.threadId }, delta: "text" },
         },
         {
-          eventName: "work.turn-updated@1",
+          eventName: "thread.folder.turn-updated@1",
           payload: { status: "running", threadId: randomUUID() },
         },
         {
-          eventName: "code.operation-event-recorded@1",
+          eventName: "thread.checkout.operation-event-recorded@1",
           payload: { threadId: randomUUID(), event: { kind: "assistant-text" } },
         },
       ]),
@@ -1733,7 +1733,7 @@ describe("scoped queue wakes", () => {
     await f.service.onCommittedAppend(
       appendWith([
         { eventName: "thread.message-queue-changed@1", payload: { state: { scope } } },
-        { eventName: "chat.thread-updated@1", payload: { thread: { id: scope.threadId } } },
+        { eventName: "thread.updated@1", payload: { thread: { id: scope.threadId } } },
       ]),
     );
     expect(f.p.admit).toHaveBeenCalledTimes(1);
@@ -2278,7 +2278,7 @@ describe("a paired device at the queue", () => {
     expect(after.items.map((item) => item.payload?.prompt)).toEqual(["from my phone"]);
     const actors = f.connection
       .prepare(
-        "SELECT actor_kind, actor_id FROM event_journal WHERE aggregate_type = 'thread-message-queue' ORDER BY global_sequence",
+        "SELECT actor_kind, actor_id FROM event_journal WHERE stream = 'thread-message-queue' ORDER BY global_sequence",
       )
       .all() as Array<{ actor_kind: string; actor_id: string }>;
     expect(actors.slice(-6)).toEqual(

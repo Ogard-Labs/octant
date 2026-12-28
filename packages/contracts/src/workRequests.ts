@@ -9,7 +9,8 @@ import { Schema } from "effect";
 import { ProjectId } from "./projects";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { MAX_PROVIDER_PLAN_CHARACTERS, ProviderInstanceId, ProviderSessionId } from "./providers";
-import { WorkAccess, WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { FolderThreadAccess } from "./folderThreads";
 import { MAX_QUESTION_OPTIONS, Questionnaire, QuestionnaireResponse } from "./questionnaire";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -17,7 +18,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 
 /**
  * Branded identity for one durable Work pending-approval or user-input
- * request. One request owns exactly one Project, one Work thread, and one
+ * request. One request owns exactly one Project, one folder thread, and one
  * originating provider session; it never spans Projects or threads.
  */
 export const WorkRequestId = brandedUuid("WorkRequestId");
@@ -155,7 +156,7 @@ export type WorkLevelChangePlan = typeof WorkLevelChangePlan.Type;
  * for the level the thread returns to, with the plan it hands over.
  */
 export const WorkLevelChangeRequest = Schema.Struct({
-  to: WorkAccess,
+  to: FolderThreadAccess,
   plan: Schema.optional(WorkLevelChangePlan),
 })
 
@@ -265,7 +266,7 @@ export type WorkRequestDelivery = typeof WorkRequestDelivery.Type;
 export const WorkRequest = Schema.Struct({
   requestId: WorkRequestId,
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
   providerSessionId: ProviderSessionId,
   providerRequestId: WorkRequestProviderRequestId,
@@ -442,7 +443,7 @@ export type WorkRequestList = typeof WorkRequestList.Type;
 
 /**
  * Journalable Work request frame. The server appends one frame per request
- * transition as a versioned `work.request-recorded@1` event; the aggregate
+ * transition as a versioned `thread.folder.request-recorded@1` event; the aggregate
  * is the request and the aggregate version is the request's `version`,
  * backing optimistic concurrency on `expectedVersion`. Each frame kind must
  * carry a request whose `status` matches the frame kind, so a malformed or
@@ -514,7 +515,7 @@ export const WorkRequestFrame = Schema.Union([
 ]);
 export type WorkRequestFrame = typeof WorkRequestFrame.Type;
 
-export const WORK_REQUEST_EVENT_NAMES = ["work.request-recorded@1"] as const;
+export const WORK_REQUEST_EVENT_NAMES = ["thread.folder.request-recorded@1"] as const;
 export type WorkRequestEventName = (typeof WORK_REQUEST_EVENT_NAMES)[number];
 
 /**
@@ -526,7 +527,7 @@ export type WorkRequestEventName = (typeof WORK_REQUEST_EVENT_NAMES)[number];
 export const WorkRequestRecordInput = Schema.Struct({
   requestId: WorkRequestId,
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
   providerSessionId: ProviderSessionId,
   /** Private provider callback identity, never exposed through WorkRequest. */
@@ -577,7 +578,7 @@ export function decodeWorkRequestEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "work.request-recorded@1":
+    case "thread.folder.request-recorded@1":
       return decodeWorkRequestFrame(payload);
     default:
       throw new Error("Unknown Work request persistence event");

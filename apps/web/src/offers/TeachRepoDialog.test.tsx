@@ -11,7 +11,7 @@ describe("TeachRepoDialog", () => {
         excerpt="The agent ran the tests twice."
         onClose={vi.fn()}
         scopeId={decodeImageGenerationScopeId("cc000000-0000-4000-8000-000000000001")}
-        threadKind="code-thread"
+        threadKind="thread.checkout"
       />,
     );
     const cancel = screen.getByRole("button", { name: "Cancel" });

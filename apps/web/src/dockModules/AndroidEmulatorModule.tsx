@@ -1,19 +1,20 @@
-import { decodeCodeThreadId } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { decodeThreadId } from "@octant/contracts";
 import { AndroidEmulatorPane } from "../android/AndroidEmulatorPane";
-import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
+import { nativeCodeWorkspaceApprovals } from "../checkout/codeWorkspaceApprovals";
 import { loading, unavailable } from "./moduleState";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 
 export type AndroidEmulatorModuleProps = Pick<
   ThreadUtilityDockContentProps,
-  "androidToolchainClient" | "codeThreadView" | "hostBridge" | "subject" | "windowCapability"
+  "androidToolchainClient" | "checkoutThreadView" | "hostBridge" | "subject" | "windowCapability"
 >;
 
 export default function AndroidEmulatorModule(props: AndroidEmulatorModuleProps) {
-  if (props.subject.mode !== "code")
-    return unavailable("android-emulator", "It opens from a Code thread.");
-  const view = props.codeThreadView;
-  const threadId = decodeCodeThreadId(props.subject.threadId);
+  if (props.subject.mode !== THREAD_ROUTE.checkout)
+    return unavailable("android-emulator", "Open a thread with a checkout.");
+  const view = props.checkoutThreadView;
+  const threadId = decodeThreadId(props.subject.threadId);
   if (view === undefined || String(view.thread.id) !== String(threadId)) {
     return loading("Android emulator");
   }

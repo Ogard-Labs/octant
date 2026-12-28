@@ -1,7 +1,7 @@
 /**
  * The background tasks a restart cut off, for the next turn of their thread.
  *
- * A Work or Code thread's kept session runs its live tasks (a dev server, a
+ * A folder or checkout thread's kept session runs its live tasks (a dev server, a
  * watch) only in memory (`OutlivingSessions`). A crash, a quit or a reboot
  * ends them with the host, and the agent's next turn would otherwise go on
  * believing they still run. The host keeps each thread's live tasks in its
@@ -15,6 +15,7 @@
  * and a purged thread's row goes with its other `thread_id` rows. The note
  * starts nothing and refuses nothing; its bounds only keep it small.
  */
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { LiveTasks } from "./outlivingSessions";
@@ -100,7 +101,7 @@ function cutOffTasks(json: string): ReadonlyArray<CutOffTask> {
 
 export function createRestartCutOffTasks(
   connection: SqliteConnection,
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   clock: () => string,
 ): RestartCutOffTasks {
   let shuttingDown = false;

@@ -1,5 +1,5 @@
 import { decodeWorkspaceTabId } from "@octant/contracts";
-import { CodeTerminalId } from "@octant/contracts/code";
+import { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import { Schema } from "effect";
 export const dockTabIds = {
   browser: decodeWorkspaceTabId("90000000-0000-4000-8000-000000000001"),

@@ -1,4 +1,5 @@
-import { OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeThreadFolderCommand,
   decodeThreadFolderProposalDecisionRequest,
@@ -7,7 +8,6 @@ import {
   decodeThreadFolderUndoRequest,
   type ThreadFolderCommand,
 } from "@octant/contracts/thread-folders";
-import { Schema } from "effect";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
@@ -17,7 +17,7 @@ import { ThreadFolderServiceError, type ThreadFolderServiceApi } from "./threadF
 
 const METHODS = "GET, POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
-const isMode = Schema.is(OctantMode);
+const INVALID_FILTER = "This thread filter isn't supported.";
 
 /** A rule files threads the person never touched, so no device sets one. */
 const setsFolderRule = (command: ThreadFolderCommand): boolean =>
@@ -119,15 +119,9 @@ export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDe
             allowedHttpOrigin,
           );
         }
-        const modeParam = url.searchParams.get("mode") ?? "code";
-        if (!isMode(modeParam)) {
-          return failure(
-            "invalid",
-            "Mode must be chat, work, or code.",
-            400,
-            origin,
-            allowedHttpOrigin,
-          );
+        const modeParam = url.searchParams.get("mode") ?? THREAD_ROUTE.checkout;
+        if (!isThreadRoute(modeParam)) {
+          return failure("invalid", INVALID_FILTER, 400, origin, allowedHttpOrigin);
         }
         return json(dependencies.service.readState(modeParam), 200, origin, allowedHttpOrigin);
       }
@@ -143,14 +137,8 @@ export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDe
           );
         }
         const modeParam = url.searchParams.get("mode");
-        if (modeParam !== null && !isMode(modeParam)) {
-          return failure(
-            "invalid",
-            "Mode must be chat, work, or code.",
-            400,
-            origin,
-            allowedHttpOrigin,
-          );
+        if (modeParam !== null && !isThreadRoute(modeParam)) {
+          return failure("invalid", INVALID_FILTER, 400, origin, allowedHttpOrigin);
         }
         const proposals = dependencies.service.listProposals(
           windowId,

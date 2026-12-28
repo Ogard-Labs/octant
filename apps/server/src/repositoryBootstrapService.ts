@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -49,8 +50,8 @@ import {
   validateBootstrapRelativePath,
 } from "@octant/domain/repository-bootstrap-policy";
 import type { BindingReceiptStorePort } from "./bindingReceiptStore";
-import { gitGlobalExcludesArgs, listGitIgnoredEntries } from "./code/gitIgnoredEntries";
-import { runHostGit } from "./code/hostGitReads";
+import { gitGlobalExcludesArgs, listGitIgnoredEntries } from "./checkout/gitIgnoredEntries";
+import { runHostGit } from "./checkout/hostGitReads";
 import { secretGuardRefusal } from "./process/secretGuard";
 import type { ProjectRootPort } from "./projectRootPort";
 
@@ -433,7 +434,7 @@ export class RepositoryBootstrapService {
     this.#uuid = options.uuid ?? randomUUID;
   }
 
-  /** Inspects a local Code Project's `origin` remote and copyable plain gitignored files. */
+  /** Inspects a local checkout Project's `origin` remote and copyable plain gitignored files. */
   async inspect(
     request: RepositoryBootstrapInspectRequest,
     signal: AbortSignal,
@@ -583,7 +584,7 @@ export class RepositoryBootstrapService {
   }
 
   /**
-   * Reads one explicitly chosen gitignored plain file from a local Code Project.
+   * Reads one explicitly chosen gitignored plain file from a local checkout Project.
    * Refuses symlinks, traversal, `.git/**`, non-ignored files, and files above the cap.
    */
   async readIgnoredFile(
@@ -1045,10 +1046,13 @@ export class RepositoryBootstrapService {
 
       await rename(stagingPath, target.finalPath);
       const canonicalDestination = await realpath(target.finalPath);
-      const canonicalBinding = await this.#roots.validate("code", canonicalDestination);
+      const canonicalBinding = await this.#roots.validate(
+        THREAD_ROUTE.checkout,
+        canonicalDestination,
+      );
       const receipt = this.#receipts.issue({
         windowId: record.windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         canonicalBinding,
         now: this.#now(),
       });
@@ -1424,12 +1428,14 @@ export class RepositoryBootstrapService {
 
   #requireCodeProject(
     projectId: ProjectId,
-  ): RepositoryBootstrapServiceResult<Extract<Project, { readonly type: "code" }>> {
+  ): RepositoryBootstrapServiceResult<
+    Extract<Project, { readonly type: typeof THREAD_ROUTE.checkout }>
+  > {
     const project = this.#readProject(projectId);
-    if (project === undefined || project.type !== "code") {
+    if (project === undefined || project.type !== THREAD_ROUTE.checkout) {
       return refusedResult({
         code: "not-found",
-        message: "Code Project was not found.",
+        message: "Project was not found.",
       });
     }
     return okResult(project);
@@ -1442,14 +1448,14 @@ export class RepositoryBootstrapService {
       if (!info.isDirectory()) {
         return refusedResult({
           code: "unavailable",
-          message: "The Code Project folder is not accessible.",
+          message: "The Project folder is not accessible.",
         });
       }
       return okResult(canonical);
     } catch {
       return refusedResult({
         code: "unavailable",
-        message: "The Code Project folder is not accessible.",
+        message: "The Project folder is not accessible.",
       });
     }
   }

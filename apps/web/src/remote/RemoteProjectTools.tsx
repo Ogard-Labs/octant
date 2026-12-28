@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectBrowserClient } from "@octant/client-runtime/project-browser-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
@@ -23,7 +25,7 @@ const LazyProjectActionRunDialog = lazy(async () => ({
 }));
 
 export interface RemoteProjectToolsProps {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectClient: ProjectClient;
   readonly projectTerminalClient: ProjectTerminalClient;
   readonly projectBrowserClient: ProjectBrowserClient;
@@ -40,7 +42,7 @@ export interface RemoteProjectToolsProps {
  * its saved Project actions opened through the host-resolved review dialog, the
  * Project's running shells to pick up from wherever the person opened them, and
  * the device's own Private page, through the Project tools list. The host
- * decides everything that matters (the Project is active, a Work Project's
+ * decides everything that matters (the Project is active, a folder Project's
  * Developer tools are on, which shells this device may pick up, a shell it
  * opened ends when it is revoked and not when its panel closes, a profile page
  * stays at a window); the shell mounts this for no other session.
@@ -57,8 +59,8 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
   const choices = useMemo(() => {
     const local = projects.projects
       .filter(
-        (project): project is Extract<ProjectSummary, { readonly type: "code" | "work" }> =>
-          project.type !== "chat" &&
+        (project): project is Extract<ProjectSummary, { readonly type: FolderBoundRoute }> =>
+          project.type !== THREAD_ROUTE.text &&
           project.type === props.mode &&
           project.lifecycle === "active" &&
           project.origin !== "scratch",
@@ -68,7 +70,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
         label: project.name,
         isServer: false,
         actions:
-          project.type === "code" || project.developerTools?.enabled === true
+          project.type === THREAD_ROUTE.checkout || project.developerTools?.enabled === true
             ? (project.actions ?? [])
             : [],
       }));
@@ -81,12 +83,12 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
               label: `${project.name} (Server)`,
               isServer: true,
               actions:
-                project.mode === "code" || project.developerToolsEnabled === true
+                project.mode === THREAD_ROUTE.checkout || project.developerToolsEnabled === true
                   ? (project.actions ?? [])
                   : [],
             }))
-        : props.mode === "work"
-          ? serverProjects.workProjects.map((project) => ({
+        : props.mode === THREAD_ROUTE.folder
+          ? serverProjects.folderProjects.map((project) => ({
               id: project.projectId,
               label: `${project.name} (Server)`,
               isServer: true,
@@ -104,7 +106,7 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
     props.mode,
     serverProjects.allProjects,
     serverProjects.projects,
-    serverProjects.workProjects,
+    serverProjects.folderProjects,
   ]);
   const [chosen, setChosen] = useState<ProjectId>();
   const [vitalsOpen, setVitalsOpen] = useState(false);

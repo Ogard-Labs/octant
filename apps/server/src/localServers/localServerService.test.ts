@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_LOCAL_SERVER_LISTENERS,
-  type CodeThreadId,
+  type ThreadId,
   type LocalServerCommand,
   type LocalServerListenerId,
   type LocalServerRequestId,
@@ -23,7 +23,7 @@ import {
 } from "./localServerService";
 
 const windowId = "44444444-4444-4444-8444-444444444444" as WindowId;
-const threadId = "11111111-1111-4111-8111-111111111111" as CodeThreadId;
+const threadId = "11111111-1111-4111-8111-111111111111" as ThreadId;
 const projectId = "22222222-2222-4222-8222-222222222222" as ProjectId;
 const requestId = "33333333-3333-4333-8333-333333333333" as LocalServerRequestId;
 const checkoutRoot = "/Users/example/code/octant";
@@ -716,7 +716,7 @@ describe("LocalServerService stop", () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects every command when the thread is not a bound Code thread", async () => {
+  it("rejects every command when the thread is not a bound checkout thread", async () => {
     const service = new LocalServerService({
       listeners: { observe: async () => ({ status: "observed", listeners: [] }) },
       hostScopes: noHostScopes,
@@ -733,7 +733,7 @@ describe("LocalServerService stop", () => {
 });
 
 const worktreeRoot = "/Users/example/code/octant/.worktrees/fix-login";
-const worktreeThreadId = "55555555-5555-4555-8555-555555555555" as CodeThreadId;
+const worktreeThreadId = "55555555-5555-4555-8555-555555555555" as ThreadId;
 const otherProjectId = "66666666-6666-4666-8666-666666666666" as ProjectId;
 
 function hostBinding(overrides: Partial<LocalServerHostBinding> = {}): LocalServerHostBinding {
@@ -917,7 +917,7 @@ describe("LocalServerService running services", () => {
     ]);
   });
 
-  it("answers a window with no Code Project without scanning the computer", async () => {
+  it("answers a window with no checkout Project without scanning the computer", async () => {
     const observeSpy = vi.fn();
     const { service } = buildRunning({
       observed: [viteListener],

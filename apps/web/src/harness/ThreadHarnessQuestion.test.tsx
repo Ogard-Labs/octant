@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { QuestionnaireDraftsProvider } from "../transcript/questionnaireDrafts";
 import { ThreadHarnessQuestion } from "./ThreadHarnessQuestion";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -27,7 +28,7 @@ const childQuestion = {
 function view(
   overrides: {
     readonly questions?: ReadonlyArray<unknown>;
-    readonly mode?: "chat" | "work" | "code";
+    readonly mode?: ThreadRoute;
     readonly status?: "running" | "recovery-required";
   } = {},
 ): NativeHarnessSessionView {
@@ -81,7 +82,7 @@ function clientFor(
   };
 }
 
-describe("the agent's question card in a Work thread", () => {
+describe("the agent's question card in a folder thread", () => {
   it("shows the agent's own pending question and sends the chosen answer through the session route", async () => {
     const user = userEvent.setup();
     const client = clientFor(async () => view());

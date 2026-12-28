@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { WaitingAskListener } from "../waitingAsk";
 import {
   decodeRoutineChangeRequest,
@@ -86,7 +87,7 @@ export type FinishWaitArmer = (input: {
 export interface WebhookRoutineCreateInput {
   readonly windowId: WindowId;
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
   readonly name: string;
   readonly prompt: string;
@@ -162,7 +163,7 @@ export type WebhookSecretSetter = (
 export interface EventRoutineCreateInput {
   readonly windowId: WindowId;
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
   readonly name: string;
   readonly prompt: string;
@@ -249,7 +250,7 @@ export class RoutineProposalService {
 
   /**
    * Bind the authoritative webhook-routine creator from the Automation layer so
-   * both Work and Code turns can create real spoke-webhook-backed routines.
+   * both folder and checkout turns can create real spoke-webhook-backed routines.
    */
   bindWebhookCreator(create: WebhookRoutineCreator): void {
     this.#createWebhook = create;
@@ -313,8 +314,8 @@ export class RoutineProposalService {
 
   /**
    * Bind the authoritative routine management operations from the Automation
-   * layer so Work turns composed earlier can execute resume, update, delete,
-   * and run-now through the same command path as Code turns.
+   * layer so folder turns composed earlier can execute resume, update, delete,
+   * and run-now through the same command path as checkout turns.
    */
   bindManagement(management: RoutineManagementOperations): void {
     this.#management = management;

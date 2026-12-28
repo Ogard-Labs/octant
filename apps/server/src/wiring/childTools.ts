@@ -1,18 +1,18 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeUtcTimestamp,
-  decodeWorkThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { deriveToolHostId } from "../browser/browserAuthorityResolver";
-import { approvalPrompt } from "../code/codeOperationRuntime";
-import { terminalShellFor } from "../code/terminalShell";
+import { approvalPrompt } from "../checkout/codeOperationRuntime";
+import { terminalShellFor } from "../checkout/terminalShell";
 import { githubReadToolSetIfEffective } from "../github/githubIntegrationEffective";
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
 import { saveGeneratedImageUnder } from "../image/generatedImageSave";
@@ -49,8 +49,8 @@ import {
 } from "../structuredOutput/structuredOutputService";
 import type { AgentRunChildToolsInput, AgentRunsWiring } from "./agentRuns";
 import type { AuthorityWiring } from "./authority";
-import type { CodeToolingWiring } from "./codeTooling";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutToolingWiring } from "./checkoutTooling";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import { supportsConversationInput } from "./conversationInputs";
 import type { DevicesWiring } from "./devices";
 import type { FoundationsWiring } from "./foundations";
@@ -61,25 +61,25 @@ import type { ProvidersWiring } from "./providers";
 import type { ServerStart } from "./serverShape";
 import { childThreadSecrets, type ThreadSecretTurnFacts } from "./threadSecrets";
 import type { WorkspaceWiring } from "./workspace";
-import type { WorkWiring } from "./work";
+import type { FolderThreadWiring } from "./folderThreads";
 
 export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   Pick<
     AgentRunsWiring,
-    | "childCodeThreads"
+    | "childCheckoutThreads"
     | "childResources"
     | "childToolHost"
     | "contributeChildTools"
     | "externalContentIngestionStore"
   > &
   Pick<AuthorityWiring, "browserCaptures" | "imageGenerationOffers" | "windowAuthorityStore"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "codeThreadsToolsFor"> &
-  Pick<WorkWiring, "workThreadsToolsFor"> &
-  Pick<CodeToolingWiring, "debugService" | "languageService"> &
+  Pick<CheckoutRuntimeWiring, "codeOperationRuntime" | "checkoutThreadsToolsFor"> &
+  Pick<FolderThreadWiring, "folderThreadsToolsFor"> &
+  Pick<CheckoutToolingWiring, "debugService" | "languageService"> &
   Pick<DevicesWiring, "androidToolchainService" | "appleToolchainService" | "recordAppleEvidence"> &
   Pick<
     FoundationsWiring,
-    "providerRuntimeRegistry" | "resolveThreadStrict" | "workThreadProjection"
+    "providerRuntimeRegistry" | "resolveThreadStrict" | "folderThreadProjection"
   > &
   Pick<HarnessWiring, "imageDescriber"> &
   Pick<
@@ -107,7 +107,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   readonly settleChildDevices: () => Promise<void>;
 } {
   const {
-    childCodeThreads,
+    childCheckoutThreads,
     childResources,
     contributeChildTools,
     externalContentIngestionStore,
@@ -119,13 +119,13 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     externalContentIngestionStore.record(mark);
   const tainted = (threadId: string) =>
     readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested;
-  const parentThread = (host: AgentRunChildToolHost): CodeThread | undefined => {
-    if (host.mode !== "code") return undefined;
-    return persistence.readCodeThread(decodeCodeThreadId(host.parentThreadId));
+  const parentThread = (host: AgentRunChildToolHost): ThreadWithCheckout | undefined => {
+    if (host.mode !== THREAD_ROUTE.checkout) return undefined;
+    return persistence.readThreadWithCheckout(decodeThreadId(host.parentThreadId));
   };
   const codeInput = (host: AgentRunChildToolHost): ChildCodeToolInput => ({
     host,
-    threads: childCodeThreads,
+    threads: childCheckoutThreads,
     resources: childResources,
     hostId,
     // A child's own marks count beside its parent's.
@@ -174,16 +174,16 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     }),
   );
   // A helper acts as its parent thread, which a person may have removed since.
-  const readCodeParent = (threadId: string): CodeThread | undefined => {
+  const readCodeParent = (threadId: string): ThreadWithCheckout | undefined => {
     try {
-      return persistence.readCodeThread(decodeCodeThreadId(threadId));
+      return persistence.readThreadWithCheckout(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
   };
-  const readWorkParent = (threadId: string): WorkThread | undefined => {
+  const readWorkParent = (threadId: string): ThreadWithFolderGrant | undefined => {
     try {
-      return deps.workThreadProjection.read(decodeWorkThreadId(threadId));
+      return deps.folderThreadProjection.read(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
@@ -191,8 +191,8 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   contribute("octant_threads", (host) =>
     childThreadsTools({
       host,
-      work: { build: deps.workThreadsToolsFor, readThread: readWorkParent },
-      code: { build: deps.codeThreadsToolsFor, readThread: readCodeParent },
+      work: { build: deps.folderThreadsToolsFor, readThread: readWorkParent },
+      code: { build: deps.checkoutThreadsToolsFor, readThread: readCodeParent },
     }),
   );
   contribute("octant_code", (host) =>
@@ -295,7 +295,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
             return {
               shell: terminalShellFor({
                 platform: process.platform,
-                windowsShell: persistence.readCodeSettings()?.settings.windowsTerminalShell,
+                windowsShell: persistence.readCheckoutSettings()?.settings.windowsTerminalShell,
               }),
               cwd: folder,
               projectId: thread.projectId,
@@ -317,18 +317,18 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     ...codeInput(host),
     ledger,
     describe: (effect, thread) => {
-      const checkout = childCodeThreads.read(host)?.checkout;
+      const checkout = childCheckoutThreads.read(host)?.checkout;
       if (checkout === undefined) return "Allow a device action for a helper?";
       const { message, detail } = approvalPrompt(effect, thread, checkout, undefined);
       return `${message}\n${detail}`;
     },
-    head: (threadId) => childCodeThreads.head(threadId),
+    head: (threadId) => childCheckoutThreads.head(threadId),
     // A helper acts for its parent thread, so that thread's Strict decides.
     strict: () => deps.resolveThreadStrict(host.parentThreadId),
     settledForParent: (windowId, kind) =>
       deps.codeOperationRuntime?.deviceEffectSettled?.(
         windowId,
-        decodeCodeThreadId(host.parentThreadId),
+        decodeThreadId(host.parentThreadId),
         kind,
       ) === true,
   });

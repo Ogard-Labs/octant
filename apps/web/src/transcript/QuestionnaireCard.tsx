@@ -15,7 +15,7 @@ import {
   type Questionnaire,
   type QuestionnaireResponse,
 } from "@octant/contracts";
-import { collectPastedImages } from "../chat/composerImagePaste";
+import { collectPastedImages } from "../folderless/composerImagePaste";
 import {
   fileRefusal,
   prepareQuestionFiles,

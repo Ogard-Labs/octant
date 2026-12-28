@@ -45,7 +45,7 @@ import {
   type ProviderModelId,
   type SpendCeilingRefusal,
   type SpendCeilingReservationId,
-  type SpendCeilingThreadType,
+  type ThreadStream,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
@@ -167,7 +167,7 @@ export interface ImageJobServiceOptions {
   readonly spendCeiling?: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   /** Resolves the thread's current Project id so Project ceilings apply alongside thread ceilings. */
   readonly resolveThreadProjectId?: (input: {
-    readonly threadType: SpendCeilingThreadType;
+    readonly threadType: ThreadStream;
     readonly threadId: string;
   }) => string | undefined;
 }
@@ -1233,7 +1233,7 @@ export class ImageJobService {
     }
     const affectedPending: Array<{
       readonly job: ImageJob;
-      readonly threadType: SpendCeilingThreadType;
+      readonly threadType: ThreadStream;
       readonly work: QueuedImageWork;
       readonly projectId: string | undefined;
     }> = [];

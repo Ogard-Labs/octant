@@ -44,7 +44,7 @@ function openHost(directory = mkdtempSync(join(tmpdir(), "octant-standing-answer
   });
   const events = () =>
     connection
-      .prepare("SELECT event_name, payload_json FROM event_journal WHERE aggregate_type = ?")
+      .prepare("SELECT event_name, payload_json FROM event_journal WHERE stream = ?")
       .all(THREAD_STANDING_ANSWER_AGGREGATE) as ReadonlyArray<{
       readonly event_name: string;
       readonly payload_json: string;

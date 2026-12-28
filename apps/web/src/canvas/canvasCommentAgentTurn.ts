@@ -7,10 +7,10 @@ import type {
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import {
   decodeCanvasContextSelectionId,
-  MAX_CHAT_TURN_CANVAS_SELECTIONS,
+  MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { canvasStrokeBounds } from "./canvasTools";
 import {
   decodeMentionableThreadId,
@@ -35,7 +35,7 @@ export type CanvasSelectionWithoutId = WithoutId<CanvasContextSelection>;
 type WithoutId<Selection> = Selection extends unknown ? Omit<Selection, "id"> : never;
 
 export interface CanvasCommentAgentTurn {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly prompt: string;
   /**
@@ -245,7 +245,7 @@ export function canvasCommentsAgentPrompt(input: {
  * comment sent to the agent and an answer to a choice block both go this way. The
  * host dispatches it as the thread's next turn under the thread's own authority.
  * The Canvas rides along as context where that mode's turn can carry one; a
- * Work or Code turn names it in the prompt and the agent reads it with the
+ * folder or checkout turn names it in the prompt and the agent reads it with the
  * Canvas tool.
  */
 export async function enqueueCanvasCommentTurn(
@@ -265,7 +265,7 @@ export async function enqueueCanvasCommentTurn(
   };
   const moreEntries = await Promise.all(
     (turn.moreSelections ?? [])
-      .slice(0, MAX_CHAT_TURN_CANVAS_SELECTIONS - 1)
+      .slice(0, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS - 1)
       .map(async (selection, index) => ({
         ...selection,
         id: decodeCanvasContextSelectionId(

@@ -2,7 +2,7 @@ import type { ComposerNoticeItem } from "../../composer/ComposerNotice";
 import { OctantButton } from "../../ui/base/OctantButton";
 
 /**
- * What a Work thread says of a turn a workflow run owns and the host cut off:
+ * What a folder thread says of a turn a workflow run owns and the host cut off:
  * the host's own refusal words, with the way on. A composer notice, not a
  * card above the composer; it asks nothing, and the person can still send an
  * ordinary message.

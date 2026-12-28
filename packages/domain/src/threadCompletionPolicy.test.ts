@@ -531,7 +531,7 @@ describe("threadActivityTime", () => {
     expect(threadActivityTime(renamed)).toBe(earlier);
   });
 
-  it("follows a Code thread's last turn, which its record stands still through", () => {
+  it("follows a checkout thread's last turn, which its record stands still through", () => {
     // Three turns after the thread was made: the record still says when.
     expect(threadActivityTime({ updatedAt: earlier, lastTurnAt: later })).toBe(later);
     // A pin after the last turn leaves the row at that turn.

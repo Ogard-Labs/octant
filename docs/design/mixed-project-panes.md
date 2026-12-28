@@ -195,8 +195,8 @@ typing for the wrong Project because the panes look alike).
   context names an inactive Project or no longer resolves to its recorded
   context into the mode welcome with no context (`paneOwnContext`), and judges
   preview/Canvas panes against their own Project.
-- **Window admission check** provides `windowCanAccessCodeProject` and
-  `windowCanAccessWorkProject` with unchanged signatures, answering membership
+- **Window admission check** provides `windowCanAccessCheckoutProject` and
+  `windowCanAccessFolderProject` with unchanged signatures, answering membership
   in the admission set (`windowAdmitsProject`) rather than equality with the
   lead Project. Server sites that judge a Project for its own sake (Code, Work,
   child pending requests, agent run creation, Browser authority, Work tooling
@@ -216,7 +216,7 @@ typing for the wrong Project because the panes look alike).
   window admits (D-2).
 - **Composer context attach** (drop and `#` mention) adds no cross-Project reach
   from mixing (FR-12). In Code (`codeMentionWithinReach`) and Chat
-  (`chatMentionWithinReach`), reach is judged against the composing thread's own
+  (`folderlessMentionWithinReach`), reach is judged against the composing thread's own
   Project (or the mode's lead Project for a composer without one; Side Chat uses
   its source thread's reach). Both composers pass `readerThreadId` on search,
   drop, and `resolve-mentions` preflight so the `#` picker lists only what the
@@ -442,7 +442,7 @@ since is found where it is now.
 | FR-8                    | `shellPolicy.test.ts` ("admits an edge-dropped Project while its pane is open and no longer once it closes"); `windowCodeProjectAccess.test.ts`                                                                       |
 | FR-9                    | `shellService.test.ts` ("…clears that pane once the Project is archived"); `shellProjection.test.ts` ("restores a pane's own Project context…")                                                                       |
 | FR-11, CON-2            | `shellPolicy.test.ts` ("names the active pane's own Project as the mode's active one…"); `App.test.tsx` ("asks for skills and plugins of the active pane's own Project, not the lead's"); `useCommandSkills.test.tsx` |
-| FR-12                   | `threadMentionService.test.ts` (Code and Chat mention reach in a window showing several Projects); `ChatWorkspace.test.tsx` (`readerThreadId` scoping)                                                                |
+| FR-12                   | `threadMentionService.test.ts` (Code and Chat mention reach in a window showing several Projects); `FolderlessWorkspace.test.tsx` (`readerThreadId` scoping)                                                          |
 | FR-14                   | `shellPolicy.test.ts` ("brings a mixed layout back, with the clicked thread's pane active…")                                                                                                                          |
 | NFR-1, NFR-2            | `shellPolicy.test.ts` ("answers admission over a layout of a different Project in every pane in under 50 microseconds")                                                                                               |
 | R9                      | `check-code-style.test.ts` ("counts a read of a window's lead Project in server code and nowhere else"); `bun run style:check`                                                                                        |
@@ -450,6 +450,6 @@ since is found where it is now.
 | FR-6                    | `App.test.tsx` ("serves the Project of whichever split pane is active in a window showing two Projects")                                                                                                              |
 | FR-7                    | `App.test.tsx` ("shows an approval a thread of the other Project raised inside that thread's pane while the lead pane is active"); `requests.test.tsx`                                                                |
 | FR-2 (Browser)          | `browserAuthorityResolver.test.ts` ("gives each pane's thread its own Project's Browser scope in a window showing several Projects")                                                                                  |
-| FR-2 (Work)             | Covered by construction (`workTurnService.ts` checks the thread's own Project against active Work Projects without reading the window)                                                                                |
+| FR-2 (Work)             | Covered by construction (`folderTurnService.ts` checks the thread's own Project against active Work Projects without reading the window)                                                                              |
 | FR-13                   | `shellPolicy.test.ts` (Project switch stows outgoing layout and restores on switch back); `useShellController.test.tsx`                                                                                               |
 | FR-15, CON-3            | `projectTerminalService.test.ts` ("opens beside a local Project's pane and ends its reach once its own pane closes"); `windowCodeProjectAccess.test.ts`                                                               |

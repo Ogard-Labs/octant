@@ -1,24 +1,25 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { decodeProviderInstanceId, isAcpAgentKind } from "@octant/contracts";
 import {
-  decodeChatAttachmentId,
-  decodeChatThreadId,
-  decodeCodeAttachmentId,
-  decodeCodeThreadId,
-  decodeWorkAttachmentId,
-  decodeWorkThreadId,
+  decodeFolderlessAttachmentId,
+  decodeThreadId,
+  decodeCheckoutAttachmentId,
+  decodeFolderAttachmentId,
   type ProviderObservedState,
 } from "@octant/contracts";
 import type { ConversationInputReference } from "@octant/contracts/conversation-inputs";
-import { attachmentMediaTypeToModality } from "@octant/provider-sdk/chat-conformance";
-import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
-import { readChatThreadView } from "../chat/chatService";
-import { CodeAttachmentStore } from "../code/codeAttachmentStore";
+import { attachmentMediaTypeToModality } from "@octant/provider-sdk/thread-conformance";
+import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
+import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentStore";
+import { readFolderlessThreadView } from "../folderless/folderlessThreadService";
+import { CheckoutAttachmentStore } from "../checkout/checkoutAttachmentStore";
 import type { PersistenceService } from "../persistence/persistenceService";
-import { WorkAttachmentStore } from "../work/workAttachmentStore";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import { FolderAttachmentStore } from "../folder/folderAttachmentStore";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 
 export function supportsConversationInput(
   observed: ProviderObservedState | undefined,
@@ -36,7 +37,7 @@ export function supportsConversationInput(
 }
 
 /**
- * Whether a Work or Code turn sends an attached file that is not an image as
+ * Whether a folder or checkout turn sends an attached file that is not an image as
  * it is, rather than naming its path in the thread's attachments folder.
  * OpenCode hands a file part to its model, so a PDF goes natively where the
  * thread's model reads documents. An ACP agent that advertised embedded
@@ -66,22 +67,24 @@ export function providerTakesFileNatively(
 /** Reads only a reference previously selected by the authorized conversation reader. */
 export function conversationInputSource(
   persistence: PersistenceService,
-  workThreads: WorkThreadProjection,
+  folderThreads: FolderThreadProjection,
 ) {
-  const chat = new ChatAttachmentStore(persistence.dataDirectory);
-  const work = new WorkAttachmentStore(persistence.dataDirectory);
-  const code = new CodeAttachmentStore(persistence.dataDirectory);
+  const textAttachments = new FolderlessAttachmentStore(
+    textStorageDirectory(persistence.dataDirectory),
+  );
+  const folderAttachments = new FolderAttachmentStore(persistence.dataDirectory);
+  const checkoutAttachments = new CheckoutAttachmentStore(persistence.dataDirectory);
   const ownerCurrent = (source: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId?: string | null | undefined;
   }): boolean => {
     const thread =
-      source.mode === "chat"
-        ? readToolEnabledChatThread(persistence, decodeChatThreadId(source.threadId))
-        : source.mode === "work"
-          ? workThreads.read(decodeWorkThreadId(source.threadId))
-          : persistence.readCodeThread(decodeCodeThreadId(source.threadId));
+      source.mode === THREAD_ROUTE.text
+        ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(source.threadId))
+        : source.mode === THREAD_ROUTE.folder
+          ? folderThreads.read(decodeThreadId(source.threadId))
+          : persistence.readThreadWithCheckout(decodeThreadId(source.threadId));
     return (
       thread !== undefined &&
       thread.lifecycle !== "deleting" &&
@@ -94,10 +97,10 @@ export function conversationInputSource(
   };
   const current = (reference: ConversationInputReference) => ownerCurrent(reference.source);
   // A Chat source's attachment must still be the finalized one the reference recorded.
-  const chatAttachmentOf = (reference: ConversationInputReference) =>
-    readChatThreadView(
+  const folderlessAttachmentOf = (reference: ConversationInputReference) =>
+    readFolderlessThreadView(
       persistence,
-      decodeChatThreadId(reference.source.threadId),
+      decodeThreadId(reference.source.threadId),
     )?.attachments.find(
       (item) =>
         String(item.id) === reference.source.attachmentId &&
@@ -116,7 +119,10 @@ export function conversationInputSource(
      */
     size: (reference: ConversationInputReference): number | undefined => {
       if (!current(reference)) return undefined;
-      if (reference.source.mode === "chat" && chatAttachmentOf(reference) === undefined) {
+      if (
+        reference.source.mode === THREAD_ROUTE.text &&
+        folderlessAttachmentOf(reference) === undefined
+      ) {
         return undefined;
       }
       return reference.byteLength;
@@ -124,27 +130,27 @@ export function conversationInputSource(
     read: async (reference: ConversationInputReference): Promise<Uint8Array | undefined> => {
       if (!current(reference)) return undefined;
       const source = reference.source;
-      if (source.mode === "chat") {
-        const threadId = decodeChatThreadId(source.threadId);
-        const attachment = chatAttachmentOf(reference);
+      if (source.mode === THREAD_ROUTE.text) {
+        const threadId = decodeThreadId(source.threadId);
+        const attachment = folderlessAttachmentOf(reference);
         if (attachment === undefined) return undefined;
-        return chat.read({
-          chatThreadId: threadId,
-          chatAttachmentId: decodeChatAttachmentId(source.attachmentId),
+        return textAttachments.read({
+          folderlessThreadId: threadId,
+          folderlessAttachmentId: decodeFolderlessAttachmentId(source.attachmentId),
           displayName: attachment.displayName,
           size: reference.byteLength,
           hash: reference.digest,
           finalizedAt: attachment.createdAt,
         });
       }
-      return source.mode === "work"
-        ? work.read(decodeWorkThreadId(source.threadId), {
-            attachmentId: decodeWorkAttachmentId(source.attachmentId),
+      return source.mode === THREAD_ROUTE.folder
+        ? folderAttachments.read(decodeThreadId(source.threadId), {
+            attachmentId: decodeFolderAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,
             digest: reference.digest,
           })
-        : code.read(decodeCodeThreadId(source.threadId), {
-            attachmentId: decodeCodeAttachmentId(source.attachmentId),
+        : checkoutAttachments.read(decodeThreadId(source.threadId), {
+            attachmentId: decodeCheckoutAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,
             digest: reference.digest,
           });
@@ -154,10 +160,10 @@ export function conversationInputSource(
 
 export function createConversationInputTransfer(
   persistence: PersistenceService,
-  workThreads: WorkThreadProjection,
+  folderThreads: FolderThreadProjection,
   providers: ProviderRuntimeRegistry,
 ) {
-  const source = conversationInputSource(persistence, workThreads);
+  const source = conversationInputSource(persistence, folderThreads);
   return new ConversationInputTransfer({
     dataDirectory: persistence.dataDirectory,
     ownerCurrent: source.ownerCurrent,

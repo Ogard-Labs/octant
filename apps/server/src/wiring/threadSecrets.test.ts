@@ -1,10 +1,11 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
-  decodeWorkThread,
-  type CodeThread,
+  decodeThreadWithFolderGrant,
+  type ThreadWithCheckout,
   type ProviderExecutionPolicy,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -19,10 +20,10 @@ import {
   childThreadSecrets,
   closeSecretCardsOnMessage,
   recordDeclineReasonAsMessageSent,
-  codeThreadSecrets,
-  codeThreadUsesHandle,
+  checkoutThreadSecrets,
+  checkoutThreadUsesHandle,
   threadSecretReach,
-  workThreadSecrets,
+  folderThreadSecrets,
   type ThreadSecretTurnFacts,
 } from "./threadSecrets";
 
@@ -40,8 +41,8 @@ const base = {
   createdAt: now,
   updatedAt: now,
 };
-const codeThread = (over: Record<string, unknown> = {}): CodeThread =>
-  decodeCodeThread({
+const checkoutThread = (over: Record<string, unknown> = {}): ThreadWithCheckout =>
+  decodeThreadWithCheckout({
     ...base,
     repositoryId: `repo_${"a".repeat(64)}`,
     checkoutId: "92000000-0000-4000-8000-000000000006",
@@ -57,8 +58,8 @@ const codeThread = (over: Record<string, unknown> = {}): CodeThread =>
     },
     ...over,
   });
-const workThread = (over: Record<string, unknown> = {}): WorkThread =>
-  decodeWorkThread({ ...base, ...over });
+const folderThread = (over: Record<string, unknown> = {}): ThreadWithFolderGrant =>
+  decodeThreadWithFolderGrant({ ...base, ...over });
 
 const services: ThreadSecretService[] = [];
 afterEach(() => {
@@ -88,23 +89,23 @@ function setup(over: Partial<Omit<ThreadSecretTurnFacts, "service">> = {}) {
     ...over,
   };
   const state = {
-    code: codeThread() as CodeThread | undefined,
-    work: workThread() as WorkThread | undefined,
+    code: checkoutThread() as ThreadWithCheckout | undefined,
+    work: folderThread() as ThreadWithFolderGrant | undefined,
     posture: "approval-gated" as ProviderExecutionPolicy,
   };
   const offer = {
     code: (routineRun = false) =>
-      codeThreadSecrets(facts, {
+      checkoutThreadSecrets(facts, {
         windowId,
-        thread: codeThread(),
+        thread: checkoutThread(),
         readThread: () => state.code,
         folders: ["/project"],
         routineRun,
       }),
     work: (routineRun = false) =>
-      workThreadSecrets(facts, {
+      folderThreadSecrets(facts, {
         windowId,
-        thread: workThread(),
+        thread: folderThread(),
         readThread: () => state.work,
         projectRoot: "/project",
         turnId: "turn",
@@ -129,12 +130,12 @@ function setup(over: Partial<Omit<ThreadSecretTurnFacts, "service">> = {}) {
   return { state, offer, asked, request };
 }
 
-describe("thread secrets in a Code or Work turn", () => {
+describe("thread secrets in a checkout or folder turn", () => {
   it.each(["code", "work"] as const)(
     "keeps the tool in Plan and refuses its use there (%s)",
     async (mode) => {
       const { state, asked, request } = setup();
-      state.code = codeThread({ executionPolicy: "plan" });
+      state.code = checkoutThread({ executionPolicy: "plan" });
       state.posture = "plan";
       const { reply, operations } = await asked(mode);
       expect(operations).toBeDefined();
@@ -157,11 +158,11 @@ describe("thread secrets in a Code or Work turn", () => {
 
   it("offers nothing to a profile that does not allow the tool", () => {
     const { state, offer } = setup();
-    state.code = codeThread({ toolConstraints: ["octant_canvas"] });
+    state.code = checkoutThread({ toolConstraints: ["octant_canvas"] });
     expect(offer.code()).toBeUndefined();
-    state.code = codeThread({ toolConstraints: ["octant_credential"] });
+    state.code = checkoutThread({ toolConstraints: ["octant_credential"] });
     expect(offer.code()).toBeDefined();
-    state.code = codeThread({ toolConstraints: ["octant_request_secret"] });
+    state.code = checkoutThread({ toolConstraints: ["octant_request_secret"] });
     expect(offer.code()).toBeDefined();
   });
 
@@ -176,8 +177,8 @@ describe("thread secrets in a Code or Work turn", () => {
     const work = (await asked("work")).caller;
     expect(code?.authority()).toMatchObject({ mode: "code" });
     expect(work?.authority()).toMatchObject({ mode: "work" });
-    state.code = codeThread(over);
-    state.work = workThread(over);
+    state.code = checkoutThread(over);
+    state.work = folderThread(over);
     expect(code?.authority()).toBeUndefined();
     expect(work?.authority()).toBeUndefined();
   });
@@ -197,7 +198,7 @@ describe("thread secrets in a Code or Work turn", () => {
         posture: ProviderExecutionPolicy = "approval-gated",
       ) => {
         const host = setup(over);
-        host.state.code = codeThread({ executionPolicy: posture });
+        host.state.code = checkoutThread({ executionPolicy: posture });
         host.state.posture = posture;
         return (await host.asked(mode)).caller?.authority()?.commandsConfined;
       };
@@ -224,7 +225,7 @@ describe("thread secrets in a Code or Work turn", () => {
     async (mode) => {
       const taint = { externalContentIngested: true, version: 3 };
       const host = setup({ readThreadTaint: () => taint });
-      host.state.code = codeThread({ executionPolicy: "approval-gated" });
+      host.state.code = checkoutThread({ executionPolicy: "approval-gated" });
       host.state.posture = "approval-gated";
       const belowFull = (await host.asked(mode)).caller?.authority();
       expect(belowFull).toMatchObject({
@@ -233,7 +234,7 @@ describe("thread secrets in a Code or Work turn", () => {
         externalContentVersion: 3,
       });
 
-      host.state.code = codeThread({ executionPolicy: "full-access" });
+      host.state.code = checkoutThread({ executionPolicy: "full-access" });
       host.state.posture = "full-access";
       const atFull = (await host.asked(mode)).caller?.authority();
       expect(atFull).toMatchObject({
@@ -245,7 +246,7 @@ describe("thread secrets in a Code or Work turn", () => {
   );
 });
 
-describe("what a Code thread may ask a handle for", () => {
+describe("what a checkout thread may ask a handle for", () => {
   const consumers = new Set<string | undefined>([
     "webhook-signing-secret",
     "browser-type-secret",
@@ -259,7 +260,7 @@ describe("what a Code thread may ask a handle for", () => {
     spendsWebhookHandle = true,
     desktopBound = false,
   ) =>
-    codeThreadUsesHandle({
+    checkoutThreadUsesHandle({
       service,
       toolConstraints: () => toolConstraints,
       desktopBound,
@@ -370,8 +371,8 @@ describe("coordinator workers and attended children", () => {
       windowCurrent: (id) => id === windowId,
       platform: "darwin",
     };
-    const worker = codeThread({ coordinatorThreadId: coordinatorId });
-    const workerOps = codeThreadSecrets(facts, {
+    const worker = checkoutThread({ coordinatorThreadId: coordinatorId });
+    const workerOps = checkoutThreadSecrets(facts, {
       windowId: ROUTINE_HOST_SCOPE_ID,
       thread: worker,
       readThread: () => worker,
@@ -385,7 +386,7 @@ describe("coordinator workers and attended children", () => {
     // A non-admitted host-scope turn (e.g. a peer-member thread action) on a
     // coordinator worker stays refused.
     expect(
-      codeThreadSecrets(facts, {
+      checkoutThreadSecrets(facts, {
         windowId: ROUTINE_HOST_SCOPE_ID,
         thread: worker,
         readThread: () => worker,
@@ -396,7 +397,7 @@ describe("coordinator workers and attended children", () => {
 
     // A routine run on a coordinator worker is still refused even if flagged.
     expect(
-      codeThreadSecrets(facts, {
+      checkoutThreadSecrets(facts, {
         windowId: ROUTINE_HOST_SCOPE_ID,
         thread: worker,
         readThread: () => worker,
@@ -407,9 +408,9 @@ describe("coordinator workers and attended children", () => {
     ).toBeUndefined();
 
     // A non-coordinator thread on ROUTINE_HOST_SCOPE_ID is still refused.
-    const ordinary = codeThread();
+    const ordinary = checkoutThread();
     expect(
-      codeThreadSecrets(facts, {
+      checkoutThreadSecrets(facts, {
         windowId: ROUTINE_HOST_SCOPE_ID,
         thread: ordinary,
         readThread: () => ordinary,
@@ -470,7 +471,7 @@ describe("coordinator workers and attended children", () => {
 
 describe("a message sent now on a thread", () => {
   const projectId = base.projectId;
-  const scope = (mode: "chat" | "code" | "work") =>
+  const scope = (mode: ThreadRoute) =>
     ({ mode, threadId: base.id }) as Parameters<
       ReturnType<typeof closeSecretCardsOnMessage>
     >[0]["scope"];
@@ -495,7 +496,7 @@ describe("a message sent now on a thread", () => {
     expect(closedByMessage).toHaveBeenCalledWith(base.id);
   });
 
-  it("closes no card for a Chat thread's message", () => {
+  it("closes no card for a text thread's message", () => {
     const { sent, closedByMessage } = listener();
     sent({ scope: scope("chat"), windowId, hubIntroduced: false });
     expect(closedByMessage).not.toHaveBeenCalled();

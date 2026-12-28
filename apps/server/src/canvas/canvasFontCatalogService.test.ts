@@ -168,7 +168,7 @@ describe("canvasFontCatalogService", () => {
             return thing === "comes" ? undefined : thing;
           },
         };
-        // A thread in Chat has no files, and shows what the artifact did elsewhere.
+        // A text thread has no files, and shows what the artifact did elsewhere.
         const provenance = { mode: "chat", projectId: null, threadId: "t1" as never } as const;
         return await service.resolveDesignFonts(block, provenance, undefined, copies);
       };

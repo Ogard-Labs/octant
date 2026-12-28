@@ -1,7 +1,7 @@
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import type { HostRuntimeServiceMode } from "@octant/host-runtime";
-import type { TerminalLauncher } from "./code/terminalService";
+import type { TerminalLauncher } from "./checkout/terminalService";
 
 const DEFAULT_SERVER_PORT = 13_773;
 const TRUSTED_PACKAGED_GH_DIRECTORIES = [

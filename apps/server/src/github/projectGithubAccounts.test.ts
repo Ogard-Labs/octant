@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeProjectId, type GithubProfileList, type GithubProfileRef } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import type { GhCommandPort, GhCommandResult } from "../code/ghPullRequestPort";
+import type { GhCommandPort, GhCommandResult } from "../checkout/ghPullRequestPort";
 import { createForgeRouter } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import { GhAuthenticationPort } from "./ghAuthenticationPort";

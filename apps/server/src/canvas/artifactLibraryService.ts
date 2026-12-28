@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MAX_ARTIFACT_LIBRARY_ENTRIES,
   decodeArtifactLibraryEntry,
@@ -40,7 +42,7 @@ import { renderArtifactThumbnail } from "./artifactRender";
 export interface ArtifactLibraryProjectRecord {
   readonly id: ProjectId;
   readonly name: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly lifecycle: "active" | "archived";
   readonly origin?: ProjectOrigin | undefined;
 }
@@ -48,7 +50,7 @@ export interface ArtifactLibraryProjectRecord {
 const SCRATCH_PROJECT_LABEL = "No Project";
 
 function isScratchLibraryProject(project: ArtifactLibraryProjectRecord): boolean {
-  return project.type !== "chat" && project.origin === "scratch";
+  return project.type !== THREAD_ROUTE.text && project.origin === "scratch";
 }
 
 export interface ArtifactLibraryServiceDependencies {
@@ -77,7 +79,7 @@ export interface ArtifactLibraryServiceDependencies {
   /**
    * Completed generated images held on this host, with their owning Project
    * when thread-scoped (absent for host-wide Image Studio and Project-less
-   * Chat threads). Never carries raw image bytes.
+   * text threads). Never carries raw image bytes.
    */
   readonly images?: () => ReadonlyArray<Omit<ArtifactLibraryImageEntry, "projectName" | "tags">>;
   /**
@@ -88,13 +90,13 @@ export interface ArtifactLibraryServiceDependencies {
   /** Host-local filing tags on generated images and videos. */
   readonly mediaTags?: (target: MediaArtifactTagTarget) => ReadonlyArray<CanvasTagName>;
   /**
-   * Whether the Chat thread that owns a Project-less Canvas still holds it.
+   * Whether the text thread that owns a Project-less Canvas still holds it.
    * Optional: without it such a Canvas is not listed at all, which keeps a
    * host that cannot judge the thread from listing what it cannot open.
    */
   readonly threadHoldsCanvas?: (entry: CanvasLibrarySnapshotEntry) => boolean;
   /**
-   * Every page a Work or Code thread published to claude.ai, read from each
+   * Every page a folder or checkout thread published to claude.ai, read from each
    * thread's journal. Optional: a host without it lists no Claude pages.
    */
   readonly claudePublishes?: () => ReadonlyArray<Omit<ClaudePublishRecord, "projectName">>;
@@ -141,7 +143,7 @@ export class ArtifactLibraryService {
       const tags = this.#dependencies.tags?.(entry.canvasId) ?? [];
       const tagField = tags.length === 0 ? {} : { tags };
       if (definition.provenance.projectId === null) {
-        // A Canvas a Chat thread owns outside every Project belongs to the
+        // A Canvas a text thread owns outside every Project belongs to the
         // person's thread, not to a Project a restricted device could be
         // clamped to, so only the host's own person sees it — and only while
         // its thread still holds it, the same rule that authorizes its tab.

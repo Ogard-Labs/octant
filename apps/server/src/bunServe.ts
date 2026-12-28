@@ -1,5 +1,5 @@
 import { OCTANT_TLS_KEY_EXCHANGE_GROUPS } from "@octant/contracts";
-import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "./folderless/folderlessAttachmentStore";
 import { parseListenerRequestHost, requestUrlStaysOnHost } from "./listenerRequestHost";
 import { deriveTransportFactsFromPeer } from "./remoteRequestFacts";
 import type { RequestTransportFacts, Serve } from "./server";
@@ -69,7 +69,7 @@ export const bunServe: Serve = (options) => {
   const server = Bun.serve<RelayedSocketData>({
     hostname: options.hostname,
     port: options.port,
-    maxRequestBodySize: options.maxRequestBodySize ?? MAX_CHAT_ATTACHMENT_BYTES,
+    maxRequestBodySize: options.maxRequestBodySize ?? MAX_FOLDERLESS_ATTACHMENT_BYTES,
     // Bun drops a request that has had no bytes for ten seconds by default. A
     // provider check or tool verification waits on a remote endpoint and
     // answers only when it is done, so a slow listing came back to the browser

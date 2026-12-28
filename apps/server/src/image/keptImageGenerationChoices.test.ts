@@ -100,14 +100,14 @@ function imageProfile(): ProviderInstance {
   };
 }
 
-/** The image tool as a routine's Work turn in the Project is given it. */
+/** The image tool as a routine's folder turn in the Project is given it. */
 function routineTools(kept: ReturnType<typeof host>["kept"]) {
   const offer = vi.fn(async () => ({ status: "cancelled" }) as const);
   const enqueue = vi.fn(async () => ({ id: "a4000000-0000-4000-8000-000000000040" }) as ImageJob);
   const set = createThreadImageAgentTools({
     windowId: ROUTINE_HOST_SCOPE_ID,
     unattended: true,
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId: threadTwo,
     offers: { offer },
     kept,
@@ -141,9 +141,9 @@ describe("the image choice a Project keeps", () => {
       });
       expect(routineTools(kept).set).toBeUndefined();
 
-      await kept.remember({ threadKind: "chat-thread", scopeId: threadOne }, choice);
+      await kept.remember({ threadKind: "thread.text", scopeId: threadOne }, choice);
       // The same answer again changes nothing and is not an error.
-      await kept.remember({ threadKind: "chat-thread", scopeId: threadOne }, choice);
+      await kept.remember({ threadKind: "thread.text", scopeId: threadOne }, choice);
       expect(persistence.readProject(projectId)).toMatchObject({
         imageGenerationChoice: choice,
         version: 2,
@@ -152,7 +152,7 @@ describe("the image choice a Project keeps", () => {
 
     await withPersistence(directory, async (persistence) => {
       const { kept } = host(persistence);
-      expect(kept.remembered({ threadKind: "work-thread", scopeId: threadTwo })).toEqual(choice);
+      expect(kept.remembered({ threadKind: "thread.folder", scopeId: threadTwo })).toEqual(choice);
 
       const routine = routineTools(kept);
       if (routine.set === undefined) throw new Error("The routine was not offered the tool.");
@@ -163,12 +163,12 @@ describe("the image choice a Project keeps", () => {
       expect(routine.offer).not.toHaveBeenCalled();
       expect(routine.enqueue).toHaveBeenCalledWith(expect.objectContaining(choice));
 
-      await kept.forget({ threadKind: "work-thread", scopeId: threadTwo });
+      await kept.forget({ threadKind: "thread.folder", scopeId: threadTwo });
     });
 
     await withPersistence(directory, async (persistence) => {
       const { kept } = host(persistence);
-      expect(kept.remembered({ threadKind: "chat-thread", scopeId: threadOne })).toBeUndefined();
+      expect(kept.remembered({ threadKind: "thread.text", scopeId: threadOne })).toBeUndefined();
       expect(routineTools(kept).set).toBeUndefined();
     });
   });
@@ -176,10 +176,10 @@ describe("the image choice a Project keeps", () => {
   it("keeps the choice of a thread outside a Project for that thread alone, in host memory", async () => {
     await withPersistence(temporaryDirectory(), async (persistence) => {
       const { kept } = host(persistence);
-      const scope = { threadKind: "chat-thread", scopeId: outsideProject } as const;
+      const scope = { threadKind: "thread.text", scopeId: outsideProject } as const;
       await kept.remember(scope, choice);
       expect(kept.remembered(scope)).toEqual(choice);
-      expect(kept.remembered({ threadKind: "chat-thread", scopeId: threadOne })).toBeUndefined();
+      expect(kept.remembered({ threadKind: "thread.text", scopeId: threadOne })).toBeUndefined();
       await kept.forget(scope);
       expect(kept.remembered(scope)).toBeUndefined();
     });

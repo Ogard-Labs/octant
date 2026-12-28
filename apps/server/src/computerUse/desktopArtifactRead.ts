@@ -37,7 +37,7 @@ export interface DesktopArtifactFile {
 }
 
 export interface DesktopArtifactReadRequest {
-  /** The thread's bound root: its Code checkout, or its Work Project root. */
+  /** The thread's bound root: its Code checkout, or its folder Project root. */
   readonly root: string;
   /** The path as the caller gave it. */
   readonly path: string;

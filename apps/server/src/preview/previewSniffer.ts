@@ -1,6 +1,6 @@
 import type { PreviewKind } from "@octant/contracts/previews";
 import { sniffBinaryImageMediaType } from "../fileImagePreview";
-import { readWorkZip } from "../work/workZipPort";
+import { readWorkZip } from "../folder/workZipPort";
 
 export interface PreviewSniffBudget {
   readonly maxSniffBytes: number;

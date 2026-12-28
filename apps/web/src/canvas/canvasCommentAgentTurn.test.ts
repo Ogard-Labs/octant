@@ -329,7 +329,7 @@ describe("enqueueCanvasCommentTurn", () => {
     expect(execute.mock.calls[1]?.[0].payload).not.toHaveProperty("attachmentIds");
   });
 
-  it("carries the Canvas selection on a Work thread turn alongside the prompt", async () => {
+  it("carries the Canvas selection on a folder thread turn alongside the prompt", async () => {
     const execute = vi.fn(async (command) => ({
       status: "applied" as const,
       requestId: command.requestId,

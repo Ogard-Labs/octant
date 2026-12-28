@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
@@ -40,7 +41,7 @@ export function createHostImageDescriber(deps: {
   readonly providerAvailabilityMarks: Pick<ProviderAvailabilityMarks, "read">;
   readonly providerUsageLimitsService: Pick<ProviderUsageLimitsService, "snapshot">;
   readonly isProjectPolicyTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;
@@ -191,7 +192,7 @@ export function modelLabelOf(
 /**
  * Whether a window may see a Project, of any kind, by its own persisted
  * workspace: the Project is the window's context for that Project's mode, or
- * a pane it shows. A Chat Project held as the window's Chat context counts.
+ * a pane it shows. A memory Project held as the window's Chat context counts.
  */
 export function windowSeesProject(
   sources: {

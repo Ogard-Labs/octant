@@ -31,14 +31,16 @@ function client(text: string) {
 
 describe("the dock Document tool", () => {
   it("masks the written document path and fallback Markdown while retaining the original editor target", async () => {
-    const codeClient = client("# owner@example.test\n\n[Notes](https://host.internal/private)");
+    const checkoutThreadClient = client(
+      "# owner@example.test\n\n[Notes](https://host.internal/private)",
+    );
     const path = "docs/owner@example.test.md";
     const onOpenFile = vi.fn();
     const view = (enabled: boolean) => (
       <FileDisplayMaskContext value={{ enabled }}>
         <DockDocumentTool
           checkoutId={checkoutId}
-          client={codeClient as never}
+          client={checkoutThreadClient as never}
           onOpenFile={onOpenFile}
           path={path}
           threadId={threadId}
@@ -53,15 +55,15 @@ describe("the dock Document tool", () => {
     expect(onOpenFile).toHaveBeenCalledWith(path);
     mounted.rerender(view(false));
     expect(screen.getByRole("article", { name: path })).toBeVisible();
-    expect(codeClient.openFile).toHaveBeenCalledOnce();
+    expect(checkoutThreadClient.openFile).toHaveBeenCalledOnce();
   });
 
   it("reads a Markdown document the thread wrote through the host-authorized file open", async () => {
-    const codeClient = client("# Handoff\n\nWhat was **done**.\n");
+    const checkoutThreadClient = client("# Handoff\n\nWhat was **done**.\n");
     render(
       <DockDocumentTool
         checkoutId={checkoutId}
-        client={codeClient as never}
+        client={checkoutThreadClient as never}
         onOpenFile={vi.fn()}
         path="docs/handoff.md"
         threadId={threadId}
@@ -73,7 +75,11 @@ describe("the dock Document tool", () => {
     expect(path).toHaveTextContent("docs/handoff.md");
     expect(path.querySelector(".middle-truncated-text__head")).toHaveTextContent("docs/");
     expect(path.querySelector(".middle-truncated-text__tail")).toHaveTextContent("handoff.md");
-    expect(codeClient.openFile).toHaveBeenCalledWith(threadId, checkoutId, "docs/handoff.md");
+    expect(checkoutThreadClient.openFile).toHaveBeenCalledWith(
+      threadId,
+      checkoutId,
+      "docs/handoff.md",
+    );
   });
 
   it("opens only the currently loaded document in the thread editor", async () => {
@@ -81,7 +87,7 @@ describe("the dock Document tool", () => {
     const subject = { mode: "code" as const, threadId, checkoutId };
     const { rerender } = render(
       <DocumentModule
-        codeClient={client("First draft") as never}
+        checkoutThreadClient={client("First draft") as never}
         onOpenFile={onOpenFile}
         subject={subject}
         writtenDocumentPath="draft.txt"
@@ -93,7 +99,7 @@ describe("the dock Document tool", () => {
 
     rerender(
       <DocumentModule
-        codeClient={client("# Itinerary") as never}
+        checkoutThreadClient={client("# Itinerary") as never}
         onOpenFile={onOpenFile}
         subject={subject}
         writtenDocumentPath="plans/itinerary.md"
@@ -138,7 +144,7 @@ it.each(["work", "code"] as const)(
     const manifest = buildManifest({ kind: "document", displayName: "draft.docx" });
     const target = {
       ...manifest.target,
-      ...(mode === "code" ? { boundCodeThreadId: threadId } : {}),
+      ...(mode === "code" ? { checkoutThreadId: threadId } : {}),
     };
     const chunk = buildChunk({
       kind: "document",

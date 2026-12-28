@@ -1555,7 +1555,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   {
     octant:
-      "agent [<prompt>] [--mode auto|chat|work|code] [--project <name>] [--thread <id>] [--prompt <text>] [--title <title>] [--model <model or endpoint/model>] [--access ask-first|accept-edits|auto|plan|full-access] [--full-access] [--sandbox] [--detach] [--last] [--json] [--plain] [--quiet] [--theme system|light|dark|octant]",
+      "agent [<prompt>] [--mode auto|text|folder|checkout] [--project <name>] [--thread <id>] [--prompt <text>] [--title <title>] [--model <model or endpoint/model>] [--access ask-first|accept-edits|auto|plan|full-access] [--full-access] [--sandbox] [--detach] [--last] [--json] [--plain] [--quiet] [--theme system|light|dark|octant]",
   },
   { octant: "agent status <thread-id> [--json]" },
   {
@@ -1564,7 +1564,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   {
     octant:
-      "agent-access create <name> --project <name>[,<name>] [--mode chat,work,code] [--access ask-first|accept-edits|auto|plan|full-access] [--threads own|project] [--allow-answers] [--models <id>,…] [--days <n>] [--direct] [--turns-per-day <n>] [--running-turns <n>] [--requests-per-minute <n>] [--json]",
+      "agent-access create <name> --project <name>[,<name>] [--mode text,folder,checkout] [--access ask-first|accept-edits|auto|plan|full-access] [--threads own|project] [--allow-answers] [--models <id>,…] [--days <n>] [--direct] [--turns-per-day <n>] [--running-turns <n>] [--requests-per-minute <n>] [--json]",
   },
   { octant: "agent-access list|show <grant> [--json]" },
   { octant: "agent-access code|sign-in-code|rotate-key <grant>" },
@@ -1583,11 +1583,11 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "project access <name> full-access|approval-gated" },
   {
     octant:
-      "settings access ask-first|accept-edits|auto|plan|full-access [--work]  (the default new threads start at, Code unless --work)",
+      "settings access ask-first|accept-edits|auto|plan|full-access [--work]  (default access for new threads, --work for folder threads)",
   },
   {
     octant:
-      "settings sandbox on|off [--work]  (whether new Full access threads keep the sandbox, Code unless --work; additional folder/network limits follow Settings > Permissions > Protections)",
+      "settings sandbox on|off [--work]  (sandbox for new Full access threads, --work for folder threads. See Settings > Permissions > Protections for folder and network limits)",
   },
   { octant: "account list" },
   { octant: "account add claude|codex [--name <name>] [--no-sign-in]" },
@@ -1664,7 +1664,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   { octant: "public webhook rotate|remove|secret <endpoint-id>" },
   { octant: "public visitor on|off|list | stop <link-id>" },
-  { octant: "public visitor share code|chat|work <thread-id> [--hours <1-168>]" },
+  { octant: "public visitor share checkout|text|folder <thread-id> [--hours <1-168>]" },
   { octant: "public relay on|off|list | allow|forget <device-id>" },
   { octant: "hub --help  (manage an existing group)" },
 ];
@@ -1691,7 +1691,7 @@ const HUB_USAGE: typeof USAGE = [
   },
   { octant: "hub webhook rotate|remove|secret <endpoint-id>" },
   { octant: "hub visitor on|off|list" },
-  { octant: "hub visitor share code|chat|work <thread-id> [--hours <1-168>]" },
+  { octant: "hub visitor share checkout|text|folder <thread-id> [--hours <1-168>]" },
   { octant: "hub visitor stop <link-id>" },
   { octant: "hub relay on|off|list | allow|forget <device-id>" },
   { octant: "hub provision on|off" },

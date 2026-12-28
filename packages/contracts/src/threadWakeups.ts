@@ -1,9 +1,11 @@
+import { FolderBoundRoute } from "./threadRoute";
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { GithubPullRequestNodeId } from "./pullRequestIdentity";
 import { ChangeRequestForgeId, ForgeHost, ForgeRepositoryPath } from "./forgeIdentity";
 import { ProjectId } from "./projects";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 
 /**
@@ -22,7 +24,7 @@ export type ThreadWakeupId = typeof ThreadWakeupId.Type;
 export const decodeThreadWakeupId = Schema.decodeUnknownSync(ThreadWakeupId, STRICT_DECODE_OPTIONS);
 
 /** A wake-up's thread: Work and Code start turns this way; Chat has none. */
-export const ThreadWakeupMode = Schema.Literals(["work", "code"]);
+export const ThreadWakeupMode = FolderBoundRoute;
 export type ThreadWakeupMode = typeof ThreadWakeupMode.Type;
 
 export { DEFAULT_THREAD_WAKEUPS_WAITING, MAX_THREAD_WAKEUPS_WAITING_SETTING } from "./octantLimits";
@@ -97,7 +99,7 @@ export const ThreadWakeupEndedReason = Schema.Literals([
 ]);
 export type ThreadWakeupEndedReason = typeof ThreadWakeupEndedReason.Type;
 
-const isCodeThreadId = Schema.is(CodeThreadId);
+const isThreadId = Schema.is(ThreadId);
 export const ThreadWakeup = Schema.Struct({
   id: ThreadWakeupId,
   mode: ThreadWakeupMode,
@@ -124,7 +126,7 @@ export const ThreadWakeup = Schema.Struct({
 }).check(
   Schema.makeFilter(
     ({ schedule, mode, threadId }) =>
-      !("forge" in schedule) || (mode === "code" && isCodeThreadId(threadId)),
+      !("forge" in schedule) || (mode === THREAD_ROUTE.checkout && isThreadId(threadId)),
   ),
 );
 export type ThreadWakeup = typeof ThreadWakeup.Type;
@@ -156,12 +158,12 @@ export const decodeThreadWakeupChanged = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** Only a Code thread's GitLab merge wait uses @2, including its later changes. */
+/** Only a checkout thread's GitLab merge wait uses @2, including its later changes. */
 export const ThreadWakeupChangedV2 = Schema.Struct({
   wakeup: Schema.Struct({
     ...ThreadWakeup.fields,
-    mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
+    threadId: ThreadId,
     schedule: GitlabMergeWakeupSchedule,
   }),
   change: ThreadWakeupChanged.fields.change,

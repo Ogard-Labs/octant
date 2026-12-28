@@ -1085,7 +1085,7 @@ export class ReplicaArtifactSyncService {
     try {
       if (!this.#queues() || this.#ports.planMode(version)) return;
       // The store files an artifact by its Project and binds it to a thread
-      // of that Project on another computer; a Canvas owned by a Chat thread
+      // of that Project on another computer; a Canvas owned by a text thread
       // outside every Project has none, so it stays on this computer.
       if (version.definition.provenance.projectId === null) return;
       // A version another computer wrote, now open in a thread here, is

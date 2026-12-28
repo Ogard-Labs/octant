@@ -53,7 +53,7 @@ export function BrowserFlowRunDialog(props: {
           setTasks(result.tasks);
           setMessage(
             result.tasks.length === 0
-              ? "Open this Project and choose an active, idle Work or Code thread first."
+              ? "Open this Project and choose an idle thread with folder access."
               : "Choose the existing thread whose Browser and permissions this run will use.",
           );
         } else
@@ -201,7 +201,7 @@ export function BrowserFlowRunDialog(props: {
               placeholder="Choose a thread"
               options={tasks.map((candidate) => ({
                 id: `${candidate.mode}:${candidate.threadId}`,
-                label: `${candidate.title} · ${candidate.mode === "code" ? "Code" : "Work"}`,
+                label: candidate.title,
               }))}
             />
           ) : null}

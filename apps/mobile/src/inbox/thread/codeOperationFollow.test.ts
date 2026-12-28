@@ -128,7 +128,7 @@ afterEach(() => {
   expect(left).toEqual({ listeners: 0, timers: 0 });
 });
 
-describe("following a running Code turn", () => {
+describe("following a running checkout turn", () => {
   it("goes on past the turn's start, shows its words as they come and hands reads back once it ends", async () => {
     host.answers.push(async ({ onFrames, onHeard }: Follow) => {
       onHeard();
@@ -246,7 +246,7 @@ describe("how often a followed Code reply is drawn", () => {
   });
 });
 
-describe("how soon a running Code turn is read again", () => {
+describe("how soon a running checkout turn is read again", () => {
   it("keeps fallback reads alive through a header-only reconnect until a frame arrives", async () => {
     host.answers.push(failed, failed, async (asked: Follow) => {
       asked.onHeard();
@@ -306,7 +306,7 @@ describe("how soon a running Code turn is read again", () => {
   });
 });
 
-describe("a read of a running Code turn that hears nothing", () => {
+describe("a read of a running checkout turn that hears nothing", () => {
   it("is given up and asked again from the same place, and gives way to the window after one more", async () => {
     host.answers.push(
       async (asked: Follow) => {

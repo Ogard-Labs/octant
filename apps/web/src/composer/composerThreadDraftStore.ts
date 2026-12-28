@@ -1,3 +1,6 @@
+import { currentDraftRecordKey } from "./threadDraftMigration";
+import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeReviewFindingReferences,
   MAX_CODE_REVIEW_CORRECTION_FINDINGS,
@@ -37,7 +40,7 @@ export const COMPOSER_DRAFT_WRITE_FAILED_NOTE =
 export const COMPOSER_DRAFT_REMOVE_FAILED_NOTE =
   "This draft could not be removed from this device. It may come back after restart.";
 
-export const COMPOSER_DRAFT_MODES = ["chat", "work", "code"] as const;
+export const COMPOSER_DRAFT_MODES = THREAD_ROUTES;
 export type ComposerDraftMode = (typeof COMPOSER_DRAFT_MODES)[number];
 
 export interface ComposerThreadDraft {
@@ -103,7 +106,7 @@ export function composerDraftRecordKey(
   mode: ComposerDraftMode,
   threadId: string | undefined,
 ): string {
-  return `${mode}:${threadId ?? ""}`;
+  return threadDraftScope(mode, threadId ?? "");
 }
 
 export function clampComposerCaret(caretIndex: number, textLength: number): number {
@@ -404,7 +407,7 @@ export function createComposerThreadDraftStore(
           status: "refused",
           message: "The review destination changed. Open Review from its owning thread again.",
         };
-      const key = composerDraftRecordKey("code", prepared.threadId);
+      const key = composerDraftRecordKey(THREAD_ROUTE.checkout, prepared.threadId);
       let refusal: string | undefined;
       let receiptSaved = true;
       const result = persistMerged((next) => {
@@ -426,7 +429,7 @@ export function createComposerThreadDraftStore(
           return [];
         }
         receiptSaved = markQueueDraftChanged(
-          "code",
+          THREAD_ROUTE.checkout,
           prepared.threadId,
           asQueueReceiptStorage(storage),
         );
@@ -611,7 +614,7 @@ export function createComposerThreadDraftStore(
       );
     },
     dropUnknownThreads: (mode, knownThreadIds) => {
-      const prefix = `${mode}:`;
+      const prefix = composerDraftRecordKey(mode, undefined);
       const known = new Set(knownThreadIds);
       const refused = purgeReceipts((scope) => scope.mode !== mode || known.has(scope.threadId));
       if (refused !== undefined) return refused;
@@ -706,8 +709,10 @@ function loadSnapshot(
     for (const [key, value] of Object.entries(parsed)) {
       const draft = decodeDraft(value);
       if (draft === undefined) continue;
-      if (!isDraftKey(key)) continue;
-      next.set(key, draft);
+      const current = currentDraftRecordKey(key);
+      // A previous window may still supply an older copy of the same draft.
+      if (current !== undefined && (current === key || !next.has(current)))
+        next.set(current, draft);
     }
     return next.size === 0 ? EMPTY_SNAPSHOT : next;
   } catch {
@@ -796,13 +801,6 @@ function decodeDraft(value: unknown): ComposerThreadDraft | undefined {
     ...(reviewFindingReferences?.length ? { reviewFindingReferences } : {}),
     ...(invalidReview ? { reviewFindingReferencesInvalid: true } : {}),
   });
-}
-
-function isDraftKey(key: string): boolean {
-  const separator = key.indexOf(":");
-  if (separator < 1) return false;
-  const mode = key.slice(0, separator);
-  return mode === "chat" || mode === "work" || mode === "code";
 }
 
 function snapshotsEqual(

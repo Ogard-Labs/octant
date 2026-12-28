@@ -482,7 +482,7 @@ describe("browser automation routes", () => {
     expect(answeredElsewhere).not.toHaveBeenCalled();
   });
 
-  it("a hub-introduced device answers a Code or Work thread's Browser prompt only in a Project the member's Act item names", async () => {
+  it("a hub-introduced device answers a checkout or folder thread's Browser prompt only in a Project the member's Act item names", async () => {
     const codeApproval = "90000000-0000-4000-8000-000000000011";
     const chatApproval = "90000000-0000-4000-8000-000000000012";
     const approvals = {
@@ -521,7 +521,7 @@ describe("browser automation routes", () => {
         hubActScopeFromSpokeLink({
           status: () => ({ membership: "member", grant: grant.current }) as never,
         }),
-      codeOrWorkThreadProjectId: () => namedProject,
+      workspaceThreadProjectId: () => namedProject,
     });
     const decide = (approvalId: string) => {
       const request = new Request("http://127.0.0.1/api/browser/approvals", {

@@ -164,19 +164,19 @@ describe("direct push sender administration on any host", () => {
 
     const journaled = host.connection
       .prepare(
-        `SELECT aggregate_type, event_name, payload_json
+        `SELECT stream, event_name, payload_json
          FROM event_journal
          WHERE event_name = ?
          ORDER BY global_sequence ASC`,
       )
       .all(HOST_PUSH_SENDER_EVENT_NAMES.changed) as ReadonlyArray<{
-      readonly aggregate_type: string;
+      readonly stream: string;
       readonly event_name: string;
       readonly payload_json: string;
     }>;
     expect(
       journaled.map((row) => ({
-        aggregateType: row.aggregate_type,
+        aggregateType: row.stream,
         eventName: row.event_name,
         payload: JSON.parse(row.payload_json),
       })),

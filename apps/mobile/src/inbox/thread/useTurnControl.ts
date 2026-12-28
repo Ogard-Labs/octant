@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
@@ -227,7 +228,7 @@ export function useTurnControl(
       // The same words and files again are the same message until the computer
       // has answered for it.
       const mentionPaths =
-        (mode === "work" || mode === "code") &&
+        (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) &&
         input.fileMentionPaths !== undefined &&
         input.fileMentionPaths.length > 0
           ? input.fileMentionPaths

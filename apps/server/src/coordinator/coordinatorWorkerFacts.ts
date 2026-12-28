@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   personalSignInRefusals,
   type NativeHarnessSlotCandidate,
@@ -34,7 +35,7 @@ export interface CoordinatorWorkerFactSources {
     modelId: ProviderModelId,
   ) => ProviderModel | undefined;
   readonly isTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
   ) => boolean;
@@ -105,7 +106,7 @@ export function coordinatorCandidateFacts(
     ...(usageLimit === undefined ? {} : { usageLimit }),
     allowed:
       project !== undefined &&
-      project.type !== "chat" &&
+      project.type !== THREAD_ROUTE.text &&
       personalSignInRefusals(instance)?.refusesUnattendedRuns === undefined &&
       sources.isTargetAllowed(project, candidate.providerInstanceId, candidate.modelId),
     // An agent runtime brings its own tools; an endpoint the harness runs

@@ -8,33 +8,31 @@ import {
   createRemoteProductFetch,
   listMobileExtensionToolApprovals,
   listMobileRoutineProposals,
-  loadMobileChatThread,
-  loadMobileCodeConversation,
+  loadMobileFolderlessThread,
+  loadMobileCheckoutConversation,
   loadMobileNativeHarnessSession,
-  loadMobileWorkTranscript,
-  subscribeMobileChatEvents,
+  loadMobileFolderTranscript,
+  subscribeMobileFolderlessThreadEvents,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { createChatClient } from "@octant/client-runtime/chat-client";
-import { createCodeClient } from "@octant/client-runtime/code-client";
-import { createWorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { WorkTurnLiveStore } from "../work/workTurnLiveStore";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { createFolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import { createFolderTurnClient } from "@octant/client-runtime/folder-turn-client";
+import { FolderTurnLiveStore } from "../folder/folderTurnLiveStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import {
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
-  MAX_WORK_TRANSCRIPT_TURNS,
-  decodeChatThreadId,
+  MAX_FOLDER_TRANSCRIPT_TURNS,
+  decodeThreadId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
-  type CodeConversationTurn,
+  type CheckoutConversationTurn,
 } from "@octant/contracts";
-import { writeChatContent } from "../persistence/chatProjection";
+import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import {
   makePersistenceLive,
   Persistence,
@@ -51,12 +49,12 @@ const pageSize = 30;
 // replay are about 54 KB. Window budgets allow room for envelope growth while
 // rejecting twice the measured payload. The assertions also pin row identities,
 // frame cursors, and request counts so fewer rows and smaller duplicates fail.
-const chatWindowBytes = 100_000;
+const folderlessThreadWindowBytes = 100_000;
 const workWindowBytes = 160_000;
 const codeWindowBytes = 65_000;
-const threadId = decodeChatThreadId("83000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("83000000-0000-4000-8000-000000000001");
 const actor = decodeEventActor({ kind: "system", actorId: randomUUID() });
-const aggregate = { aggregateType: "chat-thread", aggregateId: threadId };
+const aggregate = { aggregateType: "thread.text", aggregateId: threadId };
 
 function chatPrompt(sequence: number) {
   return `Investigation step ${sequence}. ${"Compare the recorded result with the expected state and list the outstanding questions. ".repeat(12).trim()}`;
@@ -86,7 +84,7 @@ function seedChat(persistence: PersistenceService) {
     aggregate,
     expectedVersion: 0,
     events: [
-      pending("chat.thread-created@1", {
+      pending("thread.created@1", {
         kind: "thread-created",
         thread: {
           id: threadId,
@@ -118,7 +116,7 @@ function seedChat(persistence: PersistenceService) {
           aggregate,
           expectedVersion: sequence,
           events: [
-            pending("chat.turn-created@1", {
+            pending("thread.text.turn-created@1", {
               kind: "turn-created",
               turn: {
                 id: randomUUID(),
@@ -134,7 +132,7 @@ function seedChat(persistence: PersistenceService) {
         },
         {
           beforeEvents(connection) {
-            writeChatContent(connection, { ...content, body, threadId, role: "user" });
+            writeFolderlessContent(connection, { ...content, body, threadId, role: "user" });
           },
         },
       );
@@ -146,13 +144,13 @@ function seedChat(persistence: PersistenceService) {
 
 function seedProjectHistory(persistence: PersistenceService, total: number) {
   const now = new Date().toISOString();
-  const workProjectId = randomUUID();
-  const codeProjectId = randomUUID();
+  const folderProjectId = randomUUID();
+  const checkoutProjectId = randomUUID();
   const providerInstanceId = decodeProviderInstanceId(randomUUID());
   const bindingRevisionId = randomUUID();
   const providerSessionId = decodeProviderSessionId(randomUUID());
-  const work = decodeWorkThreadId(randomUUID());
-  const code = decodeCodeThreadId(randomUUID());
+  const work = decodeThreadId(randomUUID());
+  const code = decodeThreadId(randomUUID());
   const checkoutId = randomUUID();
   const append = (
     aggregateType: string,
@@ -178,8 +176,8 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
     });
   const binding = { canonicalRoot: persistence.dataDirectory };
   for (const [projectId, type] of [
-    [workProjectId, "work"],
-    [codeProjectId, "code"],
+    [folderProjectId, "work"],
+    [checkoutProjectId, "code"],
   ] as const) {
     append("project", projectId, 0, "project.created@1", {
       project: {
@@ -215,16 +213,16 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
     createdAt: now,
     updatedAt: now,
   };
-  append("work-thread", work, 0, "work.thread-created@1", {
+  append("thread.folder", work, 0, "thread.created@1", {
     kind: "thread-created",
-    thread: { ...thread, id: work, projectId: workProjectId },
+    thread: { ...thread, id: work, projectId: folderProjectId },
   });
-  append("code-thread", code, 0, "code.thread-created@1", {
+  append("thread.checkout", code, 0, "thread.created@1", {
     kind: "thread-created",
     thread: {
       ...thread,
       id: code,
-      projectId: codeProjectId,
+      projectId: checkoutProjectId,
       bindingRevisionId,
       checkoutId,
       repositoryId: `repo_${"a".repeat(64)}`,
@@ -254,15 +252,15 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
     const response = projectReply(sequence);
     const requestId = randomUUID();
     const turnId = randomUUID();
-    append("work-turn", requestId, 0, "work.turn-accepted@1", {
+    append("work-turn", requestId, 0, "thread.folder.turn-accepted@1", {
       kind: "turn-accepted",
       requestId,
       threadId: work,
       turnId,
-      projectId: workProjectId,
+      projectId: folderProjectId,
       authority: {
         hostId: "local",
-        projectId: workProjectId,
+        projectId: folderProjectId,
         bindingRevisionId,
         workingDirectory: ".",
         confinementPosture: "project-root-confined",
@@ -282,7 +280,7 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
       },
       acceptedAt: now,
     });
-    append("work-turn", requestId, 1, "work.turn-updated@1", {
+    append("work-turn", requestId, 1, "thread.folder.turn-updated@1", {
       kind: "turn-updated",
       requestId,
       threadId: work,
@@ -369,7 +367,7 @@ it.each([
               persistence.journal.transaction(() => addTurns(total));
               const device = await host.pair(transport === "pinned TLS" ? "phone" : "browser");
               const { bridge, connect } = host.session(device);
-              const workHeads = vi.spyOn(WorkTurnLiveStore.prototype, "head");
+              const workHeads = vi.spyOn(FolderTurnLiveStore.prototype, "head");
               try {
                 await connect();
                 const fetchProduct = createRemoteProductFetch({ bridge });
@@ -414,9 +412,9 @@ it.each([
                     return meter(connection.authenticatedFetch(request));
                   },
                 };
-                const chat = createChatClient(clientOptions);
-                const work = createWorkTurnClient(clientOptions);
-                const code = createCodeClient({ ...clientOptions, threadEvents: "poll" });
+                const chat = createFolderlessThreadClient(clientOptions);
+                const work = createFolderTurnClient(clientOptions);
+                const code = createCheckoutThreadClient({ ...clientOptions, threadEvents: "poll" });
                 const record = (
                   scenario: string,
                   rows: number,
@@ -438,7 +436,7 @@ it.each([
                 };
                 const newest = await chat.threadWindow(threadId, { limit: pageSize });
                 expect(newest).toMatchObject({ hasEarlier: true, hasLater: false });
-                const verifyChatContents = (view: typeof newest.view, first: number) => {
+                const verifyFolderlessContents = (view: typeof newest.view, first: number) => {
                   const bodies = new Map(
                     view.contents.map((content) => [String(content.contentId), content.body]),
                   );
@@ -449,8 +447,8 @@ it.each([
                 expect(newest.view.turns.map((turn) => turn.sequence)).toEqual(
                   sequences(total - pageSize + 1, pageSize),
                 );
-                verifyChatContents(newest.view, total - pageSize + 1);
-                record("Chat cold open", newest.view.turns.length, chatWindowBytes);
+                verifyFolderlessContents(newest.view, total - pageSize + 1);
+                record("Chat cold open", newest.view.turns.length, folderlessThreadWindowBytes);
                 const before = newest.view.turns[0]?.id;
                 if (before === undefined) throw new Error("Missing previous-page anchor");
                 const older = await chat.threadWindow(threadId, { limit: pageSize, before });
@@ -458,8 +456,8 @@ it.each([
                 expect(older.view.turns.map((turn) => turn.sequence)).toEqual(
                   sequences(total - 2 * pageSize + 1, pageSize),
                 );
-                verifyChatContents(older.view, total - 2 * pageSize + 1);
-                record("Chat previous page", older.view.turns.length, chatWindowBytes);
+                verifyFolderlessContents(older.view, total - 2 * pageSize + 1);
+                record("Chat previous page", older.view.turns.length, folderlessThreadWindowBytes);
                 const newestWork = await work.transcriptWindow(projectThreads.work, {
                   limit: pageSize,
                 });
@@ -479,7 +477,7 @@ it.each([
                 verifyWorkContents(newestWork.turns, total - pageSize + 1, pageSize);
                 record("Work cold open", newestWork.turns.length, workWindowBytes);
                 const liveWork = workHeads.mock.contexts.at(-1);
-                if (!(liveWork instanceof WorkTurnLiveStore))
+                if (!(liveWork instanceof FolderTurnLiveStore))
                   throw new Error("Missing Work live feed");
                 const liveRequest = newestWork.turns.at(-1)?.requestId;
                 if (liveRequest === undefined) throw new Error("Missing Work live request");
@@ -493,17 +491,17 @@ it.each([
                 verifyWorkContents(olderWork.turns, total - 2 * pageSize + 1, pageSize);
                 record("Work previous page", olderWork.turns.length, workWindowBytes);
 
-                const codePageSize = 20;
+                const checkoutPageSize = 20;
                 const newestCode = await code.conversationWindow?.(projectThreads.code, {
-                  limit: codePageSize,
+                  limit: checkoutPageSize,
                 });
                 if (newestCode === undefined) throw new Error("Missing Code window");
                 expect(newestCode).toMatchObject({ hasEarlier: true, hasLater: false });
                 expect(newestCode.turns.map((turn) => turn.operationId)).toEqual(
-                  projectThreads.codeOperations.slice(-codePageSize),
+                  projectThreads.codeOperations.slice(-checkoutPageSize),
                 );
                 const verifyCodeContent = async (
-                  turns: ReadonlyArray<CodeConversationTurn>,
+                  turns: ReadonlyArray<CheckoutConversationTurn>,
                   first: number,
                 ) => {
                   const items = turns.flatMap((turn) =>
@@ -538,7 +536,7 @@ it.each([
                     ).toEqual([projectReply(first + index)]);
                   }
                 };
-                await verifyCodeContent(newestCode.turns, total - codePageSize + 1);
+                await verifyCodeContent(newestCode.turns, total - checkoutPageSize + 1);
                 const readCodeReplay = async (afterCursor: number) => {
                   const frames = [];
                   for await (const frame of code.subscribeOperation(
@@ -550,7 +548,7 @@ it.each([
                     frames.push(frame);
                   return frames;
                 };
-                // This fixture opens on an active Code turn, which the paired
+                // This fixture opens on an active checkout turn, which the paired
                 // client follows by replaying that operation from its start.
                 const openingFrames = await readCodeReplay(0);
                 expect(openingFrames.map((frame) => frame.cursor)).toEqual([1, 2]);
@@ -565,23 +563,27 @@ it.each([
                 const beforeCode = newestCode.turns[0]?.operationId;
                 if (beforeCode === undefined) throw new Error("Missing Code page anchor");
                 const olderCode = await code.conversationWindow?.(projectThreads.code, {
-                  limit: codePageSize,
+                  limit: checkoutPageSize,
                   before: beforeCode,
                 });
                 if (olderCode === undefined) throw new Error("Missing Code window");
                 expect(olderCode).toMatchObject({ hasEarlier: true, hasLater: true });
                 expect(olderCode.turns.map((turn) => turn.operationId)).toEqual(
-                  projectThreads.codeOperations.slice(-2 * codePageSize, -codePageSize),
+                  projectThreads.codeOperations.slice(-2 * checkoutPageSize, -checkoutPageSize),
                 );
-                await verifyCodeContent(olderCode.turns, total - 2 * codePageSize + 1);
+                await verifyCodeContent(olderCode.turns, total - 2 * checkoutPageSize + 1);
                 record("Code previous page", olderCode.turns.length, codeWindowBytes, 2);
                 const fullChat =
                   transport === "browser session"
                     ? await chat.thread(threadId)
-                    : await loadMobileChatThread(mobile, threadId);
+                    : await loadMobileFolderlessThread(mobile, threadId);
                 expect(fullChat.turns).toHaveLength(total);
                 expect(() =>
-                  record("oversized Chat response", fullChat.turns.length, chatWindowBytes),
+                  record(
+                    "oversized Chat response",
+                    fullChat.turns.length,
+                    folderlessThreadWindowBytes,
+                  ),
                 ).toThrow(/less than or equal/);
                 measurements.push({
                   scenario: "Chat full transcript rejected",
@@ -635,11 +637,11 @@ it.each([
                   requests = 0;
                   bytes = 0;
 
-                  const mobileWork = await loadMobileWorkTranscript(mobile, projectThreads.work);
+                  const mobileWork = await loadMobileFolderTranscript(mobile, projectThreads.work);
                   verifyWorkContents(
                     mobileWork.turns,
-                    total - MAX_WORK_TRANSCRIPT_TURNS + 1,
-                    MAX_WORK_TRANSCRIPT_TURNS,
+                    total - MAX_FOLDER_TRANSCRIPT_TURNS + 1,
+                    MAX_FOLDER_TRANSCRIPT_TURNS,
                   );
                   measurements.push({
                     scenario: "Mobile Work transcript (64-row cap)",
@@ -650,34 +652,36 @@ it.each([
                   requests = 0;
                   bytes = 0;
 
-                  const mobileCode = await loadMobileCodeConversation(mobile, projectThreads.code);
+                  const mobileCode = await loadMobileCheckoutConversation(
+                    mobile,
+                    projectThreads.code,
+                  );
                   expect(mobileCode).toMatchObject({ hasEarlier: true, hasLater: false });
                   expect(mobileCode.turns.map((turn) => turn.operationId)).toEqual(
-                    projectThreads.codeOperations.slice(-codePageSize),
+                    projectThreads.codeOperations.slice(-checkoutPageSize),
                   );
                   expect(mobileCode.turns.map(({ prompt, reply }) => [prompt, reply])).toEqual(
-                    sequences(total - codePageSize + 1, codePageSize).map((sequence) => [
+                    sequences(total - checkoutPageSize + 1, checkoutPageSize).map((sequence) => [
                       projectPrompt(sequence),
                       projectReply(sequence),
                     ]),
                   );
                   record("Mobile Code cold open", mobileCode.turns.length, codeWindowBytes, 2);
-                  const through = projectThreads.codeOperations.at(-codePageSize - 1);
+                  const through = projectThreads.codeOperations.at(-checkoutPageSize - 1);
                   if (through === undefined) throw new Error("Missing Mobile Code page anchor");
-                  const olderMobileCode = await loadMobileCodeConversation(
+                  const olderMobileCode = await loadMobileCheckoutConversation(
                     mobile,
                     projectThreads.code,
                     { through },
                   );
                   expect(olderMobileCode).toMatchObject({ hasEarlier: true, hasLater: true });
                   expect(olderMobileCode.turns.map((turn) => turn.operationId)).toEqual(
-                    projectThreads.codeOperations.slice(-2 * codePageSize, -codePageSize),
+                    projectThreads.codeOperations.slice(-2 * checkoutPageSize, -checkoutPageSize),
                   );
                   expect(olderMobileCode.turns.map(({ prompt, reply }) => [prompt, reply])).toEqual(
-                    sequences(total - 2 * codePageSize + 1, codePageSize).map((sequence) => [
-                      projectPrompt(sequence),
-                      projectReply(sequence),
-                    ]),
+                    sequences(total - 2 * checkoutPageSize + 1, checkoutPageSize).map(
+                      (sequence) => [projectPrompt(sequence), projectReply(sequence)],
+                    ),
                   );
                   record(
                     "Mobile Code anchored page",
@@ -753,7 +757,7 @@ it.each([
                   const replay =
                     transport === "browser session"
                       ? chat.subscribe(threadId, cursor, signal)
-                      : subscribeMobileChatEvents({
+                      : subscribeMobileFolderlessThreadEvents({
                           transport: mobile,
                           threadId,
                           afterSequence: cursor,
@@ -765,7 +769,7 @@ it.each([
                   record(`Chat reconnect, gap ${gap}`, frames.length, gap === 0 ? 0 : 1_800);
                   if (transport === "pinned TLS") {
                     if (gap > 0) {
-                      const refreshed = await loadMobileChatThread(mobile, threadId);
+                      const refreshed = await loadMobileFolderlessThread(mobile, threadId);
                       expect(refreshed.turns.slice(-gap).map((turn) => turn.sequence)).toEqual(
                         sequences(total + 1, gap),
                       );
@@ -778,12 +782,12 @@ it.each([
                       requests = 0;
                       bytes = 0;
                     }
-                    const refreshedCode = await loadMobileCodeConversation(
+                    const refreshedCode = await loadMobileCheckoutConversation(
                       mobile,
                       projectThreads.code,
                     );
                     expect(refreshedCode.turns.map((turn) => turn.operationId)).toEqual(
-                      projectThreads.codeOperations.slice(-codePageSize),
+                      projectThreads.codeOperations.slice(-checkoutPageSize),
                     );
                     expect(refreshedCode.turns.at(-1)?.reply).toBe(
                       [projectReply(total), ...missedText].join(""),
@@ -797,7 +801,7 @@ it.each([
                   }
                 }
                 process.stdout.write(
-                  `${JSON.stringify({ build, total, transport, pageSize, codePageSize, measurements })}\n`,
+                  `${JSON.stringify({ build, total, transport, pageSize, checkoutPageSize, measurements })}\n`,
                 );
               } finally {
                 workHeads.mockRestore();

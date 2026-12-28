@@ -880,7 +880,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.usage,
       keywords:
-        "usage operational dashboard provider model host thread type project thread request shape attribution filters totals daily weekly cumulative top consumers measurement quality exact estimated reconciled stale unavailable export reset retention purge spend ceiling token budget",
+        "usage operational dashboard provider model host thread scope project thread request shape attribution filters totals daily weekly cumulative top consumers measurement quality exact estimated reconciled stale unavailable export reset retention purge spend ceiling token budget",
       settings: [
         {
           id: settingId("spend-ceiling-shown"),
@@ -905,9 +905,9 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.code,
+      ...octantSettingsNavigation.threads,
       keywords:
-        "threads defaults access approvals plan read-only full access permission persistence current session new threads default model continue restart suggestions composer steer queue replies streaming detail settle settled archive put away earlier thread kinds text conversations folder threads chat work",
+        "threads defaults access approvals plan read-only full access permission persistence current session new threads default model continue restart suggestions composer steer queue replies streaming detail settle settled archive put away visibility text conversations folder threads",
       settings: [
         {
           id: settingId("threads-computer"),
@@ -916,40 +916,40 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "computer device remote paired machine threads settings",
         },
         {
-          id: settingId("code-default-access"),
+          id: settingId("checkout-default-access"),
           label: "Default access",
           scope: "app",
           keywords:
             "access mode auto ask first accept edits plan full access approval approvals reviewer new thread guardrail",
         },
         {
-          id: settingId("code-auto-reviewer"),
+          id: settingId("checkout-auto-reviewer"),
           label: "Auto reviewer",
           scope: "app",
           keywords: "auto reviewer octant shield provider review approvals approve automatic judge",
         },
         {
-          id: settingId("code-strict"),
+          id: settingId("checkout-strict"),
           label: "Strict",
           scope: "app",
           keywords:
             "strict octant limits environment telemetry secret files outside content provider own rules",
         },
         {
-          id: settingId("code-default-model"),
+          id: settingId("checkout-default-model"),
           label: "Default model",
           scope: "host",
           keywords: "code default provider model new general threads terminal",
         },
         {
-          id: settingId("code-require-git"),
+          id: settingId("checkout-require-git"),
           label: "Require a Git repository",
           scope: "mode",
           keywords:
             "code git repository require plain folder default folder projectless no project threads without a project",
         },
         {
-          id: settingId("code-restart-continuation"),
+          id: settingId("checkout-restart-continuation"),
           label: "Continue after restart",
           scope: "mode",
           keywords:
@@ -963,7 +963,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "next message suggestion tab autocomplete complete predict composer placeholder native prompt claude codex opencode pi acp harness extra request alternatives",
         },
         {
-          id: settingId("next-message-suggestions-code"),
+          id: settingId("next-message-suggestions-checkout"),
           label: "Suggest my next message in general threads",
           scope: "app",
           keywords: "next message suggestion tab autocomplete code",
@@ -1002,94 +1002,94 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "settle settled put away complete completed threads archive automatically days never snooze snoozed shelf sidebar",
         },
         {
-          id: settingId("enable-chat"),
+          id: settingId("enable-text-threads"),
           label: "Show text conversations",
           scope: "app",
           keywords: "text conversations tools off legacy chat",
         },
         {
-          id: settingId("enable-work"),
+          id: settingId("enable-folder-threads"),
           label: "Show folder threads",
           scope: "app",
           keywords: "folder threads legacy work",
         },
         {
-          id: settingId("next-message-suggestions-chat"),
+          id: settingId("next-message-suggestions-text"),
           label: "Suggest my next message in text conversations",
           scope: "app",
           keywords: "next message suggestion tab autocomplete chat",
         },
         {
-          id: settingId("next-message-suggestions-work"),
+          id: settingId("next-message-suggestions-folder"),
           label: "Suggest my next message in folder threads",
           scope: "app",
           keywords: "next message suggestion tab autocomplete work",
         },
         {
-          id: settingId("chat-default-model"),
+          id: settingId("text-default-model"),
           label: "Default model for text conversations",
           scope: "app",
-          keywords: "default provider model new chat thread text conversations",
+          keywords: "default provider model new thread text conversations without folder chat",
         },
         {
-          id: settingId("chat-fallback-model"),
+          id: settingId("text-fallback-model"),
           label: "Fallback model for text conversations",
           scope: "app",
           keywords: "fallback backup provider model chat",
         },
         {
-          id: settingId("chat-personality"),
+          id: settingId("text-personality"),
           label: "Instructions for text conversations",
           scope: "app",
-          keywords: "instructions personality custom system prompt new chat threads",
+          keywords: "instructions personality custom system prompt new threads without folder chat",
         },
         {
-          id: settingId("chat-research-enabled"),
+          id: settingId("text-research-enabled"),
           label: "Research by default",
           scope: "app",
           keywords: "research web search default chat text conversations",
         },
         {
-          id: settingId("chat-research-backend"),
+          id: settingId("text-research-backend"),
           label: "Default research backend",
           scope: "app",
           keywords: "research backend web search octant searxng chat text conversations",
         },
         {
-          id: settingId("chat-restart-continuation"),
+          id: settingId("text-restart-continuation"),
           label: "Continue text conversations after restart",
           scope: "mode",
           keywords:
             "continue after restart crash reboot quit resume interrupted answer automatically recovery chat",
         },
         {
-          id: settingId("work-default-model"),
+          id: settingId("folder-default-model"),
           label: "Default model for folder threads",
           scope: "host",
           keywords: "work default provider model new threads",
         },
         {
-          id: settingId("work-default-access"),
+          id: settingId("folder-default-access"),
           label: "Access for folder threads",
           scope: "host",
           keywords: "work access ask first auto-accept accept edits approvals files permissions",
         },
         {
-          id: settingId("work-auto-reviewer"),
+          id: settingId("folder-auto-reviewer"),
           label: "Auto reviewer for folder threads",
           scope: "mode",
           keywords:
             "work auto reviewer octant shield provider review approvals approve automatic judge",
         },
         {
-          id: settingId("work-strict"),
+          id: settingId("folder-strict"),
           label: "Strict for folder threads",
           scope: "host",
           keywords:
             "work folder threads strict octant limits environment telemetry secret files outside content provider own rules",
         },
         {
-          id: settingId("work-restart-continuation"),
+          id: settingId("folder-restart-continuation"),
           label: "Continue folder threads after restart",
           scope: "mode",
           keywords:
@@ -1098,7 +1098,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation["chat-work"],
+      ...octantSettingsNavigation.instructions,
       keywords:
         "instructions your instructions rules system prompt custom instructions orchestration coordinator personality guidance agents read first",
       settings: [
@@ -1195,7 +1195,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Use flows in",
           scope: "host",
           keywords:
-            "review flows flow review check stage use flows in coordinator threads every code thread which threads read flows",
+            "review flows flow review check stage use flows in coordinator threads every thread checkout which threads read flows code",
         },
         {
           id: settingId("review-flows-limits"),
@@ -3093,7 +3093,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("thread-retention"),
           label: "Thread retention",
           scope: "host",
-          keywords: "thread type retention window how long history is kept forever days expired",
+          keywords: "thread scope retention window how long history is kept forever days expired",
         },
         {
           id: settingId("thread-retention-purge"),

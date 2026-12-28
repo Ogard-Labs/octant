@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import { SidebarNavigation } from "./SidebarNavigation";
 
 const truthfulInput = {
-  activeMode: "code",
   automationsEnabled: false,
   agentsCenterEnabled: false,
   artifactLibrary: "unavailable",
@@ -20,25 +19,22 @@ const truthfulInput = {
 } as const satisfies SidebarNavigationInput;
 
 describe("SidebarNavigation", () => {
-  it.each(["chat", "work", "code"] as const)(
-    "keeps More with static destinations above thread content in %s",
-    (activeMode) => {
-      render(
-        <SidebarNavigation
-          actions={{ projects: vi.fn(), inbox: vi.fn() }}
-          input={{ ...truthfulInput, activeMode }}
-          rows={["projects", "inbox"]}
-          more={<button type="button">More destinations</button>}
-          projectSection={<nav aria-label="Thread list">A thread</nav>}
-        />,
-      );
-      const more = screen.getByRole("button", { name: "More destinations" });
-      const inbox = screen.getByRole("button", { name: "Inbox" });
-      const threads = screen.getByRole("navigation", { name: "Thread list" });
-      expect(inbox.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(more.compareDocumentPosition(threads)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    },
-  );
+  it("keeps More with static destinations above thread content", () => {
+    render(
+      <SidebarNavigation
+        actions={{ projects: vi.fn(), inbox: vi.fn() }}
+        input={truthfulInput}
+        rows={["projects", "inbox"]}
+        more={<button type="button">More destinations</button>}
+        projectSection={<nav aria-label="Thread list">A thread</nav>}
+      />,
+    );
+    const more = screen.getByRole("button", { name: "More destinations" });
+    const inbox = screen.getByRole("button", { name: "Inbox" });
+    const threads = screen.getByRole("navigation", { name: "Thread list" });
+    expect(inbox.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(more.compareDocumentPosition(threads)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 
   it("opens Projects as a first-class destination alongside the Project thread tree", async () => {
     const user = userEvent.setup();
@@ -61,10 +57,10 @@ describe("SidebarNavigation", () => {
     expect(openProjects).toHaveBeenCalledOnce();
   });
 
-  it("renders capability-backed Code destinations and invokes their exact handlers", async () => {
+  it("renders available destinations and invokes their exact handlers", async () => {
     const user = userEvent.setup();
     const actions = {
-      "new-code-thread": vi.fn(),
+      "new-thread": vi.fn(),
       automations: vi.fn(),
       plugins: vi.fn(),
       "pull-requests": vi.fn(),
@@ -84,7 +80,7 @@ describe("SidebarNavigation", () => {
           githubIssues: "available",
           threadBoard: "available",
         }}
-        projectAction={<button type="button">New Code Project</button>}
+        projectAction={<button type="button">New Project</button>}
         projectSection={<nav aria-label="Projects">Octant</nav>}
       />,
     );
@@ -92,7 +88,7 @@ describe("SidebarNavigation", () => {
     for (const label of ["New thread", "Issues", "Pull requests"]) {
       await user.click(screen.getByRole("button", { name: label }));
     }
-    expect(actions["new-code-thread"]).toHaveBeenCalledOnce();
+    expect(actions["new-thread"]).toHaveBeenCalledOnce();
     expect(actions.automations).not.toHaveBeenCalled();
     expect(actions.plugins).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Board" })).toBeNull();
@@ -132,20 +128,20 @@ describe("SidebarNavigation", () => {
     expect(screen.queryByRole("button", { name: "Artifacts" })).not.toBeInTheDocument();
   });
 
-  it("does not forward the click event to the Chat creation handler", async () => {
+  it("does not forward the click event to the thread creation handler", async () => {
     const user = userEvent.setup();
-    const createChat = vi.fn<(prompt?: string) => void>();
+    const createThread = vi.fn<(prompt?: string) => void>();
     render(
       <SidebarNavigation
-        actions={{ "new-chat": createChat }}
-        input={{ ...truthfulInput, activeMode: "chat", createThread: "available" }}
+        actions={{ "new-thread": createThread }}
+        input={{ ...truthfulInput, createThread: "available" }}
       />,
     );
 
     await user.click(screen.getByRole("button", { name: "New thread" }));
 
-    expect(createChat).toHaveBeenCalledOnce();
-    expect(createChat).toHaveBeenCalledWith();
+    expect(createThread).toHaveBeenCalledOnce();
+    expect(createThread).toHaveBeenCalledWith();
   });
 
   it("renders only primary model descriptors backed by real handlers and content", () => {
@@ -154,12 +150,12 @@ describe("SidebarNavigation", () => {
       <SidebarNavigation
         actions={{ plugins: onPlugins }}
         input={{ ...truthfulInput, plugins: "available" }}
-        projectAction={<button type="button">New Code Project</button>}
+        projectAction={<button type="button">New Project</button>}
         projectSection={<nav aria-label="Projects">Octant</nav>}
       />,
     );
 
-    const createProject = screen.getByRole("button", { name: "New Code Project" });
+    const createProject = screen.getByRole("button", { name: "New Project" });
     const projects = screen.getByRole("navigation", { name: "Projects" });
     expect(createProject.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.queryByRole("button", { name: /new thread/i })).not.toBeInTheDocument();
@@ -177,13 +173,13 @@ describe("SidebarNavigation", () => {
         <SidebarNavigation
           actions={{ plugins: vi.fn() }}
           input={{ ...truthfulInput, plugins: availability, projects: availability }}
-          projectAction={<button type="button">New Code Project</button>}
+          projectAction={<button type="button">New Project</button>}
           projectSection={<nav aria-label="Projects">Octant</nav>}
         />,
       );
 
       expect(screen.queryByRole("button", { name: "Plugins" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "New Code Project" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "New Project" })).not.toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: "Projects" })).not.toBeInTheDocument();
     },
   );
@@ -208,7 +204,7 @@ describe("SidebarNavigation", () => {
       <SidebarNavigation
         actions={{ inbox: openInbox }}
         counts={{ inbox: 3 }}
-        input={{ ...truthfulInput, activeMode: "chat", inbox: "available" }}
+        input={{ ...truthfulInput, inbox: "available" }}
       />,
     );
     const row = screen.getByRole("button", { name: "Inbox, 3 waiting" });
@@ -222,18 +218,17 @@ describe("SidebarNavigation", () => {
     render(
       <SidebarNavigation
         actions={{ inbox: vi.fn() }}
-        input={{ ...truthfulInput, activeMode: "chat", inbox: "available" }}
+        input={{ ...truthfulInput, inbox: "available" }}
       />,
     );
     expect(screen.getByRole("button", { name: "Inbox" })).toBeVisible();
   });
 
-  it("styles New chat like the standard sidebar rows and leaves Chat threads to Projects nesting", () => {
+  it("styles New thread like the standard sidebar rows and nests threads under Projects", () => {
     render(
       <SidebarNavigation
-        actions={{ "new-chat": vi.fn(), plugins: vi.fn() }}
+        actions={{ "new-thread": vi.fn(), plugins: vi.fn() }}
         input={{
-          activeMode: "chat",
           automationsEnabled: false,
           agentsCenterEnabled: false,
           artifactLibrary: "unavailable",

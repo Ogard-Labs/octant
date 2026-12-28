@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { execFile as nodeExecFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
@@ -10,7 +11,7 @@ import {
   scratchFolderName,
   type ScratchRootResolution,
 } from "@octant/host-runtime/paths";
-import type { Project, ProjectId, WorkProject } from "@octant/contracts";
+import type { Project, ProjectId, FolderProject } from "@octant/contracts";
 import {
   scratchFolderCleanupDecision,
   scratchFolderHeldElsewhere,
@@ -19,7 +20,7 @@ import {
 } from "@octant/domain/scratch-folder-cleanup-policy";
 import type { WorktreeCleanupChoices } from "@octant/domain/code-worktree-cleanup-policy";
 import { childProcessEnvironment } from "./childProcessEnvironment";
-import type { TerminalService } from "./code/terminalService";
+import type { TerminalService } from "./checkout/terminalService";
 
 const execFileAsync = promisify(nodeExecFile);
 
@@ -216,7 +217,7 @@ export interface ScratchThreadWorkPorts {
 
 /**
  * A scratch thread's facts for the cleanup policy, read as the worktree
- * cleanup reads a Code thread's: its latest activity is the later of its own
+ * cleanup reads a checkout thread's: its latest activity is the later of its own
  * record and its latest turn (turns are journaled apart from the thread, so a
  * finished turn does not move the thread's record), and it is settled from
  * the time it was put away (`completedAt`), with or without the Done mark.
@@ -382,9 +383,9 @@ export interface ScratchFolderCleanupOptions {
    * Archives the Project as the host's own act at exactly the version read,
    * so no new turn starts in it; refused when the Project changed since.
    */
-  readonly archive: (project: WorkProject) => Promise<ScratchFolderArchive>;
+  readonly archive: (project: FolderProject) => Promise<ScratchFolderArchive>;
   /** Makes an archived Project active again when its folder turned out to stay. */
-  readonly restore: (project: WorkProject) => Promise<void>;
+  readonly restore: (project: FolderProject) => Promise<void>;
   /** A pass's outcomes, so a cleanup that never removes anything can be explained. */
   readonly report?: (outcomes: ReadonlyArray<ScratchFolderCleanupOutcome>) => void;
   readonly holdsGitRepository?: (folder: string) => Promise<boolean>;
@@ -515,7 +516,7 @@ export class ScratchFolderCleanup {
     await this.#finishLeftovers(root, findRemover, record);
     for (const project of this.#options.readProjects()) {
       if (this.#stopped) break;
-      if (project.type !== "work" || project.origin !== "scratch") continue;
+      if (project.type !== THREAD_ROUTE.folder || project.origin !== "scratch") continue;
       if (project.lifecycle !== "active") continue;
       try {
         record(await this.#consider(project, root, findRemover));
@@ -527,7 +528,7 @@ export class ScratchFolderCleanup {
   }
 
   async #consider(
-    project: WorkProject,
+    project: FolderProject,
     root: string,
     findRemover: () => Promise<ScratchFolderRemover | undefined>,
   ): Promise<ScratchFolderCleanupOutcome> {
@@ -543,7 +544,7 @@ export class ScratchFolderCleanup {
     if ((await this.#options.archive(project)) !== "archived") return kept("changed");
     const archived = this.#read(project.id);
     if (
-      archived?.type !== "work" ||
+      archived?.type !== THREAD_ROUTE.folder ||
       archived.lifecycle !== "archived" ||
       archived.version !== project.version + 1 ||
       archived.binding.canonicalRoot !== project.binding.canonicalRoot
@@ -600,7 +601,7 @@ export class ScratchFolderCleanup {
       const project = match === null ? undefined : this.#read(match[1] as ProjectId);
       if (
         match === null ||
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         project.origin !== "scratch" ||
         project.lifecycle !== "archived" ||
         String(project.version) !== match[2]
@@ -630,7 +631,7 @@ export class ScratchFolderCleanup {
   }
 
   /** Everything before the archive; a reason the folder stays, or nothing. */
-  async #candidateRefusal(project: WorkProject, root: string): Promise<string | undefined> {
+  async #candidateRefusal(project: FolderProject, root: string): Promise<string | undefined> {
     const first = this.#stillRemovable(project);
     if (first !== undefined) return first;
     const walk = this.#options.holdsGitRepository ?? holdsGitRepository;
@@ -639,12 +640,13 @@ export class ScratchFolderCleanup {
     if (folder.status === "refused") return folder.reason;
     // The walk can take a while; anything that started meanwhile counts.
     const latest = this.#read(project.id);
-    if (latest?.type !== "work" || latest.version !== project.version) return "changed";
+    if (latest?.type !== THREAD_ROUTE.folder || latest.version !== project.version)
+      return "changed";
     return this.#stillRemovable(latest);
   }
 
   /** The policy and the binding with no disk read; a reason to keep, or nothing. */
-  #stillRemovable(project: WorkProject): string | undefined {
+  #stillRemovable(project: FolderProject): string | undefined {
     const decision: ScratchFolderCleanupDecision = scratchFolderCleanupDecision({
       project: {
         origin: project.origin,
@@ -672,7 +674,7 @@ export class ScratchFolderCleanup {
    * the staged folder that took its place.
    */
   async #folderCheck(
-    project: WorkProject,
+    project: FolderProject,
     root: string,
     path: string = project.binding.canonicalRoot,
   ): Promise<FolderCheck> {

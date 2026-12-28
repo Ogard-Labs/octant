@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { ProviderInstance, ProviderModel } from "@octant/contracts/providers";
 import { isProviderAllowedByProjectPolicy } from "@octant/domain/project-provider-policy";
@@ -5,7 +6,7 @@ import {
   THREAD_MOVE_REFUSALS,
   decideThreadMove,
   folderContains,
-  type MovableThreadMode,
+  type MovableThreadRoute,
 } from "@octant/domain/thread-project-move-policy";
 import { useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -29,7 +30,7 @@ export type MoveThreadOutcome =
     };
 
 export interface MoveThreadToProjectDialogProps {
-  readonly mode: MovableThreadMode;
+  readonly mode: MovableThreadRoute;
   readonly threadTitle: string;
   /** The Project the thread is in now. */
   readonly currentProjectId: string;
@@ -70,19 +71,13 @@ export interface MoveThreadToProjectDialogProps {
   readonly onCreateProject?: () => void;
 }
 
-const CODE_SAME_FOLDER =
-  "A Code thread can only move to a Project bound to the same repository folder.";
+const CODE_SAME_FOLDER = "This thread can only move to a Project with the same repository folder.";
 const WORKING_FOLDER_BOUND =
   "This thread's working folder is bound to its current Project. Start a new thread in the destination Project.";
-const CHECKOUT_UNAVAILABLE = "Code thread checkout is unavailable.";
-
-const KIND: Record<MovableThreadMode, { readonly noun: string; readonly project: string }> = {
-  work: { noun: "thread", project: "Work Project" },
-  code: { noun: "thread", project: "Code Project" },
-};
+const CHECKOUT_UNAVAILABLE = "The thread's checkout is unavailable.";
 
 /**
- * Files a Work or Code thread into another Project of the same kind. The host
+ * Files a folder or checkout thread into another Project of the same kind. The host
  * decides and refuses with a reason; the dialog applies the same rule to grey
  * out a Project the host would refuse, and names the reason beside it, so the
  * choice never reads as a dead button.
@@ -97,10 +92,9 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
   const [pending, setPending] = useState<
     Extract<MoveThreadOutcome, { readonly status: "deferred" }> | undefined
   >(undefined);
-  const kind = KIND[props.mode];
 
   const bound = (project: ProjectSummary) =>
-    project.type === "chat" ? undefined : project.binding.canonicalRoot;
+    project.type === THREAD_ROUTE.text ? undefined : project.binding.canonicalRoot;
   const current = props.projects.find((project) => String(project.id) === props.currentProjectId);
   const currentFolder = current === undefined ? undefined : bound(current);
 
@@ -121,7 +115,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
     // whatever the destination — the same string it answers with.
     if (props.threadWorkingFolderId !== undefined) return WORKING_FOLDER_BOUND;
     if (
-      props.mode === "code" &&
+      props.mode === THREAD_ROUTE.checkout &&
       (props.threadCheckoutKind === "remote-root" ||
         props.threadCheckoutAvailability === "unavailable")
     ) {
@@ -138,10 +132,11 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       },
     });
     if (decision.status === "refused") return THREAD_MOVE_REFUSALS[decision.reason];
-    if (props.mode === "code" && !folderContains(currentFolder, folder)) return CODE_SAME_FOLDER;
+    if (props.mode === THREAD_ROUTE.checkout && !folderContains(currentFolder, folder))
+      return CODE_SAME_FOLDER;
     if (
       props.threadProvider !== undefined &&
-      project.type !== "chat" &&
+      project.type !== THREAD_ROUTE.text &&
       !isProviderAllowedByProjectPolicy(project, props.threadProvider, props.threadModel)
     ) {
       // A refusal against an unknown model may only be missing data, not a
@@ -212,15 +207,15 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       <p id={descriptionId}>
         {/* A title's own closing stop inside the quotes read as two sentences. */}
         &ldquo;{props.threadTitle.replace(/[.。]+$/u, "")}&rdquo; keeps its history and its access
-        level, and stays a {props.mode === "work" ? "Work thread" : "Code thread"}.{" "}
-        {props.mode === "work"
-          ? "It can move to another Work Project whose folder is the same as, or contains, its folder."
-          : "It can move to another Code Project with the same repository folder."}
+        level.{" "}
+        {props.mode === THREAD_ROUTE.folder
+          ? "Choose a Project whose folder is the same as or contains this thread's folder."
+          : "Choose a Project with the same repository folder."}
       </p>
       {props.busy === true ? (
         pending === undefined ? (
           <fieldset className="move-thread__when" disabled={busy}>
-            <legend id={whenId}>This {kind.noun} is still working</legend>
+            <legend id={whenId}>This thread is still working</legend>
             <OctantRadioGroup<"after-turn" | "stop-now">
               aria-labelledby={whenId}
               className="move-thread__when-choices"
@@ -251,12 +246,12 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       {candidates.length === 0 ? (
         <p>
           {current === undefined
-            ? `There is no other ${kind.project} to move this ${kind.noun} into.`
-            : `This thread belongs to “${isScratchProject(current) ? SCRATCH_PROJECT_GROUP_LABEL : current.name}”. There is no other ${kind.project} to move this ${kind.noun} into.`}
+            ? "No other Project here can take this thread."
+            : `This thread belongs to “${isScratchProject(current) ? SCRATCH_PROJECT_GROUP_LABEL : current.name}”. No other Project here can take this thread.`}
         </p>
       ) : (
         <OctantRadioGroup<string>
-          aria-label={`${kind.project}s`}
+          aria-label="Projects"
           className="move-thread__list"
           disabled={busy || pending !== undefined}
           onValueChange={setChosen}

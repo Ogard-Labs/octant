@@ -12,66 +12,66 @@ const admitsOnly =
     String(id) === String(shown);
 
 describe("windowCanOpenProject", () => {
-  it("opens a Chat Project only for a window whose Chat context is that Project", () => {
+  it("opens a memory Project only for a window whose Chat context is that Project", () => {
     const project = { id: projectId, type: "chat", lifecycle: "active" } as const;
 
     expect(
       windowCanOpenProject({
         project,
-        chatAdmits: admitsOnly(projectId),
-        canAccessCodeProject: noCodeProject,
+        admitsFolderlessThread: admitsOnly(projectId),
+        canAccessCheckoutProject: noCodeProject,
       }),
     ).toBe(true);
     expect(
       windowCanOpenProject({
         project,
-        chatAdmits: admitsOnly(otherProjectId),
-        canAccessCodeProject: noCodeProject,
+        admitsFolderlessThread: admitsOnly(otherProjectId),
+        canAccessCheckoutProject: noCodeProject,
       }),
     ).toBe(false);
     expect(
       windowCanOpenProject({
         project,
-        chatAdmits: admitsOnly(null),
-        canAccessCodeProject: noCodeProject,
+        admitsFolderlessThread: admitsOnly(null),
+        canAccessCheckoutProject: noCodeProject,
       }),
     ).toBe(false);
     expect(
       windowCanOpenProject({
         project,
-        chatAdmits: undefined,
-        canAccessCodeProject: noCodeProject,
+        admitsFolderlessThread: undefined,
+        canAccessCheckoutProject: noCodeProject,
       }),
       "a paired device holds no Chat context",
     ).toBe(false);
   });
 
-  it("opens an active Work Project for any window, as its threads are, and no archived one", () => {
+  it("opens an active folder Project for any window, as its threads are, and no archived one", () => {
     expect(
       windowCanOpenProject({
         project: { id: projectId, type: "work", lifecycle: "active" },
-        chatAdmits: undefined,
-        canAccessCodeProject: noCodeProject,
+        admitsFolderlessThread: undefined,
+        canAccessCheckoutProject: noCodeProject,
       }),
     ).toBe(true);
     expect(
       windowCanOpenProject({
         project: { id: projectId, type: "work", lifecycle: "archived" },
-        chatAdmits: undefined,
-        canAccessCodeProject: noCodeProject,
+        admitsFolderlessThread: undefined,
+        canAccessCheckoutProject: noCodeProject,
       }),
     ).toBe(false);
   });
 
-  it("opens a Code Project only when the Code Project access rule admits it", () => {
+  it("opens a checkout Project only when the checkout Project access rule admits it", () => {
     const project = { id: projectId, type: "code", lifecycle: "active" } as const;
     const asked: Array<string> = [];
 
     expect(
       windowCanOpenProject({
         project,
-        chatAdmits: admitsOnly(projectId),
-        canAccessCodeProject: (id) => {
+        admitsFolderlessThread: admitsOnly(projectId),
+        canAccessCheckoutProject: (id) => {
           asked.push(String(id));
           return false;
         },
@@ -79,7 +79,11 @@ describe("windowCanOpenProject", () => {
       "a Chat context naming the same id does not open a Code Project",
     ).toBe(false);
     expect(
-      windowCanOpenProject({ project, chatAdmits: undefined, canAccessCodeProject: () => true }),
+      windowCanOpenProject({
+        project,
+        admitsFolderlessThread: undefined,
+        canAccessCheckoutProject: () => true,
+      }),
     ).toBe(true);
     expect(asked).toEqual([String(projectId)]);
   });
@@ -88,8 +92,8 @@ describe("windowCanOpenProject", () => {
     expect(
       windowCanOpenProject({
         project: undefined,
-        chatAdmits: admitsOnly(projectId),
-        canAccessCodeProject: () => true,
+        admitsFolderlessThread: admitsOnly(projectId),
+        canAccessCheckoutProject: () => true,
       }),
     ).toBe(false);
   });

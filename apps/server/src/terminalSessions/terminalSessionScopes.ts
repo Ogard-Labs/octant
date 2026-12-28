@@ -1,16 +1,22 @@
-import type { CodeCheckoutIdentity, CodeThread, CodeThreadId, Project } from "@octant/contracts";
-import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
-import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
-import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
-import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
-import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type {
+  CodeCheckoutIdentity,
+  ThreadWithCheckout,
+  ThreadId,
+  Project,
+} from "@octant/contracts";
+import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
+import type { ExternalLinkedWorktreeBinding } from "../checkout/externalLinkedWorktreeStore";
+import type { ManagedWorktreeReceipt } from "../checkout/managedWorktreeReceiptStore";
+import type { LoadedManagedWorktreeSet } from "../checkout/managedWorktreeSetReceiptStore";
+import type { RepositoryIdentityObservation } from "../checkout/repositoryIdentity";
 
 /** A source folder comes from the Project and its current verified checkouts, never a client path. */
 export async function eligibleTerminalSessionFolders(input: {
   readonly project: Project | undefined;
   readonly projectFolder: string;
-  readonly threads: ReadonlyArray<CodeThread>;
-  readonly readCheckout: (threadId: CodeThreadId) => CodeCheckoutIdentity | undefined;
+  readonly threads: ReadonlyArray<ThreadWithCheckout>;
+  readonly readCheckout: (threadId: ThreadId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
   readonly loadManagedSetForThread?: (
     threadId: string,
@@ -25,7 +31,7 @@ export async function eligibleTerminalSessionFolders(input: {
 }): Promise<ReadonlyArray<string>> {
   const project = input.project;
   if (
-    project?.type !== "code" ||
+    project?.type !== THREAD_ROUTE.checkout ||
     project.lifecycle !== "active" ||
     project.binding.canonicalRoot !== input.projectFolder
   )

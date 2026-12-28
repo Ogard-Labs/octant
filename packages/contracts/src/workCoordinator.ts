@@ -1,3 +1,4 @@
+import { threadCommandDecoder } from "./threadCommandSchema";
 import { Schema } from "effect";
 import { personDecides } from "./hostAnswer";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -6,7 +7,8 @@ import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId, ProviderModelOptionValues } from "./providers";
 import { ProjectWorkingFolderId, ThreadWorkingDirectory } from "./workingDirectory";
-import { CreateWorkThreadCommand, WorkThreadCommandResult, WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { CreateFolderThreadCommand, FolderThreadCommandResult } from "./folderThreads";
 
 export const WorkCoordinatorProposalId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),
@@ -23,8 +25,8 @@ export const WORK_COORDINATOR_AGGREGATE_TYPE = "work-coordinator";
 export const WORK_COORDINATOR_PROPOSAL_AGGREGATE_TYPE = "work-coordinator-proposal";
 
 export const WORK_COORDINATOR_EVENT_NAMES = {
-  designationUpdated: "work.coordinator-designation-updated@1",
-  proposalUpdated: "work.coordinator-proposal-updated@1",
+  designationUpdated: "folder.coordinator-designation-updated@1",
+  proposalUpdated: "folder.coordinator-proposal-updated@1",
 } as const;
 
 /** Work guardrail levels a Work coordinator worker may start at (never Plan). */
@@ -37,8 +39,8 @@ export const WorkCoordinatorWorkerLevel = Schema.Literals([
 export type WorkCoordinatorWorkerLevel = typeof WorkCoordinatorWorkerLevel.Type;
 
 /**
- * Which Work thread, if any, a Work Project has designated as its coordinator.
- * At most one active Work thread per Work Project holds the designation, and it
+ * Which folder thread, if any, a folder Project has designated as its coordinator.
+ * At most one active folder thread per folder Project holds the designation, and it
  * is the only thread in that Project whose agent may propose or start sibling
  * Work worker threads.
  */
@@ -46,7 +48,7 @@ export const WorkCoordinatorDesignation = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("designated"),
     projectId: ProjectId,
-    coordinatorThreadId: WorkThreadId,
+    coordinatorThreadId: ThreadId,
     designatedAt: UtcTimestamp,
     /** Optional fixed level chosen by the person when designating the coordinator. */
     workerLevel: Schema.optional(WorkCoordinatorWorkerLevel),
@@ -72,7 +74,7 @@ export type WorkCoordinatorWorkerOptions = typeof WorkCoordinatorWorkerOptions.T
 const WorkCoordinatorProposalFields = {
   id: WorkCoordinatorProposalId,
   projectId: ProjectId,
-  coordinatorThreadId: WorkThreadId,
+  coordinatorThreadId: ThreadId,
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_WORK_COORDINATOR_WORKER_TITLE_LENGTH),
@@ -92,7 +94,7 @@ const WorkCoordinatorProposalFields = {
   /** Host-authored admission; a draft cannot assert that creation did not start. */
   creationAttempt: Schema.optional(
     Schema.Struct({
-      threadId: WorkThreadId,
+      threadId: ThreadId,
       status: Schema.Literals(["creating", "failed"]),
       admittedAt: UtcTimestamp,
       message: Schema.optional(
@@ -104,7 +106,7 @@ const WorkCoordinatorProposalFields = {
 
 /**
  * A coordinator-authored, approval-gated proposal to start one new sibling
- * Work worker thread in the same Work Project. It executes nothing until a
+ * Work worker thread in the same folder Project. It executes nothing until a
  * person confirms it, and confirming routes creation through the ordinary Work
  * thread creation command.
  */
@@ -117,7 +119,7 @@ export const WorkCoordinatorProposal = Schema.Union([
     ...WorkCoordinatorProposalFields,
     status: Schema.Literal("confirmed"),
     resolvedAt: UtcTimestamp,
-    createdThreadId: WorkThreadId,
+    createdThreadId: ThreadId,
   }),
   Schema.Struct({
     ...WorkCoordinatorProposalFields,
@@ -155,7 +157,7 @@ export const WorkCoordinatorCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("designate-work-coordinator-thread"),
     projectId: ProjectId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     expectedVersion: AggregateVersion,
     workerLevel: Schema.optional(WorkCoordinatorWorkerLevel),
   }),
@@ -204,7 +206,7 @@ export const WorkCoordinatorProposalCommand = Schema.Union([
     kind: Schema.Literal("confirm-work-coordinator-proposal"),
     proposalId: WorkCoordinatorProposalId,
     expectedVersion: AggregateVersion,
-    creation: CreateWorkThreadCommand,
+    creation: CreateFolderThreadCommand,
   }),
   Schema.Struct({
     kind: Schema.Literal("decline-work-coordinator-proposal"),
@@ -228,7 +230,7 @@ export const WorkCoordinatorProposalOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("confirmed"),
     proposal: WorkCoordinatorProposal,
-    creation: WorkThreadCommandResult,
+    creation: FolderThreadCommandResult,
   }),
   Schema.Struct({
     status: Schema.Literal("declined"),
@@ -290,9 +292,8 @@ export const decodeWorkCoordinatorCommandOutcome = Schema.decodeUnknownSync(
   WorkCoordinatorCommandOutcome,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkCoordinatorProposalCommand = Schema.decodeUnknownSync(
+export const decodeWorkCoordinatorProposalCommand = threadCommandDecoder(
   WorkCoordinatorProposalCommand,
-  STRICT_DECODE_OPTIONS,
 );
 export const decodeWorkCoordinatorProposalOutcome = Schema.decodeUnknownSync(
   WorkCoordinatorProposalOutcome,

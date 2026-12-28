@@ -1,3 +1,4 @@
+import { THREAD_REFUSAL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   automationIsFollowUp,
   automationRunsInThread,
@@ -25,11 +26,11 @@ import {
   type AutomationRunReportedResult,
   type AutomationThreadId,
   type HostId,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   decideEventTriggerFromAgent,
@@ -40,7 +41,7 @@ import {
   routineRunLevelName,
   routineRunsAboveCaller,
   triggerWithoutWebhookEndpoint,
-  workAccessOfPosture,
+  folderThreadAccessOfPosture,
   type RoutineAgentTurn,
   type RoutineRunLevel,
 } from "@octant/domain";
@@ -618,14 +619,14 @@ export interface RoutineToolPorts {
   readonly management?: RoutineManagementPort;
   /** The level a thread runs at now, in the routine's mode; absent where it cannot be read. */
   readonly readThreadLevel?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
   /** The level a Project's new threads start at now; absent where it cannot be read. */
   readonly readProjectLevel?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
 }
 
 type ToolOutcome = Awaited<ReturnType<AppManagedToolSet["execute"]>>;
@@ -654,7 +655,7 @@ export function readRoutineRunLevels(
       ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
       // Read only where it counts: a Work routine in new threads with no level.
       capturedExecutionPolicy:
-        routine.mode === "work" && routine.runLevel === undefined
+        routine.mode === THREAD_ROUTE.folder && routine.runLevel === undefined
           ? routine.authorityProfile.effective.executionPolicy
           : "approval-gated",
     },
@@ -674,7 +675,7 @@ function refused(reason: string, message: string): ToolOutcome {
 }
 
 /**
- * The routine tools for one Work or Code thread's turn. Reads show the
+ * The routine tools for one folder or checkout thread's turn. Reads show the
  * routines a thread like this one could have made, in its own Project and
  * mode. Octant's own tools show no card outside Strict (maintainer decision,
  * 2026-12-07), so there a pause or archive of this thread's own routine, and a
@@ -690,7 +691,7 @@ export function createRoutineTools(input: {
   readonly windowId: WindowId;
   readonly thread: {
     readonly id: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string;
   };
   /** Work and Code: the turn's posture when a call runs. Plan asks for nothing. */
@@ -699,7 +700,7 @@ export function createRoutineTools(input: {
    * The turn's level in full, Auto included, when a call runs. Absent, the
    * posture stands for it, Ask first for an approval-gated one.
    */
-  readonly readCallerLevel?: () => WorkAccess | undefined;
+  readonly readCallerLevel?: () => FolderThreadAccess | undefined;
   /**
    * Whether this thread runs under Strict, read when a call runs. The tool
    * shows a card only there. Absent reads as Strict, so a host that cannot
@@ -723,12 +724,16 @@ export function createRoutineTools(input: {
   readonly now: () => number;
 }): AppManagedToolSet {
   const mode = input.thread.mode;
-  // Chat has no routines a thread can see or change, so a Chat thread is
+  // Chat has no routines a thread can see or change, so a text thread is
   // never offered the tool, and a call that names it anyway is refused here.
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     return {
       definitions: [],
-      execute: async () => refused("chat-has-no-routines", "Chat threads have no routine tools."),
+      execute: async () =>
+        refused(
+          THREAD_REFUSAL.textHasNoRoutines,
+          "Managing Project routines requires a thread with a folder.",
+        ),
     };
   }
   const turn = (): RoutineAgentTurn => ({
@@ -742,7 +747,7 @@ export function createRoutineTools(input: {
   /**
    * A change waits for the person under Strict, and also where the turn's
    * level cannot be read: Plan cannot then be ruled out, and Plan changes no
-   * routine. A Work thread with no running turn reads no level.
+   * routine. A folder thread with no running turn reads no level.
    */
   const waitsForThePerson = (posture: ProviderExecutionPolicy | undefined) =>
     strict() || posture === undefined;
@@ -780,11 +785,11 @@ export function createRoutineTools(input: {
       input.routines,
       placement === undefined ? undefined : { ...placement, threadId: input.thread.id },
     );
-  const callerLevel = (): WorkAccess | undefined => {
+  const callerLevel = (): FolderThreadAccess | undefined => {
     const level = input.readCallerLevel?.();
     if (level !== undefined) return level;
     const posture = input.readPosture?.();
-    return posture === undefined ? undefined : workAccessOfPosture(posture);
+    return posture === undefined ? undefined : folderThreadAccessOfPosture(posture);
   };
   /**
    * A routine's trigger as this turn may see it: a webhook routine's endpoint,
@@ -812,7 +817,7 @@ export function createRoutineTools(input: {
   };
 
   const set: AppManagedToolSet = {
-    definitions: [mode === "work" ? workRoutinesDefinition : routinesDefinition],
+    definitions: [mode === THREAD_ROUTE.folder ? workRoutinesDefinition : routinesDefinition],
     execute: async ({ inputJson, signal }) => {
       if (signal?.aborted) return refused("tool-interrupted", "The turn was cancelled.");
       const fields = parseFields(inputJson);
@@ -820,8 +825,8 @@ export function createRoutineTools(input: {
         return refused("invalid-input", "The tool input must be a JSON object.");
       switch (fields.get("operation")) {
         case "watch-merge": {
-          if (mode !== "work" || input.scheduleMerge === undefined) {
-            return refused("unsupported", "This Work thread cannot watch a pull request.");
+          if (mode !== THREAD_ROUTE.folder || input.scheduleMerge === undefined) {
+            return refused("unsupported", "This thread cannot watch a pull request.");
           }
           if (input.isAutomationOrigin)
             return refused(
@@ -1367,7 +1372,7 @@ export function createRoutineTools(input: {
   });
   return withToolFamilyHelp(marked, {
     [ROUTINES_TOOL_NAME]:
-      mode === "work"
+      mode === THREAD_ROUTE.folder
         ? HELP +
           "\nwatch-merge {repository, number, prompt, base?}: wait for the named Project PR to merge, then resume this thread once with the given prompt. Watchers can be stopped from this thread’s waiting details."
         : HELP,

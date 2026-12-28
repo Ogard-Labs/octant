@@ -1,5 +1,5 @@
 import type { RemoteSessionBridge } from "@octant/client-runtime";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useMemo } from "react";
 import { ActiveWorkView } from "../activeWork/ActiveWorkView";
 import type { ActiveWorkHost } from "../activeWork/useActiveWork";
@@ -19,7 +19,7 @@ export interface RemoteActiveWorkProps {
    * person-paired browser, or its five-second tick while the panel is open.
    */
   readonly revision: number;
-  readonly onOpen: (thread: { readonly mode: OctantMode; readonly threadId: string }) => void;
+  readonly onOpen: (thread: { readonly mode: ThreadRoute; readonly threadId: string }) => void;
 }
 
 /**

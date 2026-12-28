@@ -1,3 +1,4 @@
+import { THREAD_REFUSAL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAutomationId,
   decodeAutomationThreadId,
@@ -16,7 +17,7 @@ import {
   type AutomationMissedRunPolicy,
   type AutomationRunLevel,
   type AutomationThreadFinishCondition,
-  type OctantMode,
+  type ThreadRoute,
   type AutomationScheduledTrigger,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
@@ -24,7 +25,7 @@ import {
   type UtcTimestamp,
   type WebhookSignatureFormat,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { MAX_PLAYBOOK_NAME_LENGTH } from "@octant/contracts/playbook";
 import type { ThreadSecretFailure } from "@octant/contracts/thread-secrets";
@@ -35,7 +36,7 @@ import {
   defaultThreadFinishWaitExpiry,
   resolveNextAutomationOccurrence,
   routineRunsAboveCaller,
-  workAccessOfPosture,
+  folderThreadAccessOfPosture,
   type RoutineRunLevel,
 } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
@@ -141,7 +142,10 @@ export const routineProposalDefinition: ProviderToolDefinition = {
       localTime: { type: "string" },
       timeZone: { type: "string" },
       targetThreadId: { type: "string" },
-      targetMode: { type: "string", enum: ["chat", "work", "code"] },
+      targetMode: {
+        type: "string",
+        enum: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
+      },
       targetProjectId: { type: "string" },
       condition: { type: "string", enum: ["turn-finished", "done"] },
       action: { type: "string", enum: ["same-thread", "new-thread", "run-routine"] },
@@ -160,18 +164,18 @@ export const routineProposalDefinition: ProviderToolDefinition = {
 };
 
 /**
- * A Chat thread's routine: one that runs in the thread itself, as a
+ * A text thread's routine: one that runs in the thread itself, as a
  * follow-up or on a schedule. Chat has no folder to give a routine that
  * starts new threads, and no level to pick, so there is no requested or level
  * choice; a follow-up always waits on the person's card.
  */
-export const chatRoutineProposalDefinition: ProviderToolDefinition = {
+export const folderlessRoutineProposalDefinition: ProviderToolDefinition = {
   name: ROUTINE_PROPOSAL_TOOL_NAME,
   description: [
-    "Set up a routine that runs in this Chat thread with a fixed prompt; each run is a new turn here, with this conversation and Chat's access only.",
+    "Set up a routine with a fixed prompt. Each run is a new turn in this thread with its existing conversation and access.",
     '"interval" runs every `everyMinutes` (1–43200), first at `startAt` or one interval from now; "weekly" runs on `weekdays` (1=Mon…7=Sun) at `localTime` (HH:MM) in `timeZone` (IANA). Created at once outside Strict, unless the person\'s Settings ask for a card; freshSession: true starts each run on a clean session.',
     '"follow-up" proposes the prompt once at `at` (ISO time with Z or offset); it does not run if the thread is busy, archived, or changed by then.',
-    "On a card, only the person's confirmation creates it; the call waits and reports confirmed (with the routine id), declined, or why the host refused. Chat cannot start new threads per run.",
+    "On a card, only the person's confirmation creates it; the call waits and reports confirmed (with the routine id), declined, or why the host refused. Without a folder, a routine cannot start new threads per run.",
   ].join(" "),
   inputSchema: {
     type: "object",
@@ -192,7 +196,10 @@ export const chatRoutineProposalDefinition: ProviderToolDefinition = {
       timeZone: { type: "string" },
       freshSession: { type: "boolean" },
       targetThreadId: { type: "string" },
-      targetMode: { type: "string", enum: ["chat", "work", "code"] },
+      targetMode: {
+        type: "string",
+        enum: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
+      },
       targetProjectId: { type: "string" },
       condition: { type: "string", enum: ["turn-finished", "done"] },
     },
@@ -237,7 +244,7 @@ function refused(reason: string, message: string) {
  * Automation create path. Outside Strict the same path creates it with no card
  * (a suggestion starts paused below Full access). Plan mode may propose, as it may offer a side task: recording a
  * proposal changes nothing, and the routine the person confirms takes none of
- * the thread's posture. A Chat thread in a Chat Project may set up only a
+ * the thread's posture. A text thread in a memory Project may set up only a
  * routine that runs in itself: a follow-up, which always waits on the card,
  * or an interval or weekly routine. A routine's own unattended turn is
  * refused it, because
@@ -247,7 +254,7 @@ export function createRoutineProposalTools(input: {
   readonly windowId: WindowId;
   readonly thread: {
     readonly id: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: string;
   };
   /**
@@ -286,7 +293,7 @@ export function createRoutineProposalTools(input: {
    * The turn's level in full when a call is made, Auto included, which the
    * posture reads as approval-gated. Absent, the posture stands for it.
    */
-  readonly readLevel?: () => WorkAccess | undefined;
+  readonly readLevel?: () => FolderThreadAccess | undefined;
   /**
    * An existing routine's Project and every level its runs take, read the
    * way the routine tools read it for running or resuming one; absent, or
@@ -335,7 +342,9 @@ export function createRoutineProposalTools(input: {
       : automationRunLevelOfPosture(posture);
   };
   return {
-    definitions: [mode === "chat" ? chatRoutineProposalDefinition : routineProposalDefinition],
+    definitions: [
+      mode === THREAD_ROUTE.text ? folderlessRoutineProposalDefinition : routineProposalDefinition,
+    ],
     execute: async ({ inputJson, signal }) => {
       if (signal?.aborted) return refused("tool-interrupted", "The turn was cancelled.");
       if (input.isAutomationOrigin) {
@@ -347,10 +356,10 @@ export function createRoutineProposalTools(input: {
       const parsed = parseInput(inputJson, input.now());
       if (parsed.kind === "invalid") return refused("invalid-routine-input", parsed.message);
       if (parsed.kind === "integration-event") {
-        if (mode === "chat") {
+        if (mode === THREAD_ROUTE.text) {
           return refused(
-            "chat-in-thread-only",
-            "A Chat thread cannot create an event routine; use Work or Code mode.",
+            THREAD_REFUSAL.textThreadOnly,
+            "An event routine requires a thread with a folder.",
           );
         }
         if (
@@ -456,10 +465,10 @@ export function createRoutineProposalTools(input: {
         // Keys the Webhook source would not bind create nothing, not even the endpoint.
         const keysRefusal = webhookRoutineKeysRefusal(parsed.keys);
         if (keysRefusal !== undefined) return refused(keysRefusal.reason, keysRefusal.message);
-        if (mode === "chat") {
+        if (mode === THREAD_ROUTE.text) {
           return refused(
-            "chat-in-thread-only",
-            "A Chat thread cannot create a webhook routine; use Work or Code mode.",
+            THREAD_REFUSAL.textThreadOnly,
+            "A webhook routine requires a thread with a folder.",
           );
         }
         if (input.readPosture?.() === "plan") {
@@ -660,10 +669,10 @@ export function createRoutineProposalTools(input: {
         return refused(outcome.reason ?? outcome.status, outcome.message);
       }
       if (parsed.kind === "finish-wait") {
-        if (mode === "chat" && parsed.action !== "same-thread") {
+        if (mode === THREAD_ROUTE.text && parsed.action !== "same-thread") {
           return refused(
-            "chat-in-thread-only",
-            "A Chat thread can only propose a follow-up in this same thread.",
+            THREAD_REFUSAL.textThreadOnly,
+            "A thread without a folder can only propose a follow-up in this same thread.",
           );
         }
         if (input.proposals.proposeFinishWait === undefined) {
@@ -692,7 +701,7 @@ export function createRoutineProposalTools(input: {
           const posture = input.readPosture?.();
           const caller =
             input.readLevel?.() ??
-            (posture === undefined ? undefined : workAccessOfPosture(posture));
+            (posture === undefined ? undefined : folderThreadAccessOfPosture(posture));
           return (
             routine === undefined ||
             routine.projectId !== input.thread.projectId ||
@@ -701,7 +710,7 @@ export function createRoutineProposalTools(input: {
           );
         };
         const armsUnasked =
-          mode !== "chat" &&
+          mode !== THREAD_ROUTE.text &&
           input.proposals.armsFinishWaitUnasked?.({
             windowId: input.windowId,
             threadId: String(input.thread.id),
@@ -784,10 +793,10 @@ export function createRoutineProposalTools(input: {
       }
       // The schema offers Chat only routines in this thread, but a model may
       // send what it likes; the draft refuses it again when it is built.
-      if (mode === "chat" && !parsed.followUp && !parsed.inThread) {
+      if (mode === THREAD_ROUTE.text && !parsed.followUp && !parsed.inThread) {
         return refused(
-          "chat-in-thread-only",
-          "A Chat thread can only set up a routine that runs in this same thread. Mention any other schedule in your reply instead.",
+          THREAD_REFUSAL.textThreadOnly,
+          "A thread without a folder can only set up a routine that runs in this same thread. Mention any other schedule in your reply instead.",
         );
       }
       const runLevel = turnRunLevel();
@@ -803,7 +812,7 @@ export function createRoutineProposalTools(input: {
         // A Work or Code routine runs at the level of the turn that set it
         // up, read here from the turn and never from the agent's input, so it
         // can never be wider than this turn (maintainer decision, 2026-12-07).
-        ...(mode === "chat" || runLevel === undefined ? {} : { runLevel }),
+        ...(mode === THREAD_ROUTE.text || runLevel === undefined ? {} : { runLevel }),
         ...(parsed.freshSession ? { sessionPolicy: "fresh-each-run" as const } : {}),
         // The draft accepts it only for a Code routine in this thread while
         // the thread coordinates and the Project keeps the playbook.
@@ -835,7 +844,7 @@ export function createRoutineProposalTools(input: {
         inThread: parsed.inThread,
         inThreadWaitsForCard: input.inThreadWaitsForCard?.() === true,
         posture: input.readPosture?.(),
-        runsWithoutLevel: mode === "chat",
+        runsWithoutLevel: mode === THREAD_ROUTE.text,
         startActiveAtFullAccess: input.startsActiveAtFullAccess?.() === true,
         strict,
         readOutsideContent,
@@ -962,7 +971,7 @@ type ParsedInput =
       readonly prompt?: string;
       readonly targetRoutineId?: AutomationId;
       readonly targetThreadId: ReturnType<typeof decodeAutomationThreadId>;
-      readonly targetMode: OctantMode;
+      readonly targetMode: ThreadRoute;
       readonly targetProjectId: ReturnType<typeof decodeProjectId>;
       readonly condition: AutomationThreadFinishCondition;
       readonly expiresAt: UtcTimestamp;
@@ -1263,7 +1272,11 @@ function parseInput(inputJson: string, nowMs: number): ParsedInput {
       return { kind: "invalid", message: 'condition is "turn-finished" or "done".' };
     }
     const rawTargetMode = fields.get("targetMode");
-    if (rawTargetMode !== "chat" && rawTargetMode !== "work" && rawTargetMode !== "code") {
+    if (
+      rawTargetMode !== THREAD_ROUTE.text &&
+      rawTargetMode !== THREAD_ROUTE.folder &&
+      rawTargetMode !== THREAD_ROUTE.checkout
+    ) {
       return { kind: "invalid", message: 'targetMode is "chat", "work", or "code".' };
     }
     let targetThreadId: ReturnType<typeof decodeAutomationThreadId>;

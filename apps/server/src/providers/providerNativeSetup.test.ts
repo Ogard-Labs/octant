@@ -171,7 +171,7 @@ describe("a session's native setup read from the journal", () => {
     ).toBeUndefined();
   });
 
-  it("never lets a Project's trust reach a Chat thread", () => {
+  it("never lets a Project's trust reach a text thread", () => {
     const setup = sessionNativeSetup(
       sources(codex({ nativeSetup: true }), codeProject({ nativeProviders: ["codex"] })),
       {

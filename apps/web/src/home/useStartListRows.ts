@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { CodeBoardCard, LinearIssueRow, WorkBoardCard } from "@octant/contracts";
 import { threadBoardGroup } from "@octant/domain/thread-board-policy";
@@ -58,7 +59,10 @@ export function continueListRow(input: {
       : "";
   const at = input.at ?? card.lastMeaningfulActivityAt;
   return {
-    id: threadListId(String(card.threadId), "binding" in card ? "work" : "code"),
+    id: threadListId(
+      String(card.threadId),
+      "binding" in card ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
+    ),
     glyph: "thread",
     tone: input.state.tone,
     label: input.state.label,

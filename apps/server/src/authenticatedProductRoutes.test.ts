@@ -129,7 +129,7 @@ describe("authenticated product route dispatch", () => {
         "project.overview.read",
       );
     }
-    // Local servers is its own catalogued authority, not a Code turn.
+    // Local servers is its own catalogued authority, not a checkout turn.
     expect(
       classifyProductAction(
         new Request("https://octant.example/api/code/local-servers/commands", {
@@ -143,7 +143,7 @@ describe("authenticated product route dispatch", () => {
         classifyProductAction(new Request(`https://octant.example${path}`, { method: "POST" })),
       ).toBe("code.desktop.operate");
     }
-    // A device confirming its own action is its own action, not a Code turn.
+    // A device confirming its own action is its own action, not a checkout turn.
     expect(
       classifyProductAction(
         new Request("https://octant.example/api/code/operation-approvals/challenges", {
@@ -913,7 +913,7 @@ describe("authenticated product route dispatch", () => {
     }
   });
 
-  it("answers a paired device's Work transcript window read under the overview read grant", async () => {
+  it("answers a paired device's folder transcript window read under the overview read grant", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });
     const path =
@@ -926,7 +926,7 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
-  it("answers a paired device's Chat thread window read under the overview read grant", async () => {
+  it("answers a paired device's text thread window read under the overview read grant", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });
     const path =
@@ -939,7 +939,7 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
-  it("answers a paired device's Code conversation window read under the overview read grant", async () => {
+  it("answers a paired device's checkout conversation window read under the overview read grant", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });
     const path =
@@ -1284,7 +1284,7 @@ describe("authenticated product route dispatch", () => {
     expect(
       classifyProductAction(
         new Request(
-          "https://octant.example/api/context/compaction?aggregateType=code-thread&aggregateId=x",
+          "https://octant.example/api/context/compaction?aggregateType=thread.checkout&aggregateId=x",
         ),
       ),
     ).toBe("project.overview.read");

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,7 +27,7 @@ import {
   readMobilePullRequestSwitches,
   rebaseMobilePullRequestStack,
   setMobilePullRequestBabysit,
-  startMobilePullRequestWorkThread,
+  startMobilePullRequestImplementationThread,
   type MobileDiffFile,
   type MobileInboxRow,
   type MobilePullRequestActionContextRead,
@@ -110,7 +111,7 @@ import {
   pullRequestStackForRow,
   pullRequestStateChip,
   pullRequestStateMark,
-  pullRequestWorkThreadRefusalCopy,
+  pullRequestFolderThreadRefusalCopy,
 } from "./pullRequestPresentation";
 import { splitDescriptionWithTasks, toggleDescriptionTaskItem } from "./pullRequestTaskList";
 import { useTextScale } from "../ui/textSizes";
@@ -218,7 +219,7 @@ function stateFromDetail(detail: CodeProjectPullRequestDetailObserved): {
 /**
  * Full pull request page shared between the Pull requests tab and a thread's
  * linked pull request: overview with markdown description and task list,
- * checks, stack + Merge stack, linked threads + Start a Code thread, Babysit,
+ * checks, stack + Merge stack, linked threads + Start a checkout thread, Babysit,
  * Merge / Merge when ready, changed files in the phone's native diff view,
  * commits, conversation timeline, and the person's review/comment/close/label
  * actions.
@@ -254,7 +255,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     reviewDrafts,
     lastStanding,
   } = useMobileThreads();
-  const { startCodeThreadFromPullRequest } = useNewThread();
+  const { startCheckoutThreadFromPullRequest } = useNewThread();
   const { hostId, target: switchTarget } = props.pullRequest;
   const transport = transportForHost(hostId);
   const prIdentity = `${hostId}:${pullRequestRef(switchTarget)}`;
@@ -345,8 +346,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const [editBody, setEditBody] = useState("");
   const editOpen = editSnapshot !== undefined;
 
-  const [workThreadBusy, setWorkThreadBusy] = useState(false);
-  const [workThreadNotice, setWorkThreadNotice] = useState<string | undefined>();
+  const [folderThreadBusy, setFolderThreadBusy] = useState(false);
+  const [folderThreadNotice, setFolderThreadNotice] = useState<string | undefined>();
   const [checksSheetOpen, setChecksSheetOpen] = useState(false);
   const [rebaseBusy, setRebaseBusy] = useState(false);
   const [rebaseNotice, setRebaseNotice] = useState<
@@ -948,7 +949,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     row: threadRows.find(
       (entry) =>
         entry.hostId === hostId &&
-        entry.mode === "code" &&
+        entry.mode === THREAD_ROUTE.checkout &&
         entry.threadId === String(linked.threadId),
     ),
   }));
@@ -1254,16 +1255,16 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   };
 
   const startWorkOnPullRequest = async () => {
-    if (transport === undefined || hostStale || workThreadBusy) return;
-    setWorkThreadBusy(true);
-    setWorkThreadNotice(undefined);
+    if (transport === undefined || hostStale || folderThreadBusy) return;
+    setFolderThreadBusy(true);
+    setFolderThreadNotice(undefined);
     try {
-      const outcome = await startMobilePullRequestWorkThread(transport, switchTarget);
+      const outcome = await startMobilePullRequestImplementationThread(transport, switchTarget);
       if (outcome.status === "created") {
         void refreshThreads();
         props.onOpenThread({
           hostId,
-          mode: "code",
+          mode: THREAD_ROUTE.checkout,
           threadId: String(outcome.threadId),
           title: outcome.title,
           status: "active",
@@ -1271,10 +1272,10 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           projectId: String(outcome.projectId),
         });
       } else {
-        setWorkThreadNotice(pullRequestWorkThreadRefusalCopy(outcome));
+        setFolderThreadNotice(pullRequestFolderThreadRefusalCopy(outcome));
       }
     } finally {
-      setWorkThreadBusy(false);
+      setFolderThreadBusy(false);
     }
   };
 
@@ -2717,7 +2718,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     ? undefined
                     : open
                       ? MOBILE_COPY.pullRequestWorkOnPrHelp
-                      : MOBILE_COPY.pullRequestStartCodeThreadHelp
+                      : MOBILE_COPY.pullRequestStartCheckoutThreadHelp
                 }
                 testID="mobile-pr-threads"
                 title={MOBILE_COPY.pullRequestSectionThreads}
@@ -2744,15 +2745,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     icon="git-branch-outline"
                     label={MOBILE_COPY.pullRequestWorkOnPr}
                     labelTone={colors.accent}
-                    onPress={workThreadBusy ? undefined : () => void startWorkOnPullRequest()}
+                    onPress={folderThreadBusy ? undefined : () => void startWorkOnPullRequest()}
                     testID="mobile-pr-work-on-pr"
                   />
                 ) : null}
-                {workThreadNotice !== undefined ? (
+                {folderThreadNotice !== undefined ? (
                   <ListNote
                     last={hostStale}
                     testID="mobile-pr-work-on-pr-notice"
-                    text={tShared(workThreadNotice)}
+                    text={tShared(folderThreadNotice)}
                     tone={colors.danger}
                   />
                 ) : null}
@@ -2760,11 +2761,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   <ListRow
                     accessory="none"
                     icon="add-circle-outline"
-                    label={MOBILE_COPY.pullRequestStartCodeThread}
+                    label={MOBILE_COPY.pullRequestStartCheckoutThread}
                     labelTone={colors.accent}
                     last
                     onPress={() =>
-                      startCodeThreadFromPullRequest({
+                      startCheckoutThreadFromPullRequest({
                         hostId,
                         projectId: switchTarget.projectId,
                         repositoryOwner: switchTarget.repositoryOwner,
@@ -2779,7 +2780,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         url: observed?.url,
                       })
                     }
-                    testID="mobile-pr-start-code-thread"
+                    testID="mobile-pr-start-thread"
                   />
                 ) : null}
               </ListSection>

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -107,7 +108,7 @@ export function ThreadPlacementSettings({ extraRow }: { readonly extraRow?: Reac
                   const options = remoteProjects.flatMap((remote) =>
                     remote.hostId === hostId &&
                     host.state === "ready" &&
-                    remote.project.type === "code" &&
+                    remote.project.type === THREAD_ROUTE.checkout &&
                     remote.project.lifecycle === "active" &&
                     canLinkProjects(project, remote.project)
                       ? [{ id: String(remote.project.id), label: remote.project.name }]

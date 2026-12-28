@@ -3,7 +3,7 @@ import type {
   MobilePullRequestActionResult,
   MobilePullRequestList,
   MobilePullRequestSwitchTarget,
-  MobilePullRequestWorkThreadResult,
+  MobilePullRequestImplementationThreadResult,
   RemoteSessionStanding,
 } from "@octant/client-runtime";
 import type {
@@ -1007,8 +1007,8 @@ export function pullRequestActionRefusalCopy(
 }
 
 /** Work-on-PR thread creation refusal or unavailability wording, preserving host words. */
-export function pullRequestWorkThreadRefusalCopy(
-  outcome: Exclude<MobilePullRequestWorkThreadResult, { readonly status: "created" }>,
+export function pullRequestFolderThreadRefusalCopy(
+  outcome: Exclude<MobilePullRequestImplementationThreadResult, { readonly status: "created" }>,
 ): string {
   if ("hostMessage" in outcome && outcome.hostMessage !== undefined) return outcome.hostMessage;
   if ("message" in outcome && outcome.message !== undefined) return outcome.message;

@@ -3,7 +3,7 @@ import type {
   OpenAiCompatibleProviderConfiguration,
   ProviderInstance,
 } from "@octant/contracts/providers";
-import type { ChatResearchRouting } from "@octant/contracts/chat";
+import type { FolderlessResearchRouting } from "@octant/contracts/folderless-threads";
 import { resolveResearchBackend } from "./researchPolicy";
 
 /**
@@ -77,7 +77,7 @@ export function openAiOwnSearchOrigin(
  */
 export function decideHarnessProviderSearch(input: {
   readonly research: boolean;
-  readonly routing: ChatResearchRouting;
+  readonly routing: FolderlessResearchRouting;
   readonly origin: ProviderOwnSearchOrigin | undefined;
   readonly webSearchReady: boolean;
   readonly tainted: boolean;

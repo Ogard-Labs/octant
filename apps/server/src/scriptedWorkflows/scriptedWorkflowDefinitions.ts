@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolveAutomationLocalMinute } from "@octant/domain";
 import {
   decodeScriptedWorkflowProposedSchedules,
@@ -37,12 +38,12 @@ import {
   type CodeDirectoryPort,
   type CodeDirectoryStat,
   type CodeTestSourcePort,
-} from "../code/codeDirectoryPort";
+} from "../checkout/codeDirectoryPort";
 import {
   isAbsolutePosixPath,
   joinCodePath,
   readContainedDirectoryNames,
-} from "../code/codePathConfinement";
+} from "../checkout/codePathConfinement";
 import type { ScriptedWorkflowDescription } from "./scriptedWorkflowActivations";
 import { reviewScriptedWorkflowCommands } from "./scriptedWorkflowCommandDeclaration";
 import {
@@ -673,7 +674,7 @@ export class ScriptedWorkflowDefinitions {
     // Directory checks await the filesystem. A saved action can change during that read.
     if (hasCommands(described.declaration)) {
       const project = this.#options.facts.readProject(request.projectId);
-      if (project === undefined || project.type === "chat")
+      if (project === undefined || project.type === THREAD_ROUTE.text)
         return refused("facts-changed", { message: "The Project is no longer available." });
       for (const entry of Object.values(described.declaration.commands)) {
         if (!isRecord(entry) || !("action" in entry)) continue;

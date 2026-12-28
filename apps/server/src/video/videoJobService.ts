@@ -17,6 +17,7 @@ import {
   type SpendCeilingRefusal,
   type SpendCeilingReservationId,
   type UtcTimestamp,
+  type ThreadStream,
 } from "@octant/contracts";
 import {
   MAX_QUEUED_VIDEO_JOBS,
@@ -34,7 +35,6 @@ import {
   type VideoJob,
   type VideoJobId,
   type VideoJobStatusChanged,
-  type VideoJobThreadKind,
   type VideoModelCapabilities,
   type VideoProviderCopy,
 } from "@octant/contracts/video-generation";
@@ -133,7 +133,7 @@ export interface VideoJobInputs {
 }
 
 export interface EnqueueVideoJobInput extends VideoJobInputs {
-  readonly threadKind: VideoJobThreadKind;
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly profileInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
@@ -171,7 +171,7 @@ export interface VideoJobServiceOptions {
   readonly admittedDriverKinds?: ReadonlySet<string>;
   readonly spendCeiling?: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly resolveThreadProjectId?: (input: {
-    readonly threadType: VideoJobThreadKind;
+    readonly threadType: ThreadStream;
     readonly threadId: string;
   }) => string | undefined;
   /** Waits `ms`, or less when `signal` aborts. Injected so tests run without real time. */
@@ -1467,7 +1467,7 @@ export class VideoJobService {
    * resumed job counts against the ceiling for as long as it is unfinished.
    */
   #reserve(
-    threadKind: VideoJobThreadKind,
+    threadKind: ThreadStream,
     scopeId: VideoJob["scopeId"],
     estimatedCostUsdMicros: VideoJob["estimatedCostUsdMicros"],
   ):

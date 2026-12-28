@@ -1,4 +1,5 @@
-import type { OctantImportCopy, OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { OctantImportCopy, ThreadRoute } from "@octant/contracts";
 import { deterministicUuid } from "../deterministicUuid";
 import {
   isExcludedOctantEvent,
@@ -7,7 +8,7 @@ import {
   THREAD_DELETION_EVENT_NAMES,
 } from "./octantImportTables";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 
 /**
  * A thread both apps changed since the last import arrives as a second,
@@ -28,7 +29,7 @@ import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
  * and none can append to the thread it made, so a later import could only
  * copy again.
  *
- * Code threads are never copied. A Code thread's file ids and checkout id
+ * A thread with a checkout cannot be copied. Its file IDs and checkout ID
  * derive from its own id and its folder (`stableCodeFileId`,
  * `deriveManagedWorktreeCheckoutId`), and a worktree folder answers to one
  * thread, so a copy would be a second thread in Octant's checkout that its
@@ -38,14 +39,14 @@ import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
 /** Said in the copy's title so the person can tell the two threads apart. */
 export const OCTANT_COPY_TITLE_SUFFIX = " (from Octant)";
 
-/** Aggregates whose ids derive from a folder or a Code thread: a unit holding one is not copied. */
-const REFUSED_COPY_AGGREGATE_PREFIXES = ["code-", "worktree-preparation"] as const;
+/** A unit with IDs derived from a folder or checkout cannot be copied. */
+const REFUSED_COPY_AGGREGATE_PREFIXES = ["code-", "checkout-", "worktree-preparation"] as const;
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /** Content tables keyed by a thread, and those keyed by an aggregate of it. */
 const THREAD_CONTENT_TABLES = [
-  "chat_content_store",
+  "text_content_store",
   "thread_tool_call_record_store",
   "thread_connector_app_page_store",
   "thread_connector_app_store",
@@ -66,7 +67,7 @@ const SUBJECT_CONTENT_TABLES = [
 interface JournalRow {
   readonly global_sequence: number;
   readonly event_id: string;
-  readonly aggregate_type: string;
+  readonly stream: string;
   readonly aggregate_id: string;
   readonly aggregate_version: number;
   readonly event_name: string;
@@ -94,7 +95,7 @@ export interface OctantImportCopiesResult {
   readonly copies: ReadonlyArray<OctantImportCopy>;
   /** Copies this import made. */
   readonly made: ReadonlyArray<OctantImportCopy>;
-  /** Conflicting threads that got no copy: Code threads and threads whose journal cannot be copied. */
+  /** Conflicting threads that got no copy: checkout threads and threads whose journal cannot be copied. */
   readonly uncopied: ReadonlySet<string>;
   readonly events: number;
   readonly contentRows: number;
@@ -123,7 +124,7 @@ export function mergeOctantCopies(input: {
   readonly nightlyMark: number;
   readonly previousCopies: ReadonlyArray<OctantImportCopy>;
   readonly conflicts: ReadonlySet<string>;
-  readonly octantThreads: ReadonlyMap<string, ReadonlyArray<OctantMode>>;
+  readonly octantThreads: ReadonlyMap<string, ReadonlyArray<ThreadRoute>>;
   /** Every Octant aggregate key (JSON `[type, id]`) with the one thread it belongs to, if any. */
   readonly octantThreadOfKey: ReadonlyMap<string, string | undefined>;
   readonly nightlySpans: ReadonlyMap<string, Span>;
@@ -155,7 +156,7 @@ export function mergeOctantCopies(input: {
 
   const insert = connection.prepare(`
     INSERT INTO main.event_journal (
-      event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+      event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
       host_id, correlation_id, causation_id, actor_kind, actor_id, actor_json, occurred_at,
       payload_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -169,7 +170,7 @@ export function mergeOctantCopies(input: {
     const modes = input.octantThreads.get(thread) ?? [];
     const mode = modes.length === 1 ? modes[0] : undefined;
     const previous = current.get(thread);
-    if (mode === undefined || mode === "code" || refusesCopy(rows)) {
+    if (mode === undefined || mode === THREAD_ROUTE.checkout || refusesCopy(rows)) {
       if (previous === undefined) uncopied.add(thread);
       continue;
     }
@@ -254,8 +255,10 @@ export function mergeOctantCopies(input: {
 }
 
 function refusesCopy(rows: ReadonlyArray<JournalRow>): boolean {
-  return rows.some((row) =>
-    REFUSED_COPY_AGGREGATE_PREFIXES.some((prefix) => row.aggregate_type.startsWith(prefix)),
+  return rows.some(
+    (row) =>
+      row.stream === "thread.checkout" ||
+      REFUSED_COPY_AGGREGATE_PREFIXES.some((prefix) => row.stream.startsWith(prefix)),
   );
 }
 
@@ -265,10 +268,10 @@ function unitRows(
   keys: ReadonlyArray<string>,
 ): ReadonlyArray<JournalRow> {
   const select = connection.prepare(
-    `SELECT global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+    `SELECT global_sequence, event_id, stream, aggregate_id, aggregate_version,
        event_name, event_version, host_id, correlation_id, causation_id, actor_kind, actor_id,
        actor_json, occurred_at, payload_json
-     FROM octant.event_journal WHERE aggregate_type = ? AND aggregate_id = ?`,
+     FROM octant.event_journal WHERE stream = ? AND aggregate_id = ?`,
   );
   const rows: Array<JournalRow> = [];
   for (const key of keys) {
@@ -276,7 +279,7 @@ function unitRows(
     rows.push(...(select.all(aggregateType, aggregateId) as ReadonlyArray<JournalRow>));
   }
   return rows
-    .filter((row) => !isExcludedOctantEvent(row.aggregate_type, row.event_name))
+    .filter((row) => !isExcludedOctantEvent(row.stream, row.event_name))
     .sort((a, b) => a.global_sequence - b.global_sequence);
 }
 
@@ -310,7 +313,7 @@ function externalIds(
     }
   }
   const page = connection.prepare(
-    `SELECT global_sequence, aggregate_type, aggregate_id, actor_id, actor_json, payload_json
+    `SELECT global_sequence, stream, aggregate_id, actor_id, actor_json, payload_json
      FROM octant.event_journal WHERE global_sequence > ? ORDER BY global_sequence LIMIT 1000`,
   );
   let after = 0;
@@ -318,18 +321,13 @@ function externalIds(
     const rows = page.all(after) as ReadonlyArray<
       Pick<
         JournalRow,
-        | "global_sequence"
-        | "aggregate_type"
-        | "aggregate_id"
-        | "actor_id"
-        | "actor_json"
-        | "payload_json"
+        "global_sequence" | "stream" | "aggregate_id" | "actor_id" | "actor_json" | "payload_json"
       >
     >;
     if (rows.length === 0) break;
     for (const row of rows) {
       after = row.global_sequence;
-      const owner = threadOfKey.get(JSON.stringify([row.aggregate_type, row.aggregate_id]));
+      const owner = threadOfKey.get(JSON.stringify([row.stream, row.aggregate_id]));
       const named = idsIn(row);
       for (const [thread, first] of firstInside) {
         if (owner === thread) continue;
@@ -369,7 +367,7 @@ interface PlannedEvent {
 function planCopy(input: {
   readonly rows: ReadonlyArray<JournalRow>;
   readonly thread: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly copyThreadId: string;
   readonly fromSequence: number;
   readonly external: ReadonlySet<string>;
@@ -390,7 +388,7 @@ function planCopy(input: {
   const unitEvents = new Set(input.rows.map((row) => row.event_id));
   const eventId = (id: string) =>
     deterministicUuid(`octant-import-copy:${input.copyThreadId}:event:${id}`);
-  const threadType = THREAD_AGGREGATE_TYPE_BY_MODE[input.mode];
+  const threadType = THREAD_STREAM_BY_ROUTE[input.mode];
   const next = new Map<string, number>();
   const events: Array<PlannedEvent> = [];
   for (const row of input.rows) {
@@ -399,26 +397,23 @@ function planCopy(input: {
     // Deleting a thread in Octant never deletes the copy.
     if (THREAD_DELETION_EVENT_NAMES.has(row.event_name)) continue;
     const aggregateId = remap(row.aggregate_id);
-    const key = JSON.stringify([row.aggregate_type, aggregateId]);
+    const key = JSON.stringify([row.stream, aggregateId]);
     const head =
       (input.nightlySpans.get(key)?.head ?? 0) - (input.settlingTails.get(key)?.length ?? 0);
     const version = next.get(key) ?? head + 1;
-    if (
-      !RENUMBERABLE_AGGREGATE_TYPES.has(row.aggregate_type) &&
-      row.aggregate_version !== version
-    ) {
+    if (!RENUMBERABLE_AGGREGATE_TYPES.has(row.stream) && row.aggregate_version !== version) {
       return undefined;
     }
     next.set(key, version + 1);
     let payload = remap(row.payload_json);
-    if (row.aggregate_type === threadType && aggregateId === input.copyThreadId) {
+    if (row.stream === threadType && aggregateId === input.copyThreadId) {
       payload = titled(payload, input.copyThreadId);
     }
     events.push({
       key,
       values: [
         eventId(row.event_id),
-        row.aggregate_type,
+        row.stream,
         aggregateId,
         version,
         row.event_name,

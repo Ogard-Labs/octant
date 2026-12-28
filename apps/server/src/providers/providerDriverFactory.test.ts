@@ -1134,7 +1134,7 @@ describe("makeProviderDriver", () => {
     "agrees with the shared rule on whether %s keeps the conversation itself",
     (kind) => {
       // The renderer's picker reads providerKeepsConversation to know which
-      // switches a started Chat or Work thread can take; it must say what the
+      // switches a started text or folder thread can take; it must say what the
       // driver the host actually builds says.
       const driver = makeProviderDriver(provider(kind), factoryFixture().options);
       expect(driver.conversationOwnership === "provider").toBe(providerKeepsConversation(kind));

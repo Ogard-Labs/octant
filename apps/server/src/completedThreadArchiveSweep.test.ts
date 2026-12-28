@@ -100,7 +100,7 @@ describe("completed thread archive sweep", () => {
     const { sweep, archive } = fixture({});
     archive.mockImplementationOnce(() => {
       throw new ConcurrencyConflict({
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: oldEnough.id,
         expectedVersion: 1,
         actualVersion: 2,

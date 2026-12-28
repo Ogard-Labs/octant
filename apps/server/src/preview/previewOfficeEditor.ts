@@ -7,15 +7,15 @@ import {
 } from "@octant/contracts/previews";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
 import type { CodeOfficeEdit } from "./codeFilePreviews";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import { liveWorkFilesystem as filesystem, type WorkFileStat } from "../work/workFilesystemPort";
-import { getWorkFormatAdapter } from "../work/workFormatAdapter";
-import { reviseOfficeStructure } from "../work/workOfficeRevision";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import { liveWorkFilesystem as filesystem, type WorkFileStat } from "../folder/workFilesystemPort";
+import { getWorkFormatAdapter } from "../folder/workFormatAdapter";
+import { reviseOfficeStructure } from "../folder/workOfficeRevision";
 import { revisePreviewSlides } from "./previewSlideEditor";
-import { officeSave } from "../work/workOfficeSave";
+import { officeSave } from "../folder/workOfficeSave";
 import { DEFAULT_DOCUMENT_BUDGET, parseDocument } from "./previewDocumentChunker";
 import { visibleWorkbookRows } from "./previewWorkbookChunker";
-import "../work/workFormatAdapters";
+import "../folder/workFormatAdapters";
 
 interface OfficeEditInput {
   readonly format: "docx" | "xlsx" | "pptx";

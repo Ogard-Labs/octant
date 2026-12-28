@@ -1,4 +1,5 @@
-import type { CodeCheckChoice } from "../code/codeThreadCommands";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { CodeCheckChoice } from "../checkout/checkoutThreadCommands";
 import { DiffStat } from "../ui/DiffStat";
 import { SnoozeChoices } from "../projects/ThreadSnoozeDialog";
 import { useSnoozeDialog, type SnoozeTarget } from "../projects/ThreadSnooze";
@@ -23,9 +24,9 @@ import {
   type IconComponent,
 } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ParsedDiffFile } from "../code/unifiedDiff";
-import { useDiffDisplay } from "../code/diffDisplayMask";
-import { UnifiedDiffList } from "../code/UnifiedDiffList";
+import type { ParsedDiffFile } from "../checkout/unifiedDiff";
+import { useDiffDisplay } from "../checkout/diffDisplayMask";
+import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { pendingRequestKey } from "../pendingRequests/pendingRequests";
@@ -87,9 +88,9 @@ export interface ReviewPageProps {
   readonly onSendBack: (entry: ReviewEntry, prompt: string) => Promise<ReviewActionOutcome>;
   readonly onMarkSeen: (entry: ReviewEntry) => void;
   /**
-   * The host lets a window read a Code thread only in the one Code Project the
+   * The host lets a window read a checkout thread only in the one checkout Project the
    * window is bound to, and the list spans every Project. Without this the page
-   * read threads elsewhere and showed the host's refusal ("Code thread is
+   * read threads elsewhere and showed the host's refusal ("checkout thread is
    * unauthorized") as their reply and changes.
    */
   readonly codeProjectAccess?: {
@@ -289,7 +290,7 @@ export function ReviewPage(props: ReviewPageProps) {
   const access = props.codeProjectAccess;
   const projectClosed =
     access !== undefined &&
-    selected?.mode === "code" &&
+    selected?.mode === THREAD_ROUTE.checkout &&
     (selected.projectId === undefined ||
       access.boundProjectId === undefined ||
       String(selected.projectId) !== String(access.boundProjectId));
@@ -466,7 +467,7 @@ export function ReviewPage(props: ReviewPageProps) {
   }, [selectedEntryKey]);
 
   const checkChoices: SnoozeTarget["checkChoices"] =
-    snoozeOpen && selected?.mode === "code" && props.loadPendingChecks
+    snoozeOpen && selected?.mode === THREAD_ROUTE.checkout && props.loadPendingChecks
       ? {
           threadId: selected.threadId,
           load: props.loadPendingChecks,
@@ -576,7 +577,7 @@ export function ReviewPage(props: ReviewPageProps) {
                             {rowMeta(entry, entryFacts)}
                           </span>
                           <span className="oct-meta review-row__state">
-                            {entryFacts !== undefined && entry.mode !== "chat" ? (
+                            {entryFacts !== undefined && entry.mode !== THREAD_ROUTE.text ? (
                               <>
                                 <span className="review-check">
                                   <CheckMark kind={entryFacts.check} />
@@ -775,7 +776,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     </div>
                   )}
                   <LastReply reply={reply} />
-                  {selected.mode === "chat" ? null : (
+                  {selected.mode === THREAD_ROUTE.text ? null : (
                     <Checks facts={selectedFacts} octant={octantCheck} />
                   )}
                   <ChangedFiles
@@ -791,7 +792,7 @@ export function ReviewPage(props: ReviewPageProps) {
                         : setFileId({ key: selectedEntryKey, id })
                     }
                     reply={reply}
-                    workPaths={selected.mode === "work"}
+                    workPaths={selected.mode === THREAD_ROUTE.folder}
                   />
                 </>
               )}

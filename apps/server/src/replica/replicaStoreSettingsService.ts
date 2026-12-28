@@ -19,6 +19,7 @@
  * yet. Sync on/off and a new key pair for the same bucket stay allowed.
  */
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateVersion,
   LOCAL_HOST_ID,
@@ -164,7 +165,7 @@ export class ReplicaStoreSettingsService {
       hostId: LOCAL_HOST_ID,
       // The folder browser records the mode a candidate was listed under;
       // sync is not a mode, and Work browses the same home folder.
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       credentialStore: this.#dependencies.credentials === undefined ? "unavailable" : "available",
       replicaMember: this.#dependencies.memberOfReplica(),
     });

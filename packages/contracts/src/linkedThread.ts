@@ -1,11 +1,12 @@
+import { THREAD_WORKSPACE, THREAD_WORKSPACE_BY_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ExecutionResolutionReceipt } from "./agentProfile";
 import { AgentRunAuthority } from "./agentRun";
-import { CodeCheckoutId, CodeRepositoryId } from "./code";
+import { CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ThreadCreationRootId } from "./threadCreation";
@@ -50,16 +51,16 @@ const BoundedByteLength = Schema.Int.check(
 
 export const LinkedThreadWorkspaceScope = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("chat-virtual"),
+    kind: Schema.Literal(THREAD_WORKSPACE.text),
     projectId: Schema.NullOr(ProjectId),
   }),
   Schema.Struct({
-    kind: Schema.Literal("work-root"),
+    kind: Schema.Literal(THREAD_WORKSPACE.folder),
     projectId: ProjectId,
     rootId: ThreadCreationRootId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("code-worktree"),
+    kind: Schema.Literal(THREAD_WORKSPACE.checkout),
     projectId: ProjectId,
     repositoryId: CodeRepositoryId,
     bindingRevisionId: BindingRevisionId,
@@ -71,14 +72,10 @@ export type LinkedThreadWorkspaceScope = typeof LinkedThreadWorkspaceScope.Type;
 
 export const LinkedThreadScope = Schema.Struct({
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: LinkedThreadWorkspaceScope,
 }).check(
-  Schema.makeFilter((scope) => {
-    if (scope.mode === "chat") return scope.workspace.kind === "chat-virtual";
-    if (scope.mode === "work") return scope.workspace.kind === "work-root";
-    return scope.workspace.kind === "code-worktree";
-  }),
+  Schema.makeFilter((scope) => scope.workspace.kind === THREAD_WORKSPACE_BY_ROUTE[scope.mode]),
 );
 export type LinkedThreadScope = typeof LinkedThreadScope.Type;
 
@@ -152,7 +149,7 @@ export const LinkedThreadRoutingReceipt = Schema.Struct({
   contextSnapshotId: LinkedThreadContextSnapshotId,
   effectiveAuthorityDigest: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
 });
 export type LinkedThreadRoutingReceipt = typeof LinkedThreadRoutingReceipt.Type;

@@ -1,4 +1,5 @@
-import type { OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import {
   NEEDS_YOU_PRESENTATION,
@@ -6,7 +7,7 @@ import {
   THREAD_STATUS_PRESENTATION,
   type StatusPresentation,
 } from "@octant/theme/status-presentation";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 
 /** What a to-do row says about the newest thread started from it. */
 export type TodoThreadPhase = "running" | "waiting" | "pull-request" | "done" | "started";
@@ -21,7 +22,7 @@ export interface TodoThreadState {
 
 export function todoThreadKey(link: {
   readonly hostId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: TodoThreadLink["threadId"] | string;
 }): string {
   return `${link.hostId}:${link.mode}:${String(link.threadId)}`;
@@ -32,7 +33,7 @@ export function todoThreadKey(link: {
  * already-authorized paired hosts. Live activity outranks a legacy mark so
  * a thread waiting on the person cannot be mistaken for a settled one.
  */
-export function todoThreadState(row: ChatThreadNavigationItem): TodoThreadState {
+export function todoThreadState(row: ThreadNavigationItem): TodoThreadState {
   const title = row.title;
   if (row.activity === "attention" || row.awaitingKind !== undefined) {
     const { label, ...mark } = NEEDS_YOU_PRESENTATION[row.awaitingKind ?? "approval"];
@@ -62,9 +63,9 @@ export function todoThreadState(row: ChatThreadNavigationItem): TodoThreadState 
 export function todoThreadStates(
   hostId: string | undefined,
   rows: ReadonlyArray<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly hostId?: string;
-    readonly rows: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly rows: ReadonlyArray<ThreadNavigationItem>;
   }>,
 ): ReadonlyMap<string, TodoThreadState> {
   const states = new Map<string, TodoThreadState>();
@@ -87,7 +88,7 @@ export function newestTodoThread(todo: Todo): TodoThreadLink | undefined {
 
 /** Where Start can take a to-do: Chat, or one of this host's active Projects. */
 export type TodoStartTarget =
-  | { readonly kind: "chat" }
+  | { readonly kind: typeof THREAD_ROUTE.text }
   | {
       readonly kind: "project";
       readonly projectId: string;

@@ -3,8 +3,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodeWorkThreadId } from "@octant/contracts";
-import { WorkAttachmentStore } from "../work/workAttachmentStore";
+import { decodeThreadId } from "@octant/contracts";
+import { FolderAttachmentStore } from "../folder/folderAttachmentStore";
 import { ConversationInputTransfer } from "./conversationInputTransfer";
 
 const directories: string[] = [];
@@ -136,7 +136,7 @@ describe("durable conversation input transfer", () => {
       }),
     ).toMatchObject({ status: "refused" });
     currentBytes = bytes;
-    await new WorkAttachmentStore(directory).purgeThread(decodeWorkThreadId(owner.threadId));
+    await new FolderAttachmentStore(directory).purgeThread(decodeThreadId(owner.threadId));
     expect(
       await make().prepare({
         owner,

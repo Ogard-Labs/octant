@@ -1,6 +1,6 @@
 import {
   decodeCodePullRequestLinkCreated,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodePullRequestLinkId,
 } from "@octant/contracts";
@@ -23,8 +23,8 @@ import {
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
 const linkEarly = decodePullRequestLinkId("50000000-0000-4000-8000-000000000001");
 const linkLate = decodePullRequestLinkId("50000000-0000-4000-8000-000000000002");
-const threadA = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
-const threadB = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+const threadA = decodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadB = decodeThreadId("20000000-0000-4000-8000-000000000002");
 
 describe("pull request identity policy", () => {
   it("folds creation, backfill, rename display update, and duplicate merge without deleting history", () => {

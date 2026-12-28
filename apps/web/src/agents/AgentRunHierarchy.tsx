@@ -386,7 +386,7 @@ export function AgentRunHierarchy(props: {
         </OctantAlert>
       ) : null}
       {errorMessage === undefined ? null : (
-        <OctantAlert className="code-thread-workspace__error" tone="danger">
+        <OctantAlert className="checkout-workspace__error" tone="danger">
           {errorMessage}
         </OctantAlert>
       )}

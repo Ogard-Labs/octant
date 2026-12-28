@@ -11,6 +11,7 @@
 // when no Chromium executable is found, the same way the other Canvas browser
 // smokes do.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeCanvasDefinition } from "@octant/contracts/canvas";
@@ -28,7 +29,7 @@ const definition = decodeCanvasDefinition({
   provenance: {
     hostId: "host-1",
     projectId: "22222222-2222-4222-8222-222222222222",
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: "33333333-3333-4333-8333-333333333333",
     actor: { kind: "agent", actorId: "44444444-4444-4444-8444-444444444444" },
     providerInstanceId: "55555555-5555-4555-8555-555555555555",

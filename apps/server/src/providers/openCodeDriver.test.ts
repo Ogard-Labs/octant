@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import {
   decodeProviderInstanceId,
@@ -47,7 +48,7 @@ import {
   type OpenCodeProcessPort,
   type OpenCodeProcessStartInput,
 } from "./openCodeProcess";
-import { WINDOWS_STRICT_CHAT_REFUSAL } from "@octant/domain/guardrail-policy";
+import { WINDOWS_STRICT_FOLDERLESS_REFUSAL } from "@octant/domain/guardrail-policy";
 import { withVerifiedProjectModel } from "./threadProviderMentions";
 import { SECRET_QUESTION_REFUSAL } from "./secretQuestion";
 
@@ -361,7 +362,7 @@ describe("OpenCode driver", () => {
   /** Starts a session offered one of Octant's tools, then sends a turn offering it again. */
   const startAndSendWithTools = async (
     fixture: ReturnType<typeof driverFixture>,
-    start: { readonly strict?: boolean; readonly mode?: "chat" | "work" | "code" } = {},
+    start: { readonly strict?: boolean; readonly mode?: ThreadRoute } = {},
   ) => {
     const tools = [{ name: "octant_browser", inputSchema: { type: "object" } }];
     const result = await Effect.runPromise(
@@ -778,7 +779,7 @@ describe("OpenCode driver", () => {
     // A Work or Code launch outside Strict runs with no Octant sandbox beside
     // the person's own setup, and carries the tools there as mixed too.
     expect(unproved.capabilities.appManagedToolsOutsideStrict).toBe("mixed");
-    // A Strict Work or Code thread in a Project trusted for OpenCode loads the
+    // A Strict folder or checkout thread in a Project trusted for OpenCode loads the
     // Project's own configuration and admits Octant's tools beside it as mixed.
     expect(unproved.capabilities.appManagedToolsInTrustedProject).toBe("mixed");
     // Full access launches this runtime outside the sandbox the proof rests on.
@@ -2793,7 +2794,7 @@ describe("OpenCode driver", () => {
     );
     expect(refused).toMatchObject({
       category: "incompatible",
-      message: WINDOWS_STRICT_CHAT_REFUSAL,
+      message: WINDOWS_STRICT_FOLDERLESS_REFUSAL,
     });
   });
 
@@ -3259,7 +3260,7 @@ describe("OpenCode driver", () => {
     expect(fixture.calls.some((call) => call.startsWith("mcp.add:"))).toBe(true);
   });
 
-  it("starts a 2.x Chat turn twice without poisoning the connection", async () => {
+  it("starts a 2.x folderless turn twice without poisoning the connection", async () => {
     const fixture = launchDriver();
     const outcome = await Effect.runPromise(
       Effect.scoped(
@@ -4006,7 +4007,7 @@ describe("OpenCode driver", () => {
     expect(Array.from(output).some((event) => event.kind === "approval-request")).toBe(false);
   });
 
-  it("offers a 2.x Code turn under Plan, whose jail serves Git through the stand-in", async () => {
+  it("offers a 2.x checkout turn under Plan, whose jail serves Git through the stand-in", async () => {
     const fixture = launchDriver();
     await Effect.runPromise(
       Effect.scoped(

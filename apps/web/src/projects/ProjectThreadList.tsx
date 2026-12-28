@@ -48,7 +48,7 @@ import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import {
   threadRowActivity,
   threadRowStatusInput,
-  type ChatThreadNavigationItem,
+  type ThreadNavigationItem,
 } from "../shell/navigationModel";
 import {
   morePullRequestsThanTheFirst,
@@ -192,7 +192,7 @@ function formatThreadTimestamp(value: string, formatter: Intl.DateTimeFormat): s
 export function threadRowAgeFact(
   thread: {
     readonly wakeLabel?: string;
-    readonly checkWait?: ChatThreadNavigationItem["checkWait"];
+    readonly checkWait?: ThreadNavigationItem["checkWait"];
     readonly snooze?: { readonly until: string };
     readonly updatedAt?: string;
   },
@@ -224,7 +224,7 @@ interface ThreadRowInfoCardProps {
   readonly actions: ThreadRowActions;
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly threadInView?: boolean;
 }
 
@@ -270,7 +270,7 @@ export function ThreadRowInfoPopup(props: {
   readonly lineageParentTitle?: string;
   readonly menuOpen?: boolean;
   readonly projectName: string | undefined;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
   // A notice stands over everything at the window's top: a card opened while
@@ -320,7 +320,7 @@ interface ThreadRowTrailingProps {
   readonly actions: ThreadRowActions;
   /** The fork mark, before the actions: it shows and hides with them. */
   readonly lineage?: ReactNode;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
 }
 
 /** What stands over a row's end while it is pointed at: its actions, or a fork mark alone. */
@@ -594,8 +594,8 @@ export function hasInlineActions(actions: ThreadRowActions | undefined): boolean
  */
 function ThreadLineagePopover(props: {
   readonly onSelectThread: SelectSidebarThread;
-  readonly thread: ChatThreadNavigationItem;
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly thread: ThreadNavigationItem;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }) {
   const [open, setOpen] = useState(false);
   const ancestors = threadAncestorChain(props.thread.threadId, props.threads);
@@ -682,13 +682,13 @@ export interface ProjectThreadRowsProps {
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onSelectThread: SelectSidebarThread;
   /** Resolves the Project name for the thread; used only by the hover info card. */
-  readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
+  readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
   /**
    * The threads fork and lineage marks resolve against. A list that shows only
    * part of a Project's threads passes them all, so a fork on another
    * checkout still finds its parent. Absent uses the rows themselves.
    */
-  readonly lineageThreads?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly lineageThreads?: ReadonlyArray<ThreadNavigationItem>;
   /**
    * Leaves the branch fact off every row. A checkout heading above the rows
    * already says it once, and repeating it on each row only adds a line.
@@ -698,10 +698,10 @@ export interface ProjectThreadRowsProps {
    * Whether a thread's row takes one more step in. A worker's row already sits
    * one step in, so a thread it started takes another.
    */
-  readonly indents?: ((thread: ChatThreadNavigationItem) => boolean) | undefined;
+  readonly indents?: ((thread: ThreadNavigationItem) => boolean) | undefined;
   /** Whether a thread dropped on a row makes a group of the two. */
   readonly takesDrops?: boolean;
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
   /**
    * Rows shown before the list folds behind Show more. Absent shows every
    * row. The active thread always stays visible, so folding never hides the
@@ -752,16 +752,16 @@ interface ProjectThreadRowProps {
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly hideCheckoutFact?: boolean;
   readonly isRenaming: boolean;
-  readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly lineageThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly onCancelRename: () => void;
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onSelectThread: SelectSidebarThread;
-  readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
+  readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
   /** Another thread in the list starts with the same two words. */
   readonly similarTitle?: boolean;
   /** A thread dropped on this one makes a group of the two. */
   readonly takesDrop?: boolean;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
 }
 
 const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowProps) {
@@ -1098,7 +1098,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
   const listSimilar = useContext(SimilarTitlesContext);
   const ownSimilar = useSimilarTitles(listSimilar === undefined ? props.threads : NO_THREADS);
   const similar = listSimilar ?? ownSimilar;
-  const row = (thread: ChatThreadNavigationItem) => {
+  const row = (thread: ThreadNavigationItem) => {
     if (props.indents?.(thread) !== true) return threadRow(thread);
     // Set here, not in the sidebar's stylesheet: that loads before first paint
     // and has no room under its budget.
@@ -1108,7 +1108,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
       </div>
     );
   };
-  const threadRow = (thread: ChatThreadNavigationItem) => (
+  const threadRow = (thread: ThreadNavigationItem) => (
     <ProjectThreadRow
       actions={mergeThreadRowActions(thread, actions)}
       {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
@@ -1314,7 +1314,7 @@ export function ThreadRowContextMenu(props: {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
   readonly row: ReactElement;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly threadInView?: boolean;
   readonly className?: string;
 }) {
@@ -1502,9 +1502,9 @@ export interface ProjectThreadListProps {
   readonly onRetry?: () => void;
   readonly onSelectThread: SelectSidebarThread;
   /** Resolves the Project name for the thread; used only by the hover info card. */
-  readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
+  readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
   readonly status?: ProjectThreadListStatus;
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
 }
 
 /**
@@ -1542,7 +1542,7 @@ export function ProjectThreadList(props: ProjectThreadListProps) {
   const groups =
     props.groupByCheckout === true ? groupThreadsByCheckout(coordinatorSplit.others) : undefined;
   const similar = useSimilarTitles(props.threads);
-  const rows = (threads: ReadonlyArray<ChatThreadNavigationItem>, grouped: boolean) => (
+  const rows = (threads: ReadonlyArray<ThreadNavigationItem>, grouped: boolean) => (
     <ProjectThreadRows
       {...(props.actions === undefined ? {} : { actions: props.actions })}
       {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
@@ -1620,13 +1620,13 @@ function CoordinatorThreadSection(props: {
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onSelectThread: SelectSidebarThread;
-  readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
+  readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
   readonly groups: ReadonlyArray<CoordinatorThreadGroup>;
   /** Re-attaches each listed thread's nested follow-up children, depth first. */
   readonly expandThreads: (
-    list: ReadonlyArray<ChatThreadNavigationItem>,
-  ) => ReadonlyArray<ChatThreadNavigationItem>;
-  readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
+    list: ReadonlyArray<ThreadNavigationItem>,
+  ) => ReadonlyArray<ThreadNavigationItem>;
+  readonly lineageThreads: ReadonlyArray<ThreadNavigationItem>;
 }) {
   const [folded, setFolded] = useState(() => readFoldedCoordinators());
   const workersId = useId();
@@ -1638,8 +1638,8 @@ function CoordinatorThreadSection(props: {
     writeFoldedCoordinators(next);
   }
   const rows = (
-    threads: ReadonlyArray<ChatThreadNavigationItem>,
-    indents?: (thread: ChatThreadNavigationItem) => boolean,
+    threads: ReadonlyArray<ThreadNavigationItem>,
+    indents?: (thread: ThreadNavigationItem) => boolean,
   ) => (
     <ProjectThreadRows
       {...(props.actions === undefined ? {} : { actions: props.actions })}
@@ -1730,7 +1730,7 @@ function CoordinatorThreadSection(props: {
  */
 export function CoordinatorWorkerCounts(props: {
   readonly coordinatorTitle: string;
-  readonly workers: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly workers: ReadonlyArray<ThreadNavigationItem>;
   /** Workers the list leaves out, already counted. */
   readonly hidden?: { readonly working: number; readonly attention: number };
 }) {

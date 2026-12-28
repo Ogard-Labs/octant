@@ -8,7 +8,7 @@ import {
   SearxngClient,
   SearxngSearchFailed,
   type SearxngFetch,
-} from "../chat/research/searxngClient";
+} from "../folderless/research/searxngClient";
 import { failureForStatus, searchVendor, VendorSearchFailed } from "./vendorBackends";
 
 export interface WebSearchResult {

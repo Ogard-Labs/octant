@@ -1,3 +1,5 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
+import { THREAD_STREAM_BY_ROUTE } from "./persistence/threadIdentity";
 import {
   HOST_EXPORT_FORMAT,
   decodeHostExportUsageRow,
@@ -61,7 +63,7 @@ import type { SqliteConnection } from "./persistence/sqlitePort";
 import { redactHostSecrets, redactHostSecretsInValue } from "./process/secretRedaction";
 import type { ThreadExportService } from "./threadExportService";
 
-const MODES = ["chat", "work", "code"] as const;
+const MODES = THREAD_ROUTES;
 
 /**
  * The review flows with the person's own words (names, "when" lines and
@@ -550,7 +552,6 @@ export interface HostExportLiveDependencies {
   readonly threads: Pick<ThreadExportService, "exportThread"> &
     Partial<Pick<ThreadExportService, "exportThreadForHostExport">>;
   readonly connection: SqliteConnection;
-  readonly listWorkThreadIds: () => ReadonlyArray<string>;
   readonly listProjects: () => ReadonlyArray<HostExportProjectSource>;
   readonly readProjectMemory: (projectId: string) => ProjectMemoryView;
   readonly personMemoryEntries: () => ReadonlyArray<PersonMemoryEntry>;
@@ -563,34 +564,21 @@ export interface HostExportLiveDependencies {
   readonly listProjectIds: () => ReadonlyArray<string>;
 }
 
-/**
- * Wire the live stores. Chat and Code identities are read with a bounded
- * SQL page so thread documents are not loaded together. Usage rows and purge
- * tombstones use the same bound. Work identities and Canvases already live
- * in memory and are sliced to the page before a transcript or definition is
- * opened.
- */
+/** Page identities in SQL before opening transcripts. Usage and purge
+ * tombstones use the same bound. Canvases are sliced before opening them. */
 export function createLiveHostExportService(input: HostExportLiveDependencies): HostExportService {
   const limitOf = (limit: number) => hostExportPageLimit(limit);
   return new HostExportService({
     hostId: input.hostId,
     clock: input.clock,
     threads: {
-      listIds: ({ mode, cursor, limit }) => {
-        const bounded = limitOf(limit);
-        if (mode === "work") return pageHostExportSlice(input.listWorkThreadIds(), cursor, bounded);
-        const offset = offsetOf(cursor);
-        const sql =
-          mode === "chat"
-            ? `SELECT thread_id FROM chat_thread_projection
-               WHERE lifecycle NOT IN ('deleted', 'deleting')
-               ORDER BY updated_at DESC, thread_id ASC
-               LIMIT ? OFFSET ?`
-            : `SELECT thread_id FROM code_thread_projection
-               ORDER BY updated_at DESC, thread_id ASC
-               LIMIT ? OFFSET ?`;
-        return readIdPage(input.connection, sql, offset, bounded);
-      },
+      listIds: ({ mode, cursor, limit }) =>
+        readIdPage(
+          input.connection,
+          THREAD_STREAM_BY_ROUTE[mode],
+          offsetOf(cursor),
+          limitOf(limit),
+        ),
       exportThread: (windowId, mode, threadId) =>
         typeof input.threads.exportThreadForHostExport === "function"
           ? input.threads.exportThreadForHostExport(windowId, "local-window", { mode, threadId })
@@ -669,11 +657,18 @@ function offsetOf(cursor: string | undefined): number {
 
 function readIdPage(
   connection: SqliteConnection,
-  sql: string,
+  aggregateType: string,
   offset: number,
   limit: number,
 ): HostExportCursorPage<string> {
-  const rows = connection.prepare(sql).all(limit + 1, offset);
+  const rows = connection
+    .prepare(`
+    SELECT thread_id FROM thread_projection
+    WHERE stream = ? AND lifecycle NOT IN ('deleted', 'deleting')
+    ORDER BY updated_at DESC, thread_id ASC
+    LIMIT ? OFFSET ?
+  `)
+    .all(aggregateType, limit + 1, offset);
   const ids: string[] = [];
   for (const row of rows) {
     if (isThreadIdRow(row)) ids.push(row.thread_id);

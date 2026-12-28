@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import {
   decodeProviderInstanceId,
@@ -7,7 +8,10 @@ import {
   type ToolActionAuthority,
 } from "@octant/contracts";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
-import { createThreadJournalLookup, newestChatAttemptSession } from "./nativeHarnessJournalLookup";
+import {
+  createThreadJournalLookup,
+  newestFolderlessAttemptSession,
+} from "./nativeHarnessJournalLookup";
 import { createNativeHarnessTools } from "./nativeHarnessTools";
 import { MemoryNativeHarnessTranscriptStore } from "./nativeHarnessTranscriptStore";
 
@@ -16,9 +20,9 @@ const otherInstanceId = decodeProviderInstanceId("00000000-0000-4000-8000-000000
 const sessionId = decodeProviderSessionId("00000000-0000-4000-8000-000000000a01");
 const cursor: ProviderResumeCursor = { driverKind: "openai-compatible", value: String(sessionId) };
 const projectRoot = "/tmp/octant-journal-lookup";
-type Mode = "chat" | "work" | "code";
+type Mode = ThreadRoute;
 
-/** A Chat thread's authority names no Project, root, or worktree: it has no folder to reach. */
+/** A text thread's authority names no Project, root, or worktree: it has no folder to reach. */
 const authorityFor = (mode: Mode) =>
   ({
     hostId: "00000000-0000-4000-8000-0000000000aa",
@@ -257,7 +261,7 @@ describe("journal lookup", () => {
     },
   );
 
-  it("reads a Chat thread's session from the attempt it created last, even one regenerating an earlier turn", () => {
+  it("reads a text thread's session from the attempt it created last, even one regenerating an earlier turn", () => {
     const at = (createdAt: string, value: string) => ({
       providerInstanceId: instanceId,
       createdAt,
@@ -267,12 +271,12 @@ describe("journal lookup", () => {
     const regenerated = at("2026-10-26T10:05:00.000Z", "regenerated-session");
 
     expect(
-      newestChatAttemptSession([
+      newestFolderlessAttemptSession([
         { attempts: [at("2026-10-26T09:00:00.000Z", "first-session"), regenerated] },
         { attempts: [tail] },
       ])?.resumeCursor?.value,
     ).toBe("regenerated-session");
-    expect(newestChatAttemptSession([{ attempts: [] }])).toBeUndefined();
+    expect(newestFolderlessAttemptSession([{ attempts: [] }])).toBeUndefined();
   });
 
   it("never returns a credential the turn resolved, even escaped inside a tool payload", async () => {

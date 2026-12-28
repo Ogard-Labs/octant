@@ -42,7 +42,7 @@ describe("file mention contracts", () => {
     ).toMatchObject({ kind: "resolve-file-mentions", paths: ["notes.md"] });
   });
 
-  it("has no Chat scope, because Chat Projects have no filesystem authority", () => {
+  it("has no Chat scope, because memory Projects have no filesystem authority", () => {
     expect(() =>
       decodeFileMentionCommand({
         kind: "complete-file-mentions",

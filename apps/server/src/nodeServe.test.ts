@@ -1,7 +1,7 @@
 import { request } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import {
-  MAX_CHAT_ATTACHMENT_BYTES,
+  MAX_FOLDERLESS_ATTACHMENT_BYTES,
   MAX_CODE_FILE_BODY_SIZE,
   MAX_JSON_REQUEST_BODY_SIZE,
   type RequestTransportFacts,
@@ -327,7 +327,7 @@ describe("nodeServe", () => {
       await jsonLimited.stop(true);
     }
 
-    expect(MAX_CHAT_ATTACHMENT_BYTES).toBeGreaterThan(MAX_JSON_REQUEST_BODY_SIZE);
+    expect(MAX_FOLDERLESS_ATTACHMENT_BYTES).toBeGreaterThan(MAX_JSON_REQUEST_BODY_SIZE);
   });
 
   it("admits the inclusive Code save ceiling without reducing the Chat attachment ceiling", async () => {
@@ -345,7 +345,7 @@ describe("nodeServe", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ byteLength: MAX_CODE_FILE_BODY_SIZE });
       expect(handler).toHaveBeenCalledOnce();
-      expect(MAX_CHAT_ATTACHMENT_BYTES).toBeGreaterThan(MAX_CODE_FILE_BODY_SIZE);
+      expect(MAX_FOLDERLESS_ATTACHMENT_BYTES).toBeGreaterThan(MAX_CODE_FILE_BODY_SIZE);
     } finally {
       await server.stop(true);
     }

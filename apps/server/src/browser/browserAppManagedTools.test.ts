@@ -619,7 +619,7 @@ describe("browser diagnostics reach the provider-facing result", () => {
     });
   }
 
-  it("keeps the Work turn cancellation signal through the download port", async () => {
+  it("keeps the folder turn cancellation signal through the download port", async () => {
     const workAuthority = decodeToolActionAuthority({
       ...authority,
       mode: "work",
@@ -1511,7 +1511,7 @@ describe("octant_browser profile argument", () => {
     }
   });
 
-  it("refuses a click, an upload and a saved download once a Work turn enters Plan in place, even with Strict off", async () => {
+  it("refuses a click, an upload and a saved download once a folder turn enters Plan in place, even with Strict off", async () => {
     const { folder, workspace } = await projectFolder();
     try {
       let inPlan = false;
@@ -2570,7 +2570,7 @@ describe("bounded page script input", () => {
   });
 });
 
-describe("a Work thread's bounded page script", () => {
+describe("a folder thread's bounded page script", () => {
   const workAuthority = { ...authority, mode: "work" } as unknown as ToolActionAuthority;
   const context = {
     contextId: "50000000-0000-4000-8000-000000000001" as never,

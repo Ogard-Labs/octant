@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { AutomationSummary } from "@octant/contracts/automation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -116,7 +117,7 @@ function Panel(props: Omit<ComponentProps<typeof EnvironmentRoutines>, "request"
 function renderRoutines(
   automationClient: AutomationClient,
   options: {
-    readonly mode?: "chat" | "work" | "code";
+    readonly mode?: ThreadRoute;
     readonly onOpenRoutine?: (automationId: string) => void;
     readonly coordinator?: boolean;
   } = {},
@@ -455,7 +456,7 @@ describe("EnvironmentRoutines", () => {
     expect(await screen.findByText(/^Follows up tomorrow at/)).toBeInTheDocument();
   });
 
-  it("sets up a follow-up from a Chat thread", async () => {
+  it("sets up a follow-up from a text thread", async () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "chat" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
@@ -548,7 +549,7 @@ describe("EnvironmentRoutines", () => {
     expect(screen.queryByRole("menuitem", { name: "Cancel follow-up" })).not.toBeInTheDocument();
   });
 
-  it("creates a Chat thread's routine to run in that thread", async () => {
+  it("creates a text thread's routine to run in that thread", async () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "chat" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
@@ -584,7 +585,7 @@ describe("EnvironmentRoutines", () => {
         await screen.findByRole("option", { name: "Continues in this thread" }),
       );
     };
-    // A Code thread that does not coordinate offers no playbook.
+    // A checkout thread that does not coordinate offers no playbook.
     const plain = client([]);
     const first = renderRoutines(plain, { mode: "code" });
     await waitFor(() => expect(plain.list).toHaveBeenCalled());

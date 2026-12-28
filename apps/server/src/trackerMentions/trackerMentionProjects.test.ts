@@ -12,7 +12,7 @@ function projects(active: ReadonlyArray<object>) {
 }
 
 describe("where a composer's Project keeps its pull requests and issues", () => {
-  it("names a Code Project's observed repository and its mapped Linear team", async () => {
+  it("names a checkout Project's observed repository and its mapped Linear team", async () => {
     const find = createTrackerMentionProjects({
       projects: projects([
         {
@@ -31,7 +31,7 @@ describe("where a composer's Project keeps its pull requests and issues", () => 
     });
   });
 
-  it("reads a Work Project's folder once a minute and names no repository for an ambiguous one", async () => {
+  it("reads a folder Project's folder once a minute and names no repository for an ambiguous one", async () => {
     let clock = 0;
     const remotes = vi.fn(async () => [remote("git@github.com:acme/notes.git")]);
     const find = createTrackerMentionProjects({
@@ -53,7 +53,7 @@ describe("where a composer's Project keeps its pull requests and issues", () => 
     await expect(find(windowId, "work")).resolves.toEqual({});
   });
 
-  it("keeps an Enterprise repository's host, for a Code Project and for a Work folder on an admitted host", async () => {
+  it("keeps an Enterprise repository's host, for a checkout Project and for a Work folder on an admitted host", async () => {
     const find = createTrackerMentionProjects({
       projects: projects([
         {

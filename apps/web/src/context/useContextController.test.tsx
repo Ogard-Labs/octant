@@ -143,7 +143,7 @@ describe("useContextController", () => {
   });
 
   it("asks once for a subject that reports no turns of its own", async () => {
-    // Work threads own their controller elsewhere and pass no revision. The
+    // Folder threads own their controller elsewhere and pass no revision. The
     // mark left by the thread before them still held a number, which read as a
     // turn they had never taken and bought them a second reading.
     const work = {

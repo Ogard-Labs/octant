@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import type { CodeThreadId } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoordinatorBoundsDialog } from "./CoordinatorBoundsDialog";
 
-const WORKER_ID = "10000000-0000-4000-8000-000000000042" as CodeThreadId;
+const WORKER_ID = "10000000-0000-4000-8000-000000000042" as ThreadId;
 
 afterEach(cleanup);
 

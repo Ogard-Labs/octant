@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -66,27 +68,30 @@ export interface ManagedCloneProjectionPort {
   }): GithubCloneOperation | undefined;
 }
 
-/** Narrow port for validating host Code Project folder roots. */
+/** Narrow port for validating host checkout Project folder roots. */
 export interface ManagedCloneRootValidatorPort {
-  validate(projectType: "code", path: string): Promise<CanonicalProjectBinding>;
+  validate(
+    projectType: typeof THREAD_ROUTE.checkout,
+    path: string,
+  ): Promise<CanonicalProjectBinding>;
 }
 
 /** Narrow port for issuing and consuming host folder-binding receipts. */
 export interface ManagedCloneBindingReceiptPort {
   issue(input: {
     readonly windowId: WindowId;
-    readonly projectType: "code";
+    readonly projectType: typeof THREAD_ROUTE.checkout;
     readonly canonicalBinding: CanonicalProjectBinding;
     readonly now: number;
   }): {
     readonly receiptId: BindingReceiptId;
-    readonly projectType: "work" | "code";
+    readonly projectType: FolderBoundRoute;
     readonly expiresAt: number;
   };
   consume(input: {
     readonly receiptId: string;
     readonly authenticatedWindowId: WindowId;
-    readonly projectType: "code";
+    readonly projectType: typeof THREAD_ROUTE.checkout;
     readonly now: number;
   }): CanonicalProjectBinding;
 }
@@ -171,19 +176,19 @@ export interface ManagedCloneServiceOptions {
   /** Whether the bundled GitHub plugin is switched on; absent means on. */
   readonly isEffective?: () => boolean;
   /**
-   * Makes a verified checkout a Code Project for a batch the host runs on its
+   * Makes a verified checkout a checkout Project for a batch the host runs on its
    * own. Absent, a batch that asks for Projects is refused.
    */
   readonly projects?: ManagedCloneProjectPort;
 }
 
 /**
- * Creates the Code Project for a checkout the host cloned from a confirmed
+ * Creates the checkout Project for a checkout the host cloned from a confirmed
  * batch, from a receipt the service has just issued to the confirming scope.
  * The window that confirmed may be closed by then, so the host binds it.
  */
 export interface ManagedCloneProjectPort {
-  createCodeProject(input: {
+  createCheckoutProject(input: {
     readonly windowId: WindowId;
     readonly name: string;
     readonly receiptId: BindingReceiptId;
@@ -253,7 +258,7 @@ interface AuthorizeResolvers {
 /**
  * Server-authoritative managed-clone workflow: one explicitly confirmed
  * GitHub repository becomes one verified host-owned checkout plus one
- * ordinary Code Project binding receipt. Every lifecycle step is journaled
+ * ordinary checkout Project binding receipt. Every lifecycle step is journaled
  * before its side effect is reported, every failure is terminal and
  * non-destructive, and stale catalogue data never authorizes an effect.
  */
@@ -833,7 +838,7 @@ export class ManagedCloneService {
       binding = this.#bindingReceiptStore.consume({
         receiptId,
         authenticatedWindowId: windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         now: this.#now(),
       });
     } catch (error) {
@@ -846,7 +851,10 @@ export class ManagedCloneService {
       };
     }
     try {
-      const parent = await this.#projectRootPort.validate("code", binding.canonicalRoot);
+      const parent = await this.#projectRootPort.validate(
+        THREAD_ROUTE.checkout,
+        binding.canonicalRoot,
+      );
       return { kind: "ready", canonicalRoot: parent.canonicalRoot };
     } catch {
       return {
@@ -1342,10 +1350,13 @@ export class ManagedCloneService {
   ): Promise<GithubCloneCommandResponse> {
     let receipt: BindingReceipt;
     try {
-      const canonicalBinding = await this.#projectRootPort.validate("code", canonicalRootCandidate);
+      const canonicalBinding = await this.#projectRootPort.validate(
+        THREAD_ROUTE.checkout,
+        canonicalRootCandidate,
+      );
       receipt = this.#bindingReceiptStore.issue({
         windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         canonicalBinding,
         now: this.#now(),
       });
@@ -1382,7 +1393,7 @@ export class ManagedCloneService {
     );
     return this.#respondOperation(completed, {
       receiptId: receipt.receiptId,
-      projectType: "code",
+      projectType: THREAD_ROUTE.checkout,
       expiresAt: receipt.expiresAt,
     });
   }
@@ -1396,7 +1407,7 @@ export class ManagedCloneService {
     const projects = this.#projects;
     if (projects === undefined) return undefined;
     try {
-      const created = await projects.createCodeProject({
+      const created = await projects.createCheckoutProject({
         windowId,
         name,
         receiptId: receipt.receiptId,
@@ -1815,7 +1826,7 @@ export class ManagedCloneService {
     operation: GithubCloneOperation,
     binding?: {
       readonly receiptId: string;
-      readonly projectType: "code";
+      readonly projectType: typeof THREAD_ROUTE.checkout;
       readonly expiresAt: number;
     },
   ): GithubCloneCommandResponse {
