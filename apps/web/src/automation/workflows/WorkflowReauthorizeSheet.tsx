@@ -290,7 +290,7 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
           <p className="workflow-sheet__note">
             {revision.definitionActive
               ? "The workflow is enabled."
-              : "The workflow is disabled, so a reauthorized run cannot continue until it is enabled."}
+              : "The workflow is disabled and starts no new runs. Reauthorizing lets this one run go on."}
           </p>
           <section className="workflow-sheet__section">
             <h3>Approved for this run</h3>

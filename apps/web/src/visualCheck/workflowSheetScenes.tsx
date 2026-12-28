@@ -179,7 +179,10 @@ export const WORKFLOW_SHEET_RENDERERS = [
         onClose={noop}
         onReauthorize={async () => ({ status: "lost" })}
         open
-        read={{ status: "ready", value: workflowRevisionFixture() }}
+        read={{
+          status: "ready",
+          value: { ...workflowRevisionFixture(), definitionActive: false },
+        }}
       />
     ),
     settled: drawn(".workflow-sheet__body"),
