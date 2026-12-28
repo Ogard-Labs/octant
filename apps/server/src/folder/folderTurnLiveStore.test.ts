@@ -86,7 +86,7 @@ describe("FolderTurnLiveStore", () => {
   it("rejects replay bounds that could loop forever or grow without limit", () => {
     for (const maxFramesPerThread of [0, -1, 1.5, Number.POSITIVE_INFINITY]) {
       expect(() => new FolderTurnLiveStore({ maxFramesPerThread })).toThrow(
-        "Work turn replay frame bound must be a positive safe integer.",
+        "Folder turn replay frame bound must be a positive safe integer.",
       );
     }
   });
