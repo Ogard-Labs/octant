@@ -1,6 +1,5 @@
 import { connectLibraryRoomWords } from "@octant/client-runtime/connect-library-words";
 import { connectAskedAgo } from "@octant/client-runtime/connect-words";
-import type { ConnectLibraryHostRoomLevel } from "@octant/contracts/connect-library-host";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { useContext, useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -108,13 +107,13 @@ function ConnectRoomNotice(props: {
   const space = library?.status?.space;
   const level = space?.level;
   // It goes at once when it is put away, whether or not this computer has answered.
-  const [putAway, setPutAway] = useState<ConnectLibraryHostRoomLevel>();
-  useEffect(() => setPutAway((away) => (away === level ? away : undefined)), [level]);
+  const [isPutAway, setIsPutAway] = useState(false);
+  useEffect(() => setIsPutAway(false), [level]);
   if (library === undefined || space === undefined || level === undefined) return null;
   const said = connectLibraryRoomWords(space);
-  if (said === undefined || space.isSaid === true || putAway === level) return null;
+  if (said === undefined || space.isSaid === true || isPutAway) return null;
   const putItAway = () => {
-    setPutAway(level);
+    setIsPutAway(true);
     void library.run({ kind: "room-said", level });
   };
   return (

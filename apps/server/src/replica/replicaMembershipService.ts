@@ -89,6 +89,11 @@ export interface ReplicaArtifactRead {
   readonly sequence: number;
   readonly entry: ReplicaCanvasEntry;
   readonly text: string;
+  /**
+   * One of the deletions that a single note in a library on Octant Connect
+   * makes, which all stand at the place of that note.
+   */
+  readonly isOfNote?: true;
 }
 
 /**

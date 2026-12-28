@@ -140,9 +140,10 @@ octant-connect allowance ben@example.org links standard     # take its own numbe
 **What takes room…** lists artifacts by size, with how many versions each has and with what
 they show. The computer works the list out, since the service knows no names. Fifty are shown at
 a time, at most a thousand by themselves, and a search finds one by its name. Under the list
-stand the sums that are of no one artifact there: smaller ones, what was deleted and is still to
-go, what this computer cannot read, and keys with the notes about what was deleted. Together
-they are what the service counts.
+stand the sums that are of no one artifact there: smaller ones, what was deleted on any computer
+and is still to go, what was deleted and only the computer that sent it can remove, what this
+computer cannot read, and keys with the notes about what was deleted. Together they are what the
+service counts.
 
 **Delete from Octant Connect…** beside an artifact deletes [all of it from the
 library](connect-artifact-library.md#deleting-one-artifact) once the person has said yes. The
@@ -150,8 +151,11 @@ question says how many versions go and how much room that makes. It also says th
 keeps what it has and shows the artifact as deleted, that restoring or changing it sends it
 again, and that backups may keep it, still locked, for a while.
 
+- **Nothing goes that the person was not shown.** When the artifact got or lost a version after the
+  list was read, nothing is deleted. The person is told, and sees the list as it is now.
 - **It is said what became of it:** deleted, deleted as soon as the service answers, or that some
-  of it is still there, which only **Delete everything** on the computer that sent it removes.
+  of it is still there, which only **Delete everything** on the computer that sent it removes. When
+  that shows only later, the sums say it.
 - **A computer that cannot read all that the others sent** yet cannot tell what is part of the
   artifact. It says so, and to delete it on the computer that it waits for.
 - **On the command line,** `octant connect library room` prints the list with the first part of
@@ -227,7 +231,8 @@ be able to end their account.
 - An app is given the numbers and what is used, and no word of why.
 - What each kind of sign-in may do is the same with the standard, with the least that every
   number can be and with no limit, in one test that runs with all three.
-- A link published for one day cannot be updated to last longer than the allowance.
+- A link published for one day cannot be updated to last longer than the allowance, and the receipt
+  says the day on which each one ends.
 - The share service cannot tell from a mark which account it is, and an older one without
   marks goes on as before.
 - The list of what takes room, with its sums, comes to what the service counts, also right after
@@ -235,8 +240,10 @@ be able to end their account.
 - Little room is said once on each computer, again after a restart until the person has answered,
   and again after there was room.
 - Deleting one artifact: with the service away, after a restart, while another computer writes
-  the next version, on a computer that lacks another's keys, after the service was restored, and
-  while sync is off. No other artifact loses anything.
+  the next version, after one did since the list was read, on a computer that lacks another's keys,
+  after the service was restored to before it, while sync is off, and with a service that answers
+  something odd, has lost the note or keeps some of the files. No other artifact loses anything, and
+  every version that went is still on the computer that deleted it.
 - Leaving: from the only computer, from one of three, without a computer, by somebody who
   started the list over from the person's mail, also when the person was only given shares and
   owns nothing, stopped within the seven days, and with the

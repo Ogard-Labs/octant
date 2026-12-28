@@ -9,7 +9,7 @@ import {
 } from "@octant/contracts/connect-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryEnclosing } from "./connectLibraryComputer";
-import { forgetTestFolders, TestComputer } from "./connectLibrarySync.test-support";
+import { forgetTestFolders, type TestComputer } from "./connectLibrarySync.test-support";
 import {
   digestOf,
   EVERYTHING,
@@ -19,6 +19,7 @@ import {
   projectFile,
   seen,
   settleHosts,
+  stolen,
   stopTestHosts,
   TestHost,
   testHosts,
@@ -37,18 +38,6 @@ async function on(...names: ReadonlyArray<string>) {
   for (const host of made.hosts) await host.does(EVERYTHING);
   await settleHosts(...made.hosts);
   return made;
-}
-
-/** One of their computers that somebody else has now, and which is still in on the list. */
-async function stolen({ hosts, service }: Awaited<ReturnType<typeof on>>): Promise<TestComputer> {
-  const thief = await TestComputer.make(service);
-  await hosts[0]?.listed.accept(thief);
-  for (const host of hosts) await host.listed.hear();
-  for (let round = 0; round < 2; round += 1) {
-    await settleHosts(...hosts);
-    await thief.look();
-  }
-  return thief;
 }
 
 /** Signs and sends that, whatever it has itself. */

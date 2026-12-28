@@ -366,10 +366,16 @@ export class ReplicaArtifactImport implements ReplicaArtifactReconciler {
           ? replicaChoiceAnswerTextLeavesSafely(read.entry.change)
           : replicaArtifactTextLeavesSafely(read.entry.bundle.definition);
     if (!safe) return { outcome: "refused", reason: "unsafe-content" };
-    return reconcileReplicaEntry(
-      this.#localState(membership, local.instanceId, listed, read.entry, restoring),
-      read.entry,
+    const state = this.#localState(membership, local.instanceId, listed, read.entry, restoring);
+    if (read.isOfNote !== true) return reconcileReplicaEntry(state, read.entry);
+    // Another deletion at that place is of the same note, and takes nothing from this one.
+    const applied = state.applied.filter(
+      ({ instanceId, kind, sequence }) =>
+        kind !== "artifact-tombstone" ||
+        sequence !== read.sequence ||
+        !same(instanceId, read.instanceId),
     );
+    return reconcileReplicaEntry({ ...state, applied }, read.entry);
   }
 
   #localState(

@@ -6,6 +6,7 @@
 import {
   CONNECT_LIBRARY_ENCLOSURE_FORMAT,
   CONNECT_LIBRARY_FILE_FORMAT,
+  decodeConnectLibraryLockedText,
   type ConnectLibraryKeyFile,
   type ConnectLibraryListPoint,
   type ConnectLibraryLockedText,
@@ -95,10 +96,11 @@ import type { LibraryVault } from "./connectLibraryVault";
 
 type LibraryEntry = Extract<ConnectLibraryLockedText, { readonly entry: unknown }>["entry"];
 type Ends = ReadonlyArray<LibraryExtent & { readonly row: string }>;
-interface Place {
+export interface LibraryPlace {
   readonly row: string;
   readonly number: number;
 }
+type Place = LibraryPlace;
 
 /** Who opens a ring here: one of this computer's own rows, or a recovery code, by name. */
 type Readers = ReadonlyArray<
@@ -979,6 +981,50 @@ export class LibraryComputer {
   heldAt({ digest, number, row }: LibraryFilePoint): KeptLockedFile | undefined {
     const kept = this.#store.file(row, number);
     return kept?.kind === "locked" && kept.file.digest === digest ? kept : undefined;
+  }
+
+  /** The digest of the text of that very file, as the service handed it out. */
+  textDigestIn({ digest, number, row }: LibraryFilePoint, bytes: Uint8Array): string | undefined {
+    const { kept, signed } = this.#readFile({ row, number }, "locked", bytes) ?? {};
+    if (kept?.kind !== "locked" || kept.file.digest !== digest || signed === undefined) {
+      return undefined;
+    }
+    return kept.textDigest ?? libraryTextDigest(signed.text);
+  }
+
+  /** The notes that count, each with the files that it says are deleted for good. */
+  notes(): ReadonlyArray<
+    Place & { readonly gone: ReadonlyArray<LibraryFilePoint>; readonly isOwn: boolean }
+  > {
+    const own = this.own?.member;
+    const members = new Map(this.#rows().map(({ member, row }) => [row, member]));
+    return [...this.stand().rows].flatMap(([row, { counts }]) =>
+      counts.flatMap(({ holds, number }) => {
+        if (holds.kind !== "note") return [];
+        return [{ row, number, gone: holds.gone, isOwn: members.get(row) === own }];
+      }),
+    );
+  }
+
+  /** What a note says, for a computer that says it once more. */
+  noteAt({ number, row }: Place):
+    | {
+        readonly artifact: ConnectLibraryNote["artifact"];
+        readonly files: ReadonlyArray<LibraryGoneFile>;
+      }
+    | undefined {
+    const kept = this.#store.file(row, number);
+    const signed = this.#store.signed(row, number);
+    if (kept?.kind !== "locked" || kept.file.holds.kind !== "note") return undefined;
+    const text = signed === undefined ? undefined : decodeConnectLibraryLockedText(signed.text);
+    if (text === undefined || !("gone" in text)) return undefined;
+    // Each file's digest is worked out from what the note says of it, in the same order.
+    const digests = kept.file.holds.gone.map(({ digest }) => digest);
+    const files = text.gone.files.flatMap((file, at) => {
+      const digest = digests[at];
+      return digest === undefined ? [] : [{ ...file, digest }];
+    });
+    return { artifact: text.gone.artifact, files };
   }
 
   /**

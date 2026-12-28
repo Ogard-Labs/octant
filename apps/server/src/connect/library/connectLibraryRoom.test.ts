@@ -3,8 +3,12 @@
 // computers with real keys where it stops half-way.
 
 import { randomBytes, randomUUID } from "node:crypto";
+import type { CanvasVersion } from "@octant/contracts/canvas";
 import type { ConnectLibraryPiece } from "@octant/contracts/connect-library";
+import { encodeReplicaEntry } from "@octant/contracts/replica-entry";
 import { afterEach, describe, expect, it } from "vitest";
+import { MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH } from "../../replica/replicaArtifactEvents";
+import { replicaArtifactEntryFor } from "../../replica/replicaArtifactSyncService";
 import { libraryFilesOf } from "./connectLibraryReplica";
 import {
   forgetTestFolders,
@@ -20,6 +24,7 @@ import {
   picture,
   seen,
   settleHosts,
+  stolen,
   stopTestHosts,
   TestHost,
   testHosts,
@@ -45,8 +50,15 @@ const roomOf = async (host: Host) => {
   return room;
 };
 const titles = async (host: Host) => (await roomOf(host)).artifacts.map(({ title }) => title);
+/** What a person answers yes to, about an artifact as it is on the list now. */
+const picks = async (host: Host, canvasId: string) => {
+  const { artifacts } = await roomOf(host);
+  const { mark = "none" } = artifacts.find((each) => String(each.canvasId) === canvasId) ?? {};
+  return { kind: "delete-artifact", canvasId: canvasId as never, mark } as const;
+};
 const deletes = async (host: Host, canvasId: string) =>
-  (await host.does({ kind: "delete-artifact", canvasId: canvasId as never })).deletion;
+  (await host.does(await picks(host, canvasId))).deletion;
+const HOUR_MS = 60 * 60_000;
 
 describe("what takes up the room", () => {
   it("is each artifact with what it shows, the largest first, and adds up", async () => {
@@ -93,6 +105,31 @@ describe("what takes up the room", () => {
     const room = await roomOf(desk);
     expect(room.artifacts).toEqual([]);
     expect(room.shutBytes).toBeGreaterThan(0);
+  });
+
+  it("is no more than the service has, also where it lost some", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await studio.write("Notes");
+    await settleHosts(studio, laptop);
+    const putBack = service.backup();
+    await studio.write("Launch", { shows: [madePicture(studio, picture(100_000)).block] });
+    await settleHosts(studio, laptop);
+    putBack();
+    // Only the studio hands that back at once.
+    const room = await roomOf(laptop);
+    expect(room).toMatchObject({ artifacts: [{ title: "Notes" }], goingBytes: 0, shutBytes: 0 });
+    const sum = room.artifacts.reduce((all, { bytes }) => all + bytes, room.ownBytes);
+    expect(sum).toBe(service.bytes);
+  });
+
+  it("has titles that stay on one line and turn nothing around them", async () => {
+    const { hosts } = await on("Studio");
+    const [studio] = hosts as [Host];
+    await studio.write("Launch\u202Eyad\n\u0007 \u001B[2Jplan");
+    expect(await titles(studio)).toEqual(["Launch yad [2Jplan"]);
+    await studio.write("\u200E\u0007", { canvasId: randomUUID() });
+    expect(await titles(studio)).toContain("Untitled");
   });
 
   it("is only listed while the library is on", async () => {
@@ -168,7 +205,7 @@ describe("what takes up the room", () => {
     service.mostBytes = service.bytes;
     await studio.look();
     await studio.does({ kind: "room-said", level: "full" });
-    const { library } = await studio.does({ kind: "delete-artifact", canvasId: small.canvasId });
+    const { library } = await studio.does(await picks(studio, String(small.canvasId)));
     expect(library.space).toMatchObject({ level: "low", isSaid: true });
   });
 });
@@ -301,15 +338,16 @@ describe("deleting an artifact from Octant Connect", () => {
     const canvasId = randomUUID();
     await studio.write("Launch", { canvasId });
     await settleHosts(studio, laptop);
+    const launch = await picks(studio, canvasId);
     let goOn = () => undefined as void;
     service.holds = new Promise((resolve) => (goOn = resolve));
-    const answer = deletes(studio, canvasId);
+    const answer = studio.does(launch);
     const written = [
       studio.write("Launch, meanwhile", { canvasId }),
       studio.write("Another artifact"),
     ];
     goOn();
-    expect(await answer).toBe("done");
+    expect((await answer).deletion).toBe("done");
     await Promise.all(written);
     expect(studio.waiting()).toBe(0);
     await settleHosts(studio, laptop);
@@ -326,12 +364,13 @@ describe("deleting an artifact from Octant Connect", () => {
     await studio.write("Launch, meanwhile", { canvasId });
     await studio.write("Another artifact");
     service.down = undefined;
+    const launch = await picks(studio, canvasId);
     let goOn = () => undefined as void;
     service.holds = new Promise((resolve) => (goOn = resolve));
-    const answer = deletes(studio, canvasId);
+    const answer = studio.does(launch);
     const sent = studio.sync.drain();
     goOn();
-    expect(await answer).toBe("done");
+    expect((await answer).deletion).toBe("done");
     await sent;
     expect(studio.waiting()).toBe(0);
     expect(studio.synced()).toContain("Another artifact");
@@ -451,7 +490,7 @@ describe("deleting an artifact from Octant Connect", () => {
   it("is refused where it is not there, and while the library is off", async () => {
     const { hosts } = await on("Studio");
     const [studio] = hosts as [Host];
-    const command = { kind: "delete-artifact", canvasId: randomUUID() as never } as const;
+    const command = await picks(studio, randomUUID());
     expect(await studio.refusal(command)).toBe("not-found");
     await studio.does({ kind: "turn-off" });
     expect(await studio.refusal(command)).toBe("library-off");
@@ -468,7 +507,7 @@ describe("deleting an artifact from Octant Connect", () => {
     await desk.does(EVERYTHING);
     await desk.library.idle();
     expect(desk.standing()).toBe("needs-keys");
-    const command = { kind: "delete-artifact", canvasId } as const;
+    const command = await picks(desk, String(canvasId));
     expect(await desk.refusal(command)).toBe("library-needs-keys");
     await settleHosts(studio, laptop, desk);
     expect(await deletes(desk, String(canvasId))).toBe("done");
@@ -526,8 +565,337 @@ describe("deleting an artifact from Octant Connect", () => {
     putBack();
     expect(service.bytes).toBeGreaterThan(bytes + 100_000);
     await settleHosts(studio, laptop);
+    // Another of them may be at it at that moment, so it gives that an hour.
+    expect(service.bytes).toBeGreaterThan(bytes + 100_000);
+    service.now += HOUR_MS;
+    await settleHosts(studio, laptop);
     expect(service.bytes).toBeLessThan(bytes + 10_000);
     expect(await titles(studio)).toEqual([]);
+  });
+
+  it("is done again with a note of its own where another computer handed its first one back", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    const cover = madePicture(studio, picture(100_000));
+    await studio.write("Launch", { canvasId, shows: [cover.block] });
+    await settleHosts(studio, laptop);
+    const putBack = service.backup();
+    expect(await deletes(laptop, canvasId)).toBe("done");
+    await settleHosts(studio, laptop);
+    const { bytes } = service;
+    putBack();
+    // The laptop is away for so long that the studio does it.
+    await studio.look();
+    service.now += 25 * HOUR_MS;
+    await studio.look();
+    expect(service.rows.get(String(laptop.row))?.newest).toBeGreaterThan(0);
+    await laptop.look();
+    service.now += HOUR_MS;
+    await laptop.look();
+    expect(service.bytes).toBeLessThan(bytes + 10_000);
+    const room = await roomOf(laptop);
+    expect(room).toMatchObject({ artifacts: [], goingBytes: 0, shutBytes: 0 });
+    expect(room.keptBytes).toBeUndefined();
+  });
+
+  it("is done again where the files come back after the note", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await settleHosts(studio, laptop);
+    const putBack = service.backup();
+    const canvasId = randomUUID();
+    const cover = madePicture(studio, picture(100_000));
+    await studio.write("Launch", { canvasId, shows: [cover.block] });
+    await settleHosts(studio, laptop);
+    expect(await deletes(laptop, canvasId)).toBe("done");
+    await settleHosts(studio, laptop);
+    const { bytes } = service;
+    putBack();
+    // Its own note is there again first, and then the studio's whole row, that with it.
+    await laptop.look();
+    await studio.look();
+    expect(service.bytes).toBeGreaterThan(bytes + 100_000);
+    await laptop.look();
+    service.now += HOUR_MS;
+    await laptop.look();
+    expect(service.bytes).toBeLessThan(bytes + 10_000);
+    expect(laptop.standing()).toBe("in-step");
+    expect((await roomOf(laptop)).keptBytes).toBeUndefined();
+  });
+});
+
+describe("a person who deletes an artifact", () => {
+  it("is asked again where another version came since they were shown it", async () => {
+    const { hosts } = await on("Studio", "Laptop", "Desk");
+    const [studio, laptop, desk] = hosts as [Host, Host, Host];
+    const canvasId = randomUUID();
+    const first = await studio.write("Launch", { canvasId });
+    await settleHosts(studio, laptop, desk);
+    const launch = await picks(studio, canvasId);
+    laptop.canvases.set(canvasId, [first]);
+    await laptop.write("Launch day", { canvasId });
+    expect(await studio.refusal(launch)).toBe("library-artifact-changed");
+    expect((await roomOf(studio)).artifacts).toMatchObject([{ canvasId, versions: 2 }]);
+
+    expect(await deletes(studio, canvasId)).toBe("done");
+    await settleHosts(studio, laptop, desk);
+    for (const host of hosts) {
+      expect(host.shownAs(canvasId)?.status).toBe("deleted");
+      expect(await titles(host)).toEqual([]);
+    }
+    // Restoring it on either brings back the newest, also where the laptop is lost.
+    for (const host of [studio, laptop]) {
+      expect(host.synced()).toEqual(["Launch", "Launch day"]);
+    }
+  });
+
+  it("has all of it on the computer that they delete it on", async () => {
+    const { hosts, service } = await on("Studio");
+    const [studio] = hosts as [Host];
+    const canvasId = randomUUID();
+    const notes = await studio.write("Notes");
+    await studio.write("Launch", { canvasId });
+    await studio.write("Launch day", { canvasId });
+    await studio.look();
+    const desk = new TestHost(service, "Desk");
+    await studio.listed.accept(desk.listed);
+    await desk.listed.hear();
+    // What came before it in the same row does not get here, and what is read waits for that.
+    const [lost] = [...(service.rows.get(String(studio.row))?.files ?? [])].filter(
+      ([, { kind }]) => kind === "locked",
+    );
+    service.hides.add(`${String(studio.row)}/${String(lost?.[0])}`);
+    await desk.does(EVERYTHING);
+    await settleHosts(studio, desk);
+    expect(desk.synced()).toEqual([]);
+    expect(await deletes(desk, canvasId)).toBe("done");
+    expect(desk.synced()).toEqual(["Launch", "Launch day"]);
+    expect(desk.shownAs(canvasId)).toEqual({ status: "deleted", deletedOn: "Desk" });
+    service.hides.clear();
+    service.now += HOUR_MS;
+    await settleHosts(desk);
+    expect(desk.synced()).toEqual(["Launch", "Launch day", "Notes"]);
+    expect(desk.shownAs(String(notes.canvasId))?.status).toBe("current");
+  });
+
+  it("has nothing of it go where what waits could not be taken back", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    await studio.write("Launch", { canvasId });
+    await settleHosts(studio, laptop);
+    service.isFull = true;
+    await studio.write("Launch day", { canvasId });
+    service.isFull = false;
+    const launch = await picks(studio, canvasId);
+    studio.sync.withdraw = () => {
+      throw new Error("It stops here.");
+    };
+    expect(await studio.refusal(launch)).toBe("unavailable");
+    studio.restart();
+    await settleHosts(studio, laptop);
+    for (const host of [studio, laptop]) {
+      expect(host.shownAs(canvasId)?.status).toBe("current");
+      expect(host.synced()).toEqual(["Launch", "Launch day"]);
+      expect(await roomOf(host)).toMatchObject({ artifacts: [{ versions: 2 }], goingBytes: 0 });
+    }
+  });
+
+  it("deletes what an older Octant kept too little of", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    await studio.write("Launch", { canvasId });
+    await settleHosts(studio, laptop);
+    laptop.purge(canvasId);
+    await laptop.look();
+    laptop.restartFromBefore();
+    await laptop.look();
+    const { bytes } = service;
+    const launch = await picks(laptop, canvasId);
+    // It asks for that once more, and nothing has begun where it gets no answer.
+    const { files } = service.for(laptop.listed.member);
+    expect((await files(String(studio.row), 0)).status).toBe("ok");
+    expect((await laptop.does(launch)).deletion).toBe("done");
+    expect(service.bytes).toBeLessThan(bytes + 3_000);
+    await settleHosts(studio, laptop);
+    expect(studio.shownAs(canvasId)?.status).toBe("deleted");
+    expect(await roomOf(laptop)).toMatchObject({ artifacts: [], goingBytes: 0, shutBytes: 0 });
+  });
+});
+
+describe("a service that does not let go of it at once", () => {
+  /** What the studio wrote, once it is on both. */
+  const launched = async () => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const canvasId = randomUUID();
+    const cover = madePicture(studio, picture(100_000));
+    await studio.write("Launch", { canvasId, shows: [cover.block] });
+    await settleHosts(studio, laptop);
+    return { ...made, studio, laptop, canvasId, before: made.service.bytes };
+  };
+
+  it.each(["not-connect", "not-found", "unavailable"] as const)(
+    "is asked again where the answer is %s, which says nothing of a right",
+    async (kind) => {
+      const { before, canvasId, laptop, service } = await launched();
+      service.dropDown = kind;
+      expect(await deletes(laptop, canvasId)).toBe("waits");
+      await laptop.look();
+      let room = await roomOf(laptop);
+      expect(room.goingBytes).toBeGreaterThan(100_000);
+      expect(room.keptBytes).toBeUndefined();
+      service.dropDown = undefined;
+      laptop.restart();
+      await laptop.look();
+      expect(service.bytes).toBeLessThan(before - 90_000);
+      room = await roomOf(laptop);
+      expect(room).toMatchObject({ artifacts: [], goingBytes: 0, shutBytes: 0 });
+    },
+  );
+
+  it("is told of on another computer as something that goes", async () => {
+    const { canvasId, laptop, service, studio } = await launched();
+    service.dropDown = "unavailable";
+    expect(await deletes(laptop, canvasId)).toBe("waits");
+    await studio.look();
+    const room = await roomOf(studio);
+    expect(room).toMatchObject({ artifacts: [], shutBytes: 0 });
+    expect(room.goingBytes).toBeGreaterThan(100_000);
+    expect(room.goingBytes + room.ownBytes).toBe(service.bytes);
+  });
+
+  it("is told of where this computer has no right to it, however late that is known", async () => {
+    const { before, canvasId, laptop, service, studio } = await launched();
+    service.dropDown = "unavailable";
+    expect(await deletes(laptop, canvasId)).toBe("waits");
+    service.keepsApart.add(String(studio.row));
+    service.dropDown = undefined;
+    for (let turn = 0; turn < 3; turn += 1) {
+      await laptop.look();
+      const room = await roomOf(laptop);
+      expect(room).toMatchObject({ artifacts: [], goingBytes: 0, shutBytes: 0 });
+      expect(room.keptBytes).toBeGreaterThan(100_000);
+      expect(room.ownBytes + (room.keptBytes ?? 0)).toBe(service.bytes);
+      expect(laptop.library.status()).toMatchObject({ standing: "in-step", waiting: 0 });
+      laptop.restart();
+    }
+    // A right to it can come later, so it asks again each day.
+    service.keepsApart.clear();
+    await laptop.look();
+    expect((await roomOf(laptop)).keptBytes).toBeGreaterThan(100_000);
+    service.now += 24 * HOUR_MS;
+    await laptop.look();
+    expect((await roomOf(laptop)).keptBytes).toBeUndefined();
+    expect(service.bytes).toBeLessThan(before - 90_000);
+  });
+});
+
+describe("a deletion by somebody at a stolen computer that is still in", () => {
+  /** Whatever the note says that it is about. */
+  const deletesFor = async (thief: Computer, about: CanvasVersion, all = [about]) => {
+    await thief.look();
+    const files = all.flatMap(({ canvasId }) => libraryFilesOf(thief, String(canvasId)));
+    const artifact = { canvasId: about.canvasId, hostId: thief.row, projectName: "Launch" };
+    const done = await thief.sync.delete(artifact as never, files);
+    expect(done).toEqual({ why: undefined, isPart: false });
+  };
+  /** One more version of an artifact, made from that one, as only a changed Octant sends it. */
+  const forges = async (thief: Computer, host: Host, from: CanvasVersion, isLong = false) => {
+    const artifact = host.artifacts.state().artifact(from.canvasId);
+    const [version] = artifact?.versions ?? [];
+    if (artifact === undefined || version === undefined) throw new Error("It is not here.");
+    const { bundle } = version;
+    const versionId = randomUUID();
+    const sent = await thief.sync.publish({
+      queueId: randomUUID(),
+      displayName: "Laptop",
+      build: (origin) => {
+        const entryOf = (name: string) => {
+          const hostId = name as typeof artifact.originHostId;
+          const octant = { ...bundle.octant, versionId, hostId } as typeof bundle.octant;
+          return replicaArtifactEntryFor(
+            {
+              kind: "artifact-version",
+              artifact: { canvasId: from.canvasId, hostId, projectName: "Launch" },
+              parents: [{ versionId: from.versionId }],
+              bundle: { ...bundle, octant },
+            },
+            origin,
+          );
+        };
+        if (!isLong) return entryOf(String(artifact.originHostId));
+        // An entry names its computer twice, so this one is as long as one may be.
+        const { length } = encodeReplicaEntry(entryOf("h"));
+        const more = Math.floor((MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH - length) / 2);
+        return entryOf("h".repeat(1 + more));
+      },
+    });
+    expect(sent).toMatchObject({ row: thief.row });
+  };
+  const isDeletedOn = (host: Host, { canvasId }: CanvasVersion) =>
+    expect(host.shownAs(String(canvasId))?.status).toBe("deleted");
+
+  it("shows of each artifact that it names files of", async () => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const bait = await studio.write("Bait");
+    const contract = await studio.write("Contract", { shows: [madePicture(studio).block] });
+    const thief = await stolen(made);
+    await deletesFor(thief, bait, [bait, contract]);
+    await settleHosts(studio, laptop);
+    for (const host of [studio, laptop, studio, laptop]) {
+      for (const version of [bait, contract]) isDeletedOn(host, version);
+      expect(await titles(host)).toEqual([]);
+      // It is as well when all that is read from the journal again.
+      host.restart();
+    }
+    // Restored, it stands again, and none of that comes back over it.
+    await studio.write("Contract", { canvasId: String(contract.canvasId) });
+    await settleHosts(studio, laptop);
+    for (const host of [studio, laptop]) {
+      expect(host.shownAs(String(contract.canvasId))).toEqual({ status: "current" });
+      isDeletedOn(host, bait);
+    }
+  });
+
+  it("shows however many versions stood beside each other", async () => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const contract = await studio.write("Contract");
+    const thief = await stolen(made);
+    for (let at = 0; at < 20; at += 1) await forges(thief, studio, contract);
+    await settleHosts(studio, laptop);
+    expect(laptop.shownAs(String(contract.canvasId))?.status).toBe("two-versions");
+    await deletesFor(thief, contract);
+    await laptop.look();
+    isDeletedOn(laptop, contract);
+  });
+
+  it("shows at once, whatever came before it", async () => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const contract = await studio.write("Contract");
+    const thief = await stolen(made);
+    const { number } = (await thief.write("Something")) as { readonly number: number };
+    made.service.hides.add(`${thief.row}/${String(number)}`);
+    await deletesFor(thief, contract);
+    await laptop.look();
+    isDeletedOn(laptop, contract);
+  });
+
+  it("shows where they made the newest version too long to be told of", async () => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const contract = await studio.write("Contract");
+    const thief = await stolen(made);
+    await forges(thief, laptop, contract, true);
+    await settleHosts(laptop);
+    await deletesFor(thief, contract);
+    await settleHosts(laptop);
+    isDeletedOn(laptop, contract);
   });
 });
 
@@ -608,13 +976,79 @@ describe("a note about files that are deleted", () => {
     const files = filesOf(a);
     service.sendsLeft = 0;
     expect(await a.write("Two")).toBe("unreachable");
-    expect((await a.sync.delete(artifactOf(a), files)).why).toBe("unreachable");
+    expect(await a.sync.delete(artifactOf(a), files)).toMatchObject({ why: "unreachable" });
     service.down = undefined;
     service.isFull = true;
     expect(await a.look()).toBeUndefined();
     expect(a.sync.going).toEqual([]);
     // The note, and no text at all.
     expect(locked(service)).toBe(1);
+  });
+
+  it("goes also while the service has lost the one before it", async () => {
+    const { computers, service } = await library(1);
+    const [a] = computers as unknown as readonly [Computer];
+    await a.write("One");
+    await a.write("Two");
+    const all = filesOf(a);
+    service.dropDown = "unavailable";
+    for (const file of all) await a.sync.delete(artifactOf(a), [file]);
+    // The note about the first. It is handed back once, and after that only a day later.
+    const note = service.rows.get(a.row)?.newest ?? 0;
+    service.lose(a.row, note);
+    await a.look();
+    service.lose(a.row, note);
+    service.dropDown = undefined;
+    expect(a.sync.going).toHaveLength(2);
+    await a.look();
+    expect(a.sync.going).toMatchObject([{ files: [{ number: all[0]?.number }] }]);
+    service.now += 24 * HOUR_MS;
+    await a.look();
+    expect(a.sync.going).toEqual([]);
+    expect(locked(service)).toBe(2);
+  });
+
+  it("is said once more in the row that its computer goes on in, also about what is in another", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as unknown as Two;
+    await a.write("One");
+    await settle(a, b);
+    const putBack = service.backup();
+    await b.sync.delete(artifactOf(b), filesOf(b));
+    const earlier = b.row;
+    // Its files are from a copy, so that it begins another row.
+    const copied = await b.backup();
+    await b.write("Two");
+    await copied();
+    await settle(b, a);
+    expect(b.row).not.toBe(earlier);
+    expect(b.sync.undeleted).toBe(0);
+    putBack();
+    // Nothing that the service has shows which of them deleted what it has too much of.
+    await b.look();
+    service.now += 24 * HOUR_MS;
+    // The note is handed back with the first, and the second finds it there.
+    await b.look();
+    await b.look();
+    expect(b.sync.undeleted).toBe(1);
+    service.now += HOUR_MS;
+    await b.look();
+    await b.look();
+    expect(b.sync.undeleted).toBe(0);
+    expect(b.sync.going).toEqual([]);
+  });
+
+  it("asks for nothing by what one says of a file that never was", async () => {
+    const { computers } = await library(2);
+    const [a, b] = computers as unknown as Two;
+    await a.write("One");
+    await settle(a, b);
+    const files = filesOf(b).map((file) => ({ ...file, previous: file.digest, text: file.digest }));
+    b.computer.writeNote({ queueId: randomUUID(), artifact: artifactOf(b), files });
+    await settle(b, a);
+    expect(a.computer.notes().map(({ gone, isOwn }) => [gone.length, isOwn])).toEqual([[1, false]]);
+    expect(a.reads()).toEqual(["One"]);
+    expect([a.sync.undeleted, b.sync.undeleted]).toEqual([0, 0]);
   });
 
   it("goes for no other file that came to one of those places since", async () => {

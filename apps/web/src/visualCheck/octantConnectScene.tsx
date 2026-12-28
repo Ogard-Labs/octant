@@ -196,6 +196,7 @@ const kept = (id: number, versions: number, megabytes: number, title?: string) =
   canvasId: `0000000${id}-0000-4000-8000-000000000000`,
   ...(title === undefined ? {} : { title }),
   versions,
+  mark: "m",
   bytes: Math.round(megabytes * MB),
 });
 /** What takes the room, the largest first, with a title too long for its row. */

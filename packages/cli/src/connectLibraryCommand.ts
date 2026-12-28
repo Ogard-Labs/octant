@@ -145,9 +145,11 @@ export async function runConnectLibraryCliCommand(
       if ("refused" in listed) return fail(listed.refused);
       const { library, room } = listed;
       if (room === undefined) return fail("Octant did not say what takes room.");
+      // The mark is for whoever deletes one from this very list.
+      const artifacts = room.artifacts.map(({ mark: _, ...artifact }) => artifact);
       say(
         command.json
-          ? jsonText({ space: library.space, ...room })
+          ? jsonText({ space: library.space, ...room, artifacts })
           : roomText(library, room, commandName),
       );
       return 0;
@@ -404,7 +406,8 @@ async function deleteOne(
   const { detail, title } = connectLibraryDeletionAsks(artifact);
   say(onOneLine(detail));
   if (!saysYes(await ask(`${onOneLine(title)} (yes/no) `))) return fail("Nothing changed.");
-  const done = await run(session, { kind: "delete-artifact", canvasId: artifact.canvasId });
+  const { canvasId, mark } = artifact;
+  const done = await run(session, { kind: "delete-artifact", canvasId, mark });
   if ("refused" in done) return fail(done.refused);
   say(onOneLine(connectLibraryDeletionWords(done.deletion ?? "done", artifact).detail));
   return 0;

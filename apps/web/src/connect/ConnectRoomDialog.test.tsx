@@ -19,10 +19,23 @@ const LAUNCH: Artifact = {
   canvasId: canvas(1),
   title: "Launch review",
   versions: 3,
+  mark: "three",
   bytes: 14 * MEGABYTE,
 };
-const NOTES: Artifact = { canvasId: canvas(2), title: "Notes", versions: 1, bytes: 2 * MEGABYTE };
-const GONE: Artifact = { canvasId: canvas(3), isPurged: true, versions: 2, bytes: 8_192 };
+const NOTES: Artifact = {
+  canvasId: canvas(2),
+  title: "Notes",
+  versions: 1,
+  mark: "one",
+  bytes: 2 * MEGABYTE,
+};
+const GONE: Artifact = {
+  canvasId: canvas(3),
+  isPurged: true,
+  versions: 2,
+  mark: "two",
+  bytes: 8_192,
+};
 const roomWith = (
   artifacts: ReadonlyArray<Artifact>,
   more: Partial<ConnectLibraryHostRoom> = {},
@@ -139,7 +152,7 @@ describe("room on Octant Connect, in Settings", () => {
     ).toBeVisible();
     await waitFor(() => expect(listed(dialog)).toEqual(["Notes1 version2.0 MB"]));
     expect(libraryCommands.slice(-2)).toEqual([
-      { kind: "delete-artifact", canvasId: LAUNCH.canvasId },
+      { kind: "delete-artifact", canvasId: LAUNCH.canvasId, mark: "three" },
       { kind: "list-room" },
     ]);
     // Its row is gone, and the keyboard is still in the dialog.
@@ -174,6 +187,65 @@ describe("room on Octant Connect, in Settings", () => {
     // What was said before is about another one.
     expect(within(dialog).queryByText(/as soon as Octant Connect answers/)).toBeNull();
     expect(listed(dialog)).toEqual(["Notes1 version2.0 MB"]);
+  });
+
+  it("shows what came to one since the list was read, before that can go", async () => {
+    let now = LAUNCH;
+    const { libraryCommands } = show(on(), (command) => {
+      if (command.kind === "list-room") return { room: roomWith([now]) };
+      if (command.kind !== "delete-artifact") return undefined;
+      return command.mark === now.mark
+        ? { deletion: "done" }
+        : { status: "refused", kind: "library-artifact-changed" };
+    });
+    const dialog = await opens();
+    const erase = async () => {
+      const name = "Delete Launch review from Octant Connect…";
+      await userEvent.click(await within(dialog).findByRole("button", { name }));
+      const confirm = { name: "Delete from Octant Connect" };
+      await userEvent.click(await screen.findByRole("button", confirm));
+    };
+    await within(dialog).findByText("3 versions");
+    now = { ...LAUNCH, versions: 4, mark: "four" };
+    await erase();
+    expect(await within(dialog).findByText("4 versions")).toBeVisible();
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      /It changed on Octant Connect after the list was read\./,
+    );
+    await erase();
+    expect(await within(dialog).findByText(/is deleted from Octant Connect/)).toBeVisible();
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    const marks = libraryCommands.flatMap((each) =>
+      each.kind === "delete-artifact" ? [each.mark] : [],
+    );
+    expect(marks).toEqual(["three", "four"]);
+  });
+
+  it.each([
+    ["takes a deleted one off", "done", ["Notes1 version2.0 MB"]],
+    [
+      "leaves one there of which some stays",
+      "partly",
+      ["Launch review3 versions14.0 MB", "Notes1 version2.0 MB"],
+    ],
+  ] as const)("%s while the list is still read again", async (_what, deletion, rows) => {
+    const first = keeps([LAUNCH, NOTES]);
+    let hasDeleted = false;
+    show(on(), (command, library) => {
+      if (command.kind === "delete-artifact") {
+        hasDeleted = true;
+        return { deletion };
+      }
+      // Reading what a slow service has can take a while.
+      return hasDeleted ? new Promise<undefined>(() => undefined) : first(command, library);
+    });
+    const dialog = await opens();
+    const name = "Delete Launch review from Octant Connect…";
+    await userEvent.click(await within(dialog).findByRole("button", { name }));
+    const confirm = { name: "Delete from Octant Connect" };
+    await userEvent.click(await screen.findByRole("button", confirm));
+    await within(dialog).findByText(/“Launch review” is (deleted|still there)/);
+    expect(listed(dialog)).toEqual(rows);
   });
 
   it("says why there is no list, and asks again", async () => {

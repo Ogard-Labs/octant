@@ -124,6 +124,9 @@ export const decodeConnectLibraryHostStatus = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+/** Stands for the versions that an artifact has there, as they were listed. */
+const ArtifactMark = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64));
+
 /** As the person typed it, with whatever they put between the groups. */
 const TypedCode = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100));
 
@@ -155,8 +158,16 @@ export const ConnectLibraryHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("stop-deletion") }),
   /** Which artifacts take up how much of the room. */
   Schema.Struct({ kind: Schema.Literal("list-room") }),
-  /** One artifact, with every version that this computer knows of, and what those show. */
-  Schema.Struct({ kind: Schema.Literal("delete-artifact"), canvasId: CanvasId }),
+  /**
+   * One artifact, with every version that this computer knows of, and what
+   * those show. The mark is from the list that the person chose it on, so that
+   * no version goes that they were not told of.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("delete-artifact"),
+    canvasId: CanvasId,
+    mark: ArtifactMark,
+  }),
   /** The person was told how little room is left, so no other window says it again. */
   Schema.Struct({ kind: Schema.Literal("room-said"), level: ConnectLibraryHostRoomLevel }),
 ]);
@@ -182,6 +193,8 @@ export const ConnectLibraryHostRefusalKind = Schema.Union([
     "library-waits",
     /** Another computer has not given this one its keys, so what it sent cannot be told apart. */
     "library-needs-keys",
+    /** The artifact has other versions there than when it was listed. */
+    "library-artifact-changed",
     /** What was typed is no recovery code, or not the end of the one that was shown. */
     "code-mistyped",
     /** No library here was opened with that code. */
@@ -210,6 +223,8 @@ const RoomOfArtifact = Schema.Struct({
   title: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))),
   isPurged: Schema.optional(Schema.Literal(true)),
   versions: NonNegativeInt,
+  /** Another one as soon as other versions are there. */
+  mark: ArtifactMark,
   bytes: PositiveInt,
 });
 
@@ -225,6 +240,8 @@ export const ConnectLibraryHostRoom = Schema.Struct({
   ownBytes: NonNegativeInt,
   /** Deleted, and not gone from there yet. */
   goingBytes: NonNegativeInt,
+  /** Deleted, and kept there: another computer sent it, and this one has no right to it. */
+  keptBytes: Schema.optional(PositiveInt),
   /** What this computer cannot read. */
   shutBytes: NonNegativeInt,
 });

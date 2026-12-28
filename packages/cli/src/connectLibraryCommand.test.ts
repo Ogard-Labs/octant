@@ -431,7 +431,7 @@ describe("octant connect library", () => {
     artifacts: [
       { canvasId: LAUNCH, title: "Launch review", versions: 3, bytes: Math.round(14.2 * MIB) },
       { canvasId: NOTES, title: "Notes\n\u001b[2J", versions: 1, bytes: 4096 },
-    ],
+    ].map((each) => ({ ...each, mark: `of ${each.title}` })),
     ownBytes: 24 * 1024,
     goingBytes: 0,
     shutBytes: 0,
@@ -454,7 +454,8 @@ describe("octant connect library", () => {
     ]);
     const json = await run({ do: "room", json: true }, [ok(low, { room })]);
     expect(json.stdout).not.toContain("\u001b");
-    expect(JSON.parse(json.stdout)).toEqual({ space: low.space, ...room });
+    const artifacts = room.artifacts.map(({ mark: _, ...artifact }) => artifact);
+    expect(JSON.parse(json.stdout)).toEqual({ space: low.space, ...room, artifacts });
   });
 
   it("shows as much of each id as tells them apart", async () => {
@@ -491,7 +492,7 @@ describe("octant connect library", () => {
     const gone = await run(command, [listed, ok(on, { deletion: "done" })], ["yes"]);
     expect(gone.sent).toEqual([
       { kind: "list-room" },
-      { kind: "delete-artifact", canvasId: LAUNCH },
+      { kind: "delete-artifact", canvasId: LAUNCH, mark: "of Launch review" },
     ]);
     expect(gone.asked).toEqual(["Delete “Launch review” from Octant Connect? (yes/no) "]);
     expect(gone.stdout).toContain("All 3 versions there go");
@@ -509,6 +510,8 @@ describe("octant connect library", () => {
     expect(unknown.stderr).toContain("octant connect library room");
     const kept = await run(command, [listed, refused("library-needs-keys", low)], ["yes"]);
     expect(kept.stderr).toContain("cannot read all that the others sent yet");
+    const other = await run(command, [listed, refused("library-artifact-changed", low)], ["yes"]);
+    expect(other.stderr).toContain("It changed on Octant Connect after the list was read.");
     const isOff = await run(command, [refused("library-off", off)], ["yes"]);
     expect(isOff).toMatchObject({ asked: [], code: 1 });
   });

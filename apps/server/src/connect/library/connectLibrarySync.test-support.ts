@@ -187,10 +187,14 @@ export class TestService {
 
   #state(): ConnectLibraryState {
     const at = new Date(this.now).toISOString() as UtcTimestamp;
+    const there = [...this.rows.values()].flatMap(({ files }) =>
+      [...files.values()].filter(({ kind }) => kind !== "dropped"),
+    );
+    const { bytes, mostBytes } = this;
     return {
       status: "ok",
       takes: this.takes,
-      space: { bytes: this.bytes, mostBytes: this.mostBytes, files: 0, mostFiles: 1_000 },
+      space: { bytes, mostBytes, files: there.length, mostFiles: 1_000 },
       rows: [...this.rows].map(([row, { entry, files, list, newest, statement }]) => ({
         row: row as ReplicaInstanceId,
         list,

@@ -679,36 +679,55 @@ key file or another note. An artifact with more files has several notes.
 
 **What goes** is every file of the artifact that the computer knows of when it is told to: every
 version, comment and answer, whoever wrote them, with what they show. It reads the library to its
-end first. What was made meanwhile on another computer is not named, and stands beside the
-deletion.
+end first. When the artifact has other versions by then than the person was shown, nothing is
+deleted and they are [told](connect-allowances.md#making-room). What is made later on another
+computer is not named, and stands beside the deletion.
 
 - The service drops the bytes and keeps that a file was there. A row is still whole for
   a computer that reads later, since the note shows the digests.
 - A file that is gone with no such note is shown as missing, also when a note names
   another file for its place. So neither the service nor a note that is not true can
-  pass off a loss as the person's wish, and whoever still has the file hands it back.
+  pass off a loss as the person's wish. The computers that had read the file keep it, and hand
+  back what the service lost. What it was told to drop it does not take back, since that place
+  counts as filled.
+- **The computer that deletes takes in every version first**, one that waits for an earlier file
+  included, so Restore has all of them there as well.
 - **Every computer shows the artifact as deleted**, the one it was deleted on included: it reads
   **Deleted on** that computer, with **Restore**. Each works that out for itself from the versions
   that it holds and the note names, and records it as a [synchronized
-  deletion](artifact-replica-sync.md#artifact-sync-publish-and-pull) from there. It does so only once
-  the note is at the service, since one that is not may still be taken back.
+  deletion](artifact-replica-sync.md#artifact-sync-publish-and-pull) from there. It goes by the
+  files, whatever the note says that it is about: each artifact that one names versions of shows as
+  deleted, and at once. It does so only once the note is at the service, since one that is not may
+  still be taken back.
 - **What a computer holds stays** until it is deleted there for good. Restoring the artifact, or
-  changing it, sends it anew, and so does a computer that turns the library on later with **Everything
-  already here too**.
+  changing it, sends it anew. A computer that turns the library on later with **Everything already
+  here too** sends the versions that it has, and those show as deleted until somebody restores or
+  changes the artifact.
 - **What waits to be sent of it is withdrawn** on the computer that it was deleted on, before
   anything else, so that no version, comment or answer from before goes out after it. That is
   [written down](artifact-replica-sync.md#artifact-sync-publish-and-pull) too, and holds after a
   restart.
 - **It goes on by itself** once the person has said yes, after a restart too. While the service is
   away the note waits. While the library is off on that computer none goes out, and it goes on once
-  it is on again. After [a restore](#backup-and-restore) that brought the files back, the computer
-  that wrote the note asks once more.
+  it is on again. A note that the service lost is handed back first, and no other deletion waits for
+  that.
+- **After [a restore](#backup-and-restore) that brought the files back,** the computer that wrote
+  the note asks again, in each row that it ever had. It does so once the service has had more files
+  than it should for an hour, since until then another computer may still be at it, and then once a
+  day until they are gone. Nobody else asks for it. When that computer is gone too, the files take up
+  room until everything is deleted.
 - **It is refused** on a computer that waits for another's keys, since it cannot tell what those
-  files are of. It is not refused for an artifact whose thread is in Plan: the person does it
-  themselves in Settings, and nothing in the thread changes.
+  files are of. What it cannot read for good, as from an earlier list, may be of the artifact as well.
+  That stays, and is listed as what this computer cannot read. It is not refused for an artifact whose
+  thread is in Plan: the person does it themselves in Settings, and nothing in the thread changes.
 - **What the computer has no [right](#who-may-do-what) to** stays, and the person is told so. That
   takes a row by a computer that never gave its keys to this one or to anybody that did, which is
-  rare. The computer that sent it removes it with everything else.
+  rare. The service also refuses a note that another computer handed back, or that is older there than
+  the files. So the computer writes one anew, and says that something stays only when that is refused
+  too. It asks again once a day. [What takes room](connect-allowances.md#making-room) has a line for
+  it. The computer that sent it removes it with everything else.
+- **No other answer ends it.** A service that says anything else, or something in between that does,
+  is asked again with the next look.
 - **A note takes 4 KB**, so a small artifact with one version makes no room.
 - A thread that is deleted for good on a computer takes that computer's copy with it, and nothing on
   the service.
@@ -850,14 +869,14 @@ that: it has a right to the rows of all that gave it their keys as it is.
 
 ## Threats
 
-| Who                                                                   | Can                                                                                                                                                                                                                                                                                                                                                                                                   | Cannot                                                                                                                                                                                                                                                                                 |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Someone who controls the service, its disk or a backup                | See the account, which computer sent a file, when, how many there are and roughly how large, which were dropped together, who gives keys to whom, and that there is a recovery code. Refuse, hold back or delete. Put a key of its own in place of a new computer's, with about one chance in 1.1 million for each computer that is in and half hour it waits, and then do what a stolen computer can | Read an artifact, its name or its Project. Change or add one. Move a file to another place. Bring back a computer that was taken off                                                                                                                                                   |
-| Someone in the person's mail                                          | Sign in and ask to be accepted. Once no computer on the list has a sign-in left, start another list, download the locked files and use up the account's space                                                                                                                                                                                                                                         | Open the library, add to what the person's computers go by, or delete from it                                                                                                                                                                                                          |
-| Someone with a computer that was taken off                            | Read what it had. Read what was written before the others learned of it, if the service gives that out all the same                                                                                                                                                                                                                                                                                   | Read what a computer that has seen the removal sends. Have a file of theirs count on a computer that has seen it, when that one knows the computer that took it off, is given its row, and an end was set, other than as said below                                                    |
-| Someone at a stolen, unlocked computer that is in                     | Everything the person can: read, write, delete, take the others off, let one of their own in, make a new recovery code, delete everything on the service. Hold the others up until it is taken off                                                                                                                                                                                                    | Do it unseen, since the others say that a code was made, a computer let in or taken off, or the library deleted. Keep the code once that computer is off. Swap a file of another's row, or end or shorten one without taking its computer off. Keep another from writing its key files |
-| Someone who finds the recovery code                                   | Open every file they get hold of: from the service or a backup. If they can also start the list over as the person, bring the library to their own list and delete it                                                                                                                                                                                                                                 | Get the files with the code alone. Make the person's own computers follow                                                                                                                                                                                                              |
-| A program or agent that runs as the person on a computer, unsandboxed | What the person can there                                                                                                                                                                                                                                                                                                                                                                             | Be given a tool for it by Octant                                                                                                                                                                                                                                                       |
+| Who                                                                   | Can                                                                                                                                                                                                                                                                                                                                                                                                   | Cannot                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone who controls the service, its disk or a backup                | See the account, which computer sent a file, when, how many there are and roughly how large, which were dropped together, who gives keys to whom, and that there is a recovery code. Refuse, hold back or delete. Put a key of its own in place of a new computer's, with about one chance in 1.1 million for each computer that is in and half hour it waits, and then do what a stolen computer can | Read an artifact, its name or its Project. Change or add one. Move a file to another place. Bring back a computer that was taken off                                                                                                                                                                        |
+| Someone in the person's mail                                          | Sign in and ask to be accepted. Once no computer on the list has a sign-in left, start another list, download the locked files and use up the account's space                                                                                                                                                                                                                                         | Open the library, add to what the person's computers go by, or delete from it                                                                                                                                                                                                                               |
+| Someone with a computer that was taken off                            | Read what it had. Read what was written before the others learned of it, if the service gives that out all the same                                                                                                                                                                                                                                                                                   | Read what a computer that has seen the removal sends. Have a file of theirs count on a computer that has seen it, when that one knows the computer that took it off, is given its row, and an end was set, other than as said below                                                                         |
+| Someone at a stolen, unlocked computer that is in                     | Everything the person can: read, write, delete, take the others off, let one of their own in, make a new recovery code, delete everything on the service. Hold the others up until it is taken off                                                                                                                                                                                                    | Do it unseen, since the others say that a code was made, a computer let in or taken off, an artifact deleted, or the library deleted. Keep the code once that computer is off. Swap a file of another's row, or end or shorten one without taking its computer off. Keep another from writing its key files |
+| Someone who finds the recovery code                                   | Open every file they get hold of: from the service or a backup. If they can also start the list over as the person, bring the library to their own list and delete it                                                                                                                                                                                                                                 | Get the files with the code alone. Make the person's own computers follow                                                                                                                                                                                                                                   |
+| A program or agent that runs as the person on a computer, unsandboxed | What the person can there                                                                                                                                                                                                                                                                                                                                                                             | Be given a tool for it by Octant                                                                                                                                                                                                                                                                            |
 
 - **What a stolen computer did while it was in stays done** once it is taken off: what
   it wrote, what it deleted, the code it replaced, and whom it took off and where it
@@ -866,6 +885,10 @@ that: it has a right to the rows of all that gave it their keys as it is.
   file, over and over. That shows, and costs what it wrote after the ninth such place
   and nothing from before the first. It can say that it had read a file that never was,
   where the newest of a row was deleted. Then that shows as a loss.
+- **It can delete comments and answers without a word.** A note that names none of an artifact's
+  versions shows nothing as deleted. The computers that had read those files keep them, and one that
+  comes later never hears of them. Pictures that such a note names are sent again by a computer that
+  has them, since the version that shows them still stands.
 - **A lost file can take others along, for a computer that comes later.** An end or a
   reading names what leads back when it is written. When the service loses a locked file
   after that, from the middle of a row that has stopped, a new computer cannot tell what
@@ -1049,7 +1072,8 @@ the library.
   the thousand, and notes about files it never had. The others lose nothing that they
   had read by it. They go on, and take it off with an end in each of its rows. What the
   one who sets that end had read is in it. Notes that are not true hide no loss and take
-  nothing along. Neither does a file of its own row that names another before it, or a
+  nothing along. One that says to be about one artifact and names another's versions shows both as
+  deleted. Neither does a file of its own row that names another before it, or a
   key file that names one that was deleted or never was a key file, whether the row is
   ended, its computer goes itself or nobody sets an end. A row of tens of thousands of
   files that contradict each other is read in a moment.

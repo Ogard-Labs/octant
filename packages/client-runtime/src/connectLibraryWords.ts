@@ -28,6 +28,8 @@ const REFUSALS: Readonly<Record<LibraryRefusalKind, string>> &
   "library-waits": "Something else has to arrive first. Try again in a moment.",
   "library-needs-keys":
     "This computer cannot read all that the others sent yet, so it cannot tell what is part of it. Open Octant on the computer that it waits for, or delete it there.",
+  "library-artifact-changed":
+    "It changed on Octant Connect after the list was read. Look at it again before you delete it.",
   "code-mistyped": "That is not the code. Check each group of it.",
   "code-unknown":
     "Nothing on Octant Connect opens with that code. A newer one may have taken its place.",
@@ -310,6 +312,7 @@ export const connectLibraryNothingListed = ({ shutBytes }: ConnectLibraryHostRoo
 /** What else takes up room, for whoever adds the list up. */
 export function connectLibraryOtherRoom({
   goingBytes,
+  keptBytes = 0,
   others,
   ownBytes,
   shutBytes,
@@ -323,6 +326,7 @@ export function connectLibraryOtherRoom({
       bytes: others?.bytes ?? 0,
     },
     { label: "Deleted, and still to go", bytes: goingBytes },
+    { label: "Deleted, but only the computer that sent it can remove it", bytes: keptBytes },
     { label: "This computer cannot read", bytes: shutBytes },
     { label: "Keys, and notes about what was deleted", bytes: ownBytes },
   ].filter(({ bytes }) => bytes > 0);

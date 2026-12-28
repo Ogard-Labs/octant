@@ -47,6 +47,7 @@ import { LibraryComputer, turnOver, type LibraryPieces } from "./connectLibraryC
 import { LibraryEnclosures, type ConnectLibraryEnclosures } from "./connectLibraryEnclosures";
 import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
 import {
+  libraryArtifactMark,
   libraryDeletions,
   libraryFilesOf,
   libraryMembership,
@@ -745,7 +746,33 @@ export class ConnectLibraryService {
     return { kept: [...kept.values(), ...deleted.kept], refused: [...refused, ...deleted.refused] };
   }
 
-  /** What was deleted for good shows as deleted here, once all that came before that is here. */
+  /**
+   * All that is there of an artifact, before it goes. Nobody but the computer
+   * that wrote them would have versions that are not taken in here by then, so
+   * they do not wait for what is missing before them.
+   */
+  async #takeInAllOf(canvasId: string): Promise<void> {
+    await this.#takeIn();
+    const view = this.#viewNow();
+    if (view === undefined) return;
+    const { store } = view;
+    const left = this.#unread(view).filter(({ instanceId, sequence }) => {
+      const kept = store.file(instanceId, sequence);
+      return kept?.kind === "locked" && kept.about?.canvasId === canvasId;
+    });
+    const { listed } = this.#shownNow(view);
+    for (let from = 0; from < left.length; from += READS_AT_ONCE) {
+      const reads = libraryReads(store, left.slice(from, from + READS_AT_ONCE));
+      this.#options.artifacts.reconciler.reconcile({ reads, listed, restoring: true });
+      await turnOver();
+    }
+  }
+
+  /**
+   * What was deleted for good shows as deleted here at once. It waits for
+   * nothing that came before the note in its row, since nobody could say what
+   * is missing there.
+   */
   #takeInDeletions(): ReturnType<ReplicaArtifactReconciler["reconcile"]> {
     const { artifacts, displayName } = this.#options;
     const view = this.isOn ? this.#viewNow() : undefined;
@@ -764,7 +791,7 @@ export class ConnectLibraryService {
             "another computer"),
     });
     if (reads.length === 0) return { kept: [], refused: [] };
-    return artifacts.reconciler.reconcile({ reads, listed: this.#shownNow(view).listed });
+    return artifacts.reconciler.reconcile({ reads, listed: [] });
   }
 
   async #publish(
@@ -1086,7 +1113,7 @@ export class ConnectLibraryService {
         return { room: libraryRoom(read.view, this.#options.artifacts.state()) };
       }
       case "delete-artifact":
-        return await this.#deleteArtifact(command.canvasId);
+        return await this.#deleteArtifact(command);
       case "order-deletion":
       case "stop-deletion": {
         const host = this.#host;
@@ -1218,18 +1245,26 @@ export class ConnectLibraryService {
 
   /**
    * Every version of one artifact that this computer knows of, with all that
-   * they show. What was made meanwhile on another stays, and so does what is
-   * made of it from now on.
+   * they show, when they are those that the person was asked about. What was
+   * made meanwhile on another stays, and so does what is made of it from now on.
    */
-  async #deleteArtifact(canvasId: string): Promise<Outcome> {
+  async #deleteArtifact({
+    canvasId,
+    mark,
+  }: Extract<ConnectLibraryHostCommand, { readonly kind: "delete-artifact" }>): Promise<Outcome> {
     const read = await this.#readNow();
     if (typeof read === "string") return read;
     const { engine, opened, view } = read;
     // What that computer sent may be of this artifact too, and nobody here can tell.
     const needsKeys = this.status().computers.some(({ standing }) => standing === "needs-keys");
     if (needsKeys) return "library-needs-keys";
+    const now = libraryArtifactMark(view, canvasId);
+    if (now === undefined)
+      return engine.sync.isGoing(canvasId) ? { deletion: "waits" } : "not-found";
+    if (now !== mark) return "library-artifact-changed";
+    await this.#takeInAllOf(canvasId);
+    if (opened.on === undefined) return "library-off";
     const files = libraryFilesOf(view, canvasId);
-    if (files.length === 0) return "not-found";
     const { artifacts } = this.#options;
     const known = artifacts.state().artifact(canvasId as CanvasId);
     const row = engine.computer.row ?? "";
@@ -1238,9 +1273,9 @@ export class ConnectLibraryService {
       hostId: known?.originHostId ?? row,
       projectName: known?.projectName ?? "Project",
     } as ConnectLibraryNote["artifact"];
-    const { isPart, why } = await engine.sync.delete(artifact, files, () =>
-      artifacts.withdraw(canvasId),
-    );
+    const done = await engine.sync.delete(artifact, files, () => artifacts.withdraw(canvasId));
+    if (typeof done === "string") return refusalOf(done);
+    const { isPart, why } = done;
     this.#heard(opened, engine, why, row);
     await this.#takeIn();
     this.#settle();

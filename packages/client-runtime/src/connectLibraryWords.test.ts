@@ -200,7 +200,7 @@ describe("room on Octant Connect", () => {
   });
 
   const canvasId = "10000000-0000-4000-8000-000000000001" as never;
-  const launch = { canvasId, title: "Launch review", versions: 3, bytes: 14.2 * MB };
+  const launch = { canvasId, title: "Launch review", versions: 3, mark: "m", bytes: 14.2 * MB };
 
   it("calls an artifact by its title, and says why one has none", () => {
     expect(connectLibraryArtifactName(launch)).toBe("Launch review");
@@ -232,8 +232,9 @@ describe("room on Octant Connect", () => {
   });
 
   it("promises no room where what says that it was deleted takes as much", () => {
-    const { detail } = connectLibraryDeletionAsks({ ...launch, bytes: 4096 });
-    expect(detail).not.toContain("room");
+    for (const bytes of [100, 4096]) {
+      expect(connectLibraryDeletionAsks({ ...launch, bytes }).detail).not.toContain("room");
+    }
     expect(connectLibraryDeletionAsks({ ...launch, bytes: 8192 }).detail).toContain(
       "which makes 4 KB of room",
     );
@@ -260,9 +261,11 @@ describe("room on Octant Connect", () => {
       { label: "Keys, and notes about what was deleted", bytes: 24 * 1024 },
     ]);
     const others = { artifacts: 1, bytes: 4096 };
-    const all = connectLibraryOtherRoom({ ...room, goingBytes: 1, shutBytes: 2, others });
-    expect(all.map(({ bytes }) => bytes)).toEqual([4096, 1, 2, 24 * 1024]);
+    const some = { goingBytes: 1, keptBytes: 2, shutBytes: 3 };
+    const all = connectLibraryOtherRoom({ ...room, ...some, others });
+    expect(all.map(({ bytes }) => bytes)).toEqual([4096, 1, 2, 3, 24 * 1024]);
     expect(all[0]?.label).toBe("1 smaller artifact");
+    expect(all[2]?.label).toContain("only the computer that sent it");
     const many = connectLibraryOtherRoom({ ...room, others: { ...others, artifacts: 1_204 } });
     expect(many[0]?.label).toBe("1,204 smaller artifacts");
   });

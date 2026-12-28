@@ -299,10 +299,22 @@ export class TestHost {
   }
 
   /** What is on its disk stays. */
-  restart(): void {
+  restart(meanwhile?: () => void): void {
     this.library.stop();
     this.enclosures.close();
+    meanwhile?.();
     this.start();
+  }
+  /** Started anew with what an Octant from before left of the texts that it had to forget. */
+  restartFromBefore(): void {
+    this.restart(() => {
+      const folder = join(this.#folder, "library");
+      for (const name of readdirSync(folder).filter((each) => each.endsWith(".sqlite"))) {
+        const kept = openSqlite(join(folder, name));
+        kept.exec("UPDATE files SET facts = json_remove(facts, '$.textDigest') WHERE text IS NULL");
+        kept.close();
+      }
+    });
   }
   stop(): void {
     this.library.stop();
@@ -455,6 +467,21 @@ export class TestHost {
 /** Each looks in turn, until all have heard of what the others said. */
 export async function settleHosts(...all: ReadonlyArray<TestHost>): Promise<void> {
   for (let round = 0; round < 3; round += 1) for (const host of all) await host.look();
+}
+
+/** One of their computers that somebody else has now, and which is still in on the list. */
+export async function stolen({
+  hosts,
+  service,
+}: Awaited<ReturnType<typeof testHosts>>): Promise<TestComputer> {
+  const thief = await TestComputer.make(service);
+  await hosts[0]?.listed.accept(thief);
+  for (const host of hosts) await host.listed.hear();
+  for (let round = 0; round < 2; round += 1) {
+    await settleHosts(...hosts);
+    await thief.look();
+  }
+  return thief;
 }
 
 /** Computers of one person that let each other in, with no library yet. */

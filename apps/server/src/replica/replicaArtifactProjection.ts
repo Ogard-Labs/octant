@@ -601,13 +601,18 @@ export class ReplicaArtifactProjection implements Projection {
     local: boolean,
   ): void {
     const key = slotKey(writtenBy.instanceId, writtenBy.sequence);
-    if (this.#applied.has(key)) return;
-    this.#applied.set(key, {
-      instanceId: writtenBy.instanceId,
-      sequence: writtenBy.sequence,
-      kind: entry.kind,
-      contentHash: entry.contentHash,
-    });
+    const applied = this.#applied.get(key);
+    const isDeletion = entry.kind === "artifact-tombstone";
+    // Only deletions share a place, those that one note of a library on Octant Connect makes.
+    if (applied !== undefined && !(isDeletion && applied.kind === entry.kind)) return;
+    if (applied === undefined) {
+      this.#applied.set(key, {
+        instanceId: writtenBy.instanceId,
+        sequence: writtenBy.sequence,
+        kind: entry.kind,
+        contentHash: entry.contentHash,
+      });
+    }
     const canvasKey = String(entry.artifact.canvasId);
     const artifact: MutableArtifact = this.#artifacts.get(canvasKey) ?? {
       canvasId: entry.artifact.canvasId,
@@ -625,8 +630,8 @@ export class ReplicaArtifactProjection implements Projection {
       displayName: writtenBy.displayName,
       sequence: writtenBy.sequence,
     };
-    if (entry.kind === "artifact-tombstone") {
-      artifact.tombstones.set(key, {
+    if (isDeletion) {
+      artifact.tombstones.set(`${key}#${parentVersionIds.join()}`, {
         contentHash: entry.contentHash,
         originInstanceId: writtenBy.instanceId,
         originSequence: writtenBy.sequence,

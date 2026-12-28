@@ -602,9 +602,15 @@ them in.
   `replica.artifact-withdrawn@1` with the Canvas and the version that stands
   here. What was queued of it before that, a version, a comment or an answer,
   does not go out, and a publication of historical versions stops until the
-  person resumes it. The deletion covers the version that stood here, sent or
+  person resumes it. That is journaled before the deletion is written down, so
+  a host that stops in between has deleted nothing and sends nothing from
+  before. The deletion covers the version that stood here, sent or
   not. What is made of it after that is queued as always, and stands beside the
   deletion. A folder or a bucket has no such action.
+- **Deletions from a note.** What says there that files were deleted is one
+  file, and may name more versions than the 16 parents of a tombstone, of more
+  than one artifact. Each host then makes as many tombstones of it as that
+  takes, all at the slot of that note. Nothing else shares a slot.
 - **Erase.** A thread purge or Project erase also erases artifact sync's
   copies of the Canvases it takes: a queued publish is dropped, and a kept
   entry's event is rewritten to a content-free

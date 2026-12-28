@@ -6,6 +6,7 @@
 // docs/design/connect-artifact-library.md owns the rules, and
 // docs/design/artifact-replica-sync.md how an entry applies.
 
+import { createHash } from "node:crypto";
 import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
 import { decodeConnectLibraryLockedText } from "@octant/contracts/connect-library";
 import {
@@ -279,6 +280,9 @@ export function libraryUnread(
   });
 }
 
+/** A deletion shows a version that it deletes, and says more than that one's own entry does. */
+const DELETION_SAYS_MORE = 16 * 1024;
+
 /** What was signed at these places. One that the person deleted here for good has no text any more. */
 export function libraryReads(
   store: LibraryStore,
@@ -290,7 +294,8 @@ export function libraryReads(
     const text = decodeConnectLibraryLockedText(signed.text);
     if (!("entry" in text)) return [];
     const entry = encodeReplicaEntry(text.entry);
-    if (entry.length > MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH) return [];
+    // One that is too long for that could be deleted without a word of it.
+    if (entry.length > MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH - DELETION_SAYS_MORE) return [];
     return [{ instanceId, sequence, entry: text.entry, text: entry }];
   });
 }
@@ -336,11 +341,12 @@ export interface LibraryDeletionsGiven extends LibrarySynced {
 }
 
 /**
- * What the notes say that sync has not taken in yet, as the deletions that it
+ * What the notes say that does not show here yet, as the deletions that sync
  * knows. A note names files, and whoever wrote it had other versions than this
  * computer has, so each works out for itself what was deleted of its own: the
  * versions that it holds and the note names. One that the note does not name
- * was made meanwhile, and stands beside the deletion.
+ * was made meanwhile, and stands beside the deletion. Nothing goes by which
+ * artifact the note says that it is about, so it cannot delete another unseen.
  */
 export function libraryDeletions(
   view: Pick<LibraryView, "computer" | "store">,
@@ -351,35 +357,31 @@ export function libraryDeletions(
     counts.flatMap(({ holds, number }) => {
       if (holds.kind !== "note") return [];
       const note = store.file(row, number);
-      const slot = slotOf(row, number);
       // One that is not sent yet may be taken back, and another file come to its place.
       if (note?.kind !== "locked" || !note.sent) return [];
-      if (given.holds(slot.instanceId, slot.sequence)) return [];
-      const versions = holds.gone.flatMap((file) => {
-        const about = computer.heldAt(file)?.about;
-        return about?.kind === "artifact-version" ? [about] : [];
-      });
-      const canvasId = versions[0]?.canvasId;
-      if (canvasId === undefined) return [];
-      const named = new Set(
-        versions.flatMap((each) =>
-          each.canvasId === canvasId && each.versionId !== undefined ? [each.versionId] : [],
-        ),
+      const slot = slotOf(row, number);
+      const versions = new Map<string, Set<string>>();
+      for (const file of holds.gone) {
+        const { canvasId = "", kind, versionId } = computer.heldAt(file)?.about ?? {};
+        if (kind !== "artifact-version" || versionId === undefined) continue;
+        versions.set(canvasId, (versions.get(canvasId) ?? new Set()).add(versionId));
+      }
+      return [...versions].flatMap(([canvasId, named]) =>
+        deletionsOf(view, { canvasId: canvasId as CanvasId, named, slot }, given),
       );
-      const read = deletionOf(view, { canvasId: canvasId as CanvasId, named, slot }, given);
-      return read === undefined ? [] : [read];
     }),
   );
 }
 
-/** How many versions a deletion says that it was taken from. */
+/** How many versions one deletion names. */
 const MOST_PARENTS = 16;
 
-function deletionOf(
+/** Of one artifact: none where it shows as deleted already, and several where so many stood. */
+function deletionsOf(
   { computer, store }: Pick<LibraryView, "computer" | "store">,
   gone: { readonly canvasId: CanvasId; readonly named: ReadonlySet<string>; readonly slot: Slot },
   { artifacts, nameOf, standsHere }: LibraryDeletionsGiven,
-): ReplicaArtifactRead | undefined {
+): ReadonlyArray<ReplicaArtifactRead> {
   const { canvasId, named, slot } = gone;
   const { instanceId, sequence } = slot;
   const artifact = artifacts.artifact(canvasId);
@@ -387,7 +389,7 @@ function deletionOf(
   const last = newestFirst(standingOf(held));
   const [newest] = last;
   const publicKey = libraryWritingKey(store, instanceId);
-  if (artifact === undefined || newest === undefined || publicKey === undefined) return undefined;
+  if (artifact === undefined || newest === undefined || publicKey === undefined) return [];
   const here = standsHere(canvasId);
   // Where the person deleted it, that goes for what stood there then, sent or not.
   const isOwn = instanceId === computer.row;
@@ -396,35 +398,41 @@ function deletionOf(
     ...(isOwn ? [artifacts.withdrawnAt(canvasId)].filter((each) => each !== undefined) : []),
     ...last.map(({ versionId }) => String(versionId)),
   ]);
-  const { bundle } = newest;
-  try {
-    const entry = replicaArtifactEntryFor(
-      {
-        kind: "artifact-tombstone",
-        artifact: {
-          canvasId,
-          hostId: bundle.octant.hostId as HostId,
-          projectName: artifact.projectName,
-        },
-        parents: [...parents].slice(0, MOST_PARENTS).map((versionId) => ({
-          versionId: versionId as CanvasVersionId,
-        })),
-        bundle,
-      },
-      {
-        instanceId,
-        sequence,
-        displayName: nameOf(instanceId) as ReplicaDisplayName,
-        publicKey: publicKey as ReplicaDevicePublicKey,
-      },
-    );
-    const text = encodeReplicaEntry(entry);
-    if (text.length > MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH) return undefined;
-    return { instanceId, sequence, entry, text };
-  } catch {
-    // It is journaled for good, so one that would not be read again is not begun with.
-    return undefined;
+  for (const { parentVersionIds } of artifact.tombstones) {
+    for (const versionId of parentVersionIds) parents.delete(String(versionId));
   }
+  const all = [...parents].map((versionId) => ({ versionId: versionId as CanvasVersionId }));
+  const { bundle } = newest;
+  const reads: ReplicaArtifactRead[] = [];
+  for (let from = 0; from < all.length; from += MOST_PARENTS) {
+    try {
+      const entry = replicaArtifactEntryFor(
+        {
+          kind: "artifact-tombstone",
+          artifact: {
+            canvasId,
+            hostId: bundle.octant.hostId as HostId,
+            projectName: artifact.projectName,
+          },
+          parents: all.slice(from, from + MOST_PARENTS),
+          bundle,
+        },
+        {
+          instanceId,
+          sequence,
+          displayName: nameOf(instanceId) as ReplicaDisplayName,
+          publicKey: publicKey as ReplicaDevicePublicKey,
+        },
+      );
+      const text = encodeReplicaEntry(entry);
+      if (text.length > MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH) return [];
+      reads.push({ instanceId, sequence, entry, text, isOfNote: true });
+    } catch {
+      // It is journaled for good, so one that would not be read again is not begun with.
+      return [];
+    }
+  }
+  return reads;
 }
 
 /** Those that no other of them was made from. */
@@ -441,72 +449,116 @@ const newestFirst = (
 ): ReadonlyArray<ReplicaSyncedVersion> =>
   versions.toSorted((one, other) => madeAt(other) - madeAt(one));
 
-/** What takes up the room there, as far as this computer can tell. */
-export function libraryRoom(
-  { computer, store, sync }: LibraryView,
-  artifacts: ReplicaArtifactState,
-): ConnectLibraryHostRoom {
+/** How much of the room there each part of it takes, as far as this computer can tell. */
+interface LibraryTaken {
+  readonly byArtifact: ReadonlyMap<string, TakenByArtifact>;
+  /** Key files, and notes about what was deleted. */
+  readonly own: number;
+  /** What this computer deleted, until it is gone from there, and what stays there of it. */
+  readonly going: number;
+  readonly kept: number;
+  /** What notes say is deleted, and what may be there all the same. */
+  readonly deleted: number;
+}
+interface TakenByArtifact {
+  readonly versions: Set<string>;
+  bytes: number;
+  isPurged: boolean;
+}
+
+function libraryTaken({ computer, store, sync }: LibraryView): LibraryTaken {
   const standing = computer.stand();
   const isDeleted = libraryDeleted(standing);
-  const going = new Set(sync.going.flatMap(({ files }) => files.map(pointKeyOf)));
-  const byArtifact = new Map<
-    string,
-    { readonly versions: Set<string>; bytes: number; isPurged: boolean }
-  >();
-  let ownBytes = 0;
-  let goingBytes = 0;
+  const pointsOf = (all: LibraryView["sync"]["going"]) =>
+    new Set(all.flatMap(({ files }) => files.map(pointKeyOf)));
+  const [isGoing, isKept] = [pointsOf(sync.going), pointsOf(sync.kept)];
+  // It may have lost some, which is here and takes up nothing there.
+  const heads = new Map<string, number>(sync.state?.rows.map(({ newest, row }) => [row, newest]));
+  const byArtifact = new Map<string, TakenByArtifact>();
+  const taken = { own: 0, going: 0, kept: 0, deleted: 0 };
   for (const [row, { counts }] of standing.rows) {
     for (const file of counts) {
       const kept = store.file(row, file.number);
       if (kept === undefined || kept.kind === "shut" || !kept.sent) continue;
+      if (file.number > (heads.get(row) ?? 0)) continue;
       if (kept.kind === "keys") {
-        ownBytes += Buffer.byteLength(JSON.stringify(kept.stored), "utf8");
+        taken.own += Buffer.byteLength(JSON.stringify(kept.stored), "utf8");
         continue;
       }
       const { about, encloses, forgotten, size } = kept;
       const canvasId = (about ?? encloses)?.canvasId;
-      if (canvasId === undefined) {
-        ownBytes += size;
-        continue;
+      const point = pointKeyOf({ row, number: file.number, digest: file.digest });
+      if (canvasId === undefined) taken.own += size;
+      else if (isGoing.has(point)) taken.going += size;
+      else if (isKept.has(point)) taken.kept += size;
+      else if (isDeleted(row, file)) taken.deleted += size;
+      else {
+        const its = byArtifact.get(canvasId) ?? { versions: new Set(), bytes: 0, isPurged: false };
+        byArtifact.set(canvasId, its);
+        its.bytes += size;
+        if (about?.versionId !== undefined) its.versions.add(about.versionId);
+        if (forgotten === true) its.isPurged = true;
       }
-      if (going.has(pointKeyOf({ row, number: file.number, digest: file.digest }))) {
-        goingBytes += size;
-        continue;
-      }
-      if (isDeleted(row, file)) continue;
-      const its = byArtifact.get(canvasId) ?? { versions: new Set(), bytes: 0, isPurged: false };
-      byArtifact.set(canvasId, its);
-      its.bytes += size;
-      if (about?.versionId !== undefined) its.versions.add(about.versionId);
-      if (forgotten === true) its.isPurged = true;
     }
   }
+  return { byArtifact, ...taken };
+}
+
+const pointKeyOf = ({ digest, number, row }: LibraryFilePoint): string =>
+  `${row}/${String(number)}/${digest}`;
+
+const markOf = ({ versions }: TakenByArtifact): string =>
+  createHash("sha256")
+    .update([...versions].sort().join())
+    .digest("base64url");
+
+/** What marks the versions of an artifact that are there now, or nothing where it is not listed. */
+export function libraryArtifactMark(view: LibraryView, canvasId: string): string | undefined {
+  const its = libraryTaken(view).byArtifact.get(canvasId);
+  return its === undefined ? undefined : markOf(its);
+}
+
+const MOST_TITLE = 250;
+
+/** On one line, and without what turns around the text that it stands in. */
+const titleOf = (title: string): string =>
+  [...title.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}\s]+/gu, " ").trim()]
+    .slice(0, MOST_TITLE)
+    .join("") || "Untitled";
+
+/** What takes up the room there, as far as this computer can tell. */
+export function libraryRoom(
+  view: LibraryView,
+  artifacts: ReplicaArtifactState,
+): ConnectLibraryHostRoom {
+  const { byArtifact, deleted, going, kept, own } = libraryTaken(view);
+  const { state, undeleted } = view.sync;
   const all = [...byArtifact]
-    .map(([id, { bytes, isPurged, versions }]) => {
+    .map(([id, its]) => {
       const canvasId = id as CanvasId;
       const [newest] = newestFirst(artifacts.artifact(canvasId)?.versions ?? []);
-      const title = newest?.bundle.octant.title.slice(0, 500);
       return {
         canvasId,
-        ...(title === undefined ? {} : { title }),
-        ...(isPurged && title === undefined ? { isPurged: true as const } : {}),
-        versions: versions.size,
-        bytes,
+        ...(newest === undefined ? {} : { title: titleOf(newest.bundle.octant.title) }),
+        ...(its.isPurged && newest === undefined ? { isPurged: true as const } : {}),
+        versions: its.versions.size,
+        mark: markOf(its),
+        bytes: its.bytes,
       };
     })
     .sort((one, other) => other.bytes - one.bytes || (one.canvasId < other.canvasId ? -1 : 1));
   const others = all.slice(CONNECT_LIBRARY_HOST_MOST_LISTED);
   const sumOf = (some: ReadonlyArray<{ readonly bytes: number }>) =>
     some.reduce((sum, { bytes }) => sum + bytes, 0);
-  const told = ownBytes + goingBytes + sumOf(all);
+  const rest = Math.max(0, (state?.space.bytes ?? 0) - own - going - kept - sumOf(all));
+  // What another computer deleted is there until that one has had it dropped.
+  const theirs = undeleted > 0 ? Math.min(rest, deleted) : 0;
   return {
     artifacts: all.slice(0, CONNECT_LIBRARY_HOST_MOST_LISTED),
     ...(others.length === 0 ? {} : { others: { artifacts: others.length, bytes: sumOf(others) } }),
-    ownBytes,
-    goingBytes,
-    shutBytes: Math.max(0, (sync.state?.space.bytes ?? 0) - told),
+    ownBytes: own,
+    goingBytes: going + theirs,
+    ...(kept === 0 ? {} : { keptBytes: kept }),
+    shutBytes: rest - theirs,
   };
 }
-
-const pointKeyOf = ({ digest, number, row }: LibraryFilePoint): string =>
-  `${row}/${String(number)}/${digest}`;

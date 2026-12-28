@@ -84,9 +84,10 @@ it(
     const bytes = () => studio.library.library.status().space?.bytes ?? 0;
     const before = bytes();
     const { canvasId } = orchard;
-    expect(await studio.library.does({ kind: "delete-artifact", canvasId })).toMatchObject({
-      deletion: "done",
-    });
+    const { room: listed } = await studio.library.does({ kind: "list-room" });
+    const { mark = "" } = listed?.artifacts.find((each) => each.canvasId === canvasId) ?? {};
+    const deletes = { kind: "delete-artifact", canvasId, mark } as const;
+    expect(await studio.library.does(deletes)).toMatchObject({ deletion: "done" });
     const shown = { status: "deleted", deletedOn: "Studio" };
     await vi.waitFor(() => {
       for (const { library } of [studio, laptop]) {

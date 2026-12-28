@@ -235,6 +235,15 @@ describe("Sync through Octant Connect", () => {
     );
   });
 
+  it("goes to the room that is used when a link asks for it", async () => {
+    const space = { bytes: 82 * MEGABYTE, mostBytes: 100 * MEGABYTE };
+    const library = libraryStatus({ standing: "in-step", space, code: { kind: "unread" } });
+    show({ library }, { focusedSetting: "sync-connect-space" });
+    const used = await row("Space used");
+    expect(used).toHaveAttribute("data-focused", "true");
+    expect(within(used).getByRole("button", { name: "What takes room…" })).toHaveFocus();
+  });
+
   it("shows the person's computers by the names they have on the list", async () => {
     show({
       library: libraryStatus({

@@ -59,10 +59,11 @@ export function ConnectRoomDialog(props: {
   // Kept from when the person begins to type, so the dialog does not shrink under the field.
   const [height, setHeight] = useState<number>();
 
-  const read = async () => {
+  /** `because` is what the person was told just now, which the list as it is now belongs to. */
+  const read = async (because?: string) => {
     const outcome = await run({ kind: "list-room" });
     if (isClosed.current) return;
-    setRefused(outcome.refused);
+    setRefused(because ?? outcome.refused);
     if (outcome.room !== undefined) setRoom(outcome.room);
   };
   const readFirst = useEffectEvent(read);
@@ -85,9 +86,13 @@ export function ConnectRoomDialog(props: {
   const erase = async (artifact: Artifact) => {
     setSaid(undefined);
     setRefused(undefined);
-    const outcome = await run({ kind: "delete-artifact", canvasId: artifact.canvasId });
+    const { canvasId, mark } = artifact;
+    const outcome = await run({ kind: "delete-artifact", canvasId, mark });
     if (isClosed.current) return;
-    if (outcome.refused !== undefined) return setRefused(outcome.refused);
+    if (outcome.refused !== undefined) {
+      setRefused(outcome.refused);
+      return await read(outcome.refused);
+    }
     const { deletion } = outcome;
     if (deletion !== undefined) setSaid(connectLibraryDeletionWords(deletion, artifact));
     if (deletion !== "partly") {
