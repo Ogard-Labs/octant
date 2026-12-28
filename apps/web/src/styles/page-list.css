@@ -29,8 +29,8 @@
   flex: 0 1 auto;
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-snug);
 }
 
@@ -179,9 +179,9 @@
 .page-row__title {
   min-width: 0;
   flex: 1 1 auto;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-snug);
   overflow-wrap: anywhere;
 }

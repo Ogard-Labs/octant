@@ -179,7 +179,7 @@ export function validateCanvasShareAccessLogEvent(input: {
   try {
     event = decodeCanvasShareAccessLogEvent(input.event);
   } catch {
-    reject("malformed-event", "Canvas share access log event is malformed.");
+    reject("malformed-event", "Artifact share access log event is malformed.");
   }
   assertPrivacySafeAccessLog(event);
   // Authoritative access identity is always the authenticated principal.
@@ -217,7 +217,7 @@ export function validateCanvasShareAccessLogEvent(input: {
     reject("scope-mismatch", "Access log snapshot does not match the record.");
   }
   if (String(event.canvasId) !== String(input.record.canvasId)) {
-    reject("scope-mismatch", "Access log Canvas does not match the record.");
+    reject("scope-mismatch", "Access log artifact does not match the record.");
   }
   if (event.hostId !== input.record.hostId) {
     reject("scope-mismatch", "Access log host does not match the snapshot host.");

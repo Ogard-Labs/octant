@@ -158,7 +158,7 @@ describe("the miniature of a previewed Canvas", () => {
       <CanvasPreviewMiniature client={{ get } as unknown as CanvasClient} preview={preview} />,
     );
     await waitFor(() => {
-      expect(screen.getByText("The previewed Canvas is unavailable.")).toBeTruthy();
+      expect(screen.getByText("The previewed artifact is unavailable.")).toBeTruthy();
     });
   });
 });

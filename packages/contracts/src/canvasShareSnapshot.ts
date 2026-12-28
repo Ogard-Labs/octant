@@ -27,7 +27,7 @@ export const CanvasShareAudiencePrincipal = Schema.Struct({
   /** Owner-visible audience label only; never a credential or host path. */
   label: boundedNonEmptyText(128).check(
     Schema.makeFilter((value) => isCanvasShareSafeText(value), {
-      message: "Canvas share audience labels must not contain secrets or host paths.",
+      message: "Artifact share audience labels must not contain secrets or host paths.",
     }),
   ),
   principalKind: Schema.Literals(["local-user", "paired-device"]),
@@ -216,7 +216,7 @@ const CanvasShareSnapshotRecordBase = Schema.Union([
 export const CanvasShareSnapshotRecord = CanvasShareSnapshotRecordBase.check(
   Schema.makeFilter((record) => canvasShareSnapshotRecordIdentitiesMatch(record), {
     message:
-      "Canvas share snapshot record document, provenance, and source manifest must match the authoritative outer identity.",
+      "Artifact share snapshot record document, provenance, and source manifest must match the authoritative outer identity.",
   }),
   Schema.makeFilter(
     (record) => {
@@ -225,7 +225,7 @@ export const CanvasShareSnapshotRecord = CanvasShareSnapshotRecordBase.check(
       const createdAt = Date.parse(String(record.createdAt));
       return Number.isFinite(revokedAt) && Number.isFinite(createdAt) && revokedAt >= createdAt;
     },
-    { message: "Canvas share snapshot revokedAt cannot predate createdAt." },
+    { message: "Artifact share snapshot revokedAt cannot predate createdAt." },
   ),
 );
 export type CanvasShareSnapshotRecord = typeof CanvasShareSnapshotRecord.Type;
@@ -287,7 +287,7 @@ export const CanvasShareSnapshotSummary = Schema.Struct({
   revokedAt: Schema.optional(UtcTimestamp),
 }).check(
   Schema.makeFilter((summary) => summary.status === "revoked" || summary.revokedAt === undefined, {
-    message: "Canvas share summaries may only carry revokedAt when they are revoked.",
+    message: "Artifact share summaries may only carry revokedAt when they are revoked.",
   }),
 );
 export type CanvasShareSnapshotSummary = typeof CanvasShareSnapshotSummary.Type;

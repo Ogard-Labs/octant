@@ -448,9 +448,8 @@ describe("ShellSidebar", () => {
     },
   );
 
-  it("starts ordinary threads and coordinators separately when only Code is enabled", async () => {
+  it("starts every thread from one button when only Code is enabled", async () => {
     const user = userEvent.setup();
-    const onNewCoordinator = vi.fn();
     const newThread = vi.fn();
     render(
       <ShellSidebar
@@ -458,7 +457,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onNewCoordinator={onNewCoordinator}
         threadSearch={{
           query: "",
           onQueryChange: vi.fn(),
@@ -475,14 +473,11 @@ describe("ShellSidebar", () => {
     const search = screen.getByRole("button", { name: "Search threads" });
     expect(search).toHaveTextContent("Search");
     expect(search.parentElement).toContainElement(bandButton("New thread"));
-    expect(search.parentElement).toContainElement(bandButton("New coordinator"));
     await user.click(bandButton("New thread"));
     expect(newThread).toHaveBeenCalledOnce();
-    expect(onNewCoordinator).not.toHaveBeenCalled();
+    // One way to start: a coordinator is a choice on the page it opens.
     expect(screen.queryByRole("button", { name: "New thread options" })).toBeNull();
-    await user.click(bandButton("New coordinator"));
-    expect(onNewCoordinator).toHaveBeenCalledOnce();
-    expect(newThread).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "New coordinator" })).toBeNull();
   });
 
   it("draws Search as its icon where Home joins the head, so the head stays one row", () => {
@@ -1701,7 +1696,7 @@ describe("ShellSidebar", () => {
       projectSection: null,
       settings: defaultShellSettings(),
       whatsNew: {
-        content: { headline: "Canvas comments", changes: 5 },
+        content: { headline: "Artifact comments", changes: 5 },
         onDismiss: vi.fn(),
         onOpenNotes: vi.fn(),
       },

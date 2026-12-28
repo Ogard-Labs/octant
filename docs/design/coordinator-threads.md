@@ -73,9 +73,11 @@ unanswered request until the person answers it.
 
 ## What a coordinator is
 
-- **A role on a Code thread.** A person makes a coordinator either with
-  **New coordinator** in a Code Project's sidebar menu, which creates a thread
-  that is one from the start, or with **Make coordinator** in an existing
+- **A role on a Code thread.** A person makes a coordinator either with the
+  **Coordinator** option on New thread
+  ([Start screen](start-screen.md#the-coordinator-option)), which **New
+  coordinator** in the palette, on its key and in a Code Project's sidebar menu
+  opens turned on, and which creates a thread that is one from the start, or with **Make coordinator** in an existing
   thread's header or row menu. **Stop coordinating** in the same menus makes it
   an ordinary thread again. Only a person does any of this, from a local window
   on the host or a device the host's own person paired (maintainer decision, 2026-11-12); an agent, a routine, or a peer cannot. The role
@@ -250,7 +252,7 @@ checkout choices below apply to local workers.
   it starts marked (maintainer decision, 2026-11-25). A worker whose level is above its
   Project's [highest level](approvals.md#a-projects-highest-level) starts at
   Ask first, and an approval offers none above it. The person picks the fixed level
-  in the New coordinator draft (**Workers start at**); the host accepts it
+  under **Limits** beside the Coordinator option (**Workers start at**); the host accepts it
   only on the command that makes the thread a coordinator, journals it on the
   thread (`coordinatorWorkerLevel`), refuses a later change to it, and drops
   it at **Stop coordinating**. With a fixed level a level named in the call
@@ -630,7 +632,7 @@ approval flow with one switch.
   returns to its default, and they are journaled on the coordinator's own
   record (`coordinatorBounds`) and dropped at **Stop coordinating**. A
   coordinator journaled before the bounds existed has none stored and takes the
-  defaults. The New coordinator draft sets them, and **Coordinator limits…**
+  defaults. **Limits** beside New thread's Coordinator option sets them, and **Coordinator limits…**
   in a coordinator's row menu and pane header menu opens the three numbers
   for a running coordinator and saves them with that command (maintainer
   decision, 2026-11-13); a bound left at its default is not sent. The

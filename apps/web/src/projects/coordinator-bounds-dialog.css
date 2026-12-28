@@ -51,6 +51,22 @@
   }
 }
 
+/* What else belongs to a new coordinator: which models its workers run on, and
+   the way to change them. */
+.coordinator-bounds-dialog__more {
+  display: grid;
+  gap: var(--oct-space-1);
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+  overflow-wrap: anywhere;
+}
+
+.coordinator-bounds-dialog__more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-4);
+}
+
 .coordinator-bounds-dialog__done-when {
   display: flex;
   flex-direction: column;

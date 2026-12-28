@@ -45,7 +45,7 @@ function chatRequest(overrides: Record<string, unknown> = {}): Record<string, un
     mode: "chat",
     workspace: { kind: "chat-virtual", projectId: null },
     originThreadId: threadId,
-    title: "Chat canvas",
+    title: "Chat artifact",
     sourceManifest: [],
     requestedAuthority: safeAuthority,
     ...overrides,
@@ -363,7 +363,7 @@ describe("Canvas thread reference card validation", () => {
       cardId: creatorId,
       canvasId,
       versionId,
-      title: "Canvas card",
+      title: "Artifact card",
       scope: {
         hostId: "local",
         mode: "chat",

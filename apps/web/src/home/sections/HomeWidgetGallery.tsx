@@ -150,7 +150,7 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
       widget.title,
       widget.kind === "read"
         ? HOME_WIDGET_READ_DESCRIPTIONS[widget.read].label
-        : (widget.sourceLabel ?? "Canvas"),
+        : (widget.sourceLabel ?? "Artifact"),
     ].some((text) => text.toLocaleLowerCase().includes(needle));
   const yoursShown = customWidgets.filter(matchesCustom);
   const octantShown = octant.filter(matches);
@@ -323,7 +323,7 @@ function YoursSection(props: {
       {props.widgets.length === 0 ? (
         props.making ? null : (
           <p className="home-gallery__note">
-            No personal widgets yet. Make one or pin a Canvas block.
+            No personal widgets yet. Make one or pin an artifact block.
           </p>
         )
       ) : (
@@ -332,7 +332,7 @@ function YoursSection(props: {
             const summary =
               widget.kind === "read"
                 ? HOME_WIDGET_READ_DESCRIPTIONS[widget.read].summary
-                : `A block of ${widget.sourceLabel ?? "a Canvas"}`;
+                : `A block of ${widget.sourceLabel ?? "an artifact"}`;
             return (
               <li className="home-gallery__card" key={widget.id}>
                 <HomeWidgetPreview read={widget.kind === "read" ? widget.read : "canvas-block"} />

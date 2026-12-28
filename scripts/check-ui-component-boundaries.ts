@@ -480,7 +480,10 @@ export const DIALOG_HEADER_EXCEPTIONS: Readonly<
     count: 1,
     reason: "a whole page with its own head",
   },
-  [`${WEB_SOURCE}/remote/RemoteWorkspace.tsx`]: { count: 1, reason: "a canvas with its own bar" },
+  [`${WEB_SOURCE}/remote/RemoteWorkspace.tsx`]: {
+    count: 1,
+    reason: "an artifact with its own bar",
+  },
   [`${WEB_SOURCE}/settings/WhatsNewAnnouncementDialog.tsx`]: {
     count: 1,
     reason: "a picture leads and the title stands under it",

@@ -456,7 +456,7 @@ describe("CanvasExportPanel", () => {
     );
     await user.click(screen.getByRole("button", { name: "Review export" }));
     expect(await screen.findByTestId("canvas-export-design-markup")).toHaveTextContent(
-      "This Canvas's design markup leaves as written.",
+      "This artifact's design markup leaves as written.",
     );
     withMarkup.unmount();
 
@@ -1045,7 +1045,7 @@ describe("CanvasExportPanel", () => {
   });
 
   const unsupported =
-    "Slide 2 cannot be made editable. Use Print / Save PDF for a fixed copy of this Canvas.";
+    "Slide 2 cannot be made editable. Use Print / Save PDF for a fixed copy of this artifact.";
   const editableOffers = decodeCanvasExportOfferList({
     ...folderOffers,
     targets: [

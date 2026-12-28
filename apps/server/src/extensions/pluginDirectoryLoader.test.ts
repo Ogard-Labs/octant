@@ -70,7 +70,7 @@ describe("loading a package folder", () => {
     ["language server package folder", { "octant-language-server.json": "{}" }],
     ["debug adapter package folder", { "octant-debug-adapter.json": "{}" }],
     ["media tool package folder", { "octant-media-tool.json": "{}" }],
-    ["Canvas export package folder", { "octant-canvas-export.json": "{}" }],
+    ["Artifact export package folder", { "octant-canvas-export.json": "{}" }],
     ["cloud machine package folder", { "octant-cloud-machine.json": "{}" }],
   ])("refuses a retired or unsupported layout (%s)", async (_label, files) => {
     const root = await folder(files);

@@ -55,7 +55,7 @@ function referenceCardFixture(overrides: Record<string, unknown> = {}) {
     cardId: "20000000-0000-4000-8000-000000000001",
     canvasId: "20000000-0000-4000-8000-000000000002",
     versionId: "20000000-0000-4000-8000-000000000003",
-    title: "Canvas card",
+    title: "Artifact card",
     scope: {
       hostId: "local",
       mode: "chat" as const,
@@ -85,8 +85,8 @@ function referenceCardFixture(overrides: Record<string, unknown> = {}) {
 describe("CanvasThreadReferenceCard", () => {
   it("names the Canvas and when it changed, without the host's internal scope", () => {
     render(<CanvasThreadReferenceCard card={referenceCardFixture()} />);
-    expect(screen.getByTestId("canvas-card-title")).toHaveTextContent("Canvas card");
-    expect(screen.getByTestId("canvas-card-meta")).toHaveTextContent(/^Canvas · Updated /);
+    expect(screen.getByTestId("canvas-card-title")).toHaveTextContent("Artifact card");
+    expect(screen.getByTestId("canvas-card-meta")).toHaveTextContent(/^Artifact · Updated /);
     expect(screen.queryByText("chat-virtual", { exact: false })).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
@@ -177,8 +177,8 @@ describe("CanvasThreadReferenceCard", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     render(<CanvasThreadReferenceCard card={referenceCardFixture()} onOpen={onOpen} />);
-    await user.click(screen.getByRole("button", { name: /Canvas card/ }));
-    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: "Canvas card" }));
+    await user.click(screen.getByRole("button", { name: /Artifact card/ }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: "Artifact card" }));
   });
 });
 
@@ -200,7 +200,7 @@ describe("CreateCanvasDraft", () => {
         mode: "chat" as const,
         workspace: { kind: "chat-virtual" as const, projectId },
       },
-      title: "Generated canvas",
+      title: "Generated artifact",
       effectiveAuthority: {
         filesystem: false,
         shell: false,
@@ -221,7 +221,7 @@ describe("CreateCanvasDraft", () => {
     const onCreate = vi.fn().mockResolvedValue(receiptFixture());
     render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} sources={noSources} />);
 
-    await user.type(screen.getByTestId("title-input"), "My canvas");
+    await user.type(screen.getByTestId("title-input"), "My artifact");
     await user.click(screen.getByTestId("create-button"));
 
     await waitFor(() => {
@@ -242,7 +242,7 @@ describe("CreateCanvasDraft", () => {
     const onCreate = vi.fn().mockResolvedValue(receiptFixture());
     render(<CreateCanvasDraft context={chatContext} onCreate={onCreate} sources={noSources} />);
 
-    await user.type(screen.getByTestId("title-input"), "My canvas");
+    await user.type(screen.getByTestId("title-input"), "My artifact");
     await user.click(screen.getByTestId("create-button"));
 
     await waitFor(() => {
@@ -274,7 +274,7 @@ describe("CreateCanvasDraft", () => {
       "aria-checked",
       "true",
     );
-    await user.type(screen.getByTestId("title-input"), "Code canvas");
+    await user.type(screen.getByTestId("title-input"), "Code artifact");
     await user.click(screen.getByTestId("create-button"));
 
     await waitFor(() => {
@@ -284,7 +284,7 @@ describe("CreateCanvasDraft", () => {
       intent: "template",
       templateId: "quick-start-document",
       mode: "work",
-      title: "Code canvas",
+      title: "Code artifact",
     });
   });
 
@@ -656,7 +656,7 @@ describe("Import HTML on the Create Canvas panel", () => {
     const result = screen.getByTestId("canvas-import-html-result");
     expect(within(result).getByText("“habit-tracker” is ready")).toBeInTheDocument();
     expect(
-      within(result).getByText(/runs its own script, contained like any Canvas prototype/),
+      within(result).getByText(/runs its own script, contained like any artifact prototype/),
     ).toBeInTheDocument();
     const dropped = within(result).getByTestId("canvas-import-html-dropped");
     expect(dropped).toHaveTextContent("1 script file");
@@ -748,14 +748,14 @@ describe("Canvas create panel and card list", () => {
       create: vi.fn().mockResolvedValue({
         kind: "denied",
         denialCode: "unauthorized",
-        message: "Canvas creation is not authorized.",
+        message: "Artifact creation is not authorized.",
       }),
     } as unknown as CanvasClient;
     render(<CanvasCreatePanel client={client} context={chatContext} />);
     await user.click(screen.getByTestId("create-button"));
     await waitFor(() => {
       expect(screen.getByTestId("canvas-create-panel-denial")).toHaveTextContent(
-        "Canvas creation is not authorized.",
+        "Artifact creation is not authorized.",
       );
     });
   });
@@ -795,7 +795,7 @@ describe("Canvas create panel and card list", () => {
     }
     render(<ThreadCards />);
     await waitFor(() => {
-      expect(screen.getByTestId("canvas-card-title")).toHaveTextContent("Canvas card");
+      expect(screen.getByTestId("canvas-card-title")).toHaveTextContent("Artifact card");
     });
     expect(client.threadReferenceCards).toHaveBeenCalledWith({
       mode: "chat",
@@ -934,7 +934,7 @@ describe("Canvas create panel and card list", () => {
       const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(2000);
       try {
         render(<InlineThreadCanvas card={inlineCard()} client={clientWith()} onOpen={onOpen} />);
-        await screen.findByRole("button", { name: "Show the whole Canvas" });
+        await screen.findByRole("button", { name: "Show the whole artifact" });
 
         // The header's icon keeps its own name; the offer under the fade names the Canvas.
         expect(screen.getAllByRole("button", { name: "Open in sidebar" })).toHaveLength(1);
@@ -959,9 +959,9 @@ describe("Canvas create panel and card list", () => {
         [...(header?.querySelectorAll("button") ?? [])].map((button) =>
           button.getAttribute("aria-label"),
         ),
-      ).toEqual(["Expand in thread", "More Canvas actions"]);
+      ).toEqual(["Expand in thread", "More artifact actions"]);
 
-      await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
+      await user.click(screen.getByRole("button", { name: "More artifact actions" }));
       await user.click(await screen.findByRole("menuitem", { name: "Show as card" }));
       expect(screen.queryByText("Signups this week")).toBeNull();
       first.unmount();
@@ -1026,7 +1026,7 @@ describe("Canvas create panel and card list", () => {
           cards={[rowCard()]}
           client={readOnlyClient()}
           onOpen={onOpen}
-          openLabel="Open Canvas"
+          openLabel="Open artifact"
         />,
       );
 
@@ -1037,7 +1037,7 @@ describe("Canvas create panel and card list", () => {
       expect(board).toHaveAttribute("data-editable", "false");
       expect(onOpen).not.toHaveBeenCalled();
 
-      await user.click(screen.getByRole("button", { name: "Open Canvas" }));
+      await user.click(screen.getByRole("button", { name: "Open artifact" }));
       expect(onOpen).toHaveBeenCalledTimes(1);
       await user.click(screen.getByRole("button", { name: "Show as card" }));
       expect(screen.queryByRole("region", { name: "Launch review content" })).toBeNull();
@@ -1200,7 +1200,7 @@ describe("Canvas create panel and card list", () => {
 
       const second = render(<InlineThreadCanvas card={inlineCard()} client={clientWith()} />);
       expect(screen.getByTestId("thread-canvas")).toHaveAttribute("data-shown-as", "expanded");
-      await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
+      await user.click(screen.getByRole("button", { name: "More artifact actions" }));
       await user.click(await screen.findByRole("menuitem", { name: "Show as card" }));
       second.unmount();
 

@@ -1415,7 +1415,7 @@ export function useShellController(options: ShellControllerOptions) {
         workspace.contextByMode[targetMode].projectId !== null &&
         workspace.contextByMode[targetMode].projectId !== surface.projectId
       ) {
-        announce("Canvas belongs to a different Project. Open it there instead.");
+        announce("Artifact belongs to a different Project. Open it there instead.");
         return false;
       }
     }
@@ -1916,7 +1916,7 @@ function createWorkspaceMutation(
       if (intent.tab.mode !== mode) {
         throw {
           category: "invalid",
-          message: "This Canvas belongs to another workspace.",
+          message: "This artifact belongs to another workspace.",
         };
       }
       const surface: WorkspaceTab = {

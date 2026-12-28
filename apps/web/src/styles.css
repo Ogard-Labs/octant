@@ -107,11 +107,17 @@
   --octant-ask-hover: color-mix(in oklab, var(--octant-ask-base) 89%, var(--octant-text-strong));
   --octant-ask-pressed: color-mix(in oklab, var(--octant-ask-base) 84%, var(--octant-text-strong));
   --octant-ask-line: color-mix(in oklab, var(--octant-ask-base) 88%, var(--octant-text-strong));
-  --octant-text-strong: #f3f4f6;
-  --octant-text-primary: #e3e5ea;
-  --octant-text-secondary: #b9bcc5;
-  --octant-text-muted: #8d919c;
-  --octant-text-faint: #5f636e;
+  --octant-text-strong: #eceef1;
+  --octant-text-primary: #d8dadf;
+  --octant-text-secondary: #a8abb4;
+  --octant-text-muted: #868a94;
+  --octant-text-faint: #5b5f69;
+  /* The two quiet inks as Glass lifts them, for each level's density
+     (`inksOverGlass` in packages/theme). */
+  --octant-text-secondary-glass-subtle: #b0b3bb;
+  --octant-text-secondary-glass-strong: #bdc0c7;
+  --octant-text-muted-glass-subtle: #9498a1;
+  --octant-text-muted-glass-strong: #aaaeb5;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
   --octant-text-muted-high-contrast: #c2c2c7;
@@ -1492,7 +1498,8 @@ strong {
   grid-row: 1 / -1;
   min-width: 0;
   min-height: 0;
-  /* Opaque under Glass too, from the first outline to a failed load. */
+  /* The page's own colour, from the first outline to a failed load. It goes
+     clear with every other page under Glass and over a background. */
   background: var(--octant-panel-opaque, var(--octant-app-background));
 }
 
@@ -3271,7 +3278,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   cursor: default;
   font: inherit;
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-align: left;
 }
 
@@ -3827,7 +3834,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   min-width: 0;
   color: var(--octant-text-primary);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -3977,11 +3984,32 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
 }
-/* The host is a plain span there, so it draws the inset the controls beside it
-   have of their own. */
+/* The host is a plain span there, so it draws the inset and the gap the controls
+   beside it have of their own. */
 .composer-row .host-selector {
+  gap: var(--oct-composer-mark-gap);
   min-width: 0;
-  padding-inline-start: var(--oct-space-2);
+  padding-inline: var(--oct-space-2);
+  color: var(--oct-meta);
+}
+/* With a choice of hosts the name is a select. It reaches under the mark, so the
+   two are one control with one fill. */
+.composer-row .host-selector--interactive {
+  position: relative;
+  padding-inline: 0;
+}
+.composer-row .host-selector--interactive > .host-selector__environment-icon {
+  position: absolute;
+  inset-inline-start: var(--oct-space-2);
+  pointer-events: none;
+}
+.composer-row .host-selector--interactive .host-selector__select {
+  padding-inline-start: calc(
+    var(--oct-space-2) + var(--oct-icon-md) + var(--oct-composer-mark-gap)
+  );
+}
+.composer-row .host-selector__environment-icon {
+  color: inherit;
 }
 
 .host-selector__health {
@@ -4064,13 +4092,13 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   background: var(--oct-bg);
 }
 
-/* Chat and Code list a thread's generated images above the transcript, outside
-   its scroller. Unbounded, one image at a wide pane pushed the conversation to a
-   few pixels and clipped the card's actions, so the list keeps a share of the
-   pane and scrolls inside it. Work lists them inside its transcript, which
-   already scrolls. */
+/* Chat lists a thread's generated images above the transcript and Code above
+   the composer, both outside its scroller. Unbounded, one image at a wide pane
+   pushed the conversation to a few pixels and clipped the card's actions, so
+   the list keeps a share of the pane and scrolls inside it. Work lists them
+   inside its transcript, which already scrolls. */
 .chat-workspace__conversation > .generated-image-list,
-.code-thread-workspace > .generated-image-list {
+.code-thread-workspace > .thread-foot--images {
   flex: 0 1 auto;
   min-height: 0;
   max-height: min(50vh, 32rem);

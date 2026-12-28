@@ -102,7 +102,7 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
   white-space: nowrap;
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
 }
 

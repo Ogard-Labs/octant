@@ -187,7 +187,7 @@ describe("changing an artifact's tags over the wire", () => {
     const change = vi.fn(() => ({
       kind: "denied" as const,
       denialCode: "duplicate-tag" as const,
-      message: "Canvas already carries this tag.",
+      message: "Artifact already carries this tag.",
     }));
     const handler = createArtifactLibraryRouteHandler({
       library: { list: vi.fn() } as unknown as ArtifactLibraryService,
@@ -225,7 +225,7 @@ describe("changing an artifact's tags over the wire", () => {
     const change = vi.fn(() => ({
       kind: "denied" as const,
       denialCode: "malformed-request" as const,
-      message: "Canvas tag command is malformed.",
+      message: "Artifact tag command is malformed.",
     }));
     const handler = createArtifactLibraryRouteHandler({
       library: { list: vi.fn() } as unknown as ArtifactLibraryService,
@@ -335,7 +335,7 @@ describe("copying a Claude page into a Canvas from the library", () => {
     const copyClaudePage = vi.fn(async () => ({
       kind: "refused" as const,
       reason: "not-html" as const,
-      message: "Only an HTML page can be copied into a Canvas.",
+      message: "Only an HTML page can be copied into an artifact.",
     }));
     const handler = createArtifactLibraryRouteHandler({
       library: {} as unknown as ArtifactLibraryService,

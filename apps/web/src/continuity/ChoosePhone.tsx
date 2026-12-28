@@ -133,7 +133,7 @@ export default function ChoosePhone({
                   : "this thread"}
             .
             {location.canvas
-              ? " The phone shows it from this computer, as it shows this thread's other Canvases."
+              ? " The phone shows it from this computer, as it shows this thread's other artifacts."
               : includeDraft
                 ? " Only text is copied. Nothing is sent to the conversation."
                 : " Your draft stays here."}

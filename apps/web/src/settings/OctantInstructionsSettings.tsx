@@ -20,7 +20,7 @@ import "./octant-instructions.css";
 export const YOUR_INSTRUCTIONS_PURPOSE = "Rules for working in Octant, sent with every new turn.";
 
 export const YOUR_INSTRUCTIONS_MORE =
-  "Which provider or model takes which job, and when to use threads, Canvas, automations, or the board. A provider's own instruction files still apply and come first on how it works.";
+  "Which provider or model takes which job, and when to use threads, artifacts, automations, or the board. A provider's own instruction files still apply and come first on how it works.";
 
 export const ORCHESTRATION_PURPOSE =
   "Instructions for coordinators, including those designated for board surveys. Sent after your instructions.";

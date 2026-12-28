@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { contrastRatio } from "@octant/theme/color";
-import { mixHex } from "@octant/theme/contrast";
 import { describe, expect, it } from "vitest";
 import {
   groundLuminance,
@@ -89,6 +88,12 @@ function readable(colour: Rgb, regions: GroundRegions): boolean {
   });
 }
 
+/** The spot as the screen blends it over the page, unrounded: a hex first moves it by half a step. */
+function over(page: Rgb, spot: Rgb, amount: number): Rgb {
+  const part = (index: 0 | 1 | 2) => page[index] + (spot[index] - page[index]) * amount;
+  return [part(0), part(1), part(2)];
+}
+
 describe("text over a background", () => {
   it.each(SCHEMES)("reads on the brightest a background may get, in every %s theme", (scheme) => {
     for (const { name, colors } of themesOverPicture(scheme)) {
@@ -133,7 +138,8 @@ describe("text over a background", () => {
         const peak = picturePeak(picture, scheme);
         const opacity = pictureOpacity(peak, regions);
         expect(opacity).toBeGreaterThanOrEqual(photo);
-        expect(readable(hexToRgb(mixHex(colors.canvas, peak, opacity)), regions)).toBe(true);
+        const shown = over(hexToRgb(colors.canvas), hexToRgb(peak), opacity);
+        expect(readable(shown, regions), `${scheme} ${picture}`).toBe(true);
       }
     }
   });

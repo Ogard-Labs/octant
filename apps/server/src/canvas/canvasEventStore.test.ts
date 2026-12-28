@@ -87,7 +87,7 @@ const source = {
 
 const definition = {
   schemaVersion: CANVAS_SCHEMA_VERSION,
-  title: "Canvas event store fixture",
+  title: "Artifact event store fixture",
   provenance,
   sourceManifest: [source],
   blocks: [
@@ -96,7 +96,7 @@ const definition = {
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "heading",
       level: 1,
-      text: "A bounded Canvas",
+      text: "A bounded artifact",
     },
   ],
 } as const;

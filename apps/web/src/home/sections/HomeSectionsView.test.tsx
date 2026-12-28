@@ -112,6 +112,7 @@ function renderPage(sources: HomeReadSources, customization: HomeCardCustomizati
       counts={COUNTS}
       customization={choices}
       onCustomizationChange={vi.fn()}
+      onNewThread={vi.fn()}
       sources={next}
     />
   );
@@ -1330,7 +1331,9 @@ describe("Home's numbers", () => {
     unauthorized.unmount();
     const arranged = renderSections([widget.id], refused, { ...options, arranged: true });
     expect(
-      await within(section(widget.id)).findByText("This Canvas is not authorized in this window."),
+      await within(section(widget.id)).findByText(
+        "This artifact is not authorized in this window.",
+      ),
     ).toBeVisible();
     arranged.unmount();
 
@@ -1359,9 +1362,9 @@ describe("Home's numbers", () => {
       options,
     );
     expect(
-      await screen.findByText("Deleted chart: This Canvas block is no longer in the Canvas."),
+      await screen.findByText("Deleted chart: This artifact block is no longer in the artifact."),
     ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Open Canvas" }));
+    await user.click(screen.getByRole("button", { name: "Open artifact" }));
     expect(onOpenCanvas).toHaveBeenCalledOnce();
     missing.unmount();
 
@@ -1374,7 +1377,7 @@ describe("Home's numbers", () => {
       { ...options, onRefresh },
     );
     expect(
-      await screen.findByText("Deleted chart: Octant could not read this Canvas."),
+      await screen.findByText("Deleted chart: Octant could not read this artifact."),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRefresh).toHaveBeenCalledOnce();

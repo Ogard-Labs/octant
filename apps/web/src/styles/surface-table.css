@@ -144,12 +144,15 @@
   min-width: 0;
 }
 
-/* A state is its mark and its word; what it waits for stands under it. */
+/* A state is its mark and its word; what it waits for stands under it. Its
+   line is the name's, so a cell of two lines stands level with the name and
+   the fact under it. */
 .surface-table__state,
 .surface-table__figure {
   min-width: 0;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-chrome);
 }
 
 .surface-table__state {

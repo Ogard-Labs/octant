@@ -248,7 +248,7 @@ const PLACEHOLDER_LABEL: Record<DesignAssetPlaceholderReason, string> = {
   loading: "Loading image",
   "not-loaded": "Image not shown here",
   missing: "Image not found",
-  refused: "Image not available to this Canvas",
+  refused: "Image not available to this artifact",
   "too-large": "Image too large",
   "design-budget": "Design image budget spent",
   "not-an-image": "Not an image",

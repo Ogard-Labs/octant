@@ -374,8 +374,6 @@ export interface CanvasBlockReadSource {
  */
 export interface HomeReadSources {
   readonly mode: OctantMode;
-  /** The active Project id, when one is open; absent scopes Routines due today to all Projects. */
-  readonly activeProjectId?: ProjectId | undefined;
   /** The clock ages read, advanced once a minute by the shell. */
   readonly now: number;
   /** Absent where this window cannot ask its host what waits on the person. */

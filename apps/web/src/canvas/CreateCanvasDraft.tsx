@@ -169,7 +169,7 @@ export function CreateCanvasDraft({
           <p className="canvas-start-from__note" role="status">
             {fillOutcome === "asked"
               ? "Asked this thread's agent to fill it in."
-              : "The Canvas is ready, but the agent could not be asked. Ask in the thread."}
+              : "The artifact is ready, but the agent could not be asked. Ask in the thread."}
           </p>
         )}
       </div>
@@ -280,10 +280,10 @@ function libraryTemplateNote(template: CanvasLibraryTemplateSummary): string {
   const leftOut =
     template.omitted.length === 0
       ? ""
-      : " A note marks each picture, file, or source it left behind with the Canvas it came from.";
+      : " A note marks each picture, file, or source it left behind with the artifact it came from.";
   const outside =
     template.outsideContent === true
-      ? " Like that Canvas, it is marked as holding outside content."
+      ? " Like that artifact, it is marked as holding outside content."
       : "";
   return `Opens with the template's ${blockCount(template.blockCount)}${look}.${leftOut}${outside}`;
 }

@@ -22,7 +22,7 @@ const boundedNonEmptyText = (maxLength: number) =>
 
 const CanvasDisplayName = boundedNonEmptyText(256).check(
   Schema.makeFilter((value) => !/[\\/]/.test(value), {
-    message: "Canvas display names must not contain path separators.",
+    message: "Artifact display names must not contain path separators.",
   }),
 );
 const CanvasOpaqueRef = Schema.Trimmed.pipe(
@@ -31,7 +31,7 @@ const CanvasOpaqueRef = Schema.Trimmed.pipe(
     Schema.isMaxLength(256),
     Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
     Schema.makeFilter((value) => !value.toLowerCase().startsWith("file:"), {
-      message: "Canvas source references must be opaque tokens, not file URLs.",
+      message: "Artifact source references must be opaque tokens, not file URLs.",
     }),
   ),
   Schema.brand("CanvasOpaqueRef"),

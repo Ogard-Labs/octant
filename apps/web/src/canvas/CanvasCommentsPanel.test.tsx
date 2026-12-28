@@ -368,7 +368,7 @@ describe("CanvasCommentsPanel", () => {
     expect(within(threads).getByText("Row · Acme")).toBeInTheDocument();
     const gone = within(threads).getByText("Hooli dropped out").closest("li");
     expect(gone).toHaveAttribute("data-outdated", "true");
-    expect(within(gone as HTMLElement).getByText("No longer on the canvas")).toBeInTheDocument();
+    expect(within(gone as HTMLElement).getByText("No longer on the artifact")).toBeInTheDocument();
     // A row without an id is not offered as an anchor.
     expect(screen.queryByRole("option", { name: "Row · Initech" })).toBeNull();
 
@@ -420,7 +420,7 @@ describe("CanvasCommentsPanel", () => {
       />,
     );
     await screen.findByText("No comments yet.");
-    expect(screen.getByText("On No longer on the canvas")).toBeInTheDocument();
+    expect(screen.getByText("On No longer on the artifact")).toBeInTheDocument();
     expect(screen.queryByLabelText("New comment")).toBeNull();
 
     rerender(
@@ -546,7 +546,9 @@ describe("CanvasCommentsPanel", () => {
     const threads = await screen.findByRole("list", { name: "Comment threads" });
     expect(within(threads).getByText("These two disagree.")).toBeInTheDocument();
     expect(
-      within(threads).getByText("Q3 Overview, Board · Report, and a part no longer on the canvas"),
+      within(threads).getByText(
+        "Q3 Overview, Board · Report, and a part no longer on the artifact",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -742,7 +744,7 @@ describe("CanvasCommentsPanel", () => {
       async () => ({
         kind: "denied",
         denialCode: "stale-version",
-        message: "Canvas comments changed on the host; reload and try again.",
+        message: "Artifact comments changed on the host; reload and try again.",
       }),
     );
     render(

@@ -23,7 +23,7 @@ const service = startShareService({
   operatorToken: undefined,
 });
 
-const title = "Smoke test Canvas";
+const title = "Smoke test artifact";
 const body = {
   schemaVersion: 1,
   kind: "canvas-public-share-create",
@@ -33,7 +33,7 @@ const body = {
     kind: "canvas-public-share-document",
     shareSchemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
     title,
-    summary: "A Canvas published by the smoke test.",
+    summary: "An artifact published by the smoke test.",
     publishedAt: new Date().toISOString(),
     blocks: [
       { blockId: "h", schemaVersion: 1, kind: "heading", level: 1, text: "Overview" },

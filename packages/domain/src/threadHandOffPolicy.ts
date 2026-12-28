@@ -74,7 +74,7 @@ export function buildThreadHandOffPrompt(bundle: ThreadExportBundle): string {
   ];
   if (bundle.evidence.artifacts.length > 0) {
     lines.push(
-      `Canvas artifacts on this thread: ${bundle.evidence.artifacts.map((artifact) => artifact.title).join("; ")}.`,
+      `Artifacts on this thread: ${bundle.evidence.artifacts.map((artifact) => artifact.title).join("; ")}.`,
     );
   }
   if (bundle.evidence.completion !== undefined) {

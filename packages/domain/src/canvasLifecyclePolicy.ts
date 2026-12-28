@@ -45,10 +45,10 @@ function sameVersionId(left: CanvasVersion, right: CanvasVersion): boolean {
 export function assertCanvasCreate(canvasId: CanvasId, versionInput: CanvasVersion): CanvasVersion {
   const version = validateCanvasVersion(versionInput);
   if (version.sequence !== 1) {
-    reject("invalid-first-sequence", "Canvas create must start at sequence 1.");
+    reject("invalid-first-sequence", "Artifact create must start at sequence 1.");
   }
   if (!sameId(version.canvasId, canvasId)) {
-    reject("canvas-id-mismatch", "Canvas create version envelope must match the event canvasId.");
+    reject("canvas-id-mismatch", "Artifact create version envelope must match the event canvasId.");
   }
   return version;
 }
@@ -66,7 +66,10 @@ export function assertCanvasVersionAppend(
 ): CanvasVersion {
   const next = validateCanvasVersion(nextInput);
   if (!sameId(next.canvasId, canvasId) || !sameId(next.canvasId, current.canvasId)) {
-    reject("canvas-id-mismatch", "Canvas version append must match the current canvas identity.");
+    reject(
+      "canvas-id-mismatch",
+      "Artifact version append must match the current artifact identity.",
+    );
   }
   // An authored revision declares the runtime's current version, so a head
   // written under an earlier one moves forward with it; without this, every
@@ -74,17 +77,17 @@ export function assertCanvasVersionAppend(
   if (next.schemaVersion < current.schemaVersion) {
     reject(
       "schema-version-mismatch",
-      "Canvas version append cannot move to an older schema version.",
+      "Artifact version append cannot move to an older schema version.",
     );
   }
   if (next.sequence !== current.sequence + 1) {
     reject(
       "non-incrementing-sequence",
-      "Canvas version append must increment sequence by exactly one.",
+      "Artifact version append must increment sequence by exactly one.",
     );
   }
   if (sameVersionId(next, current)) {
-    reject("duplicate-version-id", "Canvas version append must carry a new immutable versionId.");
+    reject("duplicate-version-id", "Artifact version append must carry a new immutable versionId.");
   }
   return next;
 }

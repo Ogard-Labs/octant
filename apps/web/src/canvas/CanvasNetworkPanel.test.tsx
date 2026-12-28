@@ -62,7 +62,7 @@ describe("Canvas Allow network", () => {
     const toggle = await screen.findByRole("switch", { name: "Allow network" });
     expect(toggle).not.toBeChecked();
     expect(
-      screen.getByText(/can send anything this Canvas holds to any public address/),
+      screen.getByText(/can send anything this artifact holds to any public address/),
     ).toBeVisible();
 
     await user.click(toggle);
@@ -91,13 +91,13 @@ describe("Canvas Allow network", () => {
     const host = hostWith(false, () => ({
       kind: "canvas-network-access-refused",
       reason: "local-window-required",
-      message: "Only a person at this machine can change a Canvas's network.",
+      message: "Only a person at this machine can change an artifact's network.",
     }));
     render(<Harness client={host.client} />);
 
     await user.click(await screen.findByRole("switch", { name: "Allow network" }));
     expect(
-      await screen.findByText("Only a person at this machine can change a Canvas's network."),
+      await screen.findByText("Only a person at this machine can change an artifact's network."),
     ).toBeVisible();
     expect(screen.getByRole("switch", { name: "Allow network" })).not.toBeChecked();
   });

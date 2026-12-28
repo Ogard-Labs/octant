@@ -22,7 +22,7 @@ export interface PublicLinkSettingsProps {
 
 /** The sentence the switch is described by: the service reads what is published. */
 export const PUBLIC_LINK_FACT =
-  "Publish a Canvas as a link anyone with it can open; the service you set stores and can read it.";
+  "Publish an artifact as a link anyone with it can open; the service you set stores and can read it.";
 
 /**
  * Settings: the switch that lets a Canvas be published as a public link, and
@@ -176,7 +176,7 @@ export function PublicLinkSettings(props: PublicLinkSettingsProps) {
         </SettingsAddField>
       </SettingRow>
       <SettingsFold
-        title="Set up the self-hosted Canvas share service"
+        title="Set up the self-hosted artifact share service"
         settingId="public-link-setup"
         focused={props.focusedSetting === "public-link-setup"}
       >
@@ -217,7 +217,7 @@ docker compose -f apps/share/compose.yaml up -d --build`}</code>
             it, then turn on Public links.
           </li>
           <li>
-            Publish a test Canvas with a design block and open its link in a browser. If the page
+            Publish a test artifact with a design block and open its link in a browser. If the page
             opens but the design is missing, check DNS and HTTPS for the content domain.
           </li>
         </ol>

@@ -451,7 +451,7 @@ describe("ArtifactLibrarySurface tags", () => {
     changeTag.mockResolvedValue({
       kind: "denied",
       denialCode: "duplicate-tag",
-      message: "Canvas already carries this tag.",
+      message: "Artifact already carries this tag.",
     });
     const user = userEvent.setup();
     surface();
@@ -462,7 +462,7 @@ describe("ArtifactLibrarySurface tags", () => {
     await user.type(within(card).getByLabelText("Tag name"), "Launch");
     await user.click(within(card).getByRole("button", { name: "Add" }));
 
-    const refusal = await screen.findByText("Canvas already carries this tag.");
+    const refusal = await screen.findByText("Artifact already carries this tag.");
     expect(refusal.closest("[role='status']")).not.toBeNull();
     expect(refreshLibrary).not.toHaveBeenCalled();
   });

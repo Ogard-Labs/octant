@@ -53,16 +53,20 @@
   /* A surface that holds running text (a thread pane or destination page over
      an application ground) lays one uniform veil over the ground so the
      background glows gently across the whole surface with no center-column
-     band or seam (maintainer request, 2026-12-07). Reduced transparency and
-     increased contrast step back to 100%. */
-  --octant-reading-surface-keep: 82%;
-  /* The sidebar keeps a slightly denser ground keep so narrow navigation rows
-     stay razor-sharp over busy backgrounds. */
-  --octant-sidebar-keep: 90%;
-  /* A pane's bar is the pane's own colour. */
+     band or seam (maintainer request, 2026-12-07). The ground says how thick:
+     as thin as its own brightness and the theme's quiet ink allow
+     (readingVeil.ts), and 82% until it has. Reduced transparency and increased
+     contrast step back to 100%. */
+  --octant-reading-surface-keep: var(--octant-ground-veil, 82%);
+  /* The sidebar lets through a little over half of what a page does, so narrow
+     navigation rows stay razor-sharp over busy backgrounds: 90% where a page
+     keeps 82%. */
+  --octant-sidebar-keep: calc(100% - (100% - var(--octant-reading-surface-keep)) * 10 / 18);
+  /* A pane's bar is the pane's own colour, and dense whatever the ground: what
+     scrolls under it is the pane's text. */
   --octant-sidebar-fill: color-mix(
     in srgb,
-    var(--octant-panel-opaque) var(--octant-sidebar-keep),
+    var(--octant-panel-opaque) max(90%, var(--octant-sidebar-keep)),
     transparent
   );
   /* Every pane (the thread, a tool tile, the bottom panel, the dock's
@@ -70,12 +74,6 @@
      flat colour, drawn as a layer so a recipe can stack a tint over it. */
   --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
   --octant-panel-fill: var(--octant-pane-fill);
-}
-
-/* Keep captions readable against the dark ground. The stronger
-   selected and glass inks below still take precedence. */
-html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"]) :where(.shell) {
-  --oct-meta: color-mix(in srgb, var(--octant-text-muted) 72%, var(--octant-text-secondary));
 }
 
 /* One coat, and the window on the glass. The window paints the sidebar's colour
@@ -122,8 +120,7 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
   --octant-pane-line-ink: 12%;
   --octant-pane-line-under: transparent;
   /* The coat alone, which a start screen's stage lays half of over its picture
-     (surface.css). Half of the denser ground would draw every picture fainter;
-     a page's veil is the page's ground itself (below). */
+     (surface.css). Half of the denser ground would draw every picture fainter. */
   --octant-veil-surface: var(--octant-workspace-translucent);
   --octant-card: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
   --card: var(--octant-card);
@@ -146,19 +143,6 @@ html[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
   --octant-veil-surface: var(--octant-workspace-translucent-strong);
 }
 
-/* A destination page is read on a veil of its own where a picture runs behind
-   everything (surface.css), and under Glass that veil is the page's own ground:
-   a veil of the coat left 15% of a white picture and desktop behind a page's
-   rows in dark Strong. It is set on the page's column, where the resets below
-   do not reach, so it carries their guard itself. */
-@media (prefers-reduced-transparency: no-preference) {
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    .shell.shell--material-translucent
-    .primary-workspace-layer {
-    --octant-veil-surface: var(--octant-stage-ground);
-  }
-}
-
 /* Over a ground in the desktop app a card is near opaque even under Glass: a
    4% ink wash let the field of characters read through the text on it, and the
    packaged window has no blur to calm it, full screen included. The card keeps
@@ -177,34 +161,39 @@ html[data-octant-desktop-window="true"]:not(
   --octant-outline-rest: var(--octant-card);
 }
 
-/* Glass: the meta ink holds 4.5:1 over the worst desktop only on a nearly
-   opaque coat, so under Glass, at every coat, the shell's meta text takes the
-   secondary ink. Titles stay in the reading ink and secondary and meta text
-   share the secondary ink, which holds about 3.5:1 over
-   the worst desktop at the coat's floor, the exemption the styleguide glass already carries. Folding
-   them into the reading ink took the quiet steps away from every row. */
-html[data-octant-host-vibrancy="active"]
-  :is(
-    .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
-    .shell.shell--sidebar-translucent:not(.shell--sidebar-collapsed) :is(.sidebar-rail, .sidebar)
-  ) {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-}
-
-/* An idle thread's title rests in the secondary ink, which is the ink meta
-   takes under Glass, so the title and the lines under it would read as one
-   step. Under Glass the idle title takes the reading ink instead, and the open
-   row keeps its strong one. The scope is `:where` so this stays under the
-   row's other states. */
-html[data-octant-host-vibrancy="active"]
-  :where(
-    .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
-    .shell.shell--sidebar-translucent:not(.shell--sidebar-collapsed) :is(.sidebar-rail, .sidebar)
+/* Glass: over a bright desktop the quiet inks fall under 4.5:1, so under Glass
+   the shell takes them as the theme provider lifts them: both toward the
+   reading ink by one share, as far as the level's density asks and no further.
+   A dense window keeps them close to the theme's own, and a thin one moves them
+   up together, so a resting title and the meta line under it stay a step apart.
+   Taking a whole step at every density put nearly all of the window's text in
+   the two brightest inks. Increased contrast and Reduced transparency close the
+   window, and their own inks stand. */
+html[data-octant-host-vibrancy="active"]:not(
+    [data-octant-increased-contrast="true"],
+    [data-octant-reduced-transparency="true"]
   )
-  .sidebar-navigation__thread[data-idle="true"]:not([aria-current="page"])
-  .sidebar-navigation__thread-title {
-  color: var(--oct-fg);
+  .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
+html[data-octant-host-vibrancy="active"]:not(
+    [data-octant-increased-contrast="true"],
+    [data-octant-reduced-transparency="true"]
+  )
+  .shell.shell--sidebar-translucent:not(.shell--sidebar-collapsed)
+  :is(.sidebar-rail, .sidebar) {
+  --octant-text-secondary: var(--octant-text-secondary-glass-subtle);
+  --octant-text-muted: var(--octant-text-muted-glass-subtle);
+  --oct-fg-2: var(--octant-text-secondary);
+  --oct-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-muted);
+  --muted-foreground: var(--octant-text-muted);
+}
+html[data-octant-host-vibrancy="active"]:not(
+    [data-octant-increased-contrast="true"],
+    [data-octant-reduced-transparency="true"]
+  )
+  .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
+  --octant-text-secondary: var(--octant-text-secondary-glass-strong);
+  --octant-text-muted: var(--octant-text-muted-glass-strong);
 }
 
 /* The material class already carries the host's contrast and
@@ -622,12 +611,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   justify-content: center;
   border-radius: var(--oct-radius-sm);
   background: var(--sidebar-rail-fill);
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
-/* A rail glyph rests in secondary ink, takes the
-   reading ink under the pointer and strong ink only where it names the current
-   place. */
+/* A rail glyph rests in the meta ink, takes the reading ink under the pointer
+   and strong ink only where it names the current place. */
 .sidebar-rail__button:hover .sidebar-rail__face,
 .sidebar-rail__button:focus-visible .sidebar-rail__face {
   --sidebar-rail-fill: var(--oct-wash-hover);
@@ -2043,10 +2031,11 @@ html[data-octant-density="compact"]
   direction: ltr;
 }
 
-/* Idle thread titles stay in the crisp reading ink so the list remains
-   scannable; the selected thread lifts to strong ink at medium weight. */
+/* A thread with nothing to say rests in the secondary ink, one step over the
+   quiet line under it, so the open thread and the ones that ask are what the
+   list shows first. The open one lifts to strong ink at medium weight. */
 .sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
-  color: var(--oct-fg);
+  color: var(--oct-muted);
 }
 
 .sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title {
@@ -2133,12 +2122,24 @@ html[data-octant-density="compact"]
 }
 
 /* A row in the foot is running or put away: its heading says so, and the title
-   stays at the weight of a row with nothing to say until it is the open one. */
+   stays as quiet as a row with nothing to say until it is the open one. */
 .sidebar-live-dock
   .sidebar-navigation__thread:not([aria-current="page"])
   .sidebar-navigation__thread-title {
-  color: var(--oct-fg);
+  color: var(--oct-muted);
   font-weight: var(--oct-weight-regular);
+}
+
+/* The row under the pointer, the one a menu acts on, a picked one and one that
+   is open beside the focused thread read in the primary ink. */
+:is(
+    .sidebar-navigation__thread[data-idle="true"],
+    .sidebar-live-dock .sidebar-navigation__thread
+  ):is(:hover, [aria-expanded="true"], [data-selected="true"], [data-open="true"]):not(
+    [aria-current="page"]
+  )
+  .sidebar-navigation__thread-title {
+  color: var(--oct-fg);
 }
 
 /* Keep the PR and its +N together, separated from the independent stack size. */
@@ -2484,15 +2485,10 @@ html[data-octant-density="compact"]
     --octant-window-surface: var(--octant-stage-ground);
   }
 
-  /* The first pane, or a page's title, starts after the floating controls,
-     New coordinator among them where it is offered. */
+  /* The first pane, or a page's title, starts after the floating controls. */
   .shell-frame.shell--sidebar-collapsed {
     --window-actions: calc(4 * var(--oct-rail-button-h));
     --window-leading: calc(var(--oct-rail-w) + var(--oct-space-4));
-  }
-
-  .shell-frame:has(> .window-controls[data-coordinator="true"]) {
-    --window-actions: calc(5 * var(--oct-rail-button-h));
   }
 
   /* Back and Forward give their room to the title when they give way. */
@@ -2673,6 +2669,8 @@ html[data-octant-density="compact"]
       .automation-center-layer,
       .agents-center-layer,
       .projects-page-layer,
+      .settings-layer,
+      .settings-view,
       .pr-page,
       .chat-workspace,
       .work-thread-workspace,
@@ -3061,19 +3059,6 @@ html[data-octant-density="compact"]
   flex-direction: column;
   color: var(--octant-text-primary);
   background: var(--octant-workspace);
-}
-
-/* Worker limits and model routing sit under the composer so the work comes first. */
-.coordinator-draft-settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: var(--oct-space-1) var(--oct-space-2);
-  width: min(100%, var(--oct-composer-width));
-  margin: 0 auto;
-  overflow-wrap: anywhere;
-  text-align: center;
 }
 
 .draft-thread__context-strip {

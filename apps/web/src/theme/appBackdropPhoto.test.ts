@@ -10,6 +10,7 @@ import {
   drawPhoto,
   drawPrinted,
   PHOTO_CELL_PX,
+  pictureTones,
   watchDisplayPixelRatio,
 } from "./appBackdropPhoto";
 
@@ -159,6 +160,45 @@ describe("welcome photo backing store", () => {
     } finally {
       window.matchMedia = originalMatchMedia;
     }
+  });
+});
+
+describe("how bright a picture is once printed", () => {
+  const image = { width: 80, height: 60 };
+  const drawn = (red: number, green: number, blue: number) => {
+    const sheet = (width: number, height: number) => ({
+      width,
+      height,
+      data: new Uint8ClampedArray(
+        Array.from({ length: width * height }, () => [red, green, blue, 255]).flat(),
+      ),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      clearRect: () => undefined,
+      drawImage: () => undefined,
+      putImageData: () => undefined,
+      getImageData: (_x: number, _y: number, width: number, height: number) => sheet(width, height),
+    } as unknown as CanvasRenderingContext2D);
+    return pictureTones(document.createElement("canvas"), image, {
+      kind: "pixelate",
+      cell: 8,
+      levels: 8,
+    });
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is read from the picture as it is drawn", () => {
+    expect(drawn(120, 120, 120)).toEqual([120, 120, 120, 120]);
+  });
+
+  it("is unknown where no canvas draws it", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    expect(
+      pictureTones(document.createElement("canvas"), image, { kind: "none", cell: 1, levels: 8 }),
+    ).toBeUndefined();
   });
 });
 

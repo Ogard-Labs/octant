@@ -173,7 +173,7 @@ describe("a Canvas's design system", () => {
     // The sentence is the title's line, not the first row of the list under it.
     const title = screen.getByRole("heading", { level: 2, name: "Look" });
     expect(title).toHaveClass("octant-dialog__title");
-    const sentence = screen.getByText(/This Canvas wears no look/);
+    const sentence = screen.getByText(/This artifact wears no look/);
     expect(sentence).toHaveClass("octant-dialog__description");
     expect(title.closest(".octant-dialog__header")).toContainElement(sentence);
     // The Project's part stands under its own label, in the note's type.
@@ -233,7 +233,7 @@ describe("a Canvas's design system", () => {
       applyDesignSystem: vi.fn(async () => ({
         kind: "denied" as const,
         denialCode: "stale-version" as const,
-        message: "Canvas design system switch targets a stale Canvas sequence.",
+        message: "Artifact design system switch targets a stale artifact sequence.",
       })),
     });
     render(

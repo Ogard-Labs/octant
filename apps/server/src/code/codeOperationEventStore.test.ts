@@ -1302,7 +1302,7 @@ describe("CodeOperationEventStore", () => {
       toolCallId,
       toolName: "octant_canvas",
       state: "completed",
-      summary: "Previewed the Canvas.",
+      summary: "Previewed the artifact.",
     });
     append(stateEvent("completed"));
 
@@ -1313,7 +1313,7 @@ describe("CodeOperationEventStore", () => {
         toolCallId,
         toolName: "octant_canvas",
         state: "completed",
-        summary: "Previewed the Canvas.",
+        summary: "Previewed the artifact.",
         canvasPreview,
       },
     ]);

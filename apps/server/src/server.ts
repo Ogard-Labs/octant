@@ -2058,7 +2058,7 @@ export function startOctantServer(
           ) {
             return {
               status: "refused",
-              message: "The Canvas Project is unavailable.",
+              message: "The artifact's Project is unavailable.",
             };
           }
           const workspace =

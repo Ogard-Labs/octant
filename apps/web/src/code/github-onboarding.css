@@ -233,7 +233,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   font-size: var(--oct-text-xs);
 }
 

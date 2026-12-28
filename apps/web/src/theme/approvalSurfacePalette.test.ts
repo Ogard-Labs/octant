@@ -9,8 +9,8 @@ describe("approvalSurfacePalette", () => {
     expect(approvalSurfacePalette(resolved)).toEqual({
       mode: "dark",
       surface: "#212228",
-      text: "#e3e5ea",
-      muted: "#b9bcc5",
+      text: "#d8dadf",
+      muted: "#a8abb4",
       border: "#2a2b32",
       control: "#26272e",
       controlHover: "#2f3038",

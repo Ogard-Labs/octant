@@ -81,6 +81,7 @@ function Harness(props: {
         setCustomization(next);
         props.onChange?.(next);
       }}
+      onNewThread={() => undefined}
       sources={sources}
     />
   );

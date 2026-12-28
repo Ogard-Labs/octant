@@ -133,7 +133,7 @@ describe("createCanvasClient", () => {
                   schemaVersion: 1,
                   kind: "heading",
                   level: 1,
-                  text: "A bounded Canvas",
+                  text: "A bounded artifact",
                 },
               ],
             },
@@ -232,7 +232,7 @@ describe("createCanvasClient", () => {
     const newestFetch = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ message: "Canvas design assets request is invalid." }), {
+        new Response(JSON.stringify({ message: "Artifact design assets request is invalid." }), {
           status: 400,
         }),
       )
@@ -258,7 +258,7 @@ describe("createCanvasClient", () => {
 
     // Older version does not retry without marks, so placeholders show instead of live replacements.
     const olderFetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ message: "Canvas design assets request is invalid." }), {
+      new Response(JSON.stringify({ message: "Artifact design assets request is invalid." }), {
         status: 400,
       }),
     );
@@ -280,7 +280,7 @@ describe("createCanvasClient", () => {
 
     // Preview miniature (`marks=recorded`) never retries without marks.
     const miniatureFetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ message: "Canvas design assets request is invalid." }), {
+      new Response(JSON.stringify({ message: "Artifact design assets request is invalid." }), {
         status: 400,
       }),
     );
@@ -578,7 +578,7 @@ describe("createCanvasClient", () => {
             capability: { command: "canvas.open-thread", effect: "read", requiresApproval: false },
             outcome: url.includes("cancel") ? "cancelled" : "completed",
             ...(url.includes("cancel")
-              ? { recoveryReason: "Canvas action cancelled before it completed." }
+              ? { recoveryReason: "Artifact action cancelled before it completed." }
               : { report: { kind: "opened", reference: "opaque:thread-1" } }),
             completedAt: "2026-08-03T10:01:00.000Z",
           },

@@ -71,7 +71,7 @@ export type CanvasChoiceRuntime =
  * export draw a Canvas without knowing whether its thread can take a message.
  */
 export const CANVAS_CHOICE_DEFAULT_READ_ONLY_REASON =
-  "Open this Canvas beside its thread to answer.";
+  "Open this artifact beside its thread to answer.";
 
 export function ChoiceBlock(props: {
   readonly block: CanvasChoiceBlock;

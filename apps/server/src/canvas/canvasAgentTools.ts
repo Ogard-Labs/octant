@@ -125,7 +125,7 @@ import {
 export const CANVAS_TOOL_NAME = "octant_canvas";
 
 const LOOK_GUIDE =
-  'To give a Canvas a finished look, pass look: { look, scheme } on create, choosing from looks by what the work is for and light or dark; revise with look to change it. Every typed block then draws in the look, and a design with "theme": "brand" takes it as its brand. Leave look out to follow the Project\'s design system or the workspace theme. To make a look of your own, describe with guide "look".';
+  'To give an artifact a finished look, pass look: { look, scheme } on create, choosing from looks by what the work is for and light or dark; revise with look to change it. Every typed block then draws in the look, and a design with "theme": "brand" takes it as its brand. Leave look out to follow the Project\'s design system or the workspace theme. To make a look of your own, describe with guide "look".';
 
 /**
  * Said back with every inline result. Agents read the guidance once and still
@@ -133,7 +133,7 @@ const LOOK_GUIDE =
  * above the reply, and a reply that restates the summary says everything twice.
  */
 const INLINE_WHERE_SHOWN =
-  "The thread draws this Canvas above your reply, so do not describe it: reply with only what it does not already say.";
+  "The thread draws this artifact above your reply, so do not describe it: reply with only what it does not already say.";
 
 /**
  * Said back with an inline revision. The thread keeps a Canvas in the turn
@@ -142,7 +142,7 @@ const INLINE_WHERE_SHOWN =
  * this reply would leave the follow-up saying nothing of what changed.
  */
 const INLINE_REVISED_WHERE_SHOWN =
-  "The thread redraws this Canvas in place, above the reply of the turn that created it. If that was an earlier turn, say in your reply what changed.";
+  "The thread redraws this artifact in place, above the reply of the turn that created it. If that was an earlier turn, say in your reply what changed.";
 
 /**
  * How many blocks one authoring call may carry.
@@ -164,7 +164,7 @@ const MAX_AGENT_COMMENTS = 12;
 function memberKind(member: (typeof CanvasBlock.members)[number]): string {
   const kind = member.fields.kind.literal;
   if (kind === undefined) {
-    throw new Error("A Canvas block kind is missing from the catalogue.");
+    throw new Error("An artifact block kind is missing from the catalogue.");
   }
   return kind;
 }
@@ -208,7 +208,7 @@ export const canvasDefinitionSchema = {
       enum: ["look", "template", "document", "deck"],
       description: "For describe: how to make each of these.",
     },
-    title: { type: "string", maxLength: MAX_TITLE_CHARS, description: "Title of a new Canvas." },
+    title: { type: "string", maxLength: MAX_TITLE_CHARS, description: "Title of a new artifact." },
     canvasId: {
       type: "string",
       description: "For read, revise, and preview: the id returned by create or list.",
@@ -539,12 +539,12 @@ async function resolveCanvasTarget(
     if (active === undefined || active.projectId === null || active.mode !== "chat") {
       return {
         kind: "refused",
-        error: "This window has no Chat Project a Canvas could belong to.",
+        error: "This window has no Chat Project an artifact could belong to.",
       };
     }
     const project = await port.project(windowId, active.projectId);
     if (project === undefined || project.lifecycle !== "active" || project.type !== "chat") {
-      return { kind: "refused", error: "The Canvas Project is unavailable." };
+      return { kind: "refused", error: "The artifact's Project is unavailable." };
     }
     return {
       kind: "ready",
@@ -559,13 +559,13 @@ async function resolveCanvasTarget(
   const projectId = owner.thread.projectId;
   const project = await port.project(windowId, projectId);
   if (project === undefined || project.lifecycle !== "active" || project.type !== owner.mode) {
-    return { kind: "refused", error: "The Canvas Project is unavailable." };
+    return { kind: "refused", error: "The artifact's Project is unavailable." };
   }
   const workspace = port.resolveWorkspace?.({ mode: owner.mode, threadId: owner.thread.id });
   if (workspace === undefined || String(workspace.projectId) !== projectId) {
     return {
       kind: "refused",
-      error: `This ${MODE_NAMES[owner.mode]} thread's workspace is unavailable, so no Canvas can be bound to it.`,
+      error: `This ${MODE_NAMES[owner.mode]} thread's workspace is unavailable, so no artifact can be bound to it.`,
     };
   }
   return {
@@ -606,7 +606,7 @@ async function resolveHostRunChatCanvasTarget(
   }
   const project = port.threadProject?.(projectId);
   if (project === undefined || project.lifecycle !== "active" || project.type !== "chat") {
-    return { kind: "refused", error: "The Canvas Project is unavailable." };
+    return { kind: "refused", error: "The artifact's Project is unavailable." };
   }
   return {
     kind: "ready",
@@ -618,7 +618,7 @@ async function resolveHostRunChatCanvasTarget(
 }
 
 const LAYOUT_GROUP_GUIDE =
-  "To arrange a long document, use tabs or columns. Both name blocks the same document holds, by blockId, and the document draws each named block inside its tab or column instead of in the block list. tabs has 2 to 12 panes, each with a short label and the blockIds it shows; columns has 2 to 4 tracks, each with the blockIds it stacks, and folds to one column when the Canvas is narrow. A block sits in at most one tab, track, or dashboard cell; a tab or track may hold a dashboard but never another tabs or columns block or an action. Which tab is open is the reader's choice and is never saved.";
+  "To arrange a long document, use tabs or columns. Both name blocks the same document holds, by blockId, and the document draws each named block inside its tab or column instead of in the block list. tabs has 2 to 12 panes, each with a short label and the blockIds it shows; columns has 2 to 4 tracks, each with the blockIds it stacks, and folds to one column when the artifact is narrow. A block sits in at most one tab, track, or dashboard cell; a tab or track may hold a dashboard but never another tabs or columns block or an action. Which tab is open is the reader's choice and is never saved.";
 
 /**
  * How a design shows a real image, in the words of the thread's mode: a Chat
@@ -649,26 +649,26 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     plan: {
       use: "A plan: phases and tasks with a status.",
       detail:
-        "For a plan, use a plan block: phases, and tasks that name their phase, with a status (todo, doing, blocked, done), and optional owner, estimate, acceptance notes, dates, and dependsOn. Give tasks startAt and dueAt and set view to gantt to open the plan as bars on days with its dependency arrows; a task without dates is listed under the chart. A plan can render inline as a read-only summary when presentation is inline, while task status editing and Start stay in the sidebar. The person can work the plan there too, so read the Canvas before revising it and keep their progress.",
+        "For a plan, use a plan block: phases, and tasks that name their phase, with a status (todo, doing, blocked, done), and optional owner, estimate, acceptance notes, dates, and dependsOn. Give tasks startAt and dueAt and set view to gantt to open the plan as bars on days with its dependency arrows; a task without dates is listed under the chart. A plan can render inline as a read-only summary when presentation is inline, while task status editing and Start stay in the sidebar. The person can work the plan there too, so read the artifact before revising it and keep their progress.",
     },
     map: {
       use: "A geographic map with numbered stops and routes.",
       detail:
-        "For locations, routes, directions, or an itinerary, use a map block (Canvas schema version 34): markers (at least one, up to 64; each with markerId, label, lat in -85.05..85.05, lng in -180..180, and optional order, category, note, and tone of neutral, info, success, warning, or danger) and optional routes (up to 16; each with routeId, label, either markerIds naming stops in order or explicit points [{ lat, lng }], and optional style solid or dashed, tone, distanceLabel, and durationLabel). Optionally set title, subtitle, center, zoom (1 to 18), and height (180 to 640). Maps draw offline by default on a deterministic Web Mercator grid with zoom/pan, a numbered stop list, and a disclosed Data table; the person may opt in to host-proxied OpenStreetMap tiles with one click. Maps render inline cleanly and pair well with metric tiles, a read-only plan, and a compact inline choice block.",
+        "For locations, routes, directions, or an itinerary, use a map block (artifact schema version 34): markers (at least one, up to 64; each with markerId, label, lat in -85.05..85.05, lng in -180..180, and optional order, category, note, and tone of neutral, info, success, warning, or danger) and optional routes (up to 16; each with routeId, label, either markerIds naming stops in order or explicit points [{ lat, lng }], and optional style solid or dashed, tone, distanceLabel, and durationLabel). Optionally set title, subtitle, center, zoom (1 to 18), and height (180 to 640). Maps draw offline by default on a deterministic Web Mercator grid with zoom/pan, a numbered stop list, and a disclosed Data table; the person may opt in to host-proxied OpenStreetMap tiles with one click. Maps render inline cleanly and pair well with metric tiles, a read-only plan, and a compact inline choice block.",
     },
     whiteboard: {
       use: "A freeform board of notes, shapes, and connectors for working ideas out.",
       detail:
-        'For brainstorming, a workshop, a retro, or ideas not yet in order, use a whiteboard block (Canvas schema version 45): items (1 to 200), each with an itemId, a type, and x and y as whole points for its top-left corner (-20000 to 20000): a note { "text" up to 280 characters, optional width and height (24 to 2000, default 160 square), tone }, a text { "text", optional width (default 240) and size body or title }, or a shape { "shape" rectangle, ellipse, or diamond, width, height, optional label up to 80 characters, tone }; optional connectors (up to 200) { connectorId, from and to naming two different items, optional label, style arrow (the default), line, or dashed }; and optional sections (up to 24) { sectionId, label, x, y, width, height, tone }. A tone is neutral, accent, success, or danger. An item belongs to the section its centre falls in, so cluster notes by placing them inside a section, and label a cluster with its section or a title text above it. Space notes 180 points apart so none overlaps, and route connectors so no line crosses a note. The person moves and rewrites items on the board, so read the Canvas before revising it and keep their positions and words. To turn a section into a diagram, an outline, or a deck, read its notes top to bottom, left to right, and add a new block of that kind after the whiteboard, keeping the board as it is. From Canvas schema version 51 an item may be a picture { type "image", imageBlockId naming an image block of the same Canvas, width, height }: the board draws the picture of that image block whole inside the box, and the block reads in the board rather than again in the document. Each image block is placed once, by one board item, and is a bare picture: generated, kept, or captured, with alt text and no figure, caption, or badge, which the board cannot show; keep an image that needs one in the document.',
+        'For brainstorming, a workshop, a retro, or ideas not yet in order, use a whiteboard block (artifact schema version 45): items (1 to 200), each with an itemId, a type, and x and y as whole points for its top-left corner (-20000 to 20000): a note { "text" up to 280 characters, optional width and height (24 to 2000, default 160 square), tone }, a text { "text", optional width (default 240) and size body or title }, or a shape { "shape" rectangle, ellipse, or diamond, width, height, optional label up to 80 characters, tone }; optional connectors (up to 200) { connectorId, from and to naming two different items, optional label, style arrow (the default), line, or dashed }; and optional sections (up to 24) { sectionId, label, x, y, width, height, tone }. A tone is neutral, accent, success, or danger. An item belongs to the section its centre falls in, so cluster notes by placing them inside a section, and label a cluster with its section or a title text above it. Space notes 180 points apart so none overlaps, and route connectors so no line crosses a note. The person moves and rewrites items on the board, so read the artifact before revising it and keep their positions and words. To turn a section into a diagram, an outline, or a deck, read its notes top to bottom, left to right, and add a new block of that kind after the whiteboard, keeping the board as it is. From artifact schema version 51 an item may be a picture { type "image", imageBlockId naming an image block of the same artifact, width, height }: the board draws the picture of that image block whole inside the box, and the block reads in the board rather than again in the document. Each image block is placed once, by one board item, and is a bare picture: generated, kept, or captured, with alt text and no figure, caption, or badge, which the board cannot show; keep an image that needs one in the document.',
     },
     spreadsheet: {
       use: "A working sheet: formulas across sheets, totals, and validated columns.",
-      detail: `For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. From Canvas schema version 50 the block may hold names [{ name, sheetId, range }], up to 32, each naming a cell or range of one sheet such as B2:B13 (a letter first, then letters, digits, or underscores, never a word that reads as a cell such as Q4), which a formula on any sheet reads as =SUM(Revenue) and a sourceSheet range reads in place of an address; and a sheet may hold summaries [{ summaryId, title?, groupBy, values }], up to 4, grouping its rows by one or two column ids and reading each value { columnId, total } per group with the same totals as the totals row, recomputed whenever the sheet changes. A sheet may also hold conditionalFormats [{ ruleId, range, predicate gt, gte, lt, lte, eq, neq, between, contains, or is-empty, value, upperValue for between, tone accent, success, warning, or danger, badge? }], up to 16, which tint the cells a rule holds for. From Canvas schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)} a sheet may hold cellFormats [{ range such as B2 or B2:D9 on its own sheet, format number, compact, percent, bytes, duration, or currency, and currencyCode for a currency }], up to 32, a later range winning where two overlap, each changing how a number reads, never what the cell holds. People sort and filter a sheet in the grid without changing its rows. An XLSX export keeps the formats, cell formats, totals, validation, banding, bars, tone rules, and names. To change a spreadsheet already written, revise with spreadsheetEdits [{ blockId, ops }] in place of blocks, so the cells you leave alone are never sent again. Each op is set-cell { sheetId, cell such as B2, value }, add-row { sheetId, rowId, cells }, delete-row { sheetId, rowId }, add-column { sheetId, column, defaultValue? }, add-sheet { sheet }, rename-sheet { sheetId, name }, delete-sheet { sheetId }, set-sheet-tools { sheetId and any of frozenRows, frozenColumns, banded, conditionalFormats, dataBars, summaries, cellFormats }, set-column { sheetId, columnId, and any of label, format, currencyCode, widthPx, validation, total }, or set-names { names } for the whole block. A field you send replaces what is there, null takes it away, and a field you leave out stays; a list such as conditionalFormats is sent whole. The ops apply in order and the host recalculates once.`,
+      detail: `For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From artifact schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. From artifact schema version 50 the block may hold names [{ name, sheetId, range }], up to 32, each naming a cell or range of one sheet such as B2:B13 (a letter first, then letters, digits, or underscores, never a word that reads as a cell such as Q4), which a formula on any sheet reads as =SUM(Revenue) and a sourceSheet range reads in place of an address; and a sheet may hold summaries [{ summaryId, title?, groupBy, values }], up to 4, grouping its rows by one or two column ids and reading each value { columnId, total } per group with the same totals as the totals row, recomputed whenever the sheet changes. A sheet may also hold conditionalFormats [{ ruleId, range, predicate gt, gte, lt, lte, eq, neq, between, contains, or is-empty, value, upperValue for between, tone accent, success, warning, or danger, badge? }], up to 16, which tint the cells a rule holds for. From artifact schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)} a sheet may hold cellFormats [{ range such as B2 or B2:D9 on its own sheet, format number, compact, percent, bytes, duration, or currency, and currencyCode for a currency }], up to 32, a later range winning where two overlap, each changing how a number reads, never what the cell holds. People sort and filter a sheet in the grid without changing its rows. An XLSX export keeps the formats, cell formats, totals, validation, banding, bars, tone rules, and names. To change a spreadsheet already written, revise with spreadsheetEdits [{ blockId, ops }] in place of blocks, so the cells you leave alone are never sent again. Each op is set-cell { sheetId, cell such as B2, value }, add-row { sheetId, rowId, cells }, delete-row { sheetId, rowId }, add-column { sheetId, column, defaultValue? }, add-sheet { sheet }, rename-sheet { sheetId, name }, delete-sheet { sheetId }, set-sheet-tools { sheetId and any of frozenRows, frozenColumns, banded, conditionalFormats, dataBars, summaries, cellFormats }, set-column { sheetId, columnId, and any of label, format, currencyCode, widthPx, validation, total }, or set-names { names } for the whole block. A field you send replaces what is there, null takes it away, and a field you leave out stays; a list such as conditionalFormats is sent whole. The ops apply in order and the host recalculates once.`,
     },
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
       detail:
-        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project; in Work and Code also file, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. For file, Octant keeps a copy with the Canvas when you create or revise it and the block then names that copy as keptImage, so the picture stays after the file is gone: copy screenshots taken elsewhere (another machine, a temporary folder) into the folder first, and delete the files once the Canvas is written so they are never committed. Leave a keptImage you read back as it is. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, show the screenshots inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host says "Image unavailable" when it cannot draw a picture, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
+        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project; in Work and Code also file, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. For file, Octant keeps a copy with the artifact when you create or revise it and the block then names that copy as keptImage, so the picture stays after the file is gone: copy screenshots taken elsewhere (another machine, a temporary folder) into the folder first, and delete the files once the artifact is written so they are never committed. Leave a keptImage you read back as it is. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, show the screenshots inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host says "Image unavailable" when it cannot draw a picture, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
     },
     sequence: {
       use: "A login or request flow between participants.",
@@ -703,22 +703,22 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     deck: {
       use: "A presentation that mixes screens with data blocks, as slides.",
       detail:
-        "A deck presents the document's own blocks as one ordered set of slides: a design's frame (with its frameId), a mockup's screen (with its variantId when it declares variants), or a chart, table, metric, progress, status, diagram, sequence, state, er, swimlane, mindmap, image, math, map, plan, or rich-text block (a dashboard is not a slide; place its numbers as slides of their own). A typed slide may take a title that states its takeaway, a takeaway line, a layout (headline, split, full-bleed, or big-number for a metric), and builds that reveal its parts step by step; the deck may take a transition (none, fade, or push) and a header and footer for every typed slide (Canvas schema version 37). Each slide may carry presenter notes (never carried by a share). A block is placed once in the whole Canvas, so a slide is never also a dashboard cell or a flow screen; Present walks the set across blocks, and a plain design block keeps its own Present. Describe with guide \"deck\" for the craft, the slide kit, builds, and an example.",
+        "A deck presents the document's own blocks as one ordered set of slides: a design's frame (with its frameId), a mockup's screen (with its variantId when it declares variants), or a chart, table, metric, progress, status, diagram, sequence, state, er, swimlane, mindmap, image, math, map, plan, or rich-text block (a dashboard is not a slide; place its numbers as slides of their own). A typed slide may take a title that states its takeaway, a takeaway line, a layout (headline, split, full-bleed, or big-number for a metric), and builds that reveal its parts step by step; the deck may take a transition (none, fade, or push) and a header and footer for every typed slide (artifact schema version 37). Each slide may carry presenter notes (never carried by a share). A block is placed once in the whole artifact, so a slide is never also a dashboard cell or a flow screen; Present walks the set across blocks, and a plain design block keeps its own Present. Describe with guide \"deck\" for the craft, the slide kit, builds, and an example.",
     },
     choice: {
-      use: "A question or quick-reply action the person answers in the Canvas or inline in the thread.",
+      use: "A question or quick-reply action the person answers in the artifact or inline in the thread.",
       detail:
-        "A choice block asks the person to decide from inside the Canvas: a prompt and any number of questions, shaped like the ask-user questionnaire (each with an id, a prompt, selection single or multiple, one to twenty options with an id, a label, and an optional description and recommended flag, optional minSelections and maxSelections, and allowCustom false to withhold a written answer). It holds no answer. A compact choice (at most 4 questions, no sections, at most 8 options per question) can also be shown and answered inline in the thread when presentation is inline — a single-question choice renders as a compact horizontal quick-reply bar beside Send, and nothing reaches you until they press Send. For a long list or more than four questions, give the block sections (each an id, a title, an optional intro, and the questionIds it places, every question in exactly one) and let a question take a note from the person (allowNote false withholds it); a block with sections or allowNote needs Canvas schema version 29 and stays in the sidebar, where answers save as the person goes and they can accept every recommendation you flagged. When they press Send, their answers arrive as their own next message in this thread, naming the Canvas, the block id, and their chosen labels, written answer, and note, so wait for it rather than assuming one. For a long sidebar form the message may only count the answers; call read on the Canvas to get them in choiceAnswers (a question marked stale was modified after it was answered, so ask it again). An optional question is one with minSelections 0. To offer looks or templates you made, give the block candidates (Canvas schema version 36): each { questionId, optionId, canvasId, keep } names one option, a Canvas this thread made, and keep look or template; once the person chooses that option, the form offers to keep it, and only they can (describe with guide look or template). A share, a public link, and an export show the questions without a way to answer.",
+        "A choice block asks the person to decide from inside the artifact: a prompt and any number of questions, shaped like the ask-user questionnaire (each with an id, a prompt, selection single or multiple, one to twenty options with an id, a label, and an optional description and recommended flag, optional minSelections and maxSelections, and allowCustom false to withhold a written answer). It holds no answer. A compact choice (at most 4 questions, no sections, at most 8 options per question) can also be shown and answered inline in the thread when presentation is inline — a single-question choice renders as a compact horizontal quick-reply bar beside Send, and nothing reaches you until they press Send. For a long list or more than four questions, give the block sections (each an id, a title, an optional intro, and the questionIds it places, every question in exactly one) and let a question take a note from the person (allowNote false withholds it); a block with sections or allowNote needs artifact schema version 29 and stays in the sidebar, where answers save as the person goes and they can accept every recommendation you flagged. When they press Send, their answers arrive as their own next message in this thread, naming the artifact, the block id, and their chosen labels, written answer, and note, so wait for it rather than assuming one. For a long sidebar form the message may only count the answers; call read on the artifact to get them in choiceAnswers (a question marked stale was modified after it was answered, so ask it again). An optional question is one with minSelections 0. To offer looks or templates you made, give the block candidates (artifact schema version 36): each { questionId, optionId, canvasId, keep } names one option, an artifact this thread made, and keep look or template; once the person chooses that option, the form offers to keep it, and only they can (describe with guide look or template). A share, a public link, and an export show the questions without a way to answer.",
     },
     flow: {
       use: "An app or site's screens connected by their transitions, on a board.",
       detail:
-        "An app or site flow is a flow block: it places screens the same Canvas already holds and connects them. Each screen names a mockup block (with its variantId when the mockup declares variants) or one frame of a design that runs no script (with its frameId); a screen never copies its block, so revise the mockup or design and the board follows. An edge names fromScreenId and toScreenId, an optional label and tone, and optionally fromNodeId: the control a person taps, a node of the from-screen's mockup that is a button, list-row, nav, tabs, select, checkbox, toggle, search, menu, pagination, stepper, or slider, or on a design screen the id of an anchor in that frame written as <a id='...' href='#octant-flow:<toScreenId>'>. From Canvas schema version 54 an edge may set transition fade or push, the motion Play and the exported page move to its screen with; without one the move is a cut, and Reduce motion makes every move a cut. A block is placed once in the whole Canvas, so a screen is never also a dashboard cell or a tab child. People drag screens on the board and walk the flow with Play, so read the Canvas before revising and keep their placements.",
+        "An app or site flow is a flow block: it places screens the same artifact already holds and connects them. Each screen names a mockup block (with its variantId when the mockup declares variants) or one frame of a design that runs no script (with its frameId); a screen never copies its block, so revise the mockup or design and the board follows. An edge names fromScreenId and toScreenId, an optional label and tone, and optionally fromNodeId: the control a person taps, a node of the from-screen's mockup that is a button, list-row, nav, tabs, select, checkbox, toggle, search, menu, pagination, stepper, or slider, or on a design screen the id of an anchor in that frame written as <a id='...' href='#octant-flow:<toScreenId>'>. From artifact schema version 54 an edge may set transition fade or push, the motion Play and the exported page move to its screen with; without one the move is a cut, and Reduce motion makes every move a cut. A block is placed once in the whole artifact, so a screen is never also a dashboard cell or a tab child. People drag screens on the board and walk the flow with Play, so read the artifact before revising and keep their placements.",
     },
     chart: {
       use: "A pie, donut, stacked or grouped bar, bar-line, funnel, radar, sankey, waterfall, bullet, or slope chart, a line or bar chart that calls out its finding, or a benchmark against its budget.",
       detail:
-        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end. From Canvas schema version 42 a line, area, or bar chart of two or more series may set smallMultiples true to draw each series as its own small chart on one shared value axis, when each series' shape matters more than where they cross. Preview warns of a chart with no title, more than six series, or a pie or donut with more than six slices; a reader can select a bar or slice of a chart drawn from a sheet to see the rows behind it. From Canvas schema version 48: how a total is built up and broken down is a waterfall, one series of up to 32 labeled steps read from zero, each a change; a first step with total: true is the opening figure, and a later one is the running total (a subtotal or the closing figure), its y equal to the sum so far. A reading against its target is a bullet, one series of up to 16 labeled rows, each with a target and up to 3 ascending bands (upper bounds of ranges such as poor, fair, good), none negative. Change between two points is a slope: every series holds exactly two points at the same two categories in the same order, at most 24 series. These three hold their own readings rather than a sourceSheet, take a unit, and carry no notes. From Canvas schema version 49 a line, area, scatter, bar, or grouped-bar chart that holds its own readings (no sourceSheet, no smallMultiples) may tell a data story: story lists 2 to 12 steps { stepId, label (at most 80 characters), text (one short paragraph, at most 600) }, and each step may set highlight (series ids drawn in their colour, the rest in neutral ink), range { from, to } (zoom to the readings between two categories or x values, both included, keeping a reading of every series), and note { seriesId, x, text } (a callout of at most 40 characters on one reading, inside the range). The document pins the chart beside the steps and sets each state as the reader reaches it; print, exports, and shares draw every step in order. Write the steps as the argument the chart makes, one finding each, and leave the whole chart as the first or last step.",
+        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end. From artifact schema version 42 a line, area, or bar chart of two or more series may set smallMultiples true to draw each series as its own small chart on one shared value axis, when each series' shape matters more than where they cross. Preview warns of a chart with no title, more than six series, or a pie or donut with more than six slices; a reader can select a bar or slice of a chart drawn from a sheet to see the rows behind it. From artifact schema version 48: how a total is built up and broken down is a waterfall, one series of up to 32 labeled steps read from zero, each a change; a first step with total: true is the opening figure, and a later one is the running total (a subtotal or the closing figure), its y equal to the sum so far. A reading against its target is a bullet, one series of up to 16 labeled rows, each with a target and up to 3 ascending bands (upper bounds of ranges such as poor, fair, good), none negative. Change between two points is a slope: every series holds exactly two points at the same two categories in the same order, at most 24 series. These three hold their own readings rather than a sourceSheet, take a unit, and carry no notes. From artifact schema version 49 a line, area, scatter, bar, or grouped-bar chart that holds its own readings (no sourceSheet, no smallMultiples) may tell a data story: story lists 2 to 12 steps { stepId, label (at most 80 characters), text (one short paragraph, at most 600) }, and each step may set highlight (series ids drawn in their colour, the rest in neutral ink), range { from, to } (zoom to the readings between two categories or x values, both included, keeping a reading of every series), and note { seriesId, x, text } (a callout of at most 40 characters on one reading, inside the range). The document pins the chart beside the steps and sets each state as the reader reaches it; print, exports, and shares draw every step in order. Write the steps as the argument the chart makes, one finding each, and leave the whole chart as the first or last step.",
     },
     mockup: {
       use: "A wireframe or UI mockup of a screen, with states or alternatives.",
@@ -728,17 +728,17 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     treemap: {
       use: "A hierarchy sized and coloured by measures, such as a repository map.",
       detail:
-        "A hierarchy is a treemap: nodes that name a parent (one root, no cycles), a list of measures with ids, labels, and optional number formats, a default sizeBy and colorBy, and a colour scale of sequential, diverging, or categorical by top-level group. Values sit on leaves; a group sums its children, so give values only to leaves and never to a group. A leaf may name a manifest source id, which offers Open file through the allowlisted open-source action. The person can switch size and colour and zoom into a group without revising the Canvas; use startNodeId to open a static export at a chosen node.",
+        "A hierarchy is a treemap: nodes that name a parent (one root, no cycles), a list of measures with ids, labels, and optional number formats, a default sizeBy and colorBy, and a colour scale of sequential, diverging, or categorical by top-level group. Values sit on leaves; a group sums its children, so give values only to leaves and never to a group. A leaf may name a manifest source id, which offers Open file through the allowlisted open-source action. The person can switch size and colour and zoom into a group without revising the artifact; use startNodeId to open a static export at a chosen node.",
     },
     heatmap: {
       use: "A grid coloured by value: a matrix, or a calendar of daily readings.",
       detail:
-        "A grid coloured by value is a heatmap with a layout of matrix or calendar. A matrix names its rows and columns and carries a cell per coordinate with a value and an optional short note; a coordinate you do not list reads as missing, not as zero, and the person can sort the rows by their total without revising the Canvas. A calendar carries one reading per date and reads as a week grid. Both take an optional format and a scale of sequential or diverging.",
+        "A grid coloured by value is a heatmap with a layout of matrix or calendar. A matrix names its rows and columns and carries a cell per coordinate with a value and an optional short note; a coordinate you do not list reads as missing, not as zero, and the person can sort the rows by their total without revising the artifact. A calendar carries one reading per date and reads as a week grid. Both take an optional format and a scale of sequential or diverging.",
     },
     design: {
       use: "Finished-looking app screens, a website or landing page, or a slide deck.",
       detail:
-        'A finished-looking design is a design block: app screens, a website or landing page, a slide deck, or a document such as an article, spec, or design system. Pick one size for the block (phone 390x844, tablet 820x1180, desktop 1440x900, slide 1920x1080, or document, as wide as the Canvas and as tall as its content), put shared CSS in styles, and write each screen, slide, or document section as a frame of static HTML. Link frames with href="#frameId"; a link may only name a frame or a section, and data-octant-transition="fade" or "push" on a link to a frame sets the motion Play moves there with (none is a cut). Frames run no JavaScript and load nothing: no script, event handlers, external links, remote images, fonts, or imports. Draw images with inline SVG, CSS gradients, or data:image URLs. A document is drawn in the workspace theme (theme workspace, its default; a device size defaults to none and keeps its own palette): it gets Octant\'s fonts and --oct-* colour tokens and the kit classes oct-article, oct-eyebrow, oct-lede, oct-grid, oct-card, oct-metrics with oct-metric (__label, __value, __delta--good or --bad), oct-badge (--accent, --success, --warn, --danger), oct-callout (--success, --warn, --danger), oct-table in oct-table-wrap, oct-code, and oct-tabs (radio inputs with labels, then one div.oct-tab-panel per tab, at most eight tabs). In a document, use the kit and tokens rather than your own colours or fonts, and never size anything with vh. Make a device design look finished: real copy, a clear type scale, and a deliberate palette. Lay a slide out in fixed pixels at its 1920x1080 size, never in vh or vw, with the slide kit (section.oct-slide and its layouts; describe with guide "deck"): body text at or above 32px, titles 64 to 96px, one idea per slide, and the same header and footer in the same place on every slide. A website or landing page is a desktop design whose page has its real sections in order (header, hero, features, proof, call to action, footer) in real copy. A UI kit\'s component sheet is a document with theme none that shows each control in its rest, hover, focus, disabled, and error states, each labelled. Describe design to get a phone flow, a deck, a themed spec, and a running cart. For a slide deck, put the speaker notes in each frame\'s notes field: short plain text, a sentence or two per slide. The presenter reads them in Present, and a share, a public link, and an export drop them.',
+        'A finished-looking design is a design block: app screens, a website or landing page, a slide deck, or a document such as an article, spec, or design system. Pick one size for the block (phone 390x844, tablet 820x1180, desktop 1440x900, slide 1920x1080, or document, as wide as the artifact and as tall as its content), put shared CSS in styles, and write each screen, slide, or document section as a frame of static HTML. Link frames with href="#frameId"; a link may only name a frame or a section, and data-octant-transition="fade" or "push" on a link to a frame sets the motion Play moves there with (none is a cut). Frames run no JavaScript and load nothing: no script, event handlers, external links, remote images, fonts, or imports. Draw images with inline SVG, CSS gradients, or data:image URLs. A document is drawn in the workspace theme (theme workspace, its default; a device size defaults to none and keeps its own palette): it gets Octant\'s fonts and --oct-* colour tokens and the kit classes oct-article, oct-eyebrow, oct-lede, oct-grid, oct-card, oct-metrics with oct-metric (__label, __value, __delta--good or --bad), oct-badge (--accent, --success, --warn, --danger), oct-callout (--success, --warn, --danger), oct-table in oct-table-wrap, oct-code, and oct-tabs (radio inputs with labels, then one div.oct-tab-panel per tab, at most eight tabs). In a document, use the kit and tokens rather than your own colours or fonts, and never size anything with vh. Make a device design look finished: real copy, a clear type scale, and a deliberate palette. Lay a slide out in fixed pixels at its 1920x1080 size, never in vh or vw, with the slide kit (section.oct-slide and its layouts; describe with guide "deck"): body text at or above 32px, titles 64 to 96px, one idea per slide, and the same header and footer in the same place on every slide. A website or landing page is a desktop design whose page has its real sections in order (header, hero, features, proof, call to action, footer) in real copy. A UI kit\'s component sheet is a document with theme none that shows each control in its rest, hover, focus, disabled, and error states, each labelled. Describe design to get a phone flow, a deck, a themed spec, and a running cart. For a slide deck, put the speaker notes in each frame\'s notes field: short plain text, a sentence or two per slide. The presenter reads them in Present, and a share, a public link, and an export drop them.',
     },
     "bar-list": {
       use: "A ranking, such as hottest files or slowest tests.",
@@ -757,16 +757,16 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     },
     table: {
       use: "Typed columns and rows the person can sort and filter.",
-      detail: `A table is columns of a declared type (text, number, boolean, date, status) and rows that list one value per column in the same order. A column may take an optional format and an optional display: text (the plain reading), bar (an in-cell bar whose length is the value's share of the column's largest reading), heat (a tint on the shared sequential scale), or status (the value shown as a badge). The value is always shown, so bar and heat add a mark without replacing the reading; the person can sort, filter, and hide columns without revising the Canvas. A text column whose values read as a path is drawn with the shared path style. A row may instead be { id, cells } with a short id unique in the table; people can comment on a row only when it has an id, and the comment stays on that id, so keep a row's id when you revise it and give a new row a new id. From Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)} a table may instead read a range of a spreadsheet in the same Canvas through sourceSheet { blockId, sheetId, range such as A1:D20 or a name }: the host writes the columns, named and typed as the sheet has them, and the rows, each keeping its sheet row's id, every time the Canvas is saved, so send one placeholder column and rows []; a reader opens the rows behind it with every column of the sheet.`,
+      detail: `A table is columns of a declared type (text, number, boolean, date, status) and rows that list one value per column in the same order. A column may take an optional format and an optional display: text (the plain reading), bar (an in-cell bar whose length is the value's share of the column's largest reading), heat (a tint on the shared sequential scale), or status (the value shown as a badge). The value is always shown, so bar and heat add a mark without replacing the reading; the person can sort, filter, and hide columns without revising the artifact. A text column whose values read as a path is drawn with the shared path style. A row may instead be { id, cells } with a short id unique in the table; people can comment on a row only when it has an id, and the comment stays on that id, so keep a row's id when you revise it and give a new row a new id. From artifact schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)} a table may instead read a range of a spreadsheet in the same artifact through sourceSheet { blockId, sheetId, range such as A1:D20 or a name }: the host writes the columns, named and typed as the sheet has them, and the rows, each keeping its sheet row's id, every time the artifact is saved, so send one placeholder column and rows []; a reader opens the rows behind it with every column of the sheet.`,
     },
     metric: {
       use: "Headline numbers, gathered into a tile row.",
-      detail: `Headline numbers are metric blocks. Give each a label and a value, and add an optional format, unit, delta, a goodDirection of up, down, or neutral so a delta's tone is never guessed, a caption, and a sparkline of at most 256 recent readings. A target (a budget or goal in the value's own unit) with a goodDirection of up or down draws the value in the success or danger tone by which side of the target it is on, and the tile says so in words. Consecutive metric blocks are gathered into a responsive tile row of two to four tiles. From Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)} a metric may read its value from a spreadsheet in the same Canvas through sourceSheet { blockId, sheetId, range, total? }: one cell such as B14, or a range with a total of sum, average, count, min, or max; the host writes the value every time the Canvas is saved, and a reader opens the rows behind it.`,
+      detail: `Headline numbers are metric blocks. Give each a label and a value, and add an optional format, unit, delta, a goodDirection of up, down, or neutral so a delta's tone is never guessed, a caption, and a sparkline of at most 256 recent readings. A target (a budget or goal in the value's own unit) with a goodDirection of up or down draws the value in the success or danger tone by which side of the target it is on, and the tile says so in words. Consecutive metric blocks are gathered into a responsive tile row of two to four tiles. From artifact schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)} a metric may read its value from a spreadsheet in the same artifact through sourceSheet { blockId, sheetId, range, total? }: one cell such as B14, or a range with a total of sum, average, count, min, or max; the host writes the value every time the artifact is saved, and a reader opens the rows behind it.`,
     },
     "code-excerpt": {
       use: "Code, or a Mermaid diagram you already have, which the host imports as a typed diagram.",
       detail:
-        "A Mermaid diagram you already have may be passed as a code-excerpt block with language mermaid: the host translates a flowchart or graph (any direction, drawn down or right; [ ] process, { } decision, ([ ]) or (( )) terminator, [( )] database, ( ) plain; {{ }}, [[ ]], [/ /], and [\\ \\] as a process whose detail names the shape; -->, ==>, ---, and -.-> links with labels; <--> as an arrow each way; a & b lists; nested subgraphs), a sequenceDiagram (participants, actors, messages, notes beside one participant or over two, activate and deactivate or + and -, nested; loop, alt and else, opt, and par and and as notes on the first and last message of each part; a box as a note naming its participants), a stateDiagram (transitions, [*] start and end, aliases, descriptions, composite states), an erDiagram (relationships with cardinalities, attributes, PK), or a mindmap into the matching typed block under the same blockId. Styling (classDef, class, style, linkStyle, :::class, %%{init}%%, a sequence rect) is dropped for the Canvas theme, and so is a flowchart click line. Anything else, such as a classDiagram or another diagram type, critical or break, or another shape or link, keeps the code block, and the result's mermaid list says which blocks were imported and why any were not. Mermaid itself is never drawn.",
+        "A Mermaid diagram you already have may be passed as a code-excerpt block with language mermaid: the host translates a flowchart or graph (any direction, drawn down or right; [ ] process, { } decision, ([ ]) or (( )) terminator, [( )] database, ( ) plain; {{ }}, [[ ]], [/ /], and [\\ \\] as a process whose detail names the shape; -->, ==>, ---, and -.-> links with labels; <--> as an arrow each way; a & b lists; nested subgraphs), a sequenceDiagram (participants, actors, messages, notes beside one participant or over two, activate and deactivate or + and -, nested; loop, alt and else, opt, and par and and as notes on the first and last message of each part; a box as a note naming its participants), a stateDiagram (transitions, [*] start and end, aliases, descriptions, composite states), an erDiagram (relationships with cardinalities, attributes, PK), or a mindmap into the matching typed block under the same blockId. Styling (classDef, class, style, linkStyle, :::class, %%{init}%%, a sequence rect) is dropped for the artifact theme, and so is a flowchart click line. Anything else, such as a classDiagram or another diagram type, critical or break, or another shape or link, keeps the code block, and the result's mermaid list says which blocks were imported and why any were not. Mermaid itself is never drawn.",
     },
     tabs: {
       use: "A long document arranged in labelled tabs.",
@@ -779,7 +779,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     dashboard: {
       use: "A KPI dashboard grid that places metric, progress, status, chart, and table blocks.",
       detail:
-        "A KPI dashboard is a dashboard block: a title that names the region, an optional number of columns from 1 to 4 (four when absent), and up to 24 cells, each naming the blockId of a metric, progress, status, chart, or table block elsewhere in the same Canvas, with an optional span of columns. Write the placed blocks as ordinary blocks and list them in reading order; each block sits in at most one cell, tab, or track, and a dashboard never places another dashboard, tabs, or columns. A tile takes one column and a chart or table two unless you give a span no wider than the grid. The grid is drawn where the dashboard sits and collapses to one column in a narrow dock or on a phone, in cell order. From Canvas schema version 42, when the dashboard's charts all draw from one sheet through sourceSheet, filters may name up to three of that sheet's column ids: the reader picks a value in each, every chart drawn from the sheet redraws over the rows holding it, and every other cell says the filters do not apply. What the reader picks is never saved, and a share starts unfiltered.",
+        "A KPI dashboard is a dashboard block: a title that names the region, an optional number of columns from 1 to 4 (four when absent), and up to 24 cells, each naming the blockId of a metric, progress, status, chart, or table block elsewhere in the same artifact, with an optional span of columns. Write the placed blocks as ordinary blocks and list them in reading order; each block sits in at most one cell, tab, or track, and a dashboard never places another dashboard, tabs, or columns. A tile takes one column and a chart or table two unless you give a span no wider than the grid. The grid is drawn where the dashboard sits and collapses to one column in a narrow dock or on a phone, in cell order. From artifact schema version 42, when the dashboard's charts all draw from one sheet through sourceSheet, filters may name up to three of that sheet's column ids: the reader picks a value in each, every chart drawn from the sheet redraws over the rows holding it, and every other cell says the filters do not apply. What the reader picks is never saved, and a share starts unfiltered.",
     },
   };
 
@@ -788,7 +788,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
  * so an agent chooses a tier before it chooses a block kind.
  */
 const TIER_GUIDE =
-  'A Canvas carries work in three tiers; use the lowest tier that delivers the result, and mix them in one Canvas when the work needs it. 1. Typed blocks (headings, text, tables, metrics, charts, plans, the diagram kinds, and tabs and columns to arrange them) carry data: people comment on them, a revision edits them, and a share keeps their structure. 2. A static design frame carries the look: a design block of HTML and CSS that runs nothing, either a document in the workspace theme (an article, a spec, a design system) or screens and slides at a device size. 3. A running design frame carries behaviour: a design with "runsScript": true, for a prototype whose state changes as the person uses it. Describe design for the frame kit classes, how a frame shows real images, the limits a running frame keeps, and a finished example of each frame tier.';
+  'An artifact carries work in three tiers; use the lowest tier that delivers the result, and mix them in one artifact when the work needs it. 1. Typed blocks (headings, text, tables, metrics, charts, plans, the diagram kinds, and tabs and columns to arrange them) carry data: people comment on them, a revision edits them, and a share keeps their structure. 2. A static design frame carries the look: a design block of HTML and CSS that runs nothing, either a document in the workspace theme (an article, a spec, a design system) or screens and slides at a device size. 3. A running design frame carries behaviour: a design with "runsScript": true, for a prototype whose state changes as the person uses it. Describe design for the frame kit classes, how a frame shows real images, the limits a running frame keeps, and a finished example of each frame tier.';
 
 const RECIPE_GUIDE =
   'Match the request to a document recipe before inventing a shape: "write a plan" uses implementation-plan, "plan a trip, route, or itinerary" uses route-itinerary, "write a memo or a one-page report" uses memo, "review this PR" uses code-review, "summarise research" uses research-brief, "decide between designs" uses architecture-review, "write an article" uses article, "make slides" uses slide-deck, "show the key numbers" uses dashboard, "design or redesign a website or landing page" uses design-prototype at desktop size with the page\'s real sections, "redesign an existing website" uses website-redesign, "pitch a product or a game" uses design-brief, "show the design system" uses design-system, "a UI kit or component sheet" uses ui-kit, "diagram the architecture or how the system fits together" uses architecture-diagram, "a prototype I can try" uses clickable-prototype, and "redesign the whole app window" uses app-redesign-prototype. A design slot names the size it is drawn at. Fill a recipe\'s roles from block kinds that exist today, and do not invent a block kind the catalogue does not have.';
@@ -804,18 +804,18 @@ const DESIGN_PROTOTYPE_GUIDANCE =
  * How a running design becomes an animation the person records, and how it
  * reads the Canvas's own tables and sheets. It is sent with describe only.
  */
-const DESIGN_MOTION_DATA_GUIDANCE = `For an animation (an explainer, a product teaser, an animated chart), make a running design that plays by itself from the moment the page loads and give it "motion": {"seconds": 8}, its length in whole seconds, at most ${String(CANVAS_MAX_DESIGN_MOTION_SECONDS)}. In the desktop app the person records it to a video of exactly that length, and the library lists it as a video. Under prefers-reduced-motion, show its last state without moving. For a calculator, planner, or explorer that works on the person's own numbers, name each table or sheet of this Canvas it reads in "data": [{"name": "sales", "blockId": "the table's block id"}] (lowercase names, at most ${String(CANVAS_MAX_DESIGN_DATA_SOURCES)}) and read it in the script with octant.data("sales"). A table arrives as {kind: "table", columns, rows}, each row an object keyed by column id; a sheet as {kind: "sheet", title, sheets: [{name, columns, rows}]}, with its formulas already worked out. The values are a frozen copy taken when the page is drawn, and the page cannot change them; revise the table or sheet to change the numbers.`;
+const DESIGN_MOTION_DATA_GUIDANCE = `For an animation (an explainer, a product teaser, an animated chart), make a running design that plays by itself from the moment the page loads and give it "motion": {"seconds": 8}, its length in whole seconds, at most ${String(CANVAS_MAX_DESIGN_MOTION_SECONDS)}. In the desktop app the person records it to a video of exactly that length, and the library lists it as a video. Under prefers-reduced-motion, show its last state without moving. For a calculator, planner, or explorer that works on the person's own numbers, name each table or sheet of this artifact it reads in "data": [{"name": "sales", "blockId": "the table's block id"}] (lowercase names, at most ${String(CANVAS_MAX_DESIGN_DATA_SOURCES)}) and read it in the script with octant.data("sales"). A table arrives as {kind: "table", columns, rows}, each row an object keyed by column id; a sheet as {kind: "sheet", title, sheets: [{name, columns, rows}]}, with its formulas already worked out. The values are a frozen copy taken when the page is drawn, and the page cannot change them; revise the table or sheet to change the numbers.`;
 
 /** How a design defines a component once and places it many times. */
 const DESIGN_COMPONENT_GUIDANCE =
-  'For a part that repeats (a card, a button, a list row, a nav item), define it once in the design\'s "components": [{ "componentId": "card", "name": "Card", "html": one element of static markup, "exposes": ["background", "width"] }], mark each element that holds text the copies differ in with data-octant-slot="title" and the like, and place a copy in a frame as that element with data-octant-component="card", a data-octant-id of its own, and its own text in each slot. Octant draws every copy again from its component whenever the Canvas is saved: a copy keeps its slots\' content and the style properties its component exposes, and takes everything else, so change a component\'s html once to change every copy. Write a copy\'s slots and exposed styles only; a component holds no script and places no other component, and a copy sits inside no other copy. Remove data-octant-component from a copy to make it ordinary markup again.';
+  'For a part that repeats (a card, a button, a list row, a nav item), define it once in the design\'s "components": [{ "componentId": "card", "name": "Card", "html": one element of static markup, "exposes": ["background", "width"] }], mark each element that holds text the copies differ in with data-octant-slot="title" and the like, and place a copy in a frame as that element with data-octant-component="card", a data-octant-id of its own, and its own text in each slot. Octant draws every copy again from its component whenever the artifact is saved: a copy keeps its slots\' content and the style properties its component exposes, and takes everything else, so change a component\'s html once to change every copy. Write a copy\'s slots and exposed styles only; a component holds no script and places no other component, and a copy sits inside no other copy. Remove data-octant-component from a copy to make it ordinary markup again.';
 
 /**
  * How to build a whole app window as a running prototype without one giant
  * call. The numbers come from the contract so the guidance cannot drift from
  * what the host accepts.
  */
-const DESIGN_APP_WINDOW_GUIDANCE = `For a whole app window (sidebar, threads, panes, tabs, settings), use size desktop (1440x900) with "runsScript": true, and build it in steps instead of one huge call. First create the Canvas with the shell: the shared styles (put colours on :root as CSS variables such as --accent, so changing one variable recolours everything) and one frame holding the window's layout and its script. Then add each screen or pane with a revise that sends designEdits instead of blocks: [{"blockId": "...", "frames": [a complete frame to add, or to replace the frame with the same frameId], "styles": "the whole stylesheet, only if it changed", "removeFrameIds": []}] with the expectedSequence you last saw. Every other block and frame stays as it is. A frame and the stylesheet each hold at most ${String(CANVAS_MAX_DESIGN_MARKUP_LENGTH)} characters, and all the text in a Canvas at most 256 KiB, so give each large screen its own frame. Keep state without a framework: one state object, one render() that writes the state to the page (set aria-current, aria-selected, or hidden on elements, and set CSS variables on document.documentElement), and one click listener on document that reads data-* attributes, updates state, and calls render(); a colour picker is an input type=color whose input event sets state.accent and calls render(). A script in any frame runs once when the page loads, and every frame is in the page, so the script can reach elements in all of them. Move between whole screens with href="#frameId". Describe design returns a working window to start from. Preview after the first step, then after the last.`;
+const DESIGN_APP_WINDOW_GUIDANCE = `For a whole app window (sidebar, threads, panes, tabs, settings), use size desktop (1440x900) with "runsScript": true, and build it in steps instead of one huge call. First create the artifact with the shell: the shared styles (put colours on :root as CSS variables such as --accent, so changing one variable recolours everything) and one frame holding the window's layout and its script. Then add each screen or pane with a revise that sends designEdits instead of blocks: [{"blockId": "...", "frames": [a complete frame to add, or to replace the frame with the same frameId], "styles": "the whole stylesheet, only if it changed", "removeFrameIds": []}] with the expectedSequence you last saw. Every other block and frame stays as it is. A frame and the stylesheet each hold at most ${String(CANVAS_MAX_DESIGN_MARKUP_LENGTH)} characters, and all the text in an artifact at most 256 KiB, so give each large screen its own frame. Keep state without a framework: one state object, one render() that writes the state to the page (set aria-current, aria-selected, or hidden on elements, and set CSS variables on document.documentElement), and one click listener on document that reads data-* attributes, updates state, and calls render(); a colour picker is an input type=color whose input event sets state.accent and calls render(). A script in any frame runs once when the page loads, and every frame is in the page, so the script can reach elements in all of them. Move between whole screens with href="#frameId". Describe design returns a working window to start from. Preview after the first step, then after the last.`;
 
 function blockGuide(): Readonly<Record<string, string>> {
   return Object.fromEntries(
@@ -850,7 +850,7 @@ const BRAND_KIT_GUIDANCE =
  * not the deck or the document would leave them looking like two products.
  */
 const DESIGN_SYSTEM_GUIDANCE =
-  'This Project has a design system, returned as designSystem: its file path, its name, and its tokens as brand. Every design you make here follows it: a document (size "document"), a slide deck (size "slide", and the deck block that presents those frames), a website, app screens, a UI kit, a flow\'s screens. Set "theme": "brand" and "brand" to designSystem.brand unchanged (copy the whole object; do not invent colours or fonts), and style from the --brand-<token> custom properties (for example var(--brand-color-primary) and var(--brand-font-heading)); the kit classes pick up the colour, font, and radius roles. A design that runs script takes the brand the same way. Follow the written rules of the design system as well as its tokens: the file is in your context or can be read at designSystem.path. A Canvas you create here follows the design system on its own, so its charts, tables, metrics, and diagrams draw their series and accent colours from it (a "chart-1" to "chart-6" palette under colors, else its primary and secondary); title and label them in the design system\'s voice.';
+  'This Project has a design system, returned as designSystem: its file path, its name, and its tokens as brand. Every design you make here follows it: a document (size "document"), a slide deck (size "slide", and the deck block that presents those frames), a website, app screens, a UI kit, a flow\'s screens. Set "theme": "brand" and "brand" to designSystem.brand unchanged (copy the whole object; do not invent colours or fonts), and style from the --brand-<token> custom properties (for example var(--brand-color-primary) and var(--brand-font-heading)); the kit classes pick up the colour, font, and radius roles. A design that runs script takes the brand the same way. Follow the written rules of the design system as well as its tokens: the file is in your context or can be read at designSystem.path. An artifact you create here follows the design system on its own, so its charts, tables, metrics, and diagrams draw their series and accent colours from it (a "chart-1" to "chart-6" palette under colors, else its primary and secondary); title and label them in the design system\'s voice.';
 
 function projectBrandFields(projectBrand: CanvasProjectBrand | undefined) {
   if (projectBrand === undefined) return {};
@@ -919,18 +919,18 @@ export function canvasToolDescription(
           ? "this run's checkout"
           : "this Code thread's checkout";
   return [
-    `Create, read, or revise an Octant Canvas: a structured, revisable document bound to ${where}.`,
-    "Deliver work as a Canvas rather than as a long reply whenever the answer is something the user will keep, share, present, or come back to: a report, memo, plan, map, spec, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar Canvas reply in one or two sentences saying what it holds, without repeating its content.",
-    "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: a Canvas choice block), and conversation. When in doubt, make the Canvas; the user may ask for plain text.",
+    `Create, read, or revise an Octant artifact: a structured, revisable document bound to ${where}.`,
+    "Deliver work as an artifact rather than a long reply whenever the user will keep, share, present, or come back to it: a report, memo, plan, map, spec, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar artifact, reply in one or two sentences saying what it holds.",
+    "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: an artifact choice block), and conversation. When in doubt, make the artifact; the user may ask for plain text.",
     scope === "run"
-      ? "When the request iterates on earlier work, revise the existing Canvas instead of creating another: list returns this run's Canvases, and read returns one's current blocks and sequence."
-      : "When the request iterates on earlier work, revise the thread's existing Canvas instead of creating another: list returns this thread's Canvases, and read returns one's current blocks and sequence.",
+      ? "When the request iterates on earlier work, revise the existing artifact instead of creating another: list returns this run's artifacts, and read returns one's current blocks and sequence."
+      : "When the request iterates on earlier work, revise the thread's existing artifact instead of creating another: list returns this thread's artifacts, and read returns one's current blocks and sequence.",
     "Operations: describe, list, read, create, revise, preview, comment. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds, their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
     "Author the content in blocks, not in prompt. Use structured blocks rather than HTML, JavaScript, or CSS; only a design block's frames are HTML and CSS; they load nothing, and run script only in a design that declares it. Mermaid is never drawn; describe code-excerpt for how a Mermaid diagram you already have becomes a typed diagram. rich-text renders safe Markdown (lists, emphasis, tasks, links); use heading blocks for sections and typed blocks for data, tables, charts, or spreadsheets.",
-    "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Never claim the user read it or invent a download URL.",
+    "An artifact is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the artifact in its dock; the user can also select Open artifact. Never claim the user read it or invent a download URL.",
     "Choose where the thread shows it. A visualization that answers the current question goes inline, and so does a summary of findings that carry numbers, a trend, or a comparison (or screenshots from a visual review): a chart, a map, metrics, a small dashboard, a table, a diagram, a read-only plan, a compact choice, or an interactive visual as a document-size design. It shows above your reply, so do not describe it; reply with only what it does not already say. Longer documents, editable plans, long forms, mockups, and device-size designs stay in the sidebar (omit presentation); when shown as a card, presentationNote says why.",
-    "Revise with the canvasId, the last observed expectedSequence, and the complete replacement blocks; people edit Canvases too, so read before revising and keep their changes. Reference blocks require source ids already in the Canvas source manifest; create attaches no sources. Never invent file or artifact references.",
-    "Preview once after you create or revise a chart, treemap, design, or inline Canvas, revise to fix what its warnings or picture show, then reply. An unchanged document previews the same.",
+    "Revise with the canvasId, the last observed expectedSequence, and the complete replacement blocks; people edit artifacts too, so read before revising and keep their changes. Reference blocks require source ids already in the artifact source manifest; create attaches no sources. Never invent file or artifact references.",
+    "Preview once after you create or revise a chart, treemap, design, or inline artifact, revise to fix what its warnings or picture show, then reply. An unchanged document previews the same.",
   ].join(" ");
 }
 
@@ -1254,7 +1254,7 @@ function applyDesignEdits(
     const index = next.findIndex((block) => String(block.blockId) === edit.blockId);
     const design = next[index];
     if (design === undefined || design.kind !== "design") {
-      return { error: `${edit.blockId} is not a design in this Canvas.` };
+      return { error: `${edit.blockId} is not a design in this artifact.` };
     }
     const frames: unknown[] = [...design.frames];
     for (const frameId of edit.removeFrameIds ?? []) {
@@ -1441,7 +1441,7 @@ async function keepNamedImageFiles(
   if (target.mode === "chat" || target.project === undefined) {
     return {
       error:
-        "A Chat Canvas has no folder to keep a picture from; show a generated image with generatedImageId instead.",
+        "A Chat artifact has no folder to keep a picture from; show a generated image with generatedImageId instead.",
     };
   }
   const keep = options.port.keepImageFile;
@@ -1499,7 +1499,7 @@ function choiceCandidateRefusal(
           ? (candidate as Record<string, unknown>)["canvasId"]
           : undefined;
       if (typeof named !== "string" || !madeHere(named)) {
-        return `Choice block ${String(fields["blockId"])}: each candidate must name a Canvas this thread made.`;
+        return `Choice block ${String(fields["blockId"])}: each candidate must name an artifact this thread made.`;
       }
     }
   }
@@ -1593,9 +1593,9 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   try {
     raw = JSON.parse(inputJson);
   } catch {
-    return { error: "Canvas tool input is not valid JSON." };
+    return { error: "Artifact tool input is not valid JSON." };
   }
-  if (typeof raw !== "object" || raw === null) return { error: "Canvas tool input is invalid." };
+  if (typeof raw !== "object" || raw === null) return { error: "Artifact tool input is invalid." };
   const record = raw as Record<string, unknown>;
   const operation = record["operation"];
   if (operation === "describe") {
@@ -1630,12 +1630,12 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     const canvasId = record["canvasId"];
     return typeof canvasId === "string"
       ? { operation, canvasId }
-      : { error: "Reading a Canvas needs its canvasId." };
+      : { error: "Reading an artifact needs its canvasId." };
   }
   if (operation === "preview") {
     const canvasId = record["canvasId"];
     if (typeof canvasId !== "string") {
-      return { error: "A preview needs the canvasId of the Canvas to look at." };
+      return { error: "A preview needs the canvasId of the artifact to look at." };
     }
     const version = record["version"];
     if (
@@ -1682,13 +1682,13 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   if (operation !== "create" && operation !== "revise") {
     return {
       error:
-        "Canvas tool operation must be describe, list, read, create, revise, preview, or comment.",
+        "Artifact tool operation must be describe, list, read, create, revise, preview, or comment.",
     };
   }
   let designEdits: ReadonlyArray<CanvasDesignEdit> | undefined;
   if (record["designEdits"] !== undefined) {
     if (operation !== "revise")
-      return { error: "designEdits change a Canvas, so they belong to revise." };
+      return { error: "designEdits change an artifact, so they belong to revise." };
     if (record["blocks"] !== undefined || record["blockEdits"] !== undefined) {
       return { error: "Send blocks, designEdits, or blockEdits to revise, not more than one." };
     }
@@ -1699,7 +1699,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   let blockEdits: ReadonlyArray<CanvasBlockEdit> | undefined;
   if (record["blockEdits"] !== undefined) {
     if (operation !== "revise")
-      return { error: "blockEdits change a Canvas, so they belong to revise." };
+      return { error: "blockEdits change an artifact, so they belong to revise." };
     if (record["blocks"] !== undefined || record["spreadsheetEdits"] !== undefined) {
       return { error: "Send one of blocks, designEdits, blockEdits, or spreadsheetEdits." };
     }
@@ -1715,7 +1715,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     | undefined;
   if (record["spreadsheetEdits"] !== undefined) {
     if (operation !== "revise")
-      return { error: "spreadsheetEdits change a Canvas, so they belong to revise." };
+      return { error: "spreadsheetEdits change an artifact, so they belong to revise." };
     if (record["blocks"] !== undefined || record["mockupEdits"] !== undefined) {
       return {
         error: "Send one of blocks, designEdits, blockEdits, spreadsheetEdits, or mockupEdits.",
@@ -1733,7 +1733,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     | undefined;
   if (record["mockupEdits"] !== undefined) {
     if (operation !== "revise")
-      return { error: "mockupEdits change a Canvas, so they belong to revise." };
+      return { error: "mockupEdits change an artifact, so they belong to revise." };
     if (record["blocks"] !== undefined) {
       return { error: "Send blocks or mockupEdits to revise, not both." };
     }
@@ -1772,11 +1772,11 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     record["blocks"] === undefined;
   const blocks: unknown = hasPatchEdits || keepsBlocks ? [] : record["blocks"];
   if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits && !keepsBlocks)) {
-    return { error: "A Canvas needs at least one block." };
+    return { error: "An artifact needs at least one block." };
   }
   if (blocks.length > MAX_AUTHORED_BLOCKS) {
     return {
-      error: `A Canvas authoring call carries at most ${String(MAX_AUTHORED_BLOCKS)} blocks.`,
+      error: `An artifact authoring call carries at most ${String(MAX_AUTHORED_BLOCKS)} blocks.`,
     };
   }
   const decoded: CanvasBlock[] = [];
@@ -1788,7 +1788,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     } catch {
       // Naming the block that failed is what lets an author fix it; the
       // catalog itself is what refuses anything outside it.
-      return { error: `Block ${String(index + 1)} is not a Canvas block this host accepts.` };
+      return { error: `Block ${String(index + 1)} is not an artifact block this host accepts.` };
     }
     // A Mermaid code block is translated into the typed diagram it describes,
     // under the same block id, when it stays inside the imported subset. A
@@ -1817,7 +1817,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   }
   const presentation = record["presentation"];
   if (presentation !== undefined && presentation !== "inline" && presentation !== "sidebar") {
-    return { error: "A Canvas presentation is inline or sidebar." };
+    return { error: "An artifact presentation is inline or sidebar." };
   }
   const title = record["title"];
   const canvasId = record["canvasId"];
@@ -2009,7 +2009,7 @@ async function resolveChildCanvasTarget(options: {
   if (options.run.mode === "chat" || options.run.projectId === undefined) {
     return {
       kind: "refused",
-      error: "This run's workspace is unavailable, so no Canvas can be bound to it.",
+      error: "This run's workspace is unavailable, so no artifact can be bound to it.",
     };
   }
   const resolved = await options.port.resolveChildWorkspace({ runId: options.run.id });
@@ -2018,8 +2018,8 @@ async function resolveChildCanvasTarget(options: {
       kind: "refused",
       error:
         resolved.reason === "foreign-project"
-          ? "The Canvas Project is unavailable."
-          : "This run's workspace is unavailable, so no Canvas can be bound to it.",
+          ? "The artifact's Project is unavailable."
+          : "This run's workspace is unavailable, so no artifact can be bound to it.",
     };
   }
   const binding = resolved.binding;
@@ -2028,7 +2028,7 @@ async function resolveChildCanvasTarget(options: {
     binding.projectId !== options.run.projectId ||
     String(binding.workspace.projectId) !== options.run.projectId
   ) {
-    return { kind: "refused", error: "The Canvas Project is unavailable." };
+    return { kind: "refused", error: "The artifact's Project is unavailable." };
   }
   return {
     kind: "ready",
@@ -2167,7 +2167,7 @@ function canvasToolSet(options: {
       }
       if (options.scope === "run" && options.author === undefined) {
         return {
-          result: { error: "This run cannot be recorded as a Canvas author." },
+          result: { error: "This run cannot be recorded as an artifact author." },
           isError: true,
         };
       }
@@ -2215,11 +2215,11 @@ function canvasToolSet(options: {
         try {
           canvasId = decodeCanvasId(input.canvasId);
         } catch {
-          return { result: { error: "That Canvas is unavailable." }, isError: true };
+          return { result: { error: "That artifact is unavailable." }, isError: true };
         }
         const outcome = options.port.canvas.get(canvasId, target.context, target.project);
         if (outcome.kind !== "ready") {
-          return { result: { error: "That Canvas is unavailable." }, isError: true };
+          return { result: { error: "That artifact is unavailable." }, isError: true };
         }
         if (!readerMarked(options, canvasId)) {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
@@ -2287,7 +2287,7 @@ function canvasToolSet(options: {
         try {
           canvasId = decodeCanvasId(input.canvasId);
         } catch {
-          return { result: { error: "That Canvas is unavailable." }, isError: true };
+          return { result: { error: "That artifact is unavailable." }, isError: true };
         }
         const imagesInToolResults =
           options.port.imagesInToolResults?.({
@@ -2321,18 +2321,18 @@ function canvasToolSet(options: {
         try {
           canvasId = decodeCanvasId(input.canvasId);
         } catch {
-          return { result: { error: "That Canvas is unavailable." }, isError: true };
+          return { result: { error: "That artifact is unavailable." }, isError: true };
         }
         const current = options.port.canvas.get(canvasId, target.context, target.project);
         if (current.kind !== "ready") {
-          return { result: { error: "That Canvas is unavailable." }, isError: true };
+          return { result: { error: "That artifact is unavailable." }, isError: true };
         }
         // A comment speaks for the Canvas's own thread, as its revisions do:
         // another thread may read a Project's Canvas but not annotate it.
         if (String(current.version.definition.provenance.threadId) !== options.originThreadId) {
           return {
             result: {
-              error: "Only the thread that made this Canvas, and its agents, can comment on it.",
+              error: "Only the thread that made this artifact, and its agents, can comment on it.",
             },
             isError: true,
           };
@@ -2379,7 +2379,7 @@ function canvasToolSet(options: {
       ) {
         if (input.canvasId === undefined || input.expectedSequence === undefined) {
           return {
-            result: { error: "Revising a Canvas needs its id and the version being revised." },
+            result: { error: "Revising an artifact needs its id and the version being revised." },
             isError: true,
           };
         }
@@ -2387,18 +2387,18 @@ function canvasToolSet(options: {
         try {
           canvasId = decodeCanvasId(input.canvasId);
         } catch {
-          return { result: { error: "That Canvas is unavailable." }, isError: true };
+          return { result: { error: "That artifact is unavailable." }, isError: true };
         }
         const current = options.port.canvas.get(canvasId, target.context, target.project);
         if (current.kind !== "ready") {
-          return { result: { error: "That Canvas is unavailable." }, isError: true };
+          return { result: { error: "That artifact is unavailable." }, isError: true };
         }
         // The edits land on the blocks as they stand, so they must be the
         // version the author meant; a person's change in between is theirs.
         if (current.version.sequence !== input.expectedSequence) {
           return {
             result: {
-              error: `That Canvas is at sequence ${String(current.version.sequence)}, not ${String(input.expectedSequence)}. Read it and send the edits against its current sequence.`,
+              error: `That artifact is at sequence ${String(current.version.sequence)}, not ${String(input.expectedSequence)}. Read it and send the edits against its current sequence.`,
             },
             isError: true,
           };
@@ -2432,7 +2432,7 @@ function canvasToolSet(options: {
             const targetBlock = nextBlocks[idx];
             if (targetBlock === undefined || targetBlock.kind !== "spreadsheet") {
               return {
-                result: { error: `${patch.blockId} is not a spreadsheet in this Canvas.` },
+                result: { error: `${patch.blockId} is not a spreadsheet in this artifact.` },
                 isError: true,
               };
             }
@@ -2448,7 +2448,7 @@ function canvasToolSet(options: {
             const targetBlock = nextBlocks[idx];
             if (targetBlock === undefined || targetBlock.kind !== "mockup") {
               return {
-                result: { error: `${patch.blockId} is not a mockup in this Canvas.` },
+                result: { error: `${patch.blockId} is not a mockup in this artifact.` },
                 isError: true,
               };
             }
@@ -2485,7 +2485,7 @@ function canvasToolSet(options: {
           mode: target.mode,
           workspace: target.workspace,
           originThreadId: options.originThreadId,
-          title: input.title ?? "Canvas",
+          title: input.title ?? "Artifact",
           ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
           sourceManifest: [],
           requestedAuthority: documentAuthority(),
@@ -2582,7 +2582,7 @@ function canvasToolSet(options: {
 
       if (input.canvasId === undefined || input.expectedSequence === undefined) {
         return {
-          result: { error: "Revising a Canvas needs its id and the version being revised." },
+          result: { error: "Revising an artifact needs its id and the version being revised." },
           isError: true,
         };
       }
@@ -2698,9 +2698,9 @@ function canvasToolSet(options: {
 function noPictureSentence(reason: CanvasPreviewImageOmitted | undefined): string {
   const because =
     reason === "no-browser"
-      ? "this host has no browser to draw the Canvas"
+      ? "this host has no browser to draw the artifact"
       : reason === "no-renderer"
-        ? "this build carries no Canvas preview page"
+        ? "this build carries no artifact preview page"
         : reason === "render-failed"
           ? "the preview page did not settle or the screenshot failed"
           : reason === "provider-cannot-take-images"
@@ -2718,19 +2718,19 @@ const REQUESTED_CHANGES_GUIDANCE =
 // suggest, never in the tool's always-visible definition, which is kept under
 // a size budget.
 const SUGGESTION_PENDING_NOTE =
-  "Nothing changed yet: the person has this Canvas take your changes as suggestions, so your revision waits for them to accept or reject change by change. The Canvas stays at this sequence. Revise again against it to refine the suggestion (read shows the Canvas as you left it); that replaces the waiting suggestion. Tell the person what you suggested and that it waits for their review.";
+  "Nothing changed yet: the person has this artifact take your changes as suggestions, so your revision waits for them to accept or reject change by change. The artifact stays at this sequence. Revise again against it to refine the suggestion (read shows the artifact as you left it); that replaces the waiting suggestion. Tell the person what you suggested and that it waits for their review.";
 // A revision that changes nothing leaves no suggestion, and takes back the
 // one it would have replaced.
 const SUGGESTION_WITHDRAWN_NOTE =
-  "Nothing waits for the person: your revision changes nothing on the Canvas, so your earlier suggestion is withdrawn and the Canvas stays at this sequence. Tell the person if you meant to take it back; otherwise revise again with the changes you want them to review.";
+  "Nothing waits for the person: your revision changes nothing on the artifact, so your earlier suggestion is withdrawn and the artifact stays at this sequence. Tell the person if you meant to take it back; otherwise revise again with the changes you want them to review.";
 const SUGGESTION_NONE_NOTE =
-  "Nothing waits for the person: your revision changes nothing on the Canvas, so no suggestion was made and the Canvas stays at this sequence.";
+  "Nothing waits for the person: your revision changes nothing on the artifact, so no suggestion was made and the artifact stays at this sequence.";
 
 const SUGGESTIONS_GUIDANCE =
-  "The person has this Canvas take your changes as suggestions. Revise as usual: each revision is held for them to accept or reject change by change, and only what they accept is written. While a suggestion of yours waits, blocks show the Canvas as you left it and revising builds on it.";
+  "The person has this artifact take your changes as suggestions. Revise as usual: each revision is held for them to accept or reject change by change, and only what they accept is written. While a suggestion of yours waits, blocks show the artifact as you left it and revising builds on it.";
 
 const CHOICE_ANSWERS_GUIDANCE =
-  "These are the person's own saved answers to the decision forms in this Canvas. Treat them as their decision, not as approval of a gated action. A question marked stale was changed after it was answered: ask it again rather than assuming the old answer. acceptedRecommendation means the person agreed to your own suggestion.";
+  "These are the person's own saved answers to the decision forms in this artifact. Treat them as their decision, not as approval of a gated action. A question marked stale was changed after it was answered: ask it again rather than assuming the old answer. acceptedRecommendation means the person agreed to your own suggestion.";
 
 /**
  * A person's saved answers to the decision forms in a Canvas, as the Canvas
@@ -2914,7 +2914,7 @@ function canonical(value: unknown): string {
 }
 
 const CANVAS_READER_UNMARKED =
-  "That Canvas carries outside content, and this thread could not be marked with it, so it was not read. Try again.";
+  "That artifact carries outside content, and this thread could not be marked with it, so it was not read. Try again.";
 
 /** Whether the reader may be handed the Canvas: marked when it must be, or nothing to mark. */
 function readerMarked(
@@ -3004,7 +3004,7 @@ function previewToolResult(
       return {
         result: {
           error:
-            "Too many previews for this thread just now. Change the Canvas, then preview again.",
+            "Too many previews for this thread just now. Change the artifact, then preview again.",
         },
         isError: true,
       };

@@ -56,7 +56,7 @@ describe("asking the agent about a selection in a Canvas", () => {
       request: "Shorten this passage, keeping what it says.",
     });
     expect(prompt).toContain(
-      'In the Canvas "Q3 review" (canvasId 11111111-1111-4111-8111-111111111111, version 4), about this passage of block intro:',
+      'In the artifact "Q3 review" (canvasId 11111111-1111-4111-8111-111111111111, version 4), about this passage of block intro:',
     );
     expect(prompt).toContain("> We grew.\n> Costs fell.");
     expect(prompt).toContain("Request: Shorten this passage, keeping what it says.");

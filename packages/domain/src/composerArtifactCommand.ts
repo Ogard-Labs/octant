@@ -52,8 +52,8 @@ export function readComposerArtifactCommand(draft: string): ComposerArtifactComm
 export function composerArtifactRequest(command: ComposerArtifactCommand): string {
   const noun = MEANINGS[command.name].noun;
   return command.words === ""
-    ? `Make a ${noun} in a new Canvas.`
-    : `Make a ${noun} in a new Canvas: ${command.words}`;
+    ? `Make a ${noun} in a new artifact.`
+    : `Make a ${noun} in a new artifact: ${command.words}`;
 }
 
 /** What a command's row in the `/` list says it does. */

@@ -59,7 +59,7 @@ export function useThreadCanvasCards(input: ThreadCanvasCardsInput): ThreadCanva
       refreshKey,
       (next) => {
         if (next === undefined) {
-          setError("Canvas references are unavailable.");
+          setError("Artifact references are unavailable.");
           return;
         }
         setError(null);

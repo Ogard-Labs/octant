@@ -121,7 +121,7 @@ function threadState(overrides: Partial<CanvasRefreshThreadState> = {}): CanvasR
 function currentDefinition(): CanvasDefinition {
   return {
     schemaVersion: CANVAS_SCHEMA_VERSION,
-    title: "Test canvas",
+    title: "Test artifact",
     provenance: {
       mode: "chat",
       hostId: "local",
@@ -247,7 +247,7 @@ describe("createCanvasRefreshSourceResolver", () => {
     });
     expect(result.observedVersion).toMatchObject({ contentSha256: SHA_ONE, observedAt: now });
     if (result.status !== "ready") return;
-    expect(result.refreshedDefinition?.title).toBe("Test canvas");
+    expect(result.refreshedDefinition?.title).toBe("Test artifact");
     expect(result.refreshedDefinition?.blocks).toHaveLength(2);
     expect(result.refreshedDefinition?.blocks[0]).toMatchObject({
       kind: "heading",

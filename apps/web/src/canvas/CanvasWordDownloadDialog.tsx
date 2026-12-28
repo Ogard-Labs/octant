@@ -83,7 +83,7 @@ export function CanvasWordDownloadDialog(props: {
               ...(preview.kind === "ready" && preview.discarded > 0
                 ? ["Blocks from discarded directions stay in Octant."]
                 : []),
-              `To keep the layout, open version ${String(sequence)} and choose Print / Save PDF from More Canvas actions.`,
+              `To keep the layout, open version ${String(sequence)} and choose Print / Save PDF from More artifact actions.`,
             ]}
           >
             Text and tables stay editable.

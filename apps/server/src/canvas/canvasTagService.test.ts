@@ -83,7 +83,7 @@ function fixture(options: { readonly projectId: string | null; readonly threadHo
             schemaVersion: CANVAS_SCHEMA_VERSION,
             kind: "heading",
             level: 1,
-            text: "A bounded Canvas",
+            text: "A bounded artifact",
           },
         ],
       },

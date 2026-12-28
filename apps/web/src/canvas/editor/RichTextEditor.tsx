@@ -788,7 +788,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
         >
           <OctantListbox
             activeDescendantId={`${menuId}-${String(activeIndex)}`}
-            aria-label={menu.kind === "slash" ? "Insert" : "Canvases and threads you can name"}
+            aria-label={menu.kind === "slash" ? "Insert" : "Artifacts and threads you can name"}
             as="ul"
             className="thread-mention__list"
             id={menuId}

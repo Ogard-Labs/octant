@@ -156,14 +156,14 @@ function assertNoCredentialBearingUrl(value: string, path: string): void {
 
     // file: URLs disclose host filesystem locations even without credentials.
     if (parsed.protocol === "file:") {
-      reject("unsafe-payload", `Canvas export field ${path} contains a filesystem URL.`);
+      reject("unsafe-payload", `Artifact export field ${path} contains a filesystem URL.`);
     }
 
     // Any scheme may carry userinfo credentials (for example postgres://user:pass@host/db).
     if (parsed.username !== "" || parsed.password !== "") {
       reject(
         "unsafe-payload",
-        `Canvas export field ${path} contains a credential-bearing URL userinfo segment.`,
+        `Artifact export field ${path} contains a credential-bearing URL userinfo segment.`,
       );
     }
 
@@ -171,7 +171,7 @@ function assertNoCredentialBearingUrl(value: string, path: string): void {
       if (SECRET_KEY_PATTERN.test(key) || CREDENTIAL_QUERY_KEY_PATTERN.test(key)) {
         reject(
           "unsafe-payload",
-          `Canvas export field ${path} contains a credential-bearing URL query parameter.`,
+          `Artifact export field ${path} contains a credential-bearing URL query parameter.`,
         );
       }
     }
@@ -184,7 +184,7 @@ function assertNoCredentialBearingUrl(value: string, path: string): void {
         if (SECRET_KEY_PATTERN.test(key) || CREDENTIAL_QUERY_KEY_PATTERN.test(key)) {
           reject(
             "unsafe-payload",
-            `Canvas export field ${path} contains a credential-bearing URL fragment parameter.`,
+            `Artifact export field ${path} contains a credential-bearing URL fragment parameter.`,
           );
         }
       }
@@ -200,7 +200,7 @@ function assertNoSecretShape(value: unknown, path: string): void {
     if (SECRET_VALUE_PATTERN.test(value) || FILE_PATH_PATTERN.test(value)) {
       reject(
         "unsafe-payload",
-        `Canvas export field ${path} contains a forbidden secret or path shape.`,
+        `Artifact export field ${path} contains a forbidden secret or path shape.`,
       );
     }
     assertNoCredentialBearingUrl(value, path);
@@ -213,7 +213,10 @@ function assertNoSecretShape(value: unknown, path: string): void {
   if (typeof value === "object") {
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
       if (SECRET_KEY_PATTERN.test(key)) {
-        reject("unsafe-payload", `Canvas export field ${path}.${key} uses a forbidden secret key.`);
+        reject(
+          "unsafe-payload",
+          `Artifact export field ${path}.${key} uses a forbidden secret key.`,
+        );
       }
       assertNoSecretShape(entry, `${path}.${key}`);
     }
@@ -501,7 +504,7 @@ function sharedDesign(
   if (markup.some((text) => SECRET_VALUE_PATTERN.test(text))) {
     reject(
       "unsafe-payload",
-      `Canvas design ${block.blockId} holds what reads as a credential in its markup.`,
+      `Artifact design ${block.blockId} holds what reads as a credential in its markup.`,
     );
   }
   // A brand leaves as validated values: the same rule that admitted it to the
@@ -510,7 +513,7 @@ function sharedDesign(
   for (const [name, value] of Object.entries(design.brand ?? {})) {
     const refusal = designBrandTokenRefusal(name, value);
     if (refusal !== undefined) {
-      reject("unsafe-payload", `Canvas design ${block.blockId} brand ${refusal}.`);
+      reject("unsafe-payload", `Artifact design ${block.blockId} brand ${refusal}.`);
     }
   }
   // Everything about the design that is not markup is a value like any other
@@ -639,7 +642,7 @@ function sanitizeBlock(
       if (!markupAcknowledged) {
         return reject(
           "consent-required",
-          `Canvas design ${block.blockId} is markup, which is shared as written; sharing it needs that acknowledgement.`,
+          `Artifact design ${block.blockId} is markup, which is shared as written; sharing it needs that acknowledgement.`,
         );
       }
       return sharedDesign(block, images);
@@ -814,29 +817,32 @@ export function validateCanvasStaticExportRequest(input: {
   try {
     request = decodeCanvasStaticExportRequest(input.request);
   } catch {
-    reject("malformed-request", "Canvas static export request is malformed.");
+    reject("malformed-request", "Artifact static export request is malformed.");
   }
 
   if (!input.context.sharingEnabled) {
-    reject("sharing-disabled", "Canvas sharing is disabled; local Canvas use remains available.");
+    reject("sharing-disabled", "Artifact sharing is disabled; local use remains available.");
   }
   if (request.channel !== "static-export") {
-    reject("unsupported-channel", "Only static Canvas export is available in this slice.");
+    reject("unsupported-channel", "Only static artifact export is available in this slice.");
   }
   if (
     request.consent.acknowledgedOfflineSnapshot !== true ||
     request.consent.acknowledgedNoCredentials !== true
   ) {
-    reject("consent-required", "Canvas static export requires explicit dual consent.");
+    reject("consent-required", "Artifact static export requires explicit dual consent.");
   }
   if (request.consent.acknowledgedBy.kind !== "local-user") {
     reject(
       "consent-required",
-      "Canvas static export consent must be acknowledged by a local user.",
+      "Artifact static export consent must be acknowledged by a local user.",
     );
   }
   if (input.context.actor.kind !== "local-user") {
-    reject("consent-required", "Canvas static export requires an authenticated local-user caller.");
+    reject(
+      "consent-required",
+      "Artifact static export requires an authenticated local-user caller.",
+    );
   }
   if (
     request.consent.acknowledgedBy.kind !== input.context.actor.kind ||
@@ -844,23 +850,23 @@ export function validateCanvasStaticExportRequest(input: {
   ) {
     reject(
       "consent-required",
-      "Canvas static export consent must match the authenticated local-user caller.",
+      "Artifact static export consent must match the authenticated local-user caller.",
     );
   }
   if (String(request.canvasId) !== String(input.current.canvasId)) {
-    reject("scope-mismatch", "Canvas export does not match the Canvas identity.");
+    reject("scope-mismatch", "Artifact export does not match the artifact identity.");
   }
   if (String(request.versionId) !== String(input.current.versionId)) {
-    reject("scope-mismatch", "Canvas export does not match the Canvas version identity.");
+    reject("scope-mismatch", "Artifact export does not match the artifact version identity.");
   }
   if (request.expectedSequence !== input.current.sequence) {
-    reject("stale-version", "Canvas export expected sequence is stale.");
+    reject("stale-version", "Artifact export expected sequence is stale.");
   }
   if (
     request.hostId !== input.context.hostId ||
     request.hostId !== input.current.definition.provenance.hostId
   ) {
-    reject("scope-mismatch", "Canvas export host does not match the authoritative host.");
+    reject("scope-mismatch", "Artifact export host does not match the authoritative host.");
   }
   if (input.current.definition.provenance.projectId === null) {
     reject("scope-mismatch", THREAD_OWNED_SHARE_REFUSAL);
@@ -869,7 +875,7 @@ export function validateCanvasStaticExportRequest(input: {
     String(request.projectId) !== String(input.context.projectId) ||
     String(request.projectId) !== String(input.current.definition.provenance.projectId)
   ) {
-    reject("scope-mismatch", "Canvas export Project does not match the authoritative Project.");
+    reject("scope-mismatch", "Artifact export Project does not match the authoritative Project.");
   }
   return request;
 }
@@ -902,7 +908,7 @@ export function canvasShareImagesFor(
 // its thread has none, so sharing it is refused rather than given a Project
 // it does not belong to.
 const THREAD_OWNED_SHARE_REFUSAL =
-  "A Canvas that belongs to a Chat thread outside a Project cannot be shared.";
+  "An artifact that belongs to a Chat thread outside a Project cannot be shared.";
 
 /**
  * The blocks a share carries: every block but those of a discarded
@@ -1030,7 +1036,7 @@ export function buildCanvasStaticExportDocument(input: {
     !Number.isFinite(Date.parse(exportedAtRaw)) ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(exportedAtRaw)
   ) {
-    reject("malformed-request", "Canvas export timestamp is invalid.");
+    reject("malformed-request", "Artifact export timestamp is invalid.");
   }
   const exportedAt = exportedAtRaw as UtcTimestamp;
   const look = sharedLook(definition.designSystem);
@@ -1186,7 +1192,7 @@ function sharedLook(
   );
   for (const [name, value] of Object.entries(brand)) {
     const refusal = designBrandTokenRefusal(name, value);
-    if (refusal !== undefined) reject("unsafe-payload", `The Canvas look ${refusal}.`);
+    if (refusal !== undefined) reject("unsafe-payload", `The artifact look ${refusal}.`);
   }
   return brand;
 }
@@ -1222,7 +1228,7 @@ export function buildCanvasPublicShareDocument(input: {
     if (block.kind === "action") {
       reject(
         "unsafe-payload",
-        `Canvas action ${block.blockId} runs on this host, so a public link cannot carry it.`,
+        `Artifact action ${block.blockId} runs on this host, so a public link cannot carry it.`,
       );
     }
   }
@@ -1263,7 +1269,7 @@ export function buildCanvasPublicShareDocument(input: {
       ),
     );
   } catch {
-    return reject("unsafe-payload", "This Canvas holds something a public link cannot carry.");
+    return reject("unsafe-payload", "This artifact holds something a public link cannot carry.");
   }
 }
 

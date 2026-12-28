@@ -115,7 +115,6 @@ export interface ShellSidebarProps {
   readonly onRetryChat?: () => void;
   readonly settings: ShellSettings;
   readonly workspace: WindowWorkspace;
-  readonly onNewCoordinator?: () => void;
   readonly projectSection: ReactNode;
   /** The all-Projects collection shown as a second left sidebar. */
   readonly projectsDirectory?: ReactNode;
@@ -490,7 +489,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
                   <NewThreadButton
                     label="New thread"
                     navigationId={newThreadId}
-                    onNewCoordinator={props.onNewCoordinator}
                     onNewThread={newThread}
                     className="sidebar__new-thread"
                   />

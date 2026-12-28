@@ -82,7 +82,8 @@ export const CanvasShareAccessLogEvent = Schema.Struct({
   audienceLabel: Schema.optional(
     boundedNonEmptyText(128).check(
       Schema.makeFilter((value) => isCanvasShareSafeText(value), {
-        message: "Canvas share access-log audience labels must not contain secrets or host paths.",
+        message:
+          "Artifact share access-log audience labels must not contain secrets or host paths.",
       }),
     ),
   ),
