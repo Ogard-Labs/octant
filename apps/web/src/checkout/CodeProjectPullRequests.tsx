@@ -129,11 +129,11 @@ import {
 export { mergeabilityCopy, reviewCopy };
 
 const LIST_PAGE = 50;
-const SORT_STORAGE_KEY = "octant.code.pull-requests.sort";
-const GROUP_STORAGE_KEY = "octant.code.pull-requests.group-by-repository";
-const STATE_STORAGE_KEY = "octant.code.pull-requests.filter-state";
-const REPOSITORIES_STORAGE_KEY = "octant.code.pull-requests.repositories";
-const PINNED_STORAGE_KEY = "octant.code.pull-requests.pinned";
+const SORT_STORAGE_KEY = "octant.thread.checkout.pull-requests.sort";
+const GROUP_STORAGE_KEY = "octant.thread.checkout.pull-requests.group-by-repository";
+const STATE_STORAGE_KEY = "octant.thread.checkout.pull-requests.filter-state";
+const REPOSITORIES_STORAGE_KEY = "octant.thread.checkout.pull-requests.repositories";
+const PINNED_STORAGE_KEY = "octant.thread.checkout.pull-requests.pinned";
 
 function parseRepositories(value: string): ReadonlyArray<string> {
   try {

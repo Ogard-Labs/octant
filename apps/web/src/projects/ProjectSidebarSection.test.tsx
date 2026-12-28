@@ -199,7 +199,7 @@ describe("ProjectSidebarSection thread nesting", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.work.project-views.v1",
+      "octant.thread.folder.project-views.v1",
       JSON.stringify({
         activeViewId: "view-empty",
         views: [
@@ -396,7 +396,7 @@ describe("ProjectSidebarSection thread nesting", () => {
 
   it("reads and filters a separate folder Project View set", async () => {
     window.localStorage.setItem(
-      "octant.work.project-views.v1",
+      "octant.thread.folder.project-views.v1",
       JSON.stringify({
         activeViewId: "view-writing",
         views: [
@@ -432,7 +432,7 @@ describe("ProjectSidebarSection thread nesting", () => {
 
   it("tells the search which Projects the saved view shows, and nothing to narrow under All Projects", () => {
     window.localStorage.setItem(
-      "octant.work.project-views.v1",
+      "octant.thread.folder.project-views.v1",
       JSON.stringify({
         activeViewId: "view-writing",
         views: [
@@ -469,7 +469,7 @@ describe("ProjectSidebarSection thread nesting", () => {
     unmount();
 
     window.localStorage.setItem(
-      "octant.work.project-views.v1",
+      "octant.thread.folder.project-views.v1",
       JSON.stringify({ activeViewId: "all", views: [] }),
     );
     render(<ProjectSidebarSection {...props} />);
@@ -866,7 +866,7 @@ describe("ProjectSidebarSection archive", () => {
     const onRestore = vi.fn();
     const archivedProject = { ...memoryProjectA, lifecycle: "archived" as const };
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { lifecycle: "archived" } }),
     );
 
@@ -897,7 +897,7 @@ describe("ProjectSidebarSection archive", () => {
 
   it("leaves threads in no Project out of the Archived view and says when it has nothing", async () => {
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { lifecycle: "archived" } }),
     );
     const user = userEvent.setup();
@@ -2863,7 +2863,7 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.getByRole("radio", { name: "Rocket", checked: true })).toBeEnabled();
     expect(screen.getByRole("radio", { name: "Purple", checked: true })).toBeEnabled();
     await user.keyboard("{Escape}");
-    expect(window.localStorage.getItem("octant.code.project-views.v1")).toBeNull();
+    expect(window.localStorage.getItem("octant.thread.checkout.project-views.v1")).toBeNull();
     await user.type(name, " today");
     await user.click(create);
     expect(save).toHaveBeenLastCalledWith(
@@ -2874,7 +2874,7 @@ describe("ProjectSidebarSection code project views", () => {
       }),
     );
     expect(
-      JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}"),
+      JSON.parse(window.localStorage.getItem("octant.thread.checkout.project-views.v1") ?? "{}"),
     ).toMatchObject({
       views: [{ icon: "rocket", color: "purple" }],
     });
@@ -3081,7 +3081,7 @@ describe("ProjectSidebarSection code project views", () => {
 
     expect(screen.getByRole("button", { name: "Project view, Main" })).toBeVisible();
     expect(
-      JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}"),
+      JSON.parse(window.localStorage.getItem("octant.thread.checkout.project-views.v1") ?? "{}"),
     ).toMatchObject({ views: [{ name: "Main", icon: "code", color: "red" }] });
     expect(screen.getByRole("button", { name: "Collapse octant" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Collapse auroradocs" })).not.toBeInTheDocument();
@@ -3096,7 +3096,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "view-main",
         views: [
@@ -3150,7 +3150,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "all",
         views: [{ id: "view-main", name: "Main", projectIds: [codeProjectA.id] }],
@@ -3186,7 +3186,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "all",
         views: [{ id: "view-main", name: "Main", projectIds: [codeProjectA.id] }],
@@ -3263,7 +3263,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "all",
         views: [
@@ -3490,7 +3490,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           lifecycle: "active",
@@ -3546,7 +3546,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "all",
         views: [{ id: "view-main", name: "Main", projectIds: [codeProjectA.id] }],
@@ -3580,11 +3580,13 @@ describe("ProjectSidebarSection code project views", () => {
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown} ");
 
     expect(
-      JSON.parse(window.localStorage.getItem("octant.code.project-view-preferences.v1") ?? "{}"),
+      JSON.parse(
+        window.localStorage.getItem("octant.thread.checkout.project-view-preferences.v1") ?? "{}",
+      ),
     ).toMatchObject({ filters: { grouping: "none" } });
     expect(
-      JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}").views[0]
-        .filters,
+      JSON.parse(window.localStorage.getItem("octant.thread.checkout.project-views.v1") ?? "{}")
+        .views[0].filters,
     ).toBeUndefined();
   });
 
@@ -3629,7 +3631,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "view-main",
         views: [
@@ -3676,11 +3678,11 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.work.project-view-preferences.v1",
+      "octant.thread.folder.project-view-preferences.v1",
       JSON.stringify({ filters: { grouping: "none" } }),
     );
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { grouping: "status", lifecycle: "all" } }),
     );
 
@@ -3721,7 +3723,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           activity: "today",
@@ -3770,7 +3772,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { activity: "today", showEmptyProjects: false } }),
     );
 
@@ -3840,7 +3842,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { activity: "today" } }),
     );
 
@@ -3878,7 +3880,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { lifecycle: "archived", activity: "today" } }),
     );
     const archived = { ...codeProjectA, lifecycle: "archived" as const };
@@ -4009,7 +4011,7 @@ describe("ProjectSidebarSection search", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           lifecycle: "active",
@@ -4060,7 +4062,7 @@ describe("ProjectSidebarSection search", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           lifecycle: "active",
@@ -4108,7 +4110,7 @@ describe("ProjectSidebarSection search", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           lifecycle: "active",

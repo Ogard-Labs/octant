@@ -587,7 +587,7 @@ describe("App", () => {
       })),
     });
     const shell = checkoutShellBootstrap();
-    const key = `octant.code.project-destination.${projectId}`;
+    const key = `octant.thread.checkout.project-destination.${projectId}`;
     localStorage.removeItem(key);
     // A host seen for the first time reads as read; the thread moved after.
     createCheckoutThreadReadCursorStore().seedBaseline(0);
@@ -795,7 +795,7 @@ describe("App", () => {
       }
       return codeApi.execute(command, signal);
     };
-    const key = `octant.code.project-destination.${projectId}`;
+    const key = `octant.thread.checkout.project-destination.${projectId}`;
     localStorage.removeItem(key);
     try {
       render(

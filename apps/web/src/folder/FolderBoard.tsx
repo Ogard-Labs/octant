@@ -76,7 +76,7 @@ import {
 } from "./workBoardGrouping";
 import { ThreadBoardPullRequestSummaries } from "../threadBoard/ThreadBoardPullRequestSummaries";
 
-const GROUPING_STORAGE_KEY = "octant.work.board.grouping";
+const GROUPING_STORAGE_KEY = "octant.thread.folder.board.grouping";
 
 export interface FolderThreadOpenTarget {
   readonly threadId: ThreadId;

@@ -1,3 +1,4 @@
+import { THREAD_READ_KEYS } from "../threads/threadPreferenceMigration";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadReadSync } from "../threads/threadReadSync";
@@ -325,20 +326,9 @@ export function refreshActiveThreadView(
   };
 }
 
-/** Code keeps its own record, so Chat's cursors never read as Code's. */
-const CODE_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v2";
-const CODE_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v1";
-
 /**
- * Code's read cursors.
- *
- * The sequence is the host's, from the bootstrap: a thread's own version cannot
- * stand in for it, because a provider turn is journaled on a different
- * aggregate and moves neither the version nor `updatedAt`.
- *
- * The store itself is shared with Chat — unread is the same idea in both modes
- * — and survives a relaunch, so a thread the user read yesterday does not come
- * back unread today.
+ * Read positions use the host's sequence. A provider turn is journaled on a
+ * separate aggregate and can advance without changing the thread version.
  */
 export type CheckoutThreadReadCursorStore = ReadCursorStore<
   ThreadId | `project-reports:${ThreadId}`
@@ -349,8 +339,7 @@ export function createCheckoutThreadReadCursorStore(
   readSync?: ThreadReadSync,
 ): CheckoutThreadReadCursorStore {
   return createReadCursorStore<ThreadId | `project-reports:${ThreadId}`>({
-    storageKey: CODE_READ_CURSOR_STORAGE_KEY,
-    legacyStorageKey: CODE_LEGACY_READ_CURSOR_STORAGE_KEY,
+    ...THREAD_READ_KEYS.checkout,
     ...(storage === undefined ? {} : { storage }),
     ...(readSync === undefined ? {} : { sync: readSync.forMode(THREAD_ROUTE.checkout) }),
   });

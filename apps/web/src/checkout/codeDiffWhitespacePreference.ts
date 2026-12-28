@@ -1,6 +1,8 @@
+import { readThreadPreference } from "../threads/threadPreferenceMigration";
 import { useSyncExternalStore } from "react";
 
-export const CODE_DIFF_IGNORE_WHITESPACE_STORAGE_KEY = "octant.code.diff-ignore-whitespace.v1";
+export const CHECKOUT_DIFF_IGNORE_WHITESPACE_STORAGE_KEY =
+  "octant.thread.checkout.diff-ignore-whitespace.v1";
 
 /**
  * Whether this person reads diffs with whitespace ignored. It is one choice for
@@ -11,7 +13,7 @@ export function readCodeDiffIgnoreWhitespace(
   storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
 ): boolean {
   try {
-    return storage?.getItem(CODE_DIFF_IGNORE_WHITESPACE_STORAGE_KEY) === "true";
+    return readThreadPreference(storage, CHECKOUT_DIFF_IGNORE_WHITESPACE_STORAGE_KEY) === "true";
   } catch {
     return false;
   }
@@ -22,7 +24,7 @@ export function writeCodeDiffIgnoreWhitespace(
   storage: Pick<Storage, "setItem"> | undefined = defaultStorage(),
 ): void {
   try {
-    storage?.setItem(CODE_DIFF_IGNORE_WHITESPACE_STORAGE_KEY, String(ignore));
+    storage?.setItem(CHECKOUT_DIFF_IGNORE_WHITESPACE_STORAGE_KEY, String(ignore));
     unsaved = undefined;
   } catch {
     // Best-effort: the open views keep the in-memory choice.

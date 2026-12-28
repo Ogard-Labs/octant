@@ -96,7 +96,7 @@ function chooseProjectTree(): void {
 /** Keeps a filter on what threads are doing, as the filter menu saves it. */
 function filterOn(statuses: ReadonlyArray<string>): void {
   window.localStorage.setItem(
-    "octant.code.project-view-preferences.v1",
+    "octant.thread.checkout.project-view-preferences.v1",
     JSON.stringify({
       filters: {
         lifecycle: "active",
@@ -288,7 +288,7 @@ describe("folding the groups of the thread list", () => {
     expect(row("Pick a region")).toBeVisible();
     filtered.unmount();
 
-    window.localStorage.removeItem("octant.code.project-view-preferences.v1");
+    window.localStorage.removeItem("octant.thread.checkout.project-view-preferences.v1");
     render(sidebar({ projectViewsEnabled: true }));
     expect(heading("Needs you", 2)).toHaveAttribute("aria-expanded", "false");
   });

@@ -93,8 +93,8 @@ import { WorkerMark } from "../projects/coordinatorMarks";
 import { ProjectMark } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, useThreadAgeAt } from "../projects/threadRowShortAge";
 
-const GROUPING_STORAGE_KEY = "octant.code.board.grouping";
-const LAYOUT_STORAGE_KEY = "octant.code.board.layout";
+const GROUPING_STORAGE_KEY = "octant.thread.checkout.board.grouping";
+const LAYOUT_STORAGE_KEY = "octant.thread.checkout.board.layout";
 
 type CodeBoardLayout = "board" | "list";
 const BOARD_LAYOUTS: ReadonlyArray<{ readonly value: CodeBoardLayout; readonly label: string }> = [

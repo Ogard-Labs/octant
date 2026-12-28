@@ -1,3 +1,4 @@
+import { readThreadPreference } from "../threads/threadPreferenceMigration";
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectType } from "@octant/contracts/projects";
@@ -39,8 +40,8 @@ export type {
   ProjectViewThreadLike,
 };
 
-export const CODE_PROJECT_VIEWS_STORAGE_KEY = "octant.code.project-views.v1";
-export const WORK_PROJECT_VIEWS_STORAGE_KEY = "octant.work.project-views.v1";
+export const CHECKOUT_PROJECT_VIEWS_STORAGE_KEY = "octant.thread.checkout.project-views.v1";
+export const FOLDER_PROJECT_VIEWS_STORAGE_KEY = "octant.thread.folder.project-views.v1";
 export const ALL_PROJECT_VIEWS_STORAGE_KEY = "octant.all.project-views.v1";
 export const ALL_CODE_PROJECTS_VIEW_ID = "all";
 export const ALL_CODE_PROJECTS_VIEW_NAME = "All Projects";
@@ -86,8 +87,10 @@ export const CODE_PROJECT_VIEW_COLORS = [
 export type CodeProjectViewColor = (typeof CODE_PROJECT_VIEW_COLORS)[number];
 export const DEFAULT_CODE_PROJECT_VIEW_COLOR: CodeProjectViewColor = "neutral";
 
-export const CODE_PROJECT_VIEW_PREFERENCES_STORAGE_KEY = "octant.code.project-view-preferences.v1";
-export const WORK_PROJECT_VIEW_PREFERENCES_STORAGE_KEY = "octant.work.project-view-preferences.v1";
+export const CHECKOUT_PROJECT_VIEW_PREFERENCES_STORAGE_KEY =
+  "octant.thread.checkout.project-view-preferences.v1";
+export const FOLDER_PROJECT_VIEW_PREFERENCES_STORAGE_KEY =
+  "octant.thread.folder.project-view-preferences.v1";
 export const ALL_PROJECT_VIEW_PREFERENCES_STORAGE_KEY = "octant.all.project-view-preferences.v1";
 
 export interface CodeProjectView {
@@ -258,20 +261,20 @@ export function withSharedProjectViews(
 function projectViewStorageKey(mode: ProjectViewMode): string {
   if (mode === "all") return ALL_PROJECT_VIEWS_STORAGE_KEY;
   return mode === THREAD_ROUTE.checkout
-    ? CODE_PROJECT_VIEWS_STORAGE_KEY
-    : WORK_PROJECT_VIEWS_STORAGE_KEY;
+    ? CHECKOUT_PROJECT_VIEWS_STORAGE_KEY
+    : FOLDER_PROJECT_VIEWS_STORAGE_KEY;
 }
 
 function projectViewPreferencesStorageKey(mode: ProjectViewMode): string {
   if (mode === "all") return ALL_PROJECT_VIEW_PREFERENCES_STORAGE_KEY;
   return mode === THREAD_ROUTE.checkout
-    ? CODE_PROJECT_VIEW_PREFERENCES_STORAGE_KEY
-    : WORK_PROJECT_VIEW_PREFERENCES_STORAGE_KEY;
+    ? CHECKOUT_PROJECT_VIEW_PREFERENCES_STORAGE_KEY
+    : FOLDER_PROJECT_VIEW_PREFERENCES_STORAGE_KEY;
 }
 
 function readStoredValue(storage: Pick<Storage, "getItem">, key: string): unknown {
   try {
-    const raw = storage.getItem(key);
+    const raw = readThreadPreference(storage, key);
     return raw ? JSON.parse(raw) : undefined;
   } catch {
     return undefined;

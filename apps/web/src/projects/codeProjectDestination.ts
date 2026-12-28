@@ -1,9 +1,10 @@
+import { readThreadPreference } from "../threads/threadPreferenceMigration";
 import type { ProjectId } from "@octant/contracts/projects";
 
 export type CodeProjectDestination = "conversation" | "overview";
 
 function storageKey(projectId: ProjectId): string {
-  return `octant.code.project-destination.${String(projectId)}`;
+  return `octant.thread.checkout.project-destination.${String(projectId)}`;
 }
 
 export function rememberedProjectDestination(
@@ -11,7 +12,7 @@ export function rememberedProjectDestination(
   fallback: CodeProjectDestination = "conversation",
 ): CodeProjectDestination {
   try {
-    const stored = globalThis.localStorage?.getItem(storageKey(projectId));
+    const stored = readThreadPreference(globalThis.localStorage, storageKey(projectId));
     if (stored === "overview" || stored === "conversation") return stored;
     return fallback;
   } catch {

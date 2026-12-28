@@ -1,7 +1,7 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { describe, expect, it } from "vitest";
 import {
-  CODE_DIFF_LAYOUT_STORAGE_KEY,
+  CHECKOUT_DIFF_LAYOUT_STORAGE_KEY,
   clearCodeDiffLayout,
   readCodeDiffLayout,
   writeCodeDiffLayout,
@@ -33,10 +33,10 @@ describe("codeDiffLayoutPreference", () => {
     expect(readCodeDiffLayout(threadA, undefined)).toBeUndefined();
     writeCodeDiffLayout(threadA, "side-by-side", undefined);
     expect(
-      readCodeDiffLayout(threadA, memoryStorage({ [CODE_DIFF_LAYOUT_STORAGE_KEY]: "{broken" })),
+      readCodeDiffLayout(threadA, memoryStorage({ [CHECKOUT_DIFF_LAYOUT_STORAGE_KEY]: "{broken" })),
     ).toBeUndefined();
     expect(
-      readCodeDiffLayout(threadA, memoryStorage({ [CODE_DIFF_LAYOUT_STORAGE_KEY]: "[]" })),
+      readCodeDiffLayout(threadA, memoryStorage({ [CHECKOUT_DIFF_LAYOUT_STORAGE_KEY]: "[]" })),
     ).toBeUndefined();
     const refusing: Pick<Storage, "getItem" | "setItem"> = {
       getItem: () => {

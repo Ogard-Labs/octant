@@ -1,3 +1,4 @@
+import { THREAD_READ_KEYS } from "../threads/threadPreferenceMigration";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
 import type { ThreadUsageLimited, AggregateVersion } from "@octant/contracts";
@@ -267,15 +268,7 @@ export interface FolderlessThreadControllerOptions {
   readonly windowCapability?: string;
 }
 
-/** Chat keeps its own record, so Code's cursors never read as Chat's. */
-const FOLDERLESS_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v2";
-const FOLDERLESS_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v1";
-
-/**
- * Chat's read cursors. The store itself is shared with Code — unread is the
- * same idea in both modes — and survives a relaunch, so a thread the user read
- * yesterday does not come back unread today.
- */
+/** Thread read positions are scoped to the host and resource binding. */
 export type FolderlessThreadReadCursorStore = ReadCursorStore<ThreadId>;
 
 export function createFolderlessThreadReadCursorStore(
@@ -283,8 +276,7 @@ export function createFolderlessThreadReadCursorStore(
   readSync?: ThreadReadSync,
 ): FolderlessThreadReadCursorStore {
   return createReadCursorStore<ThreadId>({
-    storageKey: FOLDERLESS_READ_CURSOR_STORAGE_KEY,
-    legacyStorageKey: FOLDERLESS_LEGACY_READ_CURSOR_STORAGE_KEY,
+    ...THREAD_READ_KEYS.text,
     ...(storage === undefined ? {} : { storage }),
     ...(readSync === undefined ? {} : { sync: readSync.forMode(THREAD_ROUTE.text) }),
   });

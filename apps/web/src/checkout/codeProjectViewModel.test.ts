@@ -4,11 +4,11 @@ import {
   ALL_PROJECT_VIEW_PREFERENCES_STORAGE_KEY,
   ALL_PROJECT_VIEWS_STORAGE_KEY,
   CODE_PROJECT_VIEW_ICONS,
-  CODE_PROJECT_VIEW_PREFERENCES_STORAGE_KEY,
-  CODE_PROJECT_VIEWS_STORAGE_KEY,
+  CHECKOUT_PROJECT_VIEW_PREFERENCES_STORAGE_KEY,
+  CHECKOUT_PROJECT_VIEWS_STORAGE_KEY,
   SHARED_VIEW_PREFIX,
-  WORK_PROJECT_VIEW_PREFERENCES_STORAGE_KEY,
-  WORK_PROJECT_VIEWS_STORAGE_KEY,
+  FOLDER_PROJECT_VIEW_PREFERENCES_STORAGE_KEY,
+  FOLDER_PROJECT_VIEWS_STORAGE_KEY,
   createCodeProjectView,
   defaultProjectViewPreferences,
   deleteCodeProjectView,
@@ -81,7 +81,7 @@ describe("codeProjectViewModel", () => {
     });
     writeCodeProjectViewState(created, storage);
 
-    expect(storage.getItem(CODE_PROJECT_VIEWS_STORAGE_KEY)).toContain("Main");
+    expect(storage.getItem(CHECKOUT_PROJECT_VIEWS_STORAGE_KEY)).toContain("Main");
     const restored = readCodeProjectViewState(storage);
     expect(restored.activeViewId).toBe("view-main");
     expect(restored.views).toEqual([
@@ -98,7 +98,7 @@ describe("codeProjectViewModel", () => {
 
   it("falls back to all Projects when the saved view is missing or corrupt", () => {
     const storage = memoryStorage({
-      [CODE_PROJECT_VIEWS_STORAGE_KEY]: "{not-json",
+      [CHECKOUT_PROJECT_VIEWS_STORAGE_KEY]: "{not-json",
     });
     expect(readCodeProjectViewState(storage).activeViewId).toBe(ALL_CODE_PROJECTS_VIEW_ID);
 
@@ -139,7 +139,7 @@ describe("codeProjectViewModel", () => {
     });
 
     storage.setItem(
-      CODE_PROJECT_VIEWS_STORAGE_KEY,
+      CHECKOUT_PROJECT_VIEWS_STORAGE_KEY,
       JSON.stringify({
         activeViewId: "view-main",
         views: [{ id: "view-main", name: "Main", projectIds: [alpha.id], icon: "nope", color: 42 }],
@@ -154,7 +154,7 @@ describe("codeProjectViewModel", () => {
   it("reads a view saved with the retired Git folder icon as a plain folder", () => {
     const storage = memoryStorage();
     storage.setItem(
-      CODE_PROJECT_VIEWS_STORAGE_KEY,
+      CHECKOUT_PROJECT_VIEWS_STORAGE_KEY,
       JSON.stringify({
         activeViewId: "view-main",
         views: [
@@ -220,8 +220,8 @@ describe("codeProjectViewModel", () => {
     });
     writeProjectViewState("work", workView, storage);
 
-    expect(storage.getItem(WORK_PROJECT_VIEWS_STORAGE_KEY)).toContain("Writing");
-    expect(storage.getItem(CODE_PROJECT_VIEWS_STORAGE_KEY)).toBeNull();
+    expect(storage.getItem(FOLDER_PROJECT_VIEWS_STORAGE_KEY)).toContain("Writing");
+    expect(storage.getItem(CHECKOUT_PROJECT_VIEWS_STORAGE_KEY)).toBeNull();
     expect(readProjectViewState("work", storage).activeViewId).toBe("view-work");
     expect(readProjectViewState("code", storage).activeViewId).toBe(ALL_CODE_PROJECTS_VIEW_ID);
   });
@@ -271,14 +271,14 @@ describe("codeProjectViewModel", () => {
 
   it("combines legacy All Projects choices until the unified list saves its own", () => {
     const storage = memoryStorage({
-      [CODE_PROJECT_VIEW_PREFERENCES_STORAGE_KEY]: JSON.stringify({
+      [CHECKOUT_PROJECT_VIEW_PREFERENCES_STORAGE_KEY]: JSON.stringify({
         filters: { sorting: "created", environmentIds: ["local"], statuses: ["working"] },
       }),
-      [WORK_PROJECT_VIEW_PREFERENCES_STORAGE_KEY]: JSON.stringify({
+      [FOLDER_PROJECT_VIEW_PREFERENCES_STORAGE_KEY]: JSON.stringify({
         filters: { grouping: "status", environmentIds: ["host"], statuses: ["failed"] },
       }),
-      [CODE_PROJECT_VIEWS_STORAGE_KEY]: "{not-json",
-      [WORK_PROJECT_VIEWS_STORAGE_KEY]: JSON.stringify({
+      [CHECKOUT_PROJECT_VIEWS_STORAGE_KEY]: "{not-json",
+      [FOLDER_PROJECT_VIEWS_STORAGE_KEY]: JSON.stringify({
         activeViewId: "only",
         views: [{ id: "only", name: "Notes", projectIds: [beta.id] }],
       }),
@@ -424,7 +424,7 @@ describe("codeProjectViewModel", () => {
 
   it("migrates filters and keeps All Projects preferences separate from saved views", () => {
     const storage = memoryStorage({
-      [CODE_PROJECT_VIEWS_STORAGE_KEY]: JSON.stringify({
+      [CHECKOUT_PROJECT_VIEWS_STORAGE_KEY]: JSON.stringify({
         activeViewId: "view-main",
         views: [
           {
@@ -458,7 +458,7 @@ describe("codeProjectViewModel", () => {
 
   it("keeps the saved Project set when filter JSON is malformed", () => {
     const storage = memoryStorage({
-      [CODE_PROJECT_VIEWS_STORAGE_KEY]: JSON.stringify({
+      [CHECKOUT_PROJECT_VIEWS_STORAGE_KEY]: JSON.stringify({
         activeViewId: "view-main",
         views: [
           {

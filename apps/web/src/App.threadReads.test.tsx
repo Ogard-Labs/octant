@@ -90,7 +90,7 @@ function zenShowing(threadId: string, title: string): ZenClient {
 
 /** The checkout threads this window keeps as marked unread. */
 function markedUnread(): ReadonlyArray<string> {
-  const kept = JSON.parse(localStorage.getItem("octant.code.readCursors.v2") ?? "{}");
+  const kept = JSON.parse(localStorage.getItem("octant.thread.checkout.readCursors.v2") ?? "{}");
   return Object.values(kept.hosts ?? {}).flatMap(
     (host) => (host as { readonly markedUnread?: ReadonlyArray<string> }).markedUnread ?? [],
   );

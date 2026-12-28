@@ -1,7 +1,8 @@
+import { readThreadPreference } from "../threads/threadPreferenceMigration";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeDiffLayout } from "@octant/contracts/checkout-threads";
 
-export const CODE_DIFF_LAYOUT_STORAGE_KEY = "octant.code.diff-layout.v1";
+export const CHECKOUT_DIFF_LAYOUT_STORAGE_KEY = "octant.thread.checkout.diff-layout.v1";
 
 /**
  * Each checkout thread's Unified / Side by side choice lives in this window.
@@ -26,7 +27,7 @@ export function writeCodeDiffLayout(
   try {
     const current = readStoredLayouts(storage) ?? {};
     storage.setItem(
-      CODE_DIFF_LAYOUT_STORAGE_KEY,
+      CHECKOUT_DIFF_LAYOUT_STORAGE_KEY,
       JSON.stringify({ ...current, [String(threadId)]: layout }),
     );
   } catch {
@@ -49,7 +50,7 @@ export function clearCodeDiffLayout(
     const rest = Object.fromEntries(
       Object.entries(current).filter(([id]) => id !== String(threadId)),
     );
-    storage.setItem(CODE_DIFF_LAYOUT_STORAGE_KEY, JSON.stringify(rest));
+    storage.setItem(CHECKOUT_DIFF_LAYOUT_STORAGE_KEY, JSON.stringify(rest));
   } catch {
     // Best-effort, as writing is.
   }
@@ -60,7 +61,7 @@ function readStoredLayouts(
 ): Readonly<Record<string, unknown>> | undefined {
   if (storage === undefined) return undefined;
   try {
-    const raw = storage.getItem(CODE_DIFF_LAYOUT_STORAGE_KEY);
+    const raw = readThreadPreference(storage, CHECKOUT_DIFF_LAYOUT_STORAGE_KEY);
     if (raw === null || raw.trim() === "") return undefined;
     const parsed: unknown = JSON.parse(raw);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
