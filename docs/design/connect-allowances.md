@@ -65,9 +65,10 @@ octant-connect allowance ben@example.org people standard
 
 ## What counts
 
-- **Room:** every file of the account's library, and every file in the shares it owns,
-  whoever sent it, key files included. Each counts with its locked size, which is 4 KB at
-  least. Backups do not count. What others share with the account counts for them.
+- **Room:** every file of the account's library, and every file in the shares it owns, whoever
+  sent it, key files included. Each counts with its locked size, which is 4 KB at least. So
+  does what is [kept free](connect-shared-artifacts.md#what-the-service-does) for each person
+  in each share. Backups do not count. What others share with the account counts for them.
 - **People:** each account that has a `give` that is not over, in any of the shares the
   account owns. Somebody in ten shares is one. A person who starts over is the same one
   again.
@@ -80,12 +81,12 @@ octant-connect allowance ben@example.org people standard
 
 ## When a number is reached
 
-| Reached     | What waits or is refused                                                                 | What goes on                                                        |
-| ----------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Room        | New versions wait on the computer that made them, also those of people it is shared with | Reading, key files, notes, letting somebody go, ending and deleting |
-| People      | Letting in or adding somebody new                                                        | Sharing more with those who are in, and changing what they may do   |
-| Links       | Publishing one more                                                                      | Updating, revoking and reading those there are                      |
-| The service | The same as for room, for every account                                                  | The same                                                            |
+| Reached     | What waits or is refused                                                                                      | What goes on                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Room        | New versions wait on the computer that made them, also those of people it is shared with. Letting somebody in | Reading, key files, notes, letting somebody go, ending and deleting |
+| People      | Letting in or adding somebody new                                                                             | Sharing more with those who are in, and changing what they may do   |
+| Links       | Publishing one more                                                                                           | Updating, revoking and reading those there are                      |
+| The service | The same as for room, for every account                                                                       | The same                                                            |
 
 - **It is said beforehand.** From four fifths of its room, Settings on each of the account's
   computers says how much is left, and once more when it is full. It is said in Settings and
@@ -123,10 +124,10 @@ account](octant-connect.md#signing-out-losing-a-device-and-starting-over). A per
 then do it too: **Delete my account on this Octant Connect…**, in a window on a computer
 that is in.
 
-1. It says what goes: the library, the shares the person owns and that those people lose
-   them, public links, the profile and thread settings kept there, passkeys and every
-   sign-in. It says what stays: every artifact on every computer, and pairings made with a
-   code.
+1. It says what goes: the library, the shares the person owns and that those people lose them,
+   its place in what others share with it, public links, the profile and thread settings kept
+   there, passkeys and every sign-in. It says what stays: every artifact on every computer, and
+   pairings made with a code.
 2. It says which artifacts are on the service and not on this computer, and offers to fetch
    them first.
 3. The person types the account's address. The computer signs a `close` for each share the
@@ -136,10 +137,11 @@ that is in.
    from before the mark are named, and each is revoked where it was made.
 
 - **At once only from a computer with a right to all of it:** the
-  [library's](connect-artifact-library.md#who-may-do-what) to every row, and for a share or a
-  link that it is in on the signed list that stood when that was opened or published. The
-  service notes that list with each. An account with none of the three is deleted by any
-  computer that is in, since nothing is there that such a one could not delete already.
+  [library's](connect-artifact-library.md#who-may-do-what) to every row, and for a share the
+  person owns, one they were given, or a link, that it is in on the signed list that stood when
+  that was opened, given or published. The service notes that list with each. An account with
+  none of the four is deleted by any computer that is in, since nothing is there that such a
+  one could not delete already.
 - **Otherwise it takes what deleting the library takes** from [somebody without such a
   computer](connect-artifact-library.md#deleting): the server's code, or a passkey that was
   added on one, and seven days. The address is mailed at once and every computer says so. Any
@@ -180,6 +182,7 @@ to end their account.
 - The share service cannot tell from a mark which account it is, and an older one without
   marks goes on as before.
 - Leaving: from the only computer, from one of three, without a computer, by somebody who
-  started the list over from the person's mail, stopped within the seven days, and with the
+  started the list over from the person's mail, also when the person was only given shares and
+  owns nothing, stopped within the seven days, and with the
   service stopped halfway. Nothing of the account is left on disk
   but what this page names, and a restore from the day before does not bring it back.

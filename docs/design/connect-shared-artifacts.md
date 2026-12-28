@@ -122,20 +122,29 @@ its own reuses what is built and tested, and holds nothing else.
 
 ### The card
 
-A computer makes one when its person first shares or answers an invitation. It is signed
-with the host identity key, and holds the entry on the signed list that let the computer
-in, a number, an Ed25519 key it signs with, a P-256 key it receives with, and every other
-computer on its own list that it [knows](connect-artifact-library.md#whom-a-computer-knows).
-Of two for one entry the higher number counts. The private halves lie with the library's
-keys. A computer without a credential store cannot take part.
+A computer makes one when its person first shares or answers an invitation. It is signed with
+the host identity key, and holds the entry on the signed list that let the computer in, a
+number, the digest of its card before that one, an Ed25519 key it signs with, a P-256 key it
+receives with, and every other computer on its own list that it
+[knows](connect-artifact-library.md#whom-a-computer-knows). Of two for one entry the higher
+number counts. The private halves lie with the library's keys. A computer without a credential
+store cannot take part.
 
-- **A new one** is made when it comes to know another computer, when it is let in again,
+- **A new one** is made when it comes to know another computer or takes one off, when it is
+  let in again,
   and when its own data was put back from a backup.
 - **Everything else here is signed with the card's key**, so the host identity key is asked
   for this one text alone. What was signed names the card, and is checked against that one
   also when a newer has come. Keys are given to the newest alone.
-- **Of a computer that is off,** a card counts when something that counts, by another
-  computer, names it. So one that was taken off can no longer say that it knows somebody.
+- **Of a computer that is off,** the last card that counts is the one that the computer that
+  took it off names in its own, by the digest. The signed list says which one that was. It
+  reads the other's newest card before it takes it off, and names it in every later card of
+  its own. When it is off too, the same is asked of the one that took it off. A computer that
+  takes itself off says in its last card that it is the last.
+- **So one that was taken off** can no longer say that it knows somebody, or put another card
+  in the place of an earlier one, and the way from a computer that was met to the one that
+  replaced it stays whole. Where no card names the last one, a reader keeps to the
+  computers it already goes by. Those it does not, come in by a new invitation.
 - **Because the card is there beforehand**, Anna can give Ben's computers the keys at once,
   though they are all off.
 
@@ -148,9 +157,9 @@ theirs?
 
 - the two have been **introduced**, by an invitation that this computer made, answered or
   let somebody in by;
-- a computer of its own person has left its **word** that it was introduced. The word names
-  the list and the computer it met, is signed with the card's key, and is handed to that
-  person's own computers alone;
+- a computer of its own person has left its **word** that it was introduced. The word names the
+  list, how far it was read and the computer it met, is signed with the card's key, and is
+  handed to that person's own computers alone;
 - or, in one share only, the owner's access list names them.
 
 **A computer** is gone by when it is the one that was met, or is
@@ -236,14 +245,14 @@ much of its signer's own signed list the signer had read. The service fills a pl
 computer that finds it taken reads the list again and looks whether its change still makes
 sense.
 
-| Entry   | Says                                                                                                                                              | Signed by                         |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `open`  | The share's name and the owner's signed list. It is entry 1                                                                                       | A computer of the owner's         |
-| `give`  | A person's signed list as far as it was read, the computer that was met, and what they may do. It may end an earlier one of theirs, as `end` does | A computer of the owner's         |
-| `end`   | Which `give` is over, and the last file that counts in each row begun under it                                                                    | A computer of the owner's         |
-| `left`  | The same, by the person                                                                                                                           | A computer of the person who left |
-| `stand` | How far what one computer of the owner's gave counts, once that one is off                                                                        | A computer of the owner's         |
-| `close` | The share is over                                                                                                                                 | A computer of the owner's         |
+| Entry   | Says                                                                                                                                                                    | Signed by                         |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `open`  | The share's name and the owner's signed list. It is entry 1                                                                                                             | A computer of the owner's         |
+| `give`  | A person's signed list as far as it was read, the computer that was met, and what they may do. A change also holds the `end` of the earlier one, which stands by itself | A computer of the owner's         |
+| `end`   | Which `give` is over, and the last file that counts in each row begun under it                                                                                          | A computer of the owner's         |
+| `left`  | The same, by the person                                                                                                                                                 | A computer of the person who left |
+| `stand` | How far what one computer of the owner's gave counts, once that one is off, and which of its ends are confirmed                                                         | A computer of the owner's         |
+| `close` | The share is over                                                                                                                                                       | A computer of the owner's         |
 
 - **An entry counts** when the reader [goes by](#whom-a-computer-goes-by) the computer that
   signed it, and that one was in on the list it names, at the place it names.
@@ -267,30 +276,46 @@ sense.
   `left` says, and also as far as somebody other than that person had read them, in a file
   from before it on the access list. A row that it does not name counts that far alone. A
   thief at that computer could otherwise take away what others have built on.
-- **What only takes away always stops the keys.** An `end`, `left` or `close` by a computer
-  that was in at the place it names stops keys and new versions at once, whatever became of
-  that computer since and whichever of two lists it stands in. Copies are taken off a computer
-  only when the one that signed it is still in, or one that is in has signed the same. So
-  somebody with a computer that was taken off can hold sharing up, as the service can, and
-  destroys nothing. The owner sees it and shares again.
+- **What only takes away always stops the keys.** An `end`, `left` or `close`, the `end` in a
+  change included, by a computer that was in at the place it names stops keys and new versions
+  at once, whatever became of that computer since and whichever of two lists it stands in.
+  Copies are taken off a computer only when the one that signed it is still in, or when a
+  `stand` has [confirmed](#a-computer-that-is-taken-off) it. So somebody with a computer that
+  was taken off can hold sharing up, as the service can, and destroys nothing. The owner sees
+  it and shares again.
 
-**A computer of the owner's that is taken off.** The one that does it first reads every
-access list to its end. It shows what the other one gave and to whom, takes it off the signed
-list, and adds a `stand` to each share with the entry it had read to, by its digest. What the
-other one gave after that counts for nothing, also where a later entry follows it.
+#### A computer that is taken off
 
+This is about a computer of the owner's. The one that does it first reads every access list to
+its end. It shows what the other one gave and to whom, takes it off the signed list, and adds a `stand` to each share with the entry it had read to, by its digest. What the
+other one signed after that counts for nothing, also where a later entry follows it, except
+that what takes away still stops the keys.
+
+- **What it ended is confirmed or not.** The person sees whom the other one stopped sharing
+  with and what it closed, and says which of it was their own doing. When they say that the
+  computer was only replaced, all of it was. The `stand` names those, in a closed share too,
+  and copies are taken off by it. What is not confirmed still stops the keys, and the owner
+  can share again. What the other one had confirmed is shown with the rest.
+- **A share that was left** by a computer of the person's own that is then taken off is
+  confirmed in the same way, by another `left`.
 - A `stand` holds for one acceptance, so a computer that is let in again begins afresh. It
-  undoes no `end`, `left` or `close`. The first about an acceptance counts, by a computer that
-  is in.
+  undoes no `end`, `left` or `close`, and not the `end` in a change: of that one only the new
+  right falls away, and the person is out until the owner gives them one again. The first about
+  an acceptance says how far, and a later one can only confirm more.
 - Until it is there, the others keep to what they already went by and take nothing newer from
   that computer. When the one that did it stopped halfway, it goes on when it next starts, and
   otherwise the first of the others to find that a `stand` is missing writes it.
-- When a computer took itself off, the first of the others to hear of it writes the `stand`.
-  It asks its person first when that computer had given something that no other had read.
+- When a computer took itself off, the first of the others to hear of it writes the `stand`,
+  which confirms what that one had ended as far as the `stand` goes. It asks its person first
+  when that computer had given something that no other had read. The last computer that is in
+  writes its own, as the last thing it does before it goes, and one like that counts only when
+  no other was in.
 
 **When nobody is in on the owner's list**, the access list stands as it is.
 
-**Lists that have parted.** Every computer keeps the longest list it has checked, takes only
+#### Lists that have parted
+
+Every computer keeps the longest list it has checked, takes only
 one that begins with it, and hands in what the service has lost. So an ordinary restore mends
 itself. When two computers of the owner's have still written different entries for one place, as
 after a restore while one was away, nobody sends anything more in that share, and Shared by me
@@ -333,6 +358,8 @@ differences:
 - **Somebody who can only view** has a row only to hand keys on: a computer of theirs begins
   one when it has the keys and another computer of its person's, that it knows, was not given
   them. It holds key files for that person's computers and nothing else.
+- **A note may name key files** in one case, which the library's never does: when it is the
+  owner's, and drops [what somebody sent](#what-the-service-does) under a `give` that is over.
 - **There is no recovery code for a share.** The owner's artifact is in the owner's own
   library, if they have one. Somebody who lost all their computers is let in again.
 - **Before it sends**, a computer has read the access list, the signed lists of everybody
@@ -431,8 +458,9 @@ computer and are not sent there, and the artifact says so.
   becomes one version by whoever accepted it, and names the suggestion it came from, so
   nobody can put words under his name. A suggestion on a version that has been followed by
   another can only be turned down, and his computer offers to make it again on the newest.
-- **Two versions made at once** are both kept, as in [sync](artifact-replica-sync.md#artifact-sync-publish-and-pull),
-  and the owner or somebody who can edit chooses.
+- **Two versions made at once** are both kept, as in
+  [sync](artifact-replica-sync.md#artifact-sync-publish-and-pull), and the owner or somebody
+  who can edit chooses.
 - **By hand it needs no thread.** A shared artifact opens on a page of its own, where Ben
   reads it and changes it. It is in no Project of his.
 - **It goes nowhere else by itself:** not to his library, folder or bucket, not to a mirror
@@ -458,26 +486,32 @@ artifact, and for Anna with a version, suggestion, comment or answer by Ben.
 
 ## What the service does
 
-- **What it hands out, and to whom.** The access list, the cards and the files go to
-  computers that are in on a list with a `give` that is not over, and to the owner's. The
-  signed lists of those who write go to everybody in the share. Those of people who can only
-  view go to the owner and those who write, who need them to give keys. A person's word goes
-  to their own computers.
+- **What it hands out, and to whom.** The access list, the cards and the files go to computers
+  that are in on a list with a `give` that is not over, and to the owner's. The signed lists of
+  those who write go to everybody in the share. Those of people who can only view go to the
+  owner and those who write, who need them to give keys. A person's word goes to their own
+  computers. While two people share nothing, each still gets the other's signed list and cards,
+  as long as the other's own word says that they have met and they are not blocked. That shows
+  when a computer comes or goes. So **Shared by me** lists whom a person has met, and
+  **Forget…** takes the word back. Octant offers it when the last share with somebody ends. The
+  two then meet again before they share.
 - **Somebody whose `give` is over** can still read the access list up to the entry that ended
-  it, for a year, with what shows who signed that entry: the owner's signed list, that
-  computer's card and those that lead to it. So their computers take the artifact away on the
-  owner's word and never on the service's.
+  it, and every later `stand`, for a year. With them comes what shows who signed each: the
+  owner's signed list, those computers' cards and the ones that lead to them. So their
+  computers take the artifact away on the owner's word and never on the service's.
 - **What it takes** is the next place in a row of the asker's own, in a share that is open. A
   key file is taken from anybody with a `give` that is not over, and a locked file only where
   that `give` allows one. An access entry is taken from a computer that may sign that kind, with
   the next number, when the [allowance](connect-allowances.md) has a place for one more person.
+  After a `close` it takes a `stand` alone, and from somebody who has left another `left`.
 - **It says that something is new** as for the library, and with nothing about what.
 - **A share that is closed** drops its files at once and keeps the access list for a year.
 - **When no computer of the owner's closed it**, as when the operator did, or the account was
   removed at the service, there is no signed entry. The others then keep what they have, are
   told that it is no longer kept there, and can keep a copy.
-- **Backups and restore** are as for [the library](connect-artifact-library.md#backup-and-restore).
-  A restore adds what is missing and opens no share that was closed.
+- **Backups and restore** are as for [the
+  library](connect-artifact-library.md#backup-and-restore). A restore adds what is missing and
+  opens no share that was closed.
 
 | Limit                                                     | At most                                               |
 | --------------------------------------------------------- | ----------------------------------------------------- |
@@ -488,16 +522,27 @@ artifact, and for Anna with a version, suggestion, comment or answer by Ben.
 | Files one person sends to one share in a day              | 1,000                                                 |
 | What others send, in all of an owner's shares             | Half the owner's room, and one person an eighth       |
 | Places, each one person in one share, of one owner        | 2,000                                                 |
+| Kept free for the key files of one place                  | 256 KB, and a quarter of it for one computer          |
 | Entries on one access list                                | 1,000. All but `open` and `give` still fit after that |
 
-- **Key files count toward the owner's room** and toward the sender's eighth while there is
-  room. Past that, 512 KB for each place is kept from the moment somebody is let in, and one
-  computer can use a quarter of it. So nobody who fills their part keeps anybody else from
-  handing on keys or taking a computer off.
+- **Key files count toward the owner's room** and toward the sender's eighth, as every other
+  file does. Beside that, 256 KB for each place is kept free, out of the owner's room, from the
+  moment somebody is let in. It is for key files alone, once the rest of the room or the
+  person's eighth is full. One computer can use a quarter of it. What it has not used is kept
+  for it, until it is off, from all of that person's that were let in later. Those that find
+  nothing left rely on the earlier ones.
+- **A key file that uses it** gives to its person's own computers alone, which is enough, since
+  nothing else is sent then. So nobody who fills their part keeps anybody else from handing on
+  keys or taking a computer off.
+- **What others send never goes beyond the owner's room.** Letting somebody in waits when there
+  are no 256 KB left for it. The owner's own key files and notes fit as [in the
+  library](connect-artifact-library.md#what-the-service-does).
 - **What somebody sent can be dropped** after they were let go. The owner's computer first
   sends again, in its own row and under their name, the version that stands and the pictures it
-  shows. Then it writes a note that names the whole rows, key files included. In a share a note
-  says that files are gone, and not that the artifact is.
+  shows. It repeats in a key file of its own how far those rows said that the rows of others
+  go. Then it writes a note that names every file in them, key files included. Nobody hands
+  those back, and the rows are over and empty. In a share a note says that files are gone, and
+  not that the artifact is.
 - What somebody reads counts toward [their own
   share](octant-connect.md#reaching-a-computer-when-away) of what the service carries.
 
@@ -508,25 +553,25 @@ close a share by that name, turn sharing off for an account, or block the accoun
 
 ### What the service keeps
 
-| Kept                                                                                       | Until                                       |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| Each access list: which signed lists, what each may do, when, and which computer signed it | A year after the share closed               |
-| Each locked file with its place, size and time, and what key files say in the open         | The share closes, or a note drops it        |
-| Each computer's card, and the signed lists that an access list names                       | No access list names it any more            |
-| A person's word about whom their computers have met, and whom they blocked                 | It is taken back, or the account is removed |
-| An invitation and its answers, locked, with the accounts they came from                    | It is answered or ends, seven days at most  |
+| Kept                                                                                                                       | Until                                       |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Each access list: which signed lists, what each may do, when, and which computer signed it                                 | A year after the share closed               |
+| Each locked file with its place, size and time, and what key files say in the open                                         | The share closes, or a note drops it        |
+| The signed lists that an access list or a word names, and every card of the computers on them, those that are off included | Nothing names that list any more            |
+| A person's word about whom their computers have met, and whom they blocked                                                 | It is taken back, or the account is removed |
+| An invitation and its answers, locked, with the accounts they came from                                                    | It is answered or ends, seven days at most  |
 
 ## Threats
 
-| Who                                                   | Can                                                                                                                                                                                                                                                                               | Cannot                                                                                                                                                                 |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Someone who controls the service                      | See which accounts share with each other, what each may do, when, and how many files of which size. Refuse, hold back or delete. Say that somebody who asks has another address than they have. Put a page of its own where somebody looks for Octant, and ask for the code there | Read an artifact, a title or a name. Let anybody in, give more than was given, or write a version. Make up somebody that a computer has been introduced to             |
-| Someone who reads an invitation on its way            | Ask to be let in, under their own account and the name they write. See the name of who invites                                                                                                                                                                                    | Open anything before the owner says yes. Learn what it is about                                                                                                        |
-| Both of these together                                | Ask under the address of the person it was meant for, be let in when the two do not compare the eight digits, and then stand between them                                                                                                                                         | Do it with somebody the owner has met before, or go unseen when the digits are compared                                                                                |
-| Somebody it is shared with                            | Copy, photograph and pass on all they can read. See the names of the others, and from the signed lists they are given how many computers and phones those people have and when each came in or went. Fill up to an eighth of the owner's room when they can send                  | Take part after it ended, delete it, let others in, or do more than they were given. Read what is written after a writer's computer has heard that they were taken off |
-| Someone at a stolen, unlocked computer of the owner's | What the owner can: share anything, let anybody in, stop sharing                                                                                                                                                                                                                  | Do it unseen, since the others say so. Let anybody in, or bring anybody back, once it was taken off                                                                    |
-| Someone at a stolen, unlocked computer of another's   | What that person can in each share, until that person or the owner takes it off. Take that person's other computers off, and so go on as them until the owner is told                                                                                                             | Go over to a list of their own unasked, or outlast the owner ending it                                                                                                 |
-| Somebody in another person's mail                     | Start their list over once none of their computers has a sign-in left, which stops new keys to that person until the owner decides. Ask to be let in as them                                                                                                                      | Get what is shared, since the owner has met them and Octant then takes nobody new under that address without the eight digits                                          |
+| Who                                                   | Can                                                                                                                                                                                                                                                                               | Cannot                                                                                                                                                                           |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone who controls the service                      | See which accounts share with each other, what each may do, when, and how many files of which size. Refuse, hold back or delete. Say that somebody who asks has another address than they have. Put a page of its own where somebody looks for Octant, and ask for the code there | Read an artifact, a title or a name. Let anybody in, give more than was given, or write a version. Make up somebody that a computer has been introduced to                       |
+| Someone who reads an invitation on its way            | Ask to be let in, under their own account and the name they write. See the name of who invites                                                                                                                                                                                    | Open anything before the owner says yes. Learn what it is about                                                                                                                  |
+| Both of these together                                | Ask under the address of the person it was meant for, be let in when the two do not compare the eight digits, and then stand between them                                                                                                                                         | Do it with somebody the owner has met before, or go unseen when the digits are compared                                                                                          |
+| Somebody it is shared with                            | Copy, photograph and pass on all they can read. See the names of the others, and from the signed lists they are given how many computers and phones those people have and when each came in or went. Fill up to an eighth of the owner's room when they can send                  | Take part after it ended, delete it, let others in, or do more than they were given. Read what is written after a writer's computer has heard that they were taken off           |
+| Someone at a stolen, unlocked computer of the owner's | What the owner can: share anything, let anybody in, stop sharing                                                                                                                                                                                                                  | Do it unseen, since the others say so. Let anybody in, or bring anybody back, once it was taken off. Give back a right that another computer had lowered, by taking that one off |
+| Someone at a stolen, unlocked computer of another's   | What that person can in each share, until that person or the owner takes it off. Take that person's other computers off, and so go on as them until the owner is told                                                                                                             | Go over to a list of their own unasked, or outlast the owner ending it                                                                                                           |
+| Somebody in another person's mail                     | Start their list over once none of their computers has a sign-in left, which stops new keys to that person until the owner decides. Ask to be let in as them                                                                                                                      | Get what is shared, since the owner has met them and Octant then takes nobody new under that address without the eight digits                                                    |
 
 - **What was read stays read.** Ending gives no newer version. It takes nothing out of
   anybody's head, backup or camera.
@@ -574,8 +619,12 @@ person's own real computers, since this rests on it.
 - **Whom a computer goes by:** an owner nobody was introduced to, a computer that came in
   with six digits, one that only that one knows, and a card for an earlier acceptance get no
   keys. Nothing they sign counts, an access entry and a word included.
-- **A replaced laptop:** the person's versions, the people they had met and what is shared
-  with them stay, for them and for everybody else, also when it was the one that was met.
+- **A replaced laptop:** the person's versions, the people they had met and what is shared with
+  them stay, for them and for everybody else, also when it was the one that was met, and for a
+  computer that first reads all of it afterwards. A card that the old one signs after it was
+  taken off, with a new number or an earlier one, counts nowhere. Somebody it had stopped
+  sharing with, whose computers were away, loses the copy. One that signed itself out, and
+  signs an `end` later, takes nobody's copy.
 - **Rights:** each kind of content from each kind of person, also from a changed app that
   ignores its own rights. A version signed after the end with an earlier number, one in a row
   that the end does not name, and one from after **Can edit** became **Can view** count
@@ -585,7 +634,8 @@ person's own real computers, since this rests on it.
 - **The access list:** two computers of the owner's change it at once; one is taken off and
   signs more, with and without the service's help, before and after the `stand`; the service
   shows two people different lists, an older one, and one put back from a backup while
-  another computer wrote on. A stolen computer takes an honest one off and writes its `stand`.
+  another computer wrote on. A stolen computer takes an honest one off and writes its `stand`,
+  before and after a right was lowered.
   Nobody who was ended gets a key by any of it, and no copy is lost.
 - **What is the owner's alone** is opened by no other person's computer, whatever that one was
   given.
@@ -602,8 +652,9 @@ person's own real computers, since this rests on it.
   during the eight digits, changes a right in an entry and holds one back. Each gets no
   further than this page says.
 - **Somebody who fills things up:** one person sends all they may, in versions and in key
-  files. Everybody else goes on, takes computers off and hands on keys, and the owner gets the
-  room back.
+  files, from as many computers as they can let in. Everybody else goes on, that person's
+  earlier computers included, takes computers off and hands on keys. What they sent is dropped,
+  no other computer hands it back, and the owner has the room again.
 - **Nothing readable**, names and titles included, is found in the service's disk, memory
   dump, log or backup.
 - **Two real people on two real networks**, one round on a self-hosted service and one on the
