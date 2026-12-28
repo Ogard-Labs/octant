@@ -4,9 +4,7 @@ export const ADD_PROJECT_COPY = {
   addProject: t("Add project"),
   adding: t("Adding…"),
   computer: t("Computer"),
-  kinds: { code: "Code", work: t("Work"), chat: t("Chat") },
   aboutFolder: t("Agents in this Project read and change files in this folder."),
-  aboutChat: t("A place for chats and what they remember. It cannot open files or run commands."),
   name: t("Project name"),
   namePlaceholder: t("Untitled Project"),
   nameMissing: t("Add a name first."),
@@ -23,8 +21,6 @@ export const ADD_PROJECT_COPY = {
   openProject: t("Open project"),
   alreadyAdded: (folder: string, project: string, computer: string): string =>
     t`${folder} already is the Project “${project}” on ${computer}. Nothing was added.`,
-  chatAdded: (project: string, computer: string): string =>
-    t`“${project}” is added on ${computer}. Start its chats there: this phone cannot start a chat in a Project yet.`,
   added: (project: string): string => t`${project} added`,
 } as const;
 

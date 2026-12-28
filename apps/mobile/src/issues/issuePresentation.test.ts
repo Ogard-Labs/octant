@@ -48,7 +48,7 @@ describe("an issue on the phone", () => {
     const looks = ["backlog", "unstarted", "started", "completed", "canceled", "triage"].map(
       (type) => linearIssueState({ name: "Name", type }).look,
     );
-    expect(looks).toEqual(["open", "open", "progress", "done", "dropped", "open"]);
+    expect(looks).toEqual(["waiting", "waiting", "progress", "done", "dropped", "waiting"]);
   });
 
   it("says what an answer came to, and never that a doubtful one failed or worked", () => {

@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
+import { markedText, type TextMark } from "./markedText";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
@@ -49,6 +50,7 @@ export function ToolbarButton(props: {
 
 export interface ListSectionProps {
   readonly title?: string | undefined;
+  readonly titleMarks?: ReadonlyArray<TextMark> | undefined;
   /** A trailing action on the header row, such as "See all". */
   readonly action?: {
     readonly label: string;
@@ -116,7 +118,7 @@ export function ListSection(props: ListSectionProps) {
             {...(props.title === undefined ? {} : { accessibilityRole: "header" as const })}
             style={styles.title}
           >
-            {props.title ?? ""}
+            {markedText(props.title ?? "", props.titleMarks)}
           </Text>
           {props.action === undefined ? null : (
             <Pressable
@@ -140,14 +142,18 @@ export interface ListRowProps {
   readonly label: string;
   readonly detail?: string | undefined;
   readonly detailTone?: string | undefined;
+  readonly detailMarks?: ReadonlyArray<TextMark> | undefined;
   /** How far the detail may wrap at ordinary text sizes; one line unless told. */
   readonly detailLines?: number | undefined;
   readonly icon?: MobileIconName;
+  /** Colour of a bare status glyph, without changing its size or adding a badge. */
+  readonly iconColor?: string | undefined;
   /** The icon's badge hue; without one the glyph sits bare in the secondary ink. */
   readonly iconTone?: string | undefined;
   /** Trailing text, such as a status or a count. */
   readonly value?: string | undefined;
   readonly valueTone?: string | undefined;
+  readonly valueMarks?: ReadonlyArray<TextMark> | undefined;
   readonly accessory?: "chevron" | "check" | "none";
   readonly labelTone?: string | undefined;
   readonly last?: boolean;
@@ -243,7 +249,7 @@ export function ListRow(props: ListRowProps) {
         </View>
       ) : (
         <View style={styles.bareIcon}>
-          <Icon color={colors.textSecondary} name={props.icon} size={20} />
+          <Icon color={props.iconColor ?? colors.textSecondary} name={props.icon} size={20} />
         </View>
       )}
       <View style={[styles.main, props.last === true ? null : styles.separator]}>
@@ -265,7 +271,7 @@ export function ListRow(props: ListRowProps) {
                 props.detailTone === undefined ? null : { color: props.detailTone },
               ]}
             >
-              {tShared(props.detail)}
+              {markedText(tShared(props.detail), props.detailMarks)}
             </Text>
           )}
         </View>
@@ -276,7 +282,7 @@ export function ListRow(props: ListRowProps) {
               props.valueTone === undefined ? null : { color: props.valueTone },
             ]}
           >
-            {props.value}
+            {markedText(props.value, props.valueMarks)}
           </Text>
         )}
         {props.accessory === "check" ? (

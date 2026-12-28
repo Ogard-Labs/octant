@@ -60,6 +60,33 @@ export function foldOperationFrames(
   return { text: grown, needsRead, ended };
 }
 
+/** Show only what the host accepted while its conversation window catches up. */
+export function withAcceptedTurn(
+  page: MobileCodeConversation,
+  operationId: string,
+  prompt: string,
+): MobileCodeConversation {
+  const now = new Date().toISOString();
+  const turn: MobileCodeConversationTurn = {
+    operationId,
+    status: "incomplete",
+    prompt,
+    reply: "",
+    steps: [],
+    stepsTruncated: false,
+    routines: [],
+    startedAt: now,
+    updatedAt: now,
+  };
+  // An older search hit cannot be spliced onto a non-adjacent newest turn.
+  return {
+    turns: page.hasLater ? [turn] : [...page.turns, turn],
+    hasEarlier: page.hasLater || page.hasEarlier,
+    hasLater: false,
+    text: page.text,
+  };
+}
+
 /**
  * The conversation with the running turn's reply replaced by the text the
  * frames built. A read that landed after those frames may already hold more,

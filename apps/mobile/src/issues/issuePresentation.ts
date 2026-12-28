@@ -55,7 +55,7 @@ export function issueActionTarget(issue: MobileIssueRef): IssueActionContextQuer
 /** An issue's state as a list and a page show it. */
 export interface IssueStateMark {
   readonly label: string;
-  readonly look: "open" | "progress" | "done" | "dropped" | "closed";
+  readonly look: "open" | "waiting" | "progress" | "done" | "dropped" | "closed";
 }
 
 export function githubIssueState(issue: {
@@ -92,7 +92,7 @@ export function linearIssueState(state: {
           ? "dropped"
           : state.type === "started"
             ? "progress"
-            : "open",
+            : "waiting",
   };
 }
 

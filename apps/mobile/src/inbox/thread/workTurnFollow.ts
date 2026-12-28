@@ -94,8 +94,8 @@ export async function runWorkTurnFollow(input: {
     following = next;
     input.onFollowing(next, outOfReach);
   };
-  // Set while streams end at once with nothing: an opened stream says no more
-  // that the frames arrive, only a frame or a held one does.
+  // After empty or failing streams, opening headers alone cannot retire
+  // the fallback. Wait for a frame or a sustained connection.
   let doubted = false;
   let pace = INITIAL_LIVE_REFRESH_PACE;
   let idleWaitMs = 0;
@@ -217,8 +217,8 @@ export async function runWorkTurnFollow(input: {
         continue;
       }
       const answered = ended === "refused" || ended === "empty";
-      if (answered) doubted = true;
       pace = nextLiveRefreshPace(pace, answered ? "unchanged" : "failed");
+      if (answered || pace.failures >= RECONNECTING_AFTER_FAILURES) doubted = true;
       const idle = !input.underWay();
       idleWaitMs = idle
         ? Math.min(
@@ -230,7 +230,7 @@ export async function runWorkTurnFollow(input: {
           )
         : 0;
       // The window reads take over, which keep the screen's own reconnecting notice.
-      if (idle || doubted || pace.failures >= RECONNECTING_AFTER_FAILURES) {
+      if (idle || doubted) {
         setFollowing(false, ended === "read-silent" && pace.reconnecting);
       }
       const delayMs = idle ? idleWaitMs : pace.delayMs;

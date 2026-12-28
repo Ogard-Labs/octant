@@ -174,9 +174,9 @@ describe("the view a chat's frames grow", () => {
     host.streams.push(async function* () {
       yield [words(3, "a")];
       yield [words(4, "b")];
-      await later(50);
+      await later(20);
       yield [words(5, "c")];
-      await later(100);
+      await later(40);
       yield [words(6, "d")];
       yield [step(7)];
       yield [words(8, "e")];
@@ -185,11 +185,11 @@ describe("the view a chat's frames grow", () => {
       yield [words(10, "g", "attempt-2")];
     });
     const { screen, stop } = follow();
-    await vi.advanceTimersByTimeAsync(99);
+    await vi.advanceTimersByTimeAsync(39);
     expect(screen.shown).toEqual(["a"]);
     await vi.advanceTimersByTimeAsync(1);
     expect(screen.shown).toEqual(["a", "abc"]);
-    await vi.advanceTimersByTimeAsync(50);
+    await vi.advanceTimersByTimeAsync(20);
     expect(screen.shown.slice(2)).toEqual(["abcd*", "abcd*ef", "abcd*efg"]);
     expect(cursors()).toEqual([2, 10]);
     await stop();

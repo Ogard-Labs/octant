@@ -4,7 +4,12 @@ import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-markdown";
 import { fonts, radii, space, typography, useTheme, type ThemeColors } from "../../design-system";
 import { PlainBlocks, ReplyCode, replyCodeLine, type MessageBlocksProps } from "./PlainBlocks";
-import { citedFilePathFromReplyLink, replySegments, threadIdFromReplyLink } from "./replyMarkdown";
+import {
+  citedFilePathFromReplyLink,
+  liveParagraphs,
+  replySegments,
+  threadIdFromReplyLink,
+} from "./replyMarkdown";
 import { TextSizesContext } from "./textSizes";
 import { ThreadLinksContext } from "./threadLinks";
 import { useIncreasedContrast } from "./useIncreasedContrast";
@@ -157,9 +162,7 @@ export function replyMarkdownStyle(
 
 function Reply(props: MessageBlocksProps) {
   const { colors, accentStyle } = useTheme();
-  const offerLink = useLinkOffer();
   const increasedContrast = useIncreasedContrast();
-  const disabled = useContext(MessageActionsDisabledContext);
   const openCitedFile = props.onOpenCitedFile;
   const citesFiles = openCitedFile !== undefined;
   const threads = useContext(ThreadLinksContext);
@@ -171,13 +174,6 @@ function Reply(props: MessageBlocksProps) {
       }),
     [citesFiles, props.text, threads],
   );
-  const pressLink = (url: string) => {
-    const path = citedFilePathFromReplyLink(url);
-    const threadId = threadIdFromReplyLink(url);
-    if (threadId !== undefined) threads.open(threadId);
-    else if (path !== undefined && openCitedFile !== undefined) openCitedFile(path);
-    else offerLink(url);
-  };
   // The iOS inline-code renderer reads UIApplication during off-main layout.
   // Give it sizes from React Native's live Dynamic Type scale exactly once.
   const { fontScale } = useWindowDimensions();
@@ -196,41 +192,77 @@ function Reply(props: MessageBlocksProps) {
       {segments.map((segment, index) => {
         if (segment.kind === "code")
           return (
-            <ReplyCode
+            <StableReplyCode
               code={segment.code}
               key={index}
               {...(segment.language === undefined ? {} : { language: segment.language })}
             />
           );
-        const dropped = droppedMargin(segment.markdown, index === 0);
+        const paragraphs = props.streaming ? liveParagraphs(segment.markdown) : [segment.markdown];
         return (
-          // Cut off here rather than laid over the row above, whose touches the
-          // empty margin would take.
-          <View key={index} style={dropped === 0 ? undefined : { overflow: "hidden" }}>
-            <EnrichedMarkdownText
-              allowFontScaling={Platform.OS !== "ios"}
-              enableBlockContextMenu={!disabled}
-              // A long press would load the page to preview it.
-              enableLinkPreview={false}
-              enableTaskListItemToggle={false}
-              flavor="github"
-              markdown={segment.markdown}
-              markdownStyle={markdownStyle}
-              md4cFlags={MARKDOWN_FLAGS}
-              onLinkLongPress={({ url }) => {
-                if (!disabled) offerLink(url);
-              }}
-              onLinkPress={({ url }) => {
-                if (!disabled) pressLink(url);
-              }}
-              // The parser is given no picture; this is what it would be answered.
-              resolveImageSource={() => ({ uri: "" })}
-              selectable={!disabled}
-              {...(dropped === 0 ? {} : { containerStyle: { marginTop: -dropped } })}
-            />
+          <View key={index} style={{ gap: PARAGRAPH_GAP }}>
+            {paragraphs.map((markdown, part) => (
+              <Paragraph
+                key={part}
+                markdown={markdown}
+                markdownStyle={markdownStyle}
+                openCitedFile={openCitedFile}
+                dropped={part === 0 ? droppedMargin(markdown, index === 0) : 0}
+              />
+            ))}
           </View>
         );
       })}
     </View>
   );
 }
+
+const StableReplyCode = memo(ReplyCode);
+
+// Keep native selection, layout and link handlers intact for completed prose
+// while the final paragraph changes. Context changes still redraw the text.
+const Paragraph = memo(function Paragraph(props: {
+  readonly markdown: string;
+  readonly markdownStyle: MarkdownStyle;
+  readonly openCitedFile: MessageBlocksProps["onOpenCitedFile"];
+  readonly dropped: number;
+}) {
+  const { markdown, markdownStyle, openCitedFile, dropped } = props;
+  const offerLink = useLinkOffer();
+  const disabled = useContext(MessageActionsDisabledContext);
+  const threads = useContext(ThreadLinksContext);
+  const pressLink = (url: string) => {
+    const path = citedFilePathFromReplyLink(url);
+    const threadId = threadIdFromReplyLink(url);
+    if (threadId !== undefined) threads.open(threadId);
+    else if (path !== undefined && openCitedFile !== undefined) openCitedFile(path);
+    else offerLink(url);
+  };
+  return (
+    // Cut off here rather than laid over the row above, whose touches the
+    // empty margin would take.
+    <View style={dropped === 0 ? undefined : { overflow: "hidden" }}>
+      <EnrichedMarkdownText
+        allowFontScaling={Platform.OS !== "ios"}
+        enableBlockContextMenu={!disabled}
+        // A long press would load the page to preview it.
+        enableLinkPreview={false}
+        enableTaskListItemToggle={false}
+        flavor="github"
+        markdown={markdown}
+        markdownStyle={markdownStyle}
+        md4cFlags={MARKDOWN_FLAGS}
+        onLinkLongPress={({ url }) => {
+          if (!disabled) offerLink(url);
+        }}
+        onLinkPress={({ url }) => {
+          if (!disabled) pressLink(url);
+        }}
+        // The parser is given no picture; this is what it would be answered.
+        resolveImageSource={() => ({ uri: "" })}
+        selectable={!disabled}
+        {...(dropped === 0 ? {} : { containerStyle: { marginTop: -dropped } })}
+      />
+    </View>
+  );
+});

@@ -92,6 +92,28 @@ export function replySegments(text: string, options?: ReplyLinks): ReadonlyArray
 }
 
 /**
+ * Split already sanitised prose only at independent paragraph boundaries.
+ * References, HTML and nested fences can reach across blank lines. Keep them
+ * in one renderer. Preserve loose lists, indentation and heading margins too.
+ * A large paste must not create an unbounded number of native text views.
+ */
+export function liveParagraphs(markdown: string): ReadonlyArray<string> {
+  if (!markdown.includes("\n\n") || /^(?: {0,3}\[.+\]:|\s*<)|`{3}|~{3}/m.test(markdown))
+    return [markdown];
+  const paragraphs: string[] = [];
+  let start = 0;
+  for (const gap of markdown.matchAll(/\n{2,}/g)) {
+    const next = gap.index + gap[0].length;
+    if (/^(?:\s|[#>]|[-*+]\s|\d{1,9}[.)]\s)/.test(markdown.slice(next, next + 12))) continue;
+    paragraphs.push(markdown.slice(start, gap.index));
+    start = next;
+    if (paragraphs.length === 63) break;
+  }
+  paragraphs.push(markdown.slice(start));
+  return paragraphs;
+}
+
+/**
  * A person's message as they typed it: only a fenced block is taken apart, and
  * every other line break, indent, number and mark stays. A blank line beside a
  * block is the room the block already keeps around itself.

@@ -79,8 +79,8 @@ export async function runCodeOperationFollow(input: {
     following = next;
     input.onFollowing(next, outOfReach);
   };
-  // Set while the computer answers at once with nothing: that it answers says
-  // no more that the frames arrive, only a frame or a held read does.
+  // After empty or failing streams, opening headers alone cannot retire
+  // the fallback. Wait for a frame or a sustained connection.
   let doubted = false;
   let pace = INITIAL_LIVE_REFRESH_PACE;
   let unshown: string | undefined;
@@ -153,6 +153,8 @@ export async function runCodeOperationFollow(input: {
           // The replay restarts from its beginning on a fresh read of the
           // turn. One that cannot even begin is asked for ever less often.
           moveTo(CODE_FOLLOW_START);
+          doubted = true;
+          setFollowing(false);
           input.onNeedsRead();
           pace = nextLiveRefreshPace(pace, startedAt > 0 || brought > 0 ? "changed" : "unchanged");
           delayMs = pace.delayMs;
@@ -190,7 +192,10 @@ export async function runCodeOperationFollow(input: {
         delayMs = pace.delayMs;
         // The window read takes over while the stream is failing, so the screen
         // keeps its own reconnecting notice.
-        if (pace.failures >= RECONNECTING_AFTER_FAILURES) setFollowing(false, silent);
+        if (pace.failures >= RECONNECTING_AFTER_FAILURES) {
+          doubted = true;
+          setFollowing(false, silent);
+        }
       } finally {
         read.close();
         // What waited for its turn is shown however the read ended.

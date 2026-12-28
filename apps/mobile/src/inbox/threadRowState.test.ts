@@ -23,6 +23,7 @@ import {
   THREAD_ROW_KINDS,
   threadRowState,
   threadPullRequestStatus,
+  threadPullRequestMarks,
   type ThreadRowKind,
 } from "./threadRowState";
 
@@ -296,14 +297,14 @@ describe("a row state's ink", () => {
       ({
         input: colors.warning,
         asking: colors.warning,
-        "changes-requested": colors.danger,
+        "changes-requested": colors.forgeClosed,
         failed: colors.danger,
         limited: colors.warning,
         waiting: colors.textTertiary,
         woke: colors.textTertiary,
         finished: colors.success,
-        "in-review": colors.textTertiary,
-        approved: colors.success,
+        "in-review": colors.forgeMuted,
+        approved: colors.forgeOpen,
         working: colors.paletteBlue,
         sending: colors.textTertiary,
         idle: colors.textTertiary,
@@ -415,6 +416,28 @@ describe("a row's small marks", () => {
 });
 
 describe("a thread's pull request on its bar", () => {
+  it("keeps the reference colour while checks, conflicts and merge progress change", () => {
+    const open = { number: 812, count: 1, state: "open" } as const;
+    for (const colors of [lightColors, darkColors]) {
+      for (const [change, ink] of [
+        [{ checks: "failing" }, colors.forgeClosed],
+        [{ mergeability: "conflicting" }, colors.forgeClosed],
+        [{ checks: "pending" }, colors.forgeProgress],
+        [{ merging: "queued" }, colors.forgeQueued],
+        [{ readyToMerge: true }, colors.forgeOpen],
+      ] as const) {
+        const marks = threadPullRequestMarks({ ...open, ...change }, colors);
+        expect(marks[0]).toEqual({ text: "#812", color: colors.forgeOpen });
+        expect(marks[1]?.color).toBe(ink);
+      }
+      expect(
+        threadPullRequestMarks({ ...open, state: "merged", checks: "failing" }, colors).map(
+          (mark) => mark.color,
+        ),
+      ).toEqual([colors.forgeMerged, colors.forgeMerged]);
+    }
+  });
+
   it("names what blocks it first, then whether it is ready, and how many more the thread has", () => {
     const open = { number: 812, count: 1, state: "open" } as const;
     expect(threadPullRequestStatus({ ...open, checks: "failing", readyToMerge: false })).toBe(

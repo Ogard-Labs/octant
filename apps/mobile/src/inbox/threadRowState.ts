@@ -6,7 +6,13 @@ import {
   settledCauseText,
   snoozeWakeLabel,
 } from "@octant/domain/thread-completion-policy";
-import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
+import { CHECK_PRESENTATION, PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
+import type { ThemeColors } from "../../design-system/tokens";
+import {
+  pullRequestStateInk,
+  forgeStatusInk,
+  type ForgeStatusTone,
+} from "../ui/statusPresentation";
 import { MOBILE_COPY } from "../copy";
 import { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
 import { t, tSense, tShared, tSpan, withinSentence } from "../language/translate";
@@ -300,22 +306,41 @@ export function pullRequestSpoken(pullRequests: MobileRowPullRequests): string {
  * more than one names how many more.
  */
 export function threadPullRequestStatus(pullRequests: MobileRowPullRequests): string {
-  const number = `#${pullRequests.number}`;
   const more = pullRequests.count > 1 ? ` +${pullRequests.count - 1}` : "";
-  const { state } = pullRequests;
-  const words =
-    state === "merged" || state === "closed" || state === "draft"
-      ? withinSentence(tShared(PULL_REQUEST_PRESENTATION[state].label))
-      : pullRequests.checks === "failing"
-        ? t("checks failing")
-        : pullRequests.mergeability === "conflicting"
-          ? t("has conflicts")
-          : pullRequests.merging !== undefined
-            ? t("merging")
-            : pullRequests.readyToMerge === true
-              ? t("ready to merge")
-              : pullRequests.checks === "pending"
-                ? t("checks running")
-                : withinSentence(tSense("Open", "state"));
-  return `${number} ${words}${more}`;
+  return `#${pullRequests.number} ${pullRequestStanding(pullRequests).label}${more}`;
+}
+
+/** The reference keeps its lifecycle colour even when a failed check or
+ * merge in progress gives the adjacent words a different colour. */
+export function threadPullRequestMarks(pull: MobileRowPullRequests, colors: ThemeColors) {
+  const reference = pullRequestStateInk(pull.state, colors);
+  const standing = pullRequestStanding(pull);
+  return [
+    { text: `#${pull.number}`, color: reference },
+    {
+      text: standing.label,
+      color: standing.tone === undefined ? reference : forgeStatusInk(standing.tone, colors),
+    },
+  ];
+}
+
+function pullRequestStanding(pull: MobileRowPullRequests): {
+  readonly label: string;
+  readonly tone?: ForgeStatusTone;
+} {
+  const { state } = pull;
+  if (state === "merged" || state === "closed" || state === "draft")
+    return { label: withinSentence(tShared(PULL_REQUEST_PRESENTATION[state].label)) };
+  if (pull.checks === "failing")
+    return { label: t("checks failing"), tone: CHECK_PRESENTATION.failing.tone };
+  if (pull.mergeability === "conflicting") return { label: t("has conflicts"), tone: "negative" };
+  if (pull.merging !== undefined)
+    return { label: t("merging"), tone: pull.merging === "queued" ? "queued" : "progress" };
+  if (pull.readyToMerge === true) return { label: t("ready to merge"), tone: "positive" };
+  if (pull.checks === "pending")
+    return { label: t("checks running"), tone: CHECK_PRESENTATION.pending.tone };
+  return {
+    label:
+      state === "unknown" ? withinSentence(t("Unknown")) : withinSentence(tSense("Open", "state")),
+  };
 }

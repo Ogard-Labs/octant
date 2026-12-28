@@ -42,6 +42,30 @@ export const RECONNECTING_LIVE_REFRESH_PACE: LiveRefreshPace = {
   reconnecting: true,
 };
 
+/** Only the fallback window has this faster cadence. Empty stream retries,
+ * approvals, idle pages and failures retain their own request budgets. */
+export interface TranscriptReadPace extends LiveRefreshPace {
+  readonly lastChangeAt?: number;
+}
+
+export function nextTranscriptReadPace(
+  current: TranscriptReadPace,
+  outcome: LiveRefreshOutcome,
+  writing: boolean,
+  now: number,
+): TranscriptReadPace {
+  if (!writing || outcome === "failed") return nextLiveRefreshPace(current, outcome);
+  if (outcome === "changed") {
+    return { ...INITIAL_LIVE_REFRESH_PACE, delayMs: 250, lastChangeAt: now };
+  }
+  // One good response ends network backoff even if the text has not moved.
+  if (current.failures > 0) return INITIAL_LIVE_REFRESH_PACE;
+  if (current.lastChangeAt !== undefined && now - current.lastChangeAt < 15_000) {
+    return { ...current, delayMs: Math.min(current.delayMs * 2, 2_000) };
+  }
+  return nextLiveRefreshPace(current, outcome);
+}
+
 /**
  * How soon a live Work or Code thread is read again. A fixed 750 ms read sent
  * up to 80 failing requests a minute from a phone on a train and showed stale

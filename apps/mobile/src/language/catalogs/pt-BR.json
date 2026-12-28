@@ -139,7 +139,6 @@
   "A paired computer’s sign-ins, notifications, access and removal stand on this page.": "Os logins, as notificações, o acesso e a remoção de um computador emparelhado ficam nesta página.",
   "A pairing link starts with https://.": "Um link de emparelhamento começa com https://.",
   "A password needs at least {0} characters.": "A senha precisa de pelo menos {0} caracteres.",
-  "A place for chats and what they remember. It cannot open files or run commands.": "Um lugar para chats e o que eles lembram. Não abre arquivos nem executa comandos.",
   "A private folder is created when you send.": "Uma pasta privada é criada quando você envia.",
   "A proposed routine": "Uma rotina proposta",
   "A proposed thread": "Uma conversa proposta",
@@ -5854,7 +5853,6 @@
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread on a fresh session with this prompt{4}.{5}{6}": "{0}{1} · Primeira execução {2}{3}. Cada execução é uma nova rodada nesta conversa em uma sessão nova com este prompt{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run is a new turn in this thread with this prompt{4}.{5}{6}": "{0}{1} · Primeira execução {2}{3}. Cada execução é uma nova rodada nesta conversa com este prompt{4}.{5}{6}",
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Primeira execução {2}{3}. Cada execução inicia uma nova conversa neste projeto com este prompt{4}.{5}{6}",
-  "“{0}” is added on {1}. Start its chats there: this phone cannot start a chat in a Project yet.": "“{0}” foi adicionado em {1}. Comece os chats dele lá: este celular ainda não consegue iniciar um chat em um projeto.",
   "“{0}” is ready": "“{0}” está pronto",
   "↑ {0} in": "↑ {0} entrada",
   "↓ {0} out": "↓ {0} saída"

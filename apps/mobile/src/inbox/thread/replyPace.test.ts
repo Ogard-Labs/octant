@@ -43,14 +43,14 @@ describe("how often a growing reply is drawn", () => {
     expect(shown.at(-1)).toBe("abcde");
   });
 
-  it("draws at most ten times a second however fast the words come", () => {
+  it("coalesces a fast stream into one draw every 40 ms, with no lost words", () => {
     const { shown, soon } = screen();
     for (let at = 0; at < 1_000; at += 5) {
       soon("x");
       vi.advanceTimersByTime(5);
     }
-    expect(shown.length).toBeLessThanOrEqual(11);
-    expect(shown.length).toBeGreaterThanOrEqual(9);
+    expect(shown).toHaveLength(26); // Initial draw and 25 ticks.
+    expect(shown.at(-1)).toBe("x".repeat(200));
   });
 
   it("shows what waited when something else is to be drawn, once, and drops it when stopped", () => {

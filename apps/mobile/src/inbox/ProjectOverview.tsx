@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { FlatList } from "react-native";
+import { useTheme } from "../../design-system";
 import { useIsFocused } from "@react-navigation/native";
 import { readMobileTodos } from "@octant/client-runtime/mobile-todo-client";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -96,6 +97,7 @@ export function ProjectOverview(
     readonly urgent: boolean;
   },
 ) {
+  const { colors } = useTheme();
   const [page, select] = useState<keyof typeof labels>();
   const { groups, projects, pulls, hidden } = props;
   const rows = useMemo(
@@ -129,6 +131,7 @@ export function ProjectOverview(
           />
           <ListRow
             label={labels.checks}
+            valueTone={checks.length ? colors.forgeClosed : undefined}
             value={unknownChecks && !checks.length ? undefined : String(checks.length)}
             detail={unknownChecks ? t("Some results unavailable") : undefined}
             onPress={checks.length ? () => select("checks") : undefined}

@@ -189,11 +189,11 @@ describe("following a running Work turn", () => {
   it("draws a backlog once, gathers fast words, and draws them before a step", async () => {
     host.answers.push(async (asked: Follow) => {
       asked.onFrames(Array.from({ length: 200 }, (_, index) => words(11 + index, "x")));
-      await later(20);
+      await later(10);
       asked.onFrames([words(211, "a")]);
-      await later(20);
+      await later(10);
       asked.onFrames([words(212, "b")]);
-      await later(200);
+      await later(60);
       asked.onFrames([words(213, "c")]);
       await later(20);
       asked.onFrames([words(214, "d")]);
@@ -206,11 +206,11 @@ describe("following a running Work turn", () => {
     const { screen, done, stop } = follow();
     await vi.advanceTimersByTimeAsync(0);
     expect(screen.draws).toEqual(["x".repeat(200)]);
-    await vi.advanceTimersByTimeAsync(99);
+    await vi.advanceTimersByTimeAsync(39);
     expect(screen.draws).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(screen.draws.slice(1)).toEqual(["ab"]);
-    await vi.advanceTimersByTimeAsync(160);
+    await vi.advanceTimersByTimeAsync(60);
     expect(screen.draws.slice(2)).toEqual(["c", "d*", "ef"]);
     stop();
     await done;
@@ -284,6 +284,27 @@ describe("a Work stream that ends", () => {
     await vi.advanceTimersByTimeAsync(3_000 + 6_000);
     expect(host.opened.map(({ at }) => at)).toEqual([0, 1_500, 4_500, 10_500]);
     expect(screen.following).toEqual([false, true]);
+    stop();
+    await done;
+  });
+
+  it("keeps fallback reads alive through a header-only reconnect until a frame arrives", async () => {
+    const broken: Answer = async () => {
+      throw new Error("offline");
+    };
+    host.answers.push(broken, broken, async (asked: Follow) => {
+      asked.onHeard();
+      await later(1_000);
+      asked.onFrames([words(21, "Back")]);
+      return silent(asked);
+    });
+    const { screen, done, stop } = follow();
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(host.opened).toHaveLength(3);
+    expect(screen.following).toEqual([false]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.following).toEqual([false, true]);
+    expect(screen.draws).toEqual(["Back"]);
     stop();
     await done;
   });
