@@ -1116,7 +1116,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             )}
           </>
         }
-        side="right"
+        side="left"
       >
         <OctantListboxOption
           aria-describedby={describedBy === "" ? undefined : describedBy}
@@ -1178,7 +1178,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       <OctantTooltip
         key={OCTANT_RAIL_ID}
         label={worst === undefined ? "Octant — native harness" : `${name} — native harness`}
-        side="right"
+        side="left"
       >
         <OctantListboxOption
           aria-label={name}
@@ -1570,7 +1570,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           navigation="roving"
           orientation="vertical"
         >
-          <OctantTooltip label="Favorites" side="right">
+          <OctantTooltip label="Favorites" side="left">
             <OctantListboxOption
               aria-label="Favorites"
               className={`composer-model-picker__rail-item composer-model-picker__rail-item--favorites${favoritesActive ? " composer-model-picker__rail-item--active" : ""}`}
@@ -1584,7 +1584,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               <Star aria-hidden="true" weight={favoritesActive ? "fill" : "regular"} size={16} />
             </OctantListboxOption>
           </OctantTooltip>
-          <OctantTooltip label="Recent" side="right">
+          <OctantTooltip label="Recent" side="left">
             <OctantListboxOption
               aria-label="Recent"
               className={`composer-model-picker__rail-item composer-model-picker__rail-item--recent${recentActive ? " composer-model-picker__rail-item--active" : ""}`}
@@ -1613,7 +1613,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             ? renderOctantRailItem()
             : null}
           {props.onOpenSettings === undefined ? null : (
-            <OctantTooltip label="Provider settings" side="right">
+            <OctantTooltip label="Provider settings" side="left">
               <OctantButton
                 aria-label="Provider settings"
                 className="composer-model-picker__rail-item composer-model-picker__rail-item--settings"

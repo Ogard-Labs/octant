@@ -277,6 +277,14 @@ describe("ComposerModelPicker", () => {
       ),
     );
     expect(roomy).toHaveAccessibleDescription("5h · 80% left.");
+    // Its tip opens away from the list, whose names it covered.
+    await userEvent.hover(roomy);
+    const tip = await screen.findByRole("tooltip");
+    expect(tip.closest("[data-side]") ?? tip.querySelector("[data-side]")).toHaveAttribute(
+      "data-side",
+      "left",
+    );
+    await userEvent.unhover(roomy);
     const spent = within(rail).getByRole("option", {
       name: "Local OpenCode: Usage limit reached",
     });

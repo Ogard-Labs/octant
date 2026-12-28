@@ -2158,7 +2158,9 @@ wide, so the bar stands clear inside it: the arc is what is left of the window
 that stops work first, in the provider's hue, and a spent window is an empty
 ring in the warning ink, as on the [rail's face](workspace-presentation.md#icon-rail-and-window-controls).
 An account that reports no window (an API key) has no ring, because an empty
-ring would claim a limit nobody reported. The tooltip adds a line per window
+ring would claim a limit nobody reported. The rail's tooltips open on its outer
+side, away from the list: over the list one hid the names of two models
+(2026-12-28). The tooltip adds a line per window
 as the start screen's pills say it ("5h · 62% left · resets in 2h 10m"), and
 the item is described by those lines too, so the share left is never the arc
 alone. Choosing between two accounts of one provider, or two providers, then
@@ -2293,6 +2295,12 @@ the agents this thread starts run on. Its menu offers:
 - **Model roles**, offered once a model role is set up, and still listed on a
   thread that already chose it;
 - **Choose a model…**.
+
+Each has one line under it (2026-12-28), because the first two run the agents on
+the same model while Settings says the thread's model: Use Settings "Changes when you
+change the choice in Settings.", The thread's model "Stays this way, whatever
+Settings says.", Model roles "Picks the model for each kind of work.", and Choose
+a model… "Runs every agent on one model you pick."
 
 A choice saves at once on the thread's own record and shows on the row without
 snapping back while it saves. **Choose a model…** saves nothing by itself. It
