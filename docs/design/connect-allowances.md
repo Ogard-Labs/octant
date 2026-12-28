@@ -246,10 +246,10 @@ be able to end their account.
   next version, after one did since the list was read, on a computer that lacks another's keys,
   after the service was restored to before it, while sync is off, and with a service that answers
   something odd, has lost the note or keeps some of the files. The same with more versions beside
-  each other than an entry has room for, over and over, and with a computer that was away until the
-  artifact was restored or changed. No other artifact loses anything, and whatever of it that
-  computer can take in is still there: every version, comment and answer. What keeps standing on the
-  service does not make a note each day.
+  each other than an entry has room for, over and over, with a file that arrived while its answer
+  was lost, and with a computer that was away until the artifact was restored or changed. No other
+  artifact loses anything, and whatever of it that computer can take in is still there: every
+  version, comment and answer. What keeps standing on the service does not make a note each day.
 - Leaving: from the only computer, from one of three, without a computer, by somebody who
   started the list over from the person's mail, also when the person was only given shares and
   owns nothing, stopped within the seven days, and with the

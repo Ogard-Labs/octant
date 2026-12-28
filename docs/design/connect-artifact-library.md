@@ -91,8 +91,9 @@ computers a person has.
   acceptance, after the library was deleted, and when its own data was put back from a
   backup. In the last case it no longer knows how far its row had come, and a second
   file with a used number would look like a copied key. It keeps the number of its last
-  file with the key in the credential store, and knows that it was put back when its data ends before that,
-  or when the service has a file of its own that it does not know.
+  file with the key in the credential store, and knows that it was put back when its
+  data ends before that, or when the service has a file of its own that it does not
+  know, or [had one](#deleting-one-artifact) that was deleted since.
 - **Signing out keeps the keys** on that computer, so it can bring the library along
   when it signs in again. The others lock with new keys, so what it kept opens nothing
   newer.
@@ -335,10 +336,18 @@ such.
   artifact and version each was of, its digest and its size. A change of it that was read and not
   taken in yet goes too, and nothing later waits for that one. A later version comes as any other,
   with what it shows.
-- What the disk did not let go of then, or was left when Octant stopped in the middle, goes when
-  Octant starts the next time. An older backup of Octant's own database knows nothing of what came
-  later, and that was not deleted: once such a backup is put back, all that this computer has sent
-  or read since comes from the library again.
+- **What the disk did not let go of then** goes before anything else is read or sent, and what was
+  left when Octant stopped in the middle goes when it starts the next time. So nothing that was said
+  of the artifact goes out after that either.
+- **An older backup of Octant's own database** knows nothing of what came later, and that was not
+  deleted. Once such a backup is put back, all that this computer has sent or read since comes
+  again, from the library here or from the service. So does what was deleted for good after the
+  backup, since that database says what is here. Octant writes there that it is done with a change
+  before the library lets go of it, so one that was let go of without such a word is from after the
+  backup. What follows it waits for it, as for [anything else that is
+  missing](#what-is-held-back-is-noticed), so no artifact shows two versions meanwhile. What this
+  computer had sent still counts as made on it, by its row. What a [note](#deleting-one-artifact)
+  deleted since does not come again.
 - A computer that would have less than 1 GB free with what is still to come of a thing takes no
   more in and says so. It asks for the rest once there is more, and so does one that had the library
   off meanwhile.
@@ -486,6 +495,8 @@ show.
   go on for as much of the list as was named by then. Only a file that counts, from a
   computer that is in, can do either. So whoever has a stolen one can hold the others up
   until it is taken off, and no longer.
+- What a computer takes back before it got to the service, as a picture without room,
+  nobody ever had. So nobody waits for it, that computer included.
 - Two different files with the same row and number, both signed, mean that the writing
   key was copied. So does a file that names another before it than the one that is
   there. The computer keeps what it had read of that row and what that leads back to,
@@ -723,15 +734,20 @@ computer is not named, and stands beside the deletion.
   as deleted by the notes of that deletion alone, sent or not. One from an earlier deletion says
   nothing of it.
 - **What a computer holds stays** until it is deleted there for good. Restoring the artifact, or
-  changing it, sends it anew. Such a version names up to sixteen earlier ones, so a computer that
-  was away meanwhile goes on from the one it has. It shows two versions only where that one is from
-  before all of those. A computer that turns the library on later with **Everything already here
-  too** sends the versions that it has, and those show as deleted until somebody restores or changes
-  the artifact.
+  changing it, sends it anew. Such a version names up to sixteen earlier ones, also the last of
+  those that this computer had deleted for good, so a computer that was away meanwhile goes on from
+  the one it has. It shows two versions only where that one is from before all of those. A computer
+  that turns the library on later with **Everything already here too** sends the versions that it
+  has, and those show as deleted until somebody restores or changes the artifact.
 - **What waits to be sent of it is withdrawn** on the computer that it was deleted on, before
   anything else, so that no version, comment or answer from before goes out after it. That is
   [written down](artifact-replica-sync.md#artifact-sync-publish-and-pull) too, and holds after a
   restart.
+- **A file may have arrived without its computer hearing of it**, when the connection was gone right
+  then, and be deleted on another before that is made up for. The service says only that some file
+  was deleted in that place. A note that gives this one's digest shows that it had arrived, so its
+  computer goes on after it. Where no note does, something else was there, and it begins a new row.
+  Its own notes do not count for that, since they wait behind that file.
 - **It goes on by itself** once the person has said yes, after a restart too. While the service is
   away the note waits. While the library is off on that computer none goes out, and it goes on once
   it is on again. A note that the service lost is handed back first, and no other deletion waits for
@@ -893,7 +909,9 @@ that: it has a right to the rows of all that gave it their keys as it is.
   day. A locked file is locked anew, and the digests still fit. To be able to, a computer keeps the
   signed text of every file it has read, as sync does with [its
   entries](artifact-replica-sync.md#artifact-sync-publish-and-pull) today. The service had all of
-  that before, so it goes back also while its thread is in Plan.
+  that before, so it goes back also while its thread is in Plan. What no computer has any more, as
+  when the only one that had it deleted the artifact for good, is
+  [missing](#what-is-held-back-is-noticed).
 
 ## Threats
 
@@ -1003,13 +1021,14 @@ device, and two more cost a second.
   versions only** or **Everything already here too**, with the number of versions that are
   not there yet and how large they are with what they show. Nothing is chosen beforehand. It says
   so when there is not room for all of it. The first computer is then offered a recovery code.
-- **Turning it off** takes hold at once and deletes nothing. No version, comment or answer
-  goes out any more, one that waits for its turn or that did not get through included. One
-  that was on its way is asked about, since the service may have it without having said
-  so, and is taken back if it does not. One that the service told to wait is not tried
-  again, and one that the service lost is not handed back before it is on again. Key files
-  still go. What was not sent stays on the computer. The page goes on showing Octant Connect
-  until the person leaves it.
+- **Turning it off** takes hold at once and deletes nothing. No version, comment or
+  answer goes out any more, one that waits for its turn or that did not get through
+  included. One that was on its way is asked about, since the service may have it
+  without having said so, and is taken back if it does not. If it does, that one is
+  taken in like any other once it is on again. One that the service told to wait is not
+  tried again, and one that the service lost is not handed back before it is on again.
+  Key files still go. What was not sent stays on the computer. The page goes on showing
+  Octant Connect until the person leaves it.
 - **Coming from a folder or a bucket**, a computer that is in a replica there leaves that
   first. One that only chose the place stops using it. With **Everything already here
   too** it sends every version it holds that the library lacks, those another computer
@@ -1127,8 +1146,9 @@ the library.
   on the computer that made the version, or its copies were lost. After an artifact is deleted for
   good, no name of a file that it showed is left there, whoever is signed in, nothing that was
   signed of it goes out, nothing else waits for it, and a later version brings its pictures again.
-  That holds where Octant stops at that moment too, and an older backup of its own database deletes
-  nothing.
+  That holds where Octant stops at that moment, and where its disk is full. An older backup of its own
+  database deletes nothing, and brings back what was deleted for good after it, as one version and
+  with its pictures, and with a word of what the service does not hand out.
 - **Deleting one artifact, and what takes room,** are tested as [the allowances
   say](connect-allowances.md#verification).
 - **A false service** in a test holds back a file, a key file and a list entry, shows

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CONNECT_LIBRARY_PIECE_BYTES } from "@octant/contracts/connect-library";
 import { libraryPieceStarts, type LibraryThing } from "@octant/domain/connect-library-enclosures";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CANVAS_SHOWN_BY, CanvasEnclosureStore } from "./canvasEnclosureStore";
 
 const CANVAS = "11111111-1111-4111-8111-111111111111";
@@ -363,7 +363,7 @@ describe("what comes in pieces", () => {
 
   it("is compared from the start where only some of it came before it was here", async () => {
     pieces(video, OTHER_ROW, [first, second]);
-    const sha256 = pieces(video);
+    pieces(video);
     await store.whenIdle();
     restart();
     expect(isRight(video, OTHER_ROW)).toBe(false);
@@ -653,6 +653,18 @@ describe("an artifact that goes", () => {
     now += DAY_MS;
     store.sweep(isKnown);
     expect(isHere()).toEqual([false, true, false]);
+  });
+
+  it("stays where Octant stops before it could be swept away", () => {
+    store.came([version("v1")]);
+    store.keepBytes(CANVAS, cover);
+    store.close();
+    // The journal, which would say what is known, is closed by then as well.
+    const isKnown = vi.fn(() => false);
+    store.sweep(isKnown);
+    expect(isKnown).not.toHaveBeenCalled();
+    store = open();
+    expect(store.has(CANVAS, digestOf(cover))).toBe(true);
   });
 
   it("goes for good also where the disk did not let go of it at first", () => {

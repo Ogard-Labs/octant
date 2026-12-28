@@ -199,13 +199,15 @@ export function wireReplica(deps: ReplicaDependencies) {
   });
   replicaArtifactSync.library = connectLibrary;
   // What was deleted here for good just before Octant stopped, and what that showed.
-  connectLibrary.sweep();
-  canvasEnclosures.sweep((canvasId) => {
-    const id = decodeCanvasId(canvasId);
-    return (
-      persistence.canvasProjection.getById(id) !== undefined ||
-      persistence.replicaArtifactProjection.state().artifact(id) !== undefined
-    );
+  void connectLibrary.sweep().then((toCome) => {
+    canvasEnclosures.sweep((canvasId) => {
+      const id = decodeCanvasId(canvasId);
+      return (
+        toCome.has(canvasId) ||
+        persistence.canvasProjection.getById(id) !== undefined ||
+        persistence.replicaArtifactProjection.state().artifact(id) !== undefined
+      );
+    });
   });
   const syncMembership = () =>
     connectLibrary.membership() ?? persistence.replicaMembershipProjection.state();

@@ -63,9 +63,9 @@ export interface LibraryShown {
   readonly listed: ReadonlyArray<Slot>;
   /**
    * Places that hold no change to a text, or one that the person deleted here for
-   * good, and those that somebody's comment came after and that will never come:
-   * in a row that is over or stopped before there, or that have been missing for a
-   * while.
+   * good and that does not come again, and those that somebody's comment came after
+   * and that will never come: in a row that is over or stopped before there, or that
+   * have been missing for a while.
    */
   readonly settled: ReadonlyArray<Slot>;
 }
@@ -135,7 +135,7 @@ function* changesOf(
   }
 }
 
-/** Those that sync has or is still to have. It never gets one that the person deleted here before. */
+/** Those whose text is here. One that the person deleted here for good has none. */
 function* changesHere(
   standing: LibraryStanding,
   store: LibraryStore,
@@ -200,7 +200,11 @@ export function libraryShown(
   heldBack: ReadonlySet<string>,
 ): LibraryShown {
   const { rows } = computer.stand();
-  const changes = [...changesHere(computer.stand(), store)].map(({ slot }) => slot);
+  const changes = [...changesOf(computer.stand(), store)].flatMap(({ kept, slot }) => {
+    const { instanceId: row, sequence: number } = slot;
+    const comesAgain = !heldBack.has(row) && computer.isUnheard({ row, number }, kept);
+    return kept.forgotten !== true || comesAgain ? [slot] : [];
+  });
   const isChange = new Set(changes.map(keyOf));
   const there = new Set<string>(sync.state?.rows.map(({ row }) => row));
   const members: ReplicaMembershipNode[] = [];
@@ -314,7 +318,7 @@ export function libraryReads(
 }
 
 /** What artifact sync has here of what is in the library. */
-interface LibrarySynced {
+interface LibrarySyncedArtifacts {
   readonly holds: ReplicaMembershipState["holds"];
   readonly artifacts: ReplicaArtifactState;
   /** The version of an artifact that stands in a thread here. */
@@ -323,37 +327,75 @@ interface LibrarySynced {
 
 /**
  * Forgets artifacts that a person deleted here for good just before Octant
- * stopped: sync has had a version of each, or one to send, and knows nothing
- * of them any more. What came of them from others after that stays. So does
- * what this computer sent and sync has no word of: its journal is an older
- * one that was put back, and takes that in again.
+ * stopped. Nothing of them is here any more, and sync is done with a change
+ * that it neither has nor refused, or one was signed here and never sent. What
+ * came of them from others after that stays. So does what this computer sent
+ * and sync has no word of: its journal is an older one that was put back, and
+ * takes that in again. `goes` is told of the changes that do not stay.
  */
 export function libraryForgetPurged(
   store: LibraryStore,
-  { artifacts, holds, standsHere }: LibrarySynced,
+  {
+    artifacts,
+    goes,
+    holds,
+    standsHere,
+  }: LibrarySyncedArtifacts & { readonly goes: (row: string, number: number) => void },
 ): void {
-  const wasHere = ({ queueId, sent }: KeptLockedFile, { instanceId, sequence }: Slot) =>
-    holds(instanceId, sequence) || (queueId !== undefined && !sent);
-  const purged = new Set<string>();
+  const applied = new Set(artifacts.applied.map(keyOf));
   const isRefused = ({ instanceId, sequence }: Slot) =>
     [...REPLICA_FINAL_ARTIFACT_REFUSALS].some((reason) =>
       artifacts.refusalRecorded(instanceId, sequence, reason),
     );
+  const isErased = (row: string, number: number) => {
+    const slot = slotOf(row, number);
+    return holds(slot.instanceId, number) && !applied.has(keyOf(slot)) && !isRefused(slot);
+  };
+  const neverSent = ({ queueId, sent }: KeptLockedFile) => queueId !== undefined && !sent;
+  const purged = new Set<string>();
   for (const [row, files] of store.rows) {
     for (const [number, kept] of files) {
-      if (kept.kind !== "locked" || kept.about?.versionId === undefined) continue;
+      if (kept.kind !== "locked" || kept.about === undefined) continue;
       const { canvasId } = kept.about;
-      const slot = slotOf(row, number);
-      if (!wasHere(kept, slot) || isRefused(slot)) continue;
       const isHere = artifacts.artifact(canvasId as CanvasId) ?? standsHere(canvasId);
-      if (isHere === undefined) purged.add(canvasId);
+      if (isHere !== undefined) continue;
+      if (neverSent(kept) || isErased(row, number)) purged.add(canvasId);
     }
   }
-  store.forgetArtifacts(purged, (kept, row, number) => !wasHere(kept, slotOf(row, number)));
+  store.forgetArtifacts(purged, {
+    cameSince: (kept, row, number) =>
+      !neverSent(kept) && !holds(slotOf(row, number).instanceId, number),
+    goes,
+  });
+}
+
+/**
+ * The artifacts of which there are changes that sync is still to take in, as
+ * once an older journal was put back. What a note deletes never comes.
+ */
+export function libraryStillToCome(
+  store: LibraryStore,
+  holds: ReplicaMembershipState["holds"],
+): ReadonlySet<string> {
+  const deleted = new Set<string>();
+  const changes: Array<{ readonly canvasId: string; readonly point: string }> = [];
+  for (const [row, files] of store.rows) {
+    for (const [number, kept] of files) {
+      if (kept.kind !== "locked") continue;
+      const { about, file } = kept;
+      if (file.holds.kind === "note") {
+        for (const gone of file.holds.gone) deleted.add(pointKeyOf(gone));
+      }
+      if (about === undefined || holds(slotOf(row, number).instanceId, number)) continue;
+      const point = pointKeyOf({ row, number, digest: file.digest });
+      changes.push({ canvasId: about.canvasId, point });
+    }
+  }
+  return new Set(changes.flatMap(({ canvasId, point }) => (deleted.has(point) ? [] : [canvasId])));
 }
 
 /** What working out the deletions takes beside the library itself. */
-export interface LibraryDeletionsGiven extends LibrarySynced {
+export interface LibraryDeletionsGiven extends LibrarySyncedArtifacts {
   /** What the computer that writes a row is called. */
   readonly nameOf: (row: string) => string;
 }
@@ -362,9 +404,10 @@ export interface LibraryDeletionsGiven extends LibrarySynced {
  * What the notes say that does not show here yet, as the deletions that sync
  * knows. A note names files, and whoever wrote it had other versions than this
  * computer has, so each works out for itself what was deleted of its own: the
- * versions that it holds and the note names. One that the note does not name
- * was made meanwhile, and stands beside the deletion. Nothing goes by which
- * artifact the note says that it is about, so it cannot delete another unseen.
+ * versions that it holds and the note names, and those that the person deleted
+ * here for good before. One that the note does not name was made meanwhile, and
+ * stands beside the deletion. Nothing goes by which artifact the note says that
+ * it is about, so it cannot delete another unseen.
  */
 export function libraryDeletions(
   view: Pick<LibraryView, "computer" | "store">,
@@ -378,15 +421,20 @@ export function libraryDeletions(
       // One that is not sent yet may be taken back, and another file come to its place.
       if (note?.kind !== "locked" || !note.sent) return [];
       const slot = slotOf(row, number);
-      const versions = new Map<string, Set<string>>();
-      for (const file of holds.gone) {
-        const { canvasId = "", kind, versionId } = computer.heldAt(file)?.about ?? {};
+      const versions = new Map<string, { named: Set<string>; forgotten: Set<string> }>();
+      // Those that were written last first, as far as that can be told.
+      for (const file of holds.gone.toSorted((one, other) => other.number - one.number)) {
+        const { about, forgotten } = computer.heldAt(file) ?? {};
+        const { canvasId = "", kind, versionId } = about ?? {};
         if (kind !== "artifact-version" || versionId === undefined) continue;
-        versions.set(canvasId, (versions.get(canvasId) ?? new Set()).add(versionId));
+        const its = versions.get(canvasId) ?? { named: new Set(), forgotten: new Set() };
+        versions.set(canvasId, its);
+        its.named.add(versionId);
+        if (forgotten === true) its.forgotten.add(versionId);
       }
       const { queueId } = note;
-      return [...versions].flatMap(([canvasId, named]) =>
-        deletionsOf(view, { canvasId: canvasId as CanvasId, named, queueId, slot }, given),
+      return [...versions].flatMap(([canvasId, its]) =>
+        deletionsOf(view, { canvasId: canvasId as CanvasId, ...its, queueId, slot }, given),
       );
     }),
   );
@@ -394,17 +442,19 @@ export function libraryDeletions(
 
 /** Of one artifact: none where it shows as deleted already, and several where so many stood. */
 function deletionsOf(
-  { computer, store }: Pick<LibraryView, "computer" | "store">,
+  { store }: Pick<LibraryView, "store">,
   gone: {
     readonly canvasId: CanvasId;
     readonly named: ReadonlySet<string>;
+    /** Those among them that the person deleted here for good, newest first. */
+    readonly forgotten: ReadonlySet<string>;
     readonly slot: Slot;
     /** What this computer asked for the note by, where it wrote it. */
     readonly queueId: string | undefined;
   },
   { artifacts, nameOf, standsHere }: LibraryDeletionsGiven,
 ): ReadonlyArray<ReplicaArtifactRead> {
-  const { canvasId, named, queueId, slot } = gone;
+  const { canvasId, forgotten, named, queueId, slot } = gone;
   const { instanceId, sequence } = slot;
   const artifact = artifacts.artifact(canvasId);
   const held = (artifact?.versions ?? []).filter(({ versionId }) => named.has(String(versionId)));
@@ -426,7 +476,11 @@ function deletionsOf(
   for (const { parentVersionIds } of artifact.tombstones) {
     for (const versionId of parentVersionIds) parents.delete(String(versionId));
   }
-  const all = [...parents].map((versionId) => ({ versionId: versionId as CanvasVersionId }));
+  if (parents.size === 0) return [];
+  // By these a computer that was away for the rest knows what a restored version comes after.
+  const all = [...new Set([...parents, ...forgotten])]
+    .slice(0, Math.max(parents.size, REPLICA_MAX_PARENTS))
+    .map((versionId) => ({ versionId: versionId as CanvasVersionId }));
   const { bundle } = newest;
   const reads: ReplicaArtifactRead[] = [];
   for (let from = 0; from < all.length; from += REPLICA_MAX_PARENTS) {

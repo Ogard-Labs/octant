@@ -272,6 +272,12 @@ export class CanvasEnclosureStore {
         return bavail * bsize;
       });
     this.#database = this.#openIndex();
+    // Octant may have stopped in the middle of writing one.
+    for (const canvasId of this.#artifacts.keys()) {
+      for (const name of namesIn(this.#folderOf(canvasId))) {
+        if (name.endsWith(".new")) this.#remove(join(canvasId, name));
+      }
+    }
     // Something may have been whole when this computer stopped, and not looked over yet.
     for (const [canvasId, { parts, whole }] of this.#artifacts) {
       for (const [name, part] of parts) {
@@ -997,10 +1003,11 @@ export class CanvasEnclosureStore {
 
   /**
    * Once Octant has started: lets go of what is of no artifact here any more,
-   * of what came for one that never did itself, and of what was left when
-   * Octant stopped in the middle or the disk did not let go of it.
+   * of what came for one that never did itself, and of what the disk did not
+   * let go of before.
    */
   sweep(isKnown: (canvasId: string) => boolean): void {
+    if (this.#isClosed) return;
     const now = this.#now();
     this.forget(
       [...this.#artifacts].flatMap(([canvasId, { at, versions }]) => {
@@ -1010,10 +1017,6 @@ export class CanvasEnclosureStore {
     );
     for (const canvasId of namesIn(this.#folder)) {
       if (this.#gone.has(canvasId)) this.#remove(canvasId);
-      if (!this.#artifacts.has(canvasId)) continue;
-      for (const name of namesIn(this.#folderOf(canvasId))) {
-        if (name.endsWith(".new")) this.#remove(join(canvasId, name));
-      }
     }
   }
 }

@@ -5,6 +5,7 @@ import { LIBRARY_FIRST } from "./connectLibraryForms";
 import {
   LIBRARY_NOTHING,
   libraryEndAt,
+  libraryExtentBefore,
   libraryExtentOf,
   libraryExtentWith,
   libraryReadingOf,
@@ -486,6 +487,14 @@ describe("how far a computer had come in a row", () => {
     const now = [change("a4", "a3")];
     const kept = libraryStretchesOf(libraryExtentWith(stretch("a4"), now, stretch("a4 a3")));
     expect(kept).toEqual([stretch("a4"), stretch("a3 a3")]);
+  });
+
+  it("goes back to the last break before what was taken back", () => {
+    const far = extent(["a6 a5", "a4 a1", "a2 a1"]);
+    expect(libraryExtentBefore(far, 6)).toEqual(extent(["a4 a1", "a2 a1"]));
+    expect(libraryExtentBefore(far, 4)).toEqual(stretch("a2 a1"));
+    expect(libraryExtentBefore(far, 7)).toEqual(far);
+    expect(libraryExtentBefore(far, 1)).toEqual(LIBRARY_NOTHING);
   });
 
   it("is said with the first of the breaks, when there are very many", () => {

@@ -128,15 +128,18 @@ export class LibraryEnclosures {
       if (!members.has(row)) members.set(row, libraryRowMember(view, row));
       return members.get(row);
     };
+    const own = view.computer.own?.member;
     const versions = new Map(
       artifacts.flatMap(({ canvasId, versions: all }) =>
         all.map(({ bundle, local, versionId, writtenBy }) => {
-          const { createdAt } = bundle.octant;
+          const { definition, octant } = bundle;
           const at = { canvasId: String(canvasId), versionId: String(versionId) };
           const row = String(writtenBy.instanceId);
+          // Once an older journal was put back, what this computer sent since comes from its row.
+          const isFromHere = local || (own !== undefined && memberOf(row) === own);
           return [
             at.versionId,
-            { ...at, madeAt: Date.parse(createdAt), definition: bundle.definition, local, row },
+            { ...at, madeAt: Date.parse(octant.createdAt), definition, isFromHere, row },
           ] as const;
         }),
       ),
@@ -147,9 +150,9 @@ export class LibraryEnclosures {
       return canvasEnclosures(definition).length > 0;
     });
     // Before any list is read, so that none has the word on what this computer made.
-    const made = those.filter(({ local }) => local);
+    const made = those.filter(({ isFromHere }) => isFromHere);
     if (made.length > 0) this.#store.wereMade(made);
-    const came = those.filter(({ local }) => !local);
+    const came = those.filter(({ isFromHere }) => !isFromHere);
     if (came.length > 0) {
       this.#store.came(came.map((version) => ({ ...version, maker: memberOf(version.row) })));
     }
@@ -161,8 +164,8 @@ export class LibraryEnclosures {
       this.#settled.add(key);
       // Its text may have come with an earlier library, whose rows are not here any more. What
       // this computer said of its own holds also once its copies of that are lost.
-      const maker = version.local
-        ? view.computer.own?.member
+      const maker = version.isFromHere
+        ? own
         : this.#store.makerOf(version.canvasId, version.versionId);
       const isSender = maker !== undefined && maker === memberOf(shows.row);
       const by = isSender ? CANVAS_SHOWN_BY.sender : CANVAS_SHOWN_BY.another;

@@ -4,7 +4,7 @@
 // what those show is in maps, by its name.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -32,11 +32,7 @@ import { Journal } from "../../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../../persistence/migrations";
 import { catchUpProjection, ProjectionRegistry } from "../../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../../persistence/sqlitePort";
-import {
-  clampCheckpointsToJournalHead,
-  erasePurgedProjectData,
-  reconcileAggregateHeads,
-} from "../../persistence/threadPurge";
+import { erasePurgedProjectData } from "../../persistence/threadPurge";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import {
   ReplicaArtifactProjection,
@@ -98,7 +94,8 @@ export class TestHost {
   readonly listed: TestComputer;
   readonly #service: TestService | undefined;
   readonly #folder = mkdtempSync(join(tmpdir(), "octant-library-host-"));
-  readonly #connection: SqliteConnection;
+  readonly #journalAt = join(this.#folder, "events.sqlite3");
+  #connection: SqliteConnection;
   readonly credentials = new Map<string, string>();
   /** The next time that its credential store is written to. */
   onNextSecret: (() => void) | undefined;
@@ -129,7 +126,7 @@ export class TestHost {
     this.#service = service;
     this.listed = TestComputer.onList(service ?? new TestService());
     folders.push(this.#folder);
-    this.#connection = openSqlite(join(this.#folder, "events.sqlite3"));
+    this.#connection = openSqlite(this.#journalAt);
     applyMigrations(this.#connection, MIGRATIONS, () => this.now());
     this.start();
     hosts.push(this);
@@ -241,12 +238,15 @@ export class TestHost {
     this.#sharing = sharing;
     this.sync = sync;
     this.artifacts = artifacts;
-    library.sweep();
-    this.enclosures.sweep(
-      (canvasId) =>
-        this.canvases.has(canvasId) ||
-        artifacts.state().artifact(canvasId as CanvasId) !== undefined,
-    );
+    const { enclosures } = this;
+    void library.sweep().then((toCome) => {
+      enclosures.sweep(
+        (canvasId) =>
+          toCome.has(canvasId) ||
+          this.canvases.has(canvasId) ||
+          artifacts.state().artifact(canvasId as CanvasId) !== undefined,
+      );
+    });
     if (service !== undefined) library.attach(signInOf(this.listed, this));
   }
 
@@ -325,23 +325,21 @@ export class TestHost {
    */
   backup(): () => void {
     const canvases = [...this.canvases];
-    const connection = this.#connection;
-    const { last } = connection
-      .prepare("SELECT coalesce(max(global_sequence), 0) AS last FROM event_journal")
-      .get() as { readonly last: number };
+    const copy = join(this.#folder, `${randomUUID()}.sqlite3`);
+    this.#connection.exec(`VACUUM INTO '${copy}'`);
     return () => {
-      connection.pragma("foreign_keys = OFF");
-      connection.prepare("DELETE FROM event_journal WHERE global_sequence > ?").run(last);
-      reconcileAggregateHeads(connection);
-      clampCheckpointsToJournalHead(connection);
-      connection.pragma("foreign_keys = ON");
+      this.#connection.close();
+      for (const beside of ["", "-wal", "-shm"]) rmSync(this.#journalAt + beside, { force: true });
+      copyFileSync(copy, this.#journalAt);
+      this.#connection = openSqlite(this.#journalAt);
       this.canvases.clear();
       for (const [canvasId, versions] of canvases) this.canvases.set(canvasId, versions);
     };
   }
   /** Started anew with what an Octant from before left of the texts that it had to forget. */
-  restartFromBefore(): void {
+  restartFromBefore(meanwhile?: () => void): void {
     this.restart(() => {
+      meanwhile?.();
       const folder = join(this.#folder, "library");
       for (const name of readdirSync(folder).filter((each) => each.endsWith(".sqlite"))) {
         const kept = openSqlite(join(folder, name));
@@ -351,8 +349,9 @@ export class TestHost {
     });
   }
   /** Started anew without what it kept of pictures and videos, or had them from. */
-  restartWithoutPictures(): void {
+  restartWithoutPictures(meanwhile?: () => void): void {
     this.restart(() => {
+      meanwhile?.();
       rmSync(join(this.#folder, "artifact-enclosures"), { recursive: true });
       for (const all of [this.pictures, this.files, this.videos]) all.clear();
     });

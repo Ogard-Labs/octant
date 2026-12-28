@@ -259,13 +259,18 @@ export class LibraryStore {
   /**
    * In the place of whatever was there. A locked file comes with what was
    * signed, or as it is. The bytes of a piece are not kept here, and neither is
-   * what a version shows that the person deleted here for good before that came.
+   * what a version shows that the person deleted here for good before that came,
+   * unless it `isWanted` all the same.
    */
   put(
     row: string,
     number: number,
     kept: KeptLibraryFile,
-    of: { readonly signed?: LibrarySignedText; readonly locked?: Uint8Array } = {},
+    of: {
+      readonly signed?: LibrarySignedText;
+      readonly locked?: Uint8Array;
+      readonly isWanted?: true;
+    } = {},
   ): void {
     const { facts, text } = factsOf(kept, of.signed);
     const bytes = text === undefined ? of.locked : deflateRawSync(text.text);
@@ -287,7 +292,8 @@ export class LibraryStore {
     this.#rowOf(row).set(number, kept);
     if (kept.kind !== "locked") return;
     this.#forgotten.delete(versionIn(kept) ?? "");
-    if (this.#forgotten.has(versionListed(kept) ?? "")) this.#forgetText(row, number);
+    const isOfForgotten = this.#forgotten.has(versionListed(kept) ?? "");
+    if (isOfForgotten && of.isWanted !== true) this.#forgetText(row, number);
   }
 
   /** The service has it now, or does not after all. */
@@ -329,10 +335,17 @@ export class LibraryStore {
    * The person deleted these artifacts here for good, so what the files say of
    * them goes. That those were there stays, and so do the other computers' own
    * copies. A change that `cameSince` stays too, with what that version shows.
+   * `goes` is told of each change that does not, before anything is forgotten.
    */
   forgetArtifacts(
     canvasIds: ReadonlySet<string>,
-    cameSince: (kept: KeptLockedFile, row: string, number: number) => boolean,
+    {
+      cameSince,
+      goes,
+    }: {
+      readonly cameSince: (kept: KeptLockedFile, row: string, number: number) => boolean;
+      readonly goes: (row: string, number: number) => void;
+    },
   ): void {
     const files = [...this.#files].flatMap(([row, all]) =>
       [...all].flatMap(([number, kept]) => {
@@ -344,12 +357,13 @@ export class LibraryStore {
       }),
     );
     const staying = new Set(files.map(({ kept, stays }) => (stays ? versionIn(kept) : undefined)));
+    const going = files.filter(({ kept, stays }) => {
+      const versionId = versionIn(kept) ?? versionListed(kept);
+      return !stays && (versionId === undefined || !staying.has(versionId));
+    });
+    for (const { kept, number, row } of going) if (kept.about !== undefined) goes(row, number);
     this.together(() => {
-      for (const { kept, number, row, stays } of files) {
-        const versionId = versionIn(kept) ?? versionListed(kept);
-        const isOfThose = versionId !== undefined && staying.has(versionId);
-        if (!stays && !isOfThose) this.#forgetText(row, number);
-      }
+      for (const { number, row } of going) this.#forgetText(row, number);
     });
   }
 

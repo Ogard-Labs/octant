@@ -57,6 +57,7 @@ import {
   libraryRowMember,
   libraryRowName,
   libraryShown,
+  libraryStillToCome,
   libraryUnread,
   libraryVersions,
   libraryWritingKey,
@@ -182,6 +183,9 @@ interface Opened {
   why?: LibraryStop | undefined;
 }
 
+/** Lets go of what was deleted for good here, in one library. Doing it twice changes nothing more. */
+type ForgetsIn = (library: Pick<Opened, "path" | "store">) => void;
+
 interface Memo<A> {
   readonly of: ReadonlyArray<unknown>;
   readonly value: A;
@@ -247,6 +251,8 @@ export class ConnectLibraryService {
   /** An account that has no library here, so that its file is not looked for each time. */
   #hasNone: string | undefined;
   #turn: Promise<unknown> = Promise.resolve();
+  /** What the disk did not let go of in a library here, by where that lies. */
+  readonly #owed = new Map<string, ReadonlyArray<ForgetsIn>>();
   #isDue = false;
   #syncing: Promise<void> | undefined;
   /** Pictures, videos and fonts go out beside all else, which gets its turn between two of them. */
@@ -366,11 +372,18 @@ export class ConnectLibraryService {
     const client = this.#client(async (request) =>
       isStill() ? await host.ask(request) : "no-sign-in",
     );
-    const pieces = this.#piecesFor(opened);
+    const { membership, state } = this.#options.artifacts;
     const computer = await LibraryComputer.open({
       store,
       vault,
-      pieces,
+      pieces: this.#piecesFor(opened),
+      synced: {
+        holds: (row, number) => membership().holds(row as ReplicaInstanceId, number),
+        hasVersion: (canvasId, id) => {
+          const versions = state().artifact(canvasId as CanvasId)?.versions ?? [];
+          return versions.some(({ versionId }) => String(versionId) === id);
+        },
+      },
       identity: host.identity(),
     });
     const enclosures = new LibraryEnclosures(this.#options.enclosures, {
@@ -408,7 +421,15 @@ export class ConnectLibraryService {
 
   // One thing at a time.
 
+  /** Whatever is still to be forgotten goes first, since it might go out otherwise. */
   #next<A>(run: () => Promise<A>): Promise<A | "unavailable"> {
+    return this.#inTurn(async () => {
+      this.#forgetOwed();
+      return await run();
+    });
+  }
+
+  #inTurn<A>(run: () => Promise<A>): Promise<A | "unavailable"> {
     const result = this.#turn.then(async () => {
       try {
         return await run();
@@ -450,8 +471,9 @@ export class ConnectLibraryService {
   soon(): void {
     if (this.#isDue || this.#stopped) return;
     this.#isDue = true;
-    void this.#next(async () => {
+    void this.#inTurn(async () => {
       this.#isDue = false;
+      this.#forgetOwed();
       await this.#look();
     }).then(() => this.#sync());
   }
@@ -790,8 +812,7 @@ export class ConnectLibraryService {
     if (opened === undefined || typeof engine === "string") {
       return { status: "failed", reason: "key-unavailable" };
     }
-    const { queue } = this.#options.artifacts.state();
-    if (!queue.some((queued) => queued.queueId === queueId)) return { status: "withdrawn" };
+    if (!this.#isQueued(queueId)) return { status: "withdrawn" };
     const displayName = this.#options.displayName();
     const had = engine.computer.row;
     const sent = await engine.sync.publish({ queueId, displayName, build: build as never });
@@ -808,6 +829,10 @@ export class ConnectLibraryService {
       { instanceId: row as ReplicaInstanceId, sequence: number },
     ]);
     if (read === undefined) return { status: "failed", reason: "refused" };
+    // Turned off while it went out, it comes from there like any other once that is on again.
+    if (!this.#isQueued(queueId) && this.#isKnown(read.entry.artifact.canvasId)) {
+      return { status: "withdrawn" };
+    }
     this.#options.artifacts.journal.append({
       eventName: REPLICA_ARTIFACT_EVENT_NAMES.published,
       payload: {
@@ -819,6 +844,18 @@ export class ConnectLibraryService {
       },
     });
     return { status: "published", sequence: number };
+  }
+
+  #isQueued(queueId: string): boolean {
+    return this.#options.artifacts.state().queue.some((queued) => queued.queueId === queueId);
+  }
+
+  /** Whether there is anything of an artifact here, which there is not once it is deleted for good. */
+  #isKnown(canvasId: string): boolean {
+    const { standsHere, state } = this.#options.artifacts;
+    return (
+      state().artifact(canvasId as CanvasId) !== undefined || standsHere(canvasId) !== undefined
+    );
   }
 
   /** Reads and sends through artifact sync, and then what was here before it was turned on. */
@@ -1377,34 +1414,81 @@ export class ConnectLibraryService {
     if (now !== undefined) this.#turnOff(now);
   }
 
-  /** The person deleted these artifacts here for good. */
+  // What was deleted for good here.
+
+  /**
+   * The person deleted these artifacts here for good. What of them was read
+   * by now goes, and what comes after this moment stays.
+   */
   forgetArtifacts(canvasIds: ReadonlyArray<string>): void {
     const deleted = new Set(canvasIds);
     if (deleted.size === 0) return;
-    const { state } = this.#options.artifacts;
-    this.#inEachStore((store) => {
-      // Sync may have taken in a later version by the time that this has its turn.
-      const came = new Set(
-        canvasIds
-          .flatMap((canvasId) => state().artifact(canvasId as CanvasId)?.versions ?? [])
-          .map(({ versionId }) => String(versionId)),
-      );
-      store.forgetArtifacts(deleted, ({ about }) => came.has(about?.versionId ?? ""));
+    const before = this.#changesOf(deleted);
+    void this.#inEachStore(({ path, store }) => {
+      store.forgetArtifacts(deleted, {
+        // Where sync took one in meanwhile, its text comes again as any that is wanted here.
+        cameSince: ({ file }) => before?.path === path && !before.changes.has(file.digest),
+        goes: this.#isDoneWith(),
+      });
     });
   }
 
-  /** Once Octant has started: forgets what was deleted for good just before it stopped. */
-  sweep(): void {
+  /** What the library of whoever is signed in has of these, by the digests of the files. */
+  #changesOf(
+    canvasIds: ReadonlySet<string>,
+  ): { readonly path: string; readonly changes: ReadonlySet<string> } | undefined {
+    try {
+      const opened = this.#open();
+      if (opened === undefined) return undefined;
+      const changes = new Set<string>();
+      for (const files of opened.store.rows.values()) {
+        for (const kept of files.values()) {
+          if (kept.kind !== "locked" || !canvasIds.has(kept.about?.canvasId ?? "")) continue;
+          changes.add(kept.file.digest);
+        }
+      }
+      return { path: opened.path, changes };
+    } catch {
+      // It does not open, so nothing comes to it either.
+      return undefined;
+    }
+  }
+
+  /**
+   * Has the journal say of a change that sync is done with it, before the
+   * library lets go of its text. So one without its text that the journal has
+   * no word of was forgotten in a time that an older backup knows nothing of.
+   */
+  #isDoneWith(): (row: string, number: number) => void {
+    const { journal, membership } = this.#options.artifacts;
+    const { holds } = membership();
+    return (row, number) => {
+      const slot = { instanceId: row as ReplicaInstanceId, sequence: number };
+      if (holds(slot.instanceId, number)) return;
+      journal.append({ eventName: REPLICA_ARTIFACT_EVENT_NAMES.slotErased, payload: slot });
+    };
+  }
+
+  /**
+   * Once Octant has started: forgets what was deleted for good just before it
+   * stopped. Answers the artifacts that a library here still has something of
+   * for sync, which this computer may know nothing of before that.
+   */
+  async sweep(): Promise<ReadonlySet<string>> {
     const { membership, standsHere, state } = this.#options.artifacts;
-    this.#inEachStore((store) => {
+    const toCome = new Set<string>();
+    await this.#inEachStore(({ store }) => {
       const { holds } = membership();
-      libraryForgetPurged(store, { holds, artifacts: state(), standsHere });
+      const goes = this.#isDoneWith();
+      libraryForgetPurged(store, { holds, artifacts: state(), standsHere, goes });
+      for (const canvasId of libraryStillToCome(store, holds)) toCome.add(canvasId);
     });
+    return toCome;
   }
 
   /** Every library that is kept here, also of an account that is not signed in any more. */
-  #inEachStore(run: (store: LibraryStore) => void): void {
-    void this.#next(async () => {
+  async #inEachStore(run: ForgetsIn): Promise<void> {
+    await this.#inTurn(async () => {
       for (const path of librariesIn(this.#options.folder)) {
         if (this.#stopped) return;
         this.#inStoreAt(path, run);
@@ -1413,26 +1497,40 @@ export class ConnectLibraryService {
     });
   }
 
-  /** One that does not open now is gone over when Octant starts the next time. */
-  #inStoreAt(path: string, run: (store: LibraryStore) => void): void {
+  /** Where it cannot be done now, that is done before anything else once the library is in use. */
+  #inStoreAt(path: string, run: ForgetsIn): void {
     const account = this.#host?.account();
     const isNow = account !== undefined && this.#pathOf(account) === path;
     try {
       // That of whoever is signed in is wanted soon after this too, and is read only once.
       const opened = isNow ? this.#open() : undefined;
-      const store = opened?.store ?? new LibraryStore(path);
+      if (opened !== undefined) return this.#forgetIn(opened, [run]);
+      const store = new LibraryStore(path);
       try {
-        run(store);
+        run({ path, store });
       } finally {
-        if (opened === undefined) store.close();
+        store.close();
       }
-      // Both were worked out with what is forgotten now.
-      this.#shown = undefined;
-      opened?.engine?.enclosures.forget();
     } catch {
+      this.#owed.set(path, [...(this.#owed.get(path) ?? []), run]);
       // What is in memory may be ahead of the disk now, so it is read anew.
       if (isNow) this.#close();
     }
+  }
+
+  #forgetIn(opened: Opened, all: ReadonlyArray<ForgetsIn>): void {
+    for (const run of all) run(opened);
+    // Both were worked out with what is forgotten now.
+    this.#shown = undefined;
+    opened.engine?.enclosures.forget();
+  }
+
+  #forgetOwed(): void {
+    const opened = this.#owed.size === 0 ? undefined : this.#open();
+    const owed = this.#owed.get(opened?.path ?? "");
+    if (opened === undefined || owed === undefined) return;
+    this.#forgetIn(opened, owed);
+    this.#owed.delete(opened.path);
   }
 
   // How it stands.

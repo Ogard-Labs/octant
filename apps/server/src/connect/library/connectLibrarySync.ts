@@ -132,9 +132,15 @@ const NAMES = {
 } as const;
 
 type Since = readonly [since: number, asked: number];
-/** Pieces whose files are here and their bytes are not are missing by a name of their own. */
+/**
+ * Files that are here without what they hold are missing by a name of their
+ * own: this computer knows itself which those are. Only changes hold up others.
+ */
+const changesOf = (row: string): string => `${row}/changes`;
 const piecesOf = (row: string): string => `${row}/pieces`;
 const isOfPieces = (name: string): boolean => name.endsWith("/pieces");
+const isKnownHere = (name: string): boolean => name.includes("/");
+const rowOf = (name: string): string => name.replace(/\/.*$/u, "");
 interface Missing {
   readonly row: string;
   readonly gaps: ReadonlyArray<LibraryGap>;
@@ -176,6 +182,8 @@ export class LibrarySync {
   #lookedAt = -Infinity;
   /** Its row cannot go on: something is there that it never wrote, or it lost what it wrote. */
   #isLost = false;
+  /** Where a file was deleted from its row, while it waits to send one to that very place. */
+  #inDoubt: LibraryPlace | undefined;
   #soonSince: number | undefined;
   /** How many parts of rows came since it began to read what there was. */
   #parts = 0;
@@ -271,9 +279,10 @@ export class LibrarySync {
   /** Rows with something missing for so long that the person is told. */
   heldBack(): ReadonlyArray<string> {
     const now = this.#options.now();
-    return [...this.#missing()].flatMap(([name, [since]]) =>
-      now - since >= LIBRARY_MISSING_SHOWN_MS && !isOfPieces(name) ? [name] : [],
+    const rows = [...this.#missing()].flatMap(([name, [since]]) =>
+      now - since >= LIBRARY_MISSING_SHOWN_MS && !isOfPieces(name) ? [rowOf(name)] : [],
     );
+    return [...new Set(rows)];
   }
 
   // Looking.
@@ -312,9 +321,10 @@ export class LibrarySync {
     if (computer.row === undefined && !begins) return undefined;
     if (computer.row === undefined && !this.isOffered) return "off";
     const isNew = computer.row !== had;
-    const cannotGoOn = !isNew && (isPutBack || this.#isLost);
+    const cannotGoOn = !isNew && (isPutBack || this.#isLost || this.#wasOther());
     if (computer.row === undefined || cannotGoOn || computer.isRowPassed) computer.beginRow();
     this.#isLost = false;
+    this.#inDoubt = undefined;
     await this.#vault.begin(computer.row ?? "");
     // What it had written there since that backup was made is read as another's would be.
     const again = await this.#fetchAll();
@@ -474,7 +484,9 @@ export class LibrarySync {
       }
       await computer.openMore();
       // Whom it came to know by them may have rows that it passed over.
-      if (!isMore) return undefined;
+      if (isMore) continue;
+      computer.learnWhatArrived();
+      return undefined;
     }
   }
 
@@ -540,6 +552,27 @@ export class LibrarySync {
     return isOther;
   }
 
+  /**
+   * Whether a file was deleted at a place that this computer waits to send one
+   * to. Either that very file had got there and the answer was lost, or it was
+   * another. A note says so, which may have come after all was read, so that is
+   * left to the next look.
+   */
+  #isInDoubt(place: LibraryPlace, parts: ReadonlyArray<ConnectLibraryPart>): boolean {
+    const isGone = parts.some(({ kind, number }) => kind === "dropped" && number === place.number);
+    if (isGone) this.#inDoubt = place;
+    return isGone;
+  }
+
+  /** Whether no note that there is speaks of the file that it has for that place. */
+  #wasOther(): boolean {
+    const place = this.#inDoubt;
+    return (
+      place !== undefined &&
+      this.#computer.waiting().some((each) => placeOf(each) === placeOf(place))
+    );
+  }
+
   #setAsked(row: string, number: number): void {
     if ((this.#asked.get(row) ?? 0) >= number) return;
     this.#asked.set(row, number);
@@ -558,9 +591,11 @@ export class LibrarySync {
       ({ entry, list }) => computer.knows(entry) && computer.hasList(list),
     );
     const files = computer.gaps(known.map(({ newest, row }) => ({ row, number: newest })));
+    const { changes, others } = computer.lost();
     return new Map([
       ...[...files].map(([row, gaps]) => [row, { row, gaps }] as const),
-      ...[...computer.piecesLost()].map(([row, gaps]) => [piecesOf(row), { row, gaps }] as const),
+      ...[...changes].map(([row, gaps]) => [changesOf(row), { row, gaps }] as const),
+      ...[...others].map(([row, gaps]) => [piecesOf(row), { row, gaps }] as const),
     ]);
   }
 
@@ -597,8 +632,8 @@ export class LibrarySync {
 
   /**
    * Some at a time, and next time those after them. It reads on for as long as
-   * that brings any. Where only pieces are missing, this computer knows by
-   * itself which those are, and asks for all of them, for a turn at a time.
+   * that brings any. Where it knows by itself what is missing, it asks for all
+   * of that, for a turn at a time.
    */
   async #askFor(name: string, { gaps, row }: Missing): Promise<LibraryStop | undefined> {
     if (this.#state?.rows.some((head) => head.row === row) !== true) return undefined;
@@ -608,7 +643,7 @@ export class LibrarySync {
     const isMissing = ({ kind, number }: ConnectLibraryPart) =>
       (kind === "keys" || kind === "locked") &&
       gaps.some((gap) => gap.from <= number && number <= gap.to);
-    const most = isOfPieces(name) ? gaps.length : Math.min(GAPS_AT_ONCE, gaps.length);
+    const most = isKnownHere(name) ? gaps.length : Math.min(GAPS_AT_ONCE, gaps.length);
     const came = new Set<number>();
     for (const { from, to } of next.slice(0, most)) {
       // Whatever lies behind a gap comes along with it.
@@ -765,13 +800,11 @@ export class LibrarySync {
       if (mark?.row === row && mark.number >= number) {
         const there = await this.#client.files(row, number - 1);
         if (there.status === "refused" && there.kind !== "not-found") return there.kind;
-        const parts = there.status === "ok" ? there.value : [];
-        const isOther = this.#takeParts(
-          row,
-          parts.filter((part) => part.number === number),
-        );
-        if (isOther) return "new-row";
+        const all = there.status === "ok" ? there.value : [];
+        const parts = all.filter((part) => part.number === number);
+        if (this.#takeParts(row, parts)) return "new-row";
         if (next()?.number !== number) continue;
+        if (this.#isInDoubt(place, parts)) return "new-row";
         await this.#vault.back({ row, number: number - 1 });
         if (next()?.number !== number) continue;
       }
@@ -829,10 +862,11 @@ export class LibrarySync {
           // It arrived and the answer was lost, or this computer is not the only one that writes here.
           const there = await this.#client.files(place.row, place.number - 1);
           if (there.status === "refused") return there.kind;
-          if (this.#takeParts(place.row, there.value.slice(0, 1))) return "new-row";
+          const parts = there.value.slice(0, 1);
+          if (this.#takeParts(place.row, parts)) return "new-row";
           const [next] = computer.waiting();
-          if (next?.number === place.number) return "broken";
-          break;
+          if (next?.number !== place.number) break;
+          return this.#isInDoubt(place, parts) ? "new-row" : "broken";
         }
         case "full":
         case "off":

@@ -449,6 +449,60 @@ describe("what is held back", () => {
     await settle(late);
     expect(late.reads()).toEqual(["Something"]);
   });
+
+  it("is nothing that a computer took back for want of room", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    await a.write("One");
+    service.sendsLeft = 0;
+    expect(await a.write("Two")).toBe("unreachable");
+    // Asked how it stands, it goes by all that it has signed.
+    const last = a.computer.stand().rows.get(a.row)?.counts.at(-1)?.number;
+    expect(last).toBe(a.computer.waiting()[0]?.number);
+    service.down = undefined;
+    service.isFull = true;
+    expect(await a.look()).toBe("full");
+    for (const hours of [0, 1, 25]) {
+      service.now += hours * 60 * 60_000;
+      await settle(a, b);
+      a.close();
+      await a.open();
+      expect(a.sync.heldBack()).toEqual([]);
+      expect(a.computer.stand().rows.get(a.row)).toMatchObject({ missing: [], copied: false });
+    }
+    service.isFull = false;
+    await a.write("Three");
+    await settle(a, b);
+    for (const each of [a, b]) {
+      expect(each.reads()).toEqual(["One", "Three"]);
+      expect(each.computer.stand().rows.get(a.row)).toMatchObject({ missing: [], copied: false });
+    }
+  });
+
+  it("is nothing that never got into the row that a computer had before", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const { row } = a;
+    const putBack = service.backup();
+    await a.write("One");
+    service.sendsLeft = 0;
+    expect(await a.write("Two")).toBe("unreachable");
+    service.down = undefined;
+    // Its row cannot go on there: it may not hand back an artifact while sync is off.
+    putBack();
+    a.isOn = false;
+    await settle(a, b);
+    expect(a.row).not.toBe(row);
+    a.isOn = true;
+    for (const hours of [0, 1, 25, 1]) {
+      service.now += hours * 60 * 60_000;
+      await settle(a, b);
+    }
+    for (const each of [a, b]) {
+      expect(each.sync.heldBack()).toEqual([]);
+      expect(each.reads()).toEqual(["One"]);
+    }
+  });
 });
 
 describe("pictures and videos", () => {

@@ -387,6 +387,7 @@ export class TestComputer {
       store,
       vault,
       pieces: this.enclosures.pieces,
+      synced: { holds: () => true, hasVersion: () => false },
       identity: this.identity,
     });
     this.client = this.#service.for(this.member);
