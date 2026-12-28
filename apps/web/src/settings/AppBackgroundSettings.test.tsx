@@ -1224,6 +1224,23 @@ describe("AppBackgroundSettings", () => {
       }
     });
 
+    it("prints the photo the Your picture tile shows", async () => {
+      const view = openBackground(oldPhoto);
+      await view.bring("Pixels");
+      await openAdjust(view.user);
+      const scenes = within(screen.getByRole("radiogroup", { name: "Pixel ground scene" }));
+
+      await view.user.click(scenes.getByRole("radio", { name: "Your picture" }));
+
+      await waitFor(() =>
+        expect(view.saved.at(-1)).toMatchObject({
+          kind: "pixels",
+          scene: "picture",
+          backgroundId: PHOTO_ID,
+        }),
+      );
+    });
+
     it("shows the outline on a tile whose photo can no longer be read", async () => {
       openBackground(oldPhoto, { fetch: vi.fn(async () => Promise.reject(new Error("gone"))) });
 

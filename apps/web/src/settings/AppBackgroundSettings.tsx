@@ -826,7 +826,8 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                   className="settings-ground-tiles settings-ground-tiles--scenes"
                   onValueChange={(next) => {
                     const chosen = SCENES.find((option) => option.id === next);
-                    if (chosen !== undefined) props.onChange({ ...background, scene: chosen.id });
+                    if (chosen === undefined) return;
+                    bring((from) => sceneFor(chosen.id, from) ?? { ...from, scene: chosen.id });
                   }}
                   value={scene}
                 >
