@@ -113,6 +113,7 @@ export function homeSources(overrides: Partial<HomeReadSources> = {}): HomeReadS
   return {
     mode: "code",
     now: NOW,
+    noThreadsYet: true,
     needsYou: undefined,
     workingNow: {
       agentRunClient: undefined,

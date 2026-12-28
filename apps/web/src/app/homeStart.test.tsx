@@ -53,6 +53,7 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     board: unreadBoard,
     onOpenBoardEntry: openNothing,
     sidebarListsThreads: false,
+    noThreadsYet: true,
     agentRunClient: undefined as never,
     browserAutomationClient: undefined,
     chatClient: stubClient,

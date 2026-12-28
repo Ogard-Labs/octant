@@ -7181,6 +7181,49 @@ describe("App", () => {
   });
 
   it.each([
+    { title: "Nothing here yet", has: "no thread" },
+    { title: "Nothing new right now", has: "threads" },
+  ])("says “$title” on an empty Home beside an open sidebar with $has", async ({ title, has }) => {
+    const chatApi = chats();
+    const codeApi = codes();
+    if (has === "no thread") {
+      const chatBootstrap = await chatApi.bootstrap();
+      vi.mocked(chatApi.bootstrap).mockResolvedValue({ ...chatBootstrap, threads: [] });
+      vi.mocked(chatApi.navigation).mockResolvedValue(decodeChatNavigation({ threads: [] }));
+    }
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...(await codeApi.bootstrap()), threads: [] });
+    vi.mocked(codeApi.navigation).mockResolvedValue({ threads: [], activity: [], runtime: [] });
+    const initial = chatShellBootstrap();
+    // A section the window fills by itself, so no read of this host can fail.
+    const homeCards = {
+      order: [],
+      visibility: [],
+      sections: [{ id: "working-now", column: "main" as const }],
+    };
+    render(
+      <App
+        chatClient={chatApi}
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({ ...initial, settings: { ...initial.settings, homeCards } })}
+        workThreadClient={emptyWorkThreads()}
+      />,
+    );
+
+    // A window with threads opens on Home by itself.
+    if (has === "no thread") {
+      await screen.findByRole("textbox", { name: "First message" });
+      fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    }
+    const page = await screen.findByRole("region", { name: "Home" });
+    expect(await within(page).findByText(title)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
+  });
+
+  it.each([
     ["Chat", chatShellBootstrap],
     ["Work", workHomeShellBootstrap],
     ["Code", codeHomeShellBootstrap],

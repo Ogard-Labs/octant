@@ -647,9 +647,11 @@ Density's step. No row wears a chip. Home has no frosted or glass surface
 and whichever of pull requests, limits and numbers have data. With none of those
 either, and once every read has answered, the page's middle says once what it is
 for: "Nothing here yet" over "Threads that need you, work or finish show here,
-from every Project." A window that lists threads has had something, so there the
-title is "Nothing new right now" (2026-12-28). The ground then stands behind the
-page and keeps clear of its words
+from every Project." "Yet" is for a person with no thread at all: the window has
+read its thread lists and none holds one, on this computer or another. Otherwise
+the title is "Nothing new right now". An open sidebar can be empty, so whether it
+is shown decides nothing (2026-12-28). The ground then stands behind the page and
+keeps clear of its words
 ([Application ground](application-ground.md#the-ground)). Steps that only set a
 source up are left out of a quiet Home; a read that failed is still said.
 

@@ -127,14 +127,26 @@ describe("the Home page", () => {
     expect(container.querySelector(".home-note")).toBeNull();
   });
 
-  it("does not say yet beside a sidebar of threads the person has already looked at", async () => {
-    renderHome({
-      sources: homeSources({
-        recentWork: { ...homeSources().recentWork, listedInSidebar: true },
-      }),
+  it("says yet only to a person with no thread, whether or not the sidebar is open", async () => {
+    const { recentWork } = homeSources();
+    const { rerender } = renderHome({
+      // The sidebar of a first day is open and lists nothing.
+      sources: homeSources({ recentWork: { ...recentWork, listedInSidebar: true } }),
     });
-    expect(await screen.findByText("Nothing new right now")).toBeVisible();
-    expect(screen.queryByText("Nothing here yet")).toBeNull();
+    expect(await screen.findByText("Nothing here yet")).toBeVisible();
+
+    for (const listedInSidebar of [true, false]) {
+      rerender(
+        homePage({
+          sources: homeSources({
+            noThreadsYet: false,
+            recentWork: { ...recentWork, listedInSidebar },
+          }),
+        }),
+      );
+      expect(await screen.findByText("Nothing new right now")).toBeVisible();
+      expect(screen.queryByText("Nothing here yet")).toBeNull();
+    }
   });
 
   it("puts what works first, then the day's and week's numbers and the limits beside it, in their period", async () => {

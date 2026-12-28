@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeAtLaunch } from "./homeAtLaunch";
+import { homeAtLaunch, noThreadsYet } from "./homeAtLaunch";
 
 describe("what a window opens on", () => {
   it("opens Home when it has no thread to put back and any list holds a thread", () => {
@@ -32,5 +32,14 @@ describe("what a window opens on", () => {
     expect(homeAtLaunch({ restored: "new-thread", setupShown: true, lists: [4, 0, 0] })).toBe(
       "stay",
     );
+  });
+});
+
+describe("a person with no thread yet", () => {
+  it("has none in any list, and every list has been read", () => {
+    expect(noThreadsYet([0, 0, 0])).toBe(true);
+    expect(noThreadsYet([0, 0, 2])).toBe(false);
+    expect(noThreadsYet([0, "loading", 0])).toBe(false);
+    expect(noThreadsYet([0, "unavailable", 0])).toBe(false);
   });
 });

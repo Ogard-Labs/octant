@@ -151,7 +151,7 @@ import {
   usePlacementPreferences,
   useThreadPlacement,
 } from "./host/useThreadPlacement";
-import { homeAtLaunch, launchThreadList } from "./home/homeAtLaunch";
+import { homeAtLaunch, launchThreadList, noThreadsYet } from "./home/homeAtLaunch";
 import { homeOutline } from "./home/homeOutline";
 import type { HomeThreadCounts } from "./home/homeCounts";
 import { useRetainedRecord } from "./polling/useRetainedRecord";
@@ -8796,6 +8796,17 @@ function LaunchedShell(
     codeNavigationRevision: machineChanges.codeNavigation,
     workNavigationRevision: machineChanges.workNavigation,
     sidebarListsThreads: !presentedSidebarCollapsed,
+    // The lists the sidebar draws, whether or not it is up.
+    noThreadsYet: noThreadsYet([
+      launchThreadList(codeController.status, listedCodeThreads.length),
+      ...(chatSearchEnabled
+        ? [launchThreadList(chatController.status, chatController.navigation.length)]
+        : []),
+      ...(workSearchEnabled
+        ? [launchThreadList(workNavigation.status, listedWorkThreads.length)]
+        : []),
+      pairedComputerThreads.length,
+    ]),
     codeProjects: homeActiveCodeProjects,
     codeThreads: codeController.bootstrap?.threads ?? NO_CODE_THREADS,
     counts: threadCounts,

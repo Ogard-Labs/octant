@@ -1,4 +1,4 @@
-/** One of the window's thread lists as a launch sees it: still loading, read with a count, or unreadable. */
+/** One of the window's thread lists: still loading, read with a count, or unreadable. */
 export type LaunchThreadList = "loading" | "unavailable" | number;
 
 export interface HomeAtLaunchInput {
@@ -30,4 +30,12 @@ export function launchThreadList(status: string, threads: number): LaunchThreadL
   if (status === "ready") return threads;
   if (status === "loading") return "loading";
   return "unavailable";
+}
+
+/**
+ * Whether the window has read every list and found no thread in any, which is
+ * when Home may say "yet". A list still loading or out of reach may hold some.
+ */
+export function noThreadsYet(lists: ReadonlyArray<LaunchThreadList>): boolean {
+  return lists.every((list) => list === 0);
 }
