@@ -49,6 +49,16 @@ export function typeMost(number: AllowanceNumber, most: number): string {
   return `${String(Math.round((most * 1_000) / unit) / 1_000)} ${name}`;
 }
 
+/**
+ * A service from before counted a gigabyte as 1,000,000,000 bytes, and took
+ * tenths of one. What it kept is read as the same number of gigabytes, in
+ * whole bytes, so that somebody who typed 5 then still has 5.
+ */
+export function readKept(bytes: number): number {
+  const tenths = Math.round(bytes) / 100_000_000;
+  return Math.round(Number.isInteger(tenths) ? (tenths * GB) / 10 : bytes);
+}
+
 /** A day that is in the calendar, as it is typed and kept. */
 export function readDay(typed: string): string | undefined {
   const text = typed.trim();
@@ -81,11 +91,11 @@ export class Allowances {
 
   standard(): Allowance {
     // A service from before had its one number among the rules of the library.
-    const { eachBytes: room = STANDARD.room } = this.#meta<{ eachBytes: number }>("library");
+    const { eachBytes } = this.#meta<{ eachBytes: number }>("library");
     const set = Object.entries(this.#meta<Record<AllowanceNumber, number | null>>("allowance"));
     return {
       ...STANDARD,
-      room,
+      ...(eachBytes === undefined ? {} : { room: readKept(eachBytes) }),
       ...Object.fromEntries(set.map(([name, most]) => [name, held(most)])),
     };
   }

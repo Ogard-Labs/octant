@@ -241,7 +241,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
   }
   if (argument === undefined) return failed(USAGE, 2);
   if (command === "library-each" || command === "library-all") {
-    const most = /^\d{1,5}(\.\d)?$/.test(argument) ? Number(argument) * GB : 0;
+    const most = /^\d{1,5}(\.\d)?$/.test(argument) ? Math.round(Number(argument) * GB) : 0;
     if (most <= 0) return failed("That is a number of gigabytes, such as 1 or 0.5.", 2);
     // The one for each account is the room of its allowance, under its name from before that.
     if (command === "library-all") store.library.setRules({ allBytes: most });

@@ -466,9 +466,9 @@ const NUMBERS = {
   links: "Public links at once",
   "link-days": "Days a link may last",
 };
-const field = (name, words, value, more = {}) => {
+const field = (name, words, defaultValue, more = {}) => {
   const input = make("input");
-  Object.assign(input, { autocomplete: "off", maxLength: 20, name, value, ...more });
+  Object.assign(input, { autocomplete: "off", maxLength: 20, name, defaultValue, ...more });
   return make("label", words, input);
 };
 /** One account's numbers, or the standard when it is of nobody. Those that are empty go by the standard. */
@@ -493,15 +493,18 @@ function fillAllowance(form, standard, person) {
   form.replaceChildren(box, quiet, save);
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const typed = new FormData(form);
-    const numbers = Object.keys(NUMBERS).map((number) => ({
-      number,
-      most: typed.get(number),
-      lastDay: typed.get(`${number}-day`) ?? "",
-    }));
+    const inputs = (number) =>
+      [number, `${number}-day`].map((name) => form.elements.namedItem(name)).filter(Boolean);
+    // The others stay as they are on the server, where they may be new since this was drawn.
+    const numbers = Object.keys(NUMBERS).flatMap((number) => {
+      const [most, lastDay] = inputs(number);
+      const isNew = inputs(number).some(({ defaultValue, value }) => value !== defaultValue);
+      return isNew ? [{ number, most: most.value, lastDay: lastDay?.value ?? "" }] : [];
+    });
     const { email } = person ?? {};
     const about = email ?? "everybody";
     if (form.id === "standard") changing = false;
+    if (numbers.length === 0) return say("Nothing was changed.");
     await act({ act: "allowance", numbers, ...(isOwn ? { email } : {}) }, about);
   };
 }

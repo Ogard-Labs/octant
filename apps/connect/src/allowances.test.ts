@@ -118,15 +118,21 @@ describe("what an account may have", () => {
     const held = open();
     held.close();
     const db = new Database(join(folder, "connect.sqlite"));
-    const rules = JSON.stringify({ takes: true, eachBytes: 5 * GB, allBytes: 50 * GB });
+    // It counted a gigabyte as 1,000,000,000 bytes, and some of them did not come out whole.
+    const before = 1_000_000_000;
+    const rules = JSON.stringify({ takes: true, eachBytes: 5 * before, allBytes: 4.1 * before });
     db.query("INSERT INTO meta (key, value) VALUES ('library', ?)").run(rules);
     db.close();
     const again = open();
     expect(again.allowances.standard()).toEqual({ ...STANDARD, room: 5 * GB });
+    expect(again.library.rules()).toMatchObject({ takes: true, allBytes: Math.round(4.1 * GB) });
+    again.library.setRules({ takes: false });
+    expect(again.library.rules().allBytes).toBe(Math.round(4.1 * GB));
     // Another number alone leaves it where it is, and so does another rule of the library.
     again.allowances.setStandard({ links: 7 });
     again.library.setRules({ allBytes: 60 * GB });
     expect(again.allowances.standard()).toEqual({ ...STANDARD, room: 5 * GB, links: 7 });
+    expect(again.library.rules().allBytes).toBe(60 * GB);
     again.allowances.setStandard({ room: Infinity });
     expect(again.allowances.standard().room).toBe(Infinity);
   });
@@ -147,6 +153,24 @@ describe("what an account may have", () => {
     // Taking a number back is one of the things that were done since.
     expect(held.allowances.of(me)).toEqual({ ...STANDARD, room: 200 * MB, links: 3 });
     expect(held.allowances.of(ben)).toEqual({ ...STANDARD, room: 25 * GB });
+  });
+
+  test("a backup's account gets what the one of the same address has now", () => {
+    const held = open();
+    const copy = join(folder, "copy.sqlite");
+    for (const email of [ME, BEN]) {
+      held.allowances.setOwn(account(held, email), "room", { most: 25 * GB, lastDay: undefined });
+    }
+    held.backup(copy);
+    // Both begin again, and only one of them is given a number.
+    for (const email of [ME, BEN]) held.deleteAccount(email);
+    const [me] = [account(held, ME), account(held, BEN)];
+    held.allowances.setOwn(me, "links", { most: 3, lastDay: "2027-12-31" });
+    expect(held.restore(copy).status).toBe("restored");
+    const now = (email: string) => held.allowances.own(held.accountId(email) ?? "");
+    expect(held.accountId(ME)).not.toBe(me);
+    expect([...now(ME)]).toEqual([["links", { most: 3, lastDay: "2027-12-31" }]]);
+    expect([...now(BEN)]).toEqual([]);
   });
 
   test("a backup from before there were such numbers takes none away", () => {
@@ -180,6 +204,11 @@ describe("octant-connect allowance", () => {
     // The command from before sets the same number.
     admin(held, "library-each 2");
     expect(held.allowances.standard()).toEqual({ room: 2 * GB, links: 100, "link-days": 30 });
+    // Only whole bytes can be told to a computer.
+    admin(held, "library-each 0.1");
+    admin(held, "library-all 10.1");
+    expect(held.allowances.standard().room).toBe(Math.round(0.1 * GB));
+    expect(held.library.rules().allBytes).toBe(Math.round(10.1 * GB));
     admin(held, "allowance room none");
     expect(admin(held, "library").message).toContain("as much as there is room for, and all of");
   });

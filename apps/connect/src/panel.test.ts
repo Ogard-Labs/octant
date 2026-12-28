@@ -559,7 +559,7 @@ describe("the panel", () => {
     const set = (numbers: ReadonlyArray<object>, email?: string) =>
       act({ act: "allowance", numbers, ...(email === undefined ? {} : { email }) });
     expect((await state()).standard).toEqual({ room: "1 GB", links: "100", "link-days": "none" });
-    // Everything the form has is sent, and only what is new is a change.
+    // Of what is sent only what is new is a change.
     const standard = [number("room", "100mb"), number("links", "100"), number("link-days", "30")];
     expect((await set(standard)).status).toBe("ok");
     expect((await set(standard)).kind).toBe("not-found");
@@ -585,6 +585,15 @@ describe("the panel", () => {
         numbers: { room: { most: "25 GB", lastDay: "2027-12-31" }, links: { most: "none" } },
       },
     ]);
+    // One that says the same as it did stays the same to the last byte, also with another day.
+    const beside = new ConnectStore(folder, () => now);
+    const [accountId, uneven] = [beside.accountId(ME) ?? "", 1_572_864_001];
+    beside.allowances.setOwn(accountId, "room", { most: uneven, lastDay: undefined });
+    const shown = (await people())[0].numbers.room.most;
+    expect((await set([number("room", shown)], ME)).kind).toBe("not-found");
+    expect((await set([number("room", shown, "2027-12-31")], ME)).status).toBe("ok");
+    expect(beside.allowances.own(accountId).get("room")?.most).toBe(uneven);
+    beside.close();
     expect((await set([number("room", "none", "2027-12-31")], ME)).status).toBe("ok");
     expect((await people())[0].mostBytes).toBeUndefined();
     expect((await set([number("room", "")], ME)).status).toBe("ok");
@@ -594,6 +603,7 @@ describe("the panel", () => {
     expect((await state()).log.map(({ about, what }: any) => `${what} ${about}`)).toEqual([
       `allowance ${ME}: room standard`,
       `allowance ${ME}: room none until 2027-12-31`,
+      `allowance ${ME}: room 1.465 GB until 2027-12-31`,
       `allowance ${ME}: room 25 GB until 2027-12-31, links none`,
       "allowance everybody: room 100 MB, link-days 30",
     ]);

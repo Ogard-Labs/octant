@@ -31,6 +31,7 @@ import {
   TestRow,
   type TestStanding,
 } from "./library.test-support.ts";
+import { runAdmin } from "./adminCli.ts";
 import { GB } from "./allowances.ts";
 import { ConnectStore, type StoredEntry } from "./store.ts";
 
@@ -409,6 +410,18 @@ describe("the space", () => {
     const dropped = { files: [{ row: row.row, number: 5 }], note: { row: row.row, number: 6 } };
     expect(await library.drop(signedIn(one), dropped as never)).toEqual({ status: "done" });
     expect(stateOf(library, one).space.bytes).toBeGreaterThan(used);
+  });
+
+  test("is told in whole bytes, which is all that a computer can read", async () => {
+    const { library, one } = await two();
+    for (const [typed, most] of [
+      ["library-each 0.1", 0.1],
+      ["library-all 0.7", 0.1],
+      ["library-each 1.2", 0.7],
+    ] as const) {
+      expect(runAdmin(typed.split(" "), theStore()).code).toBe(0);
+      expect(stateOf(library, one).space.mostBytes).toBe(Math.round(most * GB));
+    }
   });
 
   test("is not given to two accounts that send at the same moment", async () => {

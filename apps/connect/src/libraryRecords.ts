@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import type { ConnectLibraryOver } from "@octant/contracts/connect-library-store";
 import type { LibraryRowFacts } from "@octant/domain/connect-library-rights";
-import { GB } from "./allowances.ts";
+import { GB, readKept } from "./allowances.ts";
 import type { Clock } from "./limits.ts";
 import type { LibraryDisk } from "./libraryDisk.ts";
 
@@ -188,7 +188,9 @@ export class LibraryRecords {
     const row = this.#db
       .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'library'")
       .get();
-    return row === null ? RULES : { ...RULES, ...(JSON.parse(row.value) as Partial<LibraryRules>) };
+    if (row === null) return RULES;
+    const rules = { ...RULES, ...(JSON.parse(row.value) as Partial<LibraryRules>) };
+    return { ...rules, allBytes: readKept(rules.allBytes) };
   }
 
   setRules(change: Partial<LibraryRules>): void {

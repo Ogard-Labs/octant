@@ -36,7 +36,9 @@ can share with. A service may, and where it does not, there is no such number.
 - **Any of them can be set to no limit.** What the service has in all still holds: 10 GB for
   every account together to begin with. The allowances may add up to more than that. The
   [panel](octant-connect.md#the-panel) says when four fifths of it is used.
-- **Sizes are counted by 1,024**, as Octant shows every size: 1 GB is 1,024 MB.
+- **Sizes are counted by 1,024**, as Octant shows every size: 1 GB is 1,024 MB. A service
+  from before counted by 1,000. A size that was set there is read as the same number of
+  gigabytes, so whoever typed 5 still has 5.
 
 _Hard line protected:_ an allowance never deletes anything, stops nobody from reading what
 is theirs, and never keeps anybody from ending a share, taking a computer off or leaving.
@@ -64,10 +66,12 @@ octant-connect allowance ben@example.org links standard     # take its own numbe
   The standard has no last day.
 - `library-each` goes on working and sets the same number as `allowance room`.
 - An address that has not signed in yet has no account to give numbers to.
-- The panel writes down each change, as it does [the others](octant-connect.md#the-panel).
-- **A restored backup** brings the numbers of the accounts that come back by it. An account that
-  is here keeps those that it has here, also when it has none. The standard is a rule of the
-  service itself, as who may sign up is, and is set again on a new server.
+- The panel writes down each change, as it does [the others](octant-connect.md#the-panel). It
+  changes only what was typed there, so what was set on the server meanwhile stays.
+- **A restored backup** brings the numbers of the accounts that come back by it. An address that
+  has an account here keeps the numbers it has here, also when it has none, and also when the
+  backup's is an earlier account of the same address. The standard is a rule of the service
+  itself, as who may sign up is, and is set again on a new server.
 - The person's computers learn of it at their next look, and say so in Settings.
 - **Nothing in Octant or in a self-hosted service names a plan, a price or a payment.** If
   Ogard Labs sells room on its own service one day, that is a program of its own beside

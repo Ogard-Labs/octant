@@ -713,14 +713,16 @@ export class Panel {
     const changes: Array<() => void> = [];
     for (const { lastDay: day, most: amount, number } of numbers) {
       const isEmpty = amount.trim() === "";
-      const most = readMost(number, amount);
+      const held: Partial<OwnNumber> | undefined =
+        before === undefined ? { most: standard[number] } : before.get(number);
+      // It is shown with three decimals at most, so what says the same as before is the same.
+      const isSame = held?.most !== undefined && typeMost(number, held.most) === amount.trim();
+      const most = isSame ? held.most : readMost(number, amount);
       const lastDay = readDay(day);
       const isDay = day === "" || (lastDay !== undefined && !allowances.isOver(lastDay));
       // The standard is always a number and has no last day. An empty one of an account has none either.
       const fits = before === undefined ? !isEmpty && day === "" : !isEmpty || day === "";
       if (!fits || !isDay || (!isEmpty && most === undefined)) return { kind: "invalid" };
-      const held: Partial<OwnNumber> | undefined =
-        before === undefined ? { most: standard[number] } : before.get(number);
       if (held?.most === most && held?.lastDay === lastDay) continue;
       const until = lastDay === undefined ? "" : ` until ${lastDay}`;
       said.push(`${number} ${most === undefined ? "standard" : typeMost(number, most)}${until}`);

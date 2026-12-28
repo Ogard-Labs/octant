@@ -468,6 +468,21 @@ describe("share service", () => {
     expect((await fetch(`${service?.publicUrl}/s/${third.shareId}`)).status).toBe(200);
   });
 
+  test("a link that ended while its update was on the way stays ended", async () => {
+    start(BESIDE_CONNECT);
+    const mine = { mark: "m".repeat(43), mostLinks: 1, mostDays: Infinity };
+    const [first, second] = [ownedCreate("a", { kind: "days", days: 1 }), ownedCreate("b")];
+    expect((await publish(first, mine)).status).toBe(201);
+    // What an update does once all of it is here, which is after it was let in.
+    const store = new ShareStore(dataDir, { clock: () => now, maxTotalBytes: 1_000_000_000 });
+    const change = () => store.replace(first.shareId, (link) => ({ ...link, viewCount: 0 }));
+    now += DAY_MS - 1;
+    expect(change().status).toBe("replaced");
+    now += 1;
+    expect((await publish(second, mine)).status).toBe(201);
+    expect(change().status).toBe("missing");
+  });
+
   test("beside Octant Connect, a link lasts only as long as its account's may", async () => {
     start(BESIDE_CONNECT);
     const ends = async (response: Response) => {

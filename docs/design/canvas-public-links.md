@@ -656,6 +656,10 @@ signing out. Without the key the service works as described above.
   So a link that was published for a short time cannot be made to last without the account.
 - **A pass without these**, from an older Connect, makes a link with no mark and no last day. So
   do links from before, which count for nobody and go on as they were.
+- **With another key** every mark is another one too. Links from before the change go on, end on
+  the day they had and count for nobody, and an update gives them no new day.
+- **A link that ended** cannot be updated back to life, also when the update was on its way as
+  it ended. Its place may be taken by then.
 
 _Rationale, a header and not a new code:_ an answer is decoded strictly, so an older Octant
 would not understand a refusal with a field that it does not know. It passes over a header, and

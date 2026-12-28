@@ -365,9 +365,12 @@ export class ShareStore {
     return live;
   }
 
+  /** One that ended while its update was on the way stays ended, since its place may be taken. */
   replace(id: string, change: (current: StoredShare) => StoredShare): ReplaceOutcome {
     const current = this.#readShare(id);
-    if (current === undefined || this.#hasTombstone(id)) return { status: "missing" };
+    if (current === undefined || this.#hasTombstone(id) || this.#hasExpired(current)) {
+      return { status: "missing" };
+    }
     const next = change(current);
     if (this.#totalBytes - current.byteLength + next.byteLength > this.#maxTotalBytes) {
       return { status: "unavailable" };

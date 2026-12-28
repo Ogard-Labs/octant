@@ -236,6 +236,10 @@ numbers are, and a lower one deletes nothing. When an account has no room left, 
 wait on the computer that made them. Its person is told before that, and can delete artifacts
 from your service to make room.
 
+Links are counted by a mark that is made with the key Connect and the share service have in
+common. Keep that key: with a new one the links there are count for nobody, and they end on
+the day they had.
+
 One video can take hundreds of megabytes. If you run this for many people, set little room for
 everybody and more for those who need it, and keep `library-all` at what your disk can hold. The
 allowances may add up to more than that. [All the
@@ -478,8 +482,8 @@ A backup holds email addresses, computer names, profiles, shared thread settings
 and locked artifacts. What the libraries got since the backup stays, and so does what
 was deleted since. An account that is newer than the backup stays when it has a library,
 and has to be added with `connect add <address>` again. Computers send again what is missing.
-What one account may keep and share comes back with it, unless it is there already. On a new
-server, set the rules for everybody again: `connect library on`, `connect library-all`,
+What one account may keep and share comes back with it, unless its address has an account there
+already. On a new server, set the rules for everybody again: `connect library on`, `connect library-all`,
 `connect allowance` and `connect sign-up`. `connect restore <file>` puts it back without any app's key or
 anyone's passkey, so everyone signs in again and a device you signed out since
 stays out. Sign in on one of your own computers first: until one is signed in,
