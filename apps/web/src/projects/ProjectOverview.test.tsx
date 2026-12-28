@@ -349,12 +349,17 @@ describe("ProjectOverview", () => {
     const toggle = screen.getByRole("switch", {
       name: "Agents may write Project memory without asking",
     });
-    const says = () =>
+    // A chat has neither Plan nor Full access, so neither text names a level.
+    const says = () => {
       expect(
         screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
       ).toHaveAccessibleDescription(
-        /^Let agents save to this Project's memory without asking you\..*With Full access they never ask, and with Plan access they never save\.$/,
+        "Let agents save to this Project's memory without asking you. Each entry says an agent wrote it.",
       );
+      expect(
+        screen.getByText("Let agents save to this Project's memory without asking you."),
+      ).toBeVisible();
+    };
     expect(toggle).toBeChecked();
     says();
     await user.click(toggle);
@@ -366,10 +371,47 @@ describe("ProjectOverview", () => {
       screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
     ).not.toBeChecked();
     says();
-    expect(
-      screen.getByText(/^Let agents save .*With Plan access they never do, and with Full access/),
-    ).toBeVisible();
   });
+
+  it.each(["work", "code"])(
+    "says in a %s Project which access levels the memory switch does not decide",
+    (type) => {
+      render(
+        <ProjectOverview
+          onAgentMemoryWritesChange={vi.fn(async () => true)}
+          onArchive={vi.fn()}
+          onRelink={vi.fn()}
+          onRename={vi.fn()}
+          project={
+            {
+              id: "20000000-0000-4000-8000-000000000004",
+              name: "Shop",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1",
+              version: 1,
+              createdAt: "2026-07-21T12:00:00.000Z",
+              updatedAt: "2026-07-21T12:00:00.000Z",
+              type,
+              binding: { canonicalRoot: "/opaque/shop" },
+              codeAccessPersistence: "current-session",
+            } as unknown as ProjectSummary
+          }
+        />,
+      );
+      openTab("Memory");
+      expect(
+        screen.getByText(
+          "Let agents save to this Project's memory without asking you. With Plan access they never do, and with Full access they never ask.",
+        ),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
+      ).toHaveAccessibleDescription(
+        /^Let agents save to this Project's memory without asking you\..*With Full access they never ask, and with Plan access they never save\.$/,
+      );
+    },
+  );
 
   it("lets the person restore video confirmation separately from image confirmation", async () => {
     const user = userEvent.setup();

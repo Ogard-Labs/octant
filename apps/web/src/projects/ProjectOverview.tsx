@@ -1,6 +1,7 @@
 import {
   AGENT_ISSUE_UPDATES_COPY,
   AGENT_MEMORY_WRITES_COPY,
+  CHAT_AGENT_MEMORY_WRITES_COPY,
   OWN_TOOLCHAIN_COPY,
 } from "./projectAuthorityCopy";
 import "../styles/code-overview.css";
@@ -849,6 +850,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 <ProjectOverviewGroup label="Agents">
                   {props.onAgentMemoryWritesChange === undefined ? null : (
                     <AgentMemoryWritesSetting
+                      chat={props.project.type === "chat"}
                       disabled={archived || connectionStale}
                       enabled={props.project.agentMemoryWrites !== "disabled"}
                       onChange={(enabled) =>
@@ -1371,9 +1373,11 @@ function CrossProjectThreadReadsSetting(props: {
 /**
  * Whether this Project's agents write its memory without the person confirming
  * each change. Full access never asks and Plan never writes, whatever the
- * switch says, and the line under the name says both.
+ * switch says, and the line under the name says both. A Chat Project's threads
+ * have neither level, so there the line names none.
  */
 function AgentMemoryWritesSetting(props: {
+  readonly chat: boolean;
   readonly disabled: boolean;
   readonly enabled: boolean;
   readonly onChange: (enabled: boolean) => Promise<boolean> | undefined;
@@ -1382,17 +1386,20 @@ function AgentMemoryWritesSetting(props: {
   // be refused as a version conflict, so the switch waits.
   const { pending, failed, run } = useSettingToggleFeedback();
   const descriptionId = useId();
+  const rule = props.chat ? CHAT_AGENT_MEMORY_WRITES_COPY : AGENT_MEMORY_WRITES_COPY;
   return (
     <section className="project-overview-inspector">
       <div className="project-overview-inspector__row">
         <div>
           <h3>Agent memory writes</h3>
-          <p title={AGENT_MEMORY_WRITES_COPY}>
-            Let agents save to this Project&apos;s memory without asking you. With Plan access they
-            never do, and with Full access they never ask.
+          <p title={rule}>
+            Let agents save to this Project&apos;s memory without asking you.
+            {props.chat
+              ? null
+              : " With Plan access they never do, and with Full access they never ask."}
           </p>
           <span className="sr-only" id={descriptionId}>
-            {AGENT_MEMORY_WRITES_COPY}
+            {rule}
           </span>
         </div>
         <OctantSwitch
