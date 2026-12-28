@@ -4824,9 +4824,9 @@ octant-composer-input.composer-input[disabled] {
     var(--oct-composer-inset);
 }
 /* Every other box is the prompt at its full width over one row: the plus,
-   where and how the thread runs, the microphone and Send. One fill and no line
-   between them. The parts keep their order in the page, so Tab still goes from
-   the prompt to Send. */
+   where and how the thread runs, the microphone and Send. One fill, and no line
+   between them until the draft scrolls (composerEdgeFade.css). The parts keep
+   their order in the page, so Tab still goes from the prompt to Send. */
 .thread-composer__surface:has(> .composer-row) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

@@ -1,4 +1,5 @@
 import "../styles/scroll-fade.css";
+import "./composerEdgeFade.css";
 
 /** The deepest a fade reaches in from an edge, about one line of the draft. */
 const FADE_PX = 24;
@@ -32,7 +33,8 @@ function caretLine(
  * Fades the prompt's text out at an edge the draft goes on past, so a draft
  * taller than its box reads as one that scrolls. It is the fade of every box
  * that scrolls, with depths of its own: as deep as what is hidden there, a line
- * at most, and stopping short of the line being written.
+ * at most, and stopping short of the line being written. The edge it names in
+ * `data-more` has a line too (`composerEdgeFade.css`), whatever is cut there.
  */
 export function fadeComposerEdges(root: HTMLElement): void {
   const { clientHeight, scrollHeight, scrollTop } = root;

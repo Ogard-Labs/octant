@@ -1331,7 +1331,8 @@ or doubles it; `--octant-focus-ring` is never the indicator.
   (`scroll-fade`, `ui/scrollFade.ts`; 2026-12-28). A sheet fades at its right
   edge alone, since its row numbers stand at the left. The fade ends before a
   scrollbar that takes a strip of the box. Increased contrast and forced
-  colours draw no fade.
+  colours draw no fade, and the prompt keeps its line there
+  ([Composer row](#composer-row)).
 - One scrollbar for every product scroller (`styles.css`): a thin thumb in
   `--octant-border-strong`, `--octant-divider-strong` under the pointer, no
   track, forced-colours fallback.
@@ -3105,8 +3106,8 @@ Every composer (a start screen or a thread, in Chat, Work and Code, Navigator,
 Zen, Side Chat and a subagent's thread) is one box at the reading measure; in a
 split every composer takes the narrowest pane's width. The box is the prompt at its
 full width over one row: the plus, where the thread runs and how, then the
-microphone and Send, all on one fill with no line between them and 8px inside its
-edge, 84px at rest (maintainer decision, 2026-12-26; it
+microphone and Send, all on one fill with no line between them while the draft fits
+its box, and 8px inside its edge, 84px at rest (maintainer decision, 2026-12-26; it
 replaces the field and the ruled-off strip of 2026-12-23). A thread
 that is held, moving or read-only has no strip, and neither has a composer with
 nothing to say in it (a subagent's). A start screen's box holds only what the
@@ -3145,7 +3146,10 @@ meant to be blank opened on a row of settings).
   The empty prompt is one of those lines, two on a start screen, and grows as the
   person writes, to 180px, then scrolls. While it scrolls, the text takes the
   shared fade (`scroll-fade`) at each edge the draft goes on past, at most 24px deep
-  and never on the line being written (2026-12-28: a hard cut read as the end of the draft). When a follow-up
+  and never on the line being written (2026-12-28: a hard cut read as the end of the draft).
+  A hairline stands at the same edges, over the row and under the box's top edge, and
+  takes no room (2026-12-28: where the cut fell on the empty foot of a code block, the
+  fade showed nothing). When a follow-up
   suggestion is shown, its first line stands on the prompt's first line in the
   placeholder's ink, faded to 4.5:1 with its mark and its hint so it cannot be taken for
   a draft (maintainer request, 2026-12-27: in the secondary ink, 8.6:1, it

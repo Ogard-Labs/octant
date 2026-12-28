@@ -42,6 +42,8 @@ const fades = (root: HTMLElement) =>
         root.style.getPropertyValue("--scroll-fade-end"),
       ];
 
+const styles = (file: string) => readFileSync(resolve("src", file), "utf8").replace(/\s+/g, " ");
+
 describe("the prompt's edges", () => {
   if (!("getClientRects" in Range.prototype)) {
     Object.defineProperty(Range.prototype, "getClientRects", {
@@ -104,13 +106,27 @@ describe("the prompt's edges", () => {
       "composer-input scroll-fade",
       { exact: true },
     );
-    const styles = (file: string) => readFileSync(resolve("src/styles", file), "utf8");
-    expect(styles("octant.css")).not.toMatch(/octant-composer-input[^{}]*\{[^}]*mask/);
-    const shared = styles("scroll-fade.css");
+    expect(styles("styles/octant.css")).not.toMatch(/octant-composer-input[^{}]*\{[^}]*mask/);
+    const shared = styles("styles/scroll-fade.css");
     for (const place of [
       'html[data-octant-increased-contrast="true"] .scroll-fade[data-more]',
       "@media (forced-colors: active) { .scroll-fade.scroll-fade[data-more]",
     ])
-      expect(shared.replace(/\s+/g, " ")).toContain(`${place} { mask: none; }`);
+      expect(shared).toContain(`${place} { mask: none; }`);
+  });
+
+  it("have a line too where the draft goes on, for a cut that falls on empty room", () => {
+    const lines = styles("composer/composerEdgeFade.css");
+    // Above the prompt while more is above, and under it while more is below.
+    expect(lines).toContain('[data-more="start"], [data-more="both"]) )::before,');
+    expect(lines).toContain('[data-more="end"], [data-more="both"]) )::after {');
+    expect(lines).toContain("::before { bottom: 100%; }");
+    expect(lines).toContain("::after { top: 100%; }");
+    // In no layout room, and in the strong ink where contrast is increased.
+    expect(lines).toContain("position: absolute;");
+    expect(lines).toContain("border-top: 1px solid var(--oct-hairline);");
+    expect(lines).toMatch(
+      /html\[data-octant-increased-contrast="true"\] \.composer-field__prompt::after \{ border-color: var\(--octant-border-strong\); \}/,
+    );
   });
 });
