@@ -339,7 +339,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose and verify a connected event source from a window on this host or a device you paired there.",
+        "Choose and verify a connected event source from a window on this computer or a device you paired at Full access.",
       );
 
     try {

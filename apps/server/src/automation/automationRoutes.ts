@@ -338,7 +338,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
       if (route === "event-sources" && request.method === "GET") {
         if (!principalActsAsHostPerson(context.principal))
           return failureResponse(
-            "Configure event sources from a window on this host or a device you paired there.",
+            "Configure event sources from a window on this computer or a device you paired at Full access.",
             403,
             origin,
           );
@@ -606,7 +606,7 @@ async function handleWebhookDeliveries(
 ): Promise<Response> {
   if (!principalActsAsHostPerson(context.principal))
     return failureResponse(
-      "Open webhook deliveries from a window on this host or a device you paired there.",
+      "Open webhook deliveries from a window on this computer or a device you paired at Full access.",
       403,
       origin,
     );
@@ -845,7 +845,7 @@ async function handleCommand(
     return jsonResponse(
       commandFailure(
         "unauthorized",
-        "Change a file automation's activity history from an Octant window on this host or a device you paired there.",
+        "Change a file automation's activity history from an Octant window on this computer or a device you paired at Full access.",
       ),
       200,
       origin,
@@ -904,7 +904,9 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure an event automation from a window on this host or a device you paired there.",
+          command.kind === "update-automation" && command.rearmEvents === true
+            ? "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access."
+            : "Configure an event automation from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1025,7 +1027,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure a file automation from an Octant window on this host or a device you paired there.",
+          "Configure a file automation from an Octant window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,

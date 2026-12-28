@@ -1280,7 +1280,7 @@ describe("mobile Work coordinator designation and proposals", () => {
     // The phone finds the translation by this sentence, so its catalogues change with it.
     await expect(
       designateMobileWorkCoordinator(transport, { projectId, threadId, expectedVersion: 3 }),
-    ).rejects.toMatchObject({ message: "Work coordinator could not be changed on the host." });
+    ).rejects.toMatchObject({ message: "Work coordinator could not be changed on the computer." });
   });
 
   it("loads, declines, and approves Work coordinator proposals", async () => {

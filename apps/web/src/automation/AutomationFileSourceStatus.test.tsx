@@ -127,7 +127,11 @@ describe("file input status and person review", () => {
     expect(screen.getByRole("button", { name: "Review and turn on again" })).toBeEnabled();
   });
   it.each([
-    ["with runs left", { phase: "watching" as const, heldDigest: undefined }, "it then watches"],
+    [
+      "with runs left",
+      { phase: "watching" as const, heldDigest: undefined },
+      "It then watches again after one quiet check, and files that came meanwhile wait for your review.",
+    ],
     ["with held files", { phase: "held" as const }, "It still waits for your review."],
     [
       "out of runs",
@@ -151,7 +155,7 @@ describe("file input status and person review", () => {
     const notes = screen.getByRole("region", { name: "Activity history" });
     expect(notes).toHaveTextContent("Clear only once");
     expect(notes).toHaveTextContent(words);
-    if (words !== "it then watches") expect(notes).not.toHaveTextContent("then watches");
+    if (!words.startsWith("It then watches")) expect(notes).not.toHaveTextContent("then watches");
   });
   it("shows the held names and finite allowance before an exact explicit choice, with keyboard close", async () => {
     const execute = vi.fn<AutomationCenterController["execute"]>(async () => ({

@@ -1262,6 +1262,56 @@ describe("automation routes", () => {
     },
   );
 
+  it.each([
+    [
+      "sets one up",
+      "create-automation",
+      undefined,
+      "Configure an event automation from a window on this computer or a device you paired at Full access.",
+    ],
+    [
+      "changes one",
+      "update-automation",
+      undefined,
+      "Configure an event automation from a window on this computer or a device you paired at Full access.",
+    ],
+    [
+      "turns one on again",
+      "update-automation",
+      true,
+      "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access.",
+    ],
+  ] as const)(
+    "names the access an event automation takes when a device below it %s",
+    async (_act, kind, rearmEvents, message) => {
+      const harness = createHarness();
+      const id = automationId("af05");
+      if (kind === "update-automation") seedAutomation(harness, id);
+      const response = await harness.handler(
+        fromDevice(
+          postCommand({
+            kind,
+            automationId: id,
+            expectedVersion: kind === "update-automation" ? 1 : 0,
+            definition: automationDefinitionDraftFixture({
+              trigger: {
+                kind: "integration-event",
+                integrationId: "repo-connector",
+                sourceId: "endpoint",
+                filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+                pollMinutes: 1,
+                automaticStartLimit: 8,
+              },
+            }),
+            ...(rearmEvents === undefined ? {} : { rearmEvents }),
+          }),
+          "hub-roster",
+        ),
+      );
+      expect(await json(response)).toMatchObject({ reason: "unauthorized", message });
+    },
+  );
+
   it("rejects command bodies that smuggle principal or origin", async () => {
     const harness = createHarness();
     const withPrincipal = await harness.handler(

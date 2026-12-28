@@ -193,7 +193,7 @@ export const AUTOMATIONS_COPY = {
   // What follows a clear, by where the automation stands.
   clearHistoryNotes: {
     watches: t(
-      "Clear only once this automation's runs and their cleanup are finished; it then watches again after one quiet check.",
+      "Clear only once this automation's runs and their cleanup are finished. It then watches again after one quiet check, and files that came meanwhile wait for your review.",
     ),
     "needs-review": t(
       "Clear only once this automation's runs and their cleanup are finished. It still waits for your review.",

@@ -26,7 +26,7 @@ import {
 /** The note under Clear history: when to, and what the automation does after. */
 const CLEAR_HISTORY_NOTES = {
   watches:
-    "Clear only once this automation's runs and their cleanup are finished; it then watches again after one quiet check.",
+    "Clear only once this automation's runs and their cleanup are finished. It then watches again after one quiet check, and files that came meanwhile wait for your review.",
   "needs-review":
     "Clear only once this automation's runs and their cleanup are finished. It still waits for your review.",
   paused:

@@ -1146,7 +1146,7 @@ export async function designateMobileWorkCoordinator(
       contentType: "application/json",
     }),
     decodeHostAnswer(WorkCoordinatorCommandOutcomeSchema),
-    "Work coordinator could not be changed on the host.",
+    "Work coordinator could not be changed on the computer.",
   );
 }
 
