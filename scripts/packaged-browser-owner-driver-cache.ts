@@ -23,7 +23,7 @@ import {
 const { version, sha256 } = BUNDLED_CUA_DRIVER;
 // The upstream asset record of the bundled driver; scripts/computer-use-driver-pin.ts
 // rewrites both when it moves the pin.
-export const PINNED_DRIVER_ASSET = { id: 936637132, bytes: 45475576 } as const;
+export const PINNED_DRIVER_ASSET = { id: 950947790, bytes: 38588745 } as const;
 const assetId = PINNED_DRIVER_ASSET.id;
 const assetName = `cua-driver-rs-${version}-darwin-universal-binary.tar.gz`;
 const assetBytes = PINNED_DRIVER_ASSET.bytes;
